@@ -1,4 +1,5 @@
 import type { Reminder } from "../../api/client";
+import { browserTimezone, reminderLocalTime } from "./zone";
 
 /** Short Russian weekday names, indexed by ISO weekday (Mon = 1). */
 export const WEEKDAY_LABELS = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"] as const;
@@ -147,8 +148,8 @@ function endDescription(reminder: Reminder): string {
  * `reminders.ScheduleDescription`: the chat and the app describe the same rule
  * with the same words.
  */
-export function describeSchedule(reminder: Reminder): string {
-  const time = reminder.time;
+export function describeSchedule(reminder: Reminder, zone: string = browserTimezone()): string {
+  const time = reminderLocalTime(reminder, zone);
   const interval = Math.max(1, reminder.interval || 1);
   let description: string;
   switch (reminder.schedule_kind) {
@@ -237,8 +238,8 @@ function formatParts(date: Date, timezone: string): string | null {
   }
 }
 
-/** Formats a UTC timestamp as `дд.мм чч:мм` in the reminder's time zone. */
-export function formatDateTime(value: string, timezone: string): string {
+/** Formats a UTC timestamp as `дд.мм чч:мм` on the browser clock. */
+export function formatDateTime(value: string, timezone: string = browserTimezone()): string {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) {
     return "";
@@ -259,11 +260,11 @@ export function reminderStatusLine(reminder: Reminder): string {
   const occurrence = reminder.active_occurrence;
   if (occurrence) {
     const at = occurrence.next_repeat_at ?? occurrence.scheduled_at;
-    const formatted = formatDateTime(at, reminder.timezone);
+    const formatted = formatDateTime(at);
     return formatted ? `Ждёт подтверждения · следующий повтор ${formatted}` : "Ждёт подтверждения";
   }
   if (reminder.next_due_at) {
-    const formatted = formatDateTime(reminder.next_due_at, reminder.timezone);
+    const formatted = formatDateTime(reminder.next_due_at);
     return formatted ? `Следующее: ${formatted}` : "Следующее срабатывание запланировано";
   }
   return "Выключено";

@@ -1,6 +1,10 @@
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
 
+// Tests render times on the browser clock: pin it so they do not depend on the
+// machine they run on.
+process.env.TZ = "Europe/Moscow";
+
 // The backend the dev server proxies to.
 const backend = "http://127.0.0.1:8080";
 

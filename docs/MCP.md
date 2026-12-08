@@ -118,7 +118,7 @@ POST /oauth/revoke    (RFC 7009)
 модель видит как текст и может объяснить пользователю.
 
 Токен не может управлять токенами и менять профиль: `GET/POST /tokens`,
-`DELETE /tokens/{id}` и `PATCH /me` отвечают `403` (см. `docs/API.md`).
+`DELETE /tokens/{id}` отвечают `403` (см. `docs/API.md`).
 
 ### Базовая защита от перебора
 
@@ -5028,11 +5028,11 @@ Confirm the occurrence that is waiting for confirmation, exactly like the «✅ 
       "description": "the firing that waits for confirmation, absent otherwise",
       "properties": {
         "completed_at": {
-          "description": "confirmation time in RFC 3339 UTC",
+          "description": "confirmation time in RFC 3339 with the offset of the reminder time zone",
           "type": "string"
         },
         "first_sent_at": {
-          "description": "time of the first delivered message in RFC 3339 UTC",
+          "description": "time of the first delivered message in RFC 3339 with the offset of the reminder time zone",
           "type": "string"
         },
         "id": {
@@ -5040,7 +5040,7 @@ Confirm the occurrence that is waiting for confirmation, exactly like the «✅ 
           "type": "string"
         },
         "next_repeat_at": {
-          "description": "next repeat time in RFC 3339 UTC, empty when there is none",
+          "description": "next repeat time in RFC 3339 with the offset of the reminder time zone, empty when there is none",
           "type": "string"
         },
         "repeat_count": {
@@ -5048,7 +5048,7 @@ Confirm the occurrence that is waiting for confirmation, exactly like the «✅ 
           "type": "integer"
         },
         "scheduled_at": {
-          "description": "due time in RFC 3339 UTC",
+          "description": "due time in RFC 3339 with the offset of the reminder time zone",
           "type": "string"
         },
         "status": {
@@ -5072,7 +5072,7 @@ Confirm the occurrence that is waiting for confirmation, exactly like the «✅ 
       "type": "integer"
     },
     "created_at": {
-      "description": "creation time in RFC 3339 UTC",
+      "description": "creation time in RFC 3339 with the offset of the reminder time zone",
       "type": "string"
     },
     "enabled": {
@@ -5084,7 +5084,7 @@ Confirm the occurrence that is waiting for confirmation, exactly like the «✅ 
       "type": "boolean"
     },
     "finished_at": {
-      "description": "finish time in RFC 3339 UTC, empty while not finished",
+      "description": "finish time in RFC 3339 with the offset of the reminder time zone, empty while not finished",
       "type": "string"
     },
     "id": {
@@ -5114,7 +5114,7 @@ Confirm the occurrence that is waiting for confirmation, exactly like the «✅ 
       ]
     },
     "next_due_at": {
-      "description": "next firing in RFC 3339 UTC, empty while the reminder is disabled or finished",
+      "description": "next firing in RFC 3339 with the offset of the reminder time zone, empty while the reminder is disabled or finished",
       "type": "string"
     },
     "nth_weekday": {
@@ -5174,7 +5174,7 @@ Confirm the occurrence that is waiting for confirmation, exactly like the «✅ 
       "type": "string"
     },
     "time": {
-      "description": "local wall clock time HH:MM",
+      "description": "wall clock time in the reminder time zone with its current UTC offset, for example 09:30+03:00",
       "type": "string"
     },
     "time_zone": {
@@ -5186,7 +5186,7 @@ Confirm the occurrence that is waiting for confirmation, exactly like the «✅ 
       "type": "string"
     },
     "updated_at": {
-      "description": "last change time in RFC 3339 UTC",
+      "description": "last change time in RFC 3339 with the offset of the reminder time zone",
       "type": "string"
     },
     "weekdays": {
@@ -5226,7 +5226,7 @@ Confirm the occurrence that is waiting for confirmation, exactly like the «✅ 
 
 Create a reminder
 
-Create a reminder for the current user. The recurrence is chosen with repeat: once (needs date), daily, weekly (needs weekdays), monthly (month_days or nth_weekday such as the second Tuesday or the last Friday) or yearly. interval makes it every N days/weeks/months/years and is relative to start_date; until or count stops the repetition. The old shape without repeat still works: weekdays means weekly and month_days means monthly. Without a time zone the user's profile time zone is used. Returns the stored reminder with its next due time in UTC.
+Create a reminder for the current user. The recurrence is chosen with repeat: once (needs date), daily, weekly (needs weekdays), monthly (month_days or nth_weekday such as the second Tuesday or the last Friday) or yearly. interval makes it every N days/weeks/months/years and is relative to start_date; until or count stops the repetition. The old shape without repeat still works: weekdays means weekly and month_days means monthly. time is ISO 8601 with an explicit offset (09:30+03:00 or 2026-12-09T09:30:00+03:00). Pass timezone as an IANA name to follow daylight saving time; without it the offset becomes a fixed zone. Returns the stored reminder; every instant in it carries the offset of the reminder time zone.
 
 **Доступ:** изменяет. Каждый вызов создаёт новое состояние.
 
@@ -5321,11 +5321,11 @@ Create a reminder for the current user. The recurrence is chosen with repeat: on
       "type": "string"
     },
     "time": {
-      "description": "local wall clock time as HH:MM in 24-hour form, for example 09:30",
+      "description": "ISO 8601 time with an explicit UTC offset, for example 09:30+03:00 or 09:30Z; a full date-time such as 2026-12-09T09:30:00+03:00 also sets date (once) or start_date (repeating) when those are omitted",
       "type": "string"
     },
     "timezone": {
-      "description": "IANA time zone such as Europe/Moscow. Defaults to the user's profile time zone",
+      "description": "IANA time zone such as Europe/Moscow; the schedule follows its daylight saving time. Omit to use the fixed offset of time",
       "type": "string"
     },
     "until": {
@@ -5362,11 +5362,11 @@ Create a reminder for the current user. The recurrence is chosen with repeat: on
       "description": "the firing that waits for confirmation, absent otherwise",
       "properties": {
         "completed_at": {
-          "description": "confirmation time in RFC 3339 UTC",
+          "description": "confirmation time in RFC 3339 with the offset of the reminder time zone",
           "type": "string"
         },
         "first_sent_at": {
-          "description": "time of the first delivered message in RFC 3339 UTC",
+          "description": "time of the first delivered message in RFC 3339 with the offset of the reminder time zone",
           "type": "string"
         },
         "id": {
@@ -5374,7 +5374,7 @@ Create a reminder for the current user. The recurrence is chosen with repeat: on
           "type": "string"
         },
         "next_repeat_at": {
-          "description": "next repeat time in RFC 3339 UTC, empty when there is none",
+          "description": "next repeat time in RFC 3339 with the offset of the reminder time zone, empty when there is none",
           "type": "string"
         },
         "repeat_count": {
@@ -5382,7 +5382,7 @@ Create a reminder for the current user. The recurrence is chosen with repeat: on
           "type": "integer"
         },
         "scheduled_at": {
-          "description": "due time in RFC 3339 UTC",
+          "description": "due time in RFC 3339 with the offset of the reminder time zone",
           "type": "string"
         },
         "status": {
@@ -5406,7 +5406,7 @@ Create a reminder for the current user. The recurrence is chosen with repeat: on
       "type": "integer"
     },
     "created_at": {
-      "description": "creation time in RFC 3339 UTC",
+      "description": "creation time in RFC 3339 with the offset of the reminder time zone",
       "type": "string"
     },
     "enabled": {
@@ -5418,7 +5418,7 @@ Create a reminder for the current user. The recurrence is chosen with repeat: on
       "type": "boolean"
     },
     "finished_at": {
-      "description": "finish time in RFC 3339 UTC, empty while not finished",
+      "description": "finish time in RFC 3339 with the offset of the reminder time zone, empty while not finished",
       "type": "string"
     },
     "id": {
@@ -5448,7 +5448,7 @@ Create a reminder for the current user. The recurrence is chosen with repeat: on
       ]
     },
     "next_due_at": {
-      "description": "next firing in RFC 3339 UTC, empty while the reminder is disabled or finished",
+      "description": "next firing in RFC 3339 with the offset of the reminder time zone, empty while the reminder is disabled or finished",
       "type": "string"
     },
     "nth_weekday": {
@@ -5508,7 +5508,7 @@ Create a reminder for the current user. The recurrence is chosen with repeat: on
       "type": "string"
     },
     "time": {
-      "description": "local wall clock time HH:MM",
+      "description": "wall clock time in the reminder time zone with its current UTC offset, for example 09:30+03:00",
       "type": "string"
     },
     "time_zone": {
@@ -5520,7 +5520,7 @@ Create a reminder for the current user. The recurrence is chosen with repeat: on
       "type": "string"
     },
     "updated_at": {
-      "description": "last change time in RFC 3339 UTC",
+      "description": "last change time in RFC 3339 with the offset of the reminder time zone",
       "type": "string"
     },
     "weekdays": {
@@ -5642,11 +5642,11 @@ Return one reminder by id together with its pending occurrence, if any. A remind
       "description": "the firing that waits for confirmation, absent otherwise",
       "properties": {
         "completed_at": {
-          "description": "confirmation time in RFC 3339 UTC",
+          "description": "confirmation time in RFC 3339 with the offset of the reminder time zone",
           "type": "string"
         },
         "first_sent_at": {
-          "description": "time of the first delivered message in RFC 3339 UTC",
+          "description": "time of the first delivered message in RFC 3339 with the offset of the reminder time zone",
           "type": "string"
         },
         "id": {
@@ -5654,7 +5654,7 @@ Return one reminder by id together with its pending occurrence, if any. A remind
           "type": "string"
         },
         "next_repeat_at": {
-          "description": "next repeat time in RFC 3339 UTC, empty when there is none",
+          "description": "next repeat time in RFC 3339 with the offset of the reminder time zone, empty when there is none",
           "type": "string"
         },
         "repeat_count": {
@@ -5662,7 +5662,7 @@ Return one reminder by id together with its pending occurrence, if any. A remind
           "type": "integer"
         },
         "scheduled_at": {
-          "description": "due time in RFC 3339 UTC",
+          "description": "due time in RFC 3339 with the offset of the reminder time zone",
           "type": "string"
         },
         "status": {
@@ -5686,7 +5686,7 @@ Return one reminder by id together with its pending occurrence, if any. A remind
       "type": "integer"
     },
     "created_at": {
-      "description": "creation time in RFC 3339 UTC",
+      "description": "creation time in RFC 3339 with the offset of the reminder time zone",
       "type": "string"
     },
     "enabled": {
@@ -5698,7 +5698,7 @@ Return one reminder by id together with its pending occurrence, if any. A remind
       "type": "boolean"
     },
     "finished_at": {
-      "description": "finish time in RFC 3339 UTC, empty while not finished",
+      "description": "finish time in RFC 3339 with the offset of the reminder time zone, empty while not finished",
       "type": "string"
     },
     "id": {
@@ -5728,7 +5728,7 @@ Return one reminder by id together with its pending occurrence, if any. A remind
       ]
     },
     "next_due_at": {
-      "description": "next firing in RFC 3339 UTC, empty while the reminder is disabled or finished",
+      "description": "next firing in RFC 3339 with the offset of the reminder time zone, empty while the reminder is disabled or finished",
       "type": "string"
     },
     "nth_weekday": {
@@ -5788,7 +5788,7 @@ Return one reminder by id together with its pending occurrence, if any. A remind
       "type": "string"
     },
     "time": {
-      "description": "local wall clock time HH:MM",
+      "description": "wall clock time in the reminder time zone with its current UTC offset, for example 09:30+03:00",
       "type": "string"
     },
     "time_zone": {
@@ -5800,7 +5800,7 @@ Return one reminder by id together with its pending occurrence, if any. A remind
       "type": "string"
     },
     "updated_at": {
-      "description": "last change time in RFC 3339 UTC",
+      "description": "last change time in RFC 3339 with the offset of the reminder time zone",
       "type": "string"
     },
     "weekdays": {
@@ -5875,11 +5875,11 @@ List the reminders of every space of the current user (or of one space) with the
             "description": "the firing that waits for confirmation, absent otherwise",
             "properties": {
               "completed_at": {
-                "description": "confirmation time in RFC 3339 UTC",
+                "description": "confirmation time in RFC 3339 with the offset of the reminder time zone",
                 "type": "string"
               },
               "first_sent_at": {
-                "description": "time of the first delivered message in RFC 3339 UTC",
+                "description": "time of the first delivered message in RFC 3339 with the offset of the reminder time zone",
                 "type": "string"
               },
               "id": {
@@ -5887,7 +5887,7 @@ List the reminders of every space of the current user (or of one space) with the
                 "type": "string"
               },
               "next_repeat_at": {
-                "description": "next repeat time in RFC 3339 UTC, empty when there is none",
+                "description": "next repeat time in RFC 3339 with the offset of the reminder time zone, empty when there is none",
                 "type": "string"
               },
               "repeat_count": {
@@ -5895,7 +5895,7 @@ List the reminders of every space of the current user (or of one space) with the
                 "type": "integer"
               },
               "scheduled_at": {
-                "description": "due time in RFC 3339 UTC",
+                "description": "due time in RFC 3339 with the offset of the reminder time zone",
                 "type": "string"
               },
               "status": {
@@ -5919,7 +5919,7 @@ List the reminders of every space of the current user (or of one space) with the
             "type": "integer"
           },
           "created_at": {
-            "description": "creation time in RFC 3339 UTC",
+            "description": "creation time in RFC 3339 with the offset of the reminder time zone",
             "type": "string"
           },
           "enabled": {
@@ -5931,7 +5931,7 @@ List the reminders of every space of the current user (or of one space) with the
             "type": "boolean"
           },
           "finished_at": {
-            "description": "finish time in RFC 3339 UTC, empty while not finished",
+            "description": "finish time in RFC 3339 with the offset of the reminder time zone, empty while not finished",
             "type": "string"
           },
           "id": {
@@ -5961,7 +5961,7 @@ List the reminders of every space of the current user (or of one space) with the
             ]
           },
           "next_due_at": {
-            "description": "next firing in RFC 3339 UTC, empty while the reminder is disabled or finished",
+            "description": "next firing in RFC 3339 with the offset of the reminder time zone, empty while the reminder is disabled or finished",
             "type": "string"
           },
           "nth_weekday": {
@@ -6021,7 +6021,7 @@ List the reminders of every space of the current user (or of one space) with the
             "type": "string"
           },
           "time": {
-            "description": "local wall clock time HH:MM",
+            "description": "wall clock time in the reminder time zone with its current UTC offset, for example 09:30+03:00",
             "type": "string"
           },
           "time_zone": {
@@ -6033,7 +6033,7 @@ List the reminders of every space of the current user (or of one space) with the
             "type": "string"
           },
           "updated_at": {
-            "description": "last change time in RFC 3339 UTC",
+            "description": "last change time in RFC 3339 with the offset of the reminder time zone",
             "type": "string"
           },
           "weekdays": {
@@ -6084,7 +6084,7 @@ List the reminders of every space of the current user (or of one space) with the
 
 Update a reminder
 
-Change a reminder. Omitted fields keep their current values: message, repeat and its interval/weekdays/month_days/nth_weekday/date/start_date/until/count, time, time_zone, repeat_minutes and enabled are all optional apart from the id. A recurrence change cancels the pending occurrence, resets the fired counter and recomputes the next due time. Returns the updated reminder.
+Change a reminder. Omitted fields keep their current values: message, repeat and its interval/weekdays/month_days/nth_weekday/date/start_date/until/count, time, time_zone, repeat_minutes and enabled are all optional apart from the id. time is ISO 8601 with an explicit offset and is converted into the reminder time zone. A recurrence change cancels the pending occurrence, resets the fired counter and recomputes the next due time. Returns the updated reminder.
 
 **Доступ:** изменяет. Повторный вызов не создаёт нового состояния; ответ может отличаться (например, «уже подтверждено»).
 
@@ -6189,7 +6189,7 @@ Change a reminder. Omitted fields keep their current values: message, repeat and
       "type": "string"
     },
     "time": {
-      "description": "new local wall clock time HH:MM. Omit to keep the current time",
+      "description": "new time as ISO 8601 with an explicit UTC offset, for example 09:30+03:00; it is converted into the reminder time zone. Omit to keep the current time",
       "type": "string"
     },
     "timezone": {
@@ -6229,11 +6229,11 @@ Change a reminder. Omitted fields keep their current values: message, repeat and
       "description": "the firing that waits for confirmation, absent otherwise",
       "properties": {
         "completed_at": {
-          "description": "confirmation time in RFC 3339 UTC",
+          "description": "confirmation time in RFC 3339 with the offset of the reminder time zone",
           "type": "string"
         },
         "first_sent_at": {
-          "description": "time of the first delivered message in RFC 3339 UTC",
+          "description": "time of the first delivered message in RFC 3339 with the offset of the reminder time zone",
           "type": "string"
         },
         "id": {
@@ -6241,7 +6241,7 @@ Change a reminder. Omitted fields keep their current values: message, repeat and
           "type": "string"
         },
         "next_repeat_at": {
-          "description": "next repeat time in RFC 3339 UTC, empty when there is none",
+          "description": "next repeat time in RFC 3339 with the offset of the reminder time zone, empty when there is none",
           "type": "string"
         },
         "repeat_count": {
@@ -6249,7 +6249,7 @@ Change a reminder. Omitted fields keep their current values: message, repeat and
           "type": "integer"
         },
         "scheduled_at": {
-          "description": "due time in RFC 3339 UTC",
+          "description": "due time in RFC 3339 with the offset of the reminder time zone",
           "type": "string"
         },
         "status": {
@@ -6273,7 +6273,7 @@ Change a reminder. Omitted fields keep their current values: message, repeat and
       "type": "integer"
     },
     "created_at": {
-      "description": "creation time in RFC 3339 UTC",
+      "description": "creation time in RFC 3339 with the offset of the reminder time zone",
       "type": "string"
     },
     "enabled": {
@@ -6285,7 +6285,7 @@ Change a reminder. Omitted fields keep their current values: message, repeat and
       "type": "boolean"
     },
     "finished_at": {
-      "description": "finish time in RFC 3339 UTC, empty while not finished",
+      "description": "finish time in RFC 3339 with the offset of the reminder time zone, empty while not finished",
       "type": "string"
     },
     "id": {
@@ -6315,7 +6315,7 @@ Change a reminder. Omitted fields keep their current values: message, repeat and
       ]
     },
     "next_due_at": {
-      "description": "next firing in RFC 3339 UTC, empty while the reminder is disabled or finished",
+      "description": "next firing in RFC 3339 with the offset of the reminder time zone, empty while the reminder is disabled or finished",
       "type": "string"
     },
     "nth_weekday": {
@@ -6375,7 +6375,7 @@ Change a reminder. Omitted fields keep their current values: message, repeat and
       "type": "string"
     },
     "time": {
-      "description": "local wall clock time HH:MM",
+      "description": "wall clock time in the reminder time zone with its current UTC offset, for example 09:30+03:00",
       "type": "string"
     },
     "time_zone": {
@@ -6387,7 +6387,7 @@ Change a reminder. Omitted fields keep their current values: message, repeat and
       "type": "string"
     },
     "updated_at": {
-      "description": "last change time in RFC 3339 UTC",
+      "description": "last change time in RFC 3339 with the offset of the reminder time zone",
       "type": "string"
     },
     "weekdays": {
@@ -6525,7 +6525,7 @@ List the spaces of the user: every mini-app (warehouse, reminders) keeps its dat
 
 Who am I
 
-Return the Cublyverse user behind the personal access token: principal id, profile fields, time zone and the scopes of the token. Use it to learn the default time zone before creating a reminder and to check what the token is allowed to do.
+Return the Cublyverse user behind the personal access token: principal id, profile fields and the scopes of the token. Use it to check what the token is allowed to do.
 
 **Доступ:** только чтение. Инструмент ничего не меняет, его можно вызывать свободно.
 
@@ -6565,15 +6565,10 @@ Return the Cublyverse user behind the personal access token: principal id, profi
         "null",
         "array"
       ]
-    },
-    "time_zone": {
-      "description": "IANA time zone of the user, the default for new reminders",
-      "type": "string"
     }
   },
   "required": [
     "principal_id",
-    "time_zone",
     "scopes"
   ],
   "type": "object"
@@ -6626,13 +6621,13 @@ application/json` и `Accept: application/json, text/event-stream`. Ответ
   "principal_id": "6f1c0a3e-5b9d-4a1f-9c2b-7e8d0f1a2b3c",
   "email": "user@example.com",
   "display_name": "Иван Петров",
-  "time_zone": "Europe/Moscow",
   "scopes": ["profile:read", "reminders:read", "reminders:write"]
 }
 ```
 
-Используйте `time_zone` как значение по умолчанию, если не хотите спрашивать
-часовой пояс у пользователя. `scopes` показывает, что разрешено этому токену.
+`scopes` показывает, что разрешено этому токену. Часового пояса у пользователя
+нет: время в `reminders_create` и `reminders_update` передаётся в ISO 8601 с
+явным смещением.
 
 ### Список напоминаний
 
@@ -6657,11 +6652,11 @@ application/json` и `Accept: application/json, text/event-stream`. Ответ
       "message": "Выпить таблетку",
       "schedule_kind": "weekly",
       "weekdays": ["mon", "wed", "fri"],
-      "time": "09:30",
+      "time": "09:30+03:00",
       "time_zone": "Europe/Moscow",
       "repeat_minutes": 10,
       "enabled": true,
-      "next_due_at": "2026-01-12T06:30:00Z"
+      "next_due_at": "2026-01-12T09:30:00+03:00"
     }
   ]
 }
@@ -6698,14 +6693,20 @@ application/json` и `Accept: application/json, text/event-stream`. Ответ
     "arguments": {
       "message": "Полить цветы",
       "weekdays": ["tue", "sat"],
-      "time": "19:00"
+      "time": "19:00+03:00",
+      "timezone": "Europe/Moscow"
     }
   }
 }
 ```
 
-Часовой пояс не указан — берётся из профиля пользователя (`whoami.time_zone`).
-Повтор по умолчанию — 10 минут, напоминание включено. `weekdays` принимает и
+`time` — ISO 8601 с обязательным смещением: `19:00+03:00`, `16:00Z` или полная
+дата-время `2026-12-09T19:00:00+03:00` (её дата становится `date`/`start_date`,
+если они не переданы). Время без смещения отклоняется. `timezone` (IANA)
+нужен, чтобы расписание следовало переходу на летнее время; без него смещение
+становится фиксированной зоной (`+03:00` → `Etc/GMT-3`), а нецелое смещение
+(`+05:30`) требует явный `timezone`. В ответе все моменты — RFC 3339 со
+смещением пояса напоминания. Повтор по умолчанию — 10 минут, напоминание включено. `weekdays` принимает и
 имена (`mon`..`sun`), и номера ISO (`1`..`7`); для месячного расписания вместо
 `weekdays` передаётся `month_days` (1..31, несуществующий день = последний день
 месяца) или `nth_weekday`, например второй вторник:
@@ -6723,7 +6724,8 @@ application/json` и `Accept: application/json, text/event-stream`. Ответ
       "nth_weekday": {"position": 2, "weekday": "tue"},
       "start_date": "2026-02-01",
       "until": "2026-12-31",
-      "time": "18:00"
+      "time": "18:00+03:00",
+      "timezone": "Europe/Moscow"
     }
   }
 }
@@ -6745,7 +6747,7 @@ application/json` и `Accept: application/json, text/event-stream`. Ответ
     "name": "reminders_update",
     "arguments": {
       "id": "6f1c0a3e-5b9d-4a1f-9c2b-7e8d0f1a2b3c",
-      "time": "21:00",
+      "time": "21:00+03:00",
       "repeat_minutes": 30
     }
   }
@@ -6753,7 +6755,8 @@ application/json` и `Accept: application/json, text/event-stream`. Ответ
 ```
 
 Передавайте только то, что меняется: остальные поля адаптер берёт из текущего
-напоминания. Правка отменяет ожидающее срабатывание, сбрасывает счётчик
+напоминания. Новое `time` переводится в пояс напоминания с сохранением момента:
+`20:00+02:00` у напоминания в `Europe/Moscow` станет `21:00`. Правка отменяет ожидающее срабатывание, сбрасывает счётчик
 срабатываний и пересчитывает `next_due_at` от текущего момента. Выключение —
 `"enabled": false`; включение обратно — `"enabled": true`. В одном вызове
 нельзя смешивать `weekdays`, `month_days` и `nth_weekday`; `until` и `count`

@@ -1,40 +1,18 @@
 import { useState } from "react";
 
-import { api, type Me } from "../api/client";
+import type { Me } from "../api/client";
 import { useAuth } from "../auth/AuthProvider";
 import TokensSection from "../features/tokens/TokensSection";
 import { usePageTitle } from "../router/router";
-import { Button, Notice, SelectField } from "../ui/controls";
-import { timezoneOptions } from "./timezones";
+import { Button, Notice } from "../ui/controls";
 
-/** Profile screen: user info, time zone selector and browser logout. */
+/** Profile screen: user info, bindings, tokens and browser logout. */
 export default function ProfileScreen() {
-  const { user, host, updateUser, signOut } = useAuth();
+  const { user, host, signOut } = useAuth();
   usePageTitle("Профиль");
 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const zones = timezoneOptions(user.timezone);
-
-  async function changeTimezone(timezone: string) {
-    if (timezone === user.timezone) {
-      return;
-    }
-    setBusy(true);
-    setError(null);
-    try {
-      const { data, error: apiError, response } = await api.PATCH("/me", { body: { timezone } });
-      if (data) {
-        updateUser(data);
-      } else {
-        setError(apiError?.message ?? `Сервер ответил ошибкой ${response.status}`);
-      }
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
-    } finally {
-      setBusy(false);
-    }
-  }
 
   async function logout() {
     setBusy(true);
@@ -63,20 +41,6 @@ export default function ProfileScreen() {
           <dd>{user.email?.trim() || "не указан"}</dd>
         </div>
       </dl>
-
-      <SelectField
-        label="Часовой пояс"
-        hint="В этом поясе считаются новые напоминания."
-        value={user.timezone}
-        disabled={busy}
-        onChange={(event) => void changeTimezone(event.target.value)}
-      >
-        {zones.map((zone) => (
-          <option value={zone} key={zone}>
-            {zone}
-          </option>
-        ))}
-      </SelectField>
 
       {error && <Notice tone="error">{error}</Notice>}
 

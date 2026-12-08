@@ -198,10 +198,6 @@ func TestAPITokens(t *testing.T) {
 		// The token must still be alive: a forbidden call is not a revocation.
 		resp, body = client.getWithBearer("/api/v1/me", created.Token)
 		requireStatus(t, resp, http.StatusOK, body)
-
-		// Profile mutations need a session.
-		resp, body = client.patchJSON("/api/v1/me", `{"timezone":"Europe/Moscow"}`, created.Token)
-		requireStatus(t, resp, http.StatusForbidden, body)
 	})
 
 	t.Run("ownership isolates tokens", func(t *testing.T) {

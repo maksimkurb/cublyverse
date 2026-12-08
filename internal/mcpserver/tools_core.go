@@ -18,8 +18,6 @@ type whoAmIOutput struct {
 	Email string `json:"email,omitempty" jsonschema:"e-mail from the SSO profile, empty when the provider does not send one"`
 	// DisplayName is the display name from the SSO provider.
 	DisplayName string `json:"display_name,omitempty" jsonschema:"display name from the SSO profile, empty when unavailable"`
-	// Timezone is the user's IANA time zone, the default for reminders.
-	Timezone string `json:"time_zone" jsonschema:"IANA time zone of the user, the default for new reminders"`
 	// Scopes are the scopes of the token that issued this call.
 	Scopes []string `json:"scopes" jsonschema:"scopes granted to the token used for this call"`
 }
@@ -31,9 +29,8 @@ func (s *Server) registerCore() {
 		Name:  "whoami",
 		Title: "Who am I",
 		Description: "Return the Cublyverse user behind the personal access token: " +
-			"principal id, profile fields, time zone and the scopes of the token. " +
-			"Use it to learn the default time zone before creating a reminder and " +
-			"to check what the token is allowed to do.",
+			"principal id, profile fields and the scopes of the token. " +
+			"Use it to check what the token is allowed to do.",
 		Annotations: &mcp.ToolAnnotations{
 			Title:         "Who am I",
 			ReadOnlyHint:  true,
@@ -62,7 +59,6 @@ func (s *Server) whoAmI(ctx context.Context, _ *mcp.CallToolRequest, _ whoAmIInp
 	}
 	out.Email = stringOrEmpty(profile.User.Email)
 	out.DisplayName = stringOrEmpty(profile.User.DisplayName)
-	out.Timezone = profile.User.Timezone
 	return nil, out, nil
 }
 

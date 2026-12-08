@@ -18,7 +18,7 @@ function jsonResponse(status: number, body: unknown): Response {
   });
 }
 
-const me = { id: "user-1", timezone: "UTC", created_at: "2026-01-15T09:30:00Z", bindings: [] };
+const me = { id: "user-1", created_at: "2026-01-15T09:30:00Z", bindings: [] };
 
 function sentRequest(fetchImpl: { mock: { calls: unknown } }, index = 0): Request {
   const calls = fetchImpl.mock.calls as Array<[Request]>;

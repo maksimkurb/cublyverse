@@ -132,45 +132,6 @@ paths:
                 $ref: "#/components/schemas/Me"
         "401":
           $ref: "#/components/responses/Unauthorized"
-    patch:
-      operationId: updateMe
-      tags:
-        - identity
-      summary: Update the current user's settings
-      description: |
-        Updates the profile fields a user may change themselves. Only the time
-        zone is editable so far.
-
-        A request authenticated with the browser cookie must send
-        `Content-Type: application/json`. Together with `SameSite=Lax` this
-        prevents cross-site request forgery: a plain HTML form cannot send that
-        media type.
-      security:
-        - bearerAuth: []
-        - cookieAuth: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/UpdateMeRequest"
-      responses:
-        "200":
-          description: The updated profile.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Me"
-        "400":
-          description: The payload is invalid, for example an unknown time zone.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          $ref: "#/components/responses/Forbidden"
 
   /auth/logout:
     post:
@@ -2770,7 +2731,6 @@ components:
         matching Mini App `initData`.
       required:
         - id
-        - timezone
         - created_at
         - bindings
       properties:
@@ -2788,12 +2748,6 @@ components:
           nullable: true
           description: Display name from the SSO provider, if it sends one.
           example: Иван Петров
-        timezone:
-          type: string
-          description: |
-            IANA time zone used for the user's schedules and notifications.
-            Defaults to `UTC` until changed with `PATCH /me`.
-          example: Europe/Moscow
         created_at:
           type: string
           format: date-time
@@ -2839,20 +2793,6 @@ components:
           format: date-time
           description: When the user confirmed the binding.
           example: "2026-01-15T09:31:00Z"
-
-    UpdateMeRequest:
-      type: object
-      additionalProperties: false
-      description: Fields of the profile a user may change themselves.
-      required:
-        - timezone
-      properties:
-        timezone:
-          type: string
-          description: |
-            IANA time zone name, for example `Europe/Moscow`. Unknown names are
-            rejected with `400`.
-          example: Europe/Moscow
 
     TelegramInitData:
       type: object

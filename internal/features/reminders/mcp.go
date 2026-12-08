@@ -66,8 +66,11 @@ func (f *Feature) registerMCP(server *mcpserver.Server) {
 			"or yearly. interval makes it every N days/weeks/months/years and is " +
 			"relative to start_date; until or count stops the repetition. The old " +
 			"shape without repeat still works: weekdays means weekly and month_days " +
-			"means monthly. Without a time zone the user's profile time zone is " +
-			"used. Returns the stored reminder with its next due time in UTC.",
+			"means monthly. time is ISO 8601 with an explicit offset (09:30+03:00 or " +
+			"2026-12-09T09:30:00+03:00). Pass timezone as an IANA name to follow " +
+			"daylight saving time; without it the offset becomes a fixed zone. " +
+			"Returns the stored reminder; every instant in it carries the offset of " +
+			"the reminder time zone.",
 		Annotations: &mcp.ToolAnnotations{
 			Title:           "Create a reminder",
 			DestructiveHint: boolPtr(false),
@@ -81,7 +84,8 @@ func (f *Feature) registerMCP(server *mcpserver.Server) {
 		Description: "Change a reminder. Omitted fields keep their current values: " +
 			"message, repeat and its interval/weekdays/month_days/nth_weekday/date/" +
 			"start_date/until/count, time, time_zone, repeat_minutes and enabled are " +
-			"all optional apart from the id. A recurrence change cancels the pending " +
+			"all optional apart from the id. time is ISO 8601 with an explicit offset " +
+			"and is converted into the reminder time zone. A recurrence change cancels the pending " +
 			"occurrence, resets the fired counter and recomputes the next due time. " +
 			"Returns the updated reminder.",
 		Annotations: &mcp.ToolAnnotations{
@@ -165,9 +169,9 @@ type mcpCreateInput struct {
 	// Count is the total number of occurrences of a repeating schedule.
 	Count int `json:"count,omitempty" jsonschema:"total number of occurrences, 1..10000; the reminder stops after them. Do not combine with until"`
 	// Time is the local wall clock time.
-	Time string `json:"time" jsonschema:"local wall clock time as HH:MM in 24-hour form, for example 09:30"`
+	Time string `json:"time" jsonschema:"ISO 8601 time with an explicit UTC offset, for example 09:30+03:00 or 09:30Z; a full date-time such as 2026-12-09T09:30:00+03:00 also sets date (once) or start_date (repeating) when those are omitted"`
 	// Timezone is the IANA time zone of the schedule.
-	Timezone string `json:"timezone,omitempty" jsonschema:"IANA time zone such as Europe/Moscow. Defaults to the user's profile time zone"`
+	Timezone string `json:"timezone,omitempty" jsonschema:"IANA time zone such as Europe/Moscow; the schedule follows its daylight saving time. Omit to use the fixed offset of time"`
 	// RepeatMinutes is the repeat interval of an unconfirmed occurrence.
 	RepeatMinutes *int `json:"repeat_minutes,omitempty" jsonschema:"how often an unconfirmed occurrence repeats, 1..1440 minutes. Default 10"`
 	// Enabled creates the reminder already scheduled, or disabled.
@@ -211,7 +215,7 @@ type mcpUpdateInput struct {
 	// Count replaces the total number of occurrences.
 	Count *int `json:"count,omitempty" jsonschema:"new total number of occurrences 1..10000; removes an until end. Omit to keep the current end"`
 	// Time replaces the local wall clock time.
-	Time string `json:"time,omitempty" jsonschema:"new local wall clock time HH:MM. Omit to keep the current time"`
+	Time string `json:"time,omitempty" jsonschema:"new time as ISO 8601 with an explicit UTC offset, for example 09:30+03:00; it is converted into the reminder time zone. Omit to keep the current time"`
 	// Timezone replaces the IANA time zone.
 	Timezone string `json:"timezone,omitempty" jsonschema:"new IANA time zone. Omit to keep the current one"`
 	// RepeatMinutes replaces the repeat interval.
@@ -246,8 +250,8 @@ type mcpDeleteOutput struct {
 	Deleted bool `json:"deleted" jsonschema:"always true on success"`
 }
 
-// mcpReminder is the MCP representation of a reminder. Times are RFC 3339
-// strings in UTC; the schedule itself is local to `time_zone`.
+// mcpReminder is the MCP representation of a reminder. Instants are RFC 3339
+// strings with the offset of `time_zone`, the zone the schedule is local to.
 type mcpReminder struct {
 	// SpaceID is the reminders space of the rule.
 	SpaceID string `json:"space_id" jsonschema:"reminders space the rule belongs to"`
@@ -283,9 +287,9 @@ type mcpReminder struct {
 	// Finished reports whether a finite recurrence is over.
 	Finished bool `json:"finished" jsonschema:"true when the recurrence has no future occurrence and the last one was confirmed"`
 	// FinishedAt is when the recurrence was finished.
-	FinishedAt string `json:"finished_at,omitempty" jsonschema:"finish time in RFC 3339 UTC, empty while not finished"`
+	FinishedAt string `json:"finished_at,omitempty" jsonschema:"finish time in RFC 3339 with the offset of the reminder time zone, empty while not finished"`
 	// Time is the local wall clock time.
-	Time string `json:"time" jsonschema:"local wall clock time HH:MM"`
+	Time string `json:"time" jsonschema:"wall clock time in the reminder time zone with its current UTC offset, for example 09:30+03:00"`
 	// Timezone is the IANA time zone the schedule is interpreted in.
 	Timezone string `json:"time_zone" jsonschema:"IANA time zone of the schedule"`
 	// RepeatMinutes is the repeat interval of an unconfirmed occurrence.
@@ -293,15 +297,15 @@ type mcpReminder struct {
 	// Enabled reports whether the reminder is scheduled.
 	Enabled bool `json:"enabled" jsonschema:"whether the reminder is scheduled"`
 	// NextDueAt is the next firing in UTC, or empty when disabled.
-	NextDueAt string `json:"next_due_at,omitempty" jsonschema:"next firing in RFC 3339 UTC, empty while the reminder is disabled or finished"`
+	NextDueAt string `json:"next_due_at,omitempty" jsonschema:"next firing in RFC 3339 with the offset of the reminder time zone, empty while the reminder is disabled or finished"`
 	// LastError is the last delivery error, empty when deliveries work.
 	LastError string `json:"last_error,omitempty" jsonschema:"last delivery error, empty when the reminder is delivered"`
 	// ActiveOccurrence is the firing that waits for confirmation, if any.
 	ActiveOccurrence *mcpOccurrence `json:"active_occurrence,omitempty" jsonschema:"the firing that waits for confirmation, absent otherwise"`
 	// CreatedAt is when the reminder was created.
-	CreatedAt string `json:"created_at" jsonschema:"creation time in RFC 3339 UTC"`
+	CreatedAt string `json:"created_at" jsonschema:"creation time in RFC 3339 with the offset of the reminder time zone"`
 	// UpdatedAt is when the reminder was last changed.
-	UpdatedAt string `json:"updated_at" jsonschema:"last change time in RFC 3339 UTC"`
+	UpdatedAt string `json:"updated_at" jsonschema:"last change time in RFC 3339 with the offset of the reminder time zone"`
 }
 
 // mcpOccurrence is one firing of a reminder.
@@ -311,15 +315,15 @@ type mcpOccurrence struct {
 	// Status is active, completed or cancelled.
 	Status string `json:"status" jsonschema:"active while waiting for confirmation, completed after confirmation, cancelled when the rule changed"`
 	// ScheduledAt is when the occurrence was due.
-	ScheduledAt string `json:"scheduled_at" jsonschema:"due time in RFC 3339 UTC"`
+	ScheduledAt string `json:"scheduled_at" jsonschema:"due time in RFC 3339 with the offset of the reminder time zone"`
 	// FirstSentAt is when the first message went out.
-	FirstSentAt string `json:"first_sent_at,omitempty" jsonschema:"time of the first delivered message in RFC 3339 UTC"`
+	FirstSentAt string `json:"first_sent_at,omitempty" jsonschema:"time of the first delivered message in RFC 3339 with the offset of the reminder time zone"`
 	// RepeatCount is how many messages were sent for the occurrence.
 	RepeatCount int `json:"repeat_count" jsonschema:"number of delivered messages, including the first one"`
 	// NextRepeatAt is when the next repeat is due.
-	NextRepeatAt string `json:"next_repeat_at,omitempty" jsonschema:"next repeat time in RFC 3339 UTC, empty when there is none"`
+	NextRepeatAt string `json:"next_repeat_at,omitempty" jsonschema:"next repeat time in RFC 3339 with the offset of the reminder time zone, empty when there is none"`
 	// CompletedAt is when the user confirmed the occurrence.
-	CompletedAt string `json:"completed_at,omitempty" jsonschema:"confirmation time in RFC 3339 UTC"`
+	CompletedAt string `json:"completed_at,omitempty" jsonschema:"confirmation time in RFC 3339 with the offset of the reminder time zone"`
 }
 
 func (f *Feature) mcpList(ctx context.Context, _ *mcp.CallToolRequest, input mcpListInput) (*mcp.CallToolResult, mcpListOutput, error) {
@@ -370,16 +374,29 @@ func (f *Feature) mcpCreate(ctx context.Context, _ *mcp.CallToolRequest, input m
 		}
 		startDate = date
 	}
-	if kind == Once && startDate == "" {
-		return nil, mcpReminder{}, errors.New("repeat=once requires date as YYYY-MM-DD")
-	}
-	endKind, endDate, endCount, err := parseMCPEnd(input.Until, input.Count)
+	at, err := parseMCPTime(input.Time)
 	if err != nil {
 		return nil, mcpReminder{}, err
 	}
 	timezone := strings.TrimSpace(input.Timezone)
 	if timezone == "" {
-		timezone = f.defaultTimezone(ctx, principal.ID)
+		if timezone, err = at.fixedZone(); err != nil {
+			return nil, mcpReminder{}, err
+		}
+	}
+	clock, atDate, err := at.in(timezone, startDate, f.service.now())
+	if err != nil {
+		return nil, mcpReminder{}, err
+	}
+	if !at.date.IsZero() && startDate == "" {
+		startDate = atDate
+	}
+	if kind == Once && startDate == "" {
+		return nil, mcpReminder{}, errors.New("repeat=once requires date as YYYY-MM-DD or time as a full date-time")
+	}
+	endKind, endDate, endCount, err := parseMCPEnd(input.Until, input.Count)
+	if err != nil {
+		return nil, mcpReminder{}, err
 	}
 	repeatMinutes := DefaultRepeatMinutes
 	if input.RepeatMinutes != nil {
@@ -407,7 +424,7 @@ func (f *Feature) mcpCreate(ctx context.Context, _ *mcp.CallToolRequest, input m
 		EndKind:           endKind,
 		EndDate:           endDate,
 		EndCount:          endCount,
-		TimeHHMM:          input.Time,
+		TimeHHMM:          clock,
 		RepeatMinutes:     repeatMinutes,
 		Enabled:           enabled,
 	})
@@ -480,11 +497,24 @@ func (f *Feature) mcpUpdate(ctx context.Context, _ *mcp.CallToolRequest, input m
 	if strings.TrimSpace(input.Message) != "" {
 		rule.Message = input.Message
 	}
-	if strings.TrimSpace(input.Time) != "" {
-		rule.TimeHHMM = input.Time
-	}
 	if strings.TrimSpace(input.Timezone) != "" {
-		rule.Timezone = input.Timezone
+		rule.Timezone = strings.TrimSpace(input.Timezone)
+	}
+	if strings.TrimSpace(input.Time) != "" {
+		// The new time keeps its instant: it becomes the wall clock of the
+		// reminder zone (the new one when timezone is part of the same call).
+		at, err := parseMCPTime(input.Time)
+		if err != nil {
+			return nil, mcpReminder{}, err
+		}
+		clock, atDate, err := at.in(rule.Timezone, rule.StartDate, f.service.now())
+		if err != nil {
+			return nil, mcpReminder{}, err
+		}
+		rule.TimeHHMM = clock
+		if !at.date.IsZero() && rule.Kind == Once && strings.TrimSpace(input.Date) == "" && strings.TrimSpace(input.StartDate) == "" {
+			rule.StartDate = atDate
+		}
 	}
 	if input.RepeatMinutes != nil {
 		rule.RepeatMinutes = *input.RepeatMinutes
@@ -549,20 +579,6 @@ func (f *Feature) mcpPrincipal(ctx context.Context, scope string) (mcpserver.Pri
 		return mcpserver.Principal{}, err
 	}
 	return principal, nil
-}
-
-// defaultTimezone returns the profile time zone of the user, or UTC when the
-// lookup is not wired. It is the default for a new reminder, so the model does
-// not have to ask for the time zone in the common case.
-func (f *Feature) defaultTimezone(ctx context.Context, principalID string) string {
-	if f.timezone == nil {
-		return "UTC"
-	}
-	timezone, err := f.timezone(ctx, principalID)
-	if err != nil || strings.TrimSpace(timezone) == "" {
-		return "UTC"
-	}
-	return timezone
 }
 
 // parseMCPRecurrence turns the LLM-facing recurrence fields into the service
@@ -720,7 +736,13 @@ func mcpServiceError(err error) error {
 }
 
 // reminderToMCP maps a service reminder to the tool answer.
+// Every instant is rendered with the offset of the reminder time zone.
 func reminderToMCP(reminder Reminder) mcpReminder {
+	loc := mcpLocation(reminder.Timezone)
+	clockAt := time.Now()
+	if reminder.NextDueAt != nil {
+		clockAt = *reminder.NextDueAt
+	}
 	out := mcpReminder{
 		SpaceID:          reminder.SpaceID,
 		RecipientIDs:     append([]string{}, reminder.Recipients...),
@@ -732,12 +754,12 @@ func reminderToMCP(reminder Reminder) mcpReminder {
 		StartDate:        reminder.StartDate.String(),
 		OccurrencesFired: reminder.OccurrencesFired,
 		Finished:         reminder.Finished(),
-		Time:             reminder.TimeHHMM,
+		Time:             formatMCPClock(reminder.TimeHHMM, loc, clockAt),
 		Timezone:         reminder.Timezone,
 		RepeatMinutes:    reminder.RepeatMinutes,
 		Enabled:          reminder.Enabled,
-		CreatedAt:        formatMCPTime(reminder.CreatedAt),
-		UpdatedAt:        formatMCPTime(reminder.UpdatedAt),
+		CreatedAt:        formatMCPTime(reminder.CreatedAt, loc),
+		UpdatedAt:        formatMCPTime(reminder.UpdatedAt, loc),
 	}
 	switch {
 	case reminder.Kind == Weekly:
@@ -757,36 +779,36 @@ func reminderToMCP(reminder Reminder) mcpReminder {
 		out.Count = reminder.End.Count
 	}
 	if reminder.NextDueAt != nil {
-		out.NextDueAt = formatMCPTime(*reminder.NextDueAt)
+		out.NextDueAt = formatMCPTime(*reminder.NextDueAt, loc)
 	}
 	if reminder.LastError != nil {
 		out.LastError = *reminder.LastError
 	}
 	if reminder.FinishedAt != nil {
-		out.FinishedAt = formatMCPTime(*reminder.FinishedAt)
+		out.FinishedAt = formatMCPTime(*reminder.FinishedAt, loc)
 	}
 	if reminder.ActiveOccurrence != nil {
-		occurrence := occurrenceToMCP(*reminder.ActiveOccurrence)
+		occurrence := occurrenceToMCP(*reminder.ActiveOccurrence, loc)
 		out.ActiveOccurrence = &occurrence
 	}
 	return out
 }
 
-func occurrenceToMCP(occurrence Occurrence) mcpOccurrence {
+func occurrenceToMCP(occurrence Occurrence, loc *time.Location) mcpOccurrence {
 	out := mcpOccurrence{
 		ID:          occurrence.ID,
 		Status:      string(occurrence.Status),
-		ScheduledAt: formatMCPTime(occurrence.ScheduledAt),
+		ScheduledAt: formatMCPTime(occurrence.ScheduledAt, loc),
 		RepeatCount: occurrence.RepeatCount,
 	}
 	if occurrence.FirstSentAt != nil {
-		out.FirstSentAt = formatMCPTime(*occurrence.FirstSentAt)
+		out.FirstSentAt = formatMCPTime(*occurrence.FirstSentAt, loc)
 	}
 	if occurrence.NextRepeatAt != nil {
-		out.NextRepeatAt = formatMCPTime(*occurrence.NextRepeatAt)
+		out.NextRepeatAt = formatMCPTime(*occurrence.NextRepeatAt, loc)
 	}
 	if occurrence.CompletedAt != nil {
-		out.CompletedAt = formatMCPTime(*occurrence.CompletedAt)
+		out.CompletedAt = formatMCPTime(*occurrence.CompletedAt, loc)
 	}
 	return out
 }
@@ -805,10 +827,11 @@ func weekdayList(days []int) []string {
 	return out
 }
 
-// formatMCPTime renders an instant as RFC 3339 in UTC.
-func formatMCPTime(value time.Time) string {
+// formatMCPTime renders an instant as RFC 3339 with the offset of loc, the
+// reminder time zone.
+func formatMCPTime(value time.Time, loc *time.Location) string {
 	if value.IsZero() {
 		return ""
 	}
-	return value.UTC().Format(time.RFC3339)
+	return value.In(loc).Format(time.RFC3339)
 }

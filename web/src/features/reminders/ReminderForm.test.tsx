@@ -167,18 +167,19 @@ describe("ReminderForm", () => {
     await waitFor(() => expect(onDelete).toHaveBeenCalledTimes(1));
   });
 
-  it("keeps the reminder time zone and recurrence when editing", async () => {
+  it("moves an edited reminder to the browser clock and keeps the recurrence", async () => {
+    // 09:30 in Asia/Oral (UTC+5) is 07:30 on the Moscow browser clock.
     const { onSave } = renderForm({
       mode: "edit",
       initial: formValuesFromReminder(makeReminder({ timezone: "Asia/Oral" })),
-      timezone: "Asia/Oral",
+      timezone: "Europe/Moscow",
     });
     fireEvent.click(screen.getByRole("button", { name: "Сохранить" }));
 
     await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
     const plan = onSave.mock.calls[0][0] as SavePlan;
-    expect(plan.primary.timezone).toBe("Asia/Oral");
-    expect(plan.primary.time).toBe("09:30");
+    expect(plan.primary.timezone).toBe("Europe/Moscow");
+    expect(plan.primary.time).toBe("07:30");
     expect(plan.primary.schedule_days).toEqual([1, 3, 5]);
     expect(plan.primary.start_date).toBe("2026-01-05");
     expect(plan.extra).toHaveLength(0);

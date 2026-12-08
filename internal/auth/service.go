@@ -221,7 +221,6 @@ type User struct {
 	ID          string
 	Email       *string
 	DisplayName *string
-	Timezone    string
 	CreatedAt   time.Time
 }
 
@@ -282,40 +281,6 @@ func (s *Service) Profile(ctx context.Context, principalID string) (Profile, err
 		return Profile{}, err
 	}
 	return Profile{User: userFromRow(row), Bindings: bindings}, nil
-}
-
-// UpdateTimezone stores the user's IANA time zone.
-func (s *Service) UpdateTimezone(ctx context.Context, principalID, timezone string) (Profile, error) {
-	if err := ValidateTimezone(timezone); err != nil {
-		return Profile{}, err
-	}
-	userID, err := parseUUID(principalID)
-	if err != nil {
-		return Profile{}, err
-	}
-	if _, err := s.st.Queries().UpdateUserTimezone(ctx, db.UpdateUserTimezoneParams{
-		ID:       userID,
-		Timezone: timezone,
-	}); err != nil {
-		return Profile{}, fmt.Errorf("update timezone: %w", err)
-	}
-	return s.Profile(ctx, principalID)
-}
-
-// ValidateTimezone accepts IANA time zone names only. "Local" is rejected
-// because it depends on the server environment, not on the user.
-func ValidateTimezone(name string) error {
-	name = strings.TrimSpace(name)
-	if name == "" {
-		return errors.New("timezone must not be empty")
-	}
-	if name == "Local" {
-		return errors.New("timezone must be an IANA name")
-	}
-	if _, err := time.LoadLocation(name); err != nil {
-		return fmt.Errorf("unknown timezone %q", name)
-	}
-	return nil
 }
 
 // Bind implements unibot.IdentityStore. Re-binding a messenger account to
@@ -459,7 +424,6 @@ func userFromRow(row db.User) User {
 		ID:          formatUUID(row.ID),
 		Email:       row.Email,
 		DisplayName: row.DisplayName,
-		Timezone:    row.Timezone,
 		CreatedAt:   row.CreatedAt,
 	}
 }

@@ -121,13 +121,6 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 
 	registry := NewRegistry(craft.NewFeature(craftService, craftOpts...), reminders.NewFeature(reminderService, logger,
 		reminders.WithTickInterval(cfg.RemindersTickIntervalOr()),
-		reminders.WithTimezoneLookup(func(ctx context.Context, principalID string) (string, error) {
-			profile, err := authService.Profile(ctx, principalID)
-			if err != nil {
-				return "", err
-			}
-			return profile.User.Timezone, nil
-		}),
 	))
 	logger.Info("features registered", slog.Any("features", registry.Names()))
 

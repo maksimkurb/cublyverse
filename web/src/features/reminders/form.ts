@@ -1,6 +1,7 @@
 import type { CreateReminderRequest, Reminder, UpdateReminderRequest } from "../../api/client";
 import { formatMonthDays, parseMonthDays } from "./monthDays";
 import { WEEKDAY_LABELS } from "./format";
+import { reminderLocalTime } from "./zone";
 
 /** Recurrence kinds accepted by the API. */
 export type ReminderScheduleKind = "once" | "daily" | "weekly" | "monthly" | "yearly";
@@ -214,7 +215,7 @@ export function formValuesFromReminder(reminder: Reminder): ReminderFormValues {
   const weekly = reminder.schedule_kind === "weekly";
   return {
     text: reminder.message,
-    times: [reminder.time],
+    times: [reminderLocalTime(reminder)],
     scheduleKind: reminder.schedule_kind as ReminderScheduleKind,
     interval: String(reminder.interval ?? 1),
     weekdays: weekly ? [...reminder.schedule_days] : [...ALL_WEEKDAYS],
@@ -494,19 +495,6 @@ export interface SavePlan {
 
 /** Either the requests to send or the validation message to show. */
 export type SavePlanResult = { ok: true; plan: SavePlan } | { ok: false; message: string };
-
-/** Time zone of a new reminder: profile, then browser, then UTC. */
-export function defaultTimezone(profileTimezone?: string | null): string {
-  const fromProfile = profileTimezone?.trim();
-  if (fromProfile) {
-    return fromProfile;
-  }
-  try {
-    return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
-  } catch {
-    return "UTC";
-  }
-}
 
 /**
  * Builds the API bodies of one save.

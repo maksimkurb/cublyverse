@@ -35,9 +35,3 @@ SET email        = COALESCE(EXCLUDED.email, users.email),
     updated_at   = now()
 RETURNING *;
 
--- name: UpdateUserTimezone :one
-UPDATE users
-SET timezone   = $2,
-    updated_at = now()
-WHERE id = $1
-RETURNING *;

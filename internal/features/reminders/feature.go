@@ -1,7 +1,6 @@
 package reminders
 
 import (
-	"context"
 	"log/slog"
 	"time"
 
@@ -17,9 +16,6 @@ type Feature struct {
 	scheduler    *Scheduler
 	tickInterval time.Duration
 	logger       *slog.Logger
-	// timezone returns the profile time zone of a user; it is the default for a
-	// reminder created through MCP. Nil falls back to UTC.
-	timezone func(ctx context.Context, principalID string) (string, error)
 }
 
 var _ feature.Feature = (*Feature)(nil)
@@ -30,13 +26,6 @@ type FeatureOption func(*Feature)
 // WithTickInterval sets how often the scheduler looks for due reminders.
 func WithTickInterval(interval time.Duration) FeatureOption {
 	return func(f *Feature) { f.tickInterval = interval }
-}
-
-// WithTimezoneLookup supplies the user's profile time zone. The MCP create tool
-// uses it when the caller does not name a time zone, so an LLM does not have to
-// ask for one in the common case.
-func WithTimezoneLookup(lookup func(ctx context.Context, principalID string) (string, error)) FeatureOption {
-	return func(f *Feature) { f.timezone = lookup }
 }
 
 // NewFeature returns the feature around service.

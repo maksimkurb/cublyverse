@@ -197,7 +197,7 @@ func TestMCPOverStreamableHTTP(t *testing.T) {
 		Arguments: map[string]any{
 			"message":  "Проверка MCP",
 			"weekdays": []string{"fri"},
-			"time":     "18:00",
+			"time":     "18:00+03:00",
 			"timezone": "Europe/Moscow",
 		},
 	})
@@ -330,7 +330,7 @@ func TestPATScopeEnforcementHTTP(t *testing.T) {
 	readSession := environment.connect(readOnly)
 	result, err := readSession.CallTool(context.Background(), &mcp.CallToolParams{
 		Name:      "reminders_create",
-		Arguments: map[string]any{"message": "x", "weekdays": []string{"mon"}, "time": "09:00"},
+		Arguments: map[string]any{"message": "x", "weekdays": []string{"mon"}, "time": "09:00", "timezone": "UTC"},
 	})
 	if err != nil {
 		t.Fatalf("reminders_create: %v", err)
@@ -354,7 +354,7 @@ func TestMCPTokenOwnershipIsolation(t *testing.T) {
 		Arguments: map[string]any{
 			"message":    "Только для Алисы",
 			"month_days": []int{15},
-			"time":       "12:00",
+			"time":       "12:00+03:00",
 			"timezone":   "Europe/Moscow",
 		},
 	})

@@ -301,7 +301,7 @@ make gen-check    # перегенерировать и сравнить (исп
 | интеграционные тесты пропущены | нет Docker; это ожидаемо, `t.Skip` не ошибка. |
 | браузерный вход недоступен | не задан `OIDC_ISSUER`/`OIDC_CLIENT_ID`; локально используйте Mini App или тесты. |
 | `409 Conflict` в логах Telegram | второй поллер с тем же токеном; остановите n8n или другую копию. |
-| `403` на `PATCH /me` с cookie | клиент не прислал `Content-Type: application/json` (CSRF-правило). |
+| `403` на изменяющем запросе с cookie | клиент не прислал `Content-Type: application/json` (CSRF-правило). |
 
 ## Цели Makefile
 

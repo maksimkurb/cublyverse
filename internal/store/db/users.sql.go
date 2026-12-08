@@ -20,7 +20,7 @@ INSERT INTO users (
 ) VALUES (
     $1, $2, $3, $4
 )
-RETURNING id, oidc_issuer, oidc_subject, email, display_name, timezone, created_at, updated_at
+RETURNING id, oidc_issuer, oidc_subject, email, display_name, created_at, updated_at
 `
 
 type CreateUserParams struct {
@@ -44,7 +44,6 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, e
 		&i.OidcSubject,
 		&i.Email,
 		&i.DisplayName,
-		&i.Timezone,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -52,7 +51,7 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, e
 }
 
 const getUserByID = `-- name: GetUserByID :one
-SELECT id, oidc_issuer, oidc_subject, email, display_name, timezone, created_at, updated_at FROM users
+SELECT id, oidc_issuer, oidc_subject, email, display_name, created_at, updated_at FROM users
 WHERE id = $1
 `
 
@@ -65,7 +64,6 @@ func (q *Queries) GetUserByID(ctx context.Context, id pgtype.UUID) (User, error)
 		&i.OidcSubject,
 		&i.Email,
 		&i.DisplayName,
-		&i.Timezone,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -73,7 +71,7 @@ func (q *Queries) GetUserByID(ctx context.Context, id pgtype.UUID) (User, error)
 }
 
 const getUserByOIDC = `-- name: GetUserByOIDC :one
-SELECT id, oidc_issuer, oidc_subject, email, display_name, timezone, created_at, updated_at FROM users
+SELECT id, oidc_issuer, oidc_subject, email, display_name, created_at, updated_at FROM users
 WHERE oidc_issuer = $1 AND oidc_subject = $2
 `
 
@@ -91,36 +89,6 @@ func (q *Queries) GetUserByOIDC(ctx context.Context, arg GetUserByOIDCParams) (U
 		&i.OidcSubject,
 		&i.Email,
 		&i.DisplayName,
-		&i.Timezone,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-	)
-	return i, err
-}
-
-const updateUserTimezone = `-- name: UpdateUserTimezone :one
-UPDATE users
-SET timezone   = $2,
-    updated_at = now()
-WHERE id = $1
-RETURNING id, oidc_issuer, oidc_subject, email, display_name, timezone, created_at, updated_at
-`
-
-type UpdateUserTimezoneParams struct {
-	ID       pgtype.UUID `json:"id"`
-	Timezone string      `json:"timezone"`
-}
-
-func (q *Queries) UpdateUserTimezone(ctx context.Context, arg UpdateUserTimezoneParams) (User, error) {
-	row := q.db.QueryRow(ctx, updateUserTimezone, arg.ID, arg.Timezone)
-	var i User
-	err := row.Scan(
-		&i.ID,
-		&i.OidcIssuer,
-		&i.OidcSubject,
-		&i.Email,
-		&i.DisplayName,
-		&i.Timezone,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -140,7 +108,7 @@ ON CONFLICT (oidc_issuer, oidc_subject) DO UPDATE
 SET email        = COALESCE(EXCLUDED.email, users.email),
     display_name = COALESCE(EXCLUDED.display_name, users.display_name),
     updated_at   = now()
-RETURNING id, oidc_issuer, oidc_subject, email, display_name, timezone, created_at, updated_at
+RETURNING id, oidc_issuer, oidc_subject, email, display_name, created_at, updated_at
 `
 
 type UpsertUserFromOIDCParams struct {
@@ -167,7 +135,6 @@ func (q *Queries) UpsertUserFromOIDC(ctx context.Context, arg UpsertUserFromOIDC
 		&i.OidcSubject,
 		&i.Email,
 		&i.DisplayName,
-		&i.Timezone,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)

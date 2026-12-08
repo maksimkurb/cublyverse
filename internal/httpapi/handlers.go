@@ -49,27 +49,6 @@ func (h *handlers) GetMe(ctx context.Context, _ gen.GetMeRequestObject) (gen.Get
 	return gen.GetMe200JSONResponse(meFromProfile(profile)), nil
 }
 
-// UpdateMe implements PATCH /api/v1/me.
-func (h *handlers) UpdateMe(ctx context.Context, request gen.UpdateMeRequestObject) (gen.UpdateMeResponseObject, error) {
-	session, ok := sessionFrom(ctx)
-	if !ok || h.deps.Auth == nil {
-		return gen.UpdateMe401JSONResponse{
-			UnauthorizedJSONResponse: gen.UnauthorizedJSONResponse(errorPayload(codeUnauthorized, msgLoginRequired)),
-		}, nil
-	}
-	if request.Body == nil {
-		return gen.UpdateMe400JSONResponse(errorPayload(codeBadRequest, "Некорректный запрос")), nil
-	}
-	if err := auth.ValidateTimezone(request.Body.Timezone); err != nil {
-		return gen.UpdateMe400JSONResponse(errorPayload(codeBadRequest, "Неизвестный часовой пояс")), nil
-	}
-	profile, err := h.deps.Auth.UpdateTimezone(ctx, session.PrincipalID, request.Body.Timezone)
-	if err != nil {
-		return nil, err
-	}
-	return gen.UpdateMe200JSONResponse(meFromProfile(profile)), nil
-}
-
 // Logout implements POST /api/v1/auth/logout. Revoking is idempotent: a client
 // that lost its session must still be able to drop local state.
 func (h *handlers) Logout(ctx context.Context, _ gen.LogoutRequestObject) (gen.LogoutResponseObject, error) {
@@ -151,7 +130,6 @@ func meFromProfile(profile auth.Profile) gen.Me {
 		Id:          profile.User.ID,
 		Email:       profile.User.Email,
 		DisplayName: profile.User.DisplayName,
-		Timezone:    profile.User.Timezone,
 		CreatedAt:   profile.User.CreatedAt,
 		Bindings:    make([]gen.Binding, 0, len(profile.Bindings)),
 	}

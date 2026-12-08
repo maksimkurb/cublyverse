@@ -353,7 +353,7 @@ compose он указывает на `/data/matrix-crypto.db`, а `/data` — т
 
 ## Диагностика
 
-- `403` на `PATCH /me` из браузера — клиент не отправил
+- `403` на изменяющем запросе из браузера — клиент не отправил
   `Content-Type: application/json` (CSRF-правило, см. `docs/API.md`).
 - `503 unavailable` на `POST /api/v1/auth/telegram` — не задан
   `TELEGRAM_BOT_TOKEN`.

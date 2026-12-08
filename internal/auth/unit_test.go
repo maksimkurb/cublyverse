@@ -57,32 +57,6 @@ func TestUUIDRoundTrip(t *testing.T) {
 	}
 }
 
-func TestValidateTimezone(t *testing.T) {
-	tests := []struct {
-		name    string
-		value   string
-		wantErr bool
-	}{
-		{name: "UTC", value: "UTC"},
-		{name: "Moscow", value: "Europe/Moscow"},
-		{name: "fixed offset", value: "Etc/GMT-3"},
-		{name: "empty", value: "", wantErr: true},
-		{name: "unknown", value: "Mars/Olympus", wantErr: true},
-		{name: "server local", value: "Local", wantErr: true},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			err := ValidateTimezone(tt.value)
-			if tt.wantErr && err == nil {
-				t.Fatalf("ValidateTimezone(%q) = nil, want an error", tt.value)
-			}
-			if !tt.wantErr && err != nil {
-				t.Fatalf("ValidateTimezone(%q) = %v", tt.value, err)
-			}
-		})
-	}
-}
-
 func TestSessionCookieAttributes(t *testing.T) {
 	tests := []struct {
 		name       string

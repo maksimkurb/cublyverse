@@ -28,7 +28,6 @@ const user: Me = {
   id: "user-1",
   email: null,
   display_name: null,
-  timezone: "Europe/Moscow",
   created_at: "2026-01-15T09:30:00Z",
   bindings: [],
 };

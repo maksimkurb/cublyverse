@@ -54,9 +54,6 @@ func TestMigrateAndUsers(t *testing.T) {
 	if !created.ID.Valid {
 		t.Fatal("CreateUser returned an invalid id")
 	}
-	if created.Timezone != "UTC" {
-		t.Errorf("Timezone = %q, want %q (schema default)", created.Timezone, "UTC")
-	}
 	if created.CreatedAt.IsZero() || created.UpdatedAt.IsZero() {
 		t.Errorf("timestamps not set: created_at=%v updated_at=%v", created.CreatedAt, created.UpdatedAt)
 	}

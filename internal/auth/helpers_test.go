@@ -330,7 +330,6 @@ type meResponse struct {
 	ID          string `json:"id"`
 	Email       string `json:"email"`
 	DisplayName string `json:"display_name"`
-	Timezone    string `json:"timezone"`
 	CreatedAt   string `json:"created_at"`
 	Bindings    []struct {
 		Platform       string `json:"platform"`

@@ -8,6 +8,7 @@ import { personName } from "../workspaces/SpaceMembers";
 import { ReminderForm } from "./ReminderForm";
 import { useCreateReminder, useDeleteReminder, useUpdateReminder } from "./data";
 import { emptyFormValues, formValuesFromReminder, type SavePlan } from "./form";
+import { browserTimezone } from "./zone";
 
 /** Props of the modal editor. */
 export interface ReminderEditorProps {
@@ -15,7 +16,6 @@ export interface ReminderEditorProps {
   /** Reminder being edited; absent when creating. */
   reminder?: Reminder;
   /** Time zone of a new reminder (the profile one, with a browser fallback). */
-  defaultTimezone: string;
   /** Reminders space a new reminder goes to. */
   spaceId: string;
   /** The signed-in user, the default recipient. */
@@ -29,7 +29,7 @@ export interface ReminderEditorProps {
  * Sheet editor. It owns the network side of a save: `PUT` for the reminder
  * being edited and one `POST` per extra time; a create is `POST`s all the way.
  */
-export function ReminderEditor({ mode, reminder, defaultTimezone, spaceId, currentUserId, onClose, onFinished }: ReminderEditorProps) {
+export function ReminderEditor({ mode, reminder, spaceId, currentUserId, onClose, onFinished }: ReminderEditorProps) {
   useHostBackButton(onClose);
 
   const members = useWorkspaceMembers(reminder?.space_id ?? spaceId).data ?? [];
@@ -42,7 +42,9 @@ export function ReminderEditor({ mode, reminder, defaultTimezone, spaceId, curre
   const remove = useDeleteReminder();
 
   const title = mode === "edit" ? "Изменить напоминание" : "Новое напоминание";
-  const timezone = mode === "edit" && reminder ? reminder.timezone : defaultTimezone;
+  // Every save takes the zone of this browser; the form shows the time on its
+  // clock too (formValuesFromReminder converts it).
+  const timezone = browserTimezone();
   const initial = mode === "edit" && reminder ? formValuesFromReminder(reminder) : emptyFormValues();
 
   async function save(plan: SavePlan) {

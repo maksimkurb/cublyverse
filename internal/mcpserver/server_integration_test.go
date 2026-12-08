@@ -58,15 +58,7 @@ func newTestEnv(t *testing.T) *testEnv {
 		Logger:  logger,
 		Profile: authService.Profile,
 	})
-	reminders.NewFeature(service, logger,
-		reminders.WithTimezoneLookup(func(ctx context.Context, principalID string) (string, error) {
-			profile, err := authService.Profile(ctx, principalID)
-			if err != nil {
-				return "", err
-			}
-			return profile.User.Timezone, nil
-		}),
-	).RegisterMCP(env.server)
+	reminders.NewFeature(service, logger).RegisterMCP(env.server)
 	return env
 }
 
@@ -173,7 +165,7 @@ func TestReminderTools(t *testing.T) {
 	created, errText := call(t, session, "reminders_create", map[string]any{
 		"message":  "Выпить таблетку",
 		"weekdays": []string{"mon", "wed"},
-		"time":     "09:30",
+		"time":     "09:30+03:00",
 		"timezone": "Europe/Moscow",
 	})
 	if errText != "" {
@@ -183,8 +175,8 @@ func TestReminderTools(t *testing.T) {
 	if kind := requireString(t, created, "schedule_kind"); kind != "weekly" {
 		t.Errorf("schedule_kind = %q, want weekly", kind)
 	}
-	if timeOfDay := requireString(t, created, "time"); timeOfDay != "09:30" {
-		t.Errorf("time = %q, want 09:30", timeOfDay)
+	if timeOfDay := requireString(t, created, "time"); timeOfDay != "09:30+03:00" {
+		t.Errorf("time = %q, want 09:30+03:00", timeOfDay)
 	}
 	if tz := requireString(t, created, "time_zone"); tz != "Europe/Moscow" {
 		t.Errorf("time_zone = %q, want Europe/Moscow", tz)
@@ -193,8 +185,8 @@ func TestReminderTools(t *testing.T) {
 	if !ok || len(weekdays) != 2 || weekdays[0] != "mon" || weekdays[1] != "wed" {
 		t.Errorf("weekdays = %v, want [mon wed]", created["weekdays"])
 	}
-	if next := requireString(t, created, "next_due_at"); next == "" {
-		t.Error("next_due_at is empty for an enabled reminder")
+	if next := requireString(t, created, "next_due_at"); !strings.HasSuffix(next, "T09:30:00+03:00") {
+		t.Errorf("next_due_at = %q, want 09:30 with the Moscow offset", next)
 	}
 
 	listed, errText := call(t, session, "reminders_list", map[string]any{})
@@ -216,13 +208,13 @@ func TestReminderTools(t *testing.T) {
 
 	updated, errText := call(t, session, "reminders_update", map[string]any{
 		"id":       id,
-		"time":     "10:15",
+		"time":     "07:15Z",
 		"weekdays": []string{"2", "4"},
 	})
 	if errText != "" {
 		t.Fatalf("update: %s", errText)
 	}
-	if requireString(t, updated, "time") != "10:15" {
+	if requireString(t, updated, "time") != "10:15+03:00" {
 		t.Errorf("update did not change the time: %v", updated)
 	}
 	if requireString(t, updated, "message") != "Выпить таблетку" {
@@ -292,7 +284,7 @@ func TestReminderToolsOwnershipIsolation(t *testing.T) {
 	created, errText := call(t, aliceSession, "reminders_create", map[string]any{
 		"message":    "Только для Алисы",
 		"month_days": []int{15},
-		"time":       "12:00",
+		"time":       "12:00+03:00",
 		"timezone":   "Europe/Moscow",
 	})
 	if errText != "" {
@@ -334,8 +326,8 @@ func TestReminderToolsScopes(t *testing.T) {
 		tool string
 		args map[string]any
 	}{
-		{"reminders_create", map[string]any{"message": "x", "weekdays": []string{"mon"}, "time": "09:00"}},
-		{"reminders_update", map[string]any{"id": "6f1c0a3e-5b9d-4a1f-9c2b-7e8d0f1a2b3c", "time": "10:00"}},
+		{"reminders_create", map[string]any{"message": "x", "weekdays": []string{"mon"}, "time": "09:00", "timezone": "UTC"}},
+		{"reminders_update", map[string]any{"id": "6f1c0a3e-5b9d-4a1f-9c2b-7e8d0f1a2b3c", "time": "10:00+03:00"}},
 		{"reminders_delete", map[string]any{"id": "6f1c0a3e-5b9d-4a1f-9c2b-7e8d0f1a2b3c"}},
 		{"reminders_complete", map[string]any{"id": "6f1c0a3e-5b9d-4a1f-9c2b-7e8d0f1a2b3c"}},
 	} {
@@ -358,26 +350,46 @@ func TestReminderToolsScopes(t *testing.T) {
 	}
 }
 
-// TestReminderToolsDefaults checks the LLM-friendly defaults: the profile time
-// zone, a ten-minute repeat and an enabled reminder.
+// TestReminderToolsDefaults checks the LLM-friendly defaults: a ten-minute
+// repeat and an enabled reminder. The time must carry an offset; without an
+// IANA timezone the offset becomes a fixed zone.
 func TestReminderToolsDefaults(t *testing.T) {
 	env := newTestEnv(t)
 	user := env.createUser("defaults")
-	if _, err := env.auth.UpdateTimezone(context.Background(), user.ID, "Asia/Oral"); err != nil {
-		t.Fatalf("set profile time zone: %v", err)
-	}
 	session := env.connect(principal(user.ID, auth.ScopeRemindersRead, auth.ScopeRemindersWrite))
 
-	created, errText := call(t, session, "reminders_create", map[string]any{
-		"message":  "Без часового пояса",
+	_, errText := call(t, session, "reminders_create", map[string]any{
+		"message":  "Без смещения",
 		"weekdays": []string{"1", "3", "5"},
 		"time":     "08:00",
+	})
+	if !strings.Contains(errText, "explicit UTC offset") {
+		t.Fatalf("create with a bare time: error = %q, want an offset error", errText)
+	}
+
+	fixed, errText := call(t, session, "reminders_create", map[string]any{
+		"message":  "Только смещение",
+		"weekdays": []string{"1", "3", "5"},
+		"time":     "08:00+05:00",
+	})
+	if errText != "" {
+		t.Fatalf("create with an offset only: %s", errText)
+	}
+	if tz := requireString(t, fixed, "time_zone"); tz != "Etc/GMT-5" {
+		t.Errorf("time_zone = %q, want the fixed zone Etc/GMT-5", tz)
+	}
+
+	created, errText := call(t, session, "reminders_create", map[string]any{
+		"message":  "С часовым поясом",
+		"weekdays": []string{"1", "3", "5"},
+		"time":     "08:00+05:00",
+		"timezone": "Asia/Oral",
 	})
 	if errText != "" {
 		t.Fatalf("create: %s", errText)
 	}
 	if tz := requireString(t, created, "time_zone"); tz != "Asia/Oral" {
-		t.Errorf("time_zone = %q, want the profile time zone Asia/Oral", tz)
+		t.Errorf("time_zone = %q, want Asia/Oral", tz)
 	}
 	if repeat, ok := created["repeat_minutes"].(float64); !ok || repeat != 10 {
 		t.Errorf("repeat_minutes = %v, want 10", created["repeat_minutes"])
@@ -389,9 +401,6 @@ func TestReminderToolsDefaults(t *testing.T) {
 	identity, errText := call(t, session, "whoami", map[string]any{})
 	if errText != "" {
 		t.Fatalf("whoami: %s", errText)
-	}
-	if tz := requireString(t, identity, "time_zone"); tz != "Asia/Oral" {
-		t.Errorf("whoami time_zone = %q, want Asia/Oral", tz)
 	}
 	if email := requireString(t, identity, "email"); email != "defaults@example.com" {
 		t.Errorf("whoami email = %q", email)

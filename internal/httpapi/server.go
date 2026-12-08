@@ -48,8 +48,6 @@ type AuthService interface {
 	ResolveSession(ctx context.Context, r *http.Request) (auth.Session, bool)
 	// Profile returns the user and their messenger bindings.
 	Profile(ctx context.Context, principalID string) (auth.Profile, error)
-	// UpdateTimezone stores the user's IANA time zone.
-	UpdateTimezone(ctx context.Context, principalID, timezone string) (auth.Profile, error)
 	// RevokeSession invalidates the session of the current request.
 	RevokeSession(ctx context.Context, sessionID string) error
 	// AuthenticateTelegram exchanges Mini App initData for a session.

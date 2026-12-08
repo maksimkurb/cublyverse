@@ -4,7 +4,6 @@ import {
   emptyFormValues,
   formValuesFromReminder,
   buildSavePlan,
-  defaultTimezone,
   presetOf,
   applyPreset,
   validateForm,
@@ -275,16 +274,5 @@ describe("form values", () => {
     expect(form.monthMode).toBe("weekday");
     expect(form.monthWeekPosition).toBe(2);
     expect(form.monthWeekday).toBe(2);
-  });
-});
-
-describe("defaultTimezone", () => {
-  it("prefers the profile time zone", () => {
-    expect(defaultTimezone("Europe/Moscow")).toBe("Europe/Moscow");
-  });
-
-  it("falls back to the browser time zone", () => {
-    const browser = Intl.DateTimeFormat().resolvedOptions().timeZone;
-    expect(defaultTimezone("")).toBe(browser || "UTC");
   });
 });

@@ -95,9 +95,6 @@ func TestOIDCLoginAndSessions(t *testing.T) {
 	if me.Email != "user@example.com" || me.DisplayName != "Иван Петров" {
 		t.Errorf("profile = %+v, want the OIDC claims", me)
 	}
-	if me.Timezone != "UTC" {
-		t.Errorf("timezone = %q, want the schema default UTC", me.Timezone)
-	}
 	if !strings.Contains(body, `"bindings":[]`) {
 		t.Errorf("bindings must be an empty array, got: %s", body)
 	}
@@ -106,27 +103,17 @@ func TestOIDCLoginAndSessions(t *testing.T) {
 	resp, body = client.do(http.MethodGet, callbackURL, "", "", "")
 	requireStatus(t, resp, http.StatusGone, body)
 
-	// PATCH /me with JSON updates the time zone.
-	resp, body = client.patchJSON("/api/v1/me", `{"timezone":"Europe/Moscow"}`, "")
-	requireStatus(t, resp, http.StatusOK, body)
-	if got := decodeJSON[meResponse](t, body).Timezone; got != "Europe/Moscow" {
-		t.Fatalf("timezone = %q, want Europe/Moscow", got)
-	}
-
-	// An unknown time zone is a bad request and changes nothing.
-	resp, body = client.patchJSON("/api/v1/me", `{"timezone":"Mars/Olympus"}`, "")
-	requireStatus(t, resp, http.StatusBadRequest, body)
-
 	// CSRF: a cookie session cannot send a form-encoded mutating request.
-	resp, body = client.do(http.MethodPatch, app.baseURL+"/api/v1/me",
-		"timezone=UTC", "application/x-www-form-urlencoded", "")
+	resp, body = client.do(http.MethodPost, app.baseURL+"/api/v1/tokens",
+		"name=csrf", "application/x-www-form-urlencoded", "")
 	requireStatus(t, resp, http.StatusForbidden, body)
 
-	// The same PATCH through the Authorization header is not affected: only
+	// The same request through the Authorization header is not affected: only
 	// cookie sessions need the JSON content type.
 	session := app.seedSession(t, me.ID, auth.SessionKindBearer)
-	resp, body = client.patchJSON("/api/v1/me", `{"timezone":"UTC"}`, session.Token)
-	requireStatus(t, resp, http.StatusOK, body)
+	resp, body = client.do(http.MethodPost, app.baseURL+"/api/v1/tokens",
+		`{"name":"bearer","scopes":["reminders:read"]}`, "application/json", session.Token)
+	requireStatus(t, resp, http.StatusCreated, body)
 
 	// Logout revokes the token immediately.
 	resp, body = client.do(http.MethodPost, app.baseURL+"/api/v1/auth/logout", `{}`, "application/json", session.Token)
@@ -301,7 +288,7 @@ func TestProfileJSONShape(t *testing.T) {
 	if err := json.Unmarshal([]byte(body), &raw); err != nil {
 		t.Fatalf("decode: %v", err)
 	}
-	for _, field := range []string{"id", "timezone", "created_at", "bindings"} {
+	for _, field := range []string{"id", "created_at", "bindings"} {
 		if _, ok := raw[field]; !ok {
 			t.Errorf("profile misses %q: %s", field, body)
 		}

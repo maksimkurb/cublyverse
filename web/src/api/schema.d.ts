@@ -47,17 +47,7 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /**
-         * Update the current user's settings
-         * @description Updates the profile fields a user may change themselves. Only the time
-         *     zone is editable so far.
-         *
-         *     A request authenticated with the browser cookie must send
-         *     `Content-Type: application/json`. Together with `SameSite=Lax` this
-         *     prevents cross-site request forgery: a plain HTML form cannot send that
-         *     media type.
-         */
-        patch: operations["updateMe"];
+        patch?: never;
         trace?: never;
     };
     "/auth/logout": {
@@ -1532,12 +1522,6 @@ export interface components {
              */
             display_name?: string | null;
             /**
-             * @description IANA time zone used for the user's schedules and notifications.
-             *     Defaults to `UTC` until changed with `PATCH /me`.
-             * @example Europe/Moscow
-             */
-            timezone: string;
-            /**
              * Format: date-time
              * @description When the user row was created.
              * @example 2026-01-15T09:30:00Z
@@ -1574,15 +1558,6 @@ export interface components {
              * @example 2026-01-15T09:31:00Z
              */
             verified_at: string;
-        };
-        /** @description Fields of the profile a user may change themselves. */
-        UpdateMeRequest: {
-            /**
-             * @description IANA time zone name, for example `Europe/Moscow`. Unknown names are
-             *     rejected with `400`.
-             * @example Europe/Moscow
-             */
-            timezone: string;
         };
         /** @description Raw payload of the Telegram Mini App. */
         TelegramInitData: {
@@ -3161,41 +3136,6 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
-        };
-    };
-    updateMe: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["UpdateMeRequest"];
-            };
-        };
-        responses: {
-            /** @description The updated profile. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Me"];
-                };
-            };
-            /** @description The payload is invalid, for example an unknown time zone. */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
         };
     };
     logout: {

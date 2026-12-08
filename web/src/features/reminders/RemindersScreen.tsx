@@ -11,7 +11,7 @@ import { SpaceButton, SpaceState } from "../workspaces/SpaceBar";
 import { useCurrentWorkspace } from "../workspaces/selection";
 import { ReminderEditor } from "./ReminderEditor";
 import { toggleBody, useCompleteReminder, useRemindersQuery, useUpdateReminder } from "./data";
-import { defaultTimezone, weekdayOptions } from "./form";
+import { weekdayOptions } from "./form";
 import { reminderScheduleLine, reminderStatusLine, scheduleChipLabel } from "./format";
 
 type EditorState = { mode: "create" } | { mode: "edit"; reminder: Reminder } | null;
@@ -237,7 +237,6 @@ export default function RemindersScreen() {
         <ReminderEditor
           mode={editor.mode}
           reminder={editor.mode === "edit" ? editor.reminder : undefined}
-          defaultTimezone={defaultTimezone(user.timezone)}
           spaceId={spaceId}
           currentUserId={user.id}
           onClose={() => setEditor(null)}

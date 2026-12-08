@@ -43,6 +43,10 @@ func (fakeAuth) Profile(context.Context, string) (auth.Profile, error) {
 	return auth.Profile{}, errNotUsed
 }
 
+func (fakeAuth) UpdateDeliveryMode(context.Context, string, string) (auth.Profile, error) {
+	return auth.Profile{}, errNotUsed
+}
+
 func (fakeAuth) RevokeSession(context.Context, string) error { return nil }
 
 func (fakeAuth) AuthenticateTelegram(context.Context, string) (auth.TelegramAuthResult, error) {

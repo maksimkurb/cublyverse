@@ -100,6 +100,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 	// bot commands and the scheduler. The delivery adapter is attached to the
 	// messenger runtime in startBot.
 	delivery := newMessengerDelivery(logger)
+	delivery.profile = authService.Profile
 	reminderService := reminders.New(st,
 		reminders.WithLogger(logger),
 		reminders.WithDelivery(delivery),
@@ -328,6 +329,7 @@ func (a *App) transports(interactions unibot.InteractionStore, router *bot.Route
 			Password:     a.cfg.Matrix.Password,
 			CryptoDBPath: a.cfg.Matrix.CryptoDBPath,
 			PickleKey:    []byte(a.cfg.Matrix.PickleKey),
+			Logger:       a.logger,
 		}, interactions)
 		if err != nil {
 			return nil, fmt.Errorf("configure matrix transport: %w", err)

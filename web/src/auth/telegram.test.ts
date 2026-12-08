@@ -18,7 +18,7 @@ describe("signInWithTelegram", () => {
         status: "ok",
         token: "secret-token",
         expires_at: "2026-01-16T09:30:00Z",
-        user: { id: "user-1", created_at: "2026-01-15T09:30:00Z", bindings: [] },
+        user: { id: "user-1", delivery_mode: "telegram_then_matrix", created_at: "2026-01-15T09:30:00Z", bindings: [] },
       }),
     );
 

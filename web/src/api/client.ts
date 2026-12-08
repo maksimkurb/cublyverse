@@ -5,6 +5,7 @@ import type { components, paths } from "./schema";
 
 /** Payload types generated from `api/openapi.yaml`. */
 export type Me = components["schemas"]["Me"];
+export type DeliveryMode = components["schemas"]["DeliveryMode"];
 export type Reminder = components["schemas"]["Reminder"];
 export type ReminderOccurrence = components["schemas"]["ReminderOccurrence"];
 export type CreateReminderRequest = components["schemas"]["CreateReminderRequest"];

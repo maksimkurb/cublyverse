@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"html"
+	"log/slog"
 	"strings"
 	"sync"
 	"time"
@@ -22,6 +23,9 @@ type Config struct {
 	Password     string
 	CryptoDBPath string
 	PickleKey    []byte
+	// Logger records setup failures that do not stop the transport. Nil means
+	// slog.Default().
+	Logger *slog.Logger
 }
 
 type Adapter struct {
@@ -47,6 +51,9 @@ func New(cfg Config, interactions unibot.InteractionStore) (*Adapter, error) {
 	}
 	if interactions == nil {
 		return nil, errors.New("interaction store is required")
+	}
+	if cfg.Logger == nil {
+		cfg.Logger = slog.Default()
 	}
 	client, err := mautrix.NewClient(cfg.Homeserver, "", "")
 	if err != nil {
@@ -105,6 +112,12 @@ func (a *Adapter) Start(parent context.Context) error {
 	}
 	a.crypto = helper
 	a.client.Crypto = helper
+	if err := a.ensureCrossSigning(parent); err != nil {
+		// Messages still go out encrypted; clients only flag the device as
+		// unverified, so this must not stop the transport.
+		a.cfg.Logger.WarnContext(parent, "matrix cross-signing setup failed; the bot device stays unverified",
+			slog.String("error", err.Error()))
+	}
 
 	ctx, cancel := context.WithCancel(parent)
 	a.cancel = cancel
@@ -114,6 +127,52 @@ func (a *Adapter) Start(parent context.Context) error {
 		defer close(a.events)
 		_ = a.client.SyncWithContext(ctx)
 	}()
+	return nil
+}
+
+// ensureCrossSigning makes the bot device verified by its own account, so
+// clients stop showing "encrypted by a device not verified by its owner".
+//
+// The first start creates the cross-signing keys and keeps their private
+// parts in server-side secret storage (SSSS) under a key derived from the
+// pickle key. A later start with a new device (lost crypto database) restores
+// them from there and signs the new device; no extra secret is needed.
+func (a *Adapter) ensureCrossSigning(ctx context.Context) error {
+	mach := a.crypto.Machine()
+	hasKeys, verified, err := mach.GetOwnVerificationStatus(ctx)
+	if err != nil {
+		return fmt.Errorf("read own verification status: %w", err)
+	}
+	if verified {
+		return nil
+	}
+	passphrase := string(a.cfg.PickleKey)
+	if !hasKeys {
+		if _, _, err := mach.GenerateAndUploadCrossSigningKeysWithPassword(ctx, a.cfg.Password, passphrase); err != nil {
+			return fmt.Errorf("create cross-signing keys: %w", err)
+		}
+		a.cfg.Logger.InfoContext(ctx, "matrix cross-signing keys created")
+	} else {
+		keyID, keyData, err := mach.SSSS.GetDefaultKeyData(ctx)
+		if err != nil {
+			return fmt.Errorf("read secret storage key: %w", err)
+		}
+		key, err := keyData.VerifyPassphrase(keyID, passphrase)
+		if err != nil {
+			return fmt.Errorf("unlock secret storage (keys made by another client or another pickle key?): %w", err)
+		}
+		if err := mach.FetchCrossSigningKeysFromSSSS(ctx, key); err != nil {
+			return fmt.Errorf("restore cross-signing keys: %w", err)
+		}
+	}
+	if err := mach.SignOwnDevice(ctx, mach.OwnIdentity()); err != nil {
+		return fmt.Errorf("sign own device: %w", err)
+	}
+	if err := mach.SignOwnMasterKey(ctx); err != nil {
+		return fmt.Errorf("sign own master key: %w", err)
+	}
+	a.cfg.Logger.InfoContext(ctx, "matrix device verified with cross-signing",
+		slog.String("device_id", a.client.DeviceID.String()))
 	return nil
 }
 

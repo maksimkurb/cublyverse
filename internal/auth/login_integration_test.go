@@ -103,6 +103,19 @@ func TestOIDCLoginAndSessions(t *testing.T) {
 	resp, body = client.do(http.MethodGet, callbackURL, "", "", "")
 	requireStatus(t, resp, http.StatusGone, body)
 
+	// The delivery mode defaults to Telegram with Matrix as the fallback and
+	// can be changed with PATCH /me.
+	if me.DeliveryMode != "telegram_then_matrix" {
+		t.Errorf("delivery_mode = %q, want the default telegram_then_matrix", me.DeliveryMode)
+	}
+	resp, body = client.patchJSON("/api/v1/me", `{"delivery_mode":"all"}`, "")
+	requireStatus(t, resp, http.StatusOK, body)
+	if got := decodeJSON[meResponse](t, body).DeliveryMode; got != "all" {
+		t.Fatalf("delivery_mode = %q, want all", got)
+	}
+	resp, body = client.patchJSON("/api/v1/me", `{"delivery_mode":"pigeon"}`, "")
+	requireStatus(t, resp, http.StatusBadRequest, body)
+
 	// CSRF: a cookie session cannot send a form-encoded mutating request.
 	resp, body = client.do(http.MethodPost, app.baseURL+"/api/v1/tokens",
 		"name=csrf", "application/x-www-form-urlencoded", "")
@@ -288,7 +301,7 @@ func TestProfileJSONShape(t *testing.T) {
 	if err := json.Unmarshal([]byte(body), &raw); err != nil {
 		t.Fatalf("decode: %v", err)
 	}
-	for _, field := range []string{"id", "created_at", "bindings"} {
+	for _, field := range []string{"id", "delivery_mode", "created_at", "bindings"} {
 		if _, ok := raw[field]; !ok {
 			t.Errorf("profile misses %q: %s", field, body)
 		}

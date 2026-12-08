@@ -49,6 +49,27 @@ func (h *handlers) GetMe(ctx context.Context, _ gen.GetMeRequestObject) (gen.Get
 	return gen.GetMe200JSONResponse(meFromProfile(profile)), nil
 }
 
+// UpdateMe implements PATCH /api/v1/me.
+func (h *handlers) UpdateMe(ctx context.Context, request gen.UpdateMeRequestObject) (gen.UpdateMeResponseObject, error) {
+	session, ok := sessionFrom(ctx)
+	if !ok || h.deps.Auth == nil {
+		return gen.UpdateMe401JSONResponse{
+			UnauthorizedJSONResponse: gen.UnauthorizedJSONResponse(errorPayload(codeUnauthorized, msgLoginRequired)),
+		}, nil
+	}
+	if request.Body == nil {
+		return gen.UpdateMe400JSONResponse(errorPayload(codeBadRequest, "Некорректный запрос")), nil
+	}
+	profile, err := h.deps.Auth.UpdateDeliveryMode(ctx, session.PrincipalID, string(request.Body.DeliveryMode))
+	if errors.Is(err, auth.ErrUnknownDeliveryMode) {
+		return gen.UpdateMe400JSONResponse(errorPayload(codeBadRequest, "Неизвестный способ доставки")), nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return gen.UpdateMe200JSONResponse(meFromProfile(profile)), nil
+}
+
 // Logout implements POST /api/v1/auth/logout. Revoking is idempotent: a client
 // that lost its session must still be able to drop local state.
 func (h *handlers) Logout(ctx context.Context, _ gen.LogoutRequestObject) (gen.LogoutResponseObject, error) {
@@ -127,11 +148,12 @@ func (h *handlers) currentProfile(ctx context.Context) (auth.Profile, error) {
 // meFromProfile maps the service profile to the API schema.
 func meFromProfile(profile auth.Profile) gen.Me {
 	me := gen.Me{
-		Id:          profile.User.ID,
-		Email:       profile.User.Email,
-		DisplayName: profile.User.DisplayName,
-		CreatedAt:   profile.User.CreatedAt,
-		Bindings:    make([]gen.Binding, 0, len(profile.Bindings)),
+		Id:           profile.User.ID,
+		Email:        profile.User.Email,
+		DisplayName:  profile.User.DisplayName,
+		DeliveryMode: gen.DeliveryMode(profile.User.DeliveryMode),
+		CreatedAt:    profile.User.CreatedAt,
+		Bindings:     make([]gen.Binding, 0, len(profile.Bindings)),
 	}
 	for _, binding := range profile.Bindings {
 		me.Bindings = append(me.Bindings, gen.Binding{

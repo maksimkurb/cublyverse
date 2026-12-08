@@ -334,13 +334,14 @@ type Session struct {
 }
 
 type User struct {
-	ID          pgtype.UUID `json:"id"`
-	OidcIssuer  string      `json:"oidc_issuer"`
-	OidcSubject string      `json:"oidc_subject"`
-	Email       *string     `json:"email"`
-	DisplayName *string     `json:"display_name"`
-	CreatedAt   time.Time   `json:"created_at"`
-	UpdatedAt   time.Time   `json:"updated_at"`
+	ID           pgtype.UUID `json:"id"`
+	OidcIssuer   string      `json:"oidc_issuer"`
+	OidcSubject  string      `json:"oidc_subject"`
+	Email        *string     `json:"email"`
+	DisplayName  *string     `json:"display_name"`
+	CreatedAt    time.Time   `json:"created_at"`
+	UpdatedAt    time.Time   `json:"updated_at"`
+	DeliveryMode string      `json:"delivery_mode"`
 }
 
 type Workspace struct {

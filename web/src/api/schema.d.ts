@@ -47,7 +47,17 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Update the current user's settings
+         * @description Updates the settings a user may change themselves. Only the delivery
+         *     mode of reminders is editable so far.
+         *
+         *     A request authenticated with the browser cookie must send
+         *     `Content-Type: application/json`. Together with `SameSite=Lax` this
+         *     prevents cross-site request forgery: a plain HTML form cannot send that
+         *     media type. A personal access token cannot change the profile (`403`).
+         */
+        patch: operations["updateMe"];
         trace?: never;
     };
     "/auth/logout": {
@@ -1521,6 +1531,7 @@ export interface components {
              * @example Иван Петров
              */
             display_name?: string | null;
+            delivery_mode: components["schemas"]["DeliveryMode"];
             /**
              * Format: date-time
              * @description When the user row was created.
@@ -1558,6 +1569,19 @@ export interface components {
              * @example 2026-01-15T09:31:00Z
              */
             verified_at: string;
+        };
+        /**
+         * @description Where the user's reminders go: only Telegram, only Matrix, Telegram
+         *     with Matrix as the fallback when Telegram fails, or every bound
+         *     messenger. A single-messenger mode whose messenger is not bound falls
+         *     back to the bound ones, so a reminder is never dropped silently.
+         * @example telegram_then_matrix
+         * @enum {string}
+         */
+        DeliveryMode: "telegram" | "matrix" | "telegram_then_matrix" | "all";
+        /** @description Settings a user may change themselves. */
+        UpdateMeRequest: {
+            delivery_mode: components["schemas"]["DeliveryMode"];
         };
         /** @description Raw payload of the Telegram Mini App. */
         TelegramInitData: {
@@ -3136,6 +3160,41 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+        };
+    };
+    updateMe: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateMeRequest"];
+            };
+        };
+        responses: {
+            /** @description The updated profile. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Me"];
+                };
+            };
+            /** @description The payload is invalid, for example an unknown delivery mode. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
         };
     };
     logout: {

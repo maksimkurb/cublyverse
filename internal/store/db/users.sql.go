@@ -20,7 +20,7 @@ INSERT INTO users (
 ) VALUES (
     $1, $2, $3, $4
 )
-RETURNING id, oidc_issuer, oidc_subject, email, display_name, created_at, updated_at
+RETURNING id, oidc_issuer, oidc_subject, email, display_name, created_at, updated_at, delivery_mode
 `
 
 type CreateUserParams struct {
@@ -46,12 +46,13 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, e
 		&i.DisplayName,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.DeliveryMode,
 	)
 	return i, err
 }
 
 const getUserByID = `-- name: GetUserByID :one
-SELECT id, oidc_issuer, oidc_subject, email, display_name, created_at, updated_at FROM users
+SELECT id, oidc_issuer, oidc_subject, email, display_name, created_at, updated_at, delivery_mode FROM users
 WHERE id = $1
 `
 
@@ -66,12 +67,13 @@ func (q *Queries) GetUserByID(ctx context.Context, id pgtype.UUID) (User, error)
 		&i.DisplayName,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.DeliveryMode,
 	)
 	return i, err
 }
 
 const getUserByOIDC = `-- name: GetUserByOIDC :one
-SELECT id, oidc_issuer, oidc_subject, email, display_name, created_at, updated_at FROM users
+SELECT id, oidc_issuer, oidc_subject, email, display_name, created_at, updated_at, delivery_mode FROM users
 WHERE oidc_issuer = $1 AND oidc_subject = $2
 `
 
@@ -91,6 +93,36 @@ func (q *Queries) GetUserByOIDC(ctx context.Context, arg GetUserByOIDCParams) (U
 		&i.DisplayName,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.DeliveryMode,
+	)
+	return i, err
+}
+
+const updateUserDeliveryMode = `-- name: UpdateUserDeliveryMode :one
+UPDATE users
+SET delivery_mode = $2,
+    updated_at    = now()
+WHERE id = $1
+RETURNING id, oidc_issuer, oidc_subject, email, display_name, created_at, updated_at, delivery_mode
+`
+
+type UpdateUserDeliveryModeParams struct {
+	ID           pgtype.UUID `json:"id"`
+	DeliveryMode string      `json:"delivery_mode"`
+}
+
+func (q *Queries) UpdateUserDeliveryMode(ctx context.Context, arg UpdateUserDeliveryModeParams) (User, error) {
+	row := q.db.QueryRow(ctx, updateUserDeliveryMode, arg.ID, arg.DeliveryMode)
+	var i User
+	err := row.Scan(
+		&i.ID,
+		&i.OidcIssuer,
+		&i.OidcSubject,
+		&i.Email,
+		&i.DisplayName,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.DeliveryMode,
 	)
 	return i, err
 }
@@ -108,7 +140,7 @@ ON CONFLICT (oidc_issuer, oidc_subject) DO UPDATE
 SET email        = COALESCE(EXCLUDED.email, users.email),
     display_name = COALESCE(EXCLUDED.display_name, users.display_name),
     updated_at   = now()
-RETURNING id, oidc_issuer, oidc_subject, email, display_name, created_at, updated_at
+RETURNING id, oidc_issuer, oidc_subject, email, display_name, created_at, updated_at, delivery_mode
 `
 
 type UpsertUserFromOIDCParams struct {
@@ -137,6 +169,7 @@ func (q *Queries) UpsertUserFromOIDC(ctx context.Context, arg UpsertUserFromOIDC
 		&i.DisplayName,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.DeliveryMode,
 	)
 	return i, err
 }

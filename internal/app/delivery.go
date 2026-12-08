@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"sync"
 
+	"github.com/maksimkurb/cublyverse/internal/auth"
 	unibot "github.com/maksimkurb/cublyverse/unibot"
 )
 
@@ -24,6 +25,9 @@ var errNoMessenger = errors.New("no messenger transport is configured")
 // database but no bot.
 type messengerDelivery struct {
 	logger *slog.Logger
+	// profile loads the delivery mode and the bindings of a recipient. Nil
+	// means the default mode for everybody.
+	profile func(ctx context.Context, principalID string) (auth.Profile, error)
 
 	mu      sync.RWMutex
 	runtime *unibot.Runtime
@@ -44,17 +48,15 @@ func (d *messengerDelivery) attach(runtime *unibot.Runtime) {
 	d.runtime = runtime
 }
 
-// Send delivers a reminder over the first working messenger. Telegram is
-// preferred because it renders the HTML subset and inline buttons best; Matrix
-// is the fallback.
+// Send delivers a reminder the way the recipient chose (auth.User.DeliveryMode).
+// Confirming in any messenger edits and later deletes all copies, because
+// every reference is kept.
 func (d *messengerDelivery) Send(ctx context.Context, principalID string, message unibot.Message) ([]unibot.SentMessage, error) {
 	runtime := d.attached()
 	if runtime == nil {
 		return nil, errNoMessenger
 	}
-	sent, err := runtime.SendToPrincipal(ctx, unibot.PrincipalID(principalID), message, unibot.DeliveryOptions{
-		Preferred: []unibot.Platform{unibot.PlatformTelegram, unibot.PlatformMatrix},
-	})
+	sent, err := runtime.SendToPrincipal(ctx, unibot.PrincipalID(principalID), message, d.options(ctx, principalID))
 	if len(sent) > 0 {
 		// Partially successful: the message reached at least one messenger, so
 		// the reminder did fire. The failed platform is worth a warning only.
@@ -104,4 +106,45 @@ func (d *messengerDelivery) attached() *unibot.Runtime {
 	d.mu.RLock()
 	defer d.mu.RUnlock()
 	return d.runtime
+}
+
+// options turns the recipient's delivery mode into runtime options. A mode
+// naming one messenger the user has not bound falls back to every bound
+// messenger: a reminder is never dropped because of a stale setting.
+func (d *messengerDelivery) options(ctx context.Context, principalID string) unibot.DeliveryOptions {
+	opts := unibot.DeliveryOptions{
+		Preferred: []unibot.Platform{unibot.PlatformTelegram, unibot.PlatformMatrix},
+	}
+	if d.profile == nil {
+		return opts
+	}
+	profile, err := d.profile(ctx, principalID)
+	if err != nil {
+		d.logger.WarnContext(ctx, "delivery mode lookup failed; using the default",
+			slog.String("principal_id", principalID), slog.String("error", err.Error()))
+		return opts
+	}
+	return deliveryOptions(profile, opts)
+}
+
+func deliveryOptions(profile auth.Profile, opts unibot.DeliveryOptions) unibot.DeliveryOptions {
+	only := func(platform unibot.Platform) unibot.DeliveryOptions {
+		for _, binding := range profile.Bindings {
+			if binding.Platform == string(platform) {
+				opts.Platforms = []unibot.Platform{platform}
+				return opts
+			}
+		}
+		opts.Fanout = true
+		return opts
+	}
+	switch profile.User.DeliveryMode {
+	case auth.DeliveryTelegram:
+		return only(unibot.PlatformTelegram)
+	case auth.DeliveryMatrix:
+		return only(unibot.PlatformMatrix)
+	case auth.DeliveryAll:
+		opts.Fanout = true
+	}
+	return opts
 }

@@ -132,6 +132,45 @@ paths:
                 $ref: "#/components/schemas/Me"
         "401":
           $ref: "#/components/responses/Unauthorized"
+    patch:
+      operationId: updateMe
+      tags:
+        - identity
+      summary: Update the current user's settings
+      description: |
+        Updates the settings a user may change themselves. Only the delivery
+        mode of reminders is editable so far.
+
+        A request authenticated with the browser cookie must send
+        `Content-Type: application/json`. Together with `SameSite=Lax` this
+        prevents cross-site request forgery: a plain HTML form cannot send that
+        media type. A personal access token cannot change the profile (`403`).
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateMeRequest"
+      responses:
+        "200":
+          description: The updated profile.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Me"
+        "400":
+          description: The payload is invalid, for example an unknown delivery mode.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
 
   /auth/logout:
     post:
@@ -2731,6 +2770,7 @@ components:
         matching Mini App `initData`.
       required:
         - id
+        - delivery_mode
         - created_at
         - bindings
       properties:
@@ -2748,6 +2788,8 @@ components:
           nullable: true
           description: Display name from the SSO provider, if it sends one.
           example: Иван Петров
+        delivery_mode:
+          $ref: "#/components/schemas/DeliveryMode"
         created_at:
           type: string
           format: date-time
@@ -2793,6 +2835,30 @@ components:
           format: date-time
           description: When the user confirmed the binding.
           example: "2026-01-15T09:31:00Z"
+
+    DeliveryMode:
+      type: string
+      enum:
+        - telegram
+        - matrix
+        - telegram_then_matrix
+        - all
+      description: |
+        Where the user's reminders go: only Telegram, only Matrix, Telegram
+        with Matrix as the fallback when Telegram fails, or every bound
+        messenger. A single-messenger mode whose messenger is not bound falls
+        back to the bound ones, so a reminder is never dropped silently.
+      example: telegram_then_matrix
+
+    UpdateMeRequest:
+      type: object
+      additionalProperties: false
+      description: Settings a user may change themselves.
+      required:
+        - delivery_mode
+      properties:
+        delivery_mode:
+          $ref: "#/components/schemas/DeliveryMode"
 
     TelegramInitData:
       type: object

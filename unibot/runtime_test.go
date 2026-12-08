@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"strings"
 	"sync"
@@ -130,6 +131,52 @@ func TestSendToPrincipalFallsBack(t *testing.T) {
 	}
 	if tg.sends != 1 || mx.sends != 1 {
 		t.Fatalf("send counts telegram=%d matrix=%d", tg.sends, mx.sends)
+	}
+}
+
+func TestSendToPrincipalOptions(t *testing.T) {
+	identity := &testIdentity{bindings: []Binding{
+		{PrincipalID: "p", Platform: PlatformMatrix, RemoteUserID: "@u:x", ConversationID: "!r:x"},
+		{PrincipalID: "p", Platform: PlatformTelegram, RemoteUserID: "42", ConversationID: "42"},
+	}}
+	tests := []struct {
+		name      string
+		tgErr     error
+		only      []Platform
+		wantSent  []Platform
+		wantError bool
+	}{
+		{name: "every messenger gets it", wantSent: []Platform{PlatformTelegram, PlatformMatrix}},
+		{name: "one down still delivers", tgErr: errors.New("down"), wantSent: []Platform{PlatformMatrix}, wantError: true},
+		{name: "platform filter", only: []Platform{PlatformMatrix}, wantSent: []Platform{PlatformMatrix}},
+		{name: "filtered platform down fails", tgErr: errors.New("down"), only: []Platform{PlatformTelegram}, wantSent: []Platform{}, wantError: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			tg := &testTransport{platform: PlatformTelegram, err: tt.tgErr}
+			mx := &testTransport{platform: PlatformMatrix}
+			r, err := NewRuntime(identity, func(context.Context, *Context, ResolvedEvent) error { return nil }, tg, mx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+			defer cancel()
+			sent, err := r.SendToPrincipal(ctx, "p", Message{Text: "hello"}, DeliveryOptions{
+				Preferred: []Platform{PlatformTelegram, PlatformMatrix},
+				Fanout:    true,
+				Platforms: tt.only,
+			})
+			if (err != nil) != tt.wantError {
+				t.Fatalf("SendToPrincipal error = %v, want error %v", err, tt.wantError)
+			}
+			got := make([]Platform, 0, len(sent))
+			for _, message := range sent {
+				got = append(got, message.Platform)
+			}
+			if fmt.Sprint(got) != fmt.Sprint(tt.wantSent) {
+				t.Fatalf("sent to %v, want %v", got, tt.wantSent)
+			}
+		})
 	}
 }
 

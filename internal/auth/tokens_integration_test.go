@@ -195,6 +195,10 @@ func TestAPITokens(t *testing.T) {
 			"", "application/json", created.Token)
 		requireStatus(t, resp, http.StatusForbidden, body)
 
+		// Profile changes need a session.
+		resp, body = client.patchJSON("/api/v1/me", `{"delivery_mode":"all"}`, created.Token)
+		requireStatus(t, resp, http.StatusForbidden, body)
+
 		// The token must still be alive: a forbidden call is not a revocation.
 		resp, body = client.getWithBearer("/api/v1/me", created.Token)
 		requireStatus(t, resp, http.StatusOK, body)

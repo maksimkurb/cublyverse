@@ -221,7 +221,41 @@ type User struct {
 	ID          string
 	Email       *string
 	DisplayName *string
-	CreatedAt   time.Time
+	// DeliveryMode is where reminders go when several messengers are bound:
+	// one of the DeliveryMode* constants.
+	DeliveryMode string
+	CreatedAt    time.Time
+}
+
+// Delivery modes of a user.
+const (
+	DeliveryTelegram           = "telegram"
+	DeliveryMatrix             = "matrix"
+	DeliveryTelegramThenMatrix = "telegram_then_matrix"
+	DeliveryAll                = "all"
+)
+
+// ErrUnknownDeliveryMode rejects a value outside the DeliveryMode* constants.
+var ErrUnknownDeliveryMode = errors.New("unknown delivery mode")
+
+// UpdateDeliveryMode stores where the user's reminders go.
+func (s *Service) UpdateDeliveryMode(ctx context.Context, principalID, mode string) (Profile, error) {
+	switch mode {
+	case DeliveryTelegram, DeliveryMatrix, DeliveryTelegramThenMatrix, DeliveryAll:
+	default:
+		return Profile{}, ErrUnknownDeliveryMode
+	}
+	userID, err := parseUUID(principalID)
+	if err != nil {
+		return Profile{}, err
+	}
+	if _, err := s.st.Queries().UpdateUserDeliveryMode(ctx, db.UpdateUserDeliveryModeParams{
+		ID:           userID,
+		DeliveryMode: mode,
+	}); err != nil {
+		return Profile{}, fmt.Errorf("update delivery mode: %w", err)
+	}
+	return s.Profile(ctx, principalID)
 }
 
 // Binding is a verified messenger account.
@@ -421,10 +455,11 @@ func (s *Service) MessengerBindings(ctx context.Context, principalID string) ([]
 
 func userFromRow(row db.User) User {
 	return User{
-		ID:          formatUUID(row.ID),
-		Email:       row.Email,
-		DisplayName: row.DisplayName,
-		CreatedAt:   row.CreatedAt,
+		ID:           formatUUID(row.ID),
+		Email:        row.Email,
+		DisplayName:  row.DisplayName,
+		DeliveryMode: row.DeliveryMode,
+		CreatedAt:    row.CreatedAt,
 	}
 }
 

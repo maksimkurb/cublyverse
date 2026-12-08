@@ -49,6 +49,7 @@ cublyverse migrate status
 | 00020 | `00020_search_text.sql` | функция `craft_search_text`: нижний регистр без латинской диакритики, «ё» как «е»; поиск склада сравнивает тексты в этом виде. |
 | 00021 | `00021_beads_in_grams.sql` | бисер, стеклярус и рубка в граммах: то, что считалось в упаковках, пересчитано по 5 г (остатки с пометкой и записью в журнале, планы проектов, закупки, единица позиций и категорий). |
 | 00022 | `00022_drop_user_timezone.sql` | у пользователя больше нет часового пояса: колонка `users.timezone` удалена. Пояс хранит каждое напоминание; WebApp берёт его из браузера при каждом сохранении. |
+| 00023 | `00023_user_delivery_mode.sql` | `users.delivery_mode`: куда пользователь получает напоминания (`telegram`, `matrix`, `telegram_then_matrix` по умолчанию, `all`). |
 
 Нумерация не переиспользуется: следующая миграция — `00018_<тема>.sql`.
 `make check` сверяет, что каждый файл из `internal/store/migrations/*.sql`
@@ -114,6 +115,7 @@ cublyverse migrate status
 | `oidc_issuer` | `text` | issuer провайдера |
 | `oidc_subject` | `text` | subject провайдера |
 | `email`, `display_name` | `text` | последние полученные claims (могут быть `NULL`) |
+| `delivery_mode` | `text` | куда идут напоминания: `telegram`, `matrix`, `telegram_then_matrix` (по умолчанию) или `all` |
 | `created_at`, `updated_at` | `timestamptz` | |
 
 Ограничение `UNIQUE (oidc_issuer, oidc_subject)` — ключ пользователя. Второй

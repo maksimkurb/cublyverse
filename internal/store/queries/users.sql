@@ -35,3 +35,10 @@ SET email        = COALESCE(EXCLUDED.email, users.email),
     updated_at   = now()
 RETURNING *;
 
+
+-- name: UpdateUserDeliveryMode :one
+UPDATE users
+SET delivery_mode = $2,
+    updated_at    = now()
+WHERE id = $1
+RETURNING *;

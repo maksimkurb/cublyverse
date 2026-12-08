@@ -573,8 +573,13 @@ func (r *Runtime) transport(platform Platform) (Transport, error) {
 }
 
 type DeliveryOptions struct {
+	// Preferred orders the bindings; platforms not listed go last.
 	Preferred []Platform
-	Fanout    bool
+	// Fanout sends to every usable binding instead of stopping at the first.
+	Fanout bool
+	// Platforms, when not empty, limits delivery to bindings on these
+	// platforms.
+	Platforms []Platform
 }
 
 func (r *Runtime) SendToPrincipal(ctx context.Context, principal PrincipalID, message Message, opts DeliveryOptions) ([]SentMessage, error) {
@@ -589,6 +594,12 @@ func (r *Runtime) SendToPrincipal(ctx context.Context, principal PrincipalID, me
 		return nil, errors.New("principal has no bindings")
 	}
 
+	if len(opts.Platforms) > 0 {
+		bindings = filterBindings(bindings, opts.Platforms)
+		if len(bindings) == 0 {
+			return nil, errors.New("principal has no binding on the requested platforms")
+		}
+	}
 	ordered := orderBindings(bindings, opts.Preferred)
 	var sent []SentMessage
 	var errs error
@@ -614,6 +625,19 @@ func (r *Runtime) SendToPrincipal(ctx context.Context, principal PrincipalID, me
 		errs = errors.New("no usable binding")
 	}
 	return nil, errs
+}
+
+func filterBindings(bindings []Binding, platforms []Platform) []Binding {
+	out := make([]Binding, 0, len(bindings))
+	for _, binding := range bindings {
+		for _, platform := range platforms {
+			if binding.Platform == platform {
+				out = append(out, binding)
+				break
+			}
+		}
+	}
+	return out
 }
 
 func orderBindings(bindings []Binding, preferred []Platform) []Binding {

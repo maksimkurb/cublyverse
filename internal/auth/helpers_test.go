@@ -327,11 +327,12 @@ type telegramLoginResponse struct {
 }
 
 type meResponse struct {
-	ID          string `json:"id"`
-	Email       string `json:"email"`
-	DisplayName string `json:"display_name"`
-	CreatedAt   string `json:"created_at"`
-	Bindings    []struct {
+	ID           string `json:"id"`
+	Email        string `json:"email"`
+	DisplayName  string `json:"display_name"`
+	DeliveryMode string `json:"delivery_mode"`
+	CreatedAt    string `json:"created_at"`
+	Bindings     []struct {
 		Platform       string `json:"platform"`
 		RemoteUserID   string `json:"remote_user_id"`
 		ConversationID string `json:"conversation_id"`

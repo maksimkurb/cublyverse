@@ -3,6 +3,7 @@ package matrix
 import (
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	unibot "github.com/maksimkurb/cublyverse/unibot"
 )
@@ -22,6 +23,13 @@ func TestRenderMessageHTML(t *testing.T) {
 			name:     "plain text",
 			message:  unibot.Message{Text: "первая\nвторая"},
 			wantBody: "первая\nвторая",
+		},
+		{
+			name:          "html newlines become line breaks",
+			message:       unibot.Message{Text: "a\nb", HTML: "<b>a</b>\nb"},
+			wantBody:      "a\nb",
+			wantFormatted: "<b>a</b><br>b",
+			wantFormat:    true,
 		},
 		{
 			name:     "plain text is not formatted",
@@ -54,8 +62,8 @@ func TestRenderMessageHTML(t *testing.T) {
 					Kind:  unibot.ActionSubmit,
 				}}},
 			},
-			wantBody:      "Напоминание\n✅ Готово",
-			wantFormatted: "<b>Напоминание</b><br>✅ Готово",
+			wantBody:      "Напоминание\n\nНажмите реакцию под сообщением:\n• ✅ — Готово",
+			wantFormatted: "<b>Напоминание</b><br><br><i>Нажмите реакцию под сообщением:</i><ul><li>✅ — Готово</li></ul>",
 			wantFormat:    true,
 			wantReactions: 1,
 		},
@@ -115,5 +123,16 @@ func TestAckIsANoOp(t *testing.T) {
 	adapter := &Adapter{}
 	if err := adapter.Ack(t.Context(), "token", "текст", true); err != nil {
 		t.Fatalf("Ack: %v", err)
+	}
+}
+
+// The fallback body of a long Cyrillic edit must stay valid UTF-8, otherwise
+// encryption fails and the message is never updated.
+func TestEditContentKeepsValidUTF8(t *testing.T) {
+	for _, prefix := range []string{"", "a"} {
+		content := editContent("$event", unibot.Message{Text: prefix + strings.Repeat("щ", 100)})
+		if !utf8.ValidString(content.Body) {
+			t.Errorf("prefix %q: body is not valid UTF-8: %q", prefix, content.Body)
+		}
 	}
 }

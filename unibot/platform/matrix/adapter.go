@@ -107,6 +107,15 @@ func (a *Adapter) Start(parent context.Context) error {
 		},
 		Password: a.cfg.Password,
 	}
+	// An event the bot cannot decrypt is silently dropped unless it shows up
+	// in the logs.
+	helper.DecryptErrorCallback = func(evt *event.Event, err error) {
+		a.cfg.Logger.Warn("matrix event could not be decrypted",
+			slog.String("room_id", evt.RoomID.String()),
+			slog.String("sender", evt.Sender.String()),
+			slog.String("event_id", evt.ID.String()),
+			slog.String("error", err.Error()))
+	}
 	if err := helper.Init(parent); err != nil {
 		return fmt.Errorf("init matrix crypto: %w", err)
 	}
@@ -240,9 +249,17 @@ func (a *Adapter) onReaction(ctx context.Context, evt *event.Event) {
 	key := content.RelatesTo.Key
 	interaction, ok, err := a.interactions.ResolveMessageKey(ctx, unibot.PlatformMatrix, evt.RoomID.String(), target, key)
 	if err != nil || !ok {
+		a.cfg.Logger.InfoContext(ctx, "matrix reaction matches no action",
+			slog.String("room_id", evt.RoomID.String()),
+			slog.String("target", target),
+			slog.String("key", key),
+			slog.Any("error", err))
 		return
 	}
 	if interaction.ExpectedUserID != "" && interaction.ExpectedUserID != evt.Sender.String() {
+		a.cfg.Logger.InfoContext(ctx, "matrix reaction from another user ignored",
+			slog.String("room_id", evt.RoomID.String()),
+			slog.String("sender", evt.Sender.String()))
 		return
 	}
 	a.emit(ctx, unibot.Event{
@@ -420,7 +437,7 @@ func renderMessage(message unibot.Message) (*event.MessageEventContent, map[stri
 	formatted := html.EscapeString(message.Text)
 	formatted = strings.ReplaceAll(formatted, "\n", "<br>")
 	if message.HTML != "" {
-		formatted = message.HTML
+		formatted = htmlLineBreaks(message.HTML)
 		if body == "" {
 			body = unibot.HTMLToText(message.HTML)
 		}
@@ -430,6 +447,7 @@ func renderMessage(message unibot.Message) (*event.MessageEventContent, map[stri
 	used := make(map[string]struct{})
 	fallback := []string{"1️⃣", "2️⃣", "3️⃣", "4️⃣", "5️⃣", "6️⃣", "7️⃣", "8️⃣", "9️⃣", "🔟"}
 	fallbackIndex := 0
+	var hints []string
 
 	for _, row := range message.Actions {
 		for _, action := range row {
@@ -448,8 +466,7 @@ func renderMessage(message unibot.Message) (*event.MessageEventContent, map[stri
 				}
 				used[icon] = struct{}{}
 				reactions[icon] = action
-				body += "\n" + icon + " " + action.Label
-				formatted += "<br>" + html.EscapeString(icon+" "+action.Label)
+				hints = append(hints, icon+" — "+action.Label)
 			case unibot.ActionURL, unibot.ActionOpenApp:
 				prefix := action.Icon
 				if prefix == "" {
@@ -464,12 +481,33 @@ func renderMessage(message unibot.Message) (*event.MessageEventContent, map[stri
 		}
 	}
 
+	if len(hints) > 0 {
+		// The seeded reactions are the buttons; say so, or the line reads as
+		// the bot reporting a result.
+		body += "\n\n" + reactionHint
+		formatted += "<br><br><i>" + html.EscapeString(reactionHint) + "</i><ul>"
+		for _, hint := range hints {
+			body += "\n• " + hint
+			formatted += "<li>" + html.EscapeString(hint) + "</li>"
+		}
+		formatted += "</ul>"
+	}
+
 	content := &event.MessageEventContent{MsgType: event.MsgText, Body: body}
 	if hasHTML {
 		content.Format = event.FormatHTML
 		content.FormattedBody = formatted
 	}
 	return content, reactions, nil
+}
+
+// reactionHint introduces the list of reactions that act as buttons.
+const reactionHint = "Нажмите реакцию под сообщением:"
+
+// htmlLineBreaks turns the newlines of unibot HTML (Telegram keeps them) into
+// <br>: Matrix clients render formatted_body as real HTML and collapse them.
+func htmlLineBreaks(value string) string {
+	return strings.ReplaceAll(value, "\n", "<br>")
 }
 
 // actionTTL is how long a reaction or poll answer stays valid.
@@ -484,17 +522,26 @@ func (a *Adapter) Edit(ctx context.Context, sent unibot.SentMessage, message uni
 	if message.Choice != nil || len(message.Actions) > 0 {
 		return errors.New("starter Matrix editor only edits plain text; re-send interactive messages instead")
 	}
+	content := editContent(sent.RemoteMessageID, message)
+	_, err := a.client.SendMessageEvent(ctx, id.RoomID(sent.ConversationID), event.EventMessage, content)
+	return err
+}
+
+// editContent builds the replacement event for a plain text message.
+func editContent(target string, message unibot.Message) *event.MessageEventContent {
 	content := &event.MessageEventContent{MsgType: event.MsgText, Body: message.Text}
 	if message.HTML != "" {
 		content.Format = event.FormatHTML
-		content.FormattedBody = message.HTML
+		content.FormattedBody = htmlLineBreaks(message.HTML)
 		if content.Body == "" {
 			content.Body = unibot.HTMLToText(message.HTML)
 		}
 	}
-	content.SetEdit(id.EventID(sent.RemoteMessageID))
-	_, err := a.client.SendMessageEvent(ctx, id.RoomID(sent.ConversationID), event.EventMessage, content)
-	return err
+	content.SetEdit(id.EventID(target))
+	// mautrix cuts a long fallback body at a byte offset, which splits
+	// multi-byte characters; encryption then rejects the invalid UTF-8.
+	content.Body = strings.ToValidUTF8(content.Body, "")
+	return content
 }
 
 func (a *Adapter) Delete(ctx context.Context, sent unibot.SentMessage) error {

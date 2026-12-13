@@ -446,6 +446,9 @@ describe("FoodScreen week", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Настройки" }));
     expect(window.location.pathname).toBe("/app/food/settings");
-    expect(await screen.findByText("Общее")).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: /Посуда/ })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /Посуда/ }));
+    expect(window.location.pathname).toBe("/app/food/settings/equipment");
   });
 });

@@ -102,6 +102,17 @@ beforeEach(() => {
 });
 
 describe("food settings", () => {
+  it("shows the grouped root with current values and opens a subpage", () => {
+    renderWithHost(<SettingsPanel workspaceId="space-1" />, makeFakeHost());
+
+    expect(screen.getByRole("button", { name: /Посуда.*Плита/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Не ем и не люблю.*не ем: 0/ })).toBeInTheDocument();
+
+    window.history.pushState(null, "", "/app/food/settings");
+    fireEvent.click(screen.getByRole("button", { name: /Порядок отделов/ }));
+    expect(window.location.pathname).toBe("/app/food/settings/aisles");
+  });
+
   it("shows my remembered note and forgets it", async () => {
     const gone = vi.fn().mockResolvedValue(undefined);
     deleteNoteMock.mockReturnValue(castMutation(gone));
@@ -115,7 +126,7 @@ describe("food settings", () => {
       ),
     );
     const host = makeFakeHost();
-    renderWithHost(<SettingsPanel workspaceId="space-1" />, host);
+    renderWithHost(<SettingsPanel workspaceId="space-1" section="notes" />, host);
 
     expect(screen.getByText("плов на бёдрах — жирно")).toBeInTheDocument();
 
@@ -126,6 +137,12 @@ describe("food settings", () => {
     );
   });
 
+  it("shows the members diets read-only", () => {
+    renderWithHost(<SettingsPanel workspaceId="space-1" section="members" />, makeFakeHost());
+
+    expect(screen.getByText("Аня")).toBeInTheDocument();
+  });
+
   it("never shows other members' notes", () => {
     myPrefsMock.mockReturnValue(
       castQuery(
@@ -134,11 +151,9 @@ describe("food settings", () => {
         }),
       ),
     );
-    renderWithHost(<SettingsPanel workspaceId="space-1" />, makeFakeHost());
+    renderWithHost(<SettingsPanel workspaceId="space-1" section="notes" />, makeFakeHost());
 
-    // The other member is visible with allergies only; their notes have no
-    // place on this screen — the API never returns them.
-    expect(screen.getByText("Аня")).toBeInTheDocument();
+    // Their notes have no place on this screen — the API never returns them.
     expect(screen.getByText("моя заметка")).toBeInTheDocument();
     const notes = screen.getByRole("list", { name: "Мои запомненные заметки" });
     expect(within(notes).getAllByRole("listitem")).toHaveLength(1);
@@ -147,7 +162,7 @@ describe("food settings", () => {
   it("keeps notifications off by default and saves the weekday and time", async () => {
     const save = vi.fn().mockResolvedValue({});
     updateMyPrefsMock.mockReturnValue(castMutation(save));
-    renderWithHost(<SettingsPanel workspaceId="space-1" />, makeFakeHost());
+    renderWithHost(<SettingsPanel workspaceId="space-1" section="notify" />, makeFakeHost());
 
     expect(screen.getByText("Оба напоминания выключены.")).toBeInTheDocument();
 
@@ -169,7 +184,7 @@ describe("food settings", () => {
   it("saves the morning time", async () => {
     const save = vi.fn().mockResolvedValue({});
     updateMyPrefsMock.mockReturnValue(castMutation(save));
-    renderWithHost(<SettingsPanel workspaceId="space-1" />, makeFakeHost());
+    renderWithHost(<SettingsPanel workspaceId="space-1" section="notify" />, makeFakeHost());
 
     fireEvent.click(screen.getByRole("switch", { name: "Что сегодня готовим" }));
     const times = screen.getAllByLabelText("Время");
@@ -189,7 +204,7 @@ describe("food settings", () => {
   it("moves an aisle and saves the order", async () => {
     const save = vi.fn().mockResolvedValue({});
     updatePrefsMock.mockReturnValue(castMutation(save));
-    renderWithHost(<SettingsPanel workspaceId="space-1" />, makeFakeHost());
+    renderWithHost(<SettingsPanel workspaceId="space-1" section="aisles" />, makeFakeHost());
 
     fireEvent.click(screen.getByRole("button", { name: "Выше: Молочные продукты и яйца" }));
 
@@ -217,7 +232,7 @@ describe("food settings", () => {
         }),
       ),
     );
-    renderWithHost(<SettingsPanel workspaceId="space-1" />, makeFakeHost());
+    renderWithHost(<SettingsPanel workspaceId="space-1" section="diet" />, makeFakeHost());
 
     expect(screen.getByText("Свёкла")).toBeInTheDocument();
     expect(screen.getByText("Молоко")).toBeInTheDocument();
@@ -233,11 +248,11 @@ describe("food settings", () => {
       }
       return castQuery([]);
     }) as unknown as typeof useFoodIngredients);
-    renderWithHost(<SettingsPanel workspaceId="space-1" />, makeFakeHost());
+    renderWithHost(<SettingsPanel workspaceId="space-1" section="diet" />, makeFakeHost());
 
     fireEvent.change(screen.getByLabelText("Добавить в «не ем»"), { target: { value: "свек" } });
 
-    const add = await screen.findByRole("button", { name: "Добавить Свёкла" });
+    const add = await screen.findByRole("button", { name: "Выбрать Свёкла" });
     fireEvent.click(add);
 
     await waitFor(() =>
@@ -259,7 +274,7 @@ describe("food settings", () => {
         }),
       ),
     );
-    renderWithHost(<SettingsPanel workspaceId="space-1" />, makeFakeHost());
+    renderWithHost(<SettingsPanel workspaceId="space-1" section="diet" />, makeFakeHost());
 
     fireEvent.click(screen.getByRole("button", { name: "Убрать из «не ем»: Свёкла" }));
 
@@ -289,7 +304,7 @@ describe("food settings", () => {
         }),
       ),
     );
-    renderWithHost(<SettingsPanel workspaceId="space-1" />, makeFakeHost());
+    renderWithHost(<SettingsPanel workspaceId="space-1" section="members" />, makeFakeHost());
 
     // Аня's diet is visible in the members block, but there is no editor for it.
     expect(screen.getByText(/Чужой продукт/)).toBeInTheDocument();

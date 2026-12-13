@@ -1,13 +1,23 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 
 import type { FoodIngredientRef, FoodMeal, FoodMemberPrefs, FoodPrefs } from "../../api/client";
 import { describeApiError } from "../../api/errors";
-import { useHost } from "../../host/HostContext";
+import { useHost, useHostBackButton } from "../../host/HostContext";
+import { navigate } from "../../router/router";
 import { Button, Checkbox, Notice, SelectField, Switch, TextField } from "../../ui/controls";
+import {
+  IconBell,
+  IconBox,
+  IconEdit,
+  IconHeart,
+  IconLayers,
+  IconPlus,
+  IconUsers,
+  IconUtensils,
+} from "../../ui/icons";
 import { allergenLabel, cuisineLabel, equipmentLabel, reasonLabel } from "./catalog";
 import {
   useDeleteMyFoodNote,
-  useFoodIngredients,
   useFoodPrefs,
   useMyFoodPrefs,
   useUpdateFoodPrefs,
@@ -15,6 +25,7 @@ import {
   type FoodMyPrefsBody,
   type FoodPrefsBody,
 } from "./data";
+import { IngredientNameField } from "./IngredientField";
 import {
   AISLE_OPTIONS,
   ALLERGEN_CODES,
@@ -30,6 +41,7 @@ import {
   weeklyAtLabel,
   weekdayLabel,
 } from "./prefs";
+import { plural } from "./units";
 import { formatNum } from "./week";
 
 /** One checkbox with a text label; the box itself carries the accessible name. */
@@ -97,36 +109,20 @@ function noteTagLabel(tag: string): string {
 function GeneralSection({ workspaceId, prefs }: { workspaceId: string; prefs: FoodPrefs }) {
   const host = useHost();
   const update = useUpdateFoodPrefs();
-  const [timezone, setTimezone] = useState(prefs.timezone);
   const [auto, setAuto] = useState(prefs.servings_auto);
   const [servings, setServings] = useState(String(prefs.servings));
-  const [weekdayMax, setWeekdayMax] = useState(String(prefs.weekday_max_min));
-  const [weekendMax, setWeekendMax] = useState(String(prefs.weekend_max_min));
   const [error, setError] = useState<string | null>(null);
 
   async function save() {
     setError(null);
     const servingsNum = Number(servings);
-    const weekdayNum = Number(weekdayMax);
-    const weekendNum = Number(weekendMax);
     if (!auto && (!Number.isInteger(servingsNum) || servingsNum < 1 || servingsNum > 100)) {
       setError("Порций — от 1 до 100.");
       return;
     }
-    if (!Number.isInteger(weekdayNum) || weekdayNum < 1 || weekdayNum > 1440) {
-      setError("Время в будни — от 1 до 1440 минут.");
-      return;
-    }
-    if (!Number.isInteger(weekendNum) || weekendNum < 1 || weekendNum > 1440) {
-      setError("Время в выходные — от 1 до 1440 минут.");
-      return;
-    }
     const body: FoodPrefsBody = {
-      timezone: timezone.trim(),
       servings_auto: auto,
       ...(auto ? {} : { servings: servingsNum }),
-      weekday_max_min: weekdayNum,
-      weekend_max_min: weekendNum,
     };
     try {
       await update.mutateAsync({ params: { path: { id: workspaceId } }, body });
@@ -138,8 +134,7 @@ function GeneralSection({ workspaceId, prefs }: { workspaceId: string; prefs: Fo
   }
 
   return (
-    <Section title="Общее" busy={update.isPending} error={error} onSave={() => void save()}>
-      <TextField label="Часовой пояс" value={timezone} onChange={(event) => setTimezone(event.target.value)} hint="Название из базы IANA, например Europe/Moscow." />
+    <Section title="Порции и лимиты" busy={update.isPending} error={error} onSave={() => void save()}>
       <div className="food-switchrow">
         <Switch checked={auto} onCheckedChange={setAuto} aria-label="Порции по числу участников" />
         <span>Порции по числу участников</span>
@@ -147,8 +142,6 @@ function GeneralSection({ workspaceId, prefs }: { workspaceId: string; prefs: Fo
       {!auto && (
         <TextField label="Порций" inputMode="numeric" value={servings} onChange={(event) => setServings(event.target.value)} />
       )}
-      <TextField label="Времени на готовку в будни, минут" inputMode="numeric" value={weekdayMax} onChange={(event) => setWeekdayMax(event.target.value)} />
-      <TextField label="Времени на готовку в выходные, минут" inputMode="numeric" value={weekendMax} onChange={(event) => setWeekendMax(event.target.value)} />
     </Section>
   );
 }
@@ -187,12 +180,28 @@ function MealsSection({ workspaceId, prefs }: { workspaceId: string; prefs: Food
   const update = useUpdateFoodPrefs();
   const [weekday, setWeekday] = useState<ReadonlyArray<FoodMeal>>(prefs.meals.weekday);
   const [weekend, setWeekend] = useState<ReadonlyArray<FoodMeal>>(prefs.meals.weekend);
+  const [weekdayMax, setWeekdayMax] = useState(String(prefs.weekday_max_min));
+  const [weekendMax, setWeekendMax] = useState(String(prefs.weekend_max_min));
   const [error, setError] = useState<string | null>(null);
 
   async function save() {
     setError(null);
+    const weekdayNum = Number(weekdayMax);
+    const weekendNum = Number(weekendMax);
+    if (!Number.isInteger(weekdayNum) || weekdayNum < 1 || weekdayNum > 1440) {
+      setError("Время в будни — от 1 до 1440 минут.");
+      return;
+    }
+    if (!Number.isInteger(weekendNum) || weekendNum < 1 || weekendNum > 1440) {
+      setError("Время в выходные — от 1 до 1440 минут.");
+      return;
+    }
     try {
-      const body: FoodPrefsBody = { meals: { weekday: [...weekday], weekend: [...weekend] } };
+      const body: FoodPrefsBody = {
+        meals: { weekday: [...weekday], weekend: [...weekend] },
+        weekday_max_min: weekdayNum,
+        weekend_max_min: weekendNum,
+      };
       await update.mutateAsync({ params: { path: { id: workspaceId } }, body });
       host.haptic("success");
     } catch (cause) {
@@ -202,7 +211,7 @@ function MealsSection({ workspaceId, prefs }: { workspaceId: string; prefs: Food
   }
 
   return (
-    <Section title="Приёмы пищи" busy={update.isPending} error={error} onSave={() => void save()}>
+    <Section title="Приёмы пищи и время" busy={update.isPending} error={error} onSave={() => void save()}>
       <fieldset className="food-prefs__group">
         <legend className="cv-field__label">Будни</legend>
         {(["breakfast", "lunch", "dinner", "snack"] as const).map((meal) => (
@@ -214,6 +223,7 @@ function MealsSection({ workspaceId, prefs }: { workspaceId: string; prefs: Food
           />
         ))}
       </fieldset>
+      <TextField label="Времени на готовку в будни, минут" inputMode="numeric" value={weekdayMax} onChange={(event) => setWeekdayMax(event.target.value)} />
       <fieldset className="food-prefs__group">
         <legend className="cv-field__label">Выходные</legend>
         {(["breakfast", "lunch", "dinner", "snack"] as const).map((meal) => (
@@ -225,6 +235,7 @@ function MealsSection({ workspaceId, prefs }: { workspaceId: string; prefs: Food
           />
         ))}
       </fieldset>
+      <TextField label="Времени на готовку в выходные, минут" inputMode="numeric" value={weekendMax} onChange={(event) => setWeekendMax(event.target.value)} />
     </Section>
   );
 }
@@ -352,9 +363,9 @@ function dietDisplayName(id: string, refs: ReadonlyArray<FoodIngredientRef>): st
 }
 
 /**
- * One editable diet list («не ем» or «не люблю»): chips by name with per-chip
- * removal, a search-as-you-type picker from the ingredient dictionary, and a
- * «clear» action. Writes ids, shows names.
+ * One editable diet list («не ем» or «не люблю»): picked products are chips
+ * with a «×», the search row is the tap target with a «+» affordance; writes
+ * ids, shows names.
  */
 function DietListEditor({
   workspaceId,
@@ -373,17 +384,7 @@ function DietListEditor({
   const ids = isNever ? myPrefs.never_ingredients : myPrefs.dislike_ingredients;
   const refs = isNever ? (myPrefs.never ?? []) : (myPrefs.dislike ?? []);
   const [q, setQ] = useState("");
-  const [debouncedQ, setDebouncedQ] = useState("");
   const [error, setError] = useState<string | null>(null);
-
-  // The list updates while typing; the request waits 300 ms after a keystroke.
-  useEffect(() => {
-    const timer = window.setTimeout(() => setDebouncedQ(q.trim()), 300);
-    return () => window.clearTimeout(timer);
-  }, [q]);
-
-  const suggestions = useFoodIngredients(workspaceId, debouncedQ);
-  const found = (suggestions.data ?? []).filter((item) => !ids.includes(item.id));
 
   async function saveIds(nextIds: string[], confirmText?: string) {
     setError(null);
@@ -404,8 +405,6 @@ function DietListEditor({
     if (ids.includes(id)) {
       return;
     }
-    setQ("");
-    setDebouncedQ("");
     void saveIds([...ids, id]);
   }
 
@@ -423,47 +422,36 @@ function DietListEditor({
       {ids.length === 0 ? (
         <p className="page__state">Пока пусто.</p>
       ) : (
-        <ul className="card-list" aria-label={title}>
-          {ids.map((id) => (
-            <li key={id} className="card food-note">
-              <p className="food-note__text">{dietDisplayName(id, refs)}</p>
-              <Button
-                size="s"
-                variant="ghost"
-                aria-label={`Убрать из «${isNever ? "не ем" : "не люблю"}»: ${dietDisplayName(id, refs)}`}
-                loading={update.isPending}
-                onClick={() => remove(id)}
-              >
-                Убрать
-              </Button>
-            </li>
-          ))}
+        <ul className="cv-chips" aria-label={title}>
+          {ids.map((id) => {
+            const name = dietDisplayName(id, refs);
+            return (
+              <li key={id} className="cv-chip">
+                <span>{name}</span>
+                <button
+                  type="button"
+                  className="cv-chip__x"
+                  aria-label={`Убрать из «${isNever ? "не ем" : "не люблю"}»: ${name}`}
+                  onClick={() => remove(id)}
+                >
+                  <span aria-hidden="true">×</span>
+                </button>
+              </li>
+            );
+          })}
         </ul>
       )}
-      <TextField label={addLabel} value={q} onChange={(event) => setQ(event.target.value)} hint="Начните вводить название продукта." />
-      {debouncedQ !== "" && (
-        <div className="food-prefs__group">
-          {suggestions.isPending && (
-            <p className="page__state" role="status">
-              Ищем…
-            </p>
-          )}
-          {suggestions.isError && <Notice tone="error">Не удалось найти продукты.</Notice>}
-          {suggestions.isSuccess && found.length === 0 && <p className="page__state">Ничего не найдено.</p>}
-          {found.length > 0 && (
-            <ul className="card-list" aria-label={`Подсказки: ${title}`}>
-              {found.map((item) => (
-                <li key={item.id} className="card food-note">
-                  <p className="food-note__text">{item.name}</p>
-                  <Button size="s" variant="ghost" aria-label={`Добавить ${item.name}`} loading={update.isPending} onClick={() => add(item.id)}>
-                    Добавить
-                  </Button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      )}
+      <IngredientNameField
+        workspaceId={workspaceId}
+        label={addLabel}
+        placeholder="Начните вводить название продукта."
+        name={q}
+        onName={setQ}
+        onPick={(ref) => {
+          setQ("");
+          add(ref.id);
+        }}
+      />
       {error && <Notice tone="error">{error}</Notice>}
       <div className="food-prefs__actions">
         <Button size="s" disabled={ids.length === 0 || update.isPending} onClick={clear}>
@@ -644,12 +632,149 @@ function MembersSection({ prefs }: { prefs: FoodPrefs }) {
 }
 
 /**
+ * «Настройки» as Telegram-style grouped list (WebApp rework, item 10): the
+ * root is rows with icons, current values and chevrons; each row opens a
+ * subpage with a working back button.
+ */
+export type FoodSettingsSection =
+  | "members"
+  | "equipment"
+  | "meals"
+  | "cuisines"
+  | "servings"
+  | "aisles"
+  | "allergies"
+  | "diet"
+  | "notes"
+  | "notify";
+
+function mealShort(meal: FoodMeal): string {
+  switch (meal) {
+    case "breakfast":
+      return "завтрак";
+    case "lunch":
+      return "обед";
+    case "dinner":
+      return "ужин";
+    case "snack":
+      return "перекус";
+  }
+}
+
+/** Current value shown in the root row, in one line. */
+function sectionValue(section: FoodSettingsSection, prefs: FoodPrefs, myPrefs: FoodMemberPrefs): string {
+  switch (section) {
+    case "members": {
+      const count = prefs.members.length;
+      return `${formatNum(count)} ${plural(count, ["участник", "участника", "участников"])}`;
+    }
+    case "equipment":
+      return prefs.equipment.length === 0 ? "ничего" : prefs.equipment.map(equipmentLabel).join(", ");
+    case "meals":
+      return `будни: ${prefs.meals.weekday.map(mealShort).join(", ") || "—"} · выходные: ${prefs.meals.weekend.map(mealShort).join(", ") || "—"}`;
+    case "cuisines": {
+      const prefer = prefs.cuisines_prefer.length;
+      const avoid = prefs.cuisines_avoid.length;
+      return prefer === 0 && avoid === 0 ? "все" : `любимые: ${formatNum(prefer)} · нежелательные: ${formatNum(avoid)}`;
+    }
+    case "servings": {
+      const base = prefs.servings_auto ? "по участникам" : formatNum(prefs.servings);
+      return `${base} · ${formatNum(prefs.weekday_max_min)}/${formatNum(prefs.weekend_max_min)} мин`;
+    }
+    case "aisles": {
+      const order = prefs.aisle_order.length > 0 ? prefs.aisle_order : AISLE_OPTIONS;
+      return `${formatNum(order.length)} ${plural(order.length, ["отдел", "отдела", "отделов"])}`;
+    }
+    case "allergies":
+      return myPrefs.allergens.length === 0 ? "нет" : myPrefs.allergens.map(allergenLabel).join(", ");
+    case "diet":
+      return `не ем: ${formatNum(myPrefs.never_ingredients.length)} · не люблю: ${formatNum(myPrefs.dislike_ingredients.length)}`;
+    case "notes": {
+      const count = myPrefs.notes.length;
+      return count === 0 ? "нет" : `${formatNum(count)} ${plural(count, ["заметка", "заметки", "заметок"])}`;
+    }
+    case "notify": {
+      const weekly = myPrefs.notify.weekly;
+      const morning = myPrefs.notify.morning;
+      if (weekly && morning) {
+        return "неделя и утро";
+      }
+      if (weekly) {
+        return `неделя: ${weekdayLabel(parseWeeklyAt(myPrefs.notify.weekly_at)?.weekday ?? "sun")} ${parseWeeklyAt(myPrefs.notify.weekly_at)?.time ?? ""}`.trim();
+      }
+      if (morning) {
+        return `утро: ${myPrefs.notify.morning_at}`;
+      }
+      return "выключены";
+    }
+  }
+}
+
+const ROOT_GROUPS: ReadonlyArray<{
+  title: string;
+  rows: ReadonlyArray<{ id: FoodSettingsSection; title: string; icon: (props: { size?: number }) => ReactNode }>;
+}> = [
+  {
+    title: "Семья",
+    rows: [{ id: "members", title: "Семья и участники", icon: IconUsers }],
+  },
+  {
+    title: "Готовка",
+    rows: [
+      { id: "equipment", title: "Посуда", icon: IconBox },
+      { id: "meals", title: "Приёмы пищи и время", icon: IconUtensils },
+      { id: "cuisines", title: "Кухни", icon: IconPlus },
+      { id: "servings", title: "Порции и лимиты", icon: IconLayers },
+      { id: "aisles", title: "Порядок отделов", icon: IconLayers },
+    ],
+  },
+  {
+    title: "Личное",
+    rows: [
+      { id: "allergies", title: "Мои аллергии", icon: IconPlus },
+      { id: "diet", title: "Не ем и не люблю", icon: IconHeart },
+      { id: "notes", title: "Заметки", icon: IconEdit },
+      { id: "notify", title: "Уведомления", icon: IconBell },
+    ],
+  },
+];
+
+export const SECTION_TITLES: Record<FoodSettingsSection, string> = {
+  members: "Семья и участники",
+  equipment: "Посуда",
+  meals: "Приёмы пищи и время",
+  cuisines: "Кухни",
+  servings: "Порции и лимиты",
+  aisles: "Порядок отделов",
+  allergies: "Мои аллергии",
+  diet: "Не ем и не люблю",
+  notes: "Заметки",
+  notify: "Уведомления",
+};
+
+/** One subpage: a back row with the host back button and the section. */
+function SectionPage({ title, onBack, children }: { title: string; onBack: () => void; children: ReactNode }) {
+  useHostBackButton(onBack);
+  return (
+    <div className="food-settings__page">
+      <header className="food-recipeview__head">
+        <button type="button" className="cv-iconbtn" aria-label="Назад к настройкам" onClick={onBack}>
+          <span aria-hidden="true">←</span>
+        </button>
+        <h2 className="food-recipeview__title">{title}</h2>
+      </header>
+      {children}
+    </div>
+  );
+}
+
+/**
  * «Настройки»: shared settings any member may change, the caller's own
  * preferences with remembered notes and notification toggles. Other members'
  * notes and notification settings never reach this screen: they are not part
  * of either response the screen reads.
  */
-export function SettingsPanel({ workspaceId }: { workspaceId: string }) {
+export function SettingsPanel({ workspaceId, section = null }: { workspaceId: string; section?: FoodSettingsSection | null }) {
   const prefs = useFoodPrefs(workspaceId);
   const myPrefs = useMyFoodPrefs(workspaceId);
 
@@ -677,18 +802,70 @@ export function SettingsPanel({ workspaceId }: { workspaceId: string }) {
     );
   }
 
+  const shared = prefs.data;
+  const mine = myPrefs.data;
+
+  if (section !== null) {
+    const back = () => navigate("/food/settings");
+    const body = (() => {
+      switch (section) {
+        case "members":
+          return <MembersSection prefs={shared} />;
+        case "equipment":
+          return <EquipmentSection workspaceId={workspaceId} prefs={shared} />;
+        case "meals":
+          return <MealsSection workspaceId={workspaceId} prefs={shared} />;
+        case "cuisines":
+          return <CuisinesSection workspaceId={workspaceId} prefs={shared} />;
+        case "servings":
+          return <GeneralSection workspaceId={workspaceId} prefs={shared} />;
+        case "aisles":
+          return <AislesSection workspaceId={workspaceId} prefs={shared} />;
+        case "allergies":
+          return <AllergiesSection workspaceId={workspaceId} myPrefs={mine} />;
+        case "diet":
+          return <DietListsSection workspaceId={workspaceId} myPrefs={mine} />;
+        case "notes":
+          return <NotesSection workspaceId={workspaceId} myPrefs={mine} />;
+        case "notify":
+          return <NotifySection workspaceId={workspaceId} myPrefs={mine} />;
+      }
+    })();
+    return (
+      <SectionPage title={SECTION_TITLES[section]} onBack={back}>
+        {body}
+      </SectionPage>
+    );
+  }
+
   return (
-    <div className="food-settings">
-      <GeneralSection workspaceId={workspaceId} prefs={prefs.data} />
-      <EquipmentSection workspaceId={workspaceId} prefs={prefs.data} />
-      <MealsSection workspaceId={workspaceId} prefs={prefs.data} />
-      <CuisinesSection workspaceId={workspaceId} prefs={prefs.data} />
-      <AislesSection workspaceId={workspaceId} prefs={prefs.data} />
-      <MembersSection prefs={prefs.data} />
-      <AllergiesSection workspaceId={workspaceId} myPrefs={myPrefs.data} />
-      <DietListsSection workspaceId={workspaceId} myPrefs={myPrefs.data} />
-      <NotesSection workspaceId={workspaceId} myPrefs={myPrefs.data} />
-      <NotifySection workspaceId={workspaceId} myPrefs={myPrefs.data} />
+    <div className="cv-rows" role="group" aria-label="Настройки">
+      {ROOT_GROUPS.map((group) => (
+        <section key={group.title} aria-label={group.title}>
+          <h2 className="cv-rows__title">{group.title}</h2>
+          <ul className="cv-rows__group">
+            {group.rows.map((row) => {
+              const Icon = row.icon;
+              return (
+                <li key={row.id}>
+                  <button type="button" className="cv-row" onClick={() => navigate(`/food/settings/${row.id}`)}>
+                    <span className="cv-row__icon" aria-hidden="true">
+                      <Icon size={16} />
+                    </span>
+                    <span className="cv-row__body">
+                      <span className="cv-row__title">{row.title}</span>
+                      <span className="cv-row__value">{sectionValue(row.id, shared, mine)}</span>
+                    </span>
+                    <span className="cv-row__chev" aria-hidden="true">
+                      ›
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      ))}
     </div>
   );
 }

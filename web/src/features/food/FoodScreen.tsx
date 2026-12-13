@@ -13,7 +13,7 @@ import { ListsPanel } from "./ListsPanel";
 import { Onboarding } from "./Onboarding";
 import { needsOnboarding } from "./prefs";
 import { RecipeView, recipeRoute } from "./RecipeView";
-import { SettingsPanel } from "./SettingsPanel";
+import { type FoodSettingsSection, SECTION_TITLES, SettingsPanel } from "./SettingsPanel";
 import { useFoodPresence, useFoodStream } from "./stream";
 import type { FoodPresenceMember } from "./stream";
 import { browserTimeZone, currentMonday } from "./week";
@@ -104,6 +104,15 @@ export default function FoodScreen() {
   const sub = route === "/food" || route === "/" ? "" : route.startsWith("/food/") ? route.slice("/food".length) : "";
   const recipeMatch = sub.startsWith("/recipe/") ? decodeURIComponent(sub.slice("/recipe/".length).split("?")[0]) : null;
   const settingsMatch = sub === "/settings" || sub.startsWith("/settings/") ? sub.slice("/settings".length) || "/" : null;
+  const settingsSection = (() => {
+    if (settingsMatch === null || settingsMatch === "/") {
+      return null;
+    }
+    const id = settingsMatch.slice(1).split("/")[0];
+    return (Object.keys(SECTION_TITLES) as FoodSettingsSection[]).includes(id as FoodSettingsSection)
+      ? (id as FoodSettingsSection)
+      : null;
+  })();
 
   const query = new URLSearchParams(typeof window === "undefined" ? "" : window.location.search);
   const recipeDay = query.get("day");
@@ -149,7 +158,7 @@ export default function FoodScreen() {
       )}
 
       {current && !showOnboarding && recipeMatch === null && settingsMatch !== null && (
-        <SettingsPanel key={current.id} workspaceId={current.id} />
+        <SettingsPanel key={current.id} workspaceId={current.id} section={settingsSection} />
       )}
 
       {current && !showOnboarding && recipeMatch === null && settingsMatch === null && (

@@ -2706,6 +2706,126 @@ a.wish-link:focus-visible {
   background: linear-gradient(transparent, var(--bg) 30%);
 }
 
+.food-pantry__row,
+.food-shop__row {
+  display: grid;
+  gap: 8px;
+}
+
+.food-pantry__head,
+.food-shop__main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.food-pantry__name,
+.food-shop__name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.food-shop__main {
+  min-height: 44px;
+}
+
+.food-pantry__meta,
+.food-shop__meta,
+.food-shop__sources {
+  color: var(--muted);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.food-shop__text {
+  display: grid;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+
+.food-shop__sources {
+  font-size: 13px;
+}
+
+.food-shop__manual {
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.food-shop__part {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+.food-pantry__actions,
+.food-shop__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.food-pantry__expiry {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.food-pantry__expiry--soon {
+  color: var(--amber-ink, #8a4b00);
+}
+
+.food-pantry__expiry--expired {
+  color: var(--danger, #e5484d);
+}
+
+.food-pantry__add,
+.food-shop__add {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.food-pantry__addrow {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.food-shop__modes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin: 8px 0;
+}
+
+.food-shop__share {
+  margin: 12px 0;
+}
+
+.food-shop__export {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  font-size: 15px;
+}
+
+.food-shop--store .food-shop__row {
+  font-size: 18px;
+  padding: 14px;
+}
+
+.food-shop--store .food-shop__row--bought {
+  display: none;
+}
+
+.food-shop__row--bought .food-shop__name {
+  text-decoration: line-through;
+  color: var(--muted);
+}
+
 .food-prefs__group {
   display: flex;
   flex-direction: column;

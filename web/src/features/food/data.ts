@@ -6,6 +6,9 @@ import type {
   FoodMemberPrefsPatch,
   FoodOwnRecipeCreate,
   FoodOwnRecipeUpdate,
+  FoodPantryAdjust,
+  FoodPantryCreate,
+  FoodPantryPatch,
   FoodPlanCommentCreate,
   FoodPlanCooked,
   FoodPlanEntry,
@@ -15,7 +18,10 @@ import type {
   FoodPrefsPatch,
   FoodRecipeCard,
   FoodRecipeList,
+  FoodShoppingBoughtPut,
+  FoodShoppingManualAdjust,
   FoodShoppingManualBatch,
+  FoodShoppingOverridePut,
 } from "../../api/client";
 import { $api } from "../../api/query";
 
@@ -194,6 +200,90 @@ export function useAddFoodShoppingManual() {
   });
 }
 
+/** «Дома» rows of the space, grouped by place on the screen. */
+export function useFoodPantry(spaceId: string) {
+  return $api.useQuery(
+    "get",
+    "/workspaces/{id}/food/pantry",
+    { params: { path: { id: spaceId } } },
+    { enabled: spaceId !== "" },
+  );
+}
+
+/** Adds a «Дома» row; the client may choose the row id for offline retries. */
+export function useCreateFoodPantry() {
+  const queryClient = useQueryClient();
+  return $api.useMutation("post", "/workspaces/{id}/food/pantry", {
+    onSuccess: () => invalidateFood(queryClient),
+  });
+}
+
+/** Changes a «Дома» row: marks, quantities, place and expiry. */
+export function useUpdateFoodPantry() {
+  const queryClient = useQueryClient();
+  return $api.useMutation("patch", "/workspaces/{id}/food/pantry/{pid}", {
+    onSuccess: () => invalidateFood(queryClient),
+  });
+}
+
+/** Adds a delta to a «Дома» quantity; two «+1» give +2. */
+export function useAdjustFoodPantry() {
+  const queryClient = useQueryClient();
+  return $api.useMutation("post", "/workspaces/{id}/food/pantry/{pid}/adjust", {
+    onSuccess: () => invalidateFood(queryClient),
+  });
+}
+
+/** Removes a «Дома» row; an already gone row is not an error. */
+export function useDeleteFoodPantry() {
+  const queryClient = useQueryClient();
+  return $api.useMutation("delete", "/workspaces/{id}/food/pantry/{pid}", {
+    onSuccess: () => invalidateFood(queryClient),
+  });
+}
+
+/** Computed «Купить» list of one week. */
+export function useFoodShopping(spaceId: string, week: string | null) {
+  return $api.useQuery(
+    "get",
+    "/workspaces/{id}/food/shopping",
+    { params: { path: { id: spaceId }, query: week ? { week } : {} } },
+    { enabled: spaceId !== "" && week !== null },
+  );
+}
+
+/** Removes a hand-added shopping line; the plan part of the row stays. */
+export function useDeleteFoodShoppingManual() {
+  const queryClient = useQueryClient();
+  return $api.useMutation("delete", "/workspaces/{id}/food/shopping/manual/{mid}", {
+    onSuccess: () => invalidateFood(queryClient),
+  });
+}
+
+/** Adds a delta to a hand-added shopping line. */
+export function useAdjustFoodShoppingManual() {
+  const queryClient = useQueryClient();
+  return $api.useMutation("post", "/workspaces/{id}/food/shopping/manual/{mid}/adjust", {
+    onSuccess: () => invalidateFood(queryClient),
+  });
+}
+
+/** Edits or hides a computed shopping row; clearing restores the computed row. */
+export function useSetFoodShoppingOverride() {
+  const queryClient = useQueryClient();
+  return $api.useMutation("put", "/workspaces/{id}/food/shopping/{key}/override", {
+    onSuccess: () => invalidateFood(queryClient),
+  });
+}
+
+/** Marks a shopping row bought or takes the mark back. */
+export function useSetFoodShoppingBought() {
+  const queryClient = useQueryClient();
+  return $api.useMutation("put", "/workspaces/{id}/food/shopping/{key}/bought", {
+    onSuccess: () => invalidateFood(queryClient),
+  });
+}
+
 /** 409 payload of the food module: the code tells what happened. */
 export interface FoodConflict {
   code: string;
@@ -318,4 +408,10 @@ export type FoodOwnUpdateBody = FoodOwnRecipeUpdate;
 export type FoodShoppingBatchBody = FoodShoppingManualBatch;
 export type FoodPrefsBody = FoodPrefsPatch;
 export type FoodMyPrefsBody = FoodMemberPrefsPatch;
+export type FoodPantryCreateBody = FoodPantryCreate;
+export type FoodPantryPatchBody = FoodPantryPatch;
+export type FoodPantryAdjustBody = FoodPantryAdjust;
+export type FoodShoppingManualAdjustBody = FoodShoppingManualAdjust;
+export type FoodShoppingOverrideBody = FoodShoppingOverridePut;
+export type FoodShoppingBoughtBody = FoodShoppingBoughtPut;
 export type { FoodRecipeCard, FoodRecipeList };

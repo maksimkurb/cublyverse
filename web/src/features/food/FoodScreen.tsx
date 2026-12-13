@@ -1,11 +1,12 @@
 import { useState } from "react";
 
 import { usePageTitle } from "../../router/router";
-import { EmptyState, Segmented } from "../../ui/controls";
+import { Segmented } from "../../ui/controls";
 import { SpaceButton, SpaceState } from "../workspaces/SpaceBar";
 import { useCurrentWorkspace } from "../workspaces/selection";
 import { CatalogPanel } from "./CatalogPanel";
 import { useFoodPrefs, useMyFoodPrefs } from "./data";
+import { ListsPanel } from "./ListsPanel";
 import { Onboarding } from "./Onboarding";
 import { needsOnboarding } from "./prefs";
 import { SettingsPanel } from "./SettingsPanel";
@@ -21,7 +22,7 @@ const TABS: ReadonlyArray<{ value: FoodTab; label: string }> = [
 ];
 
 /**
- * «Покушать»: week plan first, the shopping lists arrive with F8-4.
+ * «Покушать»: week plan, catalogue, «Дома» and «Купить», onboarding and settings.
  */
 export default function FoodScreen() {
   const [tab, setTab] = useState<FoodTab>("week");
@@ -60,7 +61,7 @@ export default function FoodScreen() {
           </div>
           {tab === "week" && <WeekPanel key={current.id} workspaceId={current.id} />}
           {tab === "recipes" && <CatalogPanel key={current.id} workspaceId={current.id} />}
-          {tab === "shopping" && <EmptyState title="Списки скоро появятся">«Дома» и «Купить» ещё готовятся.</EmptyState>}
+          {tab === "shopping" && <ListsPanel key={current.id} workspaceId={current.id} />}
           {tab === "settings" && <SettingsPanel key={current.id} workspaceId={current.id} />}
         </>
       )}

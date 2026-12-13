@@ -11,6 +11,7 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "test": "vitest run",
+    "size": "size-limit",
     "preview": "vite preview"
   },
   "dependencies": {
@@ -24,6 +25,7 @@
   "devDependencies": {
     "@eslint/js": "9.39.5",
     "@ricky0123/vad-web": "0.0.31",
+    "@size-limit/file": "^14.3.0",
     "@testing-library/dom": "10.4.2",
     "@testing-library/jest-dom": "7.0.1",
     "@testing-library/react": "16.3.3",
@@ -36,6 +38,7 @@
     "globals": "16.5.0",
     "jsdom": "27.4.0",
     "openapi-typescript": "7.13.0",
+    "size-limit": "^14.3.0",
     "typescript": "5.9.3",
     "typescript-eslint": "8.72.2",
     "vite": "7.3.8",

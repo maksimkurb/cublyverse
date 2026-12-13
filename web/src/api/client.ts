@@ -46,6 +46,27 @@ export type ProjectMaterial = components["schemas"]["ProjectMaterial"];
 export type ProjectInput = components["schemas"]["ProjectInput"];
 export type SetProjectMaterialRequest = components["schemas"]["SetProjectMaterialRequest"];
 export type UseProjectMaterialRequest = components["schemas"]["UseProjectMaterialRequest"];
+export type FoodMeal = components["schemas"]["FoodMeal"];
+export type FoodPrefs = components["schemas"]["FoodPrefs"];
+export type FoodPlan = components["schemas"]["FoodPlan"];
+export type FoodPlanEntry = components["schemas"]["FoodPlanEntry"];
+export type FoodPlanSummary = components["schemas"]["FoodPlanSummary"];
+export type FoodPlanSet = components["schemas"]["FoodPlanSet"];
+export type FoodSlotMark = components["schemas"]["FoodSlotMark"];
+export type FoodPlanMove = components["schemas"]["FoodPlanMove"];
+export type FoodPlanGenerate = components["schemas"]["FoodPlanGenerate"];
+export type FoodPlanGeneration = components["schemas"]["FoodPlanGeneration"];
+export type FoodPlanAlternative = components["schemas"]["FoodPlanAlternative"];
+export type FoodPlanAlternatives = components["schemas"]["FoodPlanAlternatives"];
+export type FoodWriteoffAction = components["schemas"]["FoodWriteoffAction"];
+export type FoodWriteoffLine = components["schemas"]["FoodWriteoffLine"];
+export type FoodPlanCooked = components["schemas"]["FoodPlanCooked"];
+export type FoodWriteoffProposal = components["schemas"]["FoodWriteoffProposal"];
+export type FoodWriteoffPreview = components["schemas"]["FoodWriteoffPreview"];
+export type FoodPlanComment = components["schemas"]["FoodPlanComment"];
+export type FoodPlanCommentCreate = components["schemas"]["FoodPlanCommentCreate"];
+export type FoodFeedbackPut = components["schemas"]["FoodFeedbackPut"];
+export type FoodConflict = components["schemas"]["ConflictError"];
 export type ApiError = components["schemas"]["Error"];
 
 /** Fetch implementation accepted by the client factory (injectable in tests). */

@@ -720,7 +720,7 @@ NFR-PERF-5)
 
 ## F8 — WebApp
 
-### ⬜ F8-1 — Каркас и «Неделя» · M
+### ✅ F8-1 — Каркас и «Неделя» · M
 Что сделать: `web/src/features/food`; ленивая загрузка фичи (поддержка
 `lazy` в `FeatureScreen` в `web/src/features/types.ts` и реестре);
 `size-limit` и цель `web-size` (собирает WebApp сама, в `.PHONY` и в

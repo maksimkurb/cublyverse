@@ -1,8 +1,14 @@
+import { lazy } from "react";
+
 import type { FeatureScreen } from "../types";
 import { IconUtensils } from "../../ui/icons";
-import FoodScreen from "./FoodScreen";
 
-/** «Покушать»: meal plan, recipes, pantry and shopping list of a food space. */
+/**
+ * «Покушать»: meal plan, recipes, pantry and shopping list of a food space.
+ * The screen loads lazily, so the first paint of the WebApp skips this chunk.
+ */
+const FoodScreen = lazy(() => import("./FoodScreen"));
+
 export const foodFeature: FeatureScreen = {
   id: "food",
   title: "Покушать",

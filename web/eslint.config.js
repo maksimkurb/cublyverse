@@ -24,6 +24,21 @@ export default tseslint.config(
       // TypeScript already checks identifiers, no-undef only produces false
       // positives for types and JSX.
       "no-undef": "off",
+      // User and agent texts render as text, never as HTML (food F8-1).
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector: 'JSXAttribute[name.name="dangerouslySetInnerHTML"]',
+          message: "Render texts as text, never as HTML.",
+        },
+      ],
+      "no-restricted-properties": [
+        "error",
+        {
+          property: "dangerouslySetInnerHTML",
+          message: "Render texts as text, never as HTML.",
+        },
+      ],
     },
   },
   {

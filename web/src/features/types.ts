@@ -1,9 +1,13 @@
-import type { ComponentType } from "react";
+import type { ComponentType, LazyExoticComponent } from "react";
 
 /**
  * One feature screen. Adding a feature means adding
  * `web/src/features/<name>/index.ts` that exports such an object and one line in
  * `registry.ts`; the navigation and the router pick it up automatically.
+ *
+ * Heavy features load their screen with `React.lazy` (see `food`), so the
+ * first paint only ships the registry entry; `App` renders every screen
+ * inside a `Suspense` boundary.
  */
 export interface FeatureScreen {
   /** Stable identifier, also used as a key. */
@@ -14,6 +18,6 @@ export interface FeatureScreen {
   icon: ComponentType<{ size?: number }>;
   /** Route under `/app`, for example `/reminders`. */
   route: string;
-  /** Screen component. */
-  component: ComponentType;
+  /** Screen component, eager or `React.lazy` for a separate chunk. */
+  component: ComponentType | LazyExoticComponent<ComponentType>;
 }

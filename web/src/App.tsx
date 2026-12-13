@@ -43,7 +43,15 @@ function RoutedScreen() {
 
   return (
     <AppShell route={route === "/tokens" ? "/profile" : route}>
-      <Screen />
+      <Suspense
+        fallback={
+          <p className="page__state" role="status">
+            Загрузка…
+          </p>
+        }
+      >
+        <Screen />
+      </Suspense>
     </AppShell>
   );
 }

@@ -1,0 +1,8 @@
+[
+  {
+    "name": "food",
+    "path": "dist/assets/FoodScreen-*.js",
+    "limit": "60 kB",
+    "gzip": true
+  }
+]

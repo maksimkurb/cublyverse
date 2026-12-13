@@ -157,7 +157,14 @@ make test-go      # только go test ./...
 make test-web     # только vitest
 make lint         # vet + ESLint + typecheck
 make check-docs   # только проверки документации
+make web-size     # собрать WebApp и проверить чанк «Покушать» (≤ 60 КБ gzip)
 ```
+
+`web-size` собирает WebApp (`pnpm build`) и проверяет бюджет ленивого чанка
+экрана «Покушать» через `size-limit` (`web/.size-limit.json`, 60 КБ gzip).
+Чанк собирается из `web/src/features/food/FoodScreen.tsx` через `React.lazy`
+(см. `web/src/features/types.ts`), поэтому первая отрисовка WebApp его не
+тянет; конфиг ищет файл по имени экрана (`FoodScreen-*`).
 
 Интеграционные тесты (`internal/store`, `internal/auth`,
 `internal/interaction/postgres`, `internal/features/reminders`,

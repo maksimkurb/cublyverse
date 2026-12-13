@@ -5,8 +5,9 @@ import tseslint from "typescript-eslint";
 
 export default tseslint.config(
   {
-    // dist is the build output, schema.d.ts is generated from api/openapi.yaml.
-    ignores: ["dist/", "src/api/schema.d.ts"],
+    // dist is the build output, schema.d.ts is generated from api/openapi.yaml,
+    // food-sw.js is a plain service worker (no bundler, worker globals).
+    ignores: ["dist/", "src/api/schema.d.ts", "public/food-sw.js"],
   },
   js.configs.recommended,
   ...tseslint.configs.recommended,

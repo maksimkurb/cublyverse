@@ -18,7 +18,7 @@ import {
   useUpdateCraftStockMeta,
 } from "./data";
 import { Swatch } from "./Swatch";
-import { formatQty, itemMeta, normalizeHex, swatchStyle } from "./format";
+import { formatQty, unitDisplay, itemMeta, normalizeHex, swatchStyle } from "./format";
 
 /** Props of the stock edit dialog. */
 export interface StockEditDialogProps {
@@ -102,7 +102,7 @@ export function StockEditDialog({ workspaceId, entry, onClose }: StockEditDialog
             {error}
           </Notice>
         )}
-        <QtyField label={`Количество, ${entry.item.unit}`} unit={entry.item.unit} value={qty} onChange={setQtyValue} />
+        <QtyField label={`Количество, ${unitDisplay(entry.item.unit)}`} unit={entry.item.unit} value={qty} onChange={setQtyValue} />
         <TextField label="Где хранится" placeholder="Например: Ящик 2" value={location} onChange={(event) => setLocation(event.target.value)} />
         <TextAreaField label="Заметки" value={notes} onChange={(event) => setNotes(event.target.value)} />
         <Button type="submit" variant="primary" block loading={busy}>
@@ -402,7 +402,7 @@ export function LinkCraftItemDialog({ workspaceId, item, onClose }: LinkCraftIte
     <Sheet title="Связать с каталогом" onClose={onClose}>
       <div className="cv-form">
         <p className="page__state">
-          Остаток «{item.name}» перейдёт к выбранной позиции, а частная запись исчезнет. Единицы должны совпадать: {item.unit}.
+          Остаток «{item.name}» перейдёт к выбранной позиции, а частная запись исчезнет. Единицы должны совпадать: {unitDisplay(item.unit)}.
         </p>
         {error && (
           <Notice tone="error" title="Не получилось связать">
@@ -424,7 +424,7 @@ export function LinkCraftItemDialog({ workspaceId, item, onClose }: LinkCraftIte
                 <div className="craft-row__text">
                   <span className="craft-row__title">{candidate.name}</span>
                   <span className="craft-row__meta">
-                    {[itemMeta(candidate), `${formatQty(candidate.stock_qty)} ${candidate.unit}`].filter(Boolean).join(" · ")}
+                    {[itemMeta(candidate), `${formatQty(candidate.stock_qty)} ${unitDisplay(candidate.unit)}`].filter(Boolean).join(" · ")}
                   </span>
                 </div>
                 <Button

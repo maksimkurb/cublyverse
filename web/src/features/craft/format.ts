@@ -6,6 +6,28 @@ export function formatQty(value: number): string {
 }
 
 /**
+ * Russian display of a warehouse unit: the reference stores Russian names
+ * already («г», «шт»), but catalogue and import rows may carry canonical
+ * codes («g», «pcs») — those render in Russian too, never as codes.
+ */
+export function unitDisplay(unit: string): string {
+  switch (unit) {
+    case "g":
+      return "г";
+    case "kg":
+      return "кг";
+    case "ml":
+      return "мл";
+    case "l":
+      return "л";
+    case "pcs":
+      return "шт";
+    default:
+      return unit;
+  }
+}
+
+/**
  * The text of a quantity field after adding delta to it; never below zero. Text
  * that is not a number counts as zero.
  */
@@ -17,7 +39,7 @@ export function stepQty(value: string, delta: number): string {
 
 /** Quantity with its unit, for example «12 шт». */
 export function qtyLabel(entry: Pick<CraftStockEntry, "qty" | "item">): string {
-  return `${formatQty(entry.qty)} ${entry.item.unit}`;
+  return `${formatQty(entry.qty)} ${unitDisplay(entry.item.unit)}`;
 }
 
 /** Manufacturer and article line of an item; empty when neither is known. */

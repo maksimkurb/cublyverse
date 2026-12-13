@@ -9,22 +9,24 @@ import { useCurrentWorkspace } from "../workspaces/selection";
 import { SpaceButton, SpaceState } from "../workspaces/SpaceBar";
 import { CatalogPanel } from "./CatalogPanel";
 import { useFoodPlan, useFoodPrefs, useMyFoodPrefs, useUpdateFoodPrefs } from "./data";
-import { ListsPanel } from "./ListsPanel";
 import { Onboarding } from "./Onboarding";
+import { PantryPanel } from "./PantryPanel";
 import { needsOnboarding } from "./prefs";
 import { RecipeView, recipeRoute } from "./RecipeView";
 import { type FoodSettingsSection, SECTION_TITLES, SettingsPanel } from "./SettingsPanel";
+import { ShoppingPanel } from "./ShoppingPanel";
 import { useFoodPresence, useFoodStream } from "./stream";
 import type { FoodPresenceMember } from "./stream";
 import { browserTimeZone, currentMonday } from "./week";
 import { WeekPanel } from "./WeekPanel";
 
-export type FoodTab = "week" | "recipes" | "shopping";
+export type FoodTab = "week" | "recipes" | "shopping" | "pantry";
 
 const TABS: ReadonlyArray<{ value: FoodTab; label: string }> = [
   { value: "week", label: "Неделя" },
   { value: "recipes", label: "Рецепты" },
   { value: "shopping", label: "Купить" },
+  { value: "pantry", label: "Дома" },
 ];
 
 /** Route of the full-screen recipe view, with the plan slot when opened from the week. */
@@ -130,16 +132,20 @@ export default function FoodScreen() {
 
   return (
     <div className="page">
-      <header className="page__head page__head--bar">
-        <h1 className="page__title">Покушать</h1>
-        <SpaceButton app="food" space={space} />
-        <PresenceBar members={presence} selfId={self?.id ?? null} />
-        {settingsMatch === null && (
-          <button type="button" className="cv-iconbtn" aria-label="Настройки" onClick={() => navigate("/food/settings")}>
-            <IconSettings />
-          </button>
-        )}
-      </header>
+      {recipeMatch === null && (
+        <header className="page__head page__head--food">
+          <div className="food-tabs">
+            <Segmented label="Раздел" value={tab} options={TABS} onChange={setTab} />
+          </div>
+          <SpaceButton app="food" space={space} iconOnly />
+          <PresenceBar members={presence} selfId={self?.id ?? null} />
+          {settingsMatch === null && (
+            <button type="button" className="cv-iconbtn" aria-label="Настройки" onClick={() => navigate("/food/settings")}>
+              <IconSettings />
+            </button>
+          )}
+        </header>
+      )}
 
       <SpaceState app="food" space={space} />
 
@@ -163,12 +169,10 @@ export default function FoodScreen() {
 
       {current && !showOnboarding && recipeMatch === null && settingsMatch === null && (
         <>
-          <div className="food-tabs">
-            <Segmented label="Раздел" value={tab} options={TABS} onChange={setTab} />
-          </div>
           {tab === "week" && <WeekPanel key={current.id} workspaceId={current.id} />}
           {tab === "recipes" && <CatalogPanel key={current.id} workspaceId={current.id} />}
-          {tab === "shopping" && <ListsPanel key={current.id} workspaceId={current.id} />}
+          {tab === "shopping" && <ShoppingPanel key={current.id} workspaceId={current.id} />}
+          {tab === "pantry" && <PantryPanel key={current.id} workspaceId={current.id} />}
         </>
       )}
     </div>

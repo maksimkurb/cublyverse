@@ -24,7 +24,7 @@ import { enqueueFoodOp, flushFoodQueue, isRowDeletedError, listFoodOps, type Sto
 import { useOnline } from "./PantryPanel";
 import { useFoodStream } from "./stream";
 import { VoiceMic } from "./VoiceSheet";
-import { addWeeksISO, browserTimeZone, currentMonday, formatNeed, weekRangeLabel, zonedToday } from "./week";
+import { addWeeksISO, browserTimeZone, currentMonday, formatNeed, weekRangeLabel } from "./week";
 
 /** One computed row: bought mark, sources, hand-added parts, edits. */
 function ShoppingRow({
@@ -77,6 +77,9 @@ function ShoppingRow({
   }
 
   const qty = shoppingLineQty(line);
+  const sub = [line.edited ? "исправлено" : null, line.hidden ? "скрыто" : null, line.sources.length > 0 ? `для: ${line.sources.map((source) => source.title).join(", ")}` : null]
+    .filter((part) => part !== null)
+    .join(" · ");
 
   return (
     <li className={`card food-shop__row${storeMode ? " food-shop__row--store" : ""}${line.bought ? " food-shop__row--bought" : ""}`}>
@@ -92,13 +95,11 @@ function ShoppingRow({
           aria-label={`Исправить: ${line.name}`}
           onClick={() => onEdit(line)}
         >
-          <span className="food-shop__name">{line.name}</span>
-          <span className="food-shop__meta">
-            {qty === "" ? "по вкусу" : qty}
-            {line.edited ? " · исправлено" : ""}
-            {line.hidden ? " · скрыто" : ""}
-            {line.sources.length > 0 ? ` · для: ${line.sources.map((source) => source.title).join(", ")}` : ""}
+          <span className="food-shop__name">
+            {line.name}
+            {sub !== "" && <span className="food-shop__inline"> · {sub}</span>}
           </span>
+          <span className="food-shop__qty">{qty === "" ? "по вкусу" : qty}</span>
         </button>
         <Menu
           label={`Действия: ${line.name}`}
@@ -282,30 +283,38 @@ function AddShoppingForm({ workspaceId, week, online }: { workspaceId: string; w
   return (
     <section aria-label="Добавить в «Купить»">
       <div className="food-shop__add">
-        <IngredientNameField
-          workspaceId={workspaceId}
-          label="Что купить"
-          placeholder="Например: хлеб"
-          name={name}
-          onName={changeName}
-          onPick={pick}
-        />
-        {picked && picked.suggestions.length > 0 && (
-          <QtyChips
-            suggestions={picked.suggestions}
-            onPick={(chip) => {
-              setQty(String(chip.qty));
-              setUnit(chip.unit);
-            }}
+        <div className="food-addrow">
+          <IngredientNameField
+            workspaceId={workspaceId}
+            hideLabel
+            label="Что купить"
+            placeholder="Добавить…"
+            name={name}
+            onName={changeName}
+            onPick={pick}
           />
-        )}
-        <div className="food-pantry__addrow">
-          <TextField label="Количество" inputMode="decimal" value={qty} placeholder="Необязательно" onChange={(event) => setQty(event.target.value)} />
-          <UnitField label="Единица" value={unit} onChange={setUnit} />
+          <VoiceMic workspaceId={workspaceId} screen="shop" week={week} />
         </div>
-        <Button variant="primary" loading={add.isPending} onClick={() => void submit()}>
-          Добавить в «Купить»
-        </Button>
+        {name.trim() !== "" && (
+          <>
+            {picked && picked.suggestions.length > 0 && (
+              <QtyChips
+                suggestions={picked.suggestions}
+                onPick={(chip) => {
+                  setQty(String(chip.qty));
+                  setUnit(chip.unit);
+                }}
+              />
+            )}
+            <div className="food-pantry__addrow">
+              <TextField label="Количество" inputMode="decimal" value={qty} placeholder="Необязательно" onChange={(event) => setQty(event.target.value)} />
+              <UnitField label="Единица" value={unit} onChange={setUnit} />
+            </div>
+            <Button variant="primary" loading={add.isPending} onClick={() => void submit()}>
+              Добавить в «Купить»
+            </Button>
+          </>
+        )}
       </div>
     </section>
   );
@@ -487,6 +496,8 @@ export function ShoppingPanel({ workspaceId }: { workspaceId: string }) {
 
   return (
     <div className={`food-shop${storeMode ? " food-shop--store" : ""}`}>
+      <AddShoppingForm workspaceId={workspaceId} week={shownWeek} online={online} />
+
       <div className="food-week__pager" role="group" aria-label="Листание недель покупок">
         <button type="button" className="cv-iconbtn" aria-label="Предыдущая неделя покупок" onClick={() => setWeek(addWeeksISO(shownWeek, -1))}>
           <span aria-hidden="true">←</span>
@@ -497,24 +508,30 @@ export function ShoppingPanel({ workspaceId }: { workspaceId: string }) {
         <button type="button" className="cv-iconbtn" aria-label="Следующая неделя покупок" onClick={() => setWeek(addWeeksISO(shownWeek, 1))}>
           <span aria-hidden="true">→</span>
         </button>
-        {shownWeek !== currentMonday(timeZone) && (
-          <Button size="s" onClick={() => setWeek(null)}>
-            Сегодня
-          </Button>
-        )}
+        <span className="food-week__tools">
+          <Menu
+            label="Действия списка"
+            items={[
+              ...(shownWeek !== currentMonday(timeZone)
+                ? [
+                    {
+                      label: "Сегодня",
+                      onSelect: () => setWeek(null),
+                    },
+                  ]
+                : []),
+              { label: "В магазине", checked: storeMode, onSelect: () => setStoreMode((value) => !value) },
+              {
+                label: `Показать скрытые${hiddenCount > 0 ? ` (${hiddenCount})` : ""}`,
+                checked: showHidden,
+                onSelect: () => setShowHidden((value) => !value),
+              },
+              { label: "Поделиться списком", onSelect: () => void share() },
+            ]}
+          />
+        </span>
       </div>
 
-      <div className="food-shop__modes" role="group" aria-label="Режим списка">
-        <label className="food-check">
-          <Checkbox checked={storeMode} onCheckedChange={(checked) => setStoreMode(checked)} aria-label="В магазине" />
-          <span>В магазине</span>
-        </label>
-        <label className="food-check">
-          <Checkbox checked={showHidden} onCheckedChange={(checked) => setShowHidden(checked)} aria-label="Показать скрытые строки" />
-          <span>Показать скрытые{hiddenCount > 0 ? ` (${hiddenCount})` : ""}</span>
-        </label>
-        <VoiceMic workspaceId={workspaceId} screen="shop" week={shownWeek} />
-      </div>
       {storeMode && <p className="page__state">В магазине: купленное скрыто, отделы в порядке вашего магазина, строки крупные.</p>}
       {!online && <p className="page__state">Без сети: отметки сохраняются и отправятся, когда появится связь.</p>}
       {queued > 0 && (
@@ -573,17 +590,7 @@ export function ShoppingPanel({ workspaceId }: { workspaceId: string }) {
           </section>
         ))}
 
-      <div className="food-shop__share">
-        <Button size="s" onClick={() => void share()}>
-          Поделиться списком
-        </Button>
-      </div>
-
-      <AddShoppingForm workspaceId={workspaceId} week={shownWeek} online={online} />
       {editing && <EditShoppingSheet workspaceId={workspaceId} week={shownWeek} line={editing} onClose={() => setEditing(null)} />}
-      <p className="page__state">
-        Неделя: {shownWeek}, сегодня: {zonedToday(timeZone)}. Формат чисел — русский.
-      </p>
     </div>
   );
 }

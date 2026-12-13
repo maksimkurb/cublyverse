@@ -267,6 +267,7 @@ describe("FoodScreen week", () => {
     expect(screen.getByRole("button", { name: "Неделя" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("button", { name: "Рецепты" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Купить" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Дома" })).toBeInTheDocument();
     const tabs = screen.getByRole("group", { name: "Раздел" });
     expect(within(tabs).queryByRole("button", { name: "Настройки" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Настройки" })).toBeInTheDocument();

@@ -496,7 +496,6 @@ export function WeekPanel({ workspaceId }: { workspaceId: string }) {
           </div>
 
           <section aria-label={dayHeading(shownDay)}>
-            <h2 className="page__subtitle">{dayHeading(shownDay)}</h2>
             {!online && <p className="page__state">Отметки слота без сети недоступны: нужна сеть.</p>}
             <ul className="card-list" aria-label="Приёмы пищи">
               {meals.map((slot) => renderSlot(shownDay, slot, entryBySlot.get(`${shownDay}|${slot}`), false))}

@@ -95,6 +95,7 @@ export function IngredientNameField({
   name,
   onName,
   onPick,
+  hideLabel = false,
 }: {
   workspaceId: string;
   label: string;
@@ -102,6 +103,7 @@ export function IngredientNameField({
   name: string;
   onName: (name: string) => void;
   onPick: (ref: FoodIngredientRef) => void;
+  hideLabel?: boolean;
 }) {
   const { refs, loading } = useIngredientSuggest(workspaceId, name);
   const [open, setOpen] = useState(false);
@@ -135,6 +137,7 @@ export function IngredientNameField({
     <div className="cv-combo" ref={boxRef}>
       <TextField
         label={label}
+        hideLabel={hideLabel}
         value={name}
         maxLength={200}
         placeholder={placeholder}

@@ -23,11 +23,26 @@ export interface SpaceBarProps {
  * The button with the current space, made to sit next to the title of a
  * mini-app. It opens switching and sharing; without a space it renders nothing.
  */
-export function SpaceButton({ app, space }: SpaceBarProps) {
+export function SpaceButton({ app, space, iconOnly = false }: SpaceBarProps & { iconOnly?: boolean }) {
   const [open, setOpen] = useState(false);
   const { current } = space;
   if (!current) {
     return null;
+  }
+  if (iconOnly) {
+    return (
+      <>
+        <button
+          type="button"
+          className="cv-iconbtn"
+          aria-label={`Пространство: ${current.name}. Переключить и настроить`}
+          onClick={() => setOpen(true)}
+        >
+          <IconUsers />
+        </button>
+        {open && <SpaceSheet app={app} space={space} current={current} onClose={() => setOpen(false)} />}
+      </>
+    );
   }
   return (
     <>

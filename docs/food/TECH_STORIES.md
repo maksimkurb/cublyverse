@@ -604,7 +604,7 @@ NFR-PERF-5)
 срок 0–3 дня — «скоро испортится», меньше 0 — «просрочено» (флаги в ответе).
 (FR-PANTRY-1…6, FR-REC-3)
 
-### ⬜ F6-2 — Расчёт «Купить» · M
+### ✅ F6-2 — Расчёт «Купить» · M
 Что сделать: чистая функция `shopping.Build` (DESIGN §5);
 `GET /shopping?week=`, `POST /shopping/manual` (в том числе списком — для
 «добавить недостающее»), `POST /shopping/manual/{mid}/adjust`,

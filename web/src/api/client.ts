@@ -87,6 +87,15 @@ export type FoodOwnRecipeCreate = components["schemas"]["FoodOwnRecipeCreate"];
 export type FoodOwnRecipeUpdate = components["schemas"]["FoodOwnRecipeUpdate"];
 export type FoodShoppingManualCreate = components["schemas"]["FoodShoppingManualCreate"];
 export type FoodShoppingManualBatch = components["schemas"]["FoodShoppingManualBatch"];
+export type FoodPantryItem = components["schemas"]["FoodPantryItem"];
+export type FoodPantryCreate = components["schemas"]["FoodPantryCreate"];
+export type FoodPantryPatch = components["schemas"]["FoodPantryPatch"];
+export type FoodPantryAdjust = components["schemas"]["FoodPantryAdjust"];
+export type FoodShoppingLine = components["schemas"]["FoodShoppingLine"];
+export type FoodShoppingList = components["schemas"]["FoodShoppingList"];
+export type FoodShoppingManualAdjust = components["schemas"]["FoodShoppingManualAdjust"];
+export type FoodShoppingOverridePut = components["schemas"]["FoodShoppingOverridePut"];
+export type FoodShoppingBoughtPut = components["schemas"]["FoodShoppingBoughtPut"];
 export type FoodConflict = components["schemas"]["ConflictError"];
 export type ApiError = components["schemas"]["Error"];
 

@@ -380,7 +380,7 @@ gastronom.ru, edimdoma.ru, iamcook.ru, eda.ru и food.ru, в `testdata`
   (тест).
 (FR-CAT-7, FR-CAT-14)
 
-### ⬜ F2-9 — Приёмка каталога · M
+### 🟡 F2-9 — Приёмка каталога · M
 Что сделать: отчёт `food import status --quality`: доля `all_matched`
 среди 10 тыс. лучших главных версий, доля неопознанных строк, частые
 неопознанные строки. Первый прогон — на povarenok сразу после F2-6;

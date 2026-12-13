@@ -24,6 +24,10 @@
 | [`checks/N-9-review.md`](checks/N-9-review.md) | Черновик справочников N-3 и N-9 (ингредиенты, отделы, посуда, кухни): цифры, спорные склейки, что проверить владельцу. Данные — в `internal/features/food/seed/data`. |
 | [`checks/N-9-dictionaries-review.md`](checks/N-9-dictionaries-review.md) | Черновик на проверку: словари рубрик и слов (`seed/data`), 50 размеченных рецептов (`importer/testdata`), покрытие, спорные места и вопросы владельцу (N-9, часть); как пользоваться кандидатами для N-2. |
 | [`checks/N-2-candidates.csv`](checks/N-2-candidates.csv) | 273 кандидата в «знакомые» блюда для N-2 (`title,kind_suggestion,recipes_found,likes_sum`). |
+| [`checks/F2-9-acceptance.md`](checks/F2-9-acceptance.md) | Первый прогон приёмки каталога (F2-9): итоги импорта povarenok, отчёт `--quality`, решение по N-9, выборки для N-4. |
+| [`checks/f2-9-sample-random.csv`](checks/f2-9-sample-random.csv) | 30 случайных главных версий для N-4: название, ссылка, рейтинг. |
+| [`checks/f2-9-sample-top.csv`](checks/f2-9-sample-top.csv) | 30 лучших по рейтингу для N-4, те же колонки. |
+| [`checks/f2-9-duplicate-groups.csv`](checks/f2-9-duplicate-groups.csv) | 50 крупнейших групп дублей для N-4 (`*` — главная версия). |
 | [`mockup.html`](mockup.html) | Демка экранов: неделя, каталог, рецепт, готовка по шагам, продукты и покупки, голос. |
 
 Порядок чтения: README → REQUIREMENTS → USER_STORIES → DESIGN → TECH_STORIES.

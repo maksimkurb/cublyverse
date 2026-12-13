@@ -217,6 +217,7 @@ bin/cublyverse food seed          # справочники «Покушать» 
 bin/cublyverse food import run povarenok -file <parquet|каталог> -likes <parquet|каталог>
                                   # каталог рецептов из датасета (возобновляемый)
 bin/cublyverse food import status # ход и итоги импорта по источникам
+bin/cublyverse food import status --quality # плюс приёмка F2-9 по топ-10 тыс. главных версий
 bin/cublyverse food recompute all # этапы конвейера (ingredients, features, allergens, rating, dedupe) по уже загруженным рецептам
 bin/cublyverse food source disable|enable <code>  # скрыть или вернуть рецепты источника, пересчитать группы дублей
 bin/cublyverse food ingredients drafts   # черновики справочника ингредиентов; approve <id> подтверждает

@@ -147,6 +147,7 @@ func runFoodImportStatus(ctx context.Context, args []string, stdout, stderr io.W
 	flags := flag.NewFlagSet("food import status", flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	databaseURL := flags.String("database-url", "", "PostgreSQL URL; defaults to DATABASE_URL")
+	quality := flags.Bool("quality", false, "add the acceptance report of F2-9: all_matched among the 10 thousand best main versions")
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
@@ -170,6 +171,13 @@ func runFoodImportStatus(ctx context.Context, args []string, stdout, stderr io.W
 		return err
 	}
 	fmt.Fprintf(stdout, "duplicates: %d groups, %d recipes in them\n", dd.Groups, dd.Recipes)
+	if *quality {
+		q, err := importer.ReadQualityStatus(ctx, st, 30)
+		if err != nil {
+			return err
+		}
+		importer.WriteQualityStatus(stdout, q)
+	}
 	return nil
 }
 

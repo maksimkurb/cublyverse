@@ -6494,6 +6494,7 @@ components:
           type: array
           items:
             type: integer
+            description: One span bound.
           minItems: 2
           maxItems: 2
           description: Start (inclusive) and end (exclusive) of the badge text in `text_annotated`, in Unicode code points.
@@ -6513,6 +6514,7 @@ components:
           type: array
           items:
             type: integer
+            description: One span bound.
           minItems: 2
           maxItems: 2
           description: Start (inclusive) and end (exclusive) of the timer text in `text_annotated`, in Unicode code points.

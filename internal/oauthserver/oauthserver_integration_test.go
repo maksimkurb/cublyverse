@@ -45,7 +45,7 @@ type env struct {
 func newEnv(t *testing.T, cfgMod func(*oauthserver.Config)) *env {
 	t.Helper()
 	ctx := context.Background()
-	url := testdb.Start(t)
+	url := testdb.StartMigrated(t)
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	if err := store.Migrate(ctx, url, logger); err != nil {
 		t.Fatal(err)

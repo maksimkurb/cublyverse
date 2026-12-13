@@ -51,7 +51,7 @@ type testApp struct {
 func newTestApp(t *testing.T, idp *fakeIDP, tweak func(*auth.Config)) *testApp {
 	t.Helper()
 
-	databaseURL := testdb.Start(t)
+	databaseURL := testdb.StartMigrated(t)
 	ctx := context.Background()
 	logger := testLogger()
 	if err := store.Migrate(ctx, databaseURL, logger); err != nil {

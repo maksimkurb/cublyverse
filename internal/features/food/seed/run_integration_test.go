@@ -16,7 +16,7 @@ import (
 func newStore(t *testing.T) *store.Store {
 	t.Helper()
 	ctx := context.Background()
-	url := testdb.Start(t)
+	url := testdb.StartMigrated(t)
 	if err := store.Migrate(ctx, url, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}

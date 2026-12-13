@@ -70,7 +70,7 @@ build-go:
 test: test-go test-web
 
 test-go:
-	$(GO) test ./...
+	$(GO) test -timeout 10m ./...
 
 test-web: $(WEB_STAMP)
 	cd $(WEB_DIR) && $(PNPM) run test

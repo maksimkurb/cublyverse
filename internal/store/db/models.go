@@ -362,7 +362,7 @@ type FoodRecipe struct {
 	RatingValue      *float64           `json:"rating_value"`
 	RatingCount      int32              `json:"rating_count"`
 	Views            int64              `json:"views"`
-	Likes            int32              `json:"likes"`
+	Likes            *int32             `json:"likes"`
 	RatingBayes      float64            `json:"rating_bayes"`
 	Title            string             `json:"title"`
 	Description      string             `json:"description"`
@@ -370,7 +370,7 @@ type FoodRecipe struct {
 	Course           []string           `json:"course"`
 	DishType         string             `json:"dish_type"`
 	ProteinKind      string             `json:"protein_kind"`
-	Servings         int32              `json:"servings"`
+	Servings         *int32             `json:"servings"`
 	TotalMin         *int32             `json:"total_min"`
 	ImageUrl         *string            `json:"image_url"`
 	Kcal             *float64           `json:"kcal"`
@@ -384,6 +384,7 @@ type FoodRecipe struct {
 	AllMatched       bool               `json:"all_matched"`
 	Search           interface{}        `json:"search"`
 	StepsAnnotatedAt pgtype.Timestamptz `json:"steps_annotated_at"`
+	SourceRubrics    []string           `json:"source_rubrics"`
 }
 
 type FoodRecipeEquipment struct {

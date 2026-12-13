@@ -6,7 +6,7 @@
 //	migrate   apply or inspect the embedded database migrations
 //	import-n8n import reminders from the old n8n export
 //	catalog   refresh the global craft catalogue from a manufacturer
-//	food      food module commands (seed: reference data; sample: povarenok trial import)
+//	food      food module commands (seed, import, recompute)
 package main
 
 import (
@@ -48,8 +48,12 @@ commands:
   catalog colors   approximate colours: shop table and new product photos
   food seed [-database-url url]
                    load the food reference data (idempotent upsert)
-  food sample -recipes <dir> -likes <dir> [-n 1000] [-out file]
-                   temporary: the most liked povarenok recipes as JSON
+  food import run povarenok -file <file|dir> [-likes <file|dir>] [-restart] [-batch 500]
+                   load the povarenok dataset from parquet (resumable)
+  food import status
+                   progress and totals per source
+  food recompute <stage>|all
+                   rerun pipeline stages over the loaded recipes
   docs mcp [--write] [--names]
                    print the MCP tool reference, rewrite docs/MCP.md between
                    the generated markers, or list the registered tool names

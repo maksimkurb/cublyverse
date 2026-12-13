@@ -2,14 +2,18 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
 	"path/filepath"
+	"sort"
+	"strings"
+	"time"
 
+	"github.com/maksimkurb/cublyverse/internal/features/food"
 	"github.com/maksimkurb/cublyverse/internal/features/food/importer"
 	"github.com/maksimkurb/cublyverse/internal/features/food/seed"
 )
@@ -17,11 +21,13 @@ import (
 // runFood dispatches the food module commands.
 func runFood(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	if len(args) == 0 {
-		return fmt.Errorf("food needs a subcommand: sample or seed")
+		return fmt.Errorf("food needs a subcommand: seed, import or recompute")
 	}
 	switch args[0] {
-	case "sample":
-		return runFoodSample(ctx, args[1:], stdout, stderr)
+	case "import":
+		return runFoodImport(ctx, args[1:], stdout, stderr)
+	case "recompute":
+		return runFoodRecompute(ctx, args[1:], stdout, stderr)
 	case "seed":
 		return runFoodSeed(ctx, args[1:], stdout, stderr)
 	default:
@@ -29,52 +35,153 @@ func runFood(ctx context.Context, args []string, stdout, stderr io.Writer) error
 	}
 }
 
-// runFoodSample is the temporary F0-2 command: the most liked povarenok
-// recipes as JSON.
-func runFoodSample(_ context.Context, args []string, stdout, stderr io.Writer) error {
-	flags := flag.NewFlagSet("food sample", flag.ContinueOnError)
+// pathList is a repeatable flag; each value is a parquet file or a directory
+// holding *.parquet files.
+type pathList []string
+
+func (p *pathList) String() string     { return strings.Join(*p, ",") }
+func (p *pathList) Set(v string) error { *p = append(*p, v); return nil }
+
+// parquetFiles expands files and directories into a sorted list of files.
+func parquetFiles(paths []string) ([]string, error) {
+	var out []string
+	for _, p := range paths {
+		info, err := os.Stat(p)
+		if err != nil {
+			return nil, err
+		}
+		if !info.IsDir() {
+			out = append(out, p)
+			continue
+		}
+		found, err := filepath.Glob(filepath.Join(p, "*.parquet"))
+		if err != nil || len(found) == 0 {
+			return nil, fmt.Errorf("no parquet files in %s", p)
+		}
+		sort.Strings(found)
+		out = append(out, found...)
+	}
+	return out, nil
+}
+
+// runFoodImport dispatches `food import run <source>` and `food import status`.
+func runFoodImport(ctx context.Context, args []string, stdout, stderr io.Writer) error {
+	if len(args) == 0 {
+		return errors.New("food import needs a subcommand: run or status")
+	}
+	switch args[0] {
+	case "run":
+		return runFoodImportRun(ctx, args[1:], stdout, stderr)
+	case "status":
+		return runFoodImportStatus(ctx, args[1:], stdout, stderr)
+	default:
+		return fmt.Errorf("unknown food import subcommand %q", args[0])
+	}
+}
+
+// runFoodImportRun loads a dataset into the catalogue. The files are
+// downloaded by the owner beforehand; the command does not touch the network.
+func runFoodImportRun(ctx context.Context, args []string, stdout, stderr io.Writer) error {
+	if len(args) == 0 || strings.HasPrefix(args[0], "-") {
+		return errors.New("food import run needs a source: povarenok")
+	}
+	source := args[0]
+	flags := flag.NewFlagSet("food import run "+source, flag.ContinueOnError)
 	flags.SetOutput(stderr)
-	recipes := flags.String("recipes", "", "directory with d0rj/povarenok_recipes_detail *.parquet files")
-	likes := flags.String("likes", "", "directory with dim/povarenok *.parquet files")
-	n := flags.Int("n", 1000, "number of recipes to keep")
-	out := flags.String("out", "", "output JSON file (default: stdout)")
+	var files, likes pathList
+	flags.Var(&files, "file", "recipe parquet file or directory (d0rj/povarenok_recipes_detail); repeatable")
+	flags.Var(&likes, "likes", "likes parquet file or directory (dim/povarenok); repeatable, optional")
+	restart := flags.Bool("restart", false, "ignore the cursor of an interrupted run and start from the first row")
+	batch := flags.Int("batch", importer.DefaultBatchSize, "dataset rows written per transaction")
+	databaseURL := flags.String("database-url", "", "PostgreSQL URL; defaults to DATABASE_URL")
+	if err := flags.Parse(args[1:]); err != nil {
+		return err
+	}
+	if flags.NArg() != 0 {
+		return errors.New("food import run takes no positional arguments after the source")
+	}
+	if source != importer.SourcePovarenok {
+		return fmt.Errorf("unknown source %q: only povarenok is imported", source)
+	}
+	if len(files) == 0 {
+		return errors.New("food import run povarenok needs -file")
+	}
+	recipeFiles, err := parquetFiles(files)
+	if err != nil {
+		return err
+	}
+	likeFiles, err := parquetFiles(likes)
+	if err != nil {
+		return err
+	}
+	st, _, err := openCatalogStore(ctx, *databaseURL, stderr)
+	if err != nil {
+		return err
+	}
+	defer st.Close()
+	logger := slog.New(slog.NewTextHandler(stderr, &slog.HandlerOptions{Level: slog.LevelInfo}))
+	runner := &importer.Runner{
+		Store: st, Log: logger, Pipeline: importer.NewPipeline(importer.DefaultStages()...),
+		LockClass: food.LockClassFood, BatchSize: *batch,
+	}
+	rep, err := runner.RunPovarenok(ctx, importer.PovarenokConfig{Recipes: recipeFiles, Likes: likeFiles, Restart: *restart})
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(stdout, "%s: %d rows in %s (resumed: %v)\n", rep.Source, rep.Cursor.Total, rep.Elapsed.Round(time.Second), rep.Resumed)
+	fmt.Fprintf(stdout, "  new %d, updated %d, unchanged %d, not imported %d %v\n",
+		rep.Stats.Inserted, rep.Stats.Updated, rep.Stats.Unchanged, rep.Stats.Failed, rep.Stats.Unparsed)
+	return nil
+}
+
+// runFoodImportStatus prints the progress and the totals per source.
+func runFoodImportStatus(ctx context.Context, args []string, stdout, stderr io.Writer) error {
+	flags := flag.NewFlagSet("food import status", flag.ContinueOnError)
+	flags.SetOutput(stderr)
+	databaseURL := flags.String("database-url", "", "PostgreSQL URL; defaults to DATABASE_URL")
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
-	if *recipes == "" || *likes == "" {
-		return fmt.Errorf("food sample needs -recipes and -likes")
-	}
-	recipeFiles, err := filepath.Glob(filepath.Join(*recipes, "*.parquet"))
-	if err != nil || len(recipeFiles) == 0 {
-		return fmt.Errorf("no parquet files in %s", *recipes)
-	}
-	likeFiles, err := filepath.Glob(filepath.Join(*likes, "*.parquet"))
-	if err != nil || len(likeFiles) == 0 {
-		return fmt.Errorf("no parquet files in %s", *likes)
-	}
-	lk, err := importer.ReadLikes(likeFiles...)
+	st, _, err := openCatalogStore(ctx, *databaseURL, stderr)
 	if err != nil {
 		return err
 	}
-	top, err := importer.TopByLikes(recipeFiles, lk, *n)
+	defer st.Close()
+	all, err := importer.Status(ctx, st)
 	if err != nil {
 		return err
 	}
-	w := stdout
-	if *out != "" {
-		f, err := os.Create(*out)
-		if err != nil {
-			return err
-		}
-		defer f.Close()
-		w = f
-	}
-	enc := json.NewEncoder(w)
-	enc.SetIndent("", " ")
-	if err := enc.Encode(top); err != nil {
+	importer.WriteStatus(stdout, all)
+	return nil
+}
+
+// runFoodRecompute runs pipeline stages over the recipes already loaded.
+func runFoodRecompute(ctx context.Context, args []string, stdout, stderr io.Writer) error {
+	flags := flag.NewFlagSet("food recompute", flag.ContinueOnError)
+	flags.SetOutput(stderr)
+	databaseURL := flags.String("database-url", "", "PostgreSQL URL; defaults to DATABASE_URL")
+	if err := flags.Parse(args); err != nil {
 		return err
 	}
-	fmt.Fprintf(stderr, "recipes with likes: %d, written: %d\n", len(lk), len(top))
+	pipe := importer.NewPipeline(importer.DefaultStages()...)
+	if flags.NArg() != 1 {
+		return fmt.Errorf("food recompute needs one stage name or %q (stages: %s)", importer.AllStages, strings.Join(pipe.Names(), ", "))
+	}
+	st, _, err := openCatalogStore(ctx, *databaseURL, stderr)
+	if err != nil {
+		return err
+	}
+	defer st.Close()
+	logger := slog.New(slog.NewTextHandler(stderr, &slog.HandlerOptions{Level: slog.LevelInfo}))
+	ran, err := pipe.Recompute(ctx, st, food.LockClassFood, logger, flags.Arg(0))
+	if err != nil {
+		return err
+	}
+	if len(ran) == 0 {
+		fmt.Fprintln(stdout, "no pipeline stages exist yet")
+		return nil
+	}
+	fmt.Fprintf(stdout, "recomputed: %s\n", strings.Join(ran, ", "))
 	return nil
 }
 

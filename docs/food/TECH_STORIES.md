@@ -214,7 +214,7 @@ foodru, url, manual; в первом выпуске рецепты — у povare
 
 ## F2 — Каталог
 
-### ⬜ F2-1 — Импорт povarenok из parquet · M
+### ✅ F2-1 — Импорт povarenok из parquet · M
 Что сделать: `cublyverse food import run povarenok --file …` и
 `food import status`; чтение parquet
 (`github.com/parquet-go/parquet-go`), маппинг полей (таблица — в

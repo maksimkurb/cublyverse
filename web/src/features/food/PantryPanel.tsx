@@ -47,8 +47,6 @@ export function useOnline(): boolean {
 
 type Level = "have" | "low" | "out";
 
-const LEVELS: Level[] = ["have", "low", "out"];
-
 interface PantryActions {
   mark: (item: FoodPantryItem, level: Level) => void;
   step: (item: FoodPantryItem, delta: number) => void;
@@ -56,52 +54,49 @@ interface PantryActions {
   onEdit: (item: FoodPantryItem) => void;
 }
 
-/** One «Дома» row: marks, quantity, expiry and the «не распознано» marker. */
+/** One «Дома» row: name, quantity, a level chip that cycles, and a menu. */
 function PantryRow({ item, today, actions }: { item: FoodPantryItem; today: string; actions: PantryActions }) {
   const badge = expiryBadge(item.expires_on, today);
   const unrecognised = isUnrecognisedPantry(item);
 
+  function cycleLevel() {
+    const order: Level[] = ["have", "low", "out"];
+    const next = order[(order.indexOf(item.level as Level) + 1) % order.length] ?? "have";
+    actions.mark(item, next);
+  }
+
   return (
     <li className="card food-pantry__row">
-      <div className="food-pantry__head">
-        <span className="food-pantry__name">{item.name}</span>
-        {unrecognised && <span className="pill a">не распознано</span>}
-        {badge && (
-          <span className={`food-pantry__expiry food-pantry__expiry--${badge.kind}`} role="status">
-            {badge.text}
-          </span>
-        )}
-      </div>
-      <p className="food-pantry__meta">
-        {LEVEL_NAMES[item.level] ?? item.level} · {formatNeed(item.qty, item.unit)}
-        {item.expires_on ? ` · ${expiryLabel(item.expires_on)}` : ""}
-      </p>
-      <div className="food-pantry__actions" role="group" aria-label={`Отметка: ${item.name}`}>
-        {LEVELS.map((level) => (
-          <Button
-            key={level}
-            size="s"
-            variant={item.level === level ? "solid" : "outline"}
-            aria-pressed={item.level === level}
-            onClick={() => actions.mark(item, level)}
-          >
-            {LEVEL_NAMES[level]}
-          </Button>
-        ))}
-        <Button size="s" variant="ghost" aria-label={`Убавить: ${item.name}`} onClick={() => actions.step(item, -1)}>
-          −1
-        </Button>
-        <Button size="s" variant="ghost" aria-label={`Прибавить: ${item.name}`} onClick={() => actions.step(item, 1)}>
-          +1
-        </Button>
+      <div className="food-pantry__main">
+        <button type="button" className="food-pantry__text" aria-label={`Изменить: ${item.name}`} onClick={() => actions.onEdit(item)}>
+          <span className="food-pantry__name">{item.name}</span>
+          <span className="food-pantry__qty">{formatNeed(item.qty, item.unit)}</span>
+        </button>
+        <button
+          type="button"
+          className="cv-btn cv-btn--s food-pantry__level"
+          aria-label={`Отметка: ${LEVEL_NAMES[item.level] ?? item.level}. Нажать, чтобы сменить`}
+          onClick={cycleLevel}
+        >
+          {LEVEL_NAMES[item.level] ?? item.level}
+        </button>
         <Menu
           label={`Действия: ${item.name}`}
           items={[
+            { label: "−1", onSelect: () => actions.step(item, -1) },
+            { label: "+1", onSelect: () => actions.step(item, 1) },
             { label: "Изменить", onSelect: () => actions.onEdit(item) },
             { label: "Убрать из «Дома»", danger: true, onSelect: () => actions.erase(item) },
           ]}
         />
       </div>
+      {(unrecognised || badge || item.expires_on) && (
+        <p className="food-pantry__sub">
+          {[unrecognised ? "не распознано" : null, badge ? badge.text : null, item.expires_on ? expiryLabel(item.expires_on) : null]
+            .filter((part) => part !== null)
+            .join(" · ")}
+        </p>
+      )}
     </li>
   );
 }
@@ -303,31 +298,39 @@ function AddPantryForm({
   return (
     <section aria-label="Добавить в «Дома»">
       <div className="food-pantry__add">
-        <IngredientNameField
-          workspaceId={workspaceId}
-          label="Что дома"
-          placeholder="Например: молоко"
-          name={name}
-          onName={changeName}
-          onPick={pick}
-        />
-        {picked && picked.suggestions.length > 0 && (
-          <QtyChips
-            suggestions={picked.suggestions}
-            onPick={(chip) => {
-              setQty(String(chip.qty));
-              setUnit(chip.unit);
-            }}
+        <div className="food-addrow">
+          <IngredientNameField
+            workspaceId={workspaceId}
+            hideLabel
+            label="Что дома"
+            placeholder="Добавить…"
+            name={name}
+            onName={changeName}
+            onPick={pick}
           />
-        )}
-        <div className="food-pantry__addrow">
-          <TextField label="Количество" inputMode="decimal" value={qty} placeholder="Необязательно" onChange={(event) => setQty(event.target.value)} />
-          <UnitField label="Единица" value={unit} onChange={setUnit} />
+          <VoiceMic workspaceId={workspaceId} screen="home" week={currentMonday(browserTimeZone())} />
         </div>
-        <p className="page__state">Место подберём по отделу продукта (у нераспознанного — шкаф), его можно сменить.</p>
-        <Button variant="primary" loading={create.isPending} onClick={() => void add()}>
-          Добавить в «Дома»
-        </Button>
+        {name.trim() !== "" && (
+          <>
+            {picked && picked.suggestions.length > 0 && (
+              <QtyChips
+                suggestions={picked.suggestions}
+                onPick={(chip) => {
+                  setQty(String(chip.qty));
+                  setUnit(chip.unit);
+                }}
+              />
+            )}
+            <div className="food-pantry__addrow">
+              <TextField label="Количество" inputMode="decimal" value={qty} placeholder="Необязательно" onChange={(event) => setQty(event.target.value)} />
+              <UnitField label="Единица" value={unit} onChange={setUnit} />
+            </div>
+            <p className="page__state">Место подберём по отделу продукта (у нераспознанного — шкаф), его можно сменить.</p>
+            <Button variant="primary" loading={create.isPending} onClick={() => void add()}>
+              Добавить в «Дома»
+            </Button>
+          </>
+        )}
       </div>
       {pending.length > 0 && (
         <ul className="card-list" aria-label="Ожидают отправки">
@@ -511,9 +514,7 @@ export function PantryPanel({ workspaceId }: { workspaceId: string }) {
 
   return (
     <div className="food-pantry">
-      <div className="food-week__generate">
-        <VoiceMic workspaceId={workspaceId} screen="home" week={currentMonday(timeZone)} />
-      </div>
+      <AddPantryForm workspaceId={workspaceId} online={online} onQueued={setMessage} />
       {!online && <p className="page__state">Без сети: отметки сохраняются и отправятся, когда появится связь.</p>}
       {queued > 0 && (
         <Notice title={`В очереди: ${queued}`}>
@@ -557,13 +558,9 @@ export function PantryPanel({ workspaceId }: { workspaceId: string }) {
             </ul>
           </section>
         ))}
-      <AddPantryForm workspaceId={workspaceId} online={online} onQueued={setMessage} />
       {editing && (
         <EditPantrySheet workspaceId={workspaceId} item={editing} online={online} onClose={() => setEditing(null)} onQueued={setMessage} />
       )}
-      <p className="page__state">
-        Сегодня: {today}, пояс: {timeZone}. Формат чисел — русский.
-      </p>
     </div>
   );
 }

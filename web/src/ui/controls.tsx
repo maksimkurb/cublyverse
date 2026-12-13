@@ -60,10 +60,10 @@ export function Button({
   );
 }
 
-function FieldShell({ id, label, hint, children }: { id: string; label: string; hint?: string; children: ReactNode }) {
+function FieldShell({ id, label, hint, hideLabel, children }: { id: string; label: string; hint?: string; hideLabel?: boolean; children: ReactNode }) {
   return (
     <div className="cv-field">
-      <label className="cv-field__label" htmlFor={id}>
+      <label className={hideLabel ? "cv-sr-only" : "cv-field__label"} htmlFor={id}>
         {label}
       </label>
       {children}
@@ -79,10 +79,10 @@ interface FieldProps {
   mono?: boolean;
 }
 
-export function TextField({ label, hint, mono, className, ...rest }: FieldProps & InputHTMLAttributes<HTMLInputElement>) {
+export function TextField({ label, hint, mono, className, hideLabel, ...rest }: FieldProps & InputHTMLAttributes<HTMLInputElement> & { hideLabel?: boolean }) {
   const id = useId();
   return (
-    <FieldShell id={id} label={label} hint={hint}>
+    <FieldShell id={id} label={label} hint={hint} hideLabel={hideLabel}>
       <input id={id} className={cx("cv-input", mono && "cv-input--mono", className)} {...rest} />
     </FieldShell>
   );
@@ -191,6 +191,8 @@ export interface MenuItem {
   onSelect: () => void;
   danger?: boolean;
   disabled?: boolean;
+  /** Toggle state, shown as a checkmark. */
+  checked?: boolean;
 }
 
 /**
@@ -244,7 +246,8 @@ export function Menu({ label, items }: { label: string; items: MenuItem[] }) {
             <li key={item.label} role="none">
               <button
                 type="button"
-                role="menuitem"
+                role={item.checked === undefined ? "menuitem" : "menuitemcheckbox"}
+                aria-checked={item.checked === undefined ? undefined : item.checked}
                 className="cv-menu__item"
                 data-danger={item.danger || undefined}
                 disabled={item.disabled}
@@ -253,6 +256,11 @@ export function Menu({ label, items }: { label: string; items: MenuItem[] }) {
                   item.onSelect();
                 }}
               >
+                {item.checked !== undefined && (
+                  <span className="cv-menu__check" aria-hidden="true">
+                    {item.checked ? "✓" : ""}
+                  </span>
+                )}
                 {item.label}
               </button>
             </li>

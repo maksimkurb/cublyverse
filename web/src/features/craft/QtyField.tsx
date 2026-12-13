@@ -1,5 +1,5 @@
 import { Button, TextField } from "../../ui/controls";
-import { stepQty } from "./format";
+import { stepQty, unitDisplay } from "./format";
 
 /** The weights beads are usually bought and used by. */
 const GRAM_STEPS = [-50, -10, -5, 5, 10, 50];
@@ -33,7 +33,7 @@ export function QtyField({
           +
         </button>
       </div>
-      {unit === "г" && (
+      {unitDisplay(unit) === "г" && (
         <div className="qty-field__chips" role="group" aria-label="Изменить на несколько граммов">
           {GRAM_STEPS.map((delta) => (
             <Button key={delta} size="s" disabled={disabled} onClick={() => step(delta)}>

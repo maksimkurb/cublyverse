@@ -10,7 +10,7 @@ import { useAdjustCraftStock, useCraftCatalog, useUpdateCraftStockMeta } from ".
 import { QtyField } from "./QtyField";
 import { SearchBar, useCraftSearch } from "./SearchBar";
 import { Swatch } from "./Swatch";
-import { formatQty, itemMeta } from "./format";
+import { formatQty, unitDisplay, itemMeta } from "./format";
 import { parsePositiveQty } from "./wishlist";
 
 /** Props of the «add to stock» dialog. */
@@ -156,9 +156,9 @@ function QuantityStep({ workspaceId, item, onClose }: { workspaceId: string; ite
         )}
         <p className="page__state">
           {item.name}
-          {item.in_inventory ? ` — уже есть ${formatQty(item.stock_qty)} ${item.unit}` : ""}
+          {item.in_inventory ? ` — уже есть ${formatQty(item.stock_qty)} ${unitDisplay(item.unit)}` : ""}
         </p>
-        <QtyField label={`Сколько добавить, ${item.unit}`} unit={item.unit} disabled={added !== null} value={qty} onChange={setQty} />
+        <QtyField label={`Сколько добавить, ${unitDisplay(item.unit)}`} unit={item.unit} disabled={added !== null} value={qty} onChange={setQty} />
         <TextField label="Где хранится" placeholder="Необязательно" value={location} onChange={(event) => setLocation(event.target.value)} />
         <Button type="submit" variant="primary" block loading={busy}>
           Добавить

@@ -132,9 +132,9 @@ describe("PantryPanel", () => {
     const host = makeFakeHost();
     renderWithHost(<PantryPanel workspaceId="space-1" />, host);
 
-    expect(screen.getByText("не распознано")).toBeInTheDocument();
-    expect(screen.getByText("просрочено")).toBeInTheDocument();
-    expect(screen.getByText("скоро испортится")).toBeInTheDocument();
+    expect(screen.getByText(/не распознано/)).toBeInTheDocument();
+    expect(screen.getByText(/просрочено/)).toBeInTheDocument();
+    expect(screen.getByText(/скоро испортится/)).toBeInTheDocument();
   });
 
   it("sends marks and quantity steps with an op id", async () => {
@@ -146,13 +146,14 @@ describe("PantryPanel", () => {
     const host = makeFakeHost();
     renderWithHost(<PantryPanel workspaceId="space-1" />, host);
 
-    fireEvent.click(screen.getByRole("button", { name: "Мало" }));
+    fireEvent.click(screen.getByRole("button", { name: /Отметка: Есть/ }));
     await waitFor(() => expect(update).toHaveBeenCalledTimes(1));
     const markCall = update.mock.calls[0]?.[0] as { body: { level: string; op_id: unknown } };
     expect(markCall.body.level).toBe("low");
     expect(typeof markCall.body.op_id).toBe("string");
 
-    fireEvent.click(screen.getByRole("button", { name: "Прибавить: Молоко" }));
+    fireEvent.click(screen.getByRole("button", { name: "Действия: Молоко" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "+1" }));
     await waitFor(() => expect(adjust).toHaveBeenCalledTimes(1));
     const stepCall = adjust.mock.calls[0]?.[0] as { body: { delta: number; op_id: unknown } };
     expect(stepCall.body.delta).toBe(1);
@@ -239,7 +240,7 @@ describe("PantryPanel", () => {
     // Re-render with the row while offline: the queue collects the mark.
     renderWithHost(<PantryPanel workspaceId="space-1" />, makeFakeHost());
 
-    const lowButtons = screen.getAllByRole("button", { name: "Мало" });
+    const lowButtons = screen.getAllByRole("button", { name: /Отметка: Есть/ });
     fireEvent.click(lowButtons[0] as HTMLElement);
     await waitFor(() => expect(screen.getByText(/Без сети: отметка уйдёт/)).toBeInTheDocument());
     expect(await listFoodOps()).toHaveLength(1);
@@ -256,7 +257,8 @@ describe("PantryPanel", () => {
     const host = makeFakeHost();
     renderWithHost(<PantryPanel workspaceId="space-1" />, host);
 
-    fireEvent.click(screen.getByRole("button", { name: "Прибавить: Молоко" }));
+    fireEvent.click(screen.getByRole("button", { name: "Действия: Молоко" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "+1" }));
     expect(await screen.findByText("Строка удалена.")).toBeInTheDocument();
   });
 

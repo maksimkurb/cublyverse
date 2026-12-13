@@ -14,7 +14,7 @@ import {
   useUpdateWish,
 } from "./data";
 import { Swatch } from "./Swatch";
-import { formatQty, itemMeta } from "./format";
+import { formatQty, unitDisplay, itemMeta } from "./format";
 import { PRIORITY_OPTIONS, WISH_STATUS_LABELS, WISH_STATUS_ORDER, isHttpURL, linkName, linkPriceLabel } from "./wishlist";
 
 type WishSource = "catalog" | "text";
@@ -121,7 +121,7 @@ export function CreateWishDialog({ workspaceId, onClose }: CreateWishDialogProps
                     <div className="craft-row__text">
                       <span className="craft-row__title">{item.name}</span>
                       <span className="craft-row__meta">
-                        {[itemMeta(item), `${formatQty(item.stock_qty)} ${item.unit}`].filter(Boolean).join(" · ")}
+                        {[itemMeta(item), `${formatQty(item.stock_qty)} ${unitDisplay(item.unit)}`].filter(Boolean).join(" · ")}
                       </span>
                     </div>
                     <Button

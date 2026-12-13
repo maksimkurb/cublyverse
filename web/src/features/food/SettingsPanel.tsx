@@ -212,29 +212,33 @@ function MealsSection({ workspaceId, prefs }: { workspaceId: string; prefs: Food
 
   return (
     <Section title="Приёмы пищи и время" busy={update.isPending} error={error} onSave={() => void save()}>
-      <fieldset className="food-prefs__group">
-        <legend className="cv-field__label">Будни</legend>
-        {(["breakfast", "lunch", "dinner", "snack"] as const).map((meal) => (
-          <CheckRow
-            key={meal}
-            label={{ breakfast: "Завтрак", lunch: "Обед", dinner: "Ужин", snack: "Перекус" }[meal]}
-            checked={weekday.includes(meal)}
-            onChange={() => setWeekday(toggleCode(weekday, meal))}
-          />
-        ))}
-      </fieldset>
+      <div className="food-prefs__group">
+        <p className="cv-field__label">Будни</p>
+        <div className="food-mealsgrid" role="group" aria-label="Приёмы пищи в будни">
+          {(["breakfast", "lunch", "dinner", "snack"] as const).map((meal) => (
+            <CheckRow
+              key={meal}
+              label={{ breakfast: "Завтрак", lunch: "Обед", dinner: "Ужин", snack: "Перекус" }[meal]}
+              checked={weekday.includes(meal)}
+              onChange={() => setWeekday(toggleCode(weekday, meal))}
+            />
+          ))}
+        </div>
+      </div>
       <TextField label="Времени на готовку в будни, минут" inputMode="numeric" value={weekdayMax} onChange={(event) => setWeekdayMax(event.target.value)} />
-      <fieldset className="food-prefs__group">
-        <legend className="cv-field__label">Выходные</legend>
-        {(["breakfast", "lunch", "dinner", "snack"] as const).map((meal) => (
-          <CheckRow
-            key={meal}
-            label={{ breakfast: "Завтрак", lunch: "Обед", dinner: "Ужин", snack: "Перекус" }[meal]}
-            checked={weekend.includes(meal)}
-            onChange={() => setWeekend(toggleCode(weekend, meal))}
-          />
-        ))}
-      </fieldset>
+      <div className="food-prefs__group">
+        <p className="cv-field__label">Выходные</p>
+        <div className="food-mealsgrid" role="group" aria-label="Приёмы пищи в выходные">
+          {(["breakfast", "lunch", "dinner", "snack"] as const).map((meal) => (
+            <CheckRow
+              key={meal}
+              label={{ breakfast: "Завтрак", lunch: "Обед", dinner: "Ужин", snack: "Перекус" }[meal]}
+              checked={weekend.includes(meal)}
+              onChange={() => setWeekend(toggleCode(weekend, meal))}
+            />
+          ))}
+        </div>
+      </div>
       <TextField label="Времени на готовку в выходные, минут" inputMode="numeric" value={weekendMax} onChange={(event) => setWeekendMax(event.target.value)} />
     </Section>
   );

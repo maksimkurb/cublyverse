@@ -254,7 +254,7 @@ describe("catalog search", () => {
     renderPanel();
 
     expect(await screen.findByText(/Скрыто из-за посуды/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("checkbox", { name: "Показать рецепты под другую посуду" }));
+    fireEvent.click(screen.getByRole("button", { name: "Показать все" }));
     await waitFor(() =>
       expect(searchMock).toHaveBeenCalledWith("space-1", expect.objectContaining({ all_equipment: false }), true),
     );
@@ -263,17 +263,17 @@ describe("catalog search", () => {
   it("applies the time, meal and label filters", async () => {
     renderPanel();
 
-    fireEvent.change(screen.getByLabelText("Время"), { target: { value: "30" } });
+    fireEvent.click(screen.getByRole("button", { name: "Время: до 30" }));
     await waitFor(() =>
       expect(searchMock).toHaveBeenCalledWith("space-1", expect.objectContaining({ max_min: 30 }), true),
     );
 
-    fireEvent.change(screen.getByLabelText("Приём пищи"), { target: { value: "dinner" } });
+    fireEvent.click(screen.getByRole("button", { name: "Приём пищи: Ужин" }));
     await waitFor(() =>
       expect(searchMock).toHaveBeenCalledWith("space-1", expect.objectContaining({ meal: "dinner" }), true),
     );
 
-    fireEvent.click(screen.getByRole("checkbox", { name: "Нежирное" }));
+    fireEvent.click(screen.getByRole("button", { name: "Нежирное" }));
     await waitFor(() =>
       expect(searchMock).toHaveBeenCalledWith("space-1", expect.objectContaining({ labels: "low_fat" }), true),
     );

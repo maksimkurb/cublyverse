@@ -14,7 +14,7 @@ import { useCraftCatalog, useCraftInventory, useCraftReference, useDeleteCraftIt
 import { ColorTag } from "./ColorTag";
 import { SearchBar, useCraftSearch } from "./SearchBar";
 import { Swatch } from "./Swatch";
-import { formatQty, itemColorLabel, itemMeta, qtyLabel } from "./format";
+import { formatQty, unitDisplay, itemColorLabel, itemMeta, qtyLabel } from "./format";
 import ProjectsPanel from "./ProjectsPanel";
 import PurchasesPanel from "./PurchasesPanel";
 import { WarehouseSettings } from "./WarehouseSettings";
@@ -202,7 +202,7 @@ function CatalogRow({
   onAdd: (item: CraftItem) => void;
   onLink: (item: CraftItem) => void;
 }) {
-  const stock = item.stock_qty > 0 ? `есть ${formatQty(item.stock_qty)} ${item.unit}` : "";
+  const stock = item.stock_qty > 0 ? `есть ${formatQty(item.stock_qty)} ${unitDisplay(item.unit)}` : "";
   return (
     <li className="card craft-row catalog-row">
       <Swatch item={item} zoomable />

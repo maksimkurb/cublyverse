@@ -3,7 +3,6 @@ import { useState } from "react";
 import type { FoodMeal, FoodPlanEntry } from "../../api/client";
 import { useHostBackButton } from "../../host/HostContext";
 import { usePageTitle } from "../../router/router";
-import { IconClose } from "../../ui/icons";
 import type { CardPlanEntry } from "./RecipeCard";
 import { RecipeCardContent } from "./RecipeCard";
 
@@ -55,9 +54,6 @@ export function RecipeView({
           <span aria-hidden="true">←</span>
         </button>
         <h2 className="food-recipeview__title">{title}</h2>
-        <button type="button" className="cv-iconbtn" aria-label="Закрыть рецепт" onClick={onClose}>
-          <IconClose />
-        </button>
       </header>
       <div className="food-recipeview__hero">
         <RecipeCardContent

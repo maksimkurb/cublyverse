@@ -159,7 +159,8 @@ describe("ShoppingPanel", () => {
     renderWithHost(<ShoppingPanel workspaceId="space-1" />, host);
 
     expect(screen.getByText("Хлеб")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("checkbox", { name: "В магазине" }));
+    fireEvent.click(screen.getByRole("button", { name: "Действия списка" }));
+    fireEvent.click(screen.getByRole("menuitemcheckbox", { name: "В магазине" }));
     expect(screen.queryByText("Хлеб")).not.toBeInTheDocument();
     expect(screen.getByText("Морковь")).toBeInTheDocument();
     expect(screen.getByText(/купленное скрыто/)).toBeInTheDocument();
@@ -267,7 +268,8 @@ describe("ShoppingPanel", () => {
       host,
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "Поделиться списком" }));
+    fireEvent.click(screen.getByRole("button", { name: "Действия списка" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Поделиться списком" }));
     expect(host.showConfirm).toHaveBeenCalledWith("Отправить список всем участникам?");
     await waitFor(() =>
       expect(postMock).toHaveBeenCalledWith(
@@ -291,7 +293,8 @@ describe("ShoppingPanel", () => {
       host,
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "Поделиться списком" }));
+    fireEvent.click(screen.getByRole("button", { name: "Действия списка" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Поделиться списком" }));
     expect(await screen.findByText("Отправлено: 1. Не дошли до: Аня.")).toBeInTheDocument();
   });
 
@@ -308,13 +311,15 @@ describe("ShoppingPanel", () => {
       host,
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "Поделиться списком" }));
+    fireEvent.click(screen.getByRole("button", { name: "Действия списка" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Поделиться списком" }));
     expect(await screen.findByText("Список пуст — отправлять нечего.")).toBeInTheDocument();
 
     postMock.mockImplementation(
       async () => ({ data: undefined, error: { code: "rate_limited", message: "Подождите" } }),
     );
-    fireEvent.click(screen.getByRole("button", { name: "Поделиться списком" }));
+    fireEvent.click(screen.getByRole("button", { name: "Действия списка" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Поделиться списком" }));
     expect(await screen.findByText("Список уже отправляли меньше минуты назад, подождите.")).toBeInTheDocument();
   });
 

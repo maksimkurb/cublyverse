@@ -2401,7 +2401,8 @@ a.wish-link:focus-visible {
 }
 
 .food-tabs .cv-segmented__item {
-  min-height: 44px;
+  min-height: 36px;
+  font-size: 13px;
 }
 
 .food-catalog {
@@ -2411,7 +2412,7 @@ a.wish-link:focus-visible {
   min-width: 0;
 }
 
-.food-catalog__filters {
+.food-filters {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -2420,7 +2421,14 @@ a.wish-link:focus-visible {
   scrollbar-width: thin;
 }
 
-.food-catalog__select {
+.food-filters__group {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+}
+
+.food-filters__select {
   flex: none;
   width: auto;
   min-height: 36px;
@@ -2428,13 +2436,10 @@ a.wish-link:focus-visible {
   font-size: 13px;
 }
 
-.food-catalog__filters .food-check {
-  flex: none;
-  min-height: 36px;
-}
-
-.food-catalog__filters .food-check::after {
-  inset: -4px 0;
+.food-filters .cv-btn[aria-pressed="true"] {
+  border-color: var(--line-strong);
+  background: var(--solid-bg);
+  color: var(--solid-text);
 }
 
 .food-catalog__checks {
@@ -2487,9 +2492,11 @@ a.wish-link:focus-visible {
 }
 
 .food-recipe__title {
+  overflow: hidden;
   font-weight: 600;
   line-height: 1.3;
-  overflow-wrap: anywhere;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .food-recipe__rating {
@@ -2499,8 +2506,11 @@ a.wish-link:focus-visible {
 }
 
 .food-recipe__meta {
+  overflow: hidden;
   color: var(--muted);
   font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .food-recipe__labels {
@@ -2748,32 +2758,25 @@ a.wish-link:focus-visible {
 .food-shop__row {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  padding: 8px 10px;
+  gap: 0;
+  padding: 2px 10px;
 }
 
-.food-pantry__head,
+.food-pantry__main,
 .food-shop__main {
   display: flex;
   align-items: center;
   gap: 8px;
+  min-height: 34px;
 }
 
-.food-pantry__name,
-.food-shop__name {
-  font-weight: 600;
-  font-size: 15px;
-  overflow-wrap: anywhere;
-}
-
-.food-shop__main {
-  min-height: 44px;
-}
-
+.food-pantry__text,
 .food-shop__text {
-  display: grid;
+  position: relative;
+  display: flex;
   flex: 1;
-  gap: 1px;
+  align-items: baseline;
+  gap: 8px;
   min-width: 0;
   padding: 0;
   border: 0;
@@ -2784,11 +2787,135 @@ a.wish-link:focus-visible {
   cursor: pointer;
 }
 
-.food-pantry__meta,
-.food-shop__meta {
+/* The row is compact; the hit area stays 44 px. */
+.food-pantry__text::after,
+.food-shop__text::after,
+.food-shop__main .cv-check::after,
+.food-pantry__main .cv-check::after {
+  content: "";
+  position: absolute;
+  inset: -4px 0;
+}
+
+.food-pantry__main .cv-check,
+.food-shop__main .cv-check {
+  position: relative;
+}
+
+.food-pantry__name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 600;
+  font-size: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.food-pantry__level {
+  flex: none;
+}
+
+.food-pantry__sub {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+/* One-line add row: the combobox plus the voice button. */
+.food-addrow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.food-addrow .cv-combo {
+  flex: 1;
+  min-width: 0;
+}
+
+.food-addrow .cv-combo .cv-input {
+  min-height: 40px;
+}
+
+.food-addrow > .cv-btn {
+  flex: none;
+}
+
+.food-shop__main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+}
+
+.food-pantry__name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 600;
+  font-size: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.food-pantry__qty {
+  flex: none;
+  font-weight: 600;
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+/* Group headers inside the dense lists. */
+.food-shop .page__subtitle,
+.food-pantry .page__subtitle {
+  margin: 2px 0;
+  font-size: 13px;
+}
+
+.food-pantry__meta {
   color: var(--muted);
   font-size: 13px;
   overflow-wrap: anywhere;
+}
+
+.food-shop__text {
+  display: flex;
+  flex: 1;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.food-shop__name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 600;
+  font-size: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.food-shop__inline {
+  color: var(--muted);
+  font-weight: 400;
+  font-size: 13px;
+}
+
+.food-shop__qty {
+  flex: none;
+  font-weight: 600;
+  font-size: 14px;
+  white-space: nowrap;
 }
 
 .food-shop__manual {
@@ -2817,31 +2944,11 @@ a.wish-link:focus-visible {
   gap: 2px;
 }
 
-.food-pantry__actions,
-.food-shop__actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.food-pantry__expiry {
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.food-pantry__expiry--soon {
-  color: var(--amber-ink, #8a4b00);
-}
-
-.food-pantry__expiry--expired {
-  color: var(--danger, #e5484d);
-}
-
 .food-pantry__add,
 .food-shop__add {
-  display: grid;
+  display: flex;
+  flex-direction: column;
   gap: 8px;
-  margin-top: 12px;
 }
 
 .food-pantry__addrow {
@@ -2850,21 +2957,18 @@ a.wish-link:focus-visible {
   gap: 8px;
 }
 
-.food-shop__modes {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 16px;
-  margin: 8px 0;
+.food-pantry__expiry {
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
 }
 
-.food-shop__share {
-  margin: 12px 0;
+.food-pantry__expiry--soon {
+  color: var(--amber-ink, #8a4b00);
 }
 
-.food-shop__export {
-  white-space: pre-line;
-  overflow-wrap: anywhere;
-  font-size: 15px;
+.food-pantry__expiry--expired {
+  color: var(--danger, #e5484d);
 }
 
 .food-shop--store .food-shop__row {
@@ -2894,9 +2998,38 @@ a.wish-link:focus-visible {
   display: flex;
   align-items: center;
   gap: 10px;
-  min-height: 44px;
+  min-height: 48px;
   padding: 4px 0;
+  border-bottom: 1px solid var(--line-soft);
   cursor: pointer;
+}
+
+.food-checkrow:last-child {
+  border-bottom: 0;
+}
+
+.food-mealsgrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 16px;
+}
+
+.food-mealsgrid .food-checkrow {
+  min-height: 44px;
+}
+
+.food-switchrow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 4px 0;
+  border-bottom: 1px solid var(--line-soft);
+  font-size: 15px;
+}
+
+.food-switchrow:last-child {
+  border-bottom: 0;
 }
 
 .food-checkrow__label {
@@ -2912,14 +3045,6 @@ a.wish-link:focus-visible {
 
 .food-prefs__actions > * {
   flex: 1 1 auto;
-}
-
-.food-switchrow {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 44px;
-  font-size: 15px;
 }
 
 .food-aisle {
@@ -3351,6 +3476,19 @@ a.wish-link:focus-visible {
 /* ---------- Compact rework: menu, toasts, photos, rows ---------- */
 
 /* Compact «⋯/Действия» menu of a tile. */
+.cv-menu__trigger {
+  position: relative;
+  width: 36px;
+  height: 36px;
+}
+
+/* The visual is compact; the hit area stays 44 px. */
+.cv-menu__trigger::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+}
+
 .cv-menu {
   position: relative;
   flex: none;
@@ -3388,6 +3526,15 @@ a.wish-link:focus-visible {
 
 .cv-menu__item[data-danger] {
   color: var(--danger);
+}
+
+.cv-menu__check {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 20px;
+  color: var(--text);
+  font-weight: 700;
 }
 
 .cv-menu__item:disabled {
@@ -3625,8 +3772,19 @@ a.wish-link:focus-visible {
   margin-top: 2px;
 }
 
+.food-tabs {
+  flex: 1;
+  min-width: 0;
+}
+
 .food-tabs .cv-segmented__item {
   min-height: 40px;
+  font-size: 13px;
+}
+
+.page__head--food {
+  flex-wrap: nowrap;
+  gap: 6px;
 }
 
 /* Catalogue and card, compact. */
@@ -3637,13 +3795,13 @@ a.wish-link:focus-visible {
 .food-recipe__main {
   flex-direction: row;
   gap: 10px;
-  min-height: 64px;
-  padding: 8px 10px;
+  min-height: 60px;
+  padding: 6px 10px;
 }
 
 .food-recipe__thumb {
   flex: none;
-  width: 56px;
+  width: 48px;
   align-self: flex-start;
   overflow: hidden;
   border-radius: var(--radius);
@@ -3653,7 +3811,7 @@ a.wish-link:focus-visible {
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 2px;
+  gap: 1px;
   min-width: 0;
 }
 
@@ -3692,7 +3850,38 @@ a.wish-link:focus-visible {
 }
 
 .food-recipeview__hero .cv-photo {
+  max-height: 180px;
   border-radius: var(--radius-card);
+}
+
+/* The sticky dock must not cover the last lines while scrolling. */
+.food-recipeview .food-card {
+  padding-bottom: 64px;
+}
+
+.food-recipeview .food-serv {
+  padding: 6px 8px;
+}
+
+.food-recipeview .food-serv__btn {
+  width: 44px;
+  height: 44px;
+}
+
+.food-recipeview .food-serv__value {
+  font-size: 17px;
+}
+
+.food-recipeview .food-nut__cell {
+  padding: 4px 2px;
+}
+
+.food-recipeview .food-nut__cell b {
+  font-size: 13px;
+}
+
+.food-recipeview .food-nut__cell span {
+  font-size: 10px;
 }
 
 /* Settings: grouped list of rows with chevrons, like Telegram settings. */

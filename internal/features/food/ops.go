@@ -70,6 +70,7 @@ const (
 	opManualAdjust = "shopping_manual.adjust"
 	opManualSet    = "shopping_manual.set"
 	opManualCreate = "shopping_manual.create"
+	opShoppingBought = "shopping.bought"
 )
 
 // OpsRetention is how long applied operations are kept (the client drops its

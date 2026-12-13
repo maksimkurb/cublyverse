@@ -1722,6 +1722,77 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{id}/food/shopping/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Shopping list as plain text
+         * @description The "Купить" list of one week as plain text for sharing: one line per
+         *     row grouped under its aisle in the aisle order of the space. Bought and
+         *     hidden rows are skipped. The first line is the week ("Купить, неделя с
+         *     15.12"), then each aisle gives its name and lines like "— морковь
+         *     450 г"; rows without a quantity ("по вкусу") give the name only.
+         *     Session only: a personal access token gets `403`.
+         */
+        get: operations["getFoodShoppingExport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{id}/food/shopping/{key}/bought": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+                /** @description Product key of the computed row (`ing:<ingredient id>` or `name:<normalized name>`, URL-encoded). */
+                key: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Mark a shopping row bought or not
+         * @description Marks the product bought (`bought: true`) or takes the mark back
+         *     (`bought: false`). Marking stores the purchase with the quantity of the
+         *     row and adds the product to "Дома": `level` is `have`, the quantity is
+         *     the bought one, the place follows the aisle of the product (frozen goes
+         *     to the freezer; produce, dairy and meat with fish to the fridge; the
+         *     rest to the cupboard), and the best-before date is today plus the
+         *     default shelf life of the ingredient (none when unknown). Marking twice
+         *     from two devices still makes a single "Дома" row. Unmarking removes the
+         *     purchase; the "Дома" row is removed too unless it was changed after the
+         *     purchase, in which case only its link to the purchase is cleared. A
+         *     repeated `op_id` changes nothing; the same `op_id` with another
+         *     operation is `409 op_conflict`. Session only: a personal access token
+         *     gets `403`.
+         */
+        put: operations["setFoodShoppingBought"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspaces/{id}/food/recipes": {
         parameters: {
             query?: never;
@@ -3042,6 +3113,37 @@ export interface components {
             unit: string | null;
             /** @description True hides the row. */
             hidden: boolean;
+        };
+        /** @description Mark a shopping row bought or take the mark back. */
+        FoodShoppingBoughtPut: {
+            /**
+             * Format: date
+             * @description Monday of the week the row belongs to.
+             */
+            week: string;
+            /** @description True marks the product bought, false takes the mark back. */
+            bought: boolean;
+            /** @description Client operation id; a repeat changes nothing, another operation with the same id is `409 op_conflict`. */
+            op_id: string;
+        };
+        /** @description The purchase of one shopping row (not bought once the mark is taken back). */
+        FoodShoppingBought: {
+            /** @description Product the purchase is for. */
+            product_key: string;
+            /**
+             * Format: date
+             * @description Monday of the week the purchase belongs to.
+             */
+            week: string;
+            /** @description True when the product is marked bought this week. */
+            bought: boolean;
+            /**
+             * Format: double
+             * @description Bought quantity; `null` when the row has no number ("по вкусу").
+             */
+            qty: number | null;
+            /** @description Unit code of `qty`. */
+            unit: string | null;
         };
         /** @description One dish group in the search results (its main version). */
         FoodRecipeSummary: {
@@ -8198,6 +8300,92 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    getFoodShoppingExport: {
+        parameters: {
+            query?: {
+                /** @description Monday of the week (`YYYY-MM-DD`) in the time zone of the space; defaults to the current week. A day that is not a Monday is `400`. */
+                week?: string;
+            };
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The list as plain text. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
+            /** @description The week is not a Monday. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    setFoodShoppingBought: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+                /** @description Product key of the computed row (`ing:<ingredient id>` or `name:<normalized name>`, URL-encoded). */
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FoodShoppingBoughtPut"];
+            };
+        };
+        responses: {
+            /** @description The purchase after the change (not bought when the mark was taken back). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoodShoppingBought"];
+                };
+            };
+            /** @description A value is invalid (bad product key, bad week, no `op_id`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
         };
     };
     searchFoodRecipes: {

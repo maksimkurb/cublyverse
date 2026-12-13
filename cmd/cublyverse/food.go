@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -10,16 +11,19 @@ import (
 	"path/filepath"
 
 	"github.com/maksimkurb/cublyverse/internal/features/food/importer"
+	"github.com/maksimkurb/cublyverse/internal/features/food/seed"
 )
 
 // runFood dispatches the food module commands.
 func runFood(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	if len(args) == 0 {
-		return fmt.Errorf("food needs a subcommand: sample")
+		return fmt.Errorf("food needs a subcommand: sample or seed")
 	}
 	switch args[0] {
 	case "sample":
 		return runFoodSample(ctx, args[1:], stdout, stderr)
+	case "seed":
+		return runFoodSeed(ctx, args[1:], stdout, stderr)
 	default:
 		return fmt.Errorf("unknown food subcommand %q", args[0])
 	}
@@ -71,5 +75,40 @@ func runFoodSample(_ context.Context, args []string, stdout, stderr io.Writer) e
 		return err
 	}
 	fmt.Fprintf(stderr, "recipes with likes: %d, written: %d\n", len(lk), len(top))
+	return nil
+}
+
+// runFoodSeed upserts the embedded reference data (sources, aisles, equipment,
+// cuisines, ingredients, known dishes). It is safe to run any number of times;
+// rows that left the CSV files stay in the database and are only counted.
+func runFoodSeed(ctx context.Context, args []string, stdout, stderr io.Writer) error {
+	flags := flag.NewFlagSet("food seed", flag.ContinueOnError)
+	flags.SetOutput(stderr)
+	databaseURL := flags.String("database-url", "", "PostgreSQL URL; defaults to DATABASE_URL")
+	if err := flags.Parse(args); err != nil {
+		return err
+	}
+	if flags.NArg() != 0 {
+		return errors.New("food seed takes no arguments")
+	}
+	// Validate every file first, dictionaries included, so a bad code fails
+	// before anything is written.
+	set, err := seed.Load(seed.Data())
+	if err != nil {
+		return err
+	}
+	if _, err := seed.LoadDictionaries(seed.Data(), set); err != nil {
+		return err
+	}
+	st, _, err := openCatalogStore(ctx, *databaseURL, stderr)
+	if err != nil {
+		return err
+	}
+	defer st.Close()
+	rep, err := seed.Run(ctx, st, set)
+	if err != nil {
+		return err
+	}
+	rep.Write(stdout)
 	return nil
 }

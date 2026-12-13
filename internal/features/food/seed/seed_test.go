@@ -1,0 +1,107 @@
+package seed_test
+
+import (
+	"strings"
+	"testing"
+	"testing/fstest"
+
+	"github.com/maksimkurb/cublyverse/internal/features/food/seed"
+)
+
+// fixture is a minimal valid file set; tests override single files.
+func fixture(over map[string]string) fstest.MapFS {
+	m := fstest.MapFS{
+		"food_sources.csv":   {Data: []byte("code,name,attribution\nmanual,Свой,\n")},
+		"food_aisles.csv":    {Data: []byte("code,name,sort\ngrocery,Бакалея,1\n")},
+		"food_equipment.csv": {Data: []byte("code,name,sort\nstove,Плита,1\nwok,Вок,2\n")},
+		"food_cuisines.csv":  {Data: []byte("code,name,familiar\nrussian,Русская,true\n")},
+		"food_ingredients.csv": {Data: []byte("name,synonyms,aisle,protein_kind,piece_grams,ml_grams,staple,spicy,kcal,protein,fat,carbs,fiber,allergens,fdc_id,default_shelf_days,status\n" +
+			"соль,соль поваренная|соль морская,grocery,none,,1.2,true,false,0,0,0,0,0,,1,3650,approved\n")},
+		"food_known_dishes.csv":          {Data: []byte("title,kind\nборщ,liked\n")},
+		"rubric_map.csv":                 {Data: []byte("rubric,level,recipes,dish_type,cuisine,equipment\nСупы,1,5,soup,russian,wok|stove\n")},
+		"title_words.csv":                {Data: []byte("stem,match,dish_type,cuisine,note\nборщ,prefix,soup,russian,\n")},
+		"equipment_words.csv":            {Data: []byte("stem,equipment_code,strength,note\nвок,wok,hard,\n")},
+		"equipment_optional_markers.csv": {Data: []byte("marker,match\nили,word\n")},
+	}
+	for name, content := range over {
+		m[name] = &fstest.MapFile{Data: []byte(content)}
+	}
+	return m
+}
+
+func TestLoadFixture(t *testing.T) {
+	set, err := seed.Load(fixture(nil))
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	in := set.Ingredients[0]
+	if in.Name != "соль" || len(in.Synonyms) != 2 || !in.Staple || in.MlGrams == nil || *in.MlGrams != 1.2 || in.PieceGrams != nil {
+		t.Errorf("ingredient parsed wrong: %+v", in)
+	}
+	d, err := seed.LoadDictionaries(fixture(nil), set)
+	if err != nil {
+		t.Fatalf("dictionaries: %v", err)
+	}
+	if got := d.Rubrics[0].EquipmentCodes; len(got) != 2 {
+		t.Errorf("rubric equipment = %v", got)
+	}
+}
+
+func TestLoadRejectsBadCodes(t *testing.T) {
+	const head = "name,synonyms,aisle,protein_kind,piece_grams,ml_grams,staple,spicy,kcal,protein,fat,carbs,fiber,allergens,fdc_id,default_shelf_days,status\n"
+	tests := []struct {
+		name  string
+		files map[string]string
+		dict  bool
+		want  string
+	}{
+		{"protein kind", map[string]string{"food_ingredients.csv": head + "соль,соль,grocery,tofu,,,false,false,,,,,,,,,approved\n"}, false, `column "protein_kind": unknown code "tofu"`},
+		{"aisle", map[string]string{"food_ingredients.csv": head + "соль,соль,nowhere,none,,,false,false,,,,,,,,,approved\n"}, false, `unknown aisle "nowhere"`},
+		{"allergen", map[string]string{"food_ingredients.csv": head + "соль,соль,grocery,none,,,false,false,,,,,,wheat,,,approved\n"}, false, `unknown allergen "wheat"`},
+		{"no synonym", map[string]string{"food_ingredients.csv": head + "соль,,grocery,none,,,false,false,,,,,,,,,approved\n"}, false, "at least one synonym"},
+		{"bool", map[string]string{"food_ingredients.csv": head + "соль,соль,grocery,none,,,yes,false,,,,,,,,,approved\n"}, false, `column "staple"`},
+		{"duplicate", map[string]string{"food_ingredients.csv": head + "соль,соль,grocery,none,,,false,false,,,,,,,,,approved\nсоль,x,grocery,none,,,false,false,,,,,,,,,approved\n"}, false, `duplicate key "соль"`},
+		{"missing column", map[string]string{"food_aisles.csv": "code,name\ngrocery,Бакалея\n"}, false, `missing column "sort"`},
+		{"known dish kind", map[string]string{"food_known_dishes.csv": "title,kind\nборщ,maybe\n"}, false, `unknown code "maybe"`},
+		{"dictionary dish type", map[string]string{"rubric_map.csv": "rubric,level,recipes,dish_type,cuisine,equipment\nСупы,1,5,gruel,,\n"}, true, `unknown code "gruel"`},
+		{"dictionary equipment", map[string]string{"equipment_words.csv": "stem,equipment_code,strength,note\nпар,steamer,hard,\n"}, true, `unknown equipment "steamer"`},
+		{"dictionary cuisine", map[string]string{"title_words.csv": "stem,match,dish_type,cuisine,note\nборщ,prefix,soup,martian,\n"}, true, `unknown cuisine "martian"`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			fsys := fixture(tt.files)
+			set, err := seed.Load(fsys)
+			if err == nil && tt.dict {
+				_, err = seed.LoadDictionaries(fsys, set)
+			}
+			if err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("error = %v, want containing %q", err, tt.want)
+			}
+		})
+	}
+}
+
+func TestEmbeddedDataIsValid(t *testing.T) {
+	set, err := seed.Load(seed.Data())
+	if err != nil {
+		t.Fatalf("load embedded: %v", err)
+	}
+	if _, err := seed.LoadDictionaries(seed.Data(), set); err != nil {
+		t.Fatalf("dictionaries: %v", err)
+	}
+	if n := len(set.Ingredients); n < 500 {
+		t.Errorf("ingredients = %d, want >= 500", n)
+	}
+	for _, in := range set.Ingredients {
+		if in.Aisle == "" || len(in.Synonyms) == 0 {
+			t.Errorf("%q: aisle %q, %d synonyms", in.Name, in.Aisle, len(in.Synonyms))
+		}
+	}
+	var sources []string
+	for _, s := range set.Sources {
+		sources = append(sources, s.Code)
+	}
+	if got := strings.Join(sources, ","); got != "povarenok,eda,foodru,url,manual" {
+		t.Errorf("sources = %s", got)
+	}
+}

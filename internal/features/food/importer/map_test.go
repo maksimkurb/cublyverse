@@ -108,6 +108,74 @@ func TestMapPovarenokMissingTimeAndServings(t *testing.T) {
 	}
 }
 
+func TestMapPovarenokPhotos(t *testing.T) {
+	main := "https://www.povarenok.ru/images/recipes/0/1/153.jpg"
+	step1 := "https://www.povarenok.ru/data/cache/2013jun/25/41/184370_57528-300x0.jpg"
+	step2 := "https://www.povarenok.ru/data/cache/2013jan/24/41/184371_13167-300x0.jpg"
+
+	r := baseRecipe() // two cleaned steps: "Сварить бульон." is one; add a second.
+	r.CookingSteps = []string{"Сварить бульон.", "Подать.", "Приятного аппетита!"}
+	r.MainImageURL = &main
+	r.CookingStepsImagesURLs = []string{step1, step2}
+	got, err := MapPovarenok(r, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.ImageURL == nil || *got.ImageURL != main {
+		t.Errorf("image = %v, want %q", got.ImageURL, main)
+	}
+	if len(got.StepImages) != 2 || got.StepImages[0] != step1 || got.StepImages[1] != step2 {
+		t.Errorf("step images = %q, want the two addresses in order", got.StepImages)
+	}
+
+	// A step photo count that does not match the cleaned steps stores none.
+	r.CookingStepsImagesURLs = []string{step1}
+	got, err = MapPovarenok(r, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.StepImages != nil {
+		t.Errorf("mismatched step images = %q, want none", got.StepImages)
+	}
+	if got.ImageURL == nil || *got.ImageURL != main {
+		t.Errorf("image = %v, want the main photo kept on a step mismatch", got.ImageURL)
+	}
+}
+
+func TestMapPovarenokPhotoRejected(t *testing.T) {
+	for _, raw := range []string{
+		"", "http://www.povarenok.ru/images/1.jpg", // wrong scheme
+		"https://example.com/borsch.jpg", // foreign host
+		"/i/sp/indilight/336.png",        // relative path from the dataset
+		"https://evil-povarenok.ru/x.jpg",
+		"::::",
+	} {
+		r := baseRecipe()
+		r.MainImageURL = &raw
+		got, err := MapPovarenok(r, nil)
+		if err != nil {
+			t.Fatalf("%q: %v", raw, err)
+		}
+		if got.ImageURL != nil {
+			t.Errorf("%q: image = %q, want nil", raw, *got.ImageURL)
+		}
+	}
+
+	// A rejected step address becomes an empty slot, keeping the positions.
+	r := baseRecipe()
+	r.CookingSteps = []string{"Сварить бульон.", "Подать."}
+	ok := "https://www.povarenok.ru/data/cache/2013jun/25/41/184370_57528-300x0.jpg"
+	bad := "https://example.com/step.jpg"
+	r.CookingStepsImagesURLs = []string{ok, bad}
+	got, err := MapPovarenok(r, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.StepImages) != 2 || got.StepImages[0] != ok || got.StepImages[1] != "" {
+		t.Errorf("step images = %q, want the good address and an empty slot", got.StepImages)
+	}
+}
+
 func TestParseMinutes(t *testing.T) {
 	tests := []struct {
 		in   string

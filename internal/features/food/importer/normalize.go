@@ -70,6 +70,11 @@ type Normalized struct {
 	// Source nutrition per serving; nil when the source says nothing.
 	SrcKcal, SrcProtein, SrcFat, SrcCarbs *float64
 	Steps                                 []string
+	// ImageURL is the stored main photo address (nil when the source gave
+	// none usable); StepImages runs parallel to Steps ("" means that step
+	// has no photo), nil when the source photos did not map one-to-one.
+	ImageURL   *string
+	StepImages []string
 
 	Lines     []NormalizedLine
 	Equipment []string
@@ -153,7 +158,8 @@ func (n *Normalizer) NormalizeSource(m Mapped) *Normalized {
 		Views: m.Views, Likes: m.Likes,
 		Title: m.Title, Description: m.Description,
 		Course: m.Course, Rubrics: m.Rubrics,
-		Steps:   append([]string{}, m.Steps...),
+		Steps:    append([]string{}, m.Steps...),
+		ImageURL: m.ImageURL, StepImages: append([]string{}, m.StepImages...),
 		SrcKcal: m.Kcal, SrcProtein: m.Protein, SrcFat: m.Fat, SrcCarbs: m.Carbs,
 		Labels: []string{}, Allergens: []string{},
 	}
@@ -418,6 +424,9 @@ func (n *Normalized) Filled() int {
 	if n.Description != "" {
 		f++
 	}
+	if n.ImageURL != nil {
+		f++
+	}
 	if n.TotalMin != nil {
 		f++
 	}
@@ -516,6 +525,8 @@ func (n *Normalized) ComputeHash() {
 		Servings *int32     `json:"servings"`
 		TotalMin *int32     `json:"total_min"`
 		Steps    []string   `json:"steps"`
+		Image    *string    `json:"image_url"`
+		StepImgs []string   `json:"step_images"`
 		Dish     string     `json:"dish_type"`
 		Cuisine  string     `json:"cuisine"`
 		Protein  string     `json:"protein_kind"`
@@ -540,6 +551,7 @@ func (n *Normalized) ComputeHash() {
 		n.Source, n.SourceID, n.SourceURL, lastMod, n.Views, n.Likes,
 		n.Title, n.Description, nonNil(n.Course), nonNil(n.Rubrics),
 		n.Servings, n.TotalMin, nonNil(n.Steps),
+		n.ImageURL, nonNil(n.StepImages),
 		n.DishType, n.Cuisine, n.Protein,
 		n.Kcal, n.ProteinG, n.Fat, n.Carbs, n.Fiber, n.FiberPartial,
 		nonNil(n.Labels), n.NutritionComputed,

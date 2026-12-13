@@ -1,26 +1,26 @@
 package food
 
 // PhotoPlaceholder is the stable photo marker the API returns for catalogue
-// sources that never carry photos. The povarenok site answers 403 to our
-// requests (DESIGN §3), so its image_url stays NULL and nothing is ever
-// fetched or signed for it; the client renders this marker instead. It is a
-// WebApp asset path, not an imageproxy address.
+// recipes that carry no photo. Catalogue photos come from the dataset
+// (povarenok `main_image_url`, an https address on the povarenok.ru host;
+// anything else is rejected at import and stored as NULL) and are fetched
+// on view through the imageproxy, which sends a browser User-Agent: the
+// site answers 403 to other agents but 200 to a browser one, and
+// robots.txt allows the image paths. It is a WebApp asset path, not an
+// imageproxy address.
 const PhotoPlaceholder = "food/placeholder.svg"
 
-// photoPlaceholderSource reports whether recipes of the source never carry
-// photos and get the placeholder instead of a proxied address.
-func photoPlaceholderSource(source string) bool {
-	return source == "povarenok"
-}
-
 // DisplayPhoto maps a stored recipe photo to the address the client shows:
-// the placeholder for sources without photos, the proxied address for a
-// stored photo, nil when there is nothing to show. sign is the imageproxy
-// signer (nil when the proxy is not configured); a photo the proxy refuses
-// to sign becomes nil, so the client's device never fetches the source site
-// directly.
+// the proxied address for a stored photo, the placeholder for a catalogue
+// recipe without one, nil for a space recipe without one. sign is the
+// imageproxy signer (nil when the proxy is not configured); a photo the
+// proxy refuses to sign becomes nil, so the client's device never fetches
+// the source site directly.
 func DisplayPhoto(source string, raw *string, sign func(string) string) *string {
-	if photoPlaceholderSource(source) {
+	if raw == nil {
+		if source == "manual" {
+			return nil
+		}
 		out := PhotoPlaceholder
 		return &out
 	}
@@ -29,7 +29,7 @@ func DisplayPhoto(source string, raw *string, sign func(string) string) *string 
 
 // DisplayStepPhoto maps a stored step photo to the address the client shows:
 // the proxied address when the step stored one, nil otherwise. Steps never
-// get the placeholder: a step without a photo shows its text only.
+// get the recipe placeholder: a step without a photo shows its text only.
 func DisplayStepPhoto(raw *string, sign func(string) string) *string {
 	if raw == nil || sign == nil {
 		return nil

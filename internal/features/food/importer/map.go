@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"math"
+	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
@@ -51,6 +52,12 @@ type Mapped struct {
 	// Ingredients are the raw lines, in order; Steps the cleaned step texts.
 	Ingredients []string
 	Steps       []string
+	// ImageURL is the main photo of the dataset row, cleaned by photoURL:
+	// nil when the row carries none. StepImages runs parallel to Steps
+	// ("" means that step has no photo); it is nil unless the dataset
+	// step photos map one-to-one to the cleaned steps.
+	ImageURL   *string
+	StepImages []string
 	// Hash identifies the content: an unchanged hash means nothing to write.
 	Hash string `json:"-"`
 }
@@ -117,6 +124,8 @@ func MapPovarenok(r PovarenokRecipe, likes map[string]int64) (Mapped, error) {
 	if len(out.Steps) == 0 {
 		return Mapped{}, &Unparsed{ReasonNoSteps}
 	}
+	out.ImageURL = photoURL(deref(r.MainImageURL))
+	out.StepImages = stepImages(out.Steps, r.CookingStepsImagesURLs)
 
 	out.Course = distinct(append(lowerAll(r.Purposes), lowerAll(r.Tags)...))
 	out.Rubrics = distinct(trimAll(r.Kroshki))
@@ -144,6 +153,54 @@ func deref[T any](p *T) T {
 // collapse trims a string and folds every run of whitespace into one space.
 func collapse(s string) string {
 	return strings.Join(strings.Fields(strings.ReplaceAll(s, " ", " ")), " ")
+}
+
+// photoURL cleans one dataset photo address for storage: only an https
+// address on the povarenok.ru host is kept (anything else — a relative path,
+// another scheme or host — becomes nil, never stored). The site answers 403
+// to non-browser User-Agents but 200 to a browser one, and the imageproxy
+// fetches with a browser User-Agent, so these addresses stay viewable through
+// the proxy; robots.txt (read with a browser User-Agent) allows the image
+// paths. The client never sees this address directly: the API serves it
+// through the signed proxy.
+func photoURL(raw string) *string {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return nil
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "https" {
+		return nil
+	}
+	switch strings.ToLower(u.Hostname()) {
+	case "povarenok.ru", "www.povarenok.ru":
+	default:
+		return nil
+	}
+	out := raw
+	return &out
+}
+
+// stepImages aligns the dataset step photos to the cleaned steps: the result
+// runs parallel to steps ("" marks a step whose address was rejected), and is
+// nil unless the counts match one-to-one. Over the full d0rj dataset about
+// half the recipes with steps match (the rest carry extra or missing photos,
+// often from the dropped farewell step), so a mismatch stores no step photos
+// at all rather than photos against the wrong text.
+func stepImages(steps []string, raw []string) []string {
+	if len(raw) != len(steps) {
+		return nil
+	}
+	if len(steps) == 0 {
+		return nil
+	}
+	out := make([]string, len(steps))
+	for i, r := range raw {
+		if p := photoURL(r); p != nil {
+			out[i] = *p
+		}
+	}
+	return out
 }
 
 // isFarewell reports a step that is only "Приятного аппетита!".

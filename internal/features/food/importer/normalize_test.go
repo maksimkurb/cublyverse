@@ -173,4 +173,51 @@ func TestNormalizedHashStability(t *testing.T) {
 	}
 }
 
+func ptrStr(s string) *string { return &s }
+
+// TestNormalizedHashCoversPhotos checks that the content hash fingerprints
+// the stored photos: adding or changing a recipe or step photo rewrites the
+// row on the next import, so a re-run over an already imported catalogue
+// fills photos that were missing before.
+func TestNormalizedHashCoversPhotos(t *testing.T) {
+	a := &importer.Normalized{Source: "povarenok", SourceID: "1", Title: "Борщ", Servings: ptrInt32(2)}
+	b := &importer.Normalized{Source: "povarenok", SourceID: "1", Title: "Борщ", Servings: ptrInt32(2)}
+	a.ComputeHash()
+	b.ImageURL = ptrStr("https://www.povarenok.ru/images/recipes/0/1/153.jpg")
+	b.ComputeHash()
+	if a.Hash == b.Hash {
+		t.Error("a new main photo must change the hash")
+	}
+	c := &importer.Normalized{Source: "povarenok", SourceID: "1", Title: "Борщ", Servings: ptrInt32(2)}
+	c.ImageURL = ptrStr("https://www.povarenok.ru/images/recipes/0/1/153.jpg")
+	c.Steps = []string{"Сварить.", "Подать."}
+	c.ComputeHash()
+	if b.Hash == c.Hash {
+		t.Error("changed steps must change the hash")
+	}
+	c.StepImages = []string{"", "https://www.povarenok.ru/data/cache/2013jun/25/41/184370_57528-300x0.jpg"}
+	c.ComputeHash()
+	if b.Hash == c.Hash {
+		t.Error("a new step photo must change the hash")
+	}
+	d := &importer.Normalized{Source: "povarenok", SourceID: "1", Title: "Борщ", Servings: ptrInt32(2)}
+	d.ImageURL = ptrStr("https://www.povarenok.ru/images/recipes/0/1/153.jpg")
+	d.Steps = []string{"Сварить.", "Подать."}
+	d.StepImages = []string{"", "https://www.povarenok.ru/data/cache/2013jun/25/41/184370_57528-300x0.jpg"}
+	d.ComputeHash()
+	if c.Hash != d.Hash {
+		t.Error("the hash is not stable")
+	}
+}
+
+// TestFilledCountsPhoto checks the election tie-break counts a photo like
+// the stored rows do.
+func TestFilledCountsPhoto(t *testing.T) {
+	plain := &importer.Normalized{Title: "Борщ"}
+	withPhoto := &importer.Normalized{Title: "Борщ", ImageURL: ptrStr("https://www.povarenok.ru/x.jpg")}
+	if got := withPhoto.Filled() - plain.Filled(); got != 1 {
+		t.Errorf("a photo adds %d to Filled, want 1", got)
+	}
+}
+
 func ptrInt32(n int32) *int32 { return &n }

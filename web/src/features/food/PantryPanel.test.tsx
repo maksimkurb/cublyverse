@@ -267,7 +267,8 @@ describe("PantryPanel", () => {
     const host = makeFakeHost();
     renderWithHost(<PantryPanel workspaceId="space-1" />, host);
 
-    fireEvent.click(screen.getByRole("button", { name: "Убрать Молоко из «Дома»" }));
+    fireEvent.click(screen.getByRole("button", { name: "Действия: Молоко" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Убрать из «Дома»" }));
     expect(host.showConfirm).toHaveBeenCalled();
     await waitFor(() => expect(remove).toHaveBeenCalledTimes(1));
   });

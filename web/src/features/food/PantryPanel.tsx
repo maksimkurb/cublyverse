@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { FoodIngredientRef, FoodPantryItem } from "../../api/client";
 import { describeApiError } from "../../api/errors";
 import { useHost } from "../../host/HostContext";
-import { Button, EmptyState, Notice, SelectField, Sheet, TextField } from "../../ui/controls";
+import { Button, EmptyState, Menu, Notice, SelectField, Sheet, TextField } from "../../ui/controls";
 import {
   useAdjustFoodPantry,
   useCreateFoodPantry,
@@ -66,16 +66,16 @@ function PantryRow({ item, today, actions }: { item: FoodPantryItem; today: stri
       <div className="food-pantry__head">
         <span className="food-pantry__name">{item.name}</span>
         {unrecognised && <span className="pill a">не распознано</span>}
+        {badge && (
+          <span className={`food-pantry__expiry food-pantry__expiry--${badge.kind}`} role="status">
+            {badge.text}
+          </span>
+        )}
       </div>
       <p className="food-pantry__meta">
         {LEVEL_NAMES[item.level] ?? item.level} · {formatNeed(item.qty, item.unit)}
         {item.expires_on ? ` · ${expiryLabel(item.expires_on)}` : ""}
       </p>
-      {badge && (
-        <p className={`food-pantry__expiry food-pantry__expiry--${badge.kind}`} role="status">
-          {badge.text}
-        </p>
-      )}
       <div className="food-pantry__actions" role="group" aria-label={`Отметка: ${item.name}`}>
         {LEVELS.map((level) => (
           <Button
@@ -88,20 +88,19 @@ function PantryRow({ item, today, actions }: { item: FoodPantryItem; today: stri
             {LEVEL_NAMES[level]}
           </Button>
         ))}
-      </div>
-      <div className="food-pantry__actions" role="group" aria-label={`Количество: ${item.name}`}>
-        <Button size="s" aria-label={`Убавить: ${item.name}`} onClick={() => actions.step(item, -1)}>
+        <Button size="s" variant="ghost" aria-label={`Убавить: ${item.name}`} onClick={() => actions.step(item, -1)}>
           −1
         </Button>
-        <Button size="s" aria-label={`Прибавить: ${item.name}`} onClick={() => actions.step(item, 1)}>
+        <Button size="s" variant="ghost" aria-label={`Прибавить: ${item.name}`} onClick={() => actions.step(item, 1)}>
           +1
         </Button>
-        <Button size="s" variant="ghost" onClick={() => actions.onEdit(item)}>
-          Изменить
-        </Button>
-        <Button size="s" variant="ghost" aria-label={`Убрать ${item.name} из «Дома»`} onClick={() => actions.erase(item)}>
-          Убрать
-        </Button>
+        <Menu
+          label={`Действия: ${item.name}`}
+          items={[
+            { label: "Изменить", onSelect: () => actions.onEdit(item) },
+            { label: "Убрать из «Дома»", danger: true, onSelect: () => actions.erase(item) },
+          ]}
+        />
       </div>
     </li>
   );

@@ -4,7 +4,7 @@ import type { FoodIngredientRef, FoodShoppingLine, FoodShoppingManualCreate } fr
 import { api } from "../../api/client";
 import { describeApiError } from "../../api/errors";
 import { useHost } from "../../host/HostContext";
-import { Button, Checkbox, EmptyState, Notice, Sheet, TextField } from "../../ui/controls";
+import { Button, Checkbox, EmptyState, Menu, Notice, Sheet, TextField } from "../../ui/controls";
 import { pushToast } from "../../ui/toasts";
 import { IngredientNameField, parseQtyInput, QtyChips, UnitField } from "./IngredientField";
 import {
@@ -80,82 +80,60 @@ function ShoppingRow({
 
   return (
     <li className={`card food-shop__row${storeMode ? " food-shop__row--store" : ""}${line.bought ? " food-shop__row--bought" : ""}`}>
-      <label className="food-shop__main">
+      <div className="food-shop__main">
         <Checkbox
           checked={line.bought}
           onCheckedChange={(checked) => onBought(line, checked)}
           aria-label={line.bought ? `Снять отметку: ${line.name}` : `Куплено: ${line.name}`}
         />
-        <span className="food-shop__text">
+        <button
+          type="button"
+          className="food-shop__text"
+          aria-label={`Исправить: ${line.name}`}
+          onClick={() => onEdit(line)}
+        >
           <span className="food-shop__name">{line.name}</span>
           <span className="food-shop__meta">
             {qty === "" ? "по вкусу" : qty}
             {line.edited ? " · исправлено" : ""}
             {line.hidden ? " · скрыто" : ""}
+            {line.sources.length > 0 ? ` · для: ${line.sources.map((source) => source.title).join(", ")}` : ""}
           </span>
-          {line.sources.length > 0 && (
-            <span className="food-shop__sources">Для: {line.sources.map((source) => source.title).join(", ")}</span>
-          )}
-          {line.manual.length > 0 && (
-            <span className="food-shop__manual">
-              {line.manual.map((part) => (
-                <span key={part.id} className="food-shop__part">
-                  {part.name}
-                  {part.qty !== null && part.qty !== undefined ? ` · ${formatNeed(part.qty, part.unit)}` : ""}
-                  {part.added_by_name ? ` · ${part.added_by_name}` : ""}
-                  <Button
-                    size="s"
-                    variant="ghost"
-                    aria-label={`Убрать вручную добавленное: ${part.name}`}
-                    onClick={(event) => {
-                      event.preventDefault();
-                      void eraseManual(part.id, part.name);
-                    }}
-                  >
-                    Убрать
-                  </Button>
-                  <Button
-                    size="s"
-                    variant="ghost"
-                    aria-label={`Меньше: ${part.name}`}
-                    onClick={(event) => {
-                      event.preventDefault();
-                      void stepManual(part.id, -1);
-                    }}
-                  >
-                    −1
-                  </Button>
-                  <Button
-                    size="s"
-                    variant="ghost"
-                    aria-label={`Больше: ${part.name}`}
-                    onClick={(event) => {
-                      event.preventDefault();
-                      void stepManual(part.id, 1);
-                    }}
-                  >
-                    +1
-                  </Button>
-                </span>
-              ))}
-            </span>
-          )}
-        </span>
-      </label>
-      <div className="food-shop__actions">
-        <Button size="s" variant="ghost" onClick={() => onEdit(line)}>
-          Исправить
-        </Button>
-        {line.hidden ? (
-          <Button size="s" variant="ghost" onClick={() => onHidden(line, false)}>
-            Вернуть
-          </Button>
-        ) : (
-          <Button size="s" variant="ghost" aria-label={`Скрыть ${line.name}`} onClick={() => onHidden(line, true)}>
-            Скрыть
-          </Button>
-        )}
+        </button>
+        <Menu
+          label={`Действия: ${line.name}`}
+          items={[
+            { label: "Исправить", onSelect: () => onEdit(line) },
+            line.hidden
+              ? { label: "Вернуть", onSelect: () => onHidden(line, false) }
+              : { label: "Скрыть", onSelect: () => onHidden(line, true) },
+          ]}
+        />
       </div>
+      {line.manual.length > 0 && (
+        <span className="food-shop__manual">
+          {line.manual.map((part) => (
+            <span key={part.id} className="food-shop__part">
+              <span className="food-shop__partname">
+                {part.name}
+                {part.qty !== null && part.qty !== undefined ? ` · ${formatNeed(part.qty, part.unit)}` : ""}
+                {part.added_by_name ? ` · ${part.added_by_name}` : ""}
+              </span>
+              <span className="food-shop__stepper" role="group" aria-label={part.name}>
+                <Button size="s" variant="ghost" aria-label={`Меньше: ${part.name}`} onClick={() => void stepManual(part.id, -1)}>
+                  −1
+                </Button>
+                <Button size="s" variant="ghost" aria-label={`Больше: ${part.name}`} onClick={() => void stepManual(part.id, 1)}>
+                  +1
+                </Button>
+                <Button size="s" variant="ghost" aria-label={`Убрать вручную добавленное: ${part.name}`} onClick={() => void eraseManual(part.id, part.name)}>
+                  ×
+                </Button>
+              </span>
+            </span>
+          ))}
+        </span>
+      )}
       {!online && <span className="pill">без сети</span>}
       <span className="food-shop__week" hidden>
         {week}

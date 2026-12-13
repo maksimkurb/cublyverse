@@ -194,7 +194,8 @@ describe("ShoppingPanel", () => {
     const host = makeFakeHost();
     renderWithHost(<ShoppingPanel workspaceId="space-1" />, host);
 
-    fireEvent.click(screen.getByRole("button", { name: "Скрыть Морковь" }));
+    fireEvent.click(screen.getByRole("button", { name: "Действия: Морковь" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Скрыть" }));
     await waitFor(() => expect(override).toHaveBeenCalledTimes(1));
     const call = override.mock.calls[0]?.[0] as { body: { hidden: boolean; week: string } };
     expect(call.body.hidden).toBe(true);
@@ -227,7 +228,7 @@ describe("ShoppingPanel", () => {
     const host = makeFakeHost();
     renderWithHost(<ShoppingPanel workspaceId="space-1" />, host);
 
-    expect(screen.getByText(/Для: Борщ/)).toBeInTheDocument();
+    expect(screen.getByText(/для: Борщ/)).toBeInTheDocument();
     expect(screen.getByText(/Аня/)).toBeInTheDocument();
   });
 

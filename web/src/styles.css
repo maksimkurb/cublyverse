@@ -2412,30 +2412,52 @@ a.wish-link:focus-visible {
 }
 
 .food-catalog__filters {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+  scrollbar-width: thin;
 }
 
-@media (max-width: 480px) {
-  .food-catalog__filters {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
+.food-catalog__select {
+  flex: none;
+  width: auto;
+  min-height: 36px;
+  padding: 0 8px;
+  font-size: 13px;
+}
+
+.food-catalog__filters .food-check {
+  flex: none;
+  min-height: 36px;
+}
+
+.food-catalog__filters .food-check::after {
+  inset: -4px 0;
 }
 
 .food-catalog__checks {
   grid-column: 1 / -1;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 16px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 12px;
 }
 
 .food-check {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  min-height: 44px;
-  font-size: 14px;
+  min-height: 40px;
+  font-size: 13px;
+}
+
+/* The row is compact; the hit area stays 44 px through the label. */
+.food-check::after {
+  content: "";
+  position: absolute;
+  inset: -2px 0;
 }
 
 .food-catalog__foot {
@@ -2724,8 +2746,10 @@ a.wish-link:focus-visible {
 
 .food-pantry__row,
 .food-shop__row {
-  display: grid;
-  gap: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 10px;
 }
 
 .food-pantry__head,
@@ -2738,6 +2762,7 @@ a.wish-link:focus-visible {
 .food-pantry__name,
 .food-shop__name {
   font-weight: 600;
+  font-size: 15px;
   overflow-wrap: anywhere;
 }
 
@@ -2745,48 +2770,62 @@ a.wish-link:focus-visible {
   min-height: 44px;
 }
 
-.food-pantry__meta,
-.food-shop__meta,
-.food-shop__sources {
-  color: var(--muted);
-  font-size: 14px;
-  overflow-wrap: anywhere;
-}
-
 .food-shop__text {
   display: grid;
-  gap: 2px;
   flex: 1;
+  gap: 1px;
   min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
 }
 
-.food-shop__sources {
+.food-pantry__meta,
+.food-shop__meta {
+  color: var(--muted);
   font-size: 13px;
+  overflow-wrap: anywhere;
 }
 
 .food-shop__manual {
   display: grid;
-  gap: 4px;
+  gap: 2px;
   font-size: 13px;
   color: var(--muted);
 }
 
 .food-shop__part {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 4px 8px;
+  gap: 6px;
+  min-width: 0;
+}
+
+.food-shop__partname {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.food-shop__stepper {
+  display: flex;
+  flex: none;
+  gap: 2px;
 }
 
 .food-pantry__actions,
 .food-shop__actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 6px;
 }
 
 .food-pantry__expiry {
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 600;
 }
 
@@ -3502,6 +3541,14 @@ a.wish-link:focus-visible {
   flex-direction: column;
   gap: 2px;
   min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
 }
 
 .food-tile__title {
@@ -3620,6 +3667,11 @@ a.wish-link:focus-visible {
   flex-direction: column;
   gap: 12px;
   min-width: 0;
+}
+
+/* Settings subpages: the page header already names the section. */
+.food-settings__page .page__subtitle {
+  display: none;
 }
 
 .food-recipeview__head {

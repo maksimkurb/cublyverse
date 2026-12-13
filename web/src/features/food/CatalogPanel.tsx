@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 
 import type { FoodMeal, FoodRecipeSummary } from "../../api/client";
 import { describeApiError } from "../../api/errors";
-import { Button, Checkbox, EmptyState, Notice, SelectField, TextField } from "../../ui/controls";
+import { Button, Checkbox, EmptyState, Notice, TextField } from "../../ui/controls";
 import { Photo } from "../../ui/photo";
 import { cuisineLabel, equipmentLabel, haveLine, labelName, ratingLine, variantsLine } from "./catalog";
 import { useFoodSearch } from "./data";
@@ -186,49 +186,62 @@ export function CatalogPanel({ workspaceId }: { workspaceId: string }) {
         <TextField label="Поиск" placeholder="Борщ или кабачок с курицей" value={q} onChange={(event) => setQ(event.target.value)} />
       </form>
 
-      <div className="food-catalog__filters">
-        <SelectField label="Время" value={filters.maxMin} onChange={(event) => update({ maxMin: event.target.value })}>
-          <option value="">Любое время</option>
+      <div className="food-catalog__filters" role="group" aria-label="Фильтры">
+        <select
+          className="cv-input cv-input--select food-catalog__select"
+          aria-label="Время"
+          value={filters.maxMin}
+          onChange={(event) => update({ maxMin: event.target.value })}
+        >
+          <option value="">Время</option>
           {TIME_OPTIONS.map((minutes) => (
             <option key={minutes} value={minutes}>
               до {minutes} мин
             </option>
           ))}
-        </SelectField>
-        <SelectField label="Приём пищи" value={filters.meal} onChange={(event) => update({ meal: event.target.value })}>
-          <option value="">Любой приём</option>
+        </select>
+        <select
+          className="cv-input cv-input--select food-catalog__select"
+          aria-label="Приём пищи"
+          value={filters.meal}
+          onChange={(event) => update({ meal: event.target.value })}
+        >
+          <option value="">Приём</option>
           {MEAL_OPTIONS.map((meal) => (
             <option key={meal} value={meal}>
               {mealFilterLabel(meal)}
             </option>
           ))}
-        </SelectField>
-        <SelectField label="Кухня" value={filters.cuisine} onChange={(event) => update({ cuisine: event.target.value })}>
-          <option value="">Любая кухня</option>
+        </select>
+        <select
+          className="cv-input cv-input--select food-catalog__select"
+          aria-label="Кухня"
+          value={filters.cuisine}
+          onChange={(event) => update({ cuisine: event.target.value })}
+        >
+          <option value="">Кухня</option>
           {CUISINE_OPTIONS.map((cuisine) => (
             <option key={cuisine} value={cuisine}>
               {cuisineLabel(cuisine)}
             </option>
           ))}
-        </SelectField>
-        <div className="food-catalog__checks" role="group" aria-label="Фильтры по ярлыкам и дому">
-          <label className="food-check">
-            <Checkbox checked={filters.fiberHigh} onCheckedChange={(checked) => update({ fiberHigh: checked })} aria-label="Много клетчатки" />
-            <span>Много клетчатки</span>
-          </label>
-          <label className="food-check">
-            <Checkbox checked={filters.lowFat} onCheckedChange={(checked) => update({ lowFat: checked })} aria-label="Нежирное" />
-            <span>Нежирное</span>
-          </label>
-          <label className="food-check">
-            <Checkbox checked={filters.haveHome} onCheckedChange={(checked) => update({ haveHome: checked })} aria-label="Есть дома хотя бы половина" />
-            <span>Есть дома</span>
-          </label>
-          <label className="food-check">
-            <Checkbox checked={filters.showAll} onCheckedChange={(checked) => update({ showAll: checked })} aria-label="Показать рецепты под другую посуду" />
-            <span>Показать все</span>
-          </label>
-        </div>
+        </select>
+        <label className="food-check">
+          <Checkbox checked={filters.fiberHigh} onCheckedChange={(checked) => update({ fiberHigh: checked })} aria-label="Много клетчатки" />
+          <span>Много клетчатки</span>
+        </label>
+        <label className="food-check">
+          <Checkbox checked={filters.lowFat} onCheckedChange={(checked) => update({ lowFat: checked })} aria-label="Нежирное" />
+          <span>Нежирное</span>
+        </label>
+        <label className="food-check">
+          <Checkbox checked={filters.haveHome} onCheckedChange={(checked) => update({ haveHome: checked })} aria-label="Есть дома хотя бы половина" />
+          <span>Есть дома</span>
+        </label>
+        <label className="food-check">
+          <Checkbox checked={filters.showAll} onCheckedChange={(checked) => update({ showAll: checked })} aria-label="Показать рецепты под другую посуду" />
+          <span>Показать все</span>
+        </label>
       </div>
 
       {!filters.showAll && hiddenCount > 0 && (

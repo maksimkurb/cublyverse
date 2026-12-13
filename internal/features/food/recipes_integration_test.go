@@ -431,7 +431,7 @@ func TestDeleteOwnRecipeKeepsPlanEntry(t *testing.T) {
 
 	// The dish goes to the plan through the service (an unsafe dish needs
 	// the explicit confirmation).
-	if _, err := f.food.SetPlanSlot(ctx, f.owner, f.space, "2026-12-14", "dinner", card.ID, ptrInt(2), nil, true); err != nil {
+	if _, err := f.food.SetPlanSlot(ctx, f.owner, f.space, "2026-12-14", "dinner", card.ID, ptrInt(2), nil, true, nil); err != nil {
 		t.Fatalf("SetPlanSlot: %v", err)
 	}
 	if err := f.food.DeleteOwnRecipe(ctx, f.friend, f.space, card.ID); err != nil {

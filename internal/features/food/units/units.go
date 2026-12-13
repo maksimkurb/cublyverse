@@ -103,10 +103,17 @@ func compact(s string) string {
 	return strings.NewReplacer(" ", "", ".", "").Replace(s)
 }
 
+// Known reports whether code is a canonical unit code ("" counts: a bare
+// count). Stored quantities must be canonical; anything else renders as raw
+// text instead of panicking the formatter.
+func Known(code string) bool {
+	_, ok := byCode[code]
+	return ok
+}
+
 // LookupUnit resolves a unit string (any synonym, with or without dots) to its
 // canonical code. A repeated unit («мл мл», «упаковка упак.») resolves too.
-func LookupUnit(s string) (code string, ok bool) {
-	s = strings.TrimSpace(s)
+func LookupUnit(s string) (code string, ok bool) {	s = strings.TrimSpace(s)
 	if s == "" {
 		return "", true
 	}

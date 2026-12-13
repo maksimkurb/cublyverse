@@ -159,11 +159,11 @@ MCP-инструменты с аргументом `space`, свой `Service.Re
 | `food_recipe_ingredients` | `recipe_id`, `pos`, `group_name`, `ingredient_id NULL`, `raw`, `qty NULL`, `qty_max NULL`, `unit NULL`, `grams NULL`, `optional`, `is_main` | PK `(recipe_id, pos)`. `is_main` — основной ингредиент (§3). |
 | `food_recipe_steps` | `recipe_id`, `pos`, `text`, `text_annotated NULL`, `refs jsonb`, `timers jsonb`, `image_url` | PK `(recipe_id, pos)`. |
 | `food_recipe_equipment` | `recipe_id`, `equipment_code` | PK, FK на `food_equipment`. |
-| `food_ingredients` | `id`, `name`, `synonyms[]`, `aisle`, `protein_kind`, `piece_grams NULL`, `ml_grams NULL`, `staple`, `spicy`, `kcal`, `protein`, `fat`, `carbs`, `fiber` (на 100 г), `allergens[]`, `fdc_id NULL`, `default_shelf_days NULL`, `status` | `status` ∈ `approved`, `draft`. `allergens` ⊂ коды аллергенов (ниже). `protein_kind` ∈ `chicken`, `beef`, `pork`, `lamb`, `fish`, `legume`, `dairy`, `egg`, `none`. Индекс `pg_trgm` по `name` и `synonyms`. |
+| `food_ingredients` | `id`, `name`, `synonyms[]`, `aisle`, `protein_kind`, `piece_grams NULL`, `ml_grams NULL`, `staple`, `spicy`, `kcal`, `protein`, `fat`, `carbs`, `fiber` (на 100 г), `allergens[]`, `fdc_id NULL`, `default_shelf_days NULL`, `status` | `status` ∈ `approved`, `draft`. `allergens` ⊂ коды аллергенов (ниже). `protein_kind` ∈ `chicken`, `turkey`, `duck`, `goose`, `beef`, `pork`, `lamb`, `rabbit`, `game` (дичь), `fish`, `legume`, `dairy`, `egg`, `none`; мясо — первые девять. Индекс `pg_trgm` по `name` и `synonyms`. |
 | `food_ingredient_unmatched` | `raw_norm`, `example_raw`, `seen_count`, `first_seen_at`, `resolved_ingredient_id NULL` | PK `raw_norm`. |
 | `food_aisles` | `code`, `name`, `sort` | Коды: `produce`, `dairy`, `meat_fish`, `grocery`, `bread`, `frozen`, `other`. |
 | `food_equipment` | `code`, `name`, `sort` | Коды: `stove`, `oven`, `microwave`, `multicooker`, `blender`, `mixer`, `kazan`, `grill`, `airfryer`, `pressure_cooker` (уточняет N-3). |
-| `food_cuisines` | `code`, `name`, `familiar` | Коды: `russian`, `kazakh`, `uzbek`, `ukrainian`, `belarusian`, `georgian`, `caucasian`, `european`, `italian`, `asian`, `other`. Рубрики источников сводятся к ним при импорте. |
+| `food_cuisines` | `code`, `name`, `familiar` | Коды: `russian`, `kazakh`, `uzbek`, `ukrainian`, `belarusian`, `georgian`, `caucasian`, `european`, `italian`, `asian`, `other`. Рубрики источников сводятся к ним при импорте. `other` (нет национального признака, около 80 % povarenok) нейтральна: не предлагается в опросе, не входит в `cuisines_prefer` и `cuisines_avoid`, подбор её не штрафует. |
 | `food_known_dishes` | `dedupe_key`, `title`, `kind` | `kind` ∈ `liked`, `avoid`. Загружается `cublyverse food seed` из `seed/data` (N-2: CSV `title,kind`). `dedupe_key` здесь — только лексемы названия; рецепт совпадает, если лексемы его названия содержат все лексемы ключа. |
 | `food_import_runs` | `source`, `started_at`, `cursor jsonb`, `stats jsonb`, `finished_at` | PK `(source, started_at)`. |
 
@@ -223,7 +223,7 @@ MCP-инструменты с аргументом `space`, свой `Service.Re
 | `meals` | будни и выходные: `breakfast`, `lunch`, `dinner` |
 | `servings` | `NULL` — текущее число участников пространства; число — заданное вручную |
 | `weekday_max_min` / `weekend_max_min` | 45 / 90 |
-| `equipment` | `stove`, `oven` |
+| `equipment` | `stove`, `oven`, `blender`, `mixer` |
 | `aisle_order` | порядок `food_aisles.sort` |
 | `cuisines_prefer` | все с `familiar = true` |
 | `notify` | всё выключено |

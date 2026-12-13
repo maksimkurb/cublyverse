@@ -157,7 +157,7 @@ name,synonyms,aisle,protein_kind,piece_grams,ml_grams,staple,spicy,kcal,protein,
 сок апельсиновый,апельсиновый сок,grocery,none,,1.04,false,false,45,0.7,0.2,10.4,0.2,,169098,180,approved
 кальмар,кальмары|кальмар очищенный|кальмары очищенные,meat_fish,fish,,,false,false,92,15.6,1.4,3.1,0,molluscs,174223,2,approved
 моцарелла,сыр моцарелла|сыра моцарелла|моцарелла шарики,dairy,dairy,,,false,false,299,22.2,22.1,2.4,0,milk,170845,14,approved
-индейка,мясо индейки|филе индейки|грудка индейки|грудка индюшки|бедро индейки|индюшатина,meat_fish,chicken,,,false,false,114,23.7,1.5,0.1,0,,171098,3,draft
+индейка,мясо индейки|филе индейки|грудка индейки|грудка индюшки|бедро индейки|индюшатина,meat_fish,turkey,,,false,false,114,23.7,1.5,0.1,0,,171098,3,draft
 сало,сало соленое|шпиг|шпик|подчеревина свиная|шкура свиная,meat_fish,pork,,,false,false,812,2.9,88.7,0,0,,167811,90,approved
 зира,кумин|зира молотая|кумин молотый|тмин зира,grocery,none,,0.5,true,false,375,17.8,22.3,44.2,10.5,,170923,730,approved
 сельдь,селедка|сельдь соленая|селедка соленая|сельдь слабосоленая|сельдь маринованная|иваси,meat_fish,fish,,,false,false,262,14.2,18,9.6,0,fish,175118,14,approved
@@ -260,7 +260,7 @@ name,synonyms,aisle,protein_kind,piece_grams,ml_grams,staple,spicy,kcal,protein,
 лист смородиновый,лист вишневый|лист малиновый|лист виноградный|лист цветочный|лист древесный|листья смородины|листья вишни|листья винограда|лист хрена|лист дубовый,produce,none,,,false,false,93,5.6,2.1,17.3,11,,168575,14,approved
 фрукты,ассорти фруктовое|фрукты свежие|фрукты консервированные|фруктовый коктейль|фруктовое ассорти|фрукты в собственном соку,produce,none,,,false,false,46,0.5,0,11.9,1,,174668,7,draft
 перец кайен,кайенский перец|перец кайенский,grocery,none,,0.5,true,true,318,12,17.3,56.6,27.2,,170932,730,approved
-утка,мясо утки|грудка утиная|утиная грудка|утиное филе|окорочка утки|утка целая,meat_fish,chicken,,,false,false,135,18.3,6,0.9,0,,172410,3,draft
+утка,мясо утки|грудка утиная|утиная грудка|утиное филе|окорочка утки|утка целая,meat_fish,duck,,,false,false,135,18.3,6,0.9,0,,172410,3,draft
 крупа перловая,перловка|перловая крупа,grocery,none,,0.75,false,false,352,9.9,1.2,77.7,15.6,gluten,170284,365,approved
 брусника,брусника свежая|клюква-брусника,produce,none,,,false,false,46,0.5,0.1,12,3.6,,171722,7,draft
 сироп фруктовый,сироп клубничный|сироп ягодный|сироп клюквенный|сироп смородиновый|сироп черничный|сироп абрикосовый,grocery,none,,1.3,false,false,234,0,0,61.5,0,,169578,365,draft
@@ -289,7 +289,7 @@ name,synonyms,aisle,protein_kind,piece_grams,ml_grams,staple,spicy,kcal,protein,
 щавель,щавель свежий|щавель консервированный,produce,none,,,false,false,22,2,0.7,3.2,2.9,,170076,5,draft
 икра черная,икра осетровая|икра рыбная|икра минтая|молоки рыбные,meat_fish,fish,,,false,false,143,22.3,6.4,1.5,0,fish,175132,14,draft
 творожная масса,масса творожная|творожная масса сладкая,dairy,dairy,,,false,false,98,11.1,4.3,3.4,0,milk,172179,7,draft
-кролик,мясо кролика|зайчатина|крольчатина|дичь|мясо дичи|кабанина,meat_fish,none,,,false,false,136,20.1,5.5,0,0,,172521,3,draft
+кролик,мясо кролика|крольчатина|зайчатина,meat_fish,rabbit,,,false,false,136,20.1,5.5,0,0,,172521,3,draft
 манго,манго свежее,produce,none,200,,false,false,60,0.8,0.4,15,1.6,,169910,7,approved
 кус-кус,кускус,grocery,none,,0.75,false,false,376,12.8,0.6,77.4,5,gluten,169699,365,approved
 сок яблочный,яблочный сок,grocery,none,,1.04,false,false,46,0.1,0.1,11.3,0.2,,173933,180,approved
@@ -313,7 +313,7 @@ name,synonyms,aisle,protein_kind,piece_grams,ml_grams,staple,spicy,kcal,protein,
 вафли,вафельные трубочки|крошка вафельная|вафельные коржи,grocery,none,,,false,false,285,6.5,9.7,43,2.2,gluten|milk,175038,180,draft
 вермишель,вермишель тонкая|вермишель яичная,grocery,none,,,false,false,371,13,1.5,74.7,3.2,gluten|eggs,169736,730,approved
 табаско,соус табаско|соус чили|соус острый чили|соус шрирача,grocery,none,,1,false,true,11,0.5,0.4,1.8,0.3,,174527,730,approved
-фарш индюшачий,фарш из индейки|индюшиный фарш,meat_fish,chicken,,,false,false,148,19.7,7.7,0,0,,171505,2,approved
+фарш индюшачий,фарш из индейки|индюшиный фарш,meat_fish,turkey,,,false,false,148,19.7,7.7,0,0,,171505,2,approved
 черешня,черешни,produce,none,,,false,false,63,1.1,0.2,16,2.1,,171719,5,approved
 краб,крабовое мясо|мясо краба|краб консервированный,meat_fish,fish,,,false,false,83,17.9,0.7,0,0,crustaceans,171966,7,draft
 капуста краснокочанная,краснокочанная капуста|капуста красная,produce,none,1200,,false,false,31,1.4,0.2,7.4,2.1,,169977,30,approved
@@ -410,10 +410,10 @@ name,synonyms,aisle,protein_kind,piece_grams,ml_grams,staple,spicy,kcal,protein,
 пастернак,корень пастернака,produce,none,,,false,false,75,1.2,0.3,18,4.9,,170417,30,approved
 папоротник,папоротник маринованный|побеги|ростки|ростки пшеницы|ростки фасоли|ростки бамбука|бамбук,produce,none,,,false,false,23,4,0.7,2.1,1.9,,168384,7,draft
 фарш рыбный,рыбный фарш,meat_fish,fish,,,false,false,82,17.8,0.7,0,0,fish,171955,2,draft
-гусь,мясо гуся|гусь целый,meat_fish,chicken,,,false,false,161,22.8,7.1,0,0,,172413,3,draft
+гусь,мясо гуся|гусь целый,meat_fish,goose,,,false,false,161,22.8,7.1,0,0,,172413,3,draft
 мука льняная,льняная мука|мука из льна,grocery,none,,0.5,false,false,534,18.3,42.2,28.9,27.3,,169414,180,draft
 каша,каша готовая|каша молочная,grocery,none,,,false,false,379,13.2,6.5,67.7,10.1,,173904,3,draft
-перепел,перепела|рябчик|цесарка,meat_fish,chicken,,,false,false,134,21.8,4.5,0,0,,172419,3,draft
+перепел,перепела|рябчик|цесарка,meat_fish,game,,,false,false,134,21.8,4.5,0,0,,172419,3,draft
 тосты,хлеб для тостов|тостовый хлеб,bread,none,,,false,false,290,9,4,54.5,2.9,gluten,174925,7,approved
 паста перечная,паста чили|паста острая|паста харисса,grocery,none,,1,false,true,11,0.5,0.4,1.8,0.3,,174527,180,draft
 соломка,соломка сладкая|соломка соленая,grocery,none,,,false,false,510,6.6,26.4,61.3,2.3,gluten,174982,180,draft
@@ -483,7 +483,7 @@ name,synonyms,aisle,protein_kind,piece_grams,ml_grams,staple,spicy,kcal,protein,
 моллюски,моллюск,meat_fish,fish,,,false,false,86,14.7,1,3.6,0,molluscs,174214,2,draft
 бешамель,соус бешамель|соус белый,grocery,none,,1.05,false,false,72,4,2.6,8.3,0.1,gluten|milk,174542,7,draft
 маракуйя,пассифлора,produce,none,,,false,false,97,2.2,0.7,23.4,10.4,,169108,7,approved
-оленина,мясо оленя,meat_fish,none,,,false,false,120,23,2.4,0,0,,173855,3,draft
+оленина,мясо оленя|дичь|мясо дичи|кабанина|лосятина,meat_fish,game,,,false,false,120,23,2.4,0,0,,173855,3,draft
 семена чиа,чиа,grocery,none,,,false,false,486,16.5,30.7,42.1,34.4,,170554,365,approved
 угорь,угорь копченый,meat_fish,fish,,,false,false,184,18.4,11.7,0,0,fish,174193,7,approved
 шейка куриная,шеи куриные,meat_fish,chicken,,,false,false,297,14.1,26.2,0,0,,172382,3,approved

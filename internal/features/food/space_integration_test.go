@@ -49,7 +49,7 @@ func TestPrefsDefaults(t *testing.T) {
 	if prefs.Timezone != "Europe/Moscow" || prefs.WeekdayMaxMin != 45 || prefs.WeekendMaxMin != 90 {
 		t.Errorf("prefs = %+v, want Moscow, 45, 90", prefs)
 	}
-	if !slices.Equal(prefs.Equipment, []string{"stove", "oven"}) {
+	if !slices.Equal(prefs.Equipment, []string{"stove", "oven", "blender", "mixer"}) {
 		t.Errorf("equipment = %v", prefs.Equipment)
 	}
 	if want := []string{"breakfast", "lunch", "dinner"}; !slices.Equal(prefs.Meals.Weekday, want) || !slices.Equal(prefs.Meals.Weekend, want) {

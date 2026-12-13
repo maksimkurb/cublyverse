@@ -108,7 +108,7 @@ func (s *Service) Prefs(ctx context.Context, userID, workspaceID string) (Prefs,
 
 	out := Prefs{
 		Timezone:      DefaultTimezone,
-		Equipment:     []string{"stove", "oven"},
+		Equipment:     []string{"stove", "oven", "blender", "mixer"},
 		Meals:         Meals{Weekday: defaultMeals(), Weekend: defaultMeals()},
 		WeekdayMaxMin: DefaultWeekdayMaxMin,
 		WeekendMaxMin: DefaultWeekendMaxMin,

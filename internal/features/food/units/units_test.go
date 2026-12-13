@@ -202,3 +202,28 @@ func TestExplicitCases(t *testing.T) {
 		t.Errorf("range = %q", got)
 	}
 }
+
+func TestDefaultGramsAndOverridableUnit(t *testing.T) {
+	for _, u := range []string{"pinch", "bunch", "can", "pack", "packet", "box", "bottle", "drop", "sprig"} {
+		if g, ok := DefaultGrams(u); !ok || g <= 0 {
+			t.Errorf("DefaultGrams(%q) = %v, %v; want a positive weight", u, g, ok)
+		}
+		if !OverridableUnit(u) {
+			t.Errorf("OverridableUnit(%q) = false", u)
+		}
+	}
+	for _, u := range []string{"g", "kg", "ml", "l", "tsp", "tbsp", "glass", "pcs", "", "nope"} {
+		if _, ok := DefaultGrams(u); ok {
+			t.Errorf("DefaultGrams(%q) is defined; a mass, volume, spoon or piece needs none", u)
+		}
+		if OverridableUnit(u) {
+			t.Errorf("OverridableUnit(%q) = true", u)
+		}
+	}
+	// A piece-like unit without a default still takes an ingredient weight.
+	for _, u := range []string{"clove", "head", "slice"} {
+		if !OverridableUnit(u) {
+			t.Errorf("OverridableUnit(%q) = false", u)
+		}
+	}
+}

@@ -161,7 +161,7 @@ MCP-инструменты с аргументом `space`, свой `Service.Re
 | `food_recipe_ingredients` | `recipe_id`, `pos`, `group_name`, `ingredient_id NULL`, `raw`, `qty NULL`, `qty_max NULL`, `unit NULL`, `grams NULL`, `optional`, `is_main` | PK `(recipe_id, pos)`. `is_main` — основной ингредиент (§3). |
 | `food_recipe_steps` | `recipe_id`, `pos`, `text`, `text_annotated NULL`, `refs jsonb`, `timers jsonb`, `image_url` | PK `(recipe_id, pos)`. |
 | `food_recipe_equipment` | `recipe_id`, `equipment_code` | PK, FK на `food_equipment`. |
-| `food_ingredients` | `id`, `name`, `synonyms[]`, `aisle`, `protein_kind`, `piece_grams NULL`, `ml_grams NULL`, `staple`, `spicy`, `kcal`, `protein`, `fat`, `carbs`, `fiber` (на 100 г), `allergens[]`, `fdc_id NULL`, `default_shelf_days NULL`, `status` | `status` ∈ `approved`, `draft`. `allergens` ⊂ коды аллергенов (ниже). `protein_kind` ∈ `chicken`, `turkey`, `duck`, `goose`, `beef`, `pork`, `lamb`, `rabbit`, `game` (дичь), `fish`, `legume`, `dairy`, `egg`, `none`; мясо — первые девять. Индекс `pg_trgm` по `name` и `synonyms`. |
+| `food_ingredients` | `id`, `name`, `synonyms[]`, `aisle`, `protein_kind`, `piece_grams NULL`, `ml_grams NULL`, `unit_grams` (jsonb, `{}` по умолчанию), `staple`, `spicy`, `kcal`, `protein`, `fat`, `carbs`, `fiber` (на 100 г), `allergens[]`, `fdc_id NULL`, `default_shelf_days NULL`, `status` | `status` ∈ `approved`, `draft`: справочник из `food seed` целиком `approved` (владелец проверил его; неуверенность насчёт `fdc_id` — заметка в `docs/food/checks/N-9-review.md`), `draft` — только предложения LLM (F2-10), пока владелец не утвердит. `piece_grams` — вес штуки (также зубчика, дольки, вилка), `ml_grams` — граммов в 1 мл (для ложек, стакана, мл и л), `unit_grams` — вес одной единицы без собственного веса (`pinch`, `bunch`, `can`, `pack`, `packet`, `box`, `bottle`, `drop`, `sprig`, `clove`, `head`, `slice`), например `{"can": 185}`; в CSV — `can:185\|pinch:0.4`. `allergens` ⊂ коды аллергенов (ниже). `protein_kind` ∈ `chicken`, `turkey`, `duck`, `goose`, `beef`, `pork`, `lamb`, `rabbit`, `game` (дичь), `fish`, `legume`, `dairy`, `egg`, `none`; мясо — первые девять. Индекс `pg_trgm` по `name` и `synonyms`. |
 | `food_ingredient_unmatched` | `raw_norm`, `example_raw`, `seen_count`, `first_seen_at`, `resolved_ingredient_id NULL` | PK `raw_norm`. |
 | `food_aisles` | `code`, `name`, `sort` | Коды: `produce`, `dairy`, `meat_fish`, `grocery`, `bread`, `frozen`, `other`. |
 | `food_equipment` | `code`, `name`, `sort` | Коды: `stove`, `oven`, `microwave`, `multicooker`, `blender`, `mixer`, `kazan`, `grill`, `airfryer`, `pressure_cooker`, `steamer` (пароварка), `deep_fryer` (фритюрница), `food_processor` (кухонный комбайн), `wok` (вок), `bread_maker` (хлебопечка) (уточняет N-3). |
@@ -364,7 +364,8 @@ U-2-7). Ссылку даёт пользователь, поэтому:
 
 **Разбор ингредиентов.** Сначала правила `units` (число, дробь, диапазон,
 единица из словаря, «по вкусу»), затем сопоставление с `food_ingredients` со
-статусом `approved`: синонимы, затем `pg_trgm` со сходством ≥ 0,4.
+статусом `approved`: синонимы, затем `pg_trgm` со сходством ≥ 0,5 (при 0,4 «масло чесночное» склеивалось с «маслом сливочным», «перец красный» с «перцем чёрным»: для аллергенов это опасные ошибки).
+`grams` считается после сопоставления: масса — как есть, объём, ложки и стакан — через `ml_grams`, штуки, зубчики, дольки и вилки — через `piece_grams`; для единиц без собственного веса (щепотка, пучок, банка, упаковка, пачка, пакетик, бутылка, капля, веточка) берётся `unit_grams` продукта, иначе типичный вес единицы из `units.DefaultGrams` (щепотка 0,4 г, веточка 3 г, пучок 30 г, пакетик 10 г, пачка и упаковка 200 г, банка 350 г, бутылка 500 г, капля 0,05 г); вес штуки для этих единиц не берётся. Строка неопознанного продукта граммов не получает.
 Неопознанные строки копятся в `food_ingredient_unmatched`. Раз в сутки (под
 advisory lock, только при `FOOD_IMPORT_SYNC=1` — в первом выпуске только она
 читает эту переменную) LLM получает 200 самых частых
@@ -1066,7 +1067,7 @@ feedback.set    { recipe_id, stars?, never_suggest?, reason? }
 
 - `q` нормализуется так же, как `craft_search_text` («ё» → «е»), слова
   сопоставляются: с `search` (`websearch_to_tsquery('russian')`) и с
-  продуктами справочника (синонимы, затем `pg_trgm` ≥ 0,4) через
+  продуктами справочника (синонимы, затем `pg_trgm` ≥ 0,5) через
   `food_recipe_ingredients`.
 - Без `q` порядок — `(rating_bayes, id)`; с `q` — `(score, id)`, где
   `score = ts_rank × 2 + доля найденных продуктов + rating_bayes / 5`; доля —

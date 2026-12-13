@@ -302,6 +302,37 @@ func Grams(qty float64, unit string, pieceGrams, mlGrams float64) (float64, bool
 	}
 }
 
+// defaultGrams is the typical weight of one unit that has none of its own, for
+// an ingredient with no weight of its own for it (DESIGN §13). Rough Russian
+// kitchen values; a per-ingredient weight (food_ingredients.unit_grams) wins.
+var defaultGrams = map[string]float64{
+	"pinch":  0.4, // щепотка: ~1/3 ml of salt
+	"drop":   0.05,
+	"sprig":  3,   // веточка зелени
+	"bunch":  30,  // пучок зелени
+	"packet": 10,  // пакетик: ванильный сахар, разрыхлитель, дрожжи
+	"box":    200, // пачка: масло, творог
+	"pack":   200, // упаковка
+	"can":    350, // банка консервов
+	"bottle": 500, // бутылка
+}
+
+// DefaultGrams is the typical weight of one unit (pinch, bunch, can, ...) when
+// the ingredient has none of its own; false for units that need an ingredient
+// weight (pieces, cloves) or are already a mass, volume or spoon.
+func DefaultGrams(unit string) (float64, bool) {
+	g, ok := defaultGrams[unit]
+	return g, ok
+}
+
+// OverridableUnit reports whether an ingredient may give its own weight for
+// unit: any count unit that is neither a spoon-like volume nor the piece
+// (pieces use piece_grams).
+func OverridableUnit(unit string) bool {
+	d, ok := byCode[unit]
+	return ok && d.dim == dimCount && d.ml == 0 && unit != "" && unit != "pcs"
+}
+
 // RoundMass rounds grams or millilitres per DESIGN §13: below 5 to a whole
 // number (at least 1), 5–50 in steps of 5, from 50 in steps of 10; half goes up.
 func RoundMass(v float64) float64 {

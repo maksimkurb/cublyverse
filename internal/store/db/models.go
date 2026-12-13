@@ -246,6 +246,7 @@ type FoodIngredient struct {
 	FdcID            *int32      `json:"fdc_id"`
 	DefaultShelfDays *int32      `json:"default_shelf_days"`
 	Status           string      `json:"status"`
+	UnitGrams        []byte      `json:"unit_grams"`
 }
 
 type FoodIngredientUnmatched struct {

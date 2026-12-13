@@ -15,8 +15,8 @@ func fixture(over map[string]string) fstest.MapFS {
 		"food_aisles.csv":    {Data: []byte("code,name,sort\ngrocery,Бакалея,1\n")},
 		"food_equipment.csv": {Data: []byte("code,name,sort\nstove,Плита,1\nwok,Вок,2\n")},
 		"food_cuisines.csv":  {Data: []byte("code,name,familiar\nrussian,Русская,true\n")},
-		"food_ingredients.csv": {Data: []byte("name,synonyms,aisle,protein_kind,piece_grams,ml_grams,staple,spicy,kcal,protein,fat,carbs,fiber,allergens,fdc_id,default_shelf_days,status\n" +
-			"соль,соль поваренная|соль морская,grocery,none,,1.2,true,false,0,0,0,0,0,,1,3650,approved\n")},
+		"food_ingredients.csv": {Data: []byte("name,synonyms,aisle,protein_kind,piece_grams,ml_grams,unit_grams,staple,spicy,kcal,protein,fat,carbs,fiber,allergens,fdc_id,default_shelf_days,status\n" +
+			"соль,соль поваренная|соль морская,grocery,none,,1.2,bunch:30|can:185,true,false,0,0,0,0,0,,1,3650,approved\n")},
 		"food_known_dishes.csv":          {Data: []byte("title,kind\nборщ,liked\n")},
 		"rubric_map.csv":                 {Data: []byte("rubric,level,recipes,dish_type,cuisine,equipment\nСупы,1,5,soup,russian,wok|stove\n")},
 		"title_words.csv":                {Data: []byte("stem,match,dish_type,cuisine,note\nборщ,prefix,soup,russian,\n")},
@@ -35,7 +35,8 @@ func TestLoadFixture(t *testing.T) {
 		t.Fatalf("load: %v", err)
 	}
 	in := set.Ingredients[0]
-	if in.Name != "соль" || len(in.Synonyms) != 2 || !in.Staple || in.MlGrams == nil || *in.MlGrams != 1.2 || in.PieceGrams != nil {
+	if in.Name != "соль" || len(in.Synonyms) != 2 || !in.Staple || in.MlGrams == nil || *in.MlGrams != 1.2 || in.PieceGrams != nil ||
+		len(in.UnitGrams) != 2 || in.UnitGrams["bunch"] != 30 || in.UnitGrams["can"] != 185 {
 		t.Errorf("ingredient parsed wrong: %+v", in)
 	}
 	d, err := seed.LoadDictionaries(fixture(nil), set)
@@ -48,19 +49,21 @@ func TestLoadFixture(t *testing.T) {
 }
 
 func TestLoadRejectsBadCodes(t *testing.T) {
-	const head = "name,synonyms,aisle,protein_kind,piece_grams,ml_grams,staple,spicy,kcal,protein,fat,carbs,fiber,allergens,fdc_id,default_shelf_days,status\n"
+	const head = "name,synonyms,aisle,protein_kind,piece_grams,ml_grams,unit_grams,staple,spicy,kcal,protein,fat,carbs,fiber,allergens,fdc_id,default_shelf_days,status\n"
 	tests := []struct {
 		name  string
 		files map[string]string
 		dict  bool
 		want  string
 	}{
-		{"protein kind", map[string]string{"food_ingredients.csv": head + "соль,соль,grocery,tofu,,,false,false,,,,,,,,,approved\n"}, false, `column "protein_kind": unknown code "tofu"`},
-		{"aisle", map[string]string{"food_ingredients.csv": head + "соль,соль,nowhere,none,,,false,false,,,,,,,,,approved\n"}, false, `unknown aisle "nowhere"`},
-		{"allergen", map[string]string{"food_ingredients.csv": head + "соль,соль,grocery,none,,,false,false,,,,,,wheat,,,approved\n"}, false, `unknown allergen "wheat"`},
-		{"no synonym", map[string]string{"food_ingredients.csv": head + "соль,,grocery,none,,,false,false,,,,,,,,,approved\n"}, false, "at least one synonym"},
-		{"bool", map[string]string{"food_ingredients.csv": head + "соль,соль,grocery,none,,,yes,false,,,,,,,,,approved\n"}, false, `column "staple"`},
-		{"duplicate", map[string]string{"food_ingredients.csv": head + "соль,соль,grocery,none,,,false,false,,,,,,,,,approved\nсоль,x,grocery,none,,,false,false,,,,,,,,,approved\n"}, false, `duplicate key "соль"`},
+		{"protein kind", map[string]string{"food_ingredients.csv": head + "соль,соль,grocery,tofu,,,,false,false,,,,,,,,,approved\n"}, false, `column "protein_kind": unknown code "tofu"`},
+		{"aisle", map[string]string{"food_ingredients.csv": head + "соль,соль,nowhere,none,,,,false,false,,,,,,,,,approved\n"}, false, `unknown aisle "nowhere"`},
+		{"allergen", map[string]string{"food_ingredients.csv": head + "соль,соль,grocery,none,,,,false,false,,,,,,wheat,,,approved\n"}, false, `unknown allergen "wheat"`},
+		{"no synonym", map[string]string{"food_ingredients.csv": head + "соль,,grocery,none,,,,false,false,,,,,,,,,approved\n"}, false, "at least one synonym"},
+		{"unit grams unit", map[string]string{"food_ingredients.csv": head + "соль,соль,grocery,none,,,pcs:5,false,false,,,,,,,,,approved\n"}, false, `unit "pcs" cannot have its own weight`},
+		{"unit grams value", map[string]string{"food_ingredients.csv": head + "соль,соль,grocery,none,,,can:x,false,false,,,,,,,,,approved\n"}, false, `want unit:grams`},
+		{"bool", map[string]string{"food_ingredients.csv": head + "соль,соль,grocery,none,,,,yes,false,,,,,,,,,approved\n"}, false, `column "staple"`},
+		{"duplicate", map[string]string{"food_ingredients.csv": head + "соль,соль,grocery,none,,,,false,false,,,,,,,,,approved\nсоль,x,grocery,none,,,,false,false,,,,,,,,,approved\n"}, false, `duplicate key "соль"`},
 		{"missing column", map[string]string{"food_aisles.csv": "code,name\ngrocery,Бакалея\n"}, false, `missing column "sort"`},
 		{"known dish kind", map[string]string{"food_known_dishes.csv": "title,kind\nборщ,maybe\n"}, false, `unknown code "maybe"`},
 		{"dictionary dish type", map[string]string{"rubric_map.csv": "rubric,level,recipes,dish_type,cuisine,equipment\nСупы,1,5,gruel,,\n"}, true, `unknown code "gruel"`},

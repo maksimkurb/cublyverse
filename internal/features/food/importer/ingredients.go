@@ -2,6 +2,7 @@ package importer
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"unicode"
 
@@ -15,7 +16,7 @@ import (
 // MatchThreshold is the lowest pg_trgm similarity at which a name is taken for
 // a reference ingredient (DESIGN §3). Below it the line goes to
 // food_ingredient_unmatched. See TestFuzzyThreshold for what it separates.
-const MatchThreshold = 0.4
+const MatchThreshold = 0.5
 
 // minFuzzyLetters keeps one- and two-letter names out of the trigram match: a
 // word that short shares trigrams with half the dictionary.
@@ -87,8 +88,25 @@ type dictEntry struct {
 	id         pgtype.UUID
 	pieceGrams float64
 	mlGrams    float64
+	// unitGrams are the ingredient's own weights of weight-less units.
+	unitGrams map[string]float64
 	// forms are the trigrams of the name and of every synonym.
 	forms []trigrams
+}
+
+// pieceWeight is the weight of one count unit of the ingredient: its own weight
+// for the unit (unit_grams), else the typical weight of a unit that has one
+// (pinch, bunch, can, ...; the weight of a piece says nothing about those),
+// else the weight of a piece for pieces, cloves, slices and heads; 0 when
+// unknown.
+func (e *dictEntry) pieceWeight(unit string) float64 {
+	if g := e.unitGrams[unit]; g > 0 {
+		return g
+	}
+	if g, ok := units.DefaultGrams(unit); ok {
+		return g
+	}
+	return e.pieceGrams
 }
 
 // Matcher matches normalized names to the reference ingredients. It keeps the
@@ -125,6 +143,10 @@ func NewMatcher(ingredients []db.FoodIngredientDictionaryRow, resolved []db.Food
 		}
 		if in.MlGrams != nil {
 			e.mlGrams = *in.MlGrams
+		}
+		if len(in.UnitGrams) > 0 {
+			// A malformed value is dropped: the seed loader validates the file.
+			_ = json.Unmarshal(in.UnitGrams, &e.unitGrams)
 		}
 		m.entries[i] = e
 		m.byID[in.ID] = i
@@ -241,10 +263,10 @@ func (m *Matcher) Parse(raw string) Line {
 		idx, kind = m.matchName(name, l.Norm)
 	}
 	l.Match = kind
-	var pieceGrams, mlGrams float64
+	var e *dictEntry
 	if kind != MatchNone {
-		e := &m.entries[idx]
-		l.Ingredient, pieceGrams, mlGrams = e.id, e.pieceGrams, e.mlGrams
+		e = &m.entries[idx]
+		l.Ingredient = e.id
 	}
 	a := units.Parse(amountText)
 	switch a.Kind {
@@ -259,6 +281,10 @@ func (m *Matcher) Parse(raw string) Line {
 			l.QtyMax = &mx
 			// A range weighs its middle.
 			grams = (qty + mx) / 2
+		}
+		var pieceGrams, mlGrams float64
+		if e != nil {
+			pieceGrams, mlGrams = e.pieceWeight(a.Unit), e.mlGrams
 		}
 		if g, ok := units.Grams(grams, a.Unit, pieceGrams, mlGrams); ok {
 			l.Grams = &g

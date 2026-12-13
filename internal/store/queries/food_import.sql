@@ -78,7 +78,7 @@ ORDER BY source;
 -- name: FoodIngredientDictionary :many
 -- The approved reference ingredients the ingredient stage matches against,
 -- in id order (the order breaks similarity ties).
-SELECT id, name, synonyms, piece_grams, ml_grams
+SELECT id, name, synonyms, piece_grams, ml_grams, unit_grams
 FROM food_ingredients
 WHERE status = 'approved'
 ORDER BY id;

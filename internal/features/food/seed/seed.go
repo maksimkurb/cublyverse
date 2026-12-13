@@ -17,6 +17,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/maksimkurb/cublyverse/internal/features/food/units"
 )
 
 //go:embed data/*.csv
@@ -61,12 +63,15 @@ type Cuisine struct {
 
 // Ingredient is a row of food_ingredients.csv. Nil numbers are unknown.
 type Ingredient struct {
-	Name             string
-	Synonyms         []string
-	Aisle            string
-	ProteinKind      string
-	PieceGrams       *float64
-	MlGrams          *float64
+	Name        string
+	Synonyms    []string
+	Aisle       string
+	ProteinKind string
+	PieceGrams  *float64
+	MlGrams     *float64
+	// UnitGrams maps a unit code (pinch, bunch, can, ...) to the weight of one
+	// such unit of this ingredient.
+	UnitGrams        map[string]float64
 	Staple, Spicy    bool
 	Kcal, Protein    *float64
 	Fat, Carbs       *float64
@@ -145,7 +150,7 @@ func Load(fsys fs.FS) (*Set, error) {
 }
 
 var ingredientColumns = []string{"name", "synonyms", "aisle", "protein_kind", "piece_grams", "ml_grams",
-	"staple", "spicy", "kcal", "protein", "fat", "carbs", "fiber", "allergens", "fdc_id",
+	"unit_grams", "staple", "spicy", "kcal", "protein", "fat", "carbs", "fiber", "allergens", "fdc_id",
 	"default_shelf_days", "status"}
 
 func parseIngredient(r row, aisles map[string]bool) (Ingredient, error) {
@@ -156,6 +161,7 @@ func parseIngredient(r row, aisles map[string]bool) (Ingredient, error) {
 		ProteinKind: r.oneOf("protein_kind", ProteinKinds),
 		PieceGrams:  r.optFloat("piece_grams"),
 		MlGrams:     r.optFloat("ml_grams"),
+		UnitGrams:   r.unitGrams("unit_grams"),
 		Staple:      r.boolean("staple"),
 		Spicy:       r.boolean("spicy"),
 		Kcal:        r.optFloat("kcal"),
@@ -272,6 +278,27 @@ func (r *row) optInt(col string) *int32 {
 	}
 	n32 := int32(n)
 	return &n32
+}
+
+// unitGrams reads «bunch:30|can:185»: a "|" separated list of unit code and
+// weight; the unit must be one an ingredient may weigh (units.OverridableUnit).
+func (r *row) unitGrams(col string) map[string]float64 {
+	out := map[string]float64{}
+	for _, p := range r.list(col) {
+		code, val, ok := strings.Cut(p, ":")
+		g, err := strconv.ParseFloat(val, 64)
+		switch {
+		case !ok || err != nil || g <= 0:
+			r.fail(col, fmt.Sprintf("want unit:grams with positive grams, got %q", p))
+		case !units.OverridableUnit(code):
+			r.fail(col, fmt.Sprintf("unit %q cannot have its own weight", code))
+		case out[code] != 0:
+			r.fail(col, fmt.Sprintf("unit %q is given twice", code))
+		default:
+			out[code] = g
+		}
+	}
+	return out
 }
 
 // list splits a "|" separated cell; an empty cell is an empty, non-nil list.

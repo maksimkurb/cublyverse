@@ -253,7 +253,7 @@ func (f *searchFixture) space(t *testing.T, members ...string) (owner, space str
 
 var uniqN int
 
-func uniq(t *testing.T) string {
+func uniq(t testing.TB) string {
 	t.Helper()
 	uniqN++
 	return string(rune('a'+uniqN%26)) + string(rune('0'+uniqN/26%10)) + string(rune('0'+uniqN/100%10))

@@ -87,6 +87,15 @@ WHERE workspace_id = $1
 ORDER BY day
 FOR UPDATE;
 
+-- name: DeleteFoodPlanLeftover :execrows
+-- Deletes one leftover of a cooked dish (F5-2): the planner recreates the
+-- leftovers of a replaced cook on the days it reuses, the rest are promoted
+-- by PromoteFoodPlanLeftovers.
+DELETE FROM food_plan_entries
+WHERE workspace_id = $1
+  AND id = $2
+  AND leftover_of = $3;
+
 -- name: PromoteFoodPlanLeftover :exec
 -- Turns one leftover past the new cook-ahead into an ordinary dish (F5-4):
 -- it keeps its servings, status and day, only the link is cleared.

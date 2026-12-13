@@ -185,6 +185,30 @@ func (q *Queries) DeleteFoodPlanEntry(ctx context.Context, arg DeleteFoodPlanEnt
 	return result.RowsAffected(), nil
 }
 
+const deleteFoodPlanLeftover = `-- name: DeleteFoodPlanLeftover :execrows
+DELETE FROM food_plan_entries
+WHERE workspace_id = $1
+  AND id = $2
+  AND leftover_of = $3
+`
+
+type DeleteFoodPlanLeftoverParams struct {
+	WorkspaceID pgtype.UUID `json:"workspace_id"`
+	ID          pgtype.UUID `json:"id"`
+	LeftoverOf  pgtype.UUID `json:"leftover_of"`
+}
+
+// Deletes one leftover of a cooked dish (F5-2): the planner recreates the
+// leftovers of a replaced cook on the days it reuses, the rest are promoted
+// by PromoteFoodPlanLeftovers.
+func (q *Queries) DeleteFoodPlanLeftover(ctx context.Context, arg DeleteFoodPlanLeftoverParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteFoodPlanLeftover, arg.WorkspaceID, arg.ID, arg.LeftoverOf)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const foodEquipmentNames = `-- name: FoodEquipmentNames :many
 SELECT code, name FROM food_equipment
 WHERE code = ANY($1::text[])

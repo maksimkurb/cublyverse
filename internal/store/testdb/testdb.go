@@ -106,14 +106,17 @@ func adminExec(ctx context.Context, adminURL, sql string) error {
 	return err
 }
 
-func prepare(t *testing.T) string {
+func prepare(t testing.TB) string {
 	t.Helper()
 	if testing.Short() {
 		t.Skip("testdb: integration test disabled by -short")
 	}
 	// The provider health check both skips the test on Docker-less machines and
-	// reports a usable Docker endpoint.
-	testcontainers.SkipIfProviderIsNotHealthy(t)
+	// reports a usable Docker endpoint. Benchmarks (*testing.B) skip the
+	// check: without Docker the server start below fails loudly.
+	if tt, ok := t.(*testing.T); ok {
+		testcontainers.SkipIfProviderIsNotHealthy(tt)
+	}
 
 	admin, err := startServer()
 	if err != nil {
@@ -124,7 +127,7 @@ func prepare(t *testing.T) string {
 
 // clone creates a fresh database from the template and drops it (closing any
 // connection a test leaked) when the test ends.
-func clone(t *testing.T, admin, template string) string {
+func clone(t testing.TB, admin, template string) string {
 	t.Helper()
 	ctx := context.Background()
 	name := fmt.Sprintf("t%d", dbCounter.Add(1))
@@ -148,7 +151,7 @@ func clone(t *testing.T, admin, template string) string {
 // Start returns the connection URL of a new, empty database on the shared
 // container. The test is skipped when Docker is unavailable or when tests run
 // in short mode.
-func Start(t *testing.T) string {
+func Start(t testing.TB) string {
 	t.Helper()
 	admin := prepare(t)
 	return clone(t, admin, emptyTemplate)
@@ -156,7 +159,7 @@ func Start(t *testing.T) string {
 
 // StartMigrated returns the connection URL of a new database with every
 // migration applied. Migrations run once per test binary; each test gets a copy.
-func StartMigrated(t *testing.T) string {
+func StartMigrated(t testing.TB) string {
 	t.Helper()
 	admin := prepare(t)
 

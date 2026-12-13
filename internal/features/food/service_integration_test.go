@@ -20,7 +20,7 @@ type env struct {
 	food       *food.Service
 }
 
-func newEnv(t *testing.T) *env {
+func newEnv(t testing.TB) *env {
 	t.Helper()
 	ctx := context.Background()
 	url := testdb.StartMigrated(t)
@@ -36,7 +36,7 @@ func newEnv(t *testing.T) *env {
 	return &env{st: st, workspaces: ws, food: food.New(st, ws)}
 }
 
-func (e *env) user(t *testing.T, subject string) string {
+func (e *env) user(t testing.TB, subject string) string {
 	t.Helper()
 	email := subject + "@example.com"
 	u, err := e.st.Queries().CreateUser(context.Background(), db.CreateUserParams{

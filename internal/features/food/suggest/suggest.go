@@ -1,0 +1,709 @@
+package suggest
+
+import (
+	"encoding/binary"
+	"fmt"
+	"hash/fnv"
+	"sort"
+	"strings"
+	"time"
+)
+
+// Candidate is one recipe the planner may place: the service already applied
+// the hard SQL filters (main versions, not hidden, equipment of the space,
+// allergens, never-eat ingredients, never-suggest groups), so what is left
+// here scores and breaks ties.
+type Candidate struct {
+	ID       string
+	Group    string
+	Title    string
+	DishType string
+	Protein  string
+	Cuisine  string
+	// Course lists the courses of the recipe.
+	Course []string
+	// TotalMin is the cooking time; nil means unknown and passes any limit.
+	TotalMin *int
+	// RatingBayes is the Bayesian rating (0–5), Views the tie-break.
+	RatingBayes float64
+	Views       int64
+	Labels      []string
+	// IngredientIDs are the matched reference ingredients, for the pantry
+	// share and the fresh-product boost (computed by the service).
+	IngredientIDs []string
+	// StarsAvg is the family average (nil when nobody rated).
+	StarsAvg *float64
+	// Known is +1 for a liked known dish, -1 for an avoided one, else 0.
+	Known int
+	// Favorite exempts the dish from the repeat window.
+	Favorite bool
+	// HaveShare is the share of the ingredients at home (0–1).
+	HaveShare float64
+	// Fresh reports a product at home expiring in 0–3 days in the dish.
+	Fresh bool
+	// DislikeHits counts disliked ingredients of the members in the dish.
+	DislikeHits int
+	// TagHits counts matches with the reason tags of the members' notes.
+	TagHits int
+}
+
+// MealDay is one calendar day with the meals planned for it.
+type MealDay struct {
+	Day   time.Time
+	Meals []string
+}
+
+// Kept is a standing plan entry occupying its slot.
+type Kept struct {
+	Day      time.Time
+	Meal     string
+	Group    string
+	Protein  string
+	Status   string
+	Leftover bool
+	// CookDay is set for leftovers: the day of their cooked dish.
+	CookDay time.Time
+}
+
+// Recent is a planned or cooked entry in the repeat window around the week
+// (skipped entries are not passed in).
+type Recent struct {
+	Group string
+	Day   time.Time
+}
+
+// Input is everything one planning pass needs.
+type Input struct {
+	Days []MealDay
+	// Today is the date in the time zone of the space: past days are never
+	// filled, in any mode.
+	Today    time.Time
+	Servings int
+	// WeekdayMaxMin and WeekendMaxMin are the cooking-time limits.
+	WeekdayMaxMin int
+	WeekendMaxMin int
+	// CuisinesPrefer and CuisinesAvoid score cuisines up and down.
+	CuisinesPrefer []string
+	CuisinesAvoid  []string
+	Candidates     []Candidate
+	Kept           []Kept
+	Recent         []Recent
+	Seed           int64
+	// ReplacePlanned (mode all) makes planned kept entries fillable;
+	// otherwise (mode empty) only empty slots are filled.
+	ReplacePlanned bool
+}
+
+// Assignment is the decision for one fillable slot: either a recipe (with the
+// final servings to write, no post-processing passes) or an empty slot with
+// the reason why nothing fit.
+type Assignment struct {
+	Day      time.Time
+	Meal     string
+	RecipeID string
+	Reasons  []string
+	Score    float64
+	Cook     bool
+	// Leftover marks leftovers of a cooked dish; LeftoverOf is its day.
+	Leftover   bool
+	LeftoverOf time.Time
+	// Servings is the final portions of the written row: a cooked dish keeps
+	// the portions of all its days, every other row keeps one day.
+	Servings int
+}
+
+// Output is the week the pass produced, in pass order.
+type Output struct {
+	Slots []Assignment
+}
+
+// Alternative is one replacement candidate for a slot.
+type Alternative struct {
+	Candidate Candidate
+	Reasons   []string
+	Score     float64
+}
+
+// mealDishTypes maps a meal to the dish types that fit it (DESIGN §4).
+func mealDishTypes(meal string) []string {
+	switch meal {
+	case "breakfast":
+		return []string{"breakfast", "porridge", "bake", "snack"}
+	case "lunch":
+		return []string{"soup", "stew", "main", "salad"}
+	case "dinner":
+		return []string{"main", "stew", "salad"}
+	case "snack":
+		return []string{"snack", "salad", "bake", "dessert", "drink"}
+	}
+	return nil
+}
+
+// seedShift is the deterministic jitter of one candidate for one seed, in
+// [-SeedJitter, +SeedJitter]. The same seed gives the same week; another seed
+// gives another one.
+func seedShift(seed int64, id string) float64 {
+	h := fnv.New64a()
+	var b [8]byte
+	binary.LittleEndian.PutUint64(b[:], uint64(seed))
+	_, _ = h.Write(b[:])
+	_, _ = h.Write([]byte{0})
+	_, _ = h.Write([]byte(id))
+	const max = float64(^uint64(0))
+	return float64(h.Sum64())/max*2*SeedJitter - SeedJitter
+}
+
+// contrib is one scored feature with the screen reason it maps to.
+type contrib struct {
+	points float64
+	reason string
+}
+
+// scoreOne scores a candidate for a slot and reports the breakdown, best
+// first. Time and repeat exclusions are applied by the caller per stage;
+// the protein chain is a filter, not points.
+func scoreOne(c Candidate, prefer, avoid map[string]bool, seed int64) (float64, []contrib) {
+	var out []contrib
+	total := WeightRating * c.RatingBayes
+	out = append(out, contrib{points: WeightRating * c.RatingBayes, reason: fmt.Sprintf("рейтинг ★%.1f", c.RatingBayes)})
+	if c.StarsAvg != nil {
+		d := *c.StarsAvg - 3
+		total += d
+		out = append(out, contrib{points: d, reason: fmt.Sprintf("оценка семьи ★%.1f", *c.StarsAvg)})
+	}
+	switch {
+	case c.Known > 0:
+		total += KnownLikedBonus
+		out = append(out, contrib{points: KnownLikedBonus, reason: "любимое блюдо"})
+	case c.Known < 0:
+		total += KnownAvoidPenalty
+		out = append(out, contrib{points: KnownAvoidPenalty, reason: "нелюбимое блюдо"})
+	}
+	if c.Cuisine != NeutralCuisine {
+		switch {
+		case prefer[c.Cuisine]:
+			total += CuisinePreferBonus
+			out = append(out, contrib{points: CuisinePreferBonus, reason: "любимая кухня"})
+		case avoid[c.Cuisine]:
+			total += CuisineAvoidPenalty
+			out = append(out, contrib{points: CuisineAvoidPenalty, reason: "нелюбимая кухня"})
+		}
+	}
+	for _, l := range c.Labels {
+		switch l {
+		case "fiber_high":
+			total += LabelBonus
+			out = append(out, contrib{points: LabelBonus, reason: "много клетчатки"})
+		case "low_fat":
+			total += LabelBonus
+			out = append(out, contrib{points: LabelBonus, reason: "нежирное"})
+		}
+	}
+	if c.HaveShare > 0 {
+		d := HaveShareWeight * c.HaveShare
+		total += d
+		if c.HaveShare >= 0.5 {
+			out = append(out, contrib{points: d, reason: "продукты есть дома"})
+		}
+	}
+	if c.Fresh {
+		total += FreshBonus
+		out = append(out, contrib{points: FreshBonus, reason: "пора использовать скоропортящиеся продукты"})
+	}
+	if c.DislikeHits > 0 {
+		d := DislikePenalty * float64(c.DislikeHits)
+		total += d
+		out = append(out, contrib{points: d, reason: "есть нелюбимые продукты"})
+	}
+	if c.TagHits > 0 {
+		d := TagPenalty * float64(c.TagHits)
+		total += d
+		out = append(out, contrib{points: d, reason: "раньше не подошло"})
+	}
+	shift := seedShift(seed, c.ID)
+	total += shift
+	sort.Slice(out, func(i, j int) bool { return out[i].points > out[j].points })
+	return total, out
+}
+
+// reasonsOf keeps the top one or two positive contributors as the screen
+// explanation. A dish chosen on bare rating still names it.
+func reasonsOf(all []contrib) []string {
+	var out []string
+	for _, c := range all {
+		if c.points <= 0 || strings.HasPrefix(c.reason, "рейтинг ") {
+			continue
+		}
+		out = append(out, c.reason)
+		if len(out) == 2 {
+			return out
+		}
+	}
+	for _, c := range all {
+		if strings.HasPrefix(c.reason, "рейтинг ") {
+			out = append([]string{c.reason}, out...)
+			break
+		}
+	}
+	if len(out) > 2 {
+		out = out[:2]
+	}
+	if len(out) == 0 {
+		out = []string{"лучший вариант из подходящих"}
+	}
+	return out
+}
+
+// rankStage returns the candidates of one meal slot for one stage, best
+// first. It excludes the wrong dish types, dishes over the time limit,
+// repeats in the window (favourites and already exempt), taken groups and
+// the protein of the previous slot; ties break by smaller id.
+func rankStage(cands []Candidate, day time.Time, meal string, limit, window int, excludeProtein string, recent []Recent, taken, assigned map[string]bool, prefer, avoid map[string]bool, seed int64) []ranked {
+	types := map[string]bool{}
+	for _, t := range mealDishTypes(meal) {
+		types[t] = true
+	}
+	var out []ranked
+	for _, c := range cands {
+		if !types[c.DishType] {
+			continue
+		}
+		if c.TotalMin != nil && *c.TotalMin > limit {
+			continue
+		}
+		if c.Protein != NoProtein && c.Protein != "" && c.Protein == excludeProtein {
+			continue
+		}
+		if !c.Favorite {
+			if taken[c.Group] || assigned[c.Group] {
+				continue
+			}
+			hit := false
+			for _, r := range recent {
+				if r.Group != c.Group {
+					continue
+				}
+				d := r.Day.Sub(day)
+				if d < 0 {
+					d = -d
+				}
+				if d <= time.Duration(window)*24*time.Hour {
+					hit = true
+					break
+				}
+			}
+			if hit {
+				continue
+			}
+		}
+		score, breakdown := scoreOne(c, prefer, avoid, seed)
+		out = append(out, ranked{cand: c, score: score, breakdown: breakdown})
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].score != out[j].score {
+			return out[i].score > out[j].score
+		}
+		return out[i].cand.ID < out[j].cand.ID
+	})
+	return out
+}
+
+// ranked is a candidate with its score for one slot.
+type ranked struct {
+	cand      Candidate
+	score     float64
+	breakdown []contrib
+}
+
+// dayLimit is the cooking-time limit of a day: weekends use the weekend list.
+func dayLimit(day time.Time, weekday, weekend int) int {
+	if day.Weekday() == time.Saturday || day.Weekday() == time.Sunday {
+		return weekend
+	}
+	return weekday
+}
+
+// relaxed widens the limit by TimeRelaxNum/TimeRelaxDen (45 becomes 67).
+func relaxed(limit int) int { return limit * TimeRelaxNum / TimeRelaxDen }
+
+// daysBetween reports whole calendar days from a to b.
+func daysBetween(a, b time.Time) int {
+	ay, am, ad := a.Date()
+	by, bm, bd := b.Date()
+	return int(time.Date(by, bm, bd, 0, 0, 0, 0, time.UTC).Sub(time.Date(ay, am, ad, 0, 0, 0, 0, time.UTC)).Hours() / 24)
+}
+
+// leftoverTargets returns up to n days after day for the leftovers of the
+// same meal, oldest first: fillable days only, never crossing into the next
+// week (the walk stops at Monday).
+func leftoverTargets(day time.Time, n int, fillable func(time.Time) bool) []time.Time {
+	var out []time.Time
+	for d := 1; len(out) < n; d++ {
+		cand := day.AddDate(0, 0, d)
+		if cand.Weekday() == time.Monday {
+			break
+		}
+		if fillable(cand) {
+			out = append(out, cand)
+		}
+	}
+	return out
+}
+
+// slotKey identifies a slot of the week.
+type slotKey struct {
+	day  time.Time
+	meal string
+}
+
+// cookRef is a new plain lunch or dinner cook the fish-and-legume fixup may
+// replace: cooks with leftovers are never replaced.
+type cookRef struct {
+	idx   int
+	day   time.Time
+	meal  string
+	score float64
+}
+
+// Plan fills the week greedily: days in order, meals in order, the best
+// candidate of every fillable slot. Past days never change; cooked and
+// skipped entries are never touched; leftovers are only placed by the
+// cook-ahead below.
+func Plan(in Input) Output {
+	prefer := map[string]bool{}
+	for _, c := range in.CuisinesPrefer {
+		prefer[c] = true
+	}
+	avoid := map[string]bool{}
+	for _, c := range in.CuisinesAvoid {
+		avoid[c] = true
+	}
+	keptBy := map[slotKey]Kept{}
+	for _, k := range in.Kept {
+		keptBy[slotKey{day: k.Day, meal: k.Meal}] = k
+	}
+	fillable := map[slotKey]bool{}
+	var fillMemo func(k slotKey) bool
+	fillMemo = func(k slotKey) bool {
+		if v, ok := fillable[k]; ok {
+			return v
+		}
+		v := fillableUncached(in, keptBy, k, fillMemo)
+		fillable[k] = v
+		return v
+	}
+	for _, d := range in.Days {
+		for _, m := range d.Meals {
+			_ = fillMemo(slotKey{day: d.Day, meal: m})
+		}
+	}
+
+	var out Output
+	assigned := map[string]bool{}
+	consumed := map[slotKey]bool{}
+	consumedProtein := map[slotKey]string{}
+	lastProtein := ""
+	// weekProteins counts the final week for the fish-and-legume fixup.
+	weekProteins := map[string]int{}
+	var cooks []cookRef
+
+	for _, d := range in.Days {
+		for _, m := range d.Meals {
+			k := slotKey{day: d.Day, meal: m}
+			kept, hasKept := keptBy[k]
+			if !fillMemo(k) || consumed[k] {
+				switch {
+				case consumed[k]:
+					// A leftover placed by this pass: its protein counts
+					// and the chain runs through it.
+					lastProtein = consumedProtein[k]
+					weekProteins[lastProtein]++
+				case hasKept && kept.Protein != "":
+					lastProtein = kept.Protein
+					weekProteins[kept.Protein]++
+				default:
+					lastProtein = ""
+				}
+				continue
+			}
+			a := pick(in, d.Day, m, lastProtein, assigned, prefer, avoid)
+			a.Servings = in.Servings
+			if a.RecipeID == "" {
+				lastProtein = ""
+				out.Slots = append(out.Slots, a)
+				continue
+			}
+			assigned[groupOf(in.Candidates, a.RecipeID)] = true
+			protein := proteinOf(in.Candidates, a.RecipeID)
+			lastProtein = protein
+			weekProteins[protein]++
+			if m == CookMeal && isCookAheadDish(dishOf(in.Candidates, a.RecipeID)) {
+				targets := leftoverTargets(d.Day, MaxLeftovers, func(t time.Time) bool {
+					return fillMemo(slotKey{day: t, meal: m}) && !consumed[slotKey{day: t, meal: m}]
+				})
+				if len(targets) > 0 {
+					a.Cook = true
+					a.Servings = in.Servings * (1 + len(targets))
+					for _, t := range targets {
+						ck := slotKey{day: t, meal: m}
+						consumed[ck] = true
+						consumedProtein[ck] = protein
+						out.Slots = append(out.Slots, Assignment{
+							Day: t, Meal: m, RecipeID: a.RecipeID,
+							Reasons: []string{"остатки с " + d.Day.Format("02.01")},
+							Score:   a.Score, Leftover: true, LeftoverOf: d.Day,
+							Servings: in.Servings,
+						})
+					}
+				}
+			}
+			if !a.Cook && (m == "lunch" || m == "dinner") {
+				cooks = append(cooks, cookRef{idx: len(out.Slots), day: d.Day, meal: m, score: a.Score})
+			}
+			out.Slots = append(out.Slots, a)
+		}
+	}
+
+	fixProtein(&out, &cooks, in, prefer, avoid, assigned, "fish")
+	fixProtein(&out, &cooks, in, prefer, avoid, assigned, "legume")
+	return out
+}
+
+// fillableUncached reports whether the slot may be (re)filled by this pass:
+// future days only, empty or (mode all) planned, and a leftover only when its
+// cooked dish is filled too.
+func fillableUncached(in Input, keptBy map[slotKey]Kept, k slotKey, fillMemo func(slotKey) bool) bool {
+	if daysBetween(in.Today, k.day) < 0 {
+		return false
+	}
+	kept, ok := keptBy[k]
+	if !ok {
+		return true
+	}
+	if kept.Status != "planned" || !in.ReplacePlanned {
+		return false
+	}
+	if !kept.Leftover {
+		return true
+	}
+	return fillMemo(slotKey{day: kept.CookDay, meal: k.meal})
+}
+
+// pick chooses the dish of one slot through the fallback chain: the repeat
+// window of RepeatDays, then RepeatDaysFallback, then the widened time
+// limit. Every stage first tries without the protein of the previous slot,
+// then with it; an empty pool leaves the slot empty with the reason.
+func pick(in Input, day time.Time, meal, excludeProtein string, assigned map[string]bool, prefer, avoid map[string]bool) Assignment {
+	limit := dayLimit(day, in.WeekdayMaxMin, in.WeekendMaxMin)
+	excludes := []string{excludeProtein}
+	if excludeProtein != "" && excludeProtein != NoProtein {
+		excludes = append(excludes, "")
+	}
+	for _, st := range []struct{ repeat, limit int }{
+		{RepeatDays, limit},
+		{RepeatDaysFallback, limit},
+		{RepeatDaysFallback, relaxed(limit)},
+	} {
+		for _, excl := range excludes {
+			best := rankStage(in.Candidates, day, meal, st.limit, st.repeat, excl, in.Recent, takenGroups(in.Kept), assigned, prefer, avoid, in.Seed)
+			if len(best) == 0 {
+				continue
+			}
+			return Assignment{
+				Day: day, Meal: meal, RecipeID: best[0].cand.ID,
+				Reasons: reasonsOf(best[0].breakdown), Score: best[0].score,
+			}
+		}
+	}
+	// The pool is empty even in the narrowed window with the widened limit.
+	reason := "нет подходящего блюда: все варианты повторяются или дольше лимита времени"
+	return Assignment{Day: day, Meal: meal, Reasons: []string{reason}}
+}
+
+// takenGroups lists the groups occupying the week (any status): the planner
+// never places a second copy of a standing dish.
+func takenGroups(kept []Kept) map[string]bool {
+	out := map[string]bool{}
+	for _, k := range kept {
+		if k.Group != "" {
+			out[k.Group] = true
+		}
+	}
+	return out
+}
+
+func groupOf(cands []Candidate, id string) string {
+	for _, c := range cands {
+		if c.ID == id {
+			return c.Group
+		}
+	}
+	return id
+}
+
+func proteinOf(cands []Candidate, id string) string {
+	for _, c := range cands {
+		if c.ID == id {
+			return c.Protein
+		}
+	}
+	return ""
+}
+
+func dishOf(cands []Candidate, id string) string {
+	for _, c := range cands {
+		if c.ID == id {
+			return c.DishType
+		}
+	}
+	return ""
+}
+
+// fixProtein keeps the fish-and-legume promise (DESIGN §4): after the pass,
+// when the week has no fish (then no legumes), the cook with the lowest score
+// among the new plain lunch and dinner cooks becomes the best candidate of
+// its slot with the needed protein. Kept dishes count for the check but are
+// never replaced; without a candidate the rule is skipped.
+func fixProtein(out *Output, cooks *[]cookRef, in Input, prefer, avoid map[string]bool, assigned map[string]bool, protein string) {
+	for _, p := range weekProteinList(out, in) {
+		if p == protein {
+			return
+		}
+	}
+	if len(*cooks) == 0 {
+		return
+	}
+	best := 0
+	for i := range *cooks {
+		if (*cooks)[i].score < (*cooks)[best].score {
+			best = i
+		}
+	}
+	ref := (*cooks)[best]
+	limit := relaxed(dayLimit(ref.day, in.WeekdayMaxMin, in.WeekendMaxMin))
+	cands := make([]Candidate, 0, len(in.Candidates))
+	for _, c := range in.Candidates {
+		if c.Protein == protein {
+			cands = append(cands, c)
+		}
+	}
+	ranked := rankStage(cands, ref.day, ref.meal, limit, RepeatDaysFallback, "", in.Recent, takenGroups(in.Kept), assigned, prefer, avoid, in.Seed)
+	if len(ranked) == 0 {
+		return
+	}
+	top := ranked[0]
+	a := &out.Slots[ref.idx]
+	delete(assigned, groupOf(in.Candidates, a.RecipeID))
+	assigned[top.cand.Group] = true
+	a.RecipeID = top.cand.ID
+	a.Score = top.score
+	a.Reasons = append([]string{proteinReason(protein)}, reasonsOf(top.breakdown)...)
+	if len(a.Reasons) > 2 {
+		a.Reasons = a.Reasons[:2]
+	}
+}
+
+func proteinReason(protein string) string {
+	switch protein {
+	case "fish":
+		return "рыба раз в неделю"
+	case "legume":
+		return "бобовые раз в неделю"
+	}
+	return protein + " раз в неделю"
+}
+
+// weekProteinList lists the proteins of the final week: kept entries and the
+// new assignments (leftovers share their cook's protein through the recipe).
+func weekProteinList(out *Output, in Input) []string {
+	byID := map[string]string{}
+	for _, c := range in.Candidates {
+		byID[c.ID] = c.Protein
+	}
+	seen := map[string]bool{}
+	var proteins []string
+	keptBy := map[slotKey]Kept{}
+	for _, k := range in.Kept {
+		keptBy[slotKey{day: k.Day, meal: k.Meal}] = k
+	}
+	for _, s := range out.Slots {
+		var p string
+		if s.RecipeID != "" {
+			p = byID[s.RecipeID]
+		} else if k, ok := keptBy[slotKey{day: s.Day, meal: s.Meal}]; ok {
+			p = k.Protein
+		}
+		if p != "" && !seen[p] {
+			seen[p] = true
+			proteins = append(proteins, p)
+		}
+	}
+	// Kept slots the pass did not visit (past days, cooked, skipped) still
+	// feed the family: their proteins count for the fish promise.
+	for _, k := range in.Kept {
+		if k.Protein != "" && !seen[k.Protein] {
+			seen[k.Protein] = true
+			proteins = append(proteins, k.Protein)
+		}
+	}
+	return proteins
+}
+
+// Alternatives ranks the replacements of one slot: the same filters as the
+// pass, without the fallback chain at first, the standing dish excluded, the
+// best three with different proteins when possible.
+func Alternatives(cands []Candidate, day time.Time, meal string, limit int, recent []Recent, taken map[string]bool, excludeGroup string, preferList, avoidList []string, seed int64) []Alternative {
+	prefer := map[string]bool{}
+	for _, c := range preferList {
+		prefer[c] = true
+	}
+	avoid := map[string]bool{}
+	for _, c := range avoidList {
+		avoid[c] = true
+	}
+	pool := make([]Candidate, 0, len(cands))
+	for _, c := range cands {
+		if c.Group == excludeGroup {
+			continue
+		}
+		pool = append(pool, c)
+	}
+	var ranked []ranked
+	for _, st := range []struct {
+		repeat int
+		limit  int
+	}{{RepeatDays, limit}, {RepeatDaysFallback, limit}, {RepeatDaysFallback, relaxed(limit)}} {
+		ranked = rankStage(pool, day, meal, st.limit, st.repeat, "", recent, taken, map[string]bool{}, prefer, avoid, seed)
+		if len(ranked) >= 3 {
+			break
+		}
+	}
+	var out []Alternative
+	seenProtein := map[string]bool{}
+	for _, r := range ranked {
+		if seenProtein[r.cand.Protein] {
+			continue
+		}
+		seenProtein[r.cand.Protein] = true
+		out = append(out, Alternative{Candidate: r.cand, Reasons: reasonsOf(r.breakdown), Score: r.score})
+		if len(out) == 3 {
+			return out
+		}
+	}
+	for _, r := range ranked {
+		if len(out) == 3 {
+			break
+		}
+		dup := false
+		for _, a := range out {
+			if a.Candidate.ID == r.cand.ID {
+				dup = true
+				break
+			}
+		}
+		if !dup {
+			out = append(out, Alternative{Candidate: r.cand, Reasons: reasonsOf(r.breakdown), Score: r.score})
+		}
+	}
+	return out
+}

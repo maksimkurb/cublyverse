@@ -341,10 +341,10 @@ func (s *Service) SearchRecipes(ctx context.Context, userID, workspaceID string,
 				HasAllergy: hasAllergy, Allergens: orEmpty(allergens), NeverIds: orEmpty(neverIDs),
 				IngredientIds: orEmpty(ingredientIDs), Equipment: orEmpty(prefs.Equipment),
 				RequireEquipment: !f.ShowAllEquipment,
-				ScoreCursor: float64Ptr(cursorPos.Value, f.Cursor != ""),
-				ViewsCursor: int64Ptr(cursorPos.Views, f.Cursor != ""),
-				IDCursor:    idCursor,
-				PageSize:    batchSize,
+				ScoreCursor:      float64Ptr(cursorPos.Value, f.Cursor != ""),
+				ViewsCursor:      int64Ptr(cursorPos.Views, f.Cursor != ""),
+				IDCursor:         idCursor,
+				PageSize:         batchSize,
 			})
 			if err != nil {
 				return RecipeList{}, fmt.Errorf("search recipes: %w", err)
@@ -359,10 +359,10 @@ func (s *Service) SearchRecipes(ctx context.Context, userID, workspaceID string,
 				HasAllergy: hasAllergy, Allergens: orEmpty(allergens), NeverIds: orEmpty(neverIDs),
 				IngredientIds: orEmpty(ingredientIDs), Equipment: orEmpty(prefs.Equipment),
 				RequireEquipment: !f.ShowAllEquipment,
-				RatingCursor: float64Ptr(cursorPos.Value, f.Cursor != "" || cursorPos.Value != 0),
-				ViewsCursor: int64Ptr(cursorPos.Views, f.Cursor != "" || cursorPos.Value != 0),
-				IDCursor:    idCursor,
-				PageSize:    batchSize,
+				RatingCursor:     float64Ptr(cursorPos.Value, f.Cursor != "" || cursorPos.Value != 0),
+				ViewsCursor:      int64Ptr(cursorPos.Views, f.Cursor != "" || cursorPos.Value != 0),
+				IDCursor:         idCursor,
+				PageSize:         batchSize,
 			})
 			if err != nil {
 				return RecipeList{}, fmt.Errorf("search recipes: %w", err)
@@ -561,23 +561,23 @@ func haveShareOf(h RecipeHave) *float64 {
 
 func summarizeSearchRow(r searchRow, textMode bool, equipment []string, spaceEquip map[string]bool, h RecipeHave, share *float64, fallbackServings int) RecipeSummary {
 	var (
-		id                                       pgtype.UUID
-		title, description                         string
-		cuisine                                    *string
-		course, labels                             []string
-		dishType, proteinKind                      string
-		ratingValue                                *float64
-		ratingCount                                int32
-		views                                      int64
-		likes                                      *int32
-		ratingBayes                                float64
-		servings                                   *int32
-		totalMin                                   *int32
-		imageURL, sourceURL                        *string
-		kcal, protein, fat, carbs, fiber           *float64
-		fiberPartial                               bool
-		source, sourceName                         string
-		variantsCount                              int64
+		id                               pgtype.UUID
+		title, description               string
+		cuisine                          *string
+		course, labels                   []string
+		dishType, proteinKind            string
+		ratingValue                      *float64
+		ratingCount                      int32
+		views                            int64
+		likes                            *int32
+		ratingBayes                      float64
+		servings                         *int32
+		totalMin                         *int32
+		imageURL, sourceURL              *string
+		kcal, protein, fat, carbs, fiber *float64
+		fiberPartial                     bool
+		source, sourceName               string
+		variantsCount                    int64
 	)
 	if textMode {
 		row := r.row
@@ -633,7 +633,7 @@ func summarizeSearchRow(r searchRow, textMode bool, equipment []string, spaceEqu
 		DishType: dishType, ProteinKind: proteinKind,
 		RatingValue: ratingValue, RatingCount: int(ratingCount), Views: views, Likes: pgInt(likes),
 		RatingBayes: ratingBayes,
-		Kcal: kcal, Protein: protein, Fat: fat, Carbs: carbs, Fiber: fiber,
+		Kcal:        kcal, Protein: protein, Fat: fat, Carbs: carbs, Fiber: fiber,
 		FiberPartial: fiberPartial, Labels: orEmpty(labels),
 		SourceCode: source, SourceName: sourceName, SourceURL: sourceURL,
 		Equipment: orEmpty(equipment), MissingEquipment: orEmpty(missing),

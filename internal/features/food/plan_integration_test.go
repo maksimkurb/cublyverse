@@ -78,7 +78,7 @@ func newPlanFixture(t *testing.T) *planFixture {
 	f.recipe(t, "fish-chicken", planRecipeOpts{
 		Title: "Треска с курицей", Protein: "fish", Allergens: []string{"fish"},
 		Equipment: []string{"oven"},
-		Lines: []planRecipeLine{{Ing: "треска", Raw: "треска и курица 300 г"}},
+		Lines:     []planRecipeLine{{Ing: "треска", Raw: "треска и курица 300 г"}},
 	})
 	f.recipe(t, "lentil", planRecipeOpts{
 		Title: "Суп чечевичный", Protein: "legume", Equipment: []string{"stove"},
@@ -87,7 +87,7 @@ func newPlanFixture(t *testing.T) *planFixture {
 	f.recipe(t, "porridge", planRecipeOpts{
 		Title: "Молочная каша", Labels: []string{"low_fat"}, Allergens: []string{"milk"},
 		Equipment: []string{"stove"},
-		Lines: []planRecipeLine{{Ing: "молоко", Raw: "молоко 500 мл"}},
+		Lines:     []planRecipeLine{{Ing: "молоко", Raw: "молоко 500 мл"}},
 	})
 	f.recipe(t, "mystery", planRecipeOpts{
 		Title: "Загадочный суп", AllMatched: pbool(false), Equipment: []string{"stove"},
@@ -457,7 +457,7 @@ func TestPlanSummaryCounts(t *testing.T) {
 	ctx := context.Background()
 	f.put(t, "2026-12-14", "dinner", "borsch")  // fibre
 	f.put(t, "2026-12-15", "lunch", "fish")     // low fat + fish, then cooked
-	f.put(t, "2026-12-16", "dinner", "lentil") // legume
+	f.put(t, "2026-12-16", "dinner", "lentil")  // legume
 	f.put(t, "2026-12-17", "lunch", "porridge") // low fat, then skipped
 	f.put(t, "2026-12-18", "dinner", "mystery") // no categories
 

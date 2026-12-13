@@ -306,7 +306,7 @@ func (s *Service) RecipeCard(ctx context.Context, userID, workspaceID, recipeID 
 		DishType: row.DishType, ProteinKind: row.ProteinKind,
 		RatingValue: row.RatingValue, RatingCount: int(row.RatingCount), Views: row.Views, Likes: pgInt(row.Likes),
 		RatingBayes: row.RatingBayes,
-		Kcal: row.Kcal, Protein: row.Protein, Fat: row.Fat, Carbs: row.Carbs, Fiber: row.Fiber,
+		Kcal:        row.Kcal, Protein: row.Protein, Fat: row.Fat, Carbs: row.Carbs, Fiber: row.Fiber,
 		FiberPartial: row.FiberPartial, Labels: orEmpty(row.Labels),
 		Allergens: orEmpty(row.Allergens), AllMatched: row.AllMatched,
 		SourceCode: row.Source, SourceName: row.SourceName, SourceURL: row.SourceUrl,
@@ -324,11 +324,11 @@ func (s *Service) RecipeCard(ctx context.Context, userID, workspaceID, recipeID 
 
 // scaledCardLine is a line with quantities multiplied by the servings factor.
 type scaledCardLine struct {
-	line db.FoodRecipeCardLinesRow
-	Qty  *float64
+	line   db.FoodRecipeCardLinesRow
+	Qty    *float64
 	QtyMax *float64
-	Unit *string
-	Grams *float64
+	Unit   *string
+	Grams  *float64
 }
 
 // scaleCardLine multiplies the quantities of a line by factor and renders the

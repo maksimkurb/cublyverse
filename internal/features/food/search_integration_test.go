@@ -151,10 +151,10 @@ type recipeOpts struct {
 	Lines      []recipeLine
 }
 
-func str(s string) *string          { return &s }
-func pint(n int) *int               { return &n }
-func pfloat(n float64) *float64     { return &n }
-func pbool(b bool) *bool            { return &b }
+func str(s string) *string      { return &s }
+func pint(n int) *int           { return &n }
+func pfloat(n float64) *float64 { return &n }
+func pbool(b bool) *bool        { return &b }
 
 func (f *searchFixture) ingredient(t *testing.T, name, aisle string, synonyms, allergens []string) {
 	t.Helper()
@@ -373,12 +373,12 @@ func TestSearchViewTieBreak(t *testing.T) {
 	f.recipe(t, "views-high", recipeOpts{
 		Title: "Вью популярный", Rating: 4.6, Views: 5000, Dish: "main",
 		Equipment: []string{"stove"},
-		Lines: []recipeLine{{Ing: "мука", Raw: "мука 100 г", Qty: pfloat(100), Unit: str("g"), Grams: pfloat(100)}},
+		Lines:     []recipeLine{{Ing: "мука", Raw: "мука 100 г", Qty: pfloat(100), Unit: str("g"), Grams: pfloat(100)}},
 	})
 	f.recipe(t, "views-low", recipeOpts{
 		Title: "Вью тихий", Rating: 4.6, Views: 500, Dish: "main",
 		Equipment: []string{"stove"},
-		Lines: []recipeLine{{Ing: "мука", Raw: "мука 100 г", Qty: pfloat(100), Unit: str("g"), Grams: pfloat(100)}},
+		Lines:     []recipeLine{{Ing: "мука", Raw: "мука 100 г", Qty: pfloat(100), Unit: str("g"), Grams: pfloat(100)}},
 	})
 	// Without q the order is (rating_bayes, views, id): more views first.
 	full, err := f.svc.SearchRecipes(ctx, owner, space, food.SearchFilter{Limit: 50})

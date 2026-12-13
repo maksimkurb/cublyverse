@@ -107,16 +107,16 @@ type PresenceMember struct {
 // construction (MemberDiet has neither); Me is the caller's own personal
 // settings only.
 type StreamSnapshot struct {
-	Week       string         `json:"week"`
-	Plan       WeekPlan       `json:"plan"`
-	Pantry     []PantryItem   `json:"pantry"`
-	Shopping   ShoppingList   `json:"shopping"`
-	Comments   []PlanComment  `json:"comments"`
-	Prefs      Prefs          `json:"prefs"`
-	Diets      []MemberDiet   `json:"diets"`
-	Me         MemberPrefs    `json:"me"`
+	Week       string           `json:"week"`
+	Plan       WeekPlan         `json:"plan"`
+	Pantry     []PantryItem     `json:"pantry"`
+	Shopping   ShoppingList     `json:"shopping"`
+	Comments   []PlanComment    `json:"comments"`
+	Prefs      Prefs            `json:"prefs"`
+	Diets      []MemberDiet     `json:"diets"`
+	Me         MemberPrefs      `json:"me"`
 	Presence   []PresenceMember `json:"presence"`
-	ServerTime time.Time      `json:"server_time"`
+	ServerTime time.Time        `json:"server_time"`
 }
 
 // wireMessage is the SSE payload envelope. Tests decode it; the HTTP handler

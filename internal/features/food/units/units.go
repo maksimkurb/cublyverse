@@ -113,7 +113,8 @@ func Known(code string) bool {
 
 // LookupUnit resolves a unit string (any synonym, with or without dots) to its
 // canonical code. A repeated unit («мл мл», «упаковка упак.») resolves too.
-func LookupUnit(s string) (code string, ok bool) {	s = strings.TrimSpace(s)
+func LookupUnit(s string) (code string, ok bool) {
+	s = strings.TrimSpace(s)
 	if s == "" {
 		return "", true
 	}

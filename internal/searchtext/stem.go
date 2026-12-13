@@ -290,4 +290,3 @@ func findVerb(w []rune, pV int) ([]rune, bool) {
 	}
 	return nil, false
 }
-

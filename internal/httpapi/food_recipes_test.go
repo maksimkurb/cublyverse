@@ -86,9 +86,9 @@ func TestRecipeCardToAPIHaveEnum(t *testing.T) {
 			{Pos: 0, Raw: "свекла 450 г", Display: "450 г", Have: food.HaveYes},
 			{Pos: 1, Raw: "что-то", Display: "что-то", Have: food.HaveNone},
 		},
-		Warning: &warning,
+		Warning:   &warning,
 		UnsafeFor: []food.UnsafeMember{{UserID: "u", DisplayName: "Аня"}},
-		MyStars: &stars, MyNeverSuggest: true, MyReason: &reason, MyNote: &note,
+		MyStars:   &stars, MyNeverSuggest: true, MyReason: &reason, MyNote: &note,
 		Feedback: []food.MemberFeedback{{UserID: "u2", DisplayName: "Максим", Stars: &stars}},
 		Favorite: true,
 	}

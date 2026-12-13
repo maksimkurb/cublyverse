@@ -83,12 +83,12 @@ type MemberPrefs struct {
 	NeverIngredients   []string
 	DislikeIngredients []string
 	// Never and Dislike are the same entries with names for display.
-	Never            []IngredientRef
-	Dislike          []IngredientRef
-	Notes            []Note
-	Notify           Notify
-	OnboardedAt      *time.Time
-	UpdatedAt        *time.Time
+	Never       []IngredientRef
+	Dislike     []IngredientRef
+	Notes       []Note
+	Notify      Notify
+	OnboardedAt *time.Time
+	UpdatedAt   *time.Time
 }
 
 // defaultNotify is Notify with everything off.

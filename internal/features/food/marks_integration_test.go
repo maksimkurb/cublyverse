@@ -406,7 +406,7 @@ func TestCookLeftoverHasNoWriteoff(t *testing.T) {
 	}
 	cooked, err := f.svc.CookPlanSlot(ctx, f.owner, f.space, "2026-12-15", "dinner", food.CookInput{
 		Version: &leftover.Version, OpID: "op-leftover",
-		Lines:   []food.WriteoffLine{{PantryID: carrots, Action: food.WriteoffSubtract}},
+		Lines: []food.WriteoffLine{{PantryID: carrots, Action: food.WriteoffSubtract}},
 	})
 	if err != nil {
 		t.Fatalf("cook leftover: %v", err)
@@ -501,7 +501,7 @@ func TestReopenKeepsWriteoff(t *testing.T) {
 	e := f.put(t, "2026-12-14", "dinner", 4, nil)
 	cooked, err := f.svc.CookPlanSlot(ctx, f.owner, f.space, "2026-12-14", "dinner", food.CookInput{
 		Version: &e.Version, OpID: "op-reopen",
-		Lines:   []food.WriteoffLine{{PantryID: carrots, Action: food.WriteoffSubtract}},
+		Lines: []food.WriteoffLine{{PantryID: carrots, Action: food.WriteoffSubtract}},
 	})
 	if err != nil {
 		t.Fatalf("cook: %v", err)

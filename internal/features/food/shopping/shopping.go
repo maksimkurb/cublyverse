@@ -62,21 +62,21 @@ type Need struct {
 
 // Entry is one dish standing in the plan week.
 type Entry struct {
-	Dish       Dish
-	Status     string
-	CookMode   string
-	Needs      []Need
+	Dish     Dish
+	Status   string
+	CookMode string
+	Needs    []Need
 }
 
 // PantryRow is one "Дома" row of the product.
 type PantryRow struct {
-	ProductKey  string
-	Qty         *float64
-	Unit        string
-	Level       string
-	Expired     bool
+	ProductKey   string
+	Qty          *float64
+	Unit         string
+	Level        string
+	Expired      bool
 	FromPurchase bool
-	Recognised  bool
+	Recognised   bool
 }
 
 // Manual is one hand-added line of the week.

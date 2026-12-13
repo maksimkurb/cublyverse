@@ -166,6 +166,16 @@ testcontainers-go. Им нужен работающий Docker; без Docker о
 `t.Skip`, поэтому `make check` не падает на машине без контейнеров. Полная
 проверка базы и миграций идёт только с Docker.
 
+Контейнер один на пакет: `internal/store/testdb` лениво запускает его при
+первом обращении, а убирает reaper testcontainers (Ryuk) при выходе процесса.
+Каждый тест получает собственную базу, склонированную из шаблона
+(`CREATE DATABASE ... TEMPLATE`), поэтому тесты независимы и безопасны с
+`t.Parallel`. `testdb.Start(t)` отдаёт пустую базу (для тестов миграций и
+старта приложения), `testdb.StartMigrated(t)` — базу с применёнными
+миграциями (миграции выполняются один раз на пакет). База удаляется в
+`t.Cleanup` через `DROP DATABASE ... WITH (FORCE)`, так что забытое
+соединение не блокирует завершение.
+
 Точечный прогон:
 
 ```bash
@@ -322,7 +332,7 @@ make gen-check    # перегенерировать и сравнить (исп
 | `build-web` | `pnpm build` в `web/`. |
 | `build-go` | `go build` с версией из `git describe` в `bin/cublyverse`. |
 | `test` | `test-go` + `test-web`. |
-| `test-go` | `go test ./...` (интеграционные тесты требуют Docker). |
+| `test-go` | `go test -timeout 10m ./...` (интеграционные тесты требуют Docker). |
 | `test-web` | `pnpm test` (Vitest). |
 | `lint` | `lint-go` + `lint-web` + `typecheck`. |
 | `lint-go` | синоним `vet`. |

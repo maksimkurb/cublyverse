@@ -37,7 +37,7 @@ func newStore(t *testing.T) *store.Store {
 	t.Helper()
 	ctx := context.Background()
 	logger := quietLogger()
-	url := testdb.Start(t)
+	url := testdb.StartMigrated(t)
 	if err := store.Migrate(ctx, url, logger); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}

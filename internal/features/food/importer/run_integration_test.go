@@ -81,7 +81,7 @@ func fixture(t *testing.T, version string, withRepeat bool) (recipes []string, l
 func newStore(t *testing.T) *store.Store {
 	t.Helper()
 	ctx := context.Background()
-	u := testdb.Start(t)
+	u := testdb.StartMigrated(t)
 	if err := store.Migrate(ctx, u, quiet()); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}

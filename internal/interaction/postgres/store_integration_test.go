@@ -32,7 +32,7 @@ func uuidString(u pgtype.UUID) string {
 // not resolved. It also covers the M2-3 additions: the principal restriction
 // and the opaque payload.
 func TestInteractionStore(t *testing.T) {
-	databaseURL := testdb.Start(t)
+	databaseURL := testdb.StartMigrated(t)
 	ctx := context.Background()
 	logger := testLogger()
 	if err := store.Migrate(ctx, databaseURL, logger); err != nil {
@@ -201,7 +201,7 @@ func TestInteractionStore(t *testing.T) {
 // TestPrincipalRestrictionRequiresAUser checks that the principal restriction
 // references a real user: an arbitrary principal cannot be stored.
 func TestPrincipalRestrictionRequiresAUser(t *testing.T) {
-	databaseURL := testdb.Start(t)
+	databaseURL := testdb.StartMigrated(t)
 	ctx := context.Background()
 	if err := store.Migrate(ctx, databaseURL, testLogger()); err != nil {
 		t.Fatalf("migrate: %v", err)

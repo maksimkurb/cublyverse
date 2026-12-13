@@ -1653,13 +1653,14 @@ export interface paths {
         /**
          * Week plan of a food space
          * @description The dishes of one week (Monday to Sunday): every entry with its
-         *     `version`, the members it is unsafe for (`unsafe_for`), the equipment
-         *     the space has not got (`missing_equipment`, with a `warning`), and
-         *     whether the slot is no longer in the schedule (`off_schedule`, see
-         *     U-3-5). Entries of a removed recipe stay with `recipe_id: null` and
-         *     the old title. `summary` counts the dishes with `status = planned`:
-         *     total, with much fibre, low fat, fish and legumes. Session only: a
-         *     personal access token gets `403`.
+         *     `version`, `cook_mode` (`leftover` entries point at their cooked dish
+         *     with `leftover_of`), the members it is unsafe for (`unsafe_for`), the
+         *     equipment the space has not got (`missing_equipment`, with a
+         *     `warning`), and whether the slot is no longer in the schedule
+         *     (`off_schedule`, see U-3-5). Entries of a removed recipe stay with
+         *     `recipe_id: null` and the old title. `summary` counts the dishes with
+         *     `status = planned`: total, with much fibre, low fat, fish and legumes.
+         *     Session only: a personal access token gets `403`.
          */
         get: operations["getFoodPlan"];
         put?: never;
@@ -1700,7 +1701,12 @@ export interface paths {
          *     поставить", people only). Replacing passes the `version` the client
          *     read: a stale `version`, or no `version` for an occupied slot,
          *     is `409 plan_changed` with the fresh entry in `current`.
-         *     Session only: a personal access token gets `403`.
+         *     `leftover_days` (0–3, "варим ещё на N дней") turns up to N following
+         *     empty slots of the same meal into leftovers of the placed dish (the
+         *     cooked entry keeps the portions of all its days); occupied slots are
+         *     skipped and the week is never crossed. More than 3 is `400`.
+         *     Replacing or deleting a cooked dish turns its leftovers into ordinary
+         *     dishes. Session only: a personal access token gets `403`.
          */
         put: operations["setFoodPlanSlot"];
         post?: never;
@@ -1708,7 +1714,9 @@ export interface paths {
          * Remove the dish from a plan slot
          * @description Clears the slot. When `version` is passed it must match the stored
          *     one, otherwise the answer is `409 plan_changed` with the fresh entry
-         *     in `current`. Clearing an empty slot is `204`. Session only:
+         *     in `current`. Clearing an empty slot is `204`. Deleting a cooked dish
+         *     turns its leftovers into ordinary dishes; deleting a leftover leaves
+         *     the cooked dish as it is. Session only:
          *     a personal access token gets `403`.
          */
         delete: operations["clearFoodPlanSlot"];
@@ -2106,6 +2114,11 @@ export interface components {
             /** @description Meals planned on weekends. */
             weekend: components["schemas"]["FoodMeal"][];
         };
+        /**
+         * @description How the entry was planned; `cook` is a cooked dish, `leftover` is its leftovers eaten on a later day.
+         * @enum {string}
+         */
+        FoodCookMode: "cook" | "leftover";
         /**
          * @description Meal slot of a day.
          * @enum {string}
@@ -2706,8 +2719,12 @@ export interface components {
             recipe_id: string | null;
             /** @description Dish title as it was when placed; stays after the recipe is deleted. */
             title: string;
-            /** @description Portions planned for the slot. */
+            /** @description Portions planned for the slot; a cooked dish (`cook`) covers its own day and its leftovers, so it holds the portions of all of them. */
             servings: number;
+            /** @description How the entry was planned (see `FoodCookMode`). */
+            cook_mode: components["schemas"]["FoodCookMode"];
+            /** @description Id of the cooked entry (`cook`) these leftovers were made from; `null` for cooked dishes and for leftovers that already became ordinary dishes. */
+            leftover_of: string | null;
             /**
              * @description State of the slot; cooked and skipped are set by F6-4 (F5-1 only reads them).
              * @enum {string}
@@ -2753,12 +2770,14 @@ export interface components {
         FoodPlanSet: {
             /** @description Id of a catalogue recipe or of a recipe of the space. */
             recipe_id: string;
-            /** @description Portions to plan; defaults to the servings of the space. */
+            /** @description Portions to plan for one day; defaults to the servings of the space. The cooked entry keeps the portions of all its days (one day times one plus the leftovers placed), every leftover keeps one day. */
             servings?: number;
             /** @description Version the client read; required when the slot is occupied. */
             version?: number;
             /** @description Place the dish even when it is unsafe for somebody ("всё равно поставить", people only). */
             allow_allergen?: boolean;
+            /** @description Cook ahead ("варим ещё на N дней"): up to N following empty slots of the same meal become leftovers of the placed dish. Occupied slots are skipped, the week is never crossed. Omitted when the slot is replaced: the same recipe keeps its leftovers (their portions follow `servings`), another recipe turns them into ordinary dishes; an explicit value rebuilds them instead. */
+            leftover_days?: number;
         };
         /** @description Author of a plan comment. */
         FoodPlanCommentAuthor: {

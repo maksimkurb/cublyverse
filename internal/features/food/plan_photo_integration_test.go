@@ -22,7 +22,9 @@ func newPhotoFixture(t *testing.T) *photoFixture {
 	return &photoFixture{planFixture: f, signed: signed}
 }
 
-func (f *photoFixture) recipeWithPhoto(t *testing.T, key, source, imageURL, protein string, rating float64, views int64) {
+func strptr(s string) *string { return &s }
+
+func (f *photoFixture) recipeWithPhoto(t *testing.T, key, source string, imageURL *string, protein string, rating float64, views int64) {
 	t.Helper()
 	f.exec(t, `INSERT INTO food_sources (code, name) VALUES ($1, $2) ON CONFLICT (code) DO NOTHING`, source, source)
 	var id string
@@ -39,7 +41,7 @@ func (f *photoFixture) recipeWithPhoto(t *testing.T, key, source, imageURL, prot
 func TestPlanEntryPhotoSigned(t *testing.T) {
 	f := newPhotoFixture(t)
 	ctx := context.Background()
-	f.recipeWithPhoto(t, "r1", "manual", "http://img/1.jpg", "none", 4.0, 100)
+	f.recipeWithPhoto(t, "r1", "manual", strptr("http://img/1.jpg"), "none", 4.0, 100)
 
 	entry, err := f.signed.SetPlanSlot(ctx, f.owner, f.space, "2026-12-14", "dinner", f.recipes["r1"], nil, nil, false, nil)
 	if err != nil {
@@ -60,9 +62,11 @@ func TestPlanEntryPhotoSigned(t *testing.T) {
 func TestPlanEntryPhotoPlaceholder(t *testing.T) {
 	f := newPhotoFixture(t)
 	ctx := context.Background()
-	// A source without photos needs no proxy: the entry carries the
-	// placeholder even when the service signs nothing.
-	f.recipeWithPhoto(t, "r2", "povarenok", "http://img/2.jpg", "none", 4.0, 100)
+	// A catalogue recipe without a stored photo carries the placeholder even
+	// when the service signs nothing; with a stored photo and a signer the
+	// entry carries the signed address.
+	f.recipeWithPhoto(t, "r2", "povarenok", nil, "none", 4.0, 100)
+	f.recipeWithPhoto(t, "r3", "povarenok", strptr("http://img/3.jpg"), "none", 4.0, 100)
 
 	entry, err := f.svc.SetPlanSlot(ctx, f.owner, f.space, "2026-12-15", "dinner", f.recipes["r2"], nil, nil, false, nil)
 	if err != nil {
@@ -71,13 +75,20 @@ func TestPlanEntryPhotoPlaceholder(t *testing.T) {
 	if entry.Photo == nil || *entry.Photo != food.PhotoPlaceholder {
 		t.Errorf("entry.Photo = %v, want the placeholder", entry.Photo)
 	}
+	signed, err := f.signed.SetPlanSlot(ctx, f.owner, f.space, "2026-12-16", "dinner", f.recipes["r3"], nil, nil, false, nil)
+	if err != nil {
+		t.Fatalf("put signed: %v", err)
+	}
+	if signed.Photo == nil || *signed.Photo != "signed:http://img/3.jpg" {
+		t.Errorf("signed.Photo = %v, want the signed address", signed.Photo)
+	}
 }
 
 func TestSlotAlternativesPhotos(t *testing.T) {
 	f := newPhotoFixture(t)
 	ctx := context.Background()
-	f.recipeWithPhoto(t, "alt1", "manual", "http://img/alt1.jpg", "chicken", 5.0, 500)
-	f.recipeWithPhoto(t, "alt2", "povarenok", "", "fish", 4.9, 400)
+	f.recipeWithPhoto(t, "alt1", "manual", strptr("http://img/alt1.jpg"), "chicken", 5.0, 500)
+	f.recipeWithPhoto(t, "alt2", "povarenok", nil, "fish", 4.9, 400)
 	if _, err := f.signed.UpdatePrefs(ctx, f.owner, f.space, food.PrefsPatch{
 		Meals: &food.MealsPatch{Weekday: &[]string{"dinner"}, Weekend: &[]string{"dinner"}},
 	}); err != nil {

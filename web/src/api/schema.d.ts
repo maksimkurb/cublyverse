@@ -4077,9 +4077,10 @@ export interface components {
             /** @description Warning for the screen (`null` when safe, equipped and the source on). */
             warning: string | null;
             /**
-             * @description Dish photo for the week tile and the stream snapshot: `food/placeholder.svg`
-             *     for sources without photos, a signed imageproxy address for a stored
-             *     photo, `null` when the recipe has no photo or was deleted.
+             * @description Dish photo for the week tile and the stream snapshot: the
+             *     placeholder for a catalogue recipe without a stored photo, a
+             *     signed imageproxy address for a stored photo, `null` for a space
+             *     recipe without one or a deleted recipe.
              */
             photo: string | null;
         };
@@ -4220,9 +4221,9 @@ export interface components {
              */
             views: number;
             /**
-             * @description Candidate photo: `food/placeholder.svg` for sources without photos,
-             *     a signed imageproxy address for a stored photo, `null` when the
-             *     recipe has no photo.
+             * @description Candidate photo: the placeholder for a catalogue recipe without a
+             *     stored photo, a signed imageproxy address for a stored photo,
+             *     `null` for a space recipe without one.
              */
             photo: string | null;
             /** @description One or two lines about the candidate, from the features with the biggest score. */

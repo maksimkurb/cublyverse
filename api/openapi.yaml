@@ -7192,9 +7192,10 @@ components:
           type: string
           nullable: true
           description: |
-            Dish photo for the week tile and the stream snapshot: `food/placeholder.svg`
-            for sources without photos, a signed imageproxy address for a stored
-            photo, `null` when the recipe has no photo or was deleted.
+            Dish photo for the week tile and the stream snapshot: the
+            placeholder for a catalogue recipe without a stored photo, a
+            signed imageproxy address for a stored photo, `null` for a space
+            recipe without one or a deleted recipe.
 
     FoodPlanSummary:
       type: object
@@ -7456,9 +7457,9 @@ components:
           type: string
           nullable: true
           description: |
-            Candidate photo: `food/placeholder.svg` for sources without photos,
-            a signed imageproxy address for a stored photo, `null` when the
-            recipe has no photo.
+            Candidate photo: the placeholder for a catalogue recipe without a
+            stored photo, a signed imageproxy address for a stored photo,
+            `null` for a space recipe without one.
         reasons:
           type: array
           items:

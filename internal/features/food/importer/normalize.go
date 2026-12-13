@@ -296,10 +296,7 @@ func ComputeDedupeKeys(all []*Normalized, keys map[string]string) {
 // DedupeKey is the pure key rule for one recipe: titleKey from FoodTitleKeys,
 // lines with their match facts.
 func DedupeKey(titleKey *string, lines []NormalizedLine) *string {
-	if titleKey == nil || *titleKey == "" {
-		return nil
-	}
-	var total, unmatched int
+	var unmatched, total int
 	var ids []string
 	for _, l := range lines {
 		if l.Line.Optional {
@@ -315,6 +312,18 @@ func DedupeKey(titleKey *string, lines []NormalizedLine) *string {
 		}
 		total++
 		ids = append(ids, uuid.UUID(l.Line.Ingredient.Bytes).String())
+	}
+	return dedupeKeyOf(titleKey, ids, unmatched, total)
+}
+
+// dedupeKeyOf builds the key from the title key and the per-line facts the
+// streaming scan keeps: the matched non-staple ingredient ids and the
+// unmatched/total counts of the non-optional lines. Both the full
+// normalization and the scan go through it, so the election sees identical
+// keys.
+func dedupeKeyOf(titleKey *string, ids []string, unmatched, total int) *string {
+	if titleKey == nil || *titleKey == "" {
+		return nil
 	}
 	if len(ids) == 0 || unmatched*3 > total {
 		return nil

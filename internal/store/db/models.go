@@ -275,6 +275,14 @@ type FoodMemberPref struct {
 	UpdatedAt          time.Time          `json:"updated_at"`
 }
 
+type FoodNotificationsSent struct {
+	WorkspaceID pgtype.UUID `json:"workspace_id"`
+	UserID      pgtype.UUID `json:"user_id"`
+	Kind        string      `json:"kind"`
+	ForDate     pgtype.Date `json:"for_date"`
+	SentAt      time.Time   `json:"sent_at"`
+}
+
 type FoodPantryItem struct {
 	ID           pgtype.UUID `json:"id"`
 	WorkspaceID  pgtype.UUID `json:"workspace_id"`

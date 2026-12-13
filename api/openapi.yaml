@@ -2956,6 +2956,31 @@ components:
           description: Human readable explanation in Russian.
           example: Страница не найдена
 
+    ConflictError:
+      type: object
+      additionalProperties: false
+      description: |
+        Payload of a `409` answer of the food module. `code` says what
+        happened: `conflict` (a stale `version`), `op_conflict` (the `op_id`
+        was already used by another operation), `pantry_changed`,
+        `plan_changed` (`op_index` is the position of the failed step of a
+        batch) or `id_taken`.
+      required:
+        - code
+        - message
+      properties:
+        code:
+          type: string
+          description: Stable machine readable conflict code.
+          example: plan_changed
+        message:
+          type: string
+          description: Human readable explanation in Russian.
+          example: План изменился
+        op_index:
+          type: integer
+          description: Zero-based index of the failed step of a batch.
+
     ScheduleKind:
       type: string
       description: |
@@ -4685,6 +4710,16 @@ components:
         application/json:
           schema:
             $ref: "#/components/schemas/Error"
+
+    Conflict:
+      description: |
+        The request conflicts with the current state (a stale `version`, an
+        `op_id` reused by another operation, a changed pantry or plan). Nothing
+        was changed; the client refreshes and repeats the action.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ConflictError"
 
     Unauthorized:
       description: |

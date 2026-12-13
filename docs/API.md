@@ -420,6 +420,20 @@ POST /auth/confirm (form: state, token)
 Единицы частной и целевой позиции при связывании должны совпадать, иначе
 `400 bad_request`.
 
+## Конфликты «Покушать» (`409 Conflict`)
+
+Общий ответ `components/responses/Conflict` (тело `ConflictError`:
+`code`, `message`, необязательный `op_index`). Коды: `conflict` (устаревший
+`version`), `op_conflict` (тот же `op_id` с другой операцией), `pantry_changed`,
+`plan_changed`, `id_taken` (присланный клиентом `id` строки занят в другом
+пространстве). При конфликте ничего не меняется. Строки, которой уже нет,
+соответствует `404 row_deleted`. Сервисные помощники (`food.CheckVersion`,
+`AdjustPantryQty`, `SetPantryLevel`, `PatchPantryItem` и аналоги для ручных
+строк покупок) принимают `op_id`: повтор с тем же `op_id` ничего не меняет и
+возвращает текущую строку; записи `food_applied_ops` старше 8 дней удаляет
+задача `food.ops_cleanup` (раз в час, под рекомендательной блокировкой
+`store.TryAdvisoryLock`). Маршруты появятся вместе с экранами «Дома» и «Купить».
+
 ## Прокси картинок
 
 У позиции два адреса фото: `image_url` — исходный (его редактируют и отдают в

@@ -1,6 +1,8 @@
 package food
 
 import (
+	"log/slog"
+
 	"github.com/maksimkurb/cublyverse/internal/bot"
 	"github.com/maksimkurb/cublyverse/internal/feature"
 	"github.com/maksimkurb/cublyverse/internal/mcpserver"
@@ -29,5 +31,10 @@ func (f *Feature) RegisterBot(*bot.Router) {}
 // RegisterMCP registers no tools yet.
 func (f *Feature) RegisterMCP(*mcpserver.Server) {}
 
-// Jobs returns no background tasks yet.
-func (f *Feature) Jobs() []feature.Job { return nil }
+// Jobs returns the applied-operations cleanup (F7-2).
+func (f *Feature) Jobs() []feature.Job {
+	if f.service == nil {
+		return nil
+	}
+	return []feature.Job{&opsCleanupJob{st: f.service.st, logger: slog.Default()}}
+}

@@ -44,6 +44,9 @@ func TestProxyServesSignedPicturesOnly(t *testing.T) {
 	if got.Code != http.StatusOK || got.Body.String() != png || got.Header().Get("Content-Type") != "image/png" {
 		t.Errorf("picture = %d %q", got.Code, got.Header().Get("Content-Type"))
 	}
+	if got := serve(p, p.URL(site.URL+"/photo.png")); got.Header().Get("Cache-Control") != "private, max-age=604800" {
+		t.Errorf("Cache-Control = %q, want a week of private caching", got.Header().Get("Cache-Control"))
+	}
 	if !strings.Contains(agent, "Chrome/") {
 		t.Errorf("User-Agent = %q, want a browser's", agent)
 	}

@@ -1586,7 +1586,9 @@ export interface paths {
          *     `missing_equipment`. Recipes unsafe for any member (an allergen, a
          *     "never eat" product, or an unrecognised ingredient while somebody has
          *     an allergy) never appear here, and a group whose main version is unsafe
-         *     is hidden as a whole. Only the page carries the `have` share. Session
+         *     is hidden as a whole. Only the page carries the `have` share. Photos
+         *     come through this server in `image_proxy_url` (povarenok recipes carry
+         *     `food/placeholder.svg`, as their site answers 403). Session
          *     only: a personal access token gets `403`.
          */
         get: operations["searchFoodRecipes"];
@@ -1621,8 +1623,10 @@ export interface paths {
          *     portion, the source link for catalogue recipes, and the other versions
          *     of the dish group. A recipe unsafe for somebody opens anyway, with
          *     `unsafe_for` and a `warning`; a recipe of a switched-off source opens
-         *     with `source_disabled` and a note. Session only: a personal access
-         *     token gets `403`.
+         *     with `source_disabled` and a note. Photos come through this server in
+         *     `image_proxy_url` (povarenok recipes carry `food/placeholder.svg`, as
+         *     their site answers 403). Session only: a personal access token gets
+         *     `403`.
          */
         get: operations["getFoodRecipe"];
         put?: never;
@@ -2252,8 +2256,15 @@ export interface components {
             id: string;
             /** @description Title of the recipe. */
             title: string;
-            /** @description Photo address; `null` for catalogue recipes without a photo (the client shows a placeholder). */
+            /** @description Stored photo address as given by the source; `null` when the source gave none. The client shows `image_proxy_url`. */
             image_url: string | null;
+            /**
+             * @description Address the client shows: the photo through this server (a signed
+             *     `/api/v1/images?u=…&s=…` address); `food/placeholder.svg` for
+             *     povarenok recipes (their site answers 403, so photos are never
+             *     stored or fetched); `null` when the recipe has no photo.
+             */
+            image_proxy_url: string | null;
             /** @description Cooking time in minutes; `null` when the source did not say. */
             total_min: number | null;
             /** @description Portions the recipe is written for. */
@@ -2389,8 +2400,14 @@ export interface components {
             pos: number;
             /** @description Text of the step. */
             text: string;
-            /** @description Photo of the step; `null` when the source gave none. */
+            /** @description Stored photo address as given by the source; `null` when the step has none. The client shows `image_proxy_url`. */
             image_url: string | null;
+            /**
+             * @description Step photo through this server (a signed
+             *     `/api/v1/images?u=…&s=…` address); `null` when the step has no
+             *     photo.
+             */
+            image_proxy_url: string | null;
         };
         /** @description Another version of the same dish group. */
         FoodRecipeVariant: {
@@ -2423,8 +2440,15 @@ export interface components {
             title: string;
             /** @description Description of the source; empty when the source gave none. */
             description: string;
-            /** @description Photo address; `null` for catalogue recipes without a photo (the client shows a placeholder). */
+            /** @description Stored photo address as given by the source; `null` when the source gave none. The client shows `image_proxy_url`. */
             image_url: string | null;
+            /**
+             * @description Address the client shows: the photo through this server (a signed
+             *     `/api/v1/images?u=…&s=…` address); `food/placeholder.svg` for
+             *     povarenok recipes (their site answers 403, so photos are never
+             *     stored or fetched); `null` when the recipe has no photo.
+             */
+            image_proxy_url: string | null;
             /** @description Cooking time in minutes; `null` when the source did not say. */
             total_min: number | null;
             /** @description Portions the quantities are scaled to. */

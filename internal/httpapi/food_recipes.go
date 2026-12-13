@@ -60,7 +60,7 @@ func (h *handlers) SearchFoodRecipes(ctx context.Context, request gen.SearchFood
 		}
 		return nil, err
 	}
-	return gen.SearchFoodRecipes200JSONResponse(recipeListToAPI(list)), nil
+	return gen.SearchFoodRecipes200JSONResponse(h.recipeListToAPI(list)), nil
 }
 
 // GetFoodRecipe implements GET /api/v1/workspaces/{id}/food/recipes/{rid}.
@@ -79,16 +79,16 @@ func (h *handlers) GetFoodRecipe(ctx context.Context, request gen.GetFoodRecipeR
 		}
 		return nil, err
 	}
-	return gen.GetFoodRecipe200JSONResponse(recipeCardToAPI(card)), nil
+	return gen.GetFoodRecipe200JSONResponse(h.recipeCardToAPI(card)), nil
 }
 
-func recipeListToAPI(list food.RecipeList) gen.FoodRecipeList {
+func (h *handlers) recipeListToAPI(list food.RecipeList) gen.FoodRecipeList {
 	out := gen.FoodRecipeList{
 		Items:             make([]gen.FoodRecipeSummary, 0, len(list.Items)),
 		HiddenByEquipment: int(list.HiddenByEquipment),
 	}
 	for _, it := range list.Items {
-		out.Items = append(out.Items, recipeSummaryToAPI(it))
+		out.Items = append(out.Items, h.recipeSummaryToAPI(it))
 	}
 	if list.NextCursor != "" {
 		cursor := list.NextCursor
@@ -97,9 +97,9 @@ func recipeListToAPI(list food.RecipeList) gen.FoodRecipeList {
 	return out
 }
 
-func recipeSummaryToAPI(it food.RecipeSummary) gen.FoodRecipeSummary {
+func (h *handlers) recipeSummaryToAPI(it food.RecipeSummary) gen.FoodRecipeSummary {
 	return gen.FoodRecipeSummary{
-		Id: it.ID, Title: it.Title, ImageUrl: it.ImageURL, TotalMin: it.TotalMin,
+		Id: it.ID, Title: it.Title, ImageUrl: it.ImageURL, ImageProxyUrl: food.DisplayPhoto(it.SourceCode, it.ImageURL, h.proxied), TotalMin: it.TotalMin,
 		Servings: it.Servings, Cuisine: it.Cuisine, Course: nonNil(it.Course),
 		DishType: it.DishType, ProteinKind: it.ProteinKind,
 		RatingValue: it.RatingValue, RatingCount: it.RatingCount, Views: int(it.Views), Likes: it.Likes,
@@ -113,7 +113,7 @@ func recipeSummaryToAPI(it food.RecipeSummary) gen.FoodRecipeSummary {
 	}
 }
 
-func recipeCardToAPI(card food.RecipeCard) gen.FoodRecipeCard {
+func (h *handlers) recipeCardToAPI(card food.RecipeCard) gen.FoodRecipeCard {
 	ingredients := make([]gen.FoodRecipeIngredient, 0, len(card.Ingredients))
 	for _, in := range card.Ingredients {
 		ingredients = append(ingredients, gen.FoodRecipeIngredient{
@@ -126,7 +126,7 @@ func recipeCardToAPI(card food.RecipeCard) gen.FoodRecipeCard {
 	}
 	steps := make([]gen.FoodRecipeStep, 0, len(card.Steps))
 	for _, st := range card.Steps {
-		steps = append(steps, gen.FoodRecipeStep{Pos: st.Pos, Text: st.Text, ImageUrl: st.ImageURL})
+		steps = append(steps, gen.FoodRecipeStep{Pos: st.Pos, Text: st.Text, ImageUrl: st.ImageURL, ImageProxyUrl: food.DisplayStepPhoto(st.ImageURL, h.proxied)})
 	}
 	variants := make([]gen.FoodRecipeVariant, 0, len(card.Variants))
 	for _, v := range card.Variants {
@@ -141,7 +141,7 @@ func recipeCardToAPI(card food.RecipeCard) gen.FoodRecipeCard {
 	}
 	return gen.FoodRecipeCard{
 		Id: card.ID, Title: card.Title, Description: card.Description,
-		ImageUrl: card.ImageURL, TotalMin: card.TotalMin,
+		ImageUrl: card.ImageURL, ImageProxyUrl: food.DisplayPhoto(card.SourceCode, card.ImageURL, h.proxied), TotalMin: card.TotalMin,
 		Servings: card.Servings, BaseServings: card.BaseServings,
 		Cuisine: card.Cuisine, Course: nonNil(card.Course),
 		DishType: card.DishType, ProteinKind: card.ProteinKind,

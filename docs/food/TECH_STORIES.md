@@ -460,10 +460,15 @@ LLM (`FOOD_ENRICH_MODEL`), ответ — по JSON Schema в `importer/llm` —
   `fatty`, `long`, `spicy`, `ing:<id>`; текст — без тегов.
 (FR-REC-6, FR-CAT-13)
 
-### ⬜ F3-4 — Фото · M
+### ✅ F3-4 — Фото · M
 Что сделать: фото рецептов и шагов через `Deps.Images.URL()` (`Images` может
 быть `nil` — проверка как в `httpapi/craft.go`); у povarenok — заглушка
 `food/placeholder.svg`.
+Сделано: `image_url` остался исходным адресом источника, показ идёт из нового
+`image_proxy_url` (как `image_proxy_url` у позиций «Склада»): подписанный адрес
+imageproxy, у povarenok — `food/placeholder.svg`, `null` — показать свою
+заглушку. Шаги без фото заглушки не получают. В каталоге MVP фото нет
+(povarenok отвечает 403), поэтому конвейер проверен фикстурами.
 Зависит от: F3-1.
 КП: ответ рецепта содержит адреса через imageproxy (у ответа imageproxy
 `Cache-Control: private, max-age=604800`); у povarenok — заглушка без

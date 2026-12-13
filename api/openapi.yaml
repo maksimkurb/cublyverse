@@ -2835,7 +2835,9 @@ paths:
         `missing_equipment`. Recipes unsafe for any member (an allergen, a
         "never eat" product, or an unrecognised ingredient while somebody has
         an allergy) never appear here, and a group whose main version is unsafe
-        is hidden as a whole. Only the page carries the `have` share. Session
+        is hidden as a whole. Only the page carries the `have` share. Photos
+        come through this server in `image_proxy_url` (povarenok recipes carry
+        `food/placeholder.svg`, as their site answers 403). Session
         only: a personal access token gets `403`.
       security:
         - bearerAuth: []
@@ -2946,8 +2948,10 @@ paths:
         portion, the source link for catalogue recipes, and the other versions
         of the dish group. A recipe unsafe for somebody opens anyway, with
         `unsafe_for` and a `warning`; a recipe of a switched-off source opens
-        with `source_disabled` and a note. Session only: a personal access
-        token gets `403`.
+        with `source_disabled` and a note. Photos come through this server in
+        `image_proxy_url` (povarenok recipes carry `food/placeholder.svg`, as
+        their site answers 403). Session only: a personal access token gets
+        `403`.
       security:
         - bearerAuth: []
         - cookieAuth: []
@@ -4043,6 +4047,7 @@ components:
         - id
         - title
         - image_url
+        - image_proxy_url
         - total_min
         - servings
         - cuisine
@@ -4080,7 +4085,15 @@ components:
         image_url:
           type: string
           nullable: true
-          description: Photo address; `null` for catalogue recipes without a photo (the client shows a placeholder).
+          description: Stored photo address as given by the source; `null` when the source gave none. The client shows `image_proxy_url`.
+        image_proxy_url:
+          type: string
+          nullable: true
+          description: |
+            Address the client shows: the photo through this server (a signed
+            `/api/v1/images?u=…&s=…` address); `food/placeholder.svg` for
+            povarenok recipes (their site answers 403, so photos are never
+            stored or fetched); `null` when the recipe has no photo.
         total_min:
           type: integer
           nullable: true
@@ -4294,6 +4307,7 @@ components:
         - pos
         - text
         - image_url
+        - image_proxy_url
       properties:
         pos:
           type: integer
@@ -4304,7 +4318,14 @@ components:
         image_url:
           type: string
           nullable: true
-          description: Photo of the step; `null` when the source gave none.
+          description: Stored photo address as given by the source; `null` when the step has none. The client shows `image_proxy_url`.
+        image_proxy_url:
+          type: string
+          nullable: true
+          description: |
+            Step photo through this server (a signed
+            `/api/v1/images?u=…&s=…` address); `null` when the step has no
+            photo.
 
     FoodRecipeVariant:
       type: object
@@ -4358,6 +4379,7 @@ components:
         - title
         - description
         - image_url
+        - image_proxy_url
         - total_min
         - servings
         - base_servings
@@ -4408,7 +4430,15 @@ components:
         image_url:
           type: string
           nullable: true
-          description: Photo address; `null` for catalogue recipes without a photo (the client shows a placeholder).
+          description: Stored photo address as given by the source; `null` when the source gave none. The client shows `image_proxy_url`.
+        image_proxy_url:
+          type: string
+          nullable: true
+          description: |
+            Address the client shows: the photo through this server (a signed
+            `/api/v1/images?u=…&s=…` address); `food/placeholder.svg` for
+            povarenok recipes (their site answers 403, so photos are never
+            stored or fetched); `null` when the recipe has no photo.
         total_min:
           type: integer
           nullable: true

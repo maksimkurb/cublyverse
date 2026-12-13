@@ -1593,7 +1593,19 @@ export interface paths {
          */
         get: operations["searchFoodRecipes"];
         put?: never;
-        post?: never;
+        /**
+         * Add a recipe of the space
+         * @description Adds a hand-written recipe of the space (`source = manual`): it appears
+         *     in the search of this space only and never joins catalogue duplicate
+         *     groups. The ingredient lines are recognised like the catalogue (the
+         *     same pipeline of F2-4, F2-5 and F2-8 runs over the single recipe, so
+         *     matching, grams, features, allergens and `all_matched` are computed the
+         *     same way); `equipment`, when given, replaces the detected set,
+         *     otherwise the detected set stays. Dish type, cuisine and nutrition are
+         *     computed, not taken from the request. Session only: a personal access
+         *     token gets `403`.
+         */
+        post: operations["createFoodRecipe"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1631,10 +1643,27 @@ export interface paths {
         get: operations["getFoodRecipe"];
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Delete a recipe of the space
+         * @description Deletes a hand-written recipe of the space; any member may delete it.
+         *     Plan entries keep the dish under its title (`recipe_id` becomes `null`
+         *     and `title_snapshot` stays). A catalogue recipe answers `403`. Session
+         *     only: a personal access token gets `403`.
+         */
+        delete: operations["deleteFoodRecipe"];
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Change a recipe of the space
+         * @description Changes a hand-written recipe of the space; any member may change it.
+         *     Only the sent fields change (`equipment` replaces the whole set).
+         *     Changing the title, description, servings, ingredients or steps runs
+         *     the recipe through the catalogue pipeline again (matching, features,
+         *     allergens) and resets the step markup; changing only the equipment
+         *     keeps the computed values. A catalogue recipe answers `403`. Session
+         *     only: a personal access token gets `403`.
+         */
+        patch: operations["updateFoodRecipe"];
         trace?: never;
     };
     "/workspaces/{id}/food/plan": {
@@ -2486,6 +2515,40 @@ export interface components {
             have_share: number | null;
             /** @description Other versions of the dish group ("ещё N варианта"). */
             variants_count: number;
+        };
+        /** @description A hand-written recipe of the space. The ingredient lines and steps are plain text; the lines are recognised like the catalogue. */
+        FoodOwnRecipeCreate: {
+            /** @description Title of the recipe, 1 to 200 characters. */
+            title: string;
+            /** @description Free text of the recipe, up to 5000 characters. */
+            description?: string;
+            /** @description Portions the recipe is written for; defaults to the portions of the space. */
+            servings?: number;
+            /** @description Cooking time in minutes; `null` (or absent) when unknown. */
+            total_min?: number | null;
+            /** @description Ingredient lines as written ("свекла 300 г", "соль по вкусу"), 1 to 100 lines of 1 to 500 characters each. */
+            ingredients: string[];
+            /** @description Cooking steps in order, up to 100 steps of up to 5000 characters each; may be empty. */
+            steps?: string[];
+            /** @description Equipment codes the recipe needs; absent means "detected from the text", an empty list means "none". */
+            equipment?: string[];
+        };
+        /** @description Fields of a hand-written recipe to change; only the sent fields change. */
+        FoodOwnRecipeUpdate: {
+            /** @description Title of the recipe, 1 to 200 characters. */
+            title?: string;
+            /** @description Free text of the recipe, up to 5000 characters. */
+            description?: string;
+            /** @description Portions the recipe is written for. */
+            servings?: number;
+            /** @description Cooking time in minutes. */
+            total_min?: number;
+            /** @description Ingredient lines as written, 1 to 100 lines of 1 to 500 characters each; replaces the whole list. */
+            ingredients?: string[];
+            /** @description Cooking steps in order, up to 100 steps of up to 5000 characters each; replaces the whole list. */
+            steps?: string[];
+            /** @description Equipment codes the recipe needs; replaces the whole set, an empty list means "none". */
+            equipment?: string[];
         };
         /** @description One page of the recipe search. */
         FoodRecipeList: {
@@ -7241,6 +7304,48 @@ export interface operations {
             404: components["responses"]["NotFound"];
         };
     };
+    createFoodRecipe: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FoodOwnRecipeCreate"];
+            };
+        };
+        responses: {
+            /** @description The card of the new recipe. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoodRecipeCard"];
+                };
+            };
+            /** @description A value is invalid (empty title, no ingredients, unknown equipment, bad servings or time). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
     getFoodRecipe: {
         parameters: {
             query?: {
@@ -7281,6 +7386,95 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    deleteFoodRecipe: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+                /** @description Id of the recipe. */
+                rid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The recipe is deleted; its plan entries keep the title. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description The recipe is from the catalogue, not the space. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateFoodRecipe: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+                /** @description Id of the recipe. */
+                rid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FoodOwnRecipeUpdate"];
+            };
+        };
+        responses: {
+            /** @description The card of the changed recipe. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoodRecipeCard"];
+                };
+            };
+            /** @description A value is invalid (empty title, no ingredients, unknown equipment, bad servings or time). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description The recipe is from the catalogue, not the space. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             404: components["responses"]["NotFound"];
         };
     };

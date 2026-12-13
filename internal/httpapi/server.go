@@ -123,6 +123,10 @@ type FoodService interface {
 	// Search and card (F3-1).
 	SearchRecipes(ctx context.Context, userID, workspaceID string, filter food.SearchFilter) (food.RecipeList, error)
 	RecipeCard(ctx context.Context, userID, workspaceID, recipeID string, servings *int) (food.RecipeCard, error)
+	// Own recipes of the space (F3-2).
+	CreateOwnRecipe(ctx context.Context, userID, workspaceID string, in food.OwnRecipeInput) (food.RecipeCard, error)
+	UpdateOwnRecipe(ctx context.Context, userID, workspaceID, recipeID string, in food.OwnRecipePatch) (food.RecipeCard, error)
+	DeleteOwnRecipe(ctx context.Context, userID, workspaceID, recipeID string) error
 	// Plan reading and edits (F5-1).
 	WeekPlan(ctx context.Context, userID, workspaceID, week string) (food.WeekPlan, error)
 	SetPlanSlot(ctx context.Context, userID, workspaceID, day, slot, recipeID string, servings *int, version *int, allowAllergen bool) (food.PlanEntry, error)

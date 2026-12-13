@@ -431,7 +431,7 @@ LLM (`FOOD_ENRICH_MODEL`), ответ — по JSON Schema в `importer/llm` —
   оригинал.
 (FR-CAT-3…8, FR-REC-1, FR-REC-3, FR-REC-7, NFR-LEGAL-1, NFR-PERF-4)
 
-### ⬜ F3-2 — Свои рецепты · S
+### ✅ F3-2 — Свои рецепты · S
 Что сделать: `POST /recipes`, `PATCH /recipes/{rid}`, `DELETE /recipes/{rid}`
 (DESIGN §10). Создание и правка прогоняют рецепт через этапы конвейера F2-1
 (сопоставление, признаки, аллергены). Методы F3-2 вносит в таблицу «метод →

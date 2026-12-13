@@ -2926,6 +2926,49 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+    post:
+      operationId: createFoodRecipe
+      tags:
+        - food
+      summary: Add a recipe of the space
+      description: |
+        Adds a hand-written recipe of the space (`source = manual`): it appears
+        in the search of this space only and never joins catalogue duplicate
+        groups. The ingredient lines are recognised like the catalogue (the
+        same pipeline of F2-4, F2-5 and F2-8 runs over the single recipe, so
+        matching, grams, features, allergens and `all_matched` are computed the
+        same way); `equipment`, when given, replaces the detected set,
+        otherwise the detected set stays. Dish type, cuisine and nutrition are
+        computed, not taken from the request. Session only: a personal access
+        token gets `403`.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FoodOwnRecipeCreate"
+      responses:
+        "201":
+          description: The card of the new recipe.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FoodRecipeCard"
+        "400":
+          description: A value is invalid (empty title, no ingredients, unknown equipment, bad servings or time).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
 
   /workspaces/{id}/food/recipes/{rid}:
     parameters:
@@ -2981,6 +3024,77 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    patch:
+      operationId: updateFoodRecipe
+      tags:
+        - food
+      summary: Change a recipe of the space
+      description: |
+        Changes a hand-written recipe of the space; any member may change it.
+        Only the sent fields change (`equipment` replaces the whole set).
+        Changing the title, description, servings, ingredients or steps runs
+        the recipe through the catalogue pipeline again (matching, features,
+        allergens) and resets the step markup; changing only the equipment
+        keeps the computed values. A catalogue recipe answers `403`. Session
+        only: a personal access token gets `403`.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FoodOwnRecipeUpdate"
+      responses:
+        "200":
+          description: The card of the changed recipe.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FoodRecipeCard"
+        "400":
+          description: A value is invalid (empty title, no ingredients, unknown equipment, bad servings or time).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: The recipe is from the catalogue, not the space.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    delete:
+      operationId: deleteFoodRecipe
+      tags:
+        - food
+      summary: Delete a recipe of the space
+      description: |
+        Deletes a hand-written recipe of the space; any member may delete it.
+        Plan entries keep the dish under its title (`recipe_id` becomes `null`
+        and `title_snapshot` stays). A catalogue recipe answers `403`. Session
+        only: a personal access token gets `403`.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      responses:
+        "204":
+          description: The recipe is deleted; its plan entries keep the title.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: The recipe is from the catalogue, not the space.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
         "404":
           $ref: "#/components/responses/NotFound"
 
@@ -4466,6 +4580,98 @@ components:
         variants_count:
           type: integer
           description: Other versions of the dish group ("ещё N варианта").
+
+    FoodOwnRecipeCreate:
+      type: object
+      additionalProperties: false
+      description: A hand-written recipe of the space. The ingredient lines and steps are plain text; the lines are recognised like the catalogue.
+      required:
+        - title
+        - ingredients
+      properties:
+        title:
+          type: string
+          description: Title of the recipe, 1 to 200 characters.
+        description:
+          type: string
+          description: Free text of the recipe, up to 5000 characters.
+        servings:
+          type: integer
+          minimum: 1
+          maximum: 100
+          description: Portions the recipe is written for; defaults to the portions of the space.
+        total_min:
+          type: integer
+          minimum: 1
+          maximum: 1440
+          nullable: true
+          description: Cooking time in minutes; `null` (or absent) when unknown.
+        ingredients:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items:
+            type: string
+            description: One ingredient line as written.
+          description: Ingredient lines as written ("свекла 300 г", "соль по вкусу"), 1 to 100 lines of 1 to 500 characters each.
+        steps:
+          type: array
+          maxItems: 100
+          items:
+            type: string
+            description: One cooking step.
+          description: Cooking steps in order, up to 100 steps of up to 5000 characters each; may be empty.
+        equipment:
+          type: array
+          maxItems: 20
+          items:
+            type: string
+            description: One equipment code.
+          description: Equipment codes the recipe needs; absent means "detected from the text", an empty list means "none".
+
+    FoodOwnRecipeUpdate:
+      type: object
+      additionalProperties: false
+      description: Fields of a hand-written recipe to change; only the sent fields change.
+      properties:
+        title:
+          type: string
+          description: Title of the recipe, 1 to 200 characters.
+        description:
+          type: string
+          description: Free text of the recipe, up to 5000 characters.
+        servings:
+          type: integer
+          minimum: 1
+          maximum: 100
+          description: Portions the recipe is written for.
+        total_min:
+          type: integer
+          minimum: 1
+          maximum: 1440
+          description: Cooking time in minutes.
+        ingredients:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items:
+            type: string
+            description: One ingredient line as written.
+          description: Ingredient lines as written, 1 to 100 lines of 1 to 500 characters each; replaces the whole list.
+        steps:
+          type: array
+          maxItems: 100
+          items:
+            type: string
+            description: One cooking step.
+          description: Cooking steps in order, up to 100 steps of up to 5000 characters each; replaces the whole list.
+        equipment:
+          type: array
+          maxItems: 20
+          items:
+            type: string
+            description: One equipment code.
+          description: Equipment codes the recipe needs; replaces the whole set, an empty list means "none".
 
     FoodRecipeList:
       type: object

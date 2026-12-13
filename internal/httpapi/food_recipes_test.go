@@ -1,12 +1,31 @@
 package httpapi
 
 import (
+	"errors"
 	"net/http"
 	"strings"
 	"testing"
 
 	"github.com/maksimkurb/cublyverse/internal/features/food"
+	"github.com/maksimkurb/cublyverse/internal/workspace"
 )
+
+// The own-recipe writes map a catalogue id to 403, a foreign or missing one
+// to 404, and bad values to 400.
+func TestRecipeFailureStatus(t *testing.T) {
+	if status, code, _ := recipeFailure(food.ErrCatalogueRecipe); status != http.StatusForbidden || code != codeForbidden {
+		t.Errorf("catalogue = (%d, %q), want (403, forbidden)", status, code)
+	}
+	if status, _, _ := recipeFailure(workspace.ErrNotFound); status != http.StatusNotFound {
+		t.Errorf("unknown = %d, want 404", status)
+	}
+	if status, _, _ := recipeFailure(&food.ValidationError{Message: "плохо"}); status != http.StatusBadRequest {
+		t.Errorf("invalid = %d, want 400", status)
+	}
+	if status, _, _ := recipeFailure(errors.New("boom")); status != 0 {
+		t.Errorf("foreign = %d, want 0", status)
+	}
+}
 
 // stubImages signs every non-empty address and counts the calls, so the tests
 // can prove povarenok photos are never signed (their site answers 403).

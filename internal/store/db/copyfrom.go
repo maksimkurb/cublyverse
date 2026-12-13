@@ -9,6 +9,39 @@ import (
 	"context"
 )
 
+// iteratorForCopyFoodOwnRecipeEquipment implements pgx.CopyFromSource.
+type iteratorForCopyFoodOwnRecipeEquipment struct {
+	rows                 []CopyFoodOwnRecipeEquipmentParams
+	skippedFirstNextCall bool
+}
+
+func (r *iteratorForCopyFoodOwnRecipeEquipment) Next() bool {
+	if len(r.rows) == 0 {
+		return false
+	}
+	if !r.skippedFirstNextCall {
+		r.skippedFirstNextCall = true
+		return true
+	}
+	r.rows = r.rows[1:]
+	return len(r.rows) > 0
+}
+
+func (r iteratorForCopyFoodOwnRecipeEquipment) Values() ([]interface{}, error) {
+	return []interface{}{
+		r.rows[0].RecipeID,
+		r.rows[0].EquipmentCode,
+	}, nil
+}
+
+func (r iteratorForCopyFoodOwnRecipeEquipment) Err() error {
+	return nil
+}
+
+func (q *Queries) CopyFoodOwnRecipeEquipment(ctx context.Context, arg []CopyFoodOwnRecipeEquipmentParams) (int64, error) {
+	return q.db.CopyFrom(ctx, []string{"food_recipe_equipment"}, []string{"recipe_id", "equipment_code"}, &iteratorForCopyFoodOwnRecipeEquipment{rows: arg})
+}
+
 // iteratorForFoodCopyRecipeIngredients implements pgx.CopyFromSource.
 type iteratorForFoodCopyRecipeIngredients struct {
 	rows                 []FoodCopyRecipeIngredientsParams

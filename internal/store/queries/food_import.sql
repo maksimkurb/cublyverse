@@ -14,7 +14,7 @@ DELETE FROM food_recipe_ingredients WHERE recipe_id = ANY(sqlc.arg(recipe_ids)::
 DELETE FROM food_recipe_steps WHERE recipe_id = ANY(sqlc.arg(recipe_ids)::uuid[]);
 
 -- name: FoodCopyRecipeSteps :copyfrom
-INSERT INTO food_recipe_steps (recipe_id, pos, text) VALUES ($1, $2, $3);
+INSERT INTO food_recipe_steps (recipe_id, pos, text, image_url) VALUES ($1, $2, $3, $4);
 
 -- name: FoodOpenImportRun :one
 -- The newest unfinished run of a source: an interrupted import to continue.
@@ -174,11 +174,11 @@ FROM unnest(sqlc.arg(titles)::text[]) AS t(title);
 -- and duplicates. A re-run updates changed rows with FoodUpdateFullRecipe.
 INSERT INTO food_recipes (
     id, source, source_id, source_url, source_lastmod, content_hash,
-    views, likes, title, description, course, source_rubrics, servings, total_min,
+    views, likes, title, description, course, source_rubrics, servings, total_min, image_url,
     kcal, protein, fat, carbs, fiber, fiber_partial, labels, nutrition_computed,
     dish_type, cuisine, protein_kind, allergens, all_matched,
     rating_value, rating_count, rating_bayes, dedupe_key, canonical_id
-) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32);
+) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33);
 
 -- name: FoodUpdateFullRecipe :exec
 -- Replaces every imported and computed column of a catalogue recipe whose
@@ -191,6 +191,7 @@ UPDATE food_recipes SET
     title = sqlc.arg(title), description = sqlc.arg(description),
     course = sqlc.arg(course), source_rubrics = sqlc.arg(source_rubrics),
     servings = sqlc.arg(servings), total_min = sqlc.arg(total_min),
+    image_url = sqlc.arg(image_url),
     kcal = sqlc.arg(kcal), protein = sqlc.arg(protein), fat = sqlc.arg(fat), carbs = sqlc.arg(carbs),
     fiber = sqlc.arg(fiber), fiber_partial = sqlc.arg(fiber_partial),
     labels = sqlc.arg(labels), nutrition_computed = sqlc.arg(nutrition_computed),

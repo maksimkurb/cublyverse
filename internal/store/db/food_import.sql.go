@@ -147,6 +147,7 @@ type FoodCopyFullRecipesParams struct {
 	SourceRubrics     []string           `json:"source_rubrics"`
 	Servings          *int32             `json:"servings"`
 	TotalMin          *int32             `json:"total_min"`
+	ImageUrl          *string            `json:"image_url"`
 	Kcal              *float64           `json:"kcal"`
 	Protein           *float64           `json:"protein"`
 	Fat               *float64           `json:"fat"`
@@ -171,6 +172,7 @@ type FoodCopyRecipeStepsParams struct {
 	RecipeID pgtype.UUID `json:"recipe_id"`
 	Pos      int32       `json:"pos"`
 	Text     string      `json:"text"`
+	ImageUrl *string     `json:"image_url"`
 }
 
 const foodDeleteRecipeIngredients = `-- name: FoodDeleteRecipeIngredients :exec
@@ -786,15 +788,16 @@ UPDATE food_recipes SET
     title = $6, description = $7,
     course = $8, source_rubrics = $9,
     servings = $10, total_min = $11,
-    kcal = $12, protein = $13, fat = $14, carbs = $15,
-    fiber = $16, fiber_partial = $17,
-    labels = $18, nutrition_computed = $19,
-    dish_type = $20, cuisine = $21, protein_kind = $22,
-    allergens = $23, all_matched = $24,
-    rating_value = $25, rating_count = $26, rating_bayes = $27,
-    dedupe_key = $28, canonical_id = $29,
+    image_url = $12,
+    kcal = $13, protein = $14, fat = $15, carbs = $16,
+    fiber = $17, fiber_partial = $18,
+    labels = $19, nutrition_computed = $20,
+    dish_type = $21, cuisine = $22, protein_kind = $23,
+    allergens = $24, all_matched = $25,
+    rating_value = $26, rating_count = $27, rating_bayes = $28,
+    dedupe_key = $29, canonical_id = $30,
     steps_annotated_at = NULL
-WHERE id = $30
+WHERE id = $31
 `
 
 type FoodUpdateFullRecipeParams struct {
@@ -809,6 +812,7 @@ type FoodUpdateFullRecipeParams struct {
 	SourceRubrics     []string           `json:"source_rubrics"`
 	Servings          *int32             `json:"servings"`
 	TotalMin          *int32             `json:"total_min"`
+	ImageUrl          *string            `json:"image_url"`
 	Kcal              *float64           `json:"kcal"`
 	Protein           *float64           `json:"protein"`
 	Fat               *float64           `json:"fat"`
@@ -846,6 +850,7 @@ func (q *Queries) FoodUpdateFullRecipe(ctx context.Context, arg FoodUpdateFullRe
 		arg.SourceRubrics,
 		arg.Servings,
 		arg.TotalMin,
+		arg.ImageUrl,
 		arg.Kcal,
 		arg.Protein,
 		arg.Fat,

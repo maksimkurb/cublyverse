@@ -19,13 +19,15 @@ func TestDisplayPhoto(t *testing.T) {
 		want   *string
 	}{
 		{name: "povarenok without photo gets the placeholder", source: "povarenok", want: str(food.PhotoPlaceholder)},
-		{name: "povarenok with photo still gets the placeholder", source: "povarenok", raw: &photo, sign: sign, want: str(food.PhotoPlaceholder)},
-		{name: "povarenok gets the placeholder without a proxy", source: "povarenok", raw: &photo, want: str(food.PhotoPlaceholder)},
+		{name: "catalogue without photo gets the placeholder without a proxy", source: "povarenok", raw: nil, want: str(food.PhotoPlaceholder)},
+		{name: "povarenok with photo is proxied", source: "povarenok", raw: &photo, sign: sign, want: str("/api/v1/images?s=signed-for-" + photo)},
+		{name: "povarenok with photo but without a proxy is nil", source: "povarenok", raw: &photo, want: nil},
 		{name: "stored photo is proxied", source: "manual", raw: &photo, sign: sign, want: str("/api/v1/images?s=signed-for-" + photo)},
-		{name: "missing photo is nil", source: "manual", sign: sign, want: nil},
+		{name: "space recipe without photo is nil", source: "manual", sign: sign, want: nil},
 		{name: "missing proxy is nil", source: "manual", raw: &photo, want: nil},
 		{name: "refused photo is nil", source: "manual", raw: &photo, sign: refused, want: nil},
 		{name: "future source with photo is proxied", source: "eda", raw: &photo, sign: sign, want: str("/api/v1/images?s=signed-for-" + photo)},
+		{name: "future source without photo gets the placeholder", source: "eda", sign: sign, want: str(food.PhotoPlaceholder)},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

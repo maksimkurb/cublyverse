@@ -31,9 +31,11 @@ type likeRow struct {
 func url(id int) string { return fmt.Sprintf("https://www.povarenok.ru/recipes/show/%d/", id) }
 
 // rec is a small valid recipe; the title carries the version so a test can
-// change the content of one recipe.
+// change the content of one recipe. Every recipe carries a main photo; odd
+// ids carry one step photo per cleaned step, even ids a single step photo
+// that does not match the two steps and stores none.
 func rec(id int, version string) importer.PovarenokRecipe {
-	return importer.PovarenokRecipe{
+	r := importer.PovarenokRecipe{
 		Title:         ptr(fmt.Sprintf("Блюдо %d %s", id, version)),
 		PageURL:       ptr(url(id)),
 		Views:         ptr(int64(100 * id)),
@@ -42,10 +44,20 @@ func rec(id int, version string) importer.PovarenokRecipe {
 		CookingSteps:  []string{"Смешать.", "Запечь.", "Приятного аппетита!"},
 		CookingTime:   ptr("30 минут"),
 		PortionsCount: ptr("2"),
+		MainImageURL:  ptr(fmt.Sprintf("https://www.povarenok.ru/images/recipes/%d-%s.jpg", id, version)),
 		NAEValue: &importer.NAEValue{
 			PerPortion: &importer.Nutrition{Kcal: ptr(400.0), Protein: ptr(20.0), Fats: ptr(10.0), Carb: ptr(50.0)},
 		},
 	}
+	if id%2 == 1 {
+		r.CookingStepsImagesURLs = []string{
+			fmt.Sprintf("https://www.povarenok.ru/data/cache/%d-a-%s.jpg", id, version),
+			fmt.Sprintf("https://www.povarenok.ru/data/cache/%d-b-%s.jpg", id, version),
+		}
+	} else {
+		r.CookingStepsImagesURLs = []string{fmt.Sprintf("https://www.povarenok.ru/data/cache/%d-only-%s.jpg", id, version)}
+	}
+	return r
 }
 
 // fixture writes two recipe files (ids 1-4 and 5-7, with a recipe without
@@ -182,8 +194,14 @@ func TestImportPovarenok(t *testing.T) {
 	if n := count(t, st, `SELECT count(*) FROM food_recipe_steps s JOIN food_recipes r ON r.id = s.recipe_id WHERE r.source_id = '1'`); n != 2 {
 		t.Errorf("steps of recipe 1 = %d, want 2 (the farewell is dropped)", n)
 	}
-	if n := count(t, st, `SELECT count(*) FROM food_recipes WHERE image_url IS NOT NULL OR hidden_at IS NOT NULL`); n != 0 {
-		t.Errorf("%d recipes carry fields the import must not set", n)
+	if n := count(t, st, `SELECT count(*) FROM food_recipes WHERE source = 'povarenok' AND image_url IS NOT NULL`); n != 5 {
+		t.Errorf("recipes with a main photo = %d, want 5", n)
+	}
+	if n := count(t, st, `SELECT count(*) FROM food_recipe_steps s JOIN food_recipes r ON r.id = s.recipe_id WHERE r.source = 'povarenok' AND s.image_url IS NOT NULL`); n != 6 {
+		t.Errorf("steps with a photo = %d, want 6 (two per odd recipe, none on a count mismatch)", n)
+	}
+	if n := count(t, st, `SELECT count(*) FROM food_recipes WHERE hidden_at IS NOT NULL`); n != 0 {
+		t.Errorf("%d recipes hidden by the import, want none", n)
 	}
 	// The import normalizes in memory: the stored rows already carry the
 	// match, the features and the rating.
@@ -221,6 +239,13 @@ func TestImportPovarenok(t *testing.T) {
 	if n := count(t, st, `SELECT count(*) FROM food_recipes WHERE title LIKE '% v2'`); n != 5 {
 		t.Errorf("recipes on v2 = %d, want 5", n)
 	}
+	// New content includes new photos: changed rows are rewritten with them.
+	if n := count(t, st, `SELECT count(*) FROM food_recipes WHERE image_url LIKE '%-v2.jpg'`); n != 5 {
+		t.Errorf("recipes with a v2 photo = %d, want 5", n)
+	}
+	if n := count(t, st, `SELECT count(*) FROM food_recipe_steps s JOIN food_recipes r ON r.id = s.recipe_id WHERE s.image_url LIKE '%-v2.jpg'`); n != 6 {
+		t.Errorf("steps with a v2 photo = %d, want 6", n)
+	}
 	if n := count(t, st, `SELECT count(*) FROM food_recipe_ingredients`); n != 10 {
 		t.Errorf("ingredient rows = %d, want 10 (no duplicates after the update)", n)
 	}
@@ -229,6 +254,52 @@ func TestImportPovarenok(t *testing.T) {
 	}
 	if n := count(t, st, `SELECT count(*) FROM food_recipes`); n != 5 {
 		t.Errorf("recipes = %d, want still 5", n)
+	}
+}
+
+// TestImportFillsMissingPhotos replays the upgrade from a catalogue that was
+// imported before photos were stored: the stored rows carry no photo but a
+// stale hash, and the re-run over the same files must update them with the
+// photos instead of skipping them as unchanged.
+func TestImportFillsMissingPhotos(t *testing.T) {
+	ctx := context.Background()
+	st := newStore(t)
+	recipes, likes := fixture(t, "v1", false)
+	r := runner(st)
+
+	if _, err := r.RunPovarenok(ctx, importer.PovarenokConfig{Recipes: recipes, Likes: likes}); err != nil {
+		t.Fatal(err)
+	}
+	// Simulate the pre-photo catalogue: no photo anywhere, hashes that the
+	// photo-carrying normalization no longer produces.
+	if _, err := st.Pool().Exec(ctx, `UPDATE food_recipes SET image_url = NULL, content_hash = 'pre-photo' WHERE source = 'povarenok'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.Pool().Exec(ctx, `UPDATE food_recipe_steps s SET image_url = NULL FROM food_recipes r WHERE r.id = s.recipe_id AND r.source = 'povarenok'`); err != nil {
+		t.Fatal(err)
+	}
+
+	rep, err := r.RunPovarenok(ctx, importer.PovarenokConfig{Recipes: recipes, Likes: likes})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rep.Stats.Updated != 5 || rep.Stats.Unchanged != 0 || rep.Stats.Inserted != 0 {
+		t.Errorf("photo-fill run stats = %+v, want 5 updated", rep.Stats)
+	}
+	if n := count(t, st, `SELECT count(*) FROM food_recipes WHERE source = 'povarenok' AND image_url IS NOT NULL`); n != 5 {
+		t.Errorf("recipes with a main photo = %d, want 5", n)
+	}
+	if n := count(t, st, `SELECT count(*) FROM food_recipe_steps s JOIN food_recipes r ON r.id = s.recipe_id WHERE r.source = 'povarenok' AND s.image_url IS NOT NULL`); n != 6 {
+		t.Errorf("steps with a photo = %d, want 6", n)
+	}
+
+	// A third run over the same files changes nothing.
+	rep, err = r.RunPovarenok(ctx, importer.PovarenokConfig{Recipes: recipes, Likes: likes})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rep.Stats.Updated != 0 || rep.Stats.Unchanged != 5 {
+		t.Errorf("settled run stats = %+v, want 5 unchanged", rep.Stats)
 	}
 }
 

@@ -1,12 +1,14 @@
 {
  "meta": {
-  "description": "50 рецептов povarenok из топ-1000 по лайкам (F0-2), размечены вручную по тексту. Черновик для проверки владельцем (N-9).",
+  "description": "100 рецептов povarenok, размечены вручную по тексту. Первые 50 — из топ-1000 по лайкам (F0-2), вторые 50 (с 51-го) — из более слабых жанров: заготовки, закуски и бутерброды, соусы, редкие кухни, мультиварка, пароварка, аэрогриль, блюда из лаваша. Черновик для проверки владельцем (N-9).",
   "source": "huggingface d0rj/povarenok_recipes_detail + dim/povarenok (лайки)",
   "rules": [
    "dish_type, cuisine, protein_kind, equipment — коды DESIGN §2.",
    "cuisine = other, если у блюда нет явной национальной традиции; рубрики povarenok с турецкой, арабской, американской и т. п. кухней тоже дают other.",
    "protein_kind — по основному белку блюда, как его назвал бы человек; «мясо» и «фарш мясной» без уточнения — условно beef.",
    "equipment — только то, что рецепт требует; stove не размечается (подразумевается); альтернативы («или в СВЧ», «казан или сковорода») и необязательные шаги не считаются.",
+   "dish_type = snack — закуски и бутерброды (в том числе закусочные рулеты, паштеты, канапе, тарталетки); заготовки, соусы и домашний сыр — other.",
+   "source — откуда рецепт: povarenok. Рецепты eda.ru (marlatara/ru_recipes_dataset) в набор не добавлены: датасет закрыт (gated) и без одобрения автора недоступен; добавить после получения доступа.",
    "rubrics — цепочка kroshki из датасета; тексты рецептов не приводятся."
   ]
  },
@@ -45,7 +47,8 @@
    "equipment": [
     "oven"
    ],
-   "note": "«Мясо» без уточнения — условно beef; духовка нужна для «бресса» (сушка овощей)"
+   "note": "«Мясо» без уточнения — условно beef; духовка нужна для «бресса» (сушка овощей)",
+   "source": "povarenok"
   },
   {
    "url": "https://www.povarenok.ru/recipes/show/58465/",
@@ -74,7 +77,8 @@
    "protein_kind": "none",
    "equipment": [
     "blender"
-   ]
+   ],
+   "source": "povarenok"
   },
   {
    "url": "https://www.povarenok.ru/recipes/show/25436/",
@@ -103,7 +107,8 @@
    "cuisine": "ukrainian",
    "protein_kind": "beef",
    "equipment": [],
-   "note": "«Мясо» без уточнения — условно beef"
+   "note": "«Мясо» без уточнения — условно beef",
+   "source": "povarenok"
   },
   {
    "url": "https://www.povarenok.ru/recipes/show/37486/",
@@ -128,7 +133,8 @@
    "protein_kind": "legume",
    "equipment": [
     "blender"
-   ]
+   ],
+   "source": "povarenok"
   },
   {
    "url": "https://www.povarenok.ru/recipes/show/60615/",
@@ -156,7 +162,8 @@
    "cuisine": "italian",
    "protein_kind": "legume",
    "equipment": [],
-   "note": "шагов в данных нет — посуду определить нельзя"
+   "note": "шагов в данных нет — посуду определить нельзя",
+   "source": "povarenok"
   },
   {
    "url": "https://www.povarenok.ru/recipes/show/56488/",
@@ -189,7 +196,8 @@
    "equipment": [
     "blender"
    ],
-   "note": "рубрика «Турецкая» сводится к other"
+   "note": "рубрика «Турецкая» сводится к other",
+   "source": "povarenok"
   },
   {
    "url": "https://www.povarenok.ru/recipes/show/22982/",
@@ -218,7 +226,8 @@
    "protein_kind": "pork",
    "equipment": [
     "oven"
-   ]
+   ],
+   "source": "povarenok"
   },
   {
    "url": "https://www.povarenok.ru/recipes/show/137192/",
@@ -243,7 +252,8 @@
    "equipment": [
     "oven"
    ],
-   "note": "рубрика «Закуски» ошибочна — это горячее основное блюдо"
+   "note": "рубрика «Закуски» ошибочна — это горячее основное блюдо",
+   "source": "povarenok"
   },
   {
    "url": "https://www.povarenok.ru/recipes/show/26750/",
@@ -270,7 +280,8 @@
    "equipment": [
     "oven"
    ],
-   "note": "«Фарш мясной» — условно beef"
+   "note": "«Фарш мясной» — условно beef",
+   "source": "povarenok"
   },
   {
    "url": "https://www.povarenok.ru/recipes/show/130967/",
@@ -301,7 +312,8 @@
    "equipment": [
     "oven"
    ],
-   "note": "в конце «в духовке или в СВЧ» — альтернатива, microwave не ставим"
+   "note": "в конце «в духовке или в СВЧ» — альтернатива, microwave не ставим",
+   "source": "povarenok"
   },
   {
    "url": "https://www.povarenok.ru/recipes/show/16995/",
@@ -326,7 +338,8 @@
    "dish_type": "main",
    "cuisine": "other",
    "protein_kind": "chicken",
-   "equipment": []
+   "equipment": [],
+   "source": "povarenok"
   },
   {
    "url": "https://www.povarenok.ru/recipes/show/63243/",
@@ -355,7 +368,8 @@
    "cuisine": "russian",
    "protein_kind": "chicken",
    "equipment": [],
-   "note": "курица добавляется как филе кубиками; рубрика — «блюда из овощей»"
+   "note": "курица добавляется как филе кубиками; рубрика — «блюда из овощей»",
+   "source": "povarenok"
   },
   {
    "url": "https://www.povarenok.ru/recipes/show/64124/",
@@ -383,7 +397,8 @@
    "cuisine": "other",
    "protein_kind": "none",
    "equipment": [],
-   "note": "в названии «рагу», рубрика — блюда из овощей, грибов, бобовых"
+   "note": "в названии «рагу», рубрика — блюда из овощей, грибов, бобовых",
+   "source": "povarenok"
   },
   {
    "url": "https://www.povarenok.ru/recipes/show/29120/",
@@ -411,7 +426,8 @@
    "protein_kind": "fish",
    "equipment": [
     "oven"
-   ]
+   ],
+   "source": "povarenok"
   },
   {
    "url": "https://www.povarenok.ru/recipes/show/37202/",
@@ -439,7 +455,8 @@
    "equipment": [
     "oven"
    ],
-   "note": "в названии «по-гречески», но состав (майонез, сыр) — домашний"
+   "note": "в названии «по-гречески», но состав (майонез, сыр) — домашний",
+   "source": "povarenok"
   },
   {
    "url": "https://www.povarenok.ru/recipes/show/139624/",
@@ -466,7 +483,8 @@
    "equipment": [
     "blender"
    ],
-   "note": "блендер нужен для рыбного фарша"
+   "note": "блендер нужен для рыбного фарша",
+   "source": "povarenok"
   },
   {
    "url": "https://www.povarenok.ru/recipes/show/10123/",
@@ -493,7 +511,8 @@
    "cuisine": "asian",
    "protein_kind": "fish",
    "equipment": [],
-   "note": "кальмар — морепродукт, относим к fish"
+   "note": "кальмар — морепродукт, относим к fish",
+   "source": "povarenok"
   },
   {
    "url": "https://www.povarenok.ru/recipes/show/33727/",
@@ -518,7 +537,8 @@
    "cuisine": "russian",
    "protein_kind": "chicken",
    "equipment": [],
-   "note": "ветчина и куриная грудка; главным взят chicken"
+   "note": "ветчина и куриная грудка; главным взят chicken",
+   "source": "povarenok"
   },
   {
    "url": "https://www.povarenok.ru/recipes/show/81717/",
@@ -545,7 +565,8 @@
    "cuisine": "russian",
    "protein_kind": "fish",
    "equipment": [],
-   "note": "духовка и микроволновка упомянуты как необязательные способы"
+   "note": "духовка и микроволновка упомянуты как необязательные способы",
+   "source": "povarenok"
   },
   {
    "url": "https://www.povarenok.ru/recipes/show/59420/",
@@ -572,7 +593,8 @@
    "cuisine": "other",
    "protein_kind": "none",
    "equipment": [],
-   "note": "заготовка на зиму, рубрика «Заготовки»"
+   "note": "заготовка на зиму, рубрика «Заготовки»",
+   "source": "povarenok"
   },
   {
    "url": "https://www.povarenok.ru/recipes/show/64177/",
@@ -601,7 +623,8 @@
    "equipment": [
     "oven"
    ],
-   "note": "шоколадный пирог без яиц"
+   "note": "шоколадный пирог без яиц",
+   "source": "povarenok"
   },
   {
    "url": "https://www.povarenok.ru/recipes/show/46800/",
@@ -629,7 +652,8 @@
    "protein_kind": "none",
    "equipment": [
     "oven"
-   ]
+   ],
+   "source": "povarenok"
   },
   {
    "url": "https://www.povarenok.ru/recipes/show/51234/",
@@ -651,7 +675,8 @@
    "protein_kind": "none",
    "equipment": [
     "multicooker"
-   ]
+   ],
+   "source": "povarenok"
   },
   {
    "url": "https://www.povarenok.ru/recipes/show/52345/",
@@ -680,7 +705,8 @@
    "equipment": [
     "oven"
    ],
-   "note": "в тексте нет слова «духовка», только «противень» и «запечь»"
+   "note": "в тексте нет слова «духовка», только «противень» и «запечь»",
+   "source": "povarenok"
   },
   {
    "url": "https://www.povarenok.ru/recipes/show/47243/",
@@ -715,7 +741,8 @@
    "equipment": [
     "oven"
    ],
-   "note": "в тексте «выпекать на среднем огне» без слова «духовка»; шагов в выборке мало слов о посуде"
+   "note": "в тексте «выпекать на среднем огне» без слова «духовка»; шагов в выборке мало слов о посуде",
+   "source": "povarenok"
   },
   {
    "url": "https://www.povarenok.ru/recipes/show/107690/",
@@ -738,7 +765,8 @@
    "cuisine": "russian",
    "protein_kind": "dairy",
    "equipment": [],
-   "note": "духовка — необязательный финиш"
+   "note": "духовка — необязательный финиш",
+   "source": "povarenok"
   },
   {
    "url": "https://www.povarenok.ru/recipes/show/69128/",
@@ -765,7 +793,8 @@
    "cuisine": "russian",
    "protein_kind": "none",
    "equipment": [],
-   "note": "шагов в данных нет"
+   "note": "шагов в данных нет",
+   "source": "povarenok"
   },
   {
    "url": "https://www.povarenok.ru/recipes/show/62732/",
@@ -787,7 +816,8 @@
    "protein_kind": "egg",
    "equipment": [
     "oven"
-   ]
+   ],
+   "source": "povarenok"
   },
   {
    "url": "https://www.povarenok.ru/recipes/show/50048/",
@@ -817,7 +847,8 @@
    "equipment": [
     "oven"
    ],
-   "note": "рубрика «Десерты > Творожные десерты»; человеком оценена как завтрак"
+   "note": "рубрика «Десерты > Творожные десерты»; человеком оценена как завтрак",
+   "source": "povarenok"
   },
   {
    "url": "https://www.povarenok.ru/recipes/show/19054/",
@@ -838,7 +869,8 @@
    "dish_type": "porridge",
    "cuisine": "russian",
    "protein_kind": "none",
-   "equipment": []
+   "equipment": [],
+   "source": "povarenok"
   },
   {
    "url": "https://www.povarenok.ru/recipes/show/108911/",
@@ -859,7 +891,8 @@
    "cuisine": "other",
    "protein_kind": "dairy",
    "equipment": [],
-   "note": "холодная овсянка на кефире, без готовки"
+   "note": "холодная овсянка на кефире, без готовки",
+   "source": "povarenok"
   },
   {
    "url": "https://www.povarenok.ru/recipes/show/86455/",
@@ -890,7 +923,8 @@
    "protein_kind": "none",
    "equipment": [
     "multicooker"
-   ]
+   ],
+   "source": "povarenok"
   },
   {
    "url": "https://www.povarenok.ru/recipes/show/69794/",
@@ -921,7 +955,8 @@
    "equipment": [
     "multicooker"
    ],
-   "note": "лагман бывает и супом; здесь густое тушёное блюдо; «Мясо» — условно beef"
+   "note": "лагман бывает и супом; здесь густое тушёное блюдо; «Мясо» — условно beef",
+   "source": "povarenok"
   },
   {
    "url": "https://www.povarenok.ru/recipes/show/57542/",
@@ -947,7 +982,8 @@
    "protein_kind": "chicken",
    "equipment": [
     "multicooker"
-   ]
+   ],
+   "source": "povarenok"
   },
   {
    "url": "https://www.povarenok.ru/recipes/show/85121/",
@@ -971,7 +1007,8 @@
    "equipment": [
     "multicooker"
    ],
-   "note": "рубрика «в мультиварке», в названии «в рукаве»"
+   "note": "рубрика «в мультиварке», в названии «в рукаве»",
+   "source": "povarenok"
   },
   {
    "url": "https://www.povarenok.ru/recipes/show/35518/",
@@ -996,7 +1033,8 @@
    "cuisine": "russian",
    "protein_kind": "legume",
    "equipment": [],
-   "note": "рубрика «Салаты из бобовых» ошибочна: это отварная фасоль как гарнир"
+   "note": "рубрика «Салаты из бобовых» ошибочна: это отварная фасоль как гарнир",
+   "source": "povarenok"
   },
   {
    "url": "https://www.povarenok.ru/recipes/show/26049/",
@@ -1023,7 +1061,8 @@
    "cuisine": "uzbek",
    "protein_kind": "chicken",
    "equipment": [],
-   "note": "казан упомянут как альтернатива сковороде, плов с курицей; kazan не ставим"
+   "note": "казан упомянут как альтернатива сковороде, плов с курицей; kazan не ставим",
+   "source": "povarenok"
   },
   {
    "url": "https://www.povarenok.ru/recipes/show/127268/",
@@ -1052,7 +1091,8 @@
    "equipment": [
     "oven"
    ],
-   "note": "«Мясо» — условно beef; режим гриль в духовке"
+   "note": "«Мясо» — условно beef; режим гриль в духовке",
+   "source": "povarenok"
   },
   {
    "url": "https://www.povarenok.ru/recipes/show/11587/",
@@ -1081,7 +1121,8 @@
    "dish_type": "soup",
    "cuisine": "uzbek",
    "protein_kind": "beef",
-   "equipment": []
+   "equipment": [],
+   "source": "povarenok"
   },
   {
    "url": "https://www.povarenok.ru/recipes/show/106443/",
@@ -1111,7 +1152,8 @@
    "protein_kind": "dairy",
    "equipment": [
     "oven"
-   ]
+   ],
+   "source": "povarenok"
   },
   {
    "url": "https://www.povarenok.ru/recipes/show/90836/",
@@ -1141,7 +1183,8 @@
    "cuisine": "georgian",
    "protein_kind": "chicken",
    "equipment": [],
-   "note": "блендер упомянут как альтернатива ступке"
+   "note": "блендер упомянут как альтернатива ступке",
+   "source": "povarenok"
   },
   {
    "url": "https://www.povarenok.ru/recipes/show/107621/",
@@ -1170,7 +1213,8 @@
    "equipment": [
     "oven"
    ],
-   "note": "шашлык в духовке; блендер — только для лука, необязательно"
+   "note": "шашлык в духовке; блендер — только для лука, необязательно",
+   "source": "povarenok"
   },
   {
    "url": "https://www.povarenok.ru/recipes/show/108131/",
@@ -1203,7 +1247,8 @@
    "dish_type": "soup",
    "cuisine": "georgian",
    "protein_kind": "beef",
-   "equipment": []
+   "equipment": [],
+   "source": "povarenok"
   },
   {
    "url": "https://www.povarenok.ru/recipes/show/44023/",
@@ -1228,7 +1273,8 @@
    "cuisine": "italian",
    "protein_kind": "pork",
    "equipment": [],
-   "note": "грудинка"
+   "note": "грудинка",
+   "source": "povarenok"
   },
   {
    "url": "https://www.povarenok.ru/recipes/show/14005/",
@@ -1260,7 +1306,8 @@
    "protein_kind": "beef",
    "equipment": [
     "oven"
-   ]
+   ],
+   "source": "povarenok"
   },
   {
    "url": "https://www.povarenok.ru/recipes/show/34979/",
@@ -1291,7 +1338,8 @@
    "equipment": [
     "microwave"
    ],
-   "note": "бисквит в кружке"
+   "note": "бисквит в кружке",
+   "source": "povarenok"
   },
   {
    "url": "https://www.povarenok.ru/recipes/show/110738/",
@@ -1312,7 +1360,8 @@
    "cuisine": "other",
    "protein_kind": "none",
    "equipment": [],
-   "note": "консервирование; духовка — альтернативный способ стерилизации банок"
+   "note": "консервирование; духовка — альтернативный способ стерилизации банок",
+   "source": "povarenok"
   },
   {
    "url": "https://www.povarenok.ru/recipes/show/46837/",
@@ -1338,7 +1387,8 @@
    "protein_kind": "none",
    "equipment": [
     "oven"
-   ]
+   ],
+   "source": "povarenok"
   },
   {
    "url": "https://www.povarenok.ru/recipes/show/5659/",
@@ -1371,7 +1421,8 @@
    "equipment": [
     "oven"
    ],
-   "note": "«Фарш мясной» — условно beef"
+   "note": "«Фарш мясной» — условно beef",
+   "source": "povarenok"
   },
   {
    "url": "https://www.povarenok.ru/recipes/show/141342/",
@@ -1396,7 +1447,1341 @@
    "equipment": [
     "blender"
    ],
-   "note": "апельсиновый напиток; погружной блендер обязателен"
+   "note": "апельсиновый напиток; погружной блендер обязателен",
+   "source": "povarenok"
+  },
+  {
+   "url": "https://www.povarenok.ru/recipes/show/54658/",
+   "title": "Квашеная капуста",
+   "likes": 13891,
+   "rubrics": [
+    "Заготовки",
+    "Соленья",
+    "Засолка овощей"
+   ],
+   "ingredients": [
+    "Капуста белокочанная",
+    "Морковь",
+    "Вода",
+    "Соль",
+    "Сахар"
+   ],
+   "steps_in_data": true,
+   "dish_type": "other",
+   "cuisine": "russian",
+   "protein_kind": "none",
+   "equipment": [],
+   "source": "povarenok"
+  },
+  {
+   "url": "https://www.povarenok.ru/recipes/show/39815/",
+   "title": "Кабачковая икра",
+   "likes": 10630,
+   "rubrics": [
+    "Заготовки",
+    "Икра"
+   ],
+   "ingredients": [
+    "Уксус",
+    "Соль",
+    "Сахар",
+    "Масло растительное",
+    "Томатная паста",
+    "Лук репчатый",
+    "Кабачок",
+    "Майонез",
+    "Перец красный жгучий"
+   ],
+   "steps_in_data": false,
+   "dish_type": "other",
+   "cuisine": "russian",
+   "protein_kind": "none",
+   "equipment": [],
+   "source": "povarenok",
+   "note": "шагов в данных нет"
+  },
+  {
+   "url": "https://www.povarenok.ru/recipes/show/31634/",
+   "title": "Лечо",
+   "likes": 9414,
+   "rubrics": [
+    "Заготовки",
+    "Овощные салаты"
+   ],
+   "ingredients": [
+    "Помидор",
+    "Перец болгарский",
+    "Сахар",
+    "Соль",
+    "Чеснок"
+   ],
+   "steps_in_data": false,
+   "dish_type": "other",
+   "cuisine": "other",
+   "protein_kind": "none",
+   "equipment": [],
+   "source": "povarenok",
+   "note": "шагов в данных нет"
+  },
+  {
+   "url": "https://www.povarenok.ru/recipes/show/48855/",
+   "title": "Яблочный джем \"Экономный\"",
+   "likes": 9295,
+   "rubrics": [
+    "Заготовки",
+    "Варенье"
+   ],
+   "ingredients": [
+    "Яблоко",
+    "Сахар",
+    "Вода"
+   ],
+   "steps_in_data": true,
+   "dish_type": "other",
+   "cuisine": "other",
+   "protein_kind": "none",
+   "equipment": [],
+   "source": "povarenok",
+   "note": "варенье: тип other (не приём пищи)"
+  },
+  {
+   "url": "https://www.povarenok.ru/recipes/show/130475/",
+   "title": "Универсальный томатный соус \"Сацебели\"",
+   "likes": 9040,
+   "rubrics": [
+    "Заготовки",
+    "Соус на зиму"
+   ],
+   "ingredients": [
+    "Помидор",
+    "Перец болгарский",
+    "Перец красный жгучий",
+    "Зелень",
+    "Кориандр",
+    "Чеснок",
+    "Соль",
+    "Сахар"
+   ],
+   "steps_in_data": true,
+   "dish_type": "other",
+   "cuisine": "georgian",
+   "protein_kind": "none",
+   "equipment": [],
+   "source": "povarenok",
+   "note": "мясорубка не в списке посуды"
+  },
+  {
+   "url": "https://www.povarenok.ru/recipes/show/25138/",
+   "title": "Огурцы малосольные",
+   "likes": 7393,
+   "rubrics": [
+    "Заготовки",
+    "Соленья",
+    "Огурцы соленые"
+   ],
+   "ingredients": [
+    "Перец красный жгучий",
+    "Хрен",
+    "Чеснок",
+    "Огурец",
+    "Укроп",
+    "Соль"
+   ],
+   "steps_in_data": true,
+   "dish_type": "other",
+   "cuisine": "russian",
+   "protein_kind": "none",
+   "equipment": [],
+   "source": "povarenok"
+  },
+  {
+   "url": "https://www.povarenok.ru/recipes/show/31956/",
+   "title": "Баклажаны на зиму",
+   "likes": 7115,
+   "rubrics": [
+    "Заготовки",
+    "Маринады",
+    "Овощи маринованные"
+   ],
+   "ingredients": [
+    "Баклажан",
+    "Перец сладкий красный",
+    "Перец красный жгучий",
+    "Чеснок",
+    "Уксус",
+    "Масло растительное",
+    "Соль",
+    "Сахар"
+   ],
+   "steps_in_data": true,
+   "dish_type": "other",
+   "cuisine": "other",
+   "protein_kind": "none",
+   "equipment": [],
+   "source": "povarenok"
+  },
+  {
+   "url": "https://www.povarenok.ru/recipes/show/7582/",
+   "title": "Намазка \"Ложная икра\"",
+   "likes": 19474,
+   "rubrics": [
+    "Закуски",
+    "Паштеты"
+   ],
+   "ingredients": [
+    "Сельдь",
+    "Масло сливочное",
+    "Сырок плавленый",
+    "Морковь"
+   ],
+   "steps_in_data": true,
+   "dish_type": "snack",
+   "cuisine": "russian",
+   "protein_kind": "fish",
+   "equipment": [],
+   "source": "povarenok",
+   "note": "намазка из сельди; мясорубка не в списке посуды"
+  },
+  {
+   "url": "https://www.povarenok.ru/recipes/show/48172/",
+   "title": "Чипсы в микроволновке",
+   "likes": 11362,
+   "rubrics": [
+    "Закуски",
+    "Снэк"
+   ],
+   "ingredients": [
+    "Картофель",
+    "Специи",
+    "Соль"
+   ],
+   "steps_in_data": true,
+   "dish_type": "snack",
+   "cuisine": "other",
+   "protein_kind": "none",
+   "equipment": [
+    "microwave"
+   ],
+   "source": "povarenok"
+  },
+  {
+   "url": "https://www.povarenok.ru/recipes/show/31531/",
+   "title": "Закуска из баклажанов \"Любимая\"",
+   "likes": 10444,
+   "rubrics": [
+    "Закуски",
+    "Закуски из овощей"
+   ],
+   "ingredients": [
+    "Чеснок",
+    "Уксус",
+    "Сахар",
+    "Вода",
+    "Перец болгарский",
+    "Морковь",
+    "Лук репчатый",
+    "Баклажан",
+    "Масло растительное",
+    "Соль"
+   ],
+   "steps_in_data": false,
+   "dish_type": "snack",
+   "cuisine": "other",
+   "protein_kind": "none",
+   "equipment": [],
+   "source": "povarenok",
+   "note": "шагов в данных нет"
+  },
+  {
+   "url": "https://www.povarenok.ru/recipes/show/37160/",
+   "title": "Нежный рулет",
+   "likes": 9595,
+   "rubrics": [
+    "Закуски",
+    "Закусочные рулеты",
+    "Сырные рулеты"
+   ],
+   "ingredients": [
+    "Яйцо куриное",
+    "Майонез",
+    "Сыр плавленый",
+    "Чеснок",
+    "Укроп",
+    "Соль"
+   ],
+   "steps_in_data": true,
+   "dish_type": "snack",
+   "cuisine": "other",
+   "protein_kind": "egg",
+   "equipment": [
+    "oven"
+   ],
+   "source": "povarenok",
+   "note": "омлетный лист в духовке; белок — яйцо и плавленый сыр"
+  },
+  {
+   "url": "https://www.povarenok.ru/recipes/show/46066/",
+   "title": "Рулет из курицы \"Мраморный\"",
+   "likes": 9383,
+   "rubrics": [
+    "Закуски",
+    "Закусочные рулеты",
+    "Мясные рулеты"
+   ],
+   "ingredients": [
+    "Соль",
+    "Перец черный",
+    "Чеснок",
+    "Паприка сладкая",
+    "Желатин",
+    "Филе куриное",
+    "Зелень"
+   ],
+   "steps_in_data": true,
+   "dish_type": "snack",
+   "cuisine": "other",
+   "protein_kind": "chicken",
+   "equipment": [
+    "oven"
+   ],
+   "source": "povarenok"
+  },
+  {
+   "url": "https://www.povarenok.ru/recipes/show/119909/",
+   "title": "Паштет \"Нежность\"",
+   "likes": 9298,
+   "rubrics": [
+    "Закуски",
+    "Паштеты"
+   ],
+   "ingredients": [
+    "Фасоль",
+    "Шампиньоны",
+    "Лук репчатый",
+    "Морковь",
+    "Масло оливковое",
+    "Базилик",
+    "Укроп",
+    "Соль",
+    "Орех мускатный",
+    "Перец черный"
+   ],
+   "steps_in_data": true,
+   "dish_type": "snack",
+   "cuisine": "other",
+   "protein_kind": "legume",
+   "equipment": [],
+   "source": "povarenok",
+   "note": "«в блендере или кухонном процессоре, или через мясорубку» — альтернатива, не считается"
+  },
+  {
+   "url": "https://www.povarenok.ru/recipes/show/56455/",
+   "title": "Домашняя вареная колбаса",
+   "likes": 8579,
+   "rubrics": [
+    "Закуски",
+    "Закуски из мяса"
+   ],
+   "ingredients": [
+    "Филе куриное",
+    "Сливки",
+    "Белок яичный",
+    "Соль",
+    "Перец черный",
+    "Приправа"
+   ],
+   "steps_in_data": true,
+   "dish_type": "snack",
+   "cuisine": "other",
+   "protein_kind": "chicken",
+   "equipment": [
+    "blender"
+   ],
+   "source": "povarenok"
+  },
+  {
+   "url": "https://www.povarenok.ru/recipes/show/70192/",
+   "title": "Скумбрия пряного посола",
+   "likes": 7741,
+   "rubrics": [
+    "Закуски",
+    "Закуски из рыбы и морепродуктов"
+   ],
+   "ingredients": [
+    "Вода",
+    "Лист лавровый",
+    "Перец черный",
+    "Гвоздика",
+    "Кориандр",
+    "Сахар",
+    "Соль",
+    "Скумбрия",
+    "Перец душистый"
+   ],
+   "steps_in_data": true,
+   "dish_type": "snack",
+   "cuisine": "other",
+   "protein_kind": "fish",
+   "equipment": [],
+   "source": "povarenok"
+  },
+  {
+   "url": "https://www.povarenok.ru/recipes/show/67302/",
+   "title": "Печeночный торт № 41",
+   "likes": 7448,
+   "rubrics": [
+    "Закуски",
+    "Закусочные торты",
+    "Мясные закусочные торты",
+    "Украинская"
+   ],
+   "ingredients": [
+    "Мука пшеничная",
+    "Сода",
+    "Кефир",
+    "Яйцо куриное",
+    "Лук репчатый",
+    "Печень говяжья",
+    "Морковь",
+    "Майонез",
+    "Соль",
+    "Перец черный"
+   ],
+   "steps_in_data": true,
+   "dish_type": "snack",
+   "cuisine": "ukrainian",
+   "protein_kind": "beef",
+   "equipment": [],
+   "source": "povarenok",
+   "note": "закусочный торт из печёночных блинов; печень говяжья"
+  },
+  {
+   "url": "https://www.povarenok.ru/recipes/show/29822/",
+   "title": "Запеченный батон с сыром и чесноком",
+   "likes": 12121,
+   "rubrics": [
+    "Закуски",
+    "Бутерброды"
+   ],
+   "ingredients": [
+    "Батон",
+    "Сыр твердый",
+    "Масло сливочное",
+    "Чеснок",
+    "Зелень"
+   ],
+   "steps_in_data": true,
+   "dish_type": "snack",
+   "cuisine": "other",
+   "protein_kind": "dairy",
+   "equipment": [
+    "oven"
+   ],
+   "source": "povarenok"
+  },
+  {
+   "url": "https://www.povarenok.ru/recipes/show/14846/",
+   "title": "Бутерброд \"Пицца\"",
+   "likes": 7097,
+   "rubrics": [
+    "Закуски",
+    "Бутерброды",
+    "Открытый бутерброд"
+   ],
+   "ingredients": [
+    "Батон",
+    "Сосиска",
+    "Помидор",
+    "Сыр твердый",
+    "Чеснок",
+    "Зелень",
+    "Майонез"
+   ],
+   "steps_in_data": true,
+   "dish_type": "snack",
+   "cuisine": "other",
+   "protein_kind": "pork",
+   "equipment": [],
+   "source": "povarenok",
+   "note": "сосиска → pork"
+  },
+  {
+   "url": "https://www.povarenok.ru/recipes/show/44856/",
+   "title": "Канапе \"Канапули\"",
+   "likes": 4630,
+   "rubrics": [
+    "Закуски",
+    "Бутерброды",
+    "Канапе"
+   ],
+   "ingredients": [
+    "Хлеб",
+    "Сыр твердый",
+    "Ветчина",
+    "Огурец",
+    "Оливки зеленые",
+    "Перец болгарский"
+   ],
+   "steps_in_data": true,
+   "dish_type": "snack",
+   "cuisine": "other",
+   "protein_kind": "pork",
+   "equipment": [],
+   "source": "povarenok",
+   "note": "ветчина → pork"
+  },
+  {
+   "url": "https://www.povarenok.ru/recipes/show/113867/",
+   "title": "Сэндвич с яйцом, сыром и беконом",
+   "likes": 4443,
+   "rubrics": [
+    "Закуски",
+    "Бутерброды",
+    "Закрытый бутерброд"
+   ],
+   "ingredients": [
+    "Булочка",
+    "Яйцо куриное",
+    "Сыр мягкий",
+    "Специи",
+    "Бекон"
+   ],
+   "steps_in_data": true,
+   "dish_type": "snack",
+   "cuisine": "other",
+   "protein_kind": "egg",
+   "equipment": [
+    "microwave"
+   ],
+   "source": "povarenok",
+   "note": "сэндвич: яйцо, сыр, бекон; микроволновка — шаг рецепта"
+  },
+  {
+   "url": "https://www.povarenok.ru/recipes/show/135519/",
+   "title": "Канапе с икрой, семгой и сыром",
+   "likes": 3931,
+   "rubrics": [
+    "Закуски",
+    "Бутерброды",
+    "Канапе"
+   ],
+   "ingredients": [
+    "Сыр сливочный",
+    "Цедра лимона",
+    "Сок лимонный",
+    "Соевый соус",
+    "Перец черный",
+    "Укроп",
+    "Хлеб",
+    "Семга",
+    "Икра красная"
+   ],
+   "steps_in_data": true,
+   "dish_type": "snack",
+   "cuisine": "other",
+   "protein_kind": "fish",
+   "equipment": [],
+   "source": "povarenok"
+  },
+  {
+   "url": "https://www.povarenok.ru/recipes/show/34105/",
+   "title": "Соус а-ля майонез \"Юлия\" на молоке",
+   "likes": 17866,
+   "rubrics": [
+    "Соусы",
+    "Домашний майонез"
+   ],
+   "ingredients": [
+    "Молоко",
+    "Масло растительное",
+    "Горчица",
+    "Сок лимонный",
+    "Соль"
+   ],
+   "steps_in_data": true,
+   "dish_type": "other",
+   "cuisine": "other",
+   "protein_kind": "none",
+   "equipment": [
+    "blender"
+   ],
+   "source": "povarenok",
+   "note": "«взбить блендером (не миксером)»"
+  },
+  {
+   "url": "https://www.povarenok.ru/recipes/show/59147/",
+   "title": "Тот самый сацебели",
+   "likes": 9256,
+   "rubrics": [
+    "Соусы",
+    "Соус к мясу",
+    "Грузинская"
+   ],
+   "ingredients": [
+    "Томатная паста",
+    "Вода",
+    "Кинза",
+    "Чеснок",
+    "Аджика",
+    "Уксус",
+    "Соль",
+    "Перец черный",
+    "Хмели-сунели"
+   ],
+   "steps_in_data": true,
+   "dish_type": "other",
+   "cuisine": "georgian",
+   "protein_kind": "none",
+   "equipment": [],
+   "source": "povarenok",
+   "note": "«не используем блендер»"
+  },
+  {
+   "url": "https://www.povarenok.ru/recipes/show/43906/",
+   "title": "Майонез",
+   "likes": 8543,
+   "rubrics": [
+    "Соусы",
+    "Домашний майонез"
+   ],
+   "ingredients": [
+    "Масло растительное",
+    "Яйцо куриное",
+    "Горчица",
+    "Сахар",
+    "Соль",
+    "Сок лимонный",
+    "Специи"
+   ],
+   "steps_in_data": true,
+   "dish_type": "other",
+   "cuisine": "other",
+   "protein_kind": "egg",
+   "equipment": [
+    "blender"
+   ],
+   "source": "povarenok",
+   "note": "домашний майонез: блендер обязателен"
+  },
+  {
+   "url": "https://www.povarenok.ru/recipes/show/99185/",
+   "title": "Настоящий соус для шавермы",
+   "likes": 7563,
+   "rubrics": [
+    "Соусы",
+    "Другие соусы"
+   ],
+   "ingredients": [
+    "Майонез",
+    "Кефир",
+    "Сметана",
+    "Чеснок",
+    "Карри",
+    "Хмели-сунели",
+    "Паприка сладкая"
+   ],
+   "steps_in_data": true,
+   "dish_type": "other",
+   "cuisine": "other",
+   "protein_kind": "none",
+   "equipment": [],
+   "source": "povarenok",
+   "note": "соус для шавермы; шагов 744 знака, посуды нет"
+  },
+  {
+   "url": "https://www.povarenok.ru/recipes/show/51188/",
+   "title": "Соус \"Бешамель\" в микроволновке",
+   "likes": 4237,
+   "rubrics": [
+    "Соусы",
+    "Другие соусы"
+   ],
+   "ingredients": [
+    "Молоко",
+    "Масло сливочное",
+    "Мука пшеничная",
+    "Соль",
+    "Перец черный"
+   ],
+   "steps_in_data": true,
+   "dish_type": "other",
+   "cuisine": "other",
+   "protein_kind": "dairy",
+   "equipment": [
+    "microwave"
+   ],
+   "source": "povarenok",
+   "note": "бешамель в микроволновке; кухня не определена рубрикой"
+  },
+  {
+   "url": "https://www.povarenok.ru/recipes/show/70140/",
+   "title": "Настоящая абхазская аджика",
+   "likes": 4663,
+   "rubrics": [
+    "Соусы",
+    "Другие соусы",
+    "Абхазская"
+   ],
+   "ingredients": [
+    "Перец чили",
+    "Чеснок",
+    "Укроп",
+    "Петрушка",
+    "Базилик",
+    "Кориандр",
+    "Соль"
+   ],
+   "steps_in_data": false,
+   "dish_type": "other",
+   "cuisine": "caucasian",
+   "protein_kind": "none",
+   "equipment": [],
+   "source": "povarenok",
+   "note": "шагов в данных нет"
+  },
+  {
+   "url": "https://www.povarenok.ru/recipes/show/18778/",
+   "title": "Рис по-индийски и все его тайны",
+   "likes": 16787,
+   "rubrics": [
+    "Горячие блюда",
+    "Гарнир",
+    "Гарнир из круп",
+    "Индийская"
+   ],
+   "ingredients": [
+    "Рис",
+    "Масло сливочное",
+    "Соль",
+    "Перец черный",
+    "Куркума",
+    "Вода"
+   ],
+   "steps_in_data": true,
+   "dish_type": "side",
+   "cuisine": "asian",
+   "protein_kind": "none",
+   "equipment": [],
+   "source": "povarenok",
+   "note": "индийский рис; рубрика «Индийская» → asian"
+  },
+  {
+   "url": "https://www.povarenok.ru/recipes/show/60698/",
+   "title": "Лаханоризо",
+   "likes": 15364,
+   "rubrics": [
+    "Горячие блюда",
+    "Блюда из овощей, грибов, бобовых",
+    "Горячие блюда из овощей",
+    "Греческая"
+   ],
+   "ingredients": [
+    "Капуста белокочанная",
+    "Лук репчатый",
+    "Морковь",
+    "Сок томатный",
+    "Рис",
+    "Масло оливковое",
+    "Петрушка",
+    "Соль",
+    "Перец черный",
+    "Кориандр",
+    "Перец чили",
+    "Лук зеленый"
+   ],
+   "steps_in_data": true,
+   "dish_type": "stew",
+   "cuisine": "european",
+   "protein_kind": "none",
+   "equipment": [],
+   "source": "povarenok",
+   "note": "греческое блюдо: капуста с рисом"
+  },
+  {
+   "url": "https://www.povarenok.ru/recipes/show/59980/",
+   "title": "Картофель \"Анна\"",
+   "likes": 15424,
+   "rubrics": [
+    "Горячие блюда",
+    "Гарнир",
+    "Картофельный гарнир",
+    "Французская"
+   ],
+   "ingredients": [
+    "Перец черный",
+    "Соль",
+    "Масло сливочное",
+    "Картофель"
+   ],
+   "steps_in_data": true,
+   "dish_type": "side",
+   "cuisine": "european",
+   "protein_kind": "none",
+   "equipment": [
+    "oven"
+   ],
+   "source": "povarenok",
+   "note": "французский картофель; рубрика «Французская» → european"
+  },
+  {
+   "url": "https://www.povarenok.ru/recipes/show/26072/",
+   "title": "Жюльен в булочке",
+   "likes": 8293,
+   "rubrics": [
+    "Горячие блюда",
+    "Блюда из птицы",
+    "Горячие блюда из курицы",
+    "Французская"
+   ],
+   "ingredients": [
+    "Курица",
+    "Грибы",
+    "Сметана",
+    "Сыр твердый",
+    "Лук репчатый",
+    "Булочка",
+    "Масло растительное",
+    "Соль"
+   ],
+   "steps_in_data": true,
+   "dish_type": "main",
+   "cuisine": "european",
+   "protein_kind": "chicken",
+   "equipment": [
+    "oven"
+   ],
+   "source": "povarenok",
+   "note": "жюльен в булочках"
+  },
+  {
+   "url": "https://www.povarenok.ru/recipes/show/91359/",
+   "title": "Рис с чесноком по-японски",
+   "likes": 8181,
+   "rubrics": [
+    "Горячие блюда",
+    "Блюда из круп",
+    "Японская"
+   ],
+   "ingredients": [
+    "Рис",
+    "Чеснок",
+    "Масло растительное",
+    "Лук зеленый",
+    "Яйцо куриное"
+   ],
+   "steps_in_data": true,
+   "dish_type": "side",
+   "cuisine": "asian",
+   "protein_kind": "egg",
+   "equipment": [],
+   "source": "povarenok",
+   "note": "рис с чесноком и яйцом; рубрика «Японская» → asian"
+  },
+  {
+   "url": "https://www.povarenok.ru/recipes/show/52763/",
+   "title": "Цыпленок \"Кунг-Пао\"",
+   "likes": 7158,
+   "rubrics": [
+    "Горячие блюда",
+    "Блюда из птицы",
+    "Горячие блюда из курицы",
+    "Китайская"
+   ],
+   "ingredients": [
+    "Филе куриное",
+    "Крахмал",
+    "Масло растительное",
+    "Соевый соус",
+    "Соль",
+    "Имбирь",
+    "Перец чили",
+    "Арахис"
+   ],
+   "steps_in_data": true,
+   "dish_type": "main",
+   "cuisine": "asian",
+   "protein_kind": "chicken",
+   "equipment": [],
+   "source": "povarenok",
+   "note": "вока в тексте нет"
+  },
+  {
+   "url": "https://www.povarenok.ru/recipes/show/93691/",
+   "title": "Паштет \"А-ля фуа-гра\"",
+   "likes": 6801,
+   "rubrics": [
+    "Закуски",
+    "Паштеты",
+    "Французская"
+   ],
+   "ingredients": [
+    "Печень куриная",
+    "Лук репчатый",
+    "Чеснок",
+    "Масло оливковое",
+    "Молоко",
+    "Желток яичный",
+    "Мука пшеничная",
+    "Соль",
+    "Перец душистый",
+    "Орех мускатный",
+    "Масло сливочное",
+    "Коньяк"
+   ],
+   "steps_in_data": true,
+   "dish_type": "snack",
+   "cuisine": "european",
+   "protein_kind": "chicken",
+   "equipment": [
+    "blender",
+    "oven"
+   ],
+   "source": "povarenok",
+   "note": "паштет из куриной печени: блендер и водяная баня в духовке"
+  },
+  {
+   "url": "https://www.povarenok.ru/recipes/show/71352/",
+   "title": "Французский тыквенный суп",
+   "likes": 9558,
+   "rubrics": [
+    "Бульоны и супы",
+    "Горячие супы",
+    "Суп-пюре",
+    "Французская"
+   ],
+   "ingredients": [
+    "Тыква",
+    "Картофель",
+    "Лук репчатый",
+    "Сельдерей корневой",
+    "Масло растительное",
+    "Молоко",
+    "Имбирь",
+    "Соль",
+    "Перец черный",
+    "Сухарики"
+   ],
+   "steps_in_data": true,
+   "dish_type": "soup",
+   "cuisine": "european",
+   "protein_kind": "none",
+   "equipment": [
+    "blender"
+   ],
+   "source": "povarenok",
+   "note": "суп-пюре; рубрика «Французская» → european"
+  },
+  {
+   "url": "https://www.povarenok.ru/recipes/show/18665/",
+   "title": "Домашний сыр \"Панир\"",
+   "likes": 12424,
+   "rubrics": [
+    "Приготовление молочных продуктов",
+    "Домашний сыр",
+    "Индийская"
+   ],
+   "ingredients": [
+    "Молоко",
+    "Кефир"
+   ],
+   "steps_in_data": true,
+   "dish_type": "other",
+   "cuisine": "asian",
+   "protein_kind": "dairy",
+   "equipment": [],
+   "source": "povarenok",
+   "note": "сыр панир: домашний сыр из молока, не блюдо на приём пищи; рубрика «Индийская» → asian"
+  },
+  {
+   "url": "https://www.povarenok.ru/recipes/show/94052/",
+   "title": "Шоколадный торт на раз-два-три",
+   "likes": 15545,
+   "rubrics": [
+    "Готовим в мультиварке",
+    "Блюда из теста в мультиварке",
+    "Торт в мультиварке"
+   ],
+   "ingredients": [
+    "Мука пшеничная",
+    "Сода",
+    "Соль",
+    "Какао-порошок",
+    "Яйцо куриное",
+    "Сахар",
+    "Масло сливочное",
+    "Масло оливковое",
+    "Ванильный сахар",
+    "Молоко",
+    "Уксус"
+   ],
+   "steps_in_data": true,
+   "dish_type": "dessert",
+   "cuisine": "other",
+   "protein_kind": "none",
+   "equipment": [
+    "multicooker",
+    "mixer"
+   ],
+   "source": "povarenok",
+   "note": "«если в духовке» — альтернатива, не считается; рубрика «Готовим в мультиварке» даёт main"
+  },
+  {
+   "url": "https://www.povarenok.ru/recipes/show/95123/",
+   "title": "Запеканка из курицы со сметаной \"Нежность\"",
+   "likes": 7947,
+   "rubrics": [
+    "Готовим в мультиварке",
+    "Запеканки в мультиварке"
+   ],
+   "ingredients": [
+    "Филе куриное",
+    "Картофель",
+    "Лук репчатый",
+    "Соль",
+    "Перец черный",
+    "Яйцо куриное",
+    "Сметана",
+    "Мука пшеничная",
+    "Масло сливочное",
+    "Сыр твердый"
+   ],
+   "steps_in_data": true,
+   "dish_type": "main",
+   "cuisine": "other",
+   "protein_kind": "chicken",
+   "equipment": [
+    "multicooker"
+   ],
+   "source": "povarenok"
+  },
+  {
+   "url": "https://www.povarenok.ru/recipes/show/85514/",
+   "title": "Курица по-армянски",
+   "likes": 4809,
+   "rubrics": [
+    "Готовим в мультиварке",
+    "Блюда из птицы в мультиварке",
+    "Армянская"
+   ],
+   "ingredients": [
+    "Курица",
+    "Яблоко",
+    "Картофель",
+    "Морковь",
+    "Корица",
+    "Приправа",
+    "Соль",
+    "Вода",
+    "Масло растительное",
+    "Зелень"
+   ],
+   "steps_in_data": true,
+   "dish_type": "main",
+   "cuisine": "caucasian",
+   "protein_kind": "chicken",
+   "equipment": [
+    "multicooker"
+   ],
+   "source": "povarenok",
+   "note": "рубрика «Армянская» → caucasian"
+  },
+  {
+   "url": "https://www.povarenok.ru/recipes/show/88286/",
+   "title": "Запеканка «Драник»",
+   "likes": 5518,
+   "rubrics": [
+    "Готовим в мультиварке",
+    "Запеканки в мультиварке",
+    "Белорусская"
+   ],
+   "ingredients": [
+    "Картофель",
+    "Яйцо куриное",
+    "Мука пшеничная",
+    "Соль",
+    "Лук зеленый",
+    "Перец черный",
+    "Фарш мясной"
+   ],
+   "steps_in_data": true,
+   "dish_type": "main",
+   "cuisine": "belarusian",
+   "protein_kind": "beef",
+   "equipment": [
+    "multicooker"
+   ],
+   "source": "povarenok",
+   "note": "«фарш мясной» условно beef"
+  },
+  {
+   "url": "https://www.povarenok.ru/recipes/show/47549/",
+   "title": "Мясные ёжики",
+   "likes": 3664,
+   "rubrics": [
+    "Готовим в пароварке",
+    "Блюда из мяса в пароварке",
+    "Из говядины"
+   ],
+   "ingredients": [
+    "Фарш мясной",
+    "Лук репчатый",
+    "Чеснок",
+    "Рис",
+    "Специи"
+   ],
+   "steps_in_data": true,
+   "dish_type": "main",
+   "cuisine": "other",
+   "protein_kind": "beef",
+   "equipment": [
+    "steamer"
+   ],
+   "source": "povarenok",
+   "note": "«фарш мясной» условно beef"
+  },
+  {
+   "url": "https://www.povarenok.ru/recipes/show/134479/",
+   "title": "Китайские паровые пельмени",
+   "likes": 3557,
+   "rubrics": [
+    "Готовим в пароварке",
+    "Блюда из фарша в пароварке",
+    "Китайская"
+   ],
+   "ingredients": [
+    "Мука пшеничная",
+    "Крахмал",
+    "Мука рисовая",
+    "Масло растительное",
+    "Вода",
+    "Фарш куриный",
+    "Имбирь",
+    "Лук красный",
+    "Чеснок",
+    "Соевый соус",
+    "Лук зеленый"
+   ],
+   "steps_in_data": true,
+   "dish_type": "main",
+   "cuisine": "asian",
+   "protein_kind": "chicken",
+   "equipment": [
+    "steamer"
+   ],
+   "source": "povarenok",
+   "note": "китайские пельмени на пару"
+  },
+  {
+   "url": "https://www.povarenok.ru/recipes/show/16357/",
+   "title": "Творожная запеканка с бананами",
+   "likes": 1846,
+   "rubrics": [
+    "Готовим в пароварке"
+   ],
+   "ingredients": [
+    "Крупа манная",
+    "Молоко",
+    "Творог",
+    "Яйцо куриное",
+    "Банан",
+    "Сахар",
+    "Лимон",
+    "Соль"
+   ],
+   "steps_in_data": true,
+   "dish_type": "breakfast",
+   "cuisine": "other",
+   "protein_kind": "dairy",
+   "equipment": [
+    "steamer"
+   ],
+   "source": "povarenok",
+   "note": "«я готовила в пароварке» — шаг рецепта; творожная запеканка"
+  },
+  {
+   "url": "https://www.povarenok.ru/recipes/show/74071/",
+   "title": "Паровые булочки с мясной начинкой \"Никуман\"",
+   "likes": 1937,
+   "rubrics": [
+    "Готовим в пароварке",
+    "Выпечка в пароварке",
+    "Китайская"
+   ],
+   "ingredients": [
+    "Мука пшеничная",
+    "Дрожжи",
+    "Порошок пекарский",
+    "Сахар",
+    "Соль",
+    "Масло кунжутное",
+    "Вода",
+    "Фарш мясной",
+    "Лук репчатый",
+    "Фасоль стручковая",
+    "Соевый соус"
+   ],
+   "steps_in_data": true,
+   "dish_type": "bake",
+   "cuisine": "asian",
+   "protein_kind": "beef",
+   "equipment": [
+    "steamer"
+   ],
+   "source": "povarenok",
+   "note": "«руками или миксером» — альтернатива, не считается"
+  },
+  {
+   "url": "https://www.povarenok.ru/recipes/show/35292/",
+   "title": "Свинина \"Домашняя\"",
+   "likes": 1706,
+   "rubrics": [
+    "Готовим в аэрогриле",
+    "Блюда из мяса в аэрогриле"
+   ],
+   "ingredients": [
+    "Свинина",
+    "Сметана",
+    "Майонез",
+    "Лук репчатый",
+    "Соль",
+    "Приправа"
+   ],
+   "steps_in_data": true,
+   "dish_type": "main",
+   "cuisine": "other",
+   "protein_kind": "pork",
+   "equipment": [
+    "airfryer"
+   ],
+   "source": "povarenok",
+   "note": "«если нет аэрогриля — в духовке» — альтернатива"
+  },
+  {
+   "url": "https://www.povarenok.ru/recipes/show/86422/",
+   "title": "Рулет из курицы в аэрогриле",
+   "likes": 617,
+   "rubrics": [
+    "Готовим в аэрогриле",
+    "Блюда из птицы в аэрогриле"
+   ],
+   "ingredients": [
+    "Окорочок куриный",
+    "Грудка куриная",
+    "Соль",
+    "Перец душистый"
+   ],
+   "steps_in_data": true,
+   "dish_type": "main",
+   "cuisine": "other",
+   "protein_kind": "chicken",
+   "equipment": [
+    "airfryer"
+   ],
+   "source": "povarenok"
+  },
+  {
+   "url": "https://www.povarenok.ru/recipes/show/59067/",
+   "title": "Нежнейший острый карбонад",
+   "likes": 1323,
+   "rubrics": [
+    "Готовим в аэрогриле",
+    "Блюда из мяса в аэрогриле"
+   ],
+   "ingredients": [
+    "Карбонад",
+    "Чеснок",
+    "Специи"
+   ],
+   "steps_in_data": true,
+   "dish_type": "main",
+   "cuisine": "other",
+   "protein_kind": "pork",
+   "equipment": [
+    "airfryer"
+   ],
+   "source": "povarenok",
+   "note": "карбонад → pork"
+  },
+  {
+   "url": "https://www.povarenok.ru/recipes/show/17341/",
+   "title": "Мясной пирог из лаваша",
+   "likes": 15321,
+   "rubrics": [
+    "Блюда из лаваша",
+    "Выпечка из лаваша"
+   ],
+   "ingredients": [
+    "Яйцо куриное",
+    "Кефир",
+    "Зелень",
+    "Лук репчатый",
+    "Морковь",
+    "Мясо",
+    "Лаваш",
+    "Сыр твердый"
+   ],
+   "steps_in_data": true,
+   "dish_type": "bake",
+   "cuisine": "other",
+   "protein_kind": "beef",
+   "equipment": [
+    "oven"
+   ],
+   "source": "povarenok",
+   "note": "«мясо» без уточнения — условно beef; в тексте «мясорубка или комбайн»"
+  },
+  {
+   "url": "https://www.povarenok.ru/recipes/show/9420/",
+   "title": "Праздничный рулет из лаваша с грибами",
+   "likes": 9010,
+   "rubrics": [
+    "Блюда из лаваша",
+    "Рулеты из лаваша"
+   ],
+   "ingredients": [
+    "Лаваш",
+    "Майонез",
+    "Петрушка",
+    "Грибы",
+    "Сыр твердый",
+    "Масло сливочное"
+   ],
+   "steps_in_data": true,
+   "dish_type": "snack",
+   "cuisine": "other",
+   "protein_kind": "none",
+   "equipment": [],
+   "source": "povarenok",
+   "note": "шагов в данных нет"
+  },
+  {
+   "url": "https://www.povarenok.ru/recipes/show/30954/",
+   "title": "Шаурма",
+   "likes": 6074,
+   "rubrics": [
+    "Блюда из лаваша",
+    "Рулеты из лаваша"
+   ],
+   "ingredients": [
+    "Лаваш",
+    "Грудка куриная",
+    "Огурец",
+    "Помидор",
+    "Лук репчатый",
+    "Капуста белокочанная",
+    "Морковь",
+    "Сыр твердый",
+    "Майонез",
+    "Кетчуп",
+    "Карри"
+   ],
+   "steps_in_data": true,
+   "dish_type": "main",
+   "cuisine": "other",
+   "protein_kind": "chicken",
+   "equipment": [],
+   "source": "povarenok",
+   "note": "шаурма; рубрика «Рулеты из лаваша» даёт snack; «разогреть в микроволновке» — необязательно"
   }
  ]
 }

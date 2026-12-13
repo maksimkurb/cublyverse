@@ -19,6 +19,7 @@ import (
 	"github.com/maksimkurb/cublyverse/internal/features/craft"
 	"github.com/maksimkurb/cublyverse/internal/features/craft/catalog"
 	"github.com/maksimkurb/cublyverse/internal/features/food"
+	foodagent "github.com/maksimkurb/cublyverse/internal/features/food/agent"
 	"github.com/maksimkurb/cublyverse/internal/features/reminders"
 	"github.com/maksimkurb/cublyverse/internal/httpapi"
 	"github.com/maksimkurb/cublyverse/internal/imageproxy"
@@ -124,7 +125,8 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 
 	// Food notifications use the same messenger delivery as reminders: it sends
 	// every message the way the recipient chose in their delivery mode.
-	foodService := food.New(st, workspaces, food.WithDelivery(delivery), food.WithNotifier(food.NewPgNotifier(st)))
+	voiceSTT, voiceChat, _ := foodagent.FromConfig(cfg.Food, logger)
+	foodService := food.New(st, workspaces, food.WithDelivery(delivery), food.WithNotifier(food.NewPgNotifier(st)), food.WithVoice(voiceSTT, voiceChat))
 	foodHub := food.NewHub(st, workspaces, food.DefaultStreamConfig())
 	foodHub.AttachService(foodService)
 	foodHub.Start(context.Background())

@@ -1,0 +1,485 @@
+package food
+
+// Voice requests (docs/food/DESIGN.md section 7, story F9-3): recorded audio
+// or a corrected transcript goes through STT and the agent, and the validated
+// answer becomes a pending proposal of the speaker. Nothing is written before
+// the agent answer passes the same strict validation as any other proposal:
+// garbage from the model is rejected and nothing is stored.
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"hash/fnv"
+	"log/slog"
+	"strings"
+	"time"
+
+	"github.com/maksimkurb/cublyverse/internal/features/food/agent"
+	"github.com/maksimkurb/cublyverse/internal/store"
+	"github.com/maksimkurb/cublyverse/internal/store/db"
+	"github.com/maksimkurb/cublyverse/internal/workspace"
+)
+
+// Voice error codes travel to the client as SSE `error {code}` events
+// (DESIGN section 7).
+const (
+	VoiceDisabled  = "voice_disabled"
+	VoiceSTTFailed = "stt_failed"
+	VoiceAgentFail = "agent_failed"
+	VoiceAgentDis  = "agent_invalid"
+	VoiceTooLong   = "too_long"
+	VoiceRateLimit = "rate_limited"
+)
+
+// Voice limits (DESIGN section 7).
+const (
+	// VoiceMaxAudioBytes caps the decoded audio (60 seconds, 2 MB).
+	VoiceMaxAudioBytes = 2 << 20
+	// VoiceMaxTextRunes caps a corrected transcript sent instead of audio.
+	VoiceMaxTextRunes = 1000
+	// VoiceMaxAttemptsPerHour caps voice attempts of one user.
+	VoiceMaxAttemptsPerHour = 30
+	// VoiceSnapshotTokenBudget caps the context snapshot sent to the agent.
+	// Tokens are estimated as characters / 4.
+	VoiceSnapshotTokenBudget = 12000
+	// VoiceRateRetention is how long attempt counters live; the cleanup job
+	// owned by this story deletes older rows.
+	VoiceRateRetention = 24 * time.Hour
+	// VoiceRateCleanupInterval is how often the cleanup job runs.
+	VoiceRateCleanupInterval = time.Hour
+)
+
+// lockKeyRateEvents is the advisory lock key of the rate-events cleanup job
+// within LockClassFood.
+const lockKeyRateEvents int32 = 4
+
+// VoiceError is a voice failure the client shows as an `error {code}` event.
+// Anything else is an internal failure (HTTP 500).
+type VoiceError struct {
+	// Code is one of the Voice* constants above.
+	Code string
+}
+
+func (e *VoiceError) Error() string { return "food voice: " + e.Code }
+
+func voiceErr(code string) *VoiceError { return &VoiceError{Code: code} }
+
+// Voice screens the request may come from.
+const (
+	VoiceScreenHome = "home"
+	VoiceScreenWeek = "week"
+	VoiceScreenShop = "shop"
+	VoiceScreenCook = "cook"
+)
+
+// voiceTranscriber is the STT endpoint; *agent.STT implements it, tests
+// inject fakes.
+type voiceTranscriber interface {
+	Transcribe(ctx context.Context, audio []byte, mimeType string) (string, error)
+	Configured() bool
+}
+
+// voiceAgent is the chat endpoint; *agent.Chat implements it, tests inject
+// fakes.
+type voiceAgent interface {
+	Complete(ctx context.Context, r agent.ChatRequest) (agent.ChatResponse, error)
+	Configured() bool
+}
+
+// WithVoice wires the STT and chat clients of voice requests. Without it
+// every request answers voice_disabled.
+func WithVoice(stt voiceTranscriber, chat voiceAgent) Option {
+	return func(s *Service) {
+		s.voiceSTT = stt
+		s.voiceChat = chat
+	}
+}
+
+// voiceLock serialises the requests of one user: the second concurrent
+// request answers rate_limited. The default holds a session-level advisory
+// lock on the hash of the user id (a 32-bit collision answering rate_limited
+// is the accepted risk of DESIGN section 7); tests inject fakes.
+func defaultVoiceLock(st *store.Store) func(ctx context.Context, userID string) (release func(), ok bool, err error) {
+	return func(ctx context.Context, userID string) (func(), bool, error) {
+		h := fnv.New32a()
+		_, _ = h.Write([]byte(userID))
+		return st.TryAdvisoryLock(ctx, LockClassFood, int32(h.Sum32()))
+	}
+}
+
+// WithVoiceLock overrides the per-user serialisation (tests).
+func WithVoiceLock(lock func(ctx context.Context, userID string) (release func(), ok bool, err error)) Option {
+	return func(s *Service) {
+		s.voiceLock = lock
+	}
+}
+
+// VoiceInput is one voice request: either decoded audio or a corrected
+// transcript, plus the screen context the speaker sees.
+type VoiceInput struct {
+	// Audio is the decoded recording; Mime is its type (audio/webm, ...).
+	Audio []byte
+	Mime  string
+	// Text is a corrected transcript instead of audio; STT is skipped.
+	Text string
+	// Screen is home, week, shop or cook (empty reads as home).
+	Screen string
+	// Week is the Monday on the screen (empty reads as the current week).
+	Week string
+	// RecipeID and Step point at the open recipe step (cook mode).
+	RecipeID string
+	Step     *int
+}
+
+// VoiceOutcome is a handled voice request: the transcript every caller gets,
+// plus either the stored proposal or a bare reply when the agent changed
+// nothing.
+type VoiceOutcome struct {
+	Transcript string
+	Proposal   *Proposal
+	Reply      string
+}
+
+// Voice handles one voice request: rate limit and serialisation, STT, the
+// agent call with a context snapshot, strict validation of the answer and,
+// unless the agent changed nothing, a pending proposal via CreateProposal
+// (F9-2 validates every operation again, including allergen safety, before
+// anything is written).
+func (s *Service) Voice(ctx context.Context, userID, workspaceID string, in VoiceInput) (VoiceOutcome, error) {
+	screen := strings.TrimSpace(in.Screen)
+	if screen == "" {
+		screen = VoiceScreenHome
+	}
+	switch screen {
+	case VoiceScreenHome, VoiceScreenWeek, VoiceScreenShop, VoiceScreenCook:
+	default:
+		return VoiceOutcome{}, invalid("Неизвестный экран «%s».", in.Screen)
+	}
+	if len(in.Audio) > 0 && strings.TrimSpace(in.Text) != "" {
+		return VoiceOutcome{}, invalid("Нужно что-то одно: аудио или текст.")
+	}
+	if len(in.Audio) == 0 && strings.TrimSpace(in.Text) == "" {
+		return VoiceOutcome{}, invalid("Нет ни аудио, ни текста.")
+	}
+	if len(in.Audio) > VoiceMaxAudioBytes {
+		return VoiceOutcome{}, voiceErr(VoiceTooLong)
+	}
+	text := strings.TrimSpace(in.Text)
+	if n := len([]rune(text)); n > VoiceMaxTextRunes {
+		return VoiceOutcome{}, invalid("Текст не длиннее %d символов.", VoiceMaxTextRunes)
+	}
+	week := strings.TrimSpace(in.Week)
+	if week != "" {
+		monday, err := parsePlanDay(week)
+		if err != nil {
+			return VoiceOutcome{}, err
+		}
+		if monday.Weekday() != time.Monday {
+			return VoiceOutcome{}, invalid("Неделя должна начинаться с понедельника.")
+		}
+	}
+	if _, err := s.Space(ctx, userID, workspaceID); err != nil {
+		return VoiceOutcome{}, err
+	}
+	if s.voiceSTT == nil || s.voiceChat == nil || !s.voiceSTT.Configured() || !s.voiceChat.Configured() {
+		return VoiceOutcome{}, voiceErr(VoiceDisabled)
+	}
+	if week == "" {
+		def, err := s.DefaultWeek(ctx, userID, workspaceID)
+		if err != nil {
+			return VoiceOutcome{}, err
+		}
+		week = def
+	}
+
+	lock := s.voiceLock
+	if lock == nil {
+		lock = defaultVoiceLock(s.st)
+	}
+	release, ok, err := lock(ctx, userID)
+	if err != nil {
+		return VoiceOutcome{}, fmt.Errorf("take voice lock: %w", err)
+	}
+	if !ok {
+		return VoiceOutcome{}, voiceErr(VoiceRateLimit)
+	}
+	defer release()
+
+	uid, err := workspace.ParseID(userID)
+	if err != nil {
+		return VoiceOutcome{}, workspace.ErrNotFound
+	}
+	wid, err := workspace.ParseID(workspaceID)
+	if err != nil {
+		return VoiceOutcome{}, workspace.ErrNotFound
+	}
+	if n, err := s.st.Queries().CountFoodPendingByAuthor(ctx, db.CountFoodPendingByAuthorParams{WorkspaceID: wid, UserID: uid}); err != nil {
+		return VoiceOutcome{}, fmt.Errorf("count pending proposals: %w", err)
+	} else if n >= MaxPendingProposals {
+		return VoiceOutcome{}, voiceErr(VoiceRateLimit)
+	}
+	if n, err := s.st.Queries().CountFoodRateEventsSince(ctx, db.CountFoodRateEventsSinceParams{
+		UserID: uid, Kind: "voice", At: s.now().Add(-time.Hour),
+	}); err != nil {
+		return VoiceOutcome{}, fmt.Errorf("count voice attempts: %w", err)
+	} else if n >= VoiceMaxAttemptsPerHour {
+		return VoiceOutcome{}, voiceErr(VoiceRateLimit)
+	}
+	if err := s.st.Queries().RecordFoodRateEvent(ctx, db.RecordFoodRateEventParams{UserID: uid, Kind: "voice"}); err != nil {
+		return VoiceOutcome{}, fmt.Errorf("record voice attempt: %w", err)
+	}
+
+	transcript := text
+	if transcript == "" {
+		got, err := s.voiceSTT.Transcribe(ctx, in.Audio, in.Mime)
+		if err != nil || strings.TrimSpace(got) == "" {
+			return VoiceOutcome{}, voiceErr(VoiceSTTFailed)
+		}
+		transcript = strings.TrimSpace(got)
+	}
+
+	snapshot, err := s.voiceSnapshot(ctx, userID, workspaceID, screen, week, in.RecipeID)
+	if err != nil {
+		return VoiceOutcome{}, err
+	}
+	answer, err := s.voiceChat.Complete(ctx, agent.ChatRequest{
+		Messages: []agent.Message{
+			{Role: "system", Content: voiceSystemPrompt},
+			{Role: "user", Content: "Просьба: " + transcript + "\n\nКонтекст:\n" + snapshot},
+		},
+		Tools:     []agent.Tool{agent.SubmitProposalTool()},
+		ForceTool: true,
+	})
+	if err != nil {
+		return VoiceOutcome{}, voiceErr(VoiceAgentFail)
+	}
+	reply, ops, memories, err := parseVoiceAnswer(answer)
+	if err != nil {
+		return VoiceOutcome{}, voiceErr(VoiceAgentDis)
+	}
+	if len(ops) == 0 && len(memories) == 0 {
+		if strings.TrimSpace(reply) == "" {
+			return VoiceOutcome{}, voiceErr(VoiceAgentDis)
+		}
+		return VoiceOutcome{Transcript: transcript, Reply: reply}, nil
+	}
+	proposal, err := s.CreateProposal(ctx, userID, workspaceID, ProposalInput{
+		Source: "voice", Screen: &screen, Transcript: &transcript,
+		Explanation: reply, Ops: ops, Memories: memories,
+	})
+	if err != nil {
+		var verr *ValidationError
+		var uerr *UnsafeRecipeError
+		var cerr *ConflictError
+		switch {
+		case errors.As(err, &verr), errors.As(err, &uerr), errors.As(err, &cerr):
+			// The model answer failed validation: nothing was written.
+			// A full pending list is a limit, not garbage.
+			if errors.As(err, &verr) {
+				if n, cerr := s.st.Queries().CountFoodPendingByAuthor(ctx, db.CountFoodPendingByAuthorParams{WorkspaceID: wid, UserID: uid}); cerr == nil && n >= MaxPendingProposals {
+					return VoiceOutcome{}, voiceErr(VoiceRateLimit)
+				}
+			}
+			return VoiceOutcome{}, voiceErr(VoiceAgentDis)
+		default:
+			return VoiceOutcome{}, err
+		}
+	}
+	return VoiceOutcome{Transcript: transcript, Proposal: &proposal, Reply: reply}, nil
+}
+
+// voiceSystemPrompt bounds the agent: Russian answers, the fixed operation
+// vocabulary, no leaving the module.
+const voiceSystemPrompt = `Ты — помощник семьи по еде. Отвечай по-русски, коротко.
+Разбери просьбу в вызов submit_proposal: reply — короткий ответ человеку, ops — изменения, memories — что запомнить о вкусах говорящего.
+Правила:
+- используй только перечисленные операции, ничего не выдумывай;
+- pantry.upsert ищет строку по названию, pantry.level меняет уровень существующей строки по её id из контекста;
+- «кончилось» — pantry.level out и shop.add; «надо купить» — только shop.add;
+- причины «жирно», «долго», «остро», «не люблю продукт» — это memories, а не правки;
+- если просьба непонятна или ничего менять не надо — верни только reply без ops и memories.`
+
+// parseVoiceAnswer strictly decodes the model answer: exactly one
+// submit_proposal call, known top-level fields, decodable operations. Any
+// deviation is garbage: the caller answers agent_invalid and writes nothing.
+func parseVoiceAnswer(answer agent.ChatResponse) (string, []ProposalOp, []ProposalMemory, error) {
+	var args json.RawMessage
+	found := false
+	for _, tc := range answer.ToolCalls {
+		if tc.Name != "submit_proposal" {
+			continue
+		}
+		if found {
+			return "", nil, nil, errors.New("food voice: two submit_proposal calls")
+		}
+		found = true
+		args = tc.Arguments
+	}
+	if !found {
+		return "", nil, nil, errors.New("food voice: no submit_proposal call")
+	}
+	var decoded struct {
+		Reply    string           `json:"reply"`
+		Ops      []ProposalOp     `json:"ops"`
+		Memories []ProposalMemory `json:"memories"`
+	}
+	dec := json.NewDecoder(bytes.NewReader(args))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&decoded); err != nil {
+		return "", nil, nil, fmt.Errorf("food voice: bad arguments: %w", err)
+	}
+	if decoded.Ops == nil {
+		decoded.Ops = []ProposalOp{}
+	}
+	if decoded.Memories == nil {
+		decoded.Memories = []ProposalMemory{}
+	}
+	return decoded.Reply, decoded.Ops, decoded.Memories, nil
+}
+
+// voiceSnapshot renders the context the agent reasons over: the week on the
+// screen, the at-home rows, the shopping list, the speaker's preferences, the
+// week comments and up to three planner candidates per slot of the week.
+// Only the speaker's own notes travel; nobody else's notes and nobody's
+// notification settings do (DESIGN section 7, privacy).
+func (s *Service) voiceSnapshot(ctx context.Context, userID, workspaceID, screen, week, recipeID string) (string, error) {
+	plan, err := s.WeekPlan(ctx, userID, workspaceID, week)
+	if err != nil {
+		return "", err
+	}
+	pantry, err := s.ListPantry(ctx, userID, workspaceID)
+	if err != nil {
+		return "", err
+	}
+	shopping, err := s.ShoppingList(ctx, userID, workspaceID, week)
+	if err != nil {
+		return "", err
+	}
+	prefs, err := s.Prefs(ctx, userID, workspaceID)
+	if err != nil {
+		return "", err
+	}
+	mine, err := s.MemberPrefs(ctx, userID, workspaceID)
+	if err != nil {
+		return "", err
+	}
+	comments, err := s.PlanComments(ctx, userID, workspaceID, week)
+	if err != nil {
+		return "", err
+	}
+	wid, err := workspace.ParseID(workspaceID)
+	if err != nil {
+		return "", workspace.ErrNotFound
+	}
+	diets, err := s.st.Queries().ListFoodMemberDiets(ctx, wid)
+	if err != nil {
+		return "", fmt.Errorf("list member diets: %w", err)
+	}
+	never, err := s.neverNames(ctx, diets)
+	if err != nil {
+		return "", err
+	}
+	snap := voiceContext{
+		Screen: screen, Week: week, Speaker: voiceSpeaker(diets, userID),
+		Plan: voicePlan(plan), Pantry: voicePantry(pantry),
+		Shopping: voiceShopping(shopping), Prefs: snapPrefs(prefs),
+		Mine: snapMine(mine), Comments: voiceComments(comments),
+		Others: voiceOthers(diets, userID, never),
+	}
+	if recipeID != "" {
+		snap.Recipe = &recipeID
+	}
+	snap.Candidates = s.voiceCandidates(ctx, userID, workspaceID, week, prefs)
+	return snap.render()
+}
+
+// voiceCandidates ranks up to three planner replacements per slot of the
+// week, the same ranking the week planner offers.
+func (s *Service) voiceCandidates(ctx context.Context, userID, workspaceID, week string, prefs Prefs) []voiceSlotCandidates {
+	monday, err := parsePlanDay(week)
+	if err != nil {
+		return nil
+	}
+	var out []voiceSlotCandidates
+	for d := 0; d < 7; d++ {
+		day := monday.AddDate(0, 0, d)
+		meals := prefs.Meals.Weekday
+		if day.Weekday() == time.Saturday || day.Weekday() == time.Sunday {
+			meals = prefs.Meals.Weekend
+		}
+		for _, slot := range meals {
+			alt, err := s.SlotAlternatives(ctx, userID, workspaceID, formatPlanDay(day), slot, nil)
+			if err != nil || len(alt.Items) == 0 {
+				continue
+			}
+			items := make([]voiceCandidate, 0, len(alt.Items))
+			for _, it := range alt.Items {
+				if len(items) >= 3 {
+					break
+				}
+				items = append(items, voiceCandidate{
+					RecipeID: it.RecipeID, Title: it.Title,
+					TotalMin: it.TotalMin, Reasons: it.Reasons,
+				})
+			}
+			if len(items) > 0 {
+				out = append(out, voiceSlotCandidates{Day: formatPlanDay(day), Slot: slot, Items: items})
+			}
+		}
+	}
+	return out
+}
+
+// CleanupRateEvents deletes attempt counters older than VoiceRateRetention
+// and reports how many went. F9-3 owns the job (the import story F3-5 reuses
+// it for kind = import).
+func CleanupRateEvents(ctx context.Context, st *store.Store, now time.Time) (int64, error) {
+	n, err := st.Queries().DeleteFoodRateEventsBefore(ctx, now.Add(-VoiceRateRetention))
+	if err != nil {
+		return 0, fmt.Errorf("delete rate events: %w", err)
+	}
+	return n, nil
+}
+
+type rateEventsJob struct {
+	st     *store.Store
+	logger *slog.Logger
+}
+
+func (j *rateEventsJob) Name() string { return "food.rate_events" }
+
+// Run deletes old attempt counters once an hour. Only one replica passes at
+// a time (advisory lock).
+func (j *rateEventsJob) Run(ctx context.Context) error {
+	ticker := time.NewTicker(VoiceRateCleanupInterval)
+	defer ticker.Stop()
+	for {
+		if err := j.pass(ctx); err != nil && ctx.Err() == nil {
+			j.logger.ErrorContext(ctx, "food rate events cleanup failed", slog.String("error", err.Error()))
+		}
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-ticker.C:
+		}
+	}
+}
+
+func (j *rateEventsJob) pass(ctx context.Context) error {
+	release, ok, err := j.st.TryAdvisoryLock(ctx, LockClassFood, lockKeyRateEvents)
+	if err != nil || !ok {
+		return err
+	}
+	defer release()
+	n, err := CleanupRateEvents(ctx, j.st, time.Now())
+	if err != nil {
+		return err
+	}
+	if n > 0 {
+		j.logger.InfoContext(ctx, "food rate events removed", slog.Int64("count", n))
+	}
+	return nil
+}

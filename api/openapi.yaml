@@ -4546,6 +4546,90 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
 
+  /workspaces/{id}/food/voice:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+    post:
+      operationId: foodVoice
+      tags:
+        - food
+      summary: Handle a voice request of a food space
+      description: |
+        Accepts either recorded audio (`audio_base64` with its `mime`, webm/opus
+        from `MediaRecorder` as is, up to 60 seconds and 2 MB before encoding)
+        or a corrected transcript (`text`, up to 1000 characters). The server
+        recognises the audio (STT), asks the agent with a snapshot of the
+        space (the week on the screen, "at home" rows, the shopping list,
+        the speaker's preferences, week comments and up to three planner
+        candidates per slot of the week, no more than 12000 tokens) and stores
+        the validated answer as a pending proposal of the speaker that a person
+        then confirms. Audio is never stored; the transcript is kept in the
+        proposal for 30 days. No more than 30 attempts per hour and one request
+        of the user at a time. Answers with a `text/event-stream` of
+        `transcript`, `proposal`, `reply {text}` and `error {code}`
+        (`voice_disabled`, `stt_failed`, `agent_failed`, `agent_invalid`,
+        `too_long`, `rate_limited`) events. When the agent returns empty
+        operations and memories there is no proposal, only `reply`. Session
+        only: a personal access token gets `403`.
+        This operation is excluded from the strict code generation
+        (`api/oapi-codegen.yaml`); the handler lives in
+        `internal/httpapi/food_voice.go`.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                audio_base64:
+                  type: string
+                  description: Recorded audio, base64 of up to 2 MB of audio bytes.
+                mime:
+                  type: string
+                  description: MIME type of the audio, for example `audio/webm`.
+                  example: audio/webm
+                text:
+                  type: string
+                  description: Corrected transcript instead of audio, up to 1000 characters. Skips recognition.
+                  maxLength: 1000
+                screen:
+                  type: string
+                  description: Screen the request came from.
+                  enum: [home, week, shop, cook]
+                  example: week
+                week:
+                  type: string
+                  description: Monday of the week on the screen, `YYYY-MM-DD`; defaults to the current week.
+                  example: 2026-12-14
+                recipe_id:
+                  type: string
+                  description: Recipe open on the screen (cook mode).
+                step:
+                  type: integer
+                  description: Step open on the screen (cook mode).
+      responses:
+        "200":
+          description: The event stream.
+          content:
+            text/event-stream:
+              schema:
+                type: string
+        "400":
+          description: Neither audio nor text, or the body is not JSON.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
   /workspaces/{id}/food/stream:
     parameters:
       - $ref: "#/components/parameters/WorkspaceID"

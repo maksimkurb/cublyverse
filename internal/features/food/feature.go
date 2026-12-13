@@ -32,7 +32,8 @@ func (f *Feature) RegisterBot(*bot.Router) {}
 func (f *Feature) RegisterMCP(*mcpserver.Server) {}
 
 // Jobs returns the applied-operations cleanup (F7-2), the notification
-// sender (F12-1) and the proposal expiry (F9-2).
+// sender (F12-1), the proposal expiry (F9-2) and the rate-events cleanup
+// (F9-3, shared with the import story F3-5).
 func (f *Feature) Jobs() []feature.Job {
 	if f.service == nil {
 		return nil
@@ -41,5 +42,6 @@ func (f *Feature) Jobs() []feature.Job {
 		&opsCleanupJob{st: f.service.st, logger: slog.Default()},
 		&notifyJob{service: f.service, logger: slog.Default()},
 		&proposalsJob{st: f.service.st, logger: slog.Default()},
+		&rateEventsJob{st: f.service.st, logger: slog.Default()},
 	}
 }

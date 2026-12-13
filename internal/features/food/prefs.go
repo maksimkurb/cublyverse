@@ -82,10 +82,13 @@ type MemberPrefs struct {
 	Allergens          []string
 	NeverIngredients   []string
 	DislikeIngredients []string
-	Notes              []Note
-	Notify             Notify
-	OnboardedAt        *time.Time
-	UpdatedAt          *time.Time
+	// Never and Dislike are the same entries with names for display.
+	Never            []IngredientRef
+	Dislike          []IngredientRef
+	Notes            []Note
+	Notify           Notify
+	OnboardedAt      *time.Time
+	UpdatedAt        *time.Time
 }
 
 // defaultNotify is Notify with everything off.
@@ -181,6 +184,8 @@ func (s *Service) MemberPrefs(ctx context.Context, userID, workspaceID string) (
 		Allergens:          []string{},
 		NeverIngredients:   []string{},
 		DislikeIngredients: []string{},
+		Never:              []IngredientRef{},
+		Dislike:            []IngredientRef{},
 		Notes:              []Note{},
 		Notify:             defaultNotify(),
 	}
@@ -194,6 +199,12 @@ func (s *Service) MemberPrefs(ctx context.Context, userID, workspaceID string) (
 	out.Allergens = row.Allergens
 	out.NeverIngredients = formatIDs(row.NeverIngredients)
 	out.DislikeIngredients = formatIDs(row.DislikeIngredients)
+	if out.Never, err = s.ingredientRefs(ctx, row.NeverIngredients); err != nil {
+		return MemberPrefs{}, err
+	}
+	if out.Dislike, err = s.ingredientRefs(ctx, row.DislikeIngredients); err != nil {
+		return MemberPrefs{}, err
+	}
 	if err := json.Unmarshal(row.Notes, &out.Notes); err != nil {
 		return MemberPrefs{}, fmt.Errorf("decode notes: %w", err)
 	}

@@ -40,6 +40,9 @@ func TestPatPermissionHasNoFoodEntry(t *testing.T) {
 		"/workspaces/6f1c0a3e-5b9d-4a1f-9c2b-7e8d0f1a2b3c/food/shopping/ing:6f1c0a3e-5b9d-4a1f-9c2b-7e8d0f1a2b3d/override",
 		"/workspaces/6f1c0a3e-5b9d-4a1f-9c2b-7e8d0f1a2b3c/food/shopping/ing:6f1c0a3e-5b9d-4a1f-9c2b-7e8d0f1a2b3d/bought",
 		"/workspaces/6f1c0a3e-5b9d-4a1f-9c2b-7e8d0f1a2b3c/food/shopping/export",
+		"/workspaces/6f1c0a3e-5b9d-4a1f-9c2b-7e8d0f1a2b3c/food/ingredients",
+		"/workspaces/6f1c0a3e-5b9d-4a1f-9c2b-7e8d0f1a2b3c/food/prefs",
+		"/workspaces/6f1c0a3e-5b9d-4a1f-9c2b-7e8d0f1a2b3c/food/prefs/me",
 	}
 	methods := []string{http.MethodGet, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete}
 	for _, path := range paths {

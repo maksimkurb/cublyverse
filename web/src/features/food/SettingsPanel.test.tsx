@@ -4,7 +4,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { FoodMemberPrefs, FoodPrefs } from "../../api/client";
 import { makeFakeHost } from "../../test/fakeHost";
 import { renderWithHost } from "../../test/render";
-import { useDeleteMyFoodNote, useFoodPrefs, useMyFoodPrefs, useUpdateFoodPrefs, useUpdateMyFoodPrefs } from "./data";
+import {
+  useDeleteMyFoodNote,
+  useFoodIngredients,
+  useFoodPrefs,
+  useMyFoodPrefs,
+  useUpdateFoodPrefs,
+  useUpdateMyFoodPrefs,
+} from "./data";
 import { SettingsPanel } from "./SettingsPanel";
 
 vi.mock("./data", async (importOriginal) => {
@@ -16,6 +23,7 @@ vi.mock("./data", async (importOriginal) => {
     useUpdateFoodPrefs: vi.fn(),
     useUpdateMyFoodPrefs: vi.fn(),
     useDeleteMyFoodNote: vi.fn(),
+    useFoodIngredients: vi.fn(),
   };
 });
 
@@ -24,6 +32,7 @@ const myPrefsMock = vi.mocked(useMyFoodPrefs);
 const updatePrefsMock = vi.mocked(useUpdateFoodPrefs);
 const updateMyPrefsMock = vi.mocked(useUpdateMyFoodPrefs);
 const deleteNoteMock = vi.mocked(useDeleteMyFoodNote);
+const ingredientsMock = vi.mocked(useFoodIngredients);
 
 function castQuery<T>(value: unknown): T {
   return {
@@ -60,6 +69,8 @@ function makePrefs(overrides: Partial<FoodPrefs> = {}): FoodPrefs {
         allergens: ["milk"],
         never_ingredients: [],
         dislike_ingredients: [],
+        never: [],
+        dislike: [],
       },
     ],
     ...overrides,
@@ -71,6 +82,8 @@ function makeMyPrefs(overrides: Partial<FoodMemberPrefs> = {}): FoodMemberPrefs 
     allergens: [],
     never_ingredients: [],
     dislike_ingredients: [],
+    never: [],
+    dislike: [],
     notes: [],
     notify: { weekly: false, weekly_at: "sun 18:00", morning: false, morning_at: "08:00" },
     onboarded_at: "2026-01-01T00:00:00Z",
@@ -85,6 +98,7 @@ beforeEach(() => {
   updatePrefsMock.mockReturnValue(castMutation(vi.fn().mockResolvedValue({})));
   updateMyPrefsMock.mockReturnValue(castMutation(vi.fn().mockResolvedValue({})));
   deleteNoteMock.mockReturnValue(castMutation(vi.fn().mockResolvedValue(undefined)));
+  ingredientsMock.mockReturnValue(castQuery([]));
 });
 
 describe("food settings", () => {
@@ -190,5 +204,96 @@ describe("food settings", () => {
         body: { aisle_order: ["bread", "dairy", "meat_fish", "grocery", "frozen", "other", "produce"] },
       }),
     );
+  });
+
+  it("shows diet lists by name", () => {
+    myPrefsMock.mockReturnValue(
+      castQuery(
+        makeMyPrefs({
+          never_ingredients: ["id-beet"],
+          dislike_ingredients: ["id-milk"],
+          never: [{ id: "id-beet", name: "Свёкла", aisle: "produce" }],
+          dislike: [{ id: "id-milk", name: "Молоко", aisle: "dairy" }],
+        }),
+      ),
+    );
+    renderWithHost(<SettingsPanel workspaceId="space-1" />, makeFakeHost());
+
+    expect(screen.getByText("Свёкла")).toBeInTheDocument();
+    expect(screen.getByText("Молоко")).toBeInTheDocument();
+    expect(screen.queryByText(/Не ем: 1/)).not.toBeInTheDocument();
+  });
+
+  it("adds an ingredient from the dictionary picker", async () => {
+    const save = vi.fn().mockResolvedValue({});
+    updateMyPrefsMock.mockReturnValue(castMutation(save));
+    ingredientsMock.mockImplementation(((_spaceId: string, q: string) => {
+      if (q.trim() === "свек") {
+        return castQuery([{ id: "id-beet", name: "Свёкла", aisle: "produce" }]);
+      }
+      return castQuery([]);
+    }) as unknown as typeof useFoodIngredients);
+    renderWithHost(<SettingsPanel workspaceId="space-1" />, makeFakeHost());
+
+    fireEvent.change(screen.getByLabelText("Добавить в «не ем»"), { target: { value: "свек" } });
+
+    const add = await screen.findByRole("button", { name: "Добавить Свёкла" });
+    fireEvent.click(add);
+
+    await waitFor(() =>
+      expect(save).toHaveBeenCalledWith({
+        params: { path: { id: "space-1" } },
+        body: { never_ingredients: ["id-beet"] },
+      }),
+    );
+  });
+
+  it("removes a single entry", async () => {
+    const save = vi.fn().mockResolvedValue({});
+    updateMyPrefsMock.mockReturnValue(castMutation(save));
+    myPrefsMock.mockReturnValue(
+      castQuery(
+        makeMyPrefs({
+          never_ingredients: ["id-beet"],
+          never: [{ id: "id-beet", name: "Свёкла", aisle: "produce" }],
+        }),
+      ),
+    );
+    renderWithHost(<SettingsPanel workspaceId="space-1" />, makeFakeHost());
+
+    fireEvent.click(screen.getByRole("button", { name: "Убрать из «не ем»: Свёкла" }));
+
+    await waitFor(() =>
+      expect(save).toHaveBeenCalledWith({
+        params: { path: { id: "space-1" } },
+        body: { never_ingredients: [] },
+      }),
+    );
+  });
+
+  it("never shows other members' lists for editing", () => {
+    prefsMock.mockReturnValue(
+      castQuery(
+        makePrefs({
+          members: [
+            {
+              user_id: "user-2",
+              display_name: "Аня",
+              allergens: [],
+              never_ingredients: ["id-stranger"],
+              dislike_ingredients: [],
+              never: [{ id: "id-stranger", name: "Чужой продукт", aisle: "other" }],
+              dislike: [],
+            },
+          ],
+        }),
+      ),
+    );
+    renderWithHost(<SettingsPanel workspaceId="space-1" />, makeFakeHost());
+
+    // Аня's diet is visible in the members block, but there is no editor for it.
+    expect(screen.getByText(/Чужой продукт/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Убрать из «не ем»: Чужой продукт" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Добавить Чужой продукт" })).not.toBeInTheDocument();
   });
 });

@@ -93,6 +93,39 @@ func (q *Queries) ListFoodCuisines(ctx context.Context) ([]FoodCuisine, error) {
 	return items, nil
 }
 
+const listFoodIngredientRefs = `-- name: ListFoodIngredientRefs :many
+SELECT id, name, aisle FROM food_ingredients
+WHERE id = ANY($1::uuid[])
+`
+
+type ListFoodIngredientRefsRow struct {
+	ID    pgtype.UUID `json:"id"`
+	Name  string      `json:"name"`
+	Aisle string      `json:"aisle"`
+}
+
+// Names and aisles for a set of ingredient ids, any status: settings show the
+// name even when the reference row has since become a draft.
+func (q *Queries) ListFoodIngredientRefs(ctx context.Context, ids []pgtype.UUID) ([]ListFoodIngredientRefsRow, error) {
+	rows, err := q.db.Query(ctx, listFoodIngredientRefs, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListFoodIngredientRefsRow{}
+	for rows.Next() {
+		var i ListFoodIngredientRefsRow
+		if err := rows.Scan(&i.ID, &i.Name, &i.Aisle); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listFoodSources = `-- name: ListFoodSources :many
 SELECT code, name, enabled, attribution FROM food_sources
 ORDER BY code
@@ -113,6 +146,58 @@ func (q *Queries) ListFoodSources(ctx context.Context) ([]FoodSource, error) {
 			&i.Enabled,
 			&i.Attribution,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const searchFoodIngredients = `-- name: SearchFoodIngredients :many
+SELECT i.id, i.name, i.aisle
+FROM food_ingredients i
+WHERE i.status = 'approved'
+  AND (craft_search_text(i.name) LIKE craft_search_text($1::text) || '%'
+       OR craft_search_text(i.name) LIKE '% ' || craft_search_text($1::text) || '%'
+       OR EXISTS (SELECT 1 FROM unnest(i.synonyms) AS s
+                  WHERE craft_search_text(s) LIKE craft_search_text($1::text) || '%'
+                     OR craft_search_text(s) LIKE '% ' || craft_search_text($1::text) || '%')
+       OR craft_search_text(i.name) % craft_search_text($1::text)
+       OR craft_search_text($1::text) <% food_synonyms_text(i.synonyms))
+ORDER BY (craft_search_text(i.name) LIKE craft_search_text($1::text) || '%') DESC,
+         greatest(similarity(craft_search_text(i.name), craft_search_text($1::text)),
+                 word_similarity(craft_search_text($1::text), food_synonyms_text(i.synonyms))) DESC,
+         i.name
+LIMIT $2
+`
+
+type SearchFoodIngredientsParams struct {
+	Query    string `json:"query"`
+	RowLimit int32  `json:"row_limit"`
+}
+
+type SearchFoodIngredientsRow struct {
+	ID    pgtype.UUID `json:"id"`
+	Name  string      `json:"name"`
+	Aisle string      `json:"aisle"`
+}
+
+// Approved ingredients by prefix over the folded name and synonyms (ё as е,
+// lower case, like the catalogue index), with a trigram fallback for typos.
+// The caller folds the query with the same rules as craft_search_text.
+func (q *Queries) SearchFoodIngredients(ctx context.Context, arg SearchFoodIngredientsParams) ([]SearchFoodIngredientsRow, error) {
+	rows, err := q.db.Query(ctx, searchFoodIngredients, arg.Query, arg.RowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SearchFoodIngredientsRow{}
+	for rows.Next() {
+		var i SearchFoodIngredientsRow
+		if err := rows.Scan(&i.ID, &i.Name, &i.Aisle); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

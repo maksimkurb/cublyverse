@@ -93,6 +93,9 @@ type MemberDiet struct {
 	Allergens          []string
 	NeverIngredients   []string
 	DislikeIngredients []string
+	// Never and Dislike are the same entries with names for display.
+	Never   []IngredientRef
+	Dislike []IngredientRef
 }
 
 // MemberDiets lists allergies, "never eat" and "dislike" of every current
@@ -117,12 +120,22 @@ func (s *Service) MemberDiets(ctx context.Context, userID, workspaceID string) (
 		if row.DisplayName != nil {
 			name = *row.DisplayName
 		}
+		never, err := s.ingredientRefs(ctx, row.NeverIngredients)
+		if err != nil {
+			return nil, err
+		}
+		dislike, err := s.ingredientRefs(ctx, row.DislikeIngredients)
+		if err != nil {
+			return nil, err
+		}
 		out = append(out, MemberDiet{
 			UserID:             workspace.FormatID(row.UserID),
 			DisplayName:        name,
 			Allergens:          row.Allergens,
 			NeverIngredients:   formatIDs(row.NeverIngredients),
 			DislikeIngredients: formatIDs(row.DislikeIngredients),
+			Never:              never,
+			Dislike:            dislike,
 		})
 	}
 	return out, nil

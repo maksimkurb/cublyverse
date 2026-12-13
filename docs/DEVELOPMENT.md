@@ -217,7 +217,7 @@ bin/cublyverse food seed          # справочники «Покушать» 
 bin/cublyverse food import run povarenok -file <parquet|каталог> -likes <parquet|каталог>
                                   # каталог рецептов из датасета (возобновляемый)
 bin/cublyverse food import status # ход и итоги импорта по источникам
-bin/cublyverse food recompute all # этапы конвейера (ingredients, ...) по уже загруженным рецептам
+bin/cublyverse food recompute all # этапы конвейера (ingredients, features, ...) по уже загруженным рецептам
 bin/cublyverse food ingredients drafts   # черновики справочника ингредиентов; approve <id> подтверждает
 bin/cublyverse docs mcp --names   # список MCP-инструментов
 bin/cublyverse docs api --check   # полнота OpenAPI-документации

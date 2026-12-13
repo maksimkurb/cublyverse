@@ -719,6 +719,7 @@ UPDATE food_recipes SET
     course = $8, source_rubrics = $9,
     servings = $10, total_min = $11,
     kcal = $12, protein = $13, fat = $14, carbs = $15,
+    nutrition_computed = false,
     steps_annotated_at = NULL
 WHERE id = $16
 `

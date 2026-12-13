@@ -11,6 +11,9 @@ COPY web/package.json web/pnpm-lock.yaml web/pnpm-workspace.yaml ./
 RUN pnpm install --frozen-lockfile
 
 COPY web/ ./
+# The type check covers the unit tests, and the units test imports the vectors
+# it shares with the Go package.
+COPY internal/features/food/units/testdata/vectors.json /src/internal/features/food/units/testdata/
 RUN pnpm run build
 
 # --- Go binary --------------------------------------------------------------

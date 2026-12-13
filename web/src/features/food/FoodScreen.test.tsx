@@ -1,0 +1,387 @@
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { FoodPlan, FoodPlanAlternative, FoodPlanEntry, FoodPrefs, FoodWriteoffPreview } from "../../api/client";
+import { makeFakeHost } from "../../test/fakeHost";
+import { renderWithHost } from "../../test/render";
+import {
+  useClearFoodPlanSlot,
+  useCookFoodPlanSlot,
+  useCreateFoodComment,
+  useDeleteFoodComment,
+  useFoodComments,
+  useFoodPlan,
+  useFoodPrefs,
+  useGenerateFoodPlan,
+  useMoveFoodPlanSlot,
+  useReopenFoodPlanSlot,
+  useSetFoodFeedback,
+  useSetFoodPlanSlot,
+  useSkipFoodPlanSlot,
+  useSuggestFoodAlternatives,
+  useFoodWriteoff,
+} from "./data";
+import { currentMonday, zonedToday } from "./week";
+import FoodScreen from "./FoodScreen";
+
+vi.mock("./data", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./data")>();
+  const mutation = () => ({ mutateAsync: vi.fn().mockResolvedValue(undefined) });
+  const query = (data: unknown) => ({
+    data,
+    isPending: false,
+    isError: false,
+    isSuccess: true,
+    error: null,
+    refetch: vi.fn(),
+  });
+  return {
+    ...actual,
+    useFoodPrefs: vi.fn(() => query(null)),
+    useFoodPlan: vi.fn(() => query(null)),
+    useFoodComments: vi.fn(() => query({ items: [] })),
+    useFoodWriteoff: vi.fn(() => query(null)),
+    useGenerateFoodPlan: vi.fn(mutation),
+    useSetFoodPlanSlot: vi.fn(mutation),
+    useClearFoodPlanSlot: vi.fn(mutation),
+    useCookFoodPlanSlot: vi.fn(mutation),
+    useSkipFoodPlanSlot: vi.fn(mutation),
+    useReopenFoodPlanSlot: vi.fn(mutation),
+    useMoveFoodPlanSlot: vi.fn(mutation),
+    useSuggestFoodAlternatives: vi.fn(mutation),
+    useSetFoodFeedback: vi.fn(mutation),
+    useCreateFoodComment: vi.fn(mutation),
+    useDeleteFoodComment: vi.fn(mutation),
+  };
+});
+
+vi.mock("../workspaces/selection", () => ({
+  useCurrentWorkspace: () => ({ current: { id: "space-1", name: "Семья" } }),
+}));
+vi.mock("../workspaces/SpaceBar", () => ({ SpaceButton: () => null, SpaceState: () => null }));
+vi.mock("../../api/query", () => ({
+  $api: {
+    useQuery: () => ({ data: undefined, isPending: false, isError: false, error: null, refetch: vi.fn() }),
+  },
+}));
+
+const prefsMock = vi.mocked(useFoodPrefs);
+const planMock = vi.mocked(useFoodPlan);
+const commentsMock = vi.mocked(useFoodComments);
+const writeoffMock = vi.mocked(useFoodWriteoff);
+const generateMock = vi.mocked(useGenerateFoodPlan);
+const setSlotMock = vi.mocked(useSetFoodPlanSlot);
+const clearSlotMock = vi.mocked(useClearFoodPlanSlot);
+const cookMock = vi.mocked(useCookFoodPlanSlot);
+const skipMock = vi.mocked(useSkipFoodPlanSlot);
+const reopenMock = vi.mocked(useReopenFoodPlanSlot);
+const moveMock = vi.mocked(useMoveFoodPlanSlot);
+const suggestMock = vi.mocked(useSuggestFoodAlternatives);
+const feedbackMock = vi.mocked(useSetFoodFeedback);
+const createCommentMock = vi.mocked(useCreateFoodComment);
+const deleteCommentMock = vi.mocked(useDeleteFoodComment);
+
+void clearSlotMock;
+void skipMock;
+void reopenMock;
+void moveMock;
+void feedbackMock;
+void deleteCommentMock;
+
+const TZ = "Europe/Moscow";
+const TODAY = zonedToday(TZ);
+const MONDAY = currentMonday(TZ);
+
+function castQuery<T>(value: unknown): T {
+  return {
+    data: value,
+    isPending: false,
+    isError: false,
+    isSuccess: true,
+    error: null,
+    refetch: vi.fn(),
+  } as unknown as T;
+}
+
+function castMutation<T>(mutateAsync: ReturnType<typeof vi.fn>): T {
+  return { mutateAsync } as unknown as T;
+}
+
+function makePrefs(): FoodPrefs {
+  return {
+    timezone: TZ,
+    equipment: ["stove", "oven"],
+    meals: { weekday: ["breakfast", "lunch", "dinner"], weekend: ["breakfast", "dinner"] },
+    servings: 4,
+    servings_auto: false,
+    weekday_max_min: 45,
+    weekend_max_min: 90,
+    cuisines_prefer: [],
+    cuisines_avoid: [],
+    aisle_order: [],
+    onboarded_at: "2026-01-01T00:00:00Z",
+    members: [],
+  } as unknown as FoodPrefs;
+}
+
+let entrySeq = 0;
+function makeEntry(overrides: Partial<FoodPlanEntry> = {}): FoodPlanEntry {
+  entrySeq += 1;
+  return {
+    id: `entry-${entrySeq}`,
+    day: TODAY,
+    slot: "dinner",
+    recipe_id: "recipe-1",
+    title: "Борщ",
+    servings: 4,
+    cook_mode: "cook",
+    leftover_of: null,
+    status: "planned",
+    version: 3,
+    off_schedule: false,
+    unsafe_for: [],
+    missing_equipment: [],
+    warning: null,
+    ...overrides,
+  };
+}
+
+function makePlan(entries: FoodPlanEntry[]): FoodPlan {
+  return {
+    week: MONDAY,
+    entries,
+    summary: { total: 21, fiber_high: 15, low_fat: 18, fish: 0, legume: 1 },
+  };
+}
+
+function makeAlternative(overrides: Partial<FoodPlanAlternative> = {}): FoodPlanAlternative {
+  return {
+    recipe_id: "recipe-2",
+    title: "Щи",
+    total_min: 30,
+    servings: 4,
+    dish_type: "soup",
+    protein_kind: "beef",
+    cuisine: null,
+    course: [],
+    labels: [],
+    rating_bayes: 4.5,
+    views: 100,
+    reasons: ["есть капуста, срок до пт"],
+    ...overrides,
+  };
+}
+
+function makeWriteoff(entry: FoodPlanEntry): FoodWriteoffPreview {
+  return {
+    entry,
+    items: [
+      {
+        pantry_id: "pantry-1",
+        name: "Свёкла",
+        ingredient_id: "ing-1",
+        qty: 500,
+        unit: "г",
+        level: "have",
+        location: "fridge",
+        expires_on: null,
+        need_qty: 350,
+        need_unit: "г",
+        action: "subtract",
+      },
+      {
+        pantry_id: "pantry-2",
+        name: "Морковь",
+        ingredient_id: "ing-2",
+        qty: 200,
+        unit: "г",
+        level: "have",
+        location: "fridge",
+        expires_on: null,
+        need_qty: 180,
+        need_unit: "г",
+        action: "subtract",
+      },
+    ],
+  };
+}
+
+function renderScreen() {
+  const host = makeFakeHost();
+  renderWithHost(<FoodScreen />, host);
+  return host;
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  entrySeq = 0;
+  prefsMock.mockReturnValue(castQuery(makePrefs()));
+  planMock.mockReturnValue(castQuery(makePlan([])));
+  commentsMock.mockReturnValue(castQuery({ items: [] }));
+  writeoffMock.mockReturnValue(castQuery<ReturnType<typeof useFoodWriteoff>>(null));
+  for (const hook of [generateMock, setSlotMock, cookMock, suggestMock, createCommentMock]) {
+    hook.mockReturnValue(castMutation(vi.fn().mockResolvedValue(undefined)));
+  }
+  suggestMock.mockReturnValue(castMutation(vi.fn().mockResolvedValue({ entry: null, items: [] })));
+});
+
+describe("FoodScreen week", () => {
+  it("shows tabs with the week first", () => {
+    renderScreen();
+
+    expect(screen.getByRole("button", { name: "Неделя" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Рецепты" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Купить" })).toBeInTheDocument();
+  });
+
+  it("offers «Собрать неделю» on an empty week", async () => {
+    const mutateAsync = vi.fn().mockResolvedValue({ entries: [], reasons: [], week: MONDAY, seed: 1 });
+    generateMock.mockReturnValue(castMutation(mutateAsync));
+    renderScreen();
+
+    expect(screen.getByText("Неделя пустая")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Собрать неделю" }));
+
+    await waitFor(() =>
+      expect(mutateAsync).toHaveBeenCalledWith({
+        params: { path: { id: "space-1" } },
+        body: { week: MONDAY, mode: "empty" },
+      }),
+    );
+  });
+
+  it("shows the summary and asks before «Собрать заново»", async () => {
+    planMock.mockReturnValue(castQuery(makePlan([makeEntry()])));
+    const mutateAsync = vi.fn().mockResolvedValue({ entries: [], reasons: [], week: MONDAY, seed: 2 });
+    generateMock.mockReturnValue(castMutation(mutateAsync));
+    const host = renderScreen();
+
+    expect(screen.getByText("Борщ")).toBeInTheDocument();
+    expect(screen.getByText("15 из 21")).toBeInTheDocument();
+    // One lime button at most; a full week keeps none on the screen itself.
+    expect(document.querySelectorAll(".cv-btn--primary")).toHaveLength(0);
+
+    fireEvent.click(screen.getByRole("button", { name: "Собрать заново" }));
+    expect(host.showConfirm).toHaveBeenCalled();
+    await waitFor(() =>
+      expect(mutateAsync).toHaveBeenCalledWith({
+        params: { path: { id: "space-1" } },
+        body: { week: MONDAY, mode: "all" },
+      }),
+    );
+  });
+
+  it("formats big numbers in Russian", () => {
+    planMock.mockReturnValue(
+      castQuery({
+        ...makePlan([makeEntry()]),
+        summary: { total: 1049, fiber_high: 1000, low_fat: 900, fish: 2, legume: 0 },
+      }),
+    );
+    renderScreen();
+
+    expect(screen.getByText(/1\s000 из 1\s049/)).toBeInTheDocument();
+  });
+
+  it("replaces a slot in one tap on the candidate", async () => {
+    planMock.mockReturnValue(castQuery(makePlan([makeEntry()])));
+    const suggest = vi.fn().mockResolvedValue({ entry: makeEntry(), items: [makeAlternative()] });
+    suggestMock.mockReturnValue(castMutation(suggest));
+    const apply = vi.fn().mockResolvedValue(makeEntry({ recipe_id: "recipe-2", title: "Щи" }));
+    setSlotMock.mockReturnValue(castMutation(apply));
+    renderScreen();
+
+    fireEvent.click(screen.getByRole("button", { name: "Заменить" }));
+    await waitFor(() => expect(screen.getByText("Щи")).toBeInTheDocument());
+    expect(screen.getByText("есть капуста, срок до пт")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Заменить на Щи" }));
+    await waitFor(() =>
+      expect(apply).toHaveBeenCalledWith({
+        params: { path: { id: "space-1", day: TODAY, slot: "dinner" } },
+        body: { recipe_id: "recipe-2", leftover_days: 0, version: 3 },
+      }),
+    );
+  });
+
+  it("sends the selected write-off when cooking", async () => {
+    const entry = makeEntry();
+    planMock.mockReturnValue(castQuery(makePlan([entry])));
+    writeoffMock.mockReturnValue(castQuery(makeWriteoff(entry)));
+    const cooked = vi.fn().mockResolvedValue(entry);
+    cookMock.mockReturnValue(castMutation(cooked));
+    renderScreen();
+
+    fireEvent.click(screen.getByRole("button", { name: "Приготовили" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText("Свёкла")).toBeInTheDocument();
+
+    fireEvent.click(within(dialog).getByRole("checkbox", { name: "Списать: Морковь" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Приготовили" }));
+
+    await waitFor(() => expect(cooked).toHaveBeenCalledTimes(1));
+    const call = cooked.mock.calls[0]?.[0] as { body: { writeoff: unknown[]; version: number; op_id: unknown } };
+    expect(call.body.writeoff).toEqual([{ pantry_id: "pantry-1", action: "subtract", qty: 350 }]);
+    expect(call.body.version).toBe(3);
+    expect(typeof call.body.op_id).toBe("string");
+    // The rating prompt follows the cooked mark.
+    expect(await screen.findByText("Как получилось?")).toBeInTheDocument();
+  });
+
+  it("asks for confirmation first for an unsafe dish", async () => {
+    const entry = makeEntry({ unsafe_for: [{ user_id: "user-2", display_name: "Аня" }] });
+    planMock.mockReturnValue(castQuery(makePlan([entry])));
+    writeoffMock.mockReturnValue(castQuery(makeWriteoff(entry)));
+    const cooked = vi.fn().mockResolvedValue(entry);
+    cookMock.mockReturnValue(castMutation(cooked));
+    renderScreen();
+
+    expect(screen.getByText("Небезопасно для: Аня")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Приготовили" }));
+
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText(/Сначала подтвердите/)).toBeInTheDocument();
+    expect(writeoffMock.mock.calls.at(-1)?.[3]).toBe(false);
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Всё равно приготовлено" }));
+    await waitFor(() => expect(within(dialog).getByText("Свёкла")).toBeInTheDocument());
+    expect(writeoffMock.mock.calls.at(-1)?.[3]).toBe(true);
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Приготовили" }));
+    await waitFor(() => expect(cooked).toHaveBeenCalledTimes(1));
+    const call = cooked.mock.calls[0]?.[0] as { body: Record<string, unknown> };
+    expect(call.body.confirm_unsafe).toBe(true);
+  });
+
+  it("leaves and shows day comments as text", async () => {
+    planMock.mockReturnValue(castQuery(makePlan([makeEntry()])));
+    commentsMock.mockReturnValue(
+      castQuery({
+        items: [
+          {
+            id: "comment-1",
+            day: TODAY,
+            text: "в пятницу что-нибудь побыстрее",
+            author: { user_id: "user-2", display_name: "Аня" },
+            created_at: "2026-01-05T10:00:00Z",
+          },
+        ],
+      }),
+    );
+    const created = vi.fn().mockResolvedValue({});
+    createCommentMock.mockReturnValue(castMutation(created));
+    renderScreen();
+
+    expect(screen.getByText("в пятницу что-нибудь побыстрее")).toBeInTheDocument();
+    expect(screen.getByText("Аня")).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("Пожелание к дню"), { target: { value: "а в субботу — плов" } });
+    fireEvent.click(screen.getByRole("button", { name: "Отправить" }));
+    await waitFor(() =>
+      expect(created).toHaveBeenCalledWith({
+        params: { path: { id: "space-1" } },
+        body: { day: TODAY, text: "а в субботу — плов" },
+      }),
+    );
+  });
+});

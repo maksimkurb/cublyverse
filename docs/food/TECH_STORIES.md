@@ -406,7 +406,7 @@ allergens`).
 - Ложных склеек по выборке N-4 ≤ 2 %, иначе правка правила `dedupe_key`
   (FR-CAT-2).
 
-### ⬜ F2-10 — Предложения справочника от LLM · S
+### ✅ F2-10 — Предложения справочника от LLM · S
 Что сделать: ежедневная задача (`feature.Job` под блокировкой F7-2, только
 при `FOOD_IMPORT_SYNC=1`): 200 самых частых `food_ingredient_unmatched` в
 LLM (`FOOD_ENRICH_MODEL`), ответ — по JSON Schema в `importer/llm` —

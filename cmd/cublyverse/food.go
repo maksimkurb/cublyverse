@@ -17,7 +17,9 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/maksimkurb/cublyverse/internal/config"
 	"github.com/maksimkurb/cublyverse/internal/features/food"
+	"github.com/maksimkurb/cublyverse/internal/features/food/agent"
 	"github.com/maksimkurb/cublyverse/internal/features/food/importer"
 	"github.com/maksimkurb/cublyverse/internal/features/food/seed"
 )
@@ -245,11 +247,15 @@ func runFoodSeed(ctx context.Context, args []string, stdout, stderr io.Writer) e
 	return nil
 }
 
-// runFoodIngredients lists and approves draft reference ingredients: a draft
-// takes no part in nutrition or allergen checks until the owner approves it.
+// runFoodIngredients lists and approves draft reference ingredients (a draft
+// takes no part in nutrition or allergen checks until the owner approves it),
+// and resolves the most frequent unknown names through the LLM.
 func runFoodIngredients(ctx context.Context, args []string, stdout, stderr io.Writer) error {
-	if len(args) == 0 || (args[0] != "drafts" && args[0] != "approve") {
-		return fmt.Errorf("food ingredients needs drafts or approve <id>")
+	if len(args) == 0 || (args[0] != "drafts" && args[0] != "approve" && args[0] != "resolve") {
+		return fmt.Errorf("food ingredients needs drafts, approve <id> or resolve [--limit N]")
+	}
+	if args[0] == "resolve" {
+		return runFoodIngredientsResolve(ctx, args[1:], stdout, stderr)
 	}
 	cmd := args[0]
 	flags := flag.NewFlagSet("food ingredients "+cmd, flag.ContinueOnError)
@@ -259,7 +265,7 @@ func runFoodIngredients(ctx context.Context, args []string, stdout, stderr io.Wr
 		return err
 	}
 	if cmd == "drafts" && flags.NArg() != 0 || cmd == "approve" && flags.NArg() != 1 {
-		return fmt.Errorf("usage: food ingredients drafts | food ingredients approve <id>")
+		return fmt.Errorf("usage: food ingredients drafts | food ingredients approve <id> | food ingredients resolve [--limit N]")
 	}
 	var id uuid.UUID
 	if cmd == "approve" {
@@ -299,6 +305,56 @@ func runFoodIngredients(ctx context.Context, args []string, stdout, stderr io.Wr
 	}
 	for _, d := range drafts {
 		fmt.Fprintf(stdout, "%s  %s  (%s)\n", uuid.UUID(d.ID.Bytes), d.Name, strings.Join(d.Synonyms, ", "))
+	}
+	return nil
+}
+
+// runFoodIngredientsResolve asks the LLM about the most frequent unresolved
+// ingredient names and stores the validated outcome (F2-10): mappings to
+// approved ingredients as synonyms to remember, or new draft ingredients.
+// The answer is validated in memory first: anything off schema discards the
+// whole pass and writes nothing. The pass shares the daily budget of 200
+// names with the background job. The recipes themselves are untouched: a
+// repeated `food import run` applies the new synonyms.
+func runFoodIngredientsResolve(ctx context.Context, args []string, stdout, stderr io.Writer) error {
+	flags := flag.NewFlagSet("food ingredients resolve", flag.ContinueOnError)
+	flags.SetOutput(stderr)
+	databaseURL := flags.String("database-url", "", "PostgreSQL URL; defaults to DATABASE_URL")
+	limit := flags.Int("limit", importer.MaxResolveNames, "unmatched names to send to the model (at most 200 a day, shared with the background job)")
+	if err := flags.Parse(args); err != nil {
+		return err
+	}
+	if flags.NArg() != 0 {
+		return errors.New("food ingredients resolve takes no arguments")
+	}
+	if *limit < 1 {
+		return fmt.Errorf("food ingredients resolve needs a positive --limit, got %d", *limit)
+	}
+	st, _, err := openCatalogStore(ctx, *databaseURL, stderr)
+	if err != nil {
+		return err
+	}
+	defer st.Close()
+	fcfg, err := config.FoodFromEnv()
+	if err != nil {
+		return err
+	}
+	logger := slog.New(slog.NewTextHandler(stderr, &slog.HandlerOptions{Level: slog.LevelInfo}))
+	_, _, enrich := agent.FromConfig(fcfg, logger)
+	rep, err := (&importer.Resolver{Store: st, Log: logger, LockClass: food.LockClassFood}).Resolve(ctx, enrich, *limit)
+	if err != nil {
+		return err
+	}
+	switch {
+	case rep.Budgeted:
+		fmt.Fprintln(stdout, "daily budget spent: no names sent, try tomorrow")
+	case rep.Sent == 0:
+		fmt.Fprintln(stdout, "no unresolved ingredient names")
+	default:
+		fmt.Fprintf(stdout, "sent %d: %d mapped, %d drafts\n", rep.Sent, rep.Mapped, rep.Drafts)
+		// The new synonyms match lines the catalogue already holds only
+		// when the recipes are normalized again.
+		fmt.Fprintln(stdout, "re-run the import to apply the new synonyms")
 	}
 	return nil
 }

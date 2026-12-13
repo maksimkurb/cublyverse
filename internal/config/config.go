@@ -211,6 +211,13 @@ func LoadFrom(getenv func(string) string) (Config, error) {
 	return cfg, nil
 }
 
+// FoodFromEnv reads the FOOD_* variables of the process environment, for
+// entry points (like `food ingredients resolve`) that need the food
+// configuration without the whole server configuration.
+func FoodFromEnv() (FoodConfig, error) {
+	return foodFromEnv(os.Getenv, os.Getenv("PUBLIC_BASE_URL"))
+}
+
 // foodFromEnv reads the FOOD_* variables.
 func foodFromEnv(getenv func(string) string, publicBaseURL string) (FoodConfig, error) {
 	f := FoodConfig{

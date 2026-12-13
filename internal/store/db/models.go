@@ -462,6 +462,11 @@ type FoodRecipeStep struct {
 	ImageUrl      *string     `json:"image_url"`
 }
 
+type FoodResolveRun struct {
+	Day   pgtype.Date `json:"day"`
+	Names int32       `json:"names"`
+}
+
 type FoodShoppingManual struct {
 	ID           pgtype.UUID `json:"id"`
 	WorkspaceID  pgtype.UUID `json:"workspace_id"`

@@ -64,8 +64,9 @@ cublyverse migrate status
 | 00034 | `00034_food_notifications.sql` | «Покушать», уведомления (F12-1, DESIGN §8): `food_notifications_sent` (`workspace_id`, `user_id`, `kind` ∈ `weekly`/`morning`, `for_date` — местная дата; PK все четыре) — задача раз в 5 минут под advisory lock отправляет не больше одного уведомления на дату. Личные строки уходят с пользователем, общие — с пространством. |
 | 00035 | `00035_food_presence.sql` | «Покушать», живой поток (F7-1, DESIGN §6): `food_presence` (`workspace_id`, `user_id`, heartbeat открытого потока `last_seen`; PK оба) — «в модуле» значит `last_seen` не старше TTL (75 с). Личные строки уходят с пользователем, всё — с пространством. |
 | 00036 | `00036_food_proposals.sql` | «Покушать», предложения (F9-2, DESIGN §7): `food_proposals` (`workspace_id`, `user_id` автора, `source` ∈ `voice`/`mcp`, `screen`, `transcript`, `explanation`, `ops`/`memories` jsonb, `status` ∈ `pending`/`applied`/`rejected`/`expired`, `personal_status` ∈ `none`/`pending`/`applied`/`dropped`, `error`, `apply_until` 48 ч, `purge_at` 30 дней). Личное уходит с пользователем, всё — с пространством. |
+| 00037 | `00037_food_resolve_runs.sql` | «Покушать», суточный бюджет разбора справочника LLM (F2-10, DESIGN §3): `food_resolve_runs` (`day`, `names`) — сколько неопознанных названий ушло модели за день; задача и команда вместе — не больше 200 в сутки. Down удаляет таблицу.
 
-Нумерация не переиспользуется: следующая миграция — `00037_<тема>.sql`.
+Нумерация не переиспользуется: следующая миграция — `00038_<тема>.sql`.
 `make check` сверяет, что каждый файл из `internal/store/migrations/*.sql`
 упомянут в этом документе.
 

@@ -1,0 +1,245 @@
+import "fake-indexeddb/auto";
+
+import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { FoodPantryItem } from "../../api/client";
+import { makeFakeHost } from "../../test/fakeHost";
+import { renderWithHost } from "../../test/render";
+import {
+  useAdjustFoodPantry,
+  useCreateFoodPantry,
+  useDeleteFoodPantry,
+  useFoodPantry,
+  useFoodPrefs,
+  useUpdateFoodPantry,
+} from "./data";
+import { clearFoodQueueForTests, listFoodOps } from "./offline";
+import { PantryPanel } from "./PantryPanel";
+
+vi.mock("./data", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./data")>();
+  const query = (data: unknown) => ({
+    data,
+    isPending: false,
+    isError: false,
+    isSuccess: true,
+    error: null,
+    refetch: vi.fn(),
+    dataUpdatedAt: 0,
+  });
+  return {
+    ...actual,
+    useFoodPrefs: vi.fn(() => query(null)),
+    useFoodPantry: vi.fn(() => query(null)),
+    useCreateFoodPantry: vi.fn(() => ({ mutateAsync: vi.fn() })),
+    useUpdateFoodPantry: vi.fn(() => ({ mutateAsync: vi.fn() })),
+    useAdjustFoodPantry: vi.fn(() => ({ mutateAsync: vi.fn() })),
+    useDeleteFoodPantry: vi.fn(() => ({ mutateAsync: vi.fn() })),
+  };
+});
+
+const prefsMock = vi.mocked(useFoodPrefs);
+const pantryMock = vi.mocked(useFoodPantry);
+const createMock = vi.mocked(useCreateFoodPantry);
+const updateMock = vi.mocked(useUpdateFoodPantry);
+const adjustMock = vi.mocked(useAdjustFoodPantry);
+const removeMock = vi.mocked(useDeleteFoodPantry);
+
+void removeMock;
+
+function castQuery<T>(value: unknown): T {
+  return {
+    data: value,
+    isPending: false,
+    isError: false,
+    isSuccess: true,
+    error: null,
+    refetch: vi.fn(),
+    dataUpdatedAt: 0,
+  } as unknown as T;
+}
+
+function castMutation<T>(mutateAsync: ReturnType<typeof vi.fn>): T {
+  return { mutateAsync } as unknown as T;
+}
+
+function item(overrides: Partial<FoodPantryItem> = {}): FoodPantryItem {
+  return {
+    id: "p1",
+    ingredient_id: "ing-1",
+    ingredient_name: "Молоко",
+    name: "Молоко",
+    qty: 500,
+    unit: "г",
+    level: "have",
+    location: "fridge",
+    expires_on: null,
+    expiring_soon: false,
+    expired: false,
+    purchase_id: null,
+    updated_at: "2026-12-14T10:00:00Z",
+    ...overrides,
+  } as FoodPantryItem;
+}
+
+function setOnline(value: boolean) {
+  Object.defineProperty(window.navigator, "onLine", { value, configurable: true });
+}
+
+beforeEach(async () => {
+  vi.clearAllMocks();
+  await clearFoodQueueForTests();
+  setOnline(true);
+  prefsMock.mockReturnValue(castQuery({ timezone: "Europe/Moscow" }));
+  pantryMock.mockReturnValue(castQuery({ items: [] }));
+  for (const hook of [createMock, updateMock, adjustMock]) {
+    hook.mockReturnValue(castMutation(vi.fn().mockResolvedValue({})));
+  }
+});
+
+describe("PantryPanel", () => {
+  it("groups rows by place with Russian titles", () => {
+    pantryMock.mockReturnValue(
+      castQuery({
+        items: [
+          item({ id: "a", name: "Хлеб", location: "pantry" }),
+          item({ id: "b", name: "Молоко", location: "fridge" }),
+          item({ id: "c", name: "Горошек", location: "freezer" }),
+        ],
+      }),
+    );
+    const host = makeFakeHost();
+    renderWithHost(<PantryPanel workspaceId="space-1" />, host);
+
+    expect(screen.getByRole("heading", { name: "Холодильник" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Морозилка" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Шкаф" })).toBeInTheDocument();
+  });
+
+  it("marks an unrecognised row and shows expiry badges in Russian", () => {
+    pantryMock.mockReturnValue(
+      castQuery({
+        items: [
+          item({ id: "a", name: "Что-то", ingredient_id: null, ingredient_name: null, expires_on: "2026-12-10" }),
+          item({ id: "b", name: "Молоко", expires_on: "2026-12-16" }),
+        ],
+      }),
+    );
+    const host = makeFakeHost();
+    renderWithHost(<PantryPanel workspaceId="space-1" />, host);
+
+    expect(screen.getByText("не распознано")).toBeInTheDocument();
+    expect(screen.getByText("просрочено")).toBeInTheDocument();
+    expect(screen.getByText("скоро испортится")).toBeInTheDocument();
+  });
+
+  it("sends marks and quantity steps with an op id", async () => {
+    pantryMock.mockReturnValue(castQuery({ items: [item({ id: "p1", name: "Молоко", level: "have" })] }));
+    const update = vi.fn().mockResolvedValue({});
+    const adjust = vi.fn().mockResolvedValue({});
+    updateMock.mockReturnValue(castMutation(update));
+    adjustMock.mockReturnValue(castMutation(adjust));
+    const host = makeFakeHost();
+    renderWithHost(<PantryPanel workspaceId="space-1" />, host);
+
+    fireEvent.click(screen.getByRole("button", { name: "Мало" }));
+    await waitFor(() => expect(update).toHaveBeenCalledTimes(1));
+    const markCall = update.mock.calls[0]?.[0] as { body: { level: string; op_id: unknown } };
+    expect(markCall.body.level).toBe("low");
+    expect(typeof markCall.body.op_id).toBe("string");
+
+    fireEvent.click(screen.getByRole("button", { name: "Прибавить: Молоко" }));
+    await waitFor(() => expect(adjust).toHaveBeenCalledTimes(1));
+    const stepCall = adjust.mock.calls[0]?.[0] as { body: { delta: number; op_id: unknown } };
+    expect(stepCall.body.delta).toBe(1);
+    expect(typeof stepCall.body.op_id).toBe("string");
+  });
+
+  it("adds a row with a client-generated id", async () => {
+    const create = vi.fn().mockResolvedValue({});
+    createMock.mockReturnValue(castMutation(create));
+    const host = makeFakeHost();
+    renderWithHost(<PantryPanel workspaceId="space-1" />, host);
+
+    fireEvent.change(screen.getByLabelText("Что дома"), { target: { value: "кефир" } });
+    fireEvent.click(screen.getByRole("button", { name: "Добавить в «Дома»" }));
+
+    await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
+    const call = create.mock.calls[0]?.[0] as { body: { id: unknown; name: string } };
+    expect(typeof call.body.id).toBe("string");
+    expect(call.body.name).toBe("кефир");
+  });
+
+  it("shows an offline row as entered and sends it after reconnect", async () => {
+    setOnline(false);
+    const create = vi.fn().mockResolvedValue({});
+    createMock.mockReturnValue(castMutation(create));
+    const host = makeFakeHost();
+    renderWithHost(<PantryPanel workspaceId="space-1" />, host);
+
+    expect(screen.getByText(/Без сети/)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Что дома"), { target: { value: "кефир" } });
+    fireEvent.click(screen.getByRole("button", { name: "Добавить в «Дома»" }));
+
+    expect(await screen.findByText("ожидает отправки")).toBeInTheDocument();
+    const ops = await listFoodOps();
+    expect(ops).toHaveLength(1);
+
+    setOnline(true);
+    window.dispatchEvent(new Event("online"));
+    await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
+  });
+
+  it("queues an offline mark and applies it after reconnect in order", async () => {
+    setOnline(false);
+    const update = vi.fn().mockResolvedValue({});
+    updateMock.mockReturnValue(castMutation(update));
+    const host = makeFakeHost();
+    renderWithHost(<PantryPanel workspaceId="space-1" />, host);
+
+    pantryMock.mockReturnValue(castQuery({ items: [item({ id: "p1", name: "Молоко", level: "have" })] }));
+    // Re-render with the row while offline: the queue collects the mark.
+    renderWithHost(<PantryPanel workspaceId="space-1" />, makeFakeHost());
+
+    const lowButtons = screen.getAllByRole("button", { name: "Мало" });
+    fireEvent.click(lowButtons[0] as HTMLElement);
+    await waitFor(() => expect(screen.getByText(/Без сети: отметка уйдёт/)).toBeInTheDocument());
+    expect(await listFoodOps()).toHaveLength(1);
+
+    setOnline(true);
+    window.dispatchEvent(new Event("online"));
+    await waitFor(() => expect(update).toHaveBeenCalled());
+  });
+
+  it("reports an operation on a deleted row", async () => {
+    pantryMock.mockReturnValue(castQuery({ items: [item({ id: "p1", name: "Молоко" })] }));
+    const adjust = vi.fn().mockRejectedValue({ code: "row_deleted", message: "row_deleted" });
+    adjustMock.mockReturnValue(castMutation(adjust));
+    const host = makeFakeHost();
+    renderWithHost(<PantryPanel workspaceId="space-1" />, host);
+
+    fireEvent.click(screen.getByRole("button", { name: "Прибавить: Молоко" }));
+    expect(await screen.findByText("Строка удалена.")).toBeInTheDocument();
+  });
+
+  it("asks before removing a row", async () => {
+    pantryMock.mockReturnValue(castQuery({ items: [item({ id: "p1", name: "Молоко" })] }));
+    const remove = vi.fn().mockResolvedValue({});
+    removeMock.mockReturnValue(castMutation(remove));
+    const host = makeFakeHost();
+    renderWithHost(<PantryPanel workspaceId="space-1" />, host);
+
+    fireEvent.click(screen.getByRole("button", { name: "Убрать Молоко из «Дома»" }));
+    expect(host.showConfirm).toHaveBeenCalled();
+    await waitFor(() => expect(remove).toHaveBeenCalledTimes(1));
+  });
+
+  it("renders quantities in Russian format", () => {
+    pantryMock.mockReturnValue(castQuery({ items: [item({ name: "Молоко", qty: 1000, unit: "г" })] }));
+    const host = makeFakeHost();
+    renderWithHost(<PantryPanel workspaceId="space-1" />, host);
+    // Russian grouping uses a thin space: «1 000 г».
+    expect(screen.getByText(/1\u202f000 г|1 000 г/)).toBeInTheDocument();
+  });
+});

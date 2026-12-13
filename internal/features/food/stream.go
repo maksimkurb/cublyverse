@@ -110,12 +110,12 @@ type PresenceMember struct {
 // members and carry no notes or notify by construction (MemberDiet has
 // neither); Me is the caller's own personal settings only.
 type StreamSnapshot struct {
-	Week     string                 `json:"week"`
-	Plan     gen.FoodPlan           `json:"plan"`
-	Pantry   gen.FoodPantryList     `json:"pantry"`
-	Shopping gen.FoodShoppingList   `json:"shopping"`
+	Week     string                  `json:"week"`
+	Plan     gen.FoodPlan            `json:"plan"`
+	Pantry   gen.FoodPantryList      `json:"pantry"`
+	Shopping gen.FoodShoppingList    `json:"shopping"`
 	Comments gen.FoodPlanCommentList `json:"comments"`
-	Prefs    gen.FoodPrefs          `json:"prefs"`
+	Prefs    gen.FoodPrefs           `json:"prefs"`
 	Me       gen.FoodMemberPrefs     `json:"me"`
 	// Proposals is the hook point for F9-2/F9-4: pending suggestions ride
 	// here once proposals exist; until then it stays empty.
@@ -127,14 +127,14 @@ type StreamSnapshot struct {
 // wireMessage is the SSE payload envelope. Tests decode it; the HTTP handler
 // forwards the bytes as one SSE data frame.
 type wireMessage struct {
-	Type       string                   `json:"type"`
-	Snapshot   *StreamSnapshot          `json:"snapshot,omitempty"`
-	Entity     string                   `json:"entity,omitempty"`
-	Key        string                   `json:"key,omitempty"`
-	Op         string                   `json:"op,omitempty"`
-	Shopping   *gen.FoodShoppingList    `json:"shopping,omitempty"`
-	Presence   []PresenceMember         `json:"presence,omitempty"`
-	ServerTime *time.Time               `json:"server_time,omitempty"`
+	Type       string                `json:"type"`
+	Snapshot   *StreamSnapshot       `json:"snapshot,omitempty"`
+	Entity     string                `json:"entity,omitempty"`
+	Key        string                `json:"key,omitempty"`
+	Op         string                `json:"op,omitempty"`
+	Shopping   *gen.FoodShoppingList `json:"shopping,omitempty"`
+	Presence   []PresenceMember      `json:"presence,omitempty"`
+	ServerTime *time.Time            `json:"server_time,omitempty"`
 }
 
 func encodeWire(m wireMessage) []byte {

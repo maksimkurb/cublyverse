@@ -182,7 +182,9 @@ func foodPrefsToAPI(prefs food.Prefs, diets []food.MemberDiet) gen.FoodPrefs {
 	return food.FoodPrefsToAPI(prefs, diets)
 }
 
-func memberPrefsToAPI(prefs food.MemberPrefs) gen.FoodMemberPrefs { return food.MemberPrefsToAPI(prefs) }
+func memberPrefsToAPI(prefs food.MemberPrefs) gen.FoodMemberPrefs {
+	return food.MemberPrefsToAPI(prefs)
+}
 
 func mealsToAPI(meals []string) []gen.FoodMeal { return food.MealsToAPI(meals) }
 

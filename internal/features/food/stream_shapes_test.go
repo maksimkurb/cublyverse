@@ -51,14 +51,14 @@ func TestStreamShapesMatchREST(t *testing.T) {
 		Lines: []food.ShoppingLine{{
 			ProductKey: "ing:1", Name: "Свёкла", Aisle: "produce", AisleName: "Овощи",
 			Qty: ptr(450.0), Unit: "г",
-			Sources: []food.ShoppingSource{{RecipeID: "recipe-1", Title: "Борщ"}},
-			Manual:  []food.ShoppingManualPart{{ID: "manual-1", Name: "Хлеб", AddedByName: "Аня", Origin: "manual"}},
+			Sources:   []food.ShoppingSource{{RecipeID: "recipe-1", Title: "Борщ"}},
+			Manual:    []food.ShoppingManualPart{{ID: "manual-1", Name: "Хлеб", AddedByName: "Аня", Origin: "manual"}},
 			BoughtQty: ptr(450.0), BoughtUnit: "г",
 		}},
 	}
 	comments := []food.PlanComment{{
 		ID: "comment-1", Day: "2026-12-14", Slot: ptr("dinner"), Text: "побыстрее",
-		Author: food.CommentAuthor{UserID: "user-2", DisplayName: "Аня"},
+		Author:    food.CommentAuthor{UserID: "user-2", DisplayName: "Аня"},
 		CreatedAt: time.Date(2026, 12, 14, 10, 0, 0, 0, time.UTC),
 	}}
 	prefs := food.Prefs{Timezone: "Europe/Moscow", Equipment: []string{"stove"}, Servings: 4}

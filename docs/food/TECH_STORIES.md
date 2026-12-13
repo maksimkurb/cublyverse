@@ -999,7 +999,7 @@ NFR-PERF-7)
 
 ## F12 — Уведомления и выпуск
 
-### ⬜ F12-1 — Уведомления · S
+### ✅ F12-1 — Уведомления · S
 Что сделать: `food_notifications_sent`; задача раз в 5 минут под advisory
 lock (DESIGN §8); доставка через свой интерфейс food с методами
 `Send/Edit/Delete` (тот же набор, что `reminders.Delivery`).

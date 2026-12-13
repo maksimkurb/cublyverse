@@ -31,10 +31,14 @@ func (f *Feature) RegisterBot(*bot.Router) {}
 // RegisterMCP registers no tools yet.
 func (f *Feature) RegisterMCP(*mcpserver.Server) {}
 
-// Jobs returns the applied-operations cleanup (F7-2).
+// Jobs returns the applied-operations cleanup (F7-2) and the notification
+// sender (F12-1).
 func (f *Feature) Jobs() []feature.Job {
 	if f.service == nil {
 		return nil
 	}
-	return []feature.Job{&opsCleanupJob{st: f.service.st, logger: slog.Default()}}
+	return []feature.Job{
+		&opsCleanupJob{st: f.service.st, logger: slog.Default()},
+		&notifyJob{service: f.service, logger: slog.Default()},
+	}
 }

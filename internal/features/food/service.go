@@ -33,6 +33,7 @@ type Service struct {
 	st         *store.Store
 	workspaces *workspace.Service
 	notifier   Notifier
+	delivery   Delivery
 	now        func() time.Time
 	names      nameRecognizer
 }

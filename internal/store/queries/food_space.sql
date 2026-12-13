@@ -113,3 +113,94 @@ SET qty        = $3,
 WHERE workspace_id = $1
   AND id = $2
 RETURNING *;
+
+-- name: EnsureFoodPrefs :exec
+-- Creates the settings row with the defaults of DESIGN §2 when it is missing,
+-- so that a following SELECT ... FOR UPDATE has a row to lock.
+INSERT INTO food_prefs (workspace_id, equipment)
+VALUES ($1, '{stove,oven,blender,mixer}')
+ON CONFLICT (workspace_id) DO NOTHING;
+
+-- name: LockFoodPrefs :one
+SELECT * FROM food_prefs
+WHERE workspace_id = $1
+FOR UPDATE;
+
+-- name: UpdateFoodPrefs :exec
+UPDATE food_prefs
+SET timezone        = $2,
+    equipment       = $3,
+    meals           = $4,
+    servings        = $5,
+    weekday_max_min = $6,
+    weekend_max_min = $7,
+    cuisines_prefer = $8,
+    cuisines_avoid  = $9,
+    aisle_order     = $10,
+    onboarded_at    = $11,
+    updated_at      = now()
+WHERE workspace_id = $1;
+
+-- name: EnsureFoodMemberPrefs :exec
+INSERT INTO food_member_prefs (workspace_id, user_id)
+VALUES ($1, $2)
+ON CONFLICT (workspace_id, user_id) DO NOTHING;
+
+-- name: LockFoodMemberPrefs :one
+SELECT * FROM food_member_prefs
+WHERE workspace_id = $1
+  AND user_id = $2
+FOR UPDATE;
+
+-- name: UpdateFoodMemberPrefs :exec
+UPDATE food_member_prefs
+SET allergens           = $3,
+    never_ingredients   = $4,
+    dislike_ingredients = $5,
+    notes               = $6,
+    notify              = $7,
+    onboarded_at        = $8,
+    updated_at          = now()
+WHERE workspace_id = $1
+  AND user_id = $2;
+
+-- name: ListFoodEquipmentCodes :many
+SELECT code FROM food_equipment
+ORDER BY sort, code;
+
+-- name: ListFoodCuisineCodes :many
+SELECT code FROM food_cuisines
+ORDER BY code;
+
+-- name: ListExistingFoodIngredients :many
+-- Which of the ids are confirmed ingredients of the reference table.
+SELECT id FROM food_ingredients
+WHERE id = ANY(sqlc.arg(ids)::uuid[])
+  AND status = 'approved';
+
+-- name: ListFoodMemberDiets :many
+-- Allergies, "never eat" and "dislike" of every current member (the join with
+-- workspace_members drops whoever left). notes and notify are not selected:
+-- they belong to their owner.
+SELECT m.user_id,
+       u.display_name,
+       coalesce(p.allergens, '{}')::text[]            AS allergens,
+       coalesce(p.never_ingredients, '{}')::uuid[]    AS never_ingredients,
+       coalesce(p.dislike_ingredients, '{}')::uuid[]  AS dislike_ingredients
+FROM workspace_members m
+JOIN users u ON u.id = m.user_id
+LEFT JOIN food_member_prefs p
+       ON p.workspace_id = m.workspace_id
+      AND p.user_id = m.user_id
+WHERE m.workspace_id = $1
+ORDER BY m.created_at, u.id;
+
+-- name: DeleteFoodMemberPrefs :execrows
+DELETE FROM food_member_prefs
+WHERE workspace_id = $1
+  AND user_id = $2;
+
+-- name: DeleteFoodMemberFeedback :execrows
+DELETE FROM food_recipe_feedback
+WHERE workspace_id = $1
+  AND user_id = $2;

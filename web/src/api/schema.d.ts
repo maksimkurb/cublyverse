@@ -1340,6 +1340,110 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{id}/food/prefs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Settings of a food space
+         * @description The shared settings of the space with every default filled in, and the
+         *     allergies, "never eat" and "dislike" lists of every current member (who
+         *     left is not listed). The `notes` and `notify` of members are never
+         *     returned here; see `GET /food/prefs/me`. Session only: a personal access
+         *     token gets `403`.
+         */
+        get: operations["getFoodPrefs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change the settings of a food space
+         * @description Changes the fields that are present and leaves the others as they are;
+         *     for one field the last write wins. Any member may change them. Codes
+         *     are checked against the reference tables (equipment, cuisines, aisles);
+         *     the cuisine `other` is neutral and cannot be preferred or avoided. A
+         *     cuisine in `cuisines_avoid` is taken out of `cuisines_prefer` and the
+         *     other way round, whichever field is in the request. `onboarded: true`
+         *     marks the shared part of the questionnaire as done or skipped.
+         */
+        patch: operations["updateFoodPrefs"];
+        trace?: never;
+    };
+    "/workspaces/{id}/food/prefs/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Personal food settings of the caller
+         * @description Allergies, "never eat", "dislike", remembered notes and notifications of
+         *     the caller. Nobody else's are ever returned. Session only.
+         */
+        get: operations["getMyFoodPrefs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change personal food settings
+         * @description Changes the fields that are present of the caller's own settings; there
+         *     is no way to change somebody else's. Allergens come from the fixed list
+         *     of 14, ingredient ids must be confirmed ingredients of the catalogue.
+         *     `notify` may carry only the sub-fields to change. `onboarded: true` marks
+         *     the personal part of the questionnaire as done or skipped.
+         */
+        patch: operations["updateMyFoodPrefs"];
+        trace?: never;
+    };
+    "/workspaces/{id}/food/prefs/me/notes/{nid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+                /** @description Id of a remembered note of the caller. */
+                nid: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Forget a remembered note
+         * @description Removes one note from the caller's own settings. An unknown note, or
+         *     one that belongs to somebody else, is `404`.
+         */
+        delete: operations["deleteMyFoodNote"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1658,6 +1762,177 @@ export interface components {
              * @example Страница не найдена
              */
             message: string;
+        };
+        /** @description Meals planned on weekdays and on weekends. */
+        FoodMeals: {
+            /** @description Meals planned on weekdays. */
+            weekday: components["schemas"]["FoodMeal"][];
+            /** @description Meals planned on weekends. */
+            weekend: components["schemas"]["FoodMeal"][];
+        };
+        /**
+         * @description Meal slot of a day.
+         * @enum {string}
+         */
+        FoodMeal: "breakfast" | "lunch" | "dinner" | "snack";
+        /** @description Meals to replace; an absent list stays as it is. */
+        FoodMealsPatch: {
+            /** @description Meals planned on weekdays. */
+            weekday?: components["schemas"]["FoodMeal"][];
+            /** @description Meals planned on weekends. */
+            weekend?: components["schemas"]["FoodMeal"][];
+        };
+        /**
+         * @description What a member does not eat. Visible to every member; their notes and
+         *     notifications are not part of it.
+         */
+        FoodMemberDiet: {
+            /** @description Id of the member. */
+            user_id: string;
+            /** @description Name of the member. */
+            display_name: string;
+            /** @description Allergen codes (the fixed list of 14). */
+            allergens: string[];
+            /** @description Ids of ingredients the member does not eat. */
+            never_ingredients: string[];
+            /** @description Ids of ingredients the member does not like. */
+            dislike_ingredients: string[];
+        };
+        /** @description Shared settings of a food space with defaults filled in. */
+        FoodPrefs: {
+            /**
+             * @description IANA time zone of the space.
+             * @example Europe/Moscow
+             */
+            timezone: string;
+            /**
+             * @description Codes of the kitchen equipment the space has.
+             * @example [
+             *       "stove",
+             *       "oven",
+             *       "blender",
+             *       "mixer"
+             *     ]
+             */
+            equipment: string[];
+            meals: components["schemas"]["FoodMeals"];
+            /** @description Portions to plan for. */
+            servings: number;
+            /** @description True when `servings` is the current number of members. */
+            servings_auto: boolean;
+            /** @description Cooking time limit on weekdays, minutes. */
+            weekday_max_min: number;
+            /** @description Cooking time limit on weekends, minutes. */
+            weekend_max_min: number;
+            /** @description Cuisines that are preferred. */
+            cuisines_prefer: string[];
+            /** @description Cuisines that are not wanted. */
+            cuisines_avoid: string[];
+            /** @description Order of the shop aisles for the shopping list. */
+            aisle_order: string[];
+            /**
+             * Format: date-time
+             * @description When the shared questionnaire was done or skipped; `null` before.
+             */
+            onboarded_at: string | null;
+            /** @description Current members and what they do not eat. */
+            members: components["schemas"]["FoodMemberDiet"][];
+        };
+        /** @description Fields to change; an absent field stays as it is. */
+        FoodPrefsPatch: {
+            /** @description IANA time zone name. */
+            timezone?: string;
+            /** @description Codes of the kitchen equipment the space has. */
+            equipment?: string[];
+            meals?: components["schemas"]["FoodMealsPatch"];
+            /** @description Fixed number of portions. */
+            servings?: number;
+            /** @description `true` returns `servings` to the number of members. */
+            servings_auto?: boolean;
+            /** @description Weekday max min. */
+            weekday_max_min?: number;
+            /** @description Weekend max min. */
+            weekend_max_min?: number;
+            /** @description Cuisines that are preferred. */
+            cuisines_prefer?: string[];
+            /** @description Cuisines that are not wanted. */
+            cuisines_avoid?: string[];
+            /** @description Order of the shop aisles for the shopping list. */
+            aisle_order?: string[];
+            /** @description `true` marks the shared questionnaire as done or skipped. */
+            onboarded?: boolean;
+        };
+        /** @description One remembered remark of the caller. */
+        FoodNote: {
+            /** @description Id of the note. */
+            id: string;
+            /** @description Text of the note. */
+            text: string;
+            /** @description Recipe the note is about, if any. */
+            recipe_id?: string;
+            /** @description Tags of the note. */
+            tags: string[];
+            /** @description `voice`, `ui` or `mcp`. */
+            source: string;
+            /** @description When the note was remembered. */
+            at: string;
+        };
+        /** @description Which notifications the caller wants; everything is off by default. */
+        FoodNotify: {
+            /** @description Whether the weekly summary is on. */
+            weekly: boolean;
+            /**
+             * @description When the weekly summary is sent, weekday and time.
+             * @example sun 18:00
+             */
+            weekly_at: string;
+            /** @description Whether the morning reminder is on. */
+            morning: boolean;
+            /**
+             * @description When the morning reminder is sent, `HH:MM`.
+             * @example 08:00
+             */
+            morning_at: string;
+        };
+        /** @description Sub-fields to change. */
+        FoodNotifyPatch: {
+            /** @description Whether the weekly summary is on. */
+            weekly?: boolean;
+            /** @description Weekday (`mon`..`sun`) and time, for example `sun 18:00`. */
+            weekly_at?: string;
+            /** @description Whether the morning reminder is on. */
+            morning?: boolean;
+            /** @description Time `HH:MM`. */
+            morning_at?: string;
+        };
+        /** @description Personal food settings of the caller. */
+        FoodMemberPrefs: {
+            /** @description Allergen codes (the fixed list of 14). */
+            allergens: string[];
+            /** @description Ids of ingredients that are never eaten. */
+            never_ingredients: string[];
+            /** @description Ids of ingredients that are disliked. */
+            dislike_ingredients: string[];
+            /** @description Remembered notes, newest last. */
+            notes: components["schemas"]["FoodNote"][];
+            notify: components["schemas"]["FoodNotify"];
+            /**
+             * Format: date-time
+             * @description When the personal questionnaire was done or skipped; `null` before.
+             */
+            onboarded_at: string | null;
+        };
+        /** @description Fields to change; an absent field stays as it is. */
+        FoodMemberPrefsPatch: {
+            /** @description Allergen codes (the fixed list of 14). */
+            allergens?: string[];
+            /** @description Ids of ingredients that are never eaten. */
+            never_ingredients?: string[];
+            /** @description Ids of ingredients that are disliked. */
+            dislike_ingredients?: string[];
+            notify?: components["schemas"]["FoodNotifyPatch"];
+            /** @description `true` marks the personal questionnaire as done or skipped. */
+            onboarded?: boolean;
         };
         /**
          * @description Payload of a `409` answer of the food module. `code` says what
@@ -5667,6 +5942,177 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Error"];
                 };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getFoodPrefs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The settings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoodPrefs"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateFoodPrefs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FoodPrefsPatch"];
+            };
+        };
+        responses: {
+            /** @description The settings after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoodPrefs"];
+                };
+            };
+            /** @description A value is invalid or a code is unknown. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getMyFoodPrefs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The personal settings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoodMemberPrefs"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateMyFoodPrefs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FoodMemberPrefsPatch"];
+            };
+        };
+        responses: {
+            /** @description The personal settings after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoodMemberPrefs"];
+                };
+            };
+            /** @description A value is invalid or a code is unknown. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    deleteMyFoodNote: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+                /** @description Id of a remembered note of the caller. */
+                nid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The note is gone. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];

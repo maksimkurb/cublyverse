@@ -47,11 +47,15 @@ func WithNotifier(n Notifier) Option {
 }
 
 // New returns the service. Food spaces need no template: missing settings rows
-// read as defaults, so nothing is registered with workspaces.OnCreate.
+// read as defaults, so nothing is registered with workspaces.OnCreate. It
+// registers the cleanup for members who leave (workspaces.OnMemberRemoved).
 func New(st *store.Store, workspaces *workspace.Service, opts ...Option) *Service {
 	s := &Service{st: st, workspaces: workspaces, notifier: NopNotifier{}}
 	for _, opt := range opts {
 		opt(s)
+	}
+	if workspaces != nil {
+		workspaces.OnMemberRemoved(workspace.AppFood, removeMemberData)
 	}
 	return s
 }

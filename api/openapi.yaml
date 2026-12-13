@@ -88,6 +88,11 @@ tags:
       manufacturers) is global; items created from the WebApp belong to one
       workspace, while items of the shared catalogue are read-only. Every
       operation is scoped by membership in the workspace.
+  - name: food
+    description: |
+      «Покушать»: settings, plan, recipes, pantry and shopping list of a food
+      space. Session only: personal access tokens get `403`. Every operation is
+      scoped by membership in a workspace of the food app; any other id answers `404`.
 
 paths:
   /health:
@@ -2439,6 +2444,175 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
 
+  /workspaces/{id}/food/prefs:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+    get:
+      operationId: getFoodPrefs
+      tags:
+        - food
+      summary: Settings of a food space
+      description: |
+        The shared settings of the space with every default filled in, and the
+        allergies, "never eat" and "dislike" lists of every current member (who
+        left is not listed). The `notes` and `notify` of members are never
+        returned here; see `GET /food/prefs/me`. Session only: a personal access
+        token gets `403`.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      responses:
+        "200":
+          description: The settings.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FoodPrefs"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    patch:
+      operationId: updateFoodPrefs
+      tags:
+        - food
+      summary: Change the settings of a food space
+      description: |
+        Changes the fields that are present and leaves the others as they are;
+        for one field the last write wins. Any member may change them. Codes
+        are checked against the reference tables (equipment, cuisines, aisles);
+        the cuisine `other` is neutral and cannot be preferred or avoided. A
+        cuisine in `cuisines_avoid` is taken out of `cuisines_prefer` and the
+        other way round, whichever field is in the request. `onboarded: true`
+        marks the shared part of the questionnaire as done or skipped.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FoodPrefsPatch"
+      responses:
+        "200":
+          description: The settings after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FoodPrefs"
+        "400":
+          description: A value is invalid or a code is unknown.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /workspaces/{id}/food/prefs/me:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+    get:
+      operationId: getMyFoodPrefs
+      tags:
+        - food
+      summary: Personal food settings of the caller
+      description: |
+        Allergies, "never eat", "dislike", remembered notes and notifications of
+        the caller. Nobody else's are ever returned. Session only.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      responses:
+        "200":
+          description: The personal settings.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FoodMemberPrefs"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    patch:
+      operationId: updateMyFoodPrefs
+      tags:
+        - food
+      summary: Change personal food settings
+      description: |
+        Changes the fields that are present of the caller's own settings; there
+        is no way to change somebody else's. Allergens come from the fixed list
+        of 14, ingredient ids must be confirmed ingredients of the catalogue.
+        `notify` may carry only the sub-fields to change. `onboarded: true` marks
+        the personal part of the questionnaire as done or skipped.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FoodMemberPrefsPatch"
+      responses:
+        "200":
+          description: The personal settings after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FoodMemberPrefs"
+        "400":
+          description: A value is invalid or a code is unknown.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /workspaces/{id}/food/prefs/me/notes/{nid}:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+      - name: nid
+        in: path
+        required: true
+        description: Id of a remembered note of the caller.
+        schema:
+          type: string
+    delete:
+      operationId: deleteMyFoodNote
+      tags:
+        - food
+      summary: Forget a remembered note
+      description: |
+        Removes one note from the caller's own settings. An unknown note, or
+        one that belongs to somebody else, is `404`.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      responses:
+        "204":
+          description: The note is gone.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
 components:
   securitySchemes:
     bearerAuth:
@@ -2955,6 +3129,368 @@ components:
           type: string
           description: Human readable explanation in Russian.
           example: Страница не найдена
+
+    FoodMeals:
+      type: object
+      additionalProperties: false
+      description: Meals planned on weekdays and on weekends.
+      required:
+      - weekday
+      - weekend
+      properties:
+        weekday:
+          type: array
+          items:
+            $ref: '#/components/schemas/FoodMeal'
+          description: Meals planned on weekdays.
+        weekend:
+          type: array
+          items:
+            $ref: '#/components/schemas/FoodMeal'
+          description: Meals planned on weekends.
+
+    FoodMeal:
+      type: string
+      enum:
+      - breakfast
+      - lunch
+      - dinner
+      - snack
+      description: Meal slot of a day.
+
+    FoodMealsPatch:
+      type: object
+      additionalProperties: false
+      description: Meals to replace; an absent list stays as it is.
+      properties:
+        weekday:
+          type: array
+          items:
+            $ref: '#/components/schemas/FoodMeal'
+          description: Meals planned on weekdays.
+        weekend:
+          type: array
+          items:
+            $ref: '#/components/schemas/FoodMeal'
+          description: Meals planned on weekends.
+
+    FoodMemberDiet:
+      type: object
+      additionalProperties: false
+      description: |
+        What a member does not eat. Visible to every member; their notes and
+        notifications are not part of it.
+      required:
+      - user_id
+      - display_name
+      - allergens
+      - never_ingredients
+      - dislike_ingredients
+      properties:
+        user_id:
+          type: string
+          description: Id of the member.
+        display_name:
+          type: string
+          description: Name of the member.
+        allergens:
+          type: array
+          items:
+            type: string
+            description: An allergen code.
+          description: Allergen codes (the fixed list of 14).
+        never_ingredients:
+          type: array
+          description: Ids of ingredients the member does not eat.
+          items:
+            type: string
+            description: An ingredient id.
+        dislike_ingredients:
+          type: array
+          description: Ids of ingredients the member does not like.
+          items:
+            type: string
+            description: An ingredient id.
+
+    FoodPrefs:
+      type: object
+      additionalProperties: false
+      description: Shared settings of a food space with defaults filled in.
+      required:
+      - timezone
+      - equipment
+      - meals
+      - servings
+      - servings_auto
+      - weekday_max_min
+      - weekend_max_min
+      - cuisines_prefer
+      - cuisines_avoid
+      - aisle_order
+      - onboarded_at
+      - members
+      properties:
+        timezone:
+          type: string
+          example: Europe/Moscow
+          description: IANA time zone of the space.
+        equipment:
+          type: array
+          items:
+            type: string
+            description: A code.
+          example:
+          - stove
+          - oven
+          - blender
+          - mixer
+          description: Codes of the kitchen equipment the space has.
+        meals:
+          $ref: '#/components/schemas/FoodMeals'
+        servings:
+          type: integer
+          description: Portions to plan for.
+        servings_auto:
+          type: boolean
+          description: True when `servings` is the current number of members.
+        weekday_max_min:
+          type: integer
+          description: Cooking time limit on weekdays, minutes.
+        weekend_max_min:
+          type: integer
+          description: Cooking time limit on weekends, minutes.
+        cuisines_prefer:
+          type: array
+          items:
+            type: string
+            description: A code.
+          description: Cuisines that are preferred.
+        cuisines_avoid:
+          type: array
+          items:
+            type: string
+            description: A code.
+          description: Cuisines that are not wanted.
+        aisle_order:
+          type: array
+          items:
+            type: string
+            description: A code.
+          description: Order of the shop aisles for the shopping list.
+        onboarded_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: When the shared questionnaire was done or skipped; `null` before.
+        members:
+          type: array
+          items:
+            $ref: '#/components/schemas/FoodMemberDiet'
+          description: Current members and what they do not eat.
+
+    FoodPrefsPatch:
+      type: object
+      additionalProperties: false
+      description: Fields to change; an absent field stays as it is.
+      properties:
+        timezone:
+          type: string
+          description: IANA time zone name.
+        equipment:
+          type: array
+          items:
+            type: string
+            description: A code.
+          description: Codes of the kitchen equipment the space has.
+        meals:
+          $ref: '#/components/schemas/FoodMealsPatch'
+        servings:
+          type: integer
+          minimum: 1
+          maximum: 100
+          description: Fixed number of portions.
+        servings_auto:
+          type: boolean
+          description: '`true` returns `servings` to the number of members.'
+        weekday_max_min:
+          type: integer
+          minimum: 1
+          maximum: 1440
+          description: Weekday max min.
+        weekend_max_min:
+          type: integer
+          minimum: 1
+          maximum: 1440
+          description: Weekend max min.
+        cuisines_prefer:
+          type: array
+          items:
+            type: string
+            description: A code.
+          description: Cuisines that are preferred.
+        cuisines_avoid:
+          type: array
+          items:
+            type: string
+            description: A code.
+          description: Cuisines that are not wanted.
+        aisle_order:
+          type: array
+          items:
+            type: string
+            description: A code.
+          description: Order of the shop aisles for the shopping list.
+        onboarded:
+          type: boolean
+          description: '`true` marks the shared questionnaire as done or skipped.'
+
+    FoodNote:
+      type: object
+      additionalProperties: false
+      description: One remembered remark of the caller.
+      required:
+      - id
+      - text
+      - tags
+      - source
+      - at
+      properties:
+        id:
+          type: string
+          description: Id of the note.
+        text:
+          type: string
+          description: Text of the note.
+        recipe_id:
+          type: string
+          description: Recipe the note is about, if any.
+        tags:
+          type: array
+          items:
+            type: string
+            description: A tag.
+          description: Tags of the note.
+        source:
+          type: string
+          description: '`voice`, `ui` or `mcp`.'
+        at:
+          type: string
+          description: When the note was remembered.
+
+    FoodNotify:
+      type: object
+      additionalProperties: false
+      description: Which notifications the caller wants; everything is off by default.
+      required:
+      - weekly
+      - weekly_at
+      - morning
+      - morning_at
+      properties:
+        weekly:
+          type: boolean
+          description: Whether the weekly summary is on.
+        weekly_at:
+          type: string
+          example: sun 18:00
+          description: When the weekly summary is sent, weekday and time.
+        morning:
+          type: boolean
+          description: Whether the morning reminder is on.
+        morning_at:
+          type: string
+          example: 08:00
+          description: When the morning reminder is sent, `HH:MM`.
+
+    FoodNotifyPatch:
+      type: object
+      additionalProperties: false
+      description: Sub-fields to change.
+      properties:
+        weekly:
+          type: boolean
+          description: Whether the weekly summary is on.
+        weekly_at:
+          type: string
+          description: Weekday (`mon`..`sun`) and time, for example `sun 18:00`.
+        morning:
+          type: boolean
+          description: Whether the morning reminder is on.
+        morning_at:
+          type: string
+          description: Time `HH:MM`.
+
+    FoodMemberPrefs:
+      type: object
+      additionalProperties: false
+      description: Personal food settings of the caller.
+      required:
+      - allergens
+      - never_ingredients
+      - dislike_ingredients
+      - notes
+      - notify
+      - onboarded_at
+      properties:
+        allergens:
+          type: array
+          items:
+            type: string
+            description: An allergen code.
+          description: Allergen codes (the fixed list of 14).
+        never_ingredients:
+          type: array
+          items:
+            type: string
+            description: An ingredient id.
+          description: Ids of ingredients that are never eaten.
+        dislike_ingredients:
+          type: array
+          items:
+            type: string
+            description: An ingredient id.
+          description: Ids of ingredients that are disliked.
+        notes:
+          type: array
+          items:
+            $ref: '#/components/schemas/FoodNote'
+          description: Remembered notes, newest last.
+        notify:
+          $ref: '#/components/schemas/FoodNotify'
+        onboarded_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: When the personal questionnaire was done or skipped; `null` before.
+
+    FoodMemberPrefsPatch:
+      type: object
+      additionalProperties: false
+      description: Fields to change; an absent field stays as it is.
+      properties:
+        allergens:
+          type: array
+          items:
+            type: string
+            description: An allergen code.
+          description: Allergen codes (the fixed list of 14).
+        never_ingredients:
+          type: array
+          items:
+            type: string
+            description: An ingredient id.
+          description: Ids of ingredients that are never eaten.
+        dislike_ingredients:
+          type: array
+          items:
+            type: string
+            description: An ingredient id.
+          description: Ids of ingredients that are disliked.
+        notify:
+          $ref: '#/components/schemas/FoodNotifyPatch'
+        onboarded:
+          type: boolean
+          description: '`true` marks the personal questionnaire as done or skipped.'
 
     ConflictError:
       type: object

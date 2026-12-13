@@ -547,7 +547,7 @@ FR-PLAN-2)
 - Сводка недели совпадает с ручным подсчётом на тестовой неделе.
 (FR-PLAN-1, FR-PLAN-2, FR-PLAN-6, FR-PLAN-7, FR-PLAN-8, FR-COLLAB-1)
 
-### ⬜ F5-2 — Подборщик · M
+### ✅ F5-2 — Подборщик · M
 Что сделать: пакет `suggest` (DESIGN §4), `POST /plan/generate`,
 `POST /plan/{day}/{slot}/alternatives`.
 Зависит от: F5-4, F6-1, F2-5, F2-6, F2-8, F3-3, F4-1, N-2.

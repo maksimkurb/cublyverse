@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-func (e *env) exec(t *testing.T, query string, args ...any) {
+func (e *env) exec(t testing.TB, query string, args ...any) {
 	t.Helper()
 	if _, err := e.st.Pool().Exec(context.Background(), query, args...); err != nil {
 		t.Fatalf("%s: %v", query, err)
@@ -23,7 +23,7 @@ func (e *env) count(t *testing.T, table string) int {
 }
 
 // seedReference adds the reference rows the defaults read.
-func (e *env) seedReference(t *testing.T) {
+func (e *env) seedReference(t testing.TB) {
 	t.Helper()
 	e.exec(t, `INSERT INTO food_sources (code, name) VALUES ('manual', 'Свои рецепты')`)
 	e.exec(t, `INSERT INTO food_aisles (code, name, sort) VALUES ('dairy', 'Молочное', 2), ('produce', 'Овощи', 1), ('other', 'Прочее', 9)`)

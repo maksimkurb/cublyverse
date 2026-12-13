@@ -145,6 +145,10 @@ type FoodService interface {
 	SetFeedback(ctx context.Context, userID, workspaceID, recipeID string, in food.FeedbackInput) (food.MyFeedback, error)
 	SetFavorite(ctx context.Context, userID, workspaceID, recipeID string) error
 	RemoveFavorite(ctx context.Context, userID, workspaceID, recipeID string) error
+	// Week planner (F5-2). GeneratePlan fills the week with the
+	// deterministic planner; SlotAlternatives ranks replacements for one slot.
+	GeneratePlan(ctx context.Context, userID, workspaceID string, in food.GenerateInput) (food.Generation, error)
+	SlotAlternatives(ctx context.Context, userID, workspaceID, day, slot string, seed *int64) (food.Alternatives, error)
 	// Shopping list (F6-2): the list is computed on read; only manual
 	// lines and overrides are stored.
 	ShoppingList(ctx context.Context, userID, workspaceID, week string) (food.ShoppingList, error)

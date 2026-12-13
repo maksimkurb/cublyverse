@@ -1937,6 +1937,51 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{id}/food/plan/generate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Fill the week with suggested dishes
+         * @description Runs the deterministic planner (DESIGN §4) over the week and writes
+         *     the result into the plan: `mode = empty` fills only empty slots,
+         *     `mode = all` replaces the planned entries as well. `cooked` and
+         *     `skipped` entries are never touched, comments stay, past days never
+         *     change. Lunch soups and stews are cooked ahead: up to two following
+         *     lunches become leftovers with the portions of all their days in the
+         *     cooked entry. The planner never places dishes without the equipment of
+         *     the space, dishes unsafe for somebody (allergens, "never eat",
+         *     "never suggest"), or repeats within 14 days (7 after the fallback);
+         *     when even the widened pool (7 days, +50% time) is empty the slot stays
+         *     as it is with a reason. `seed` makes the run reproducible: the same
+         *     `seed` gives the same week, "Собрать заново" sends a new one; without
+         *     `seed` the week is random, and the used `seed` comes back in the
+         *     answer. Replacing a cooked dish turns its leftovers into ordinary
+         *     dishes, like a manual replacement. The run has no versions: it
+         *     replaces the current planned state at once, concurrent single-slot
+         *     writes still answer `409 plan_changed` on their own. A concurrent
+         *     insert that wins the race for a leftover day aborts the run with
+         *     `409 plan_changed` and changes nothing; read the week again.
+         *     Session only: a personal access token gets `403`.
+         */
+        post: operations["generateFoodPlan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspaces/{id}/food/plan/{day}/{slot}": {
         parameters: {
             query?: never;
@@ -2235,6 +2280,41 @@ export interface paths {
          *     gets `403`.
          */
         delete: operations["deleteFoodPlanComment"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{id}/food/plan/{day}/{slot}/alternatives": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+                /** @description Calendar day of the slot (`YYYY-MM-DD`). */
+                day: string;
+                /** @description Meal slot of the day. */
+                slot: components["schemas"]["FoodMeal"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Suggest replacements for a plan slot
+         * @description Ranks the same candidate pool the week planner uses for one slot and
+         *     returns the best three with different proteins when possible, each with
+         *     1–2 reason lines. Unsafe dishes never appear; the standing dish is
+         *     excluded. Nothing is written, so there is no `409`. `seed` shuffles
+         *     ties the same way as in the week run; without it the order is random.
+         *     Session only: a personal access token gets `403`.
+         */
+        post: operations["suggestFoodPlanAlternatives"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -3615,6 +3695,103 @@ export interface components {
             version?: number;
             /** @description Move the dish even though it is unsafe for somebody ("всё равно поставить", people only). */
             confirm_unsafe?: boolean;
+        };
+        /** @description Asks the planner to fill a week; "Собрать неделю" sends `empty`, "Собрать заново" sends `all` with a new `seed`. */
+        FoodPlanGenerate: {
+            /**
+             * Format: date
+             * @description Monday of the week (`YYYY-MM-DD`) in the time zone of the space; anything but a Monday is `400`.
+             */
+            week: string;
+            /**
+             * @description `empty` fills only empty slots, `all` replaces the planned entries as well; `cooked` and `skipped` are never touched in either mode.
+             * @enum {string}
+             */
+            mode: "empty" | "all";
+            /**
+             * Format: int64
+             * @description Makes the run reproducible: the same `seed` gives the same week. Absent is a random week, and the used `seed` comes back in the answer.
+             */
+            seed?: number;
+        };
+        /** @description Why the planner chose the dish of a slot (or why the slot stayed as it is). */
+        FoodPlanSlotReason: {
+            /**
+             * Format: date
+             * @description Calendar day of the slot (`YYYY-MM-DD`).
+             */
+            day: string;
+            /** @description Meal slot of the day. */
+            slot: components["schemas"]["FoodMeal"];
+            /** @description Id of the placed recipe; `null` when the slot stayed as it is, with the reason why nothing fit. */
+            recipe_id: string | null;
+            /** @description One or two lines about the choice, from the features with the biggest score. */
+            reasons: string[];
+        };
+        /** @description The week run: the entries it wrote with the reasons of every touched slot. */
+        FoodPlanGeneration: {
+            /**
+             * Format: date
+             * @description Monday of the filled week (`YYYY-MM-DD`).
+             */
+            week: string;
+            /**
+             * Format: int64
+             * @description The `seed` the week was built with: the asked one, or a random one.
+             */
+            seed: number;
+            /** @description Entries the run wrote (new and replaced dishes with their leftovers). */
+            entries: components["schemas"]["FoodPlanEntry"][];
+            /** @description Reasons of every slot the run touched, including the slots that stayed as they are. */
+            reasons: components["schemas"]["FoodPlanSlotReason"][];
+        };
+        /** @description One replacement candidate for a plan slot with its reasons. */
+        FoodPlanAlternative: {
+            /** @description Id of the recipe. */
+            recipe_id: string;
+            /** @description Title of the recipe. */
+            title: string;
+            /** @description Cooking time in minutes; `null` is unknown and passes any limit. */
+            total_min: number | null;
+            /** @description Written portions of the recipe, or the servings of the space. */
+            servings: number;
+            /** @description Type of the dish (`soup`, `main`, ...). */
+            dish_type: string;
+            /** @description Main protein of the recipe (`fish`, `beef`, ..., `none`). */
+            protein_kind: string;
+            /** @description Cuisine code; `null` is unknown. */
+            cuisine: string | null;
+            /** @description Courses of the recipe. */
+            course: string[];
+            /** @description Labels of the recipe (`fiber_high`, `low_fat`). */
+            labels: string[];
+            /**
+             * Format: double
+             * @description Bayesian rating (0–5).
+             */
+            rating_bayes: number;
+            /**
+             * Format: int64
+             * @description Number of views the rating breaks ties with.
+             */
+            views: number;
+            /** @description One or two lines about the candidate, from the features with the biggest score. */
+            reasons: string[];
+        };
+        /** @description The standing entry of a slot with its replacement candidates. */
+        FoodPlanAlternatives: {
+            /** @description The standing entry; absent when the slot is empty. */
+            entry?: components["schemas"]["FoodPlanEntry"];
+            /** @description Up to three replacement candidates with different proteins when possible. */
+            items: components["schemas"]["FoodPlanAlternative"][];
+        };
+        /** @description Asks for slot replacements; everything is optional. */
+        FoodPlanAlternativesRequest: {
+            /**
+             * Format: int64
+             * @description Shuffles score ties the same way as in the week run; absent is a random order.
+             */
+            seed?: number;
         };
         /**
          * @description Write-off action of one "Дома" row; `subtract` deducts the amount, `low` and `out` mark the row, `remove` deletes it.
@@ -8660,6 +8837,49 @@ export interface operations {
             404: components["responses"]["NotFound"];
         };
     };
+    generateFoodPlan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FoodPlanGenerate"];
+            };
+        };
+        responses: {
+            /** @description The changed entries with the reasons of every touched slot. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoodPlanGeneration"];
+                };
+            };
+            /** @description The week, mode or seed is invalid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
     setFoodPlanSlot: {
         parameters: {
             query?: never;
@@ -9087,6 +9307,52 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    suggestFoodPlanAlternatives: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+                /** @description Calendar day of the slot (`YYYY-MM-DD`). */
+                day: string;
+                /** @description Meal slot of the day. */
+                slot: components["schemas"]["FoodMeal"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["FoodPlanAlternativesRequest"];
+            };
+        };
+        responses: {
+            /** @description The standing entry with its replacements. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoodPlanAlternatives"];
+                };
+            };
+            /** @description The day or slot is invalid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];

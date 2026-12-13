@@ -3485,6 +3485,66 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
 
+  /workspaces/{id}/food/plan/generate:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+    post:
+      operationId: generateFoodPlan
+      tags:
+        - food
+      summary: Fill the week with suggested dishes
+      description: |
+        Runs the deterministic planner (DESIGN §4) over the week and writes
+        the result into the plan: `mode = empty` fills only empty slots,
+        `mode = all` replaces the planned entries as well. `cooked` and
+        `skipped` entries are never touched, comments stay, past days never
+        change. Lunch soups and stews are cooked ahead: up to two following
+        lunches become leftovers with the portions of all their days in the
+        cooked entry. The planner never places dishes without the equipment of
+        the space, dishes unsafe for somebody (allergens, "never eat",
+        "never suggest"), or repeats within 14 days (7 after the fallback);
+        when even the widened pool (7 days, +50% time) is empty the slot stays
+        as it is with a reason. `seed` makes the run reproducible: the same
+        `seed` gives the same week, "Собрать заново" sends a new one; without
+        `seed` the week is random, and the used `seed` comes back in the
+        answer. Replacing a cooked dish turns its leftovers into ordinary
+        dishes, like a manual replacement. The run has no versions: it
+        replaces the current planned state at once, concurrent single-slot
+        writes still answer `409 plan_changed` on their own. A concurrent
+        insert that wins the race for a leftover day aborts the run with
+        `409 plan_changed` and changes nothing; read the week again.
+        Session only: a personal access token gets `403`.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FoodPlanGenerate"
+      responses:
+        "200":
+          description: The changed entries with the reasons of every touched slot.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FoodPlanGeneration"
+        "400":
+          description: The week, mode or seed is invalid.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
   /workspaces/{id}/food/plan/{day}/{slot}:
     parameters:
       - $ref: "#/components/parameters/WorkspaceID"
@@ -3995,6 +4055,63 @@ paths:
       responses:
         "204":
           description: The comment is gone.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /workspaces/{id}/food/plan/{day}/{slot}/alternatives:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+      - name: day
+        in: path
+        required: true
+        description: Calendar day of the slot (`YYYY-MM-DD`).
+        schema:
+          type: string
+          format: date
+      - name: slot
+        in: path
+        required: true
+        description: Meal slot of the day.
+        schema:
+          $ref: "#/components/schemas/FoodMeal"
+    post:
+      operationId: suggestFoodPlanAlternatives
+      tags:
+        - food
+      summary: Suggest replacements for a plan slot
+      description: |
+        Ranks the same candidate pool the week planner uses for one slot and
+        returns the best three with different proteins when possible, each with
+        1–2 reason lines. Unsafe dishes never appear; the standing dish is
+        excluded. Nothing is written, so there is no `409`. `seed` shuffles
+        ties the same way as in the week run; without it the order is random.
+        Session only: a personal access token gets `403`.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FoodPlanAlternativesRequest"
+      responses:
+        "200":
+          description: The standing entry with its replacements.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FoodPlanAlternatives"
+        "400":
+          description: The day or slot is invalid.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
@@ -6490,6 +6607,178 @@ components:
         confirm_unsafe:
           type: boolean
           description: Move the dish even though it is unsafe for somebody ("всё равно поставить", people only).
+
+    FoodPlanGenerate:
+      type: object
+      additionalProperties: false
+      description: Asks the planner to fill a week; "Собрать неделю" sends `empty`, "Собрать заново" sends `all` with a new `seed`.
+      required:
+        - week
+        - mode
+      properties:
+        week:
+          type: string
+          format: date
+          description: Monday of the week (`YYYY-MM-DD`) in the time zone of the space; anything but a Monday is `400`.
+        mode:
+          type: string
+          enum: [empty, all]
+          description: '`empty` fills only empty slots, `all` replaces the planned entries as well; `cooked` and `skipped` are never touched in either mode.'
+        seed:
+          type: integer
+          format: int64
+          description: "Makes the run reproducible: the same `seed` gives the same week. Absent is a random week, and the used `seed` comes back in the answer."
+
+    FoodPlanSlotReason:
+      type: object
+      additionalProperties: false
+      description: Why the planner chose the dish of a slot (or why the slot stayed as it is).
+      required:
+        - day
+        - slot
+        - recipe_id
+        - reasons
+      properties:
+        day:
+          type: string
+          format: date
+          description: Calendar day of the slot (`YYYY-MM-DD`).
+        slot:
+          $ref: '#/components/schemas/FoodMeal'
+          description: Meal slot of the day.
+        recipe_id:
+          type: string
+          nullable: true
+          description: Id of the placed recipe; `null` when the slot stayed as it is, with the reason why nothing fit.
+        reasons:
+          type: array
+          items:
+            type: string
+            description: A reason line.
+          description: One or two lines about the choice, from the features with the biggest score.
+
+    FoodPlanGeneration:
+      type: object
+      additionalProperties: false
+      description: "The week run: the entries it wrote with the reasons of every touched slot."
+      required:
+        - week
+        - seed
+        - entries
+        - reasons
+      properties:
+        week:
+          type: string
+          format: date
+          description: Monday of the filled week (`YYYY-MM-DD`).
+        seed:
+          type: integer
+          format: int64
+          description: "The `seed` the week was built with: the asked one, or a random one."
+        entries:
+          type: array
+          items:
+            $ref: '#/components/schemas/FoodPlanEntry'
+          description: Entries the run wrote (new and replaced dishes with their leftovers).
+        reasons:
+          type: array
+          items:
+            $ref: '#/components/schemas/FoodPlanSlotReason'
+          description: Reasons of every slot the run touched, including the slots that stayed as they are.
+
+    FoodPlanAlternative:
+      type: object
+      additionalProperties: false
+      description: One replacement candidate for a plan slot with its reasons.
+      required:
+        - recipe_id
+        - title
+        - total_min
+        - servings
+        - dish_type
+        - protein_kind
+        - cuisine
+        - course
+        - labels
+        - rating_bayes
+        - views
+        - reasons
+      properties:
+        recipe_id:
+          type: string
+          description: Id of the recipe.
+        title:
+          type: string
+          description: Title of the recipe.
+        total_min:
+          type: integer
+          nullable: true
+          description: Cooking time in minutes; `null` is unknown and passes any limit.
+        servings:
+          type: integer
+          description: Written portions of the recipe, or the servings of the space.
+        dish_type:
+          type: string
+          description: Type of the dish (`soup`, `main`, ...).
+        protein_kind:
+          type: string
+          description: Main protein of the recipe (`fish`, `beef`, ..., `none`).
+        cuisine:
+          type: string
+          nullable: true
+          description: Cuisine code; `null` is unknown.
+        course:
+          type: array
+          items:
+            type: string
+            description: A course.
+          description: Courses of the recipe.
+        labels:
+          type: array
+          items:
+            type: string
+            description: A label.
+          description: Labels of the recipe (`fiber_high`, `low_fat`).
+        rating_bayes:
+          type: number
+          format: double
+          description: Bayesian rating (0–5).
+        views:
+          type: integer
+          format: int64
+          description: Number of views the rating breaks ties with.
+        reasons:
+          type: array
+          items:
+            type: string
+            description: A reason line.
+          description: One or two lines about the candidate, from the features with the biggest score.
+
+    FoodPlanAlternatives:
+      type: object
+      additionalProperties: false
+      description: The standing entry of a slot with its replacement candidates.
+      required:
+        - items
+      properties:
+        entry:
+          $ref: '#/components/schemas/FoodPlanEntry'
+          nullable: true
+          description: The standing entry; absent when the slot is empty.
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/FoodPlanAlternative'
+          description: Up to three replacement candidates with different proteins when possible.
+    FoodPlanAlternativesRequest:
+      type: object
+      additionalProperties: false
+      description: Asks for slot replacements; everything is optional.
+      properties:
+        seed:
+          type: integer
+          format: int64
+          description: Shuffles score ties the same way as in the week run; absent is a random order.
 
     FoodWriteoffAction:
       type: string

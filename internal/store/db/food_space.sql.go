@@ -7,9 +7,177 @@ package db
 
 import (
 	"context"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
 )
+
+const adjustFoodPantryQty = `-- name: AdjustFoodPantryQty :one
+UPDATE food_pantry_items
+SET qty        = greatest(0, coalesce(qty, 0) + $4::double precision),
+    level      = CASE WHEN greatest(0, coalesce(qty, 0) + $4::double precision) = 0
+                      THEN 'out' ELSE level END,
+    updated_by = $3,
+    updated_at = now()
+WHERE workspace_id = $1
+  AND id = $2
+RETURNING id, workspace_id, ingredient_id, name, qty, unit, level, location, expires_on, purchase_id, updated_by, updated_at
+`
+
+type AdjustFoodPantryQtyParams struct {
+	WorkspaceID pgtype.UUID `json:"workspace_id"`
+	ID          pgtype.UUID `json:"id"`
+	UpdatedBy   pgtype.UUID `json:"updated_by"`
+	Delta       float64     `json:"delta"`
+}
+
+// Atomic relative change, never below zero; reaching zero marks the item out.
+func (q *Queries) AdjustFoodPantryQty(ctx context.Context, arg AdjustFoodPantryQtyParams) (FoodPantryItem, error) {
+	row := q.db.QueryRow(ctx, adjustFoodPantryQty,
+		arg.WorkspaceID,
+		arg.ID,
+		arg.UpdatedBy,
+		arg.Delta,
+	)
+	var i FoodPantryItem
+	err := row.Scan(
+		&i.ID,
+		&i.WorkspaceID,
+		&i.IngredientID,
+		&i.Name,
+		&i.Qty,
+		&i.Unit,
+		&i.Level,
+		&i.Location,
+		&i.ExpiresOn,
+		&i.PurchaseID,
+		&i.UpdatedBy,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const adjustFoodShoppingManualQty = `-- name: AdjustFoodShoppingManualQty :one
+UPDATE food_shopping_manual
+SET qty        = greatest(0, coalesce(qty, 0) + $3::double precision),
+    updated_at = now()
+WHERE workspace_id = $1
+  AND id = $2
+RETURNING id, workspace_id, week, ingredient_id, name, qty, unit, added_by, origin, created_at, updated_at
+`
+
+type AdjustFoodShoppingManualQtyParams struct {
+	WorkspaceID pgtype.UUID `json:"workspace_id"`
+	ID          pgtype.UUID `json:"id"`
+	Delta       float64     `json:"delta"`
+}
+
+func (q *Queries) AdjustFoodShoppingManualQty(ctx context.Context, arg AdjustFoodShoppingManualQtyParams) (FoodShoppingManual, error) {
+	row := q.db.QueryRow(ctx, adjustFoodShoppingManualQty, arg.WorkspaceID, arg.ID, arg.Delta)
+	var i FoodShoppingManual
+	err := row.Scan(
+		&i.ID,
+		&i.WorkspaceID,
+		&i.Week,
+		&i.IngredientID,
+		&i.Name,
+		&i.Qty,
+		&i.Unit,
+		&i.AddedBy,
+		&i.Origin,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const createFoodPantryItem = `-- name: CreateFoodPantryItem :execrows
+INSERT INTO food_pantry_items (id, workspace_id, ingredient_id, name, qty, unit, level, location, expires_on, updated_by)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+ON CONFLICT (id) DO NOTHING
+`
+
+type CreateFoodPantryItemParams struct {
+	ID           pgtype.UUID `json:"id"`
+	WorkspaceID  pgtype.UUID `json:"workspace_id"`
+	IngredientID pgtype.UUID `json:"ingredient_id"`
+	Name         string      `json:"name"`
+	Qty          *float64    `json:"qty"`
+	Unit         *string     `json:"unit"`
+	Level        string      `json:"level"`
+	Location     string      `json:"location"`
+	ExpiresOn    pgtype.Date `json:"expires_on"`
+	UpdatedBy    pgtype.UUID `json:"updated_by"`
+}
+
+// The id comes from the client, so a retried creation finds the row it made.
+func (q *Queries) CreateFoodPantryItem(ctx context.Context, arg CreateFoodPantryItemParams) (int64, error) {
+	result, err := q.db.Exec(ctx, createFoodPantryItem,
+		arg.ID,
+		arg.WorkspaceID,
+		arg.IngredientID,
+		arg.Name,
+		arg.Qty,
+		arg.Unit,
+		arg.Level,
+		arg.Location,
+		arg.ExpiresOn,
+		arg.UpdatedBy,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const createFoodShoppingManual = `-- name: CreateFoodShoppingManual :execrows
+INSERT INTO food_shopping_manual (id, workspace_id, week, ingredient_id, name, qty, unit, added_by, origin)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+ON CONFLICT (id) DO NOTHING
+`
+
+type CreateFoodShoppingManualParams struct {
+	ID           pgtype.UUID `json:"id"`
+	WorkspaceID  pgtype.UUID `json:"workspace_id"`
+	Week         pgtype.Date `json:"week"`
+	IngredientID pgtype.UUID `json:"ingredient_id"`
+	Name         string      `json:"name"`
+	Qty          *float64    `json:"qty"`
+	Unit         *string     `json:"unit"`
+	AddedBy      pgtype.UUID `json:"added_by"`
+	Origin       string      `json:"origin"`
+}
+
+func (q *Queries) CreateFoodShoppingManual(ctx context.Context, arg CreateFoodShoppingManualParams) (int64, error) {
+	result, err := q.db.Exec(ctx, createFoodShoppingManual,
+		arg.ID,
+		arg.WorkspaceID,
+		arg.Week,
+		arg.IngredientID,
+		arg.Name,
+		arg.Qty,
+		arg.Unit,
+		arg.AddedBy,
+		arg.Origin,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const deleteFoodOpsBefore = `-- name: DeleteFoodOpsBefore :execrows
+DELETE FROM food_applied_ops
+WHERE applied_at < $1
+`
+
+func (q *Queries) DeleteFoodOpsBefore(ctx context.Context, appliedAt time.Time) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteFoodOpsBefore, appliedAt)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
 
 const getFoodMemberPrefs = `-- name: GetFoodMemberPrefs :one
 SELECT workspace_id, user_id, allergens, never_ingredients, dislike_ingredients, notes, notify, onboarded_at, updated_at FROM food_member_prefs
@@ -40,6 +208,55 @@ func (q *Queries) GetFoodMemberPrefs(ctx context.Context, arg GetFoodMemberPrefs
 	return i, err
 }
 
+const getFoodOpKind = `-- name: GetFoodOpKind :one
+SELECT kind FROM food_applied_ops
+WHERE workspace_id = $1
+  AND op_id = $2
+`
+
+type GetFoodOpKindParams struct {
+	WorkspaceID pgtype.UUID `json:"workspace_id"`
+	OpID        string      `json:"op_id"`
+}
+
+func (q *Queries) GetFoodOpKind(ctx context.Context, arg GetFoodOpKindParams) (string, error) {
+	row := q.db.QueryRow(ctx, getFoodOpKind, arg.WorkspaceID, arg.OpID)
+	var kind string
+	err := row.Scan(&kind)
+	return kind, err
+}
+
+const getFoodPantryItem = `-- name: GetFoodPantryItem :one
+SELECT id, workspace_id, ingredient_id, name, qty, unit, level, location, expires_on, purchase_id, updated_by, updated_at FROM food_pantry_items
+WHERE workspace_id = $1
+  AND id = $2
+`
+
+type GetFoodPantryItemParams struct {
+	WorkspaceID pgtype.UUID `json:"workspace_id"`
+	ID          pgtype.UUID `json:"id"`
+}
+
+func (q *Queries) GetFoodPantryItem(ctx context.Context, arg GetFoodPantryItemParams) (FoodPantryItem, error) {
+	row := q.db.QueryRow(ctx, getFoodPantryItem, arg.WorkspaceID, arg.ID)
+	var i FoodPantryItem
+	err := row.Scan(
+		&i.ID,
+		&i.WorkspaceID,
+		&i.IngredientID,
+		&i.Name,
+		&i.Qty,
+		&i.Unit,
+		&i.Level,
+		&i.Location,
+		&i.ExpiresOn,
+		&i.PurchaseID,
+		&i.UpdatedBy,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const getFoodPrefs = `-- name: GetFoodPrefs :one
 SELECT workspace_id, timezone, equipment, meals, servings, weekday_max_min, weekend_max_min, cuisines_prefer, cuisines_avoid, aisle_order, onboarded_at, updated_at FROM food_prefs
 WHERE workspace_id = $1
@@ -61,6 +278,36 @@ func (q *Queries) GetFoodPrefs(ctx context.Context, workspaceID pgtype.UUID) (Fo
 		&i.CuisinesAvoid,
 		&i.AisleOrder,
 		&i.OnboardedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const getFoodShoppingManual = `-- name: GetFoodShoppingManual :one
+SELECT id, workspace_id, week, ingredient_id, name, qty, unit, added_by, origin, created_at, updated_at FROM food_shopping_manual
+WHERE workspace_id = $1
+  AND id = $2
+`
+
+type GetFoodShoppingManualParams struct {
+	WorkspaceID pgtype.UUID `json:"workspace_id"`
+	ID          pgtype.UUID `json:"id"`
+}
+
+func (q *Queries) GetFoodShoppingManual(ctx context.Context, arg GetFoodShoppingManualParams) (FoodShoppingManual, error) {
+	row := q.db.QueryRow(ctx, getFoodShoppingManual, arg.WorkspaceID, arg.ID)
+	var i FoodShoppingManual
+	err := row.Scan(
+		&i.ID,
+		&i.WorkspaceID,
+		&i.Week,
+		&i.IngredientID,
+		&i.Name,
+		&i.Qty,
+		&i.Unit,
+		&i.AddedBy,
+		&i.Origin,
+		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
 	return i, err
@@ -117,4 +364,190 @@ func (q *Queries) ListFoodAisleCodes(ctx context.Context) ([]string, error) {
 		return nil, err
 	}
 	return items, nil
+}
+
+const patchFoodPantryItem = `-- name: PatchFoodPantryItem :one
+UPDATE food_pantry_items
+SET name       = coalesce($4::text, name),
+    location   = coalesce($5::text, location),
+    updated_by = $3,
+    updated_at = now()
+WHERE workspace_id = $1
+  AND id = $2
+RETURNING id, workspace_id, ingredient_id, name, qty, unit, level, location, expires_on, purchase_id, updated_by, updated_at
+`
+
+type PatchFoodPantryItemParams struct {
+	WorkspaceID pgtype.UUID `json:"workspace_id"`
+	ID          pgtype.UUID `json:"id"`
+	UpdatedBy   pgtype.UUID `json:"updated_by"`
+	Name        *string     `json:"name"`
+	Location    *string     `json:"location"`
+}
+
+func (q *Queries) PatchFoodPantryItem(ctx context.Context, arg PatchFoodPantryItemParams) (FoodPantryItem, error) {
+	row := q.db.QueryRow(ctx, patchFoodPantryItem,
+		arg.WorkspaceID,
+		arg.ID,
+		arg.UpdatedBy,
+		arg.Name,
+		arg.Location,
+	)
+	var i FoodPantryItem
+	err := row.Scan(
+		&i.ID,
+		&i.WorkspaceID,
+		&i.IngredientID,
+		&i.Name,
+		&i.Qty,
+		&i.Unit,
+		&i.Level,
+		&i.Location,
+		&i.ExpiresOn,
+		&i.PurchaseID,
+		&i.UpdatedBy,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const recordFoodOp = `-- name: RecordFoodOp :execrows
+INSERT INTO food_applied_ops (workspace_id, op_id, kind)
+VALUES ($1, $2, $3)
+ON CONFLICT (workspace_id, op_id) DO NOTHING
+`
+
+type RecordFoodOpParams struct {
+	WorkspaceID pgtype.UUID `json:"workspace_id"`
+	OpID        string      `json:"op_id"`
+	Kind        string      `json:"kind"`
+}
+
+// Remembers an applied operation. Zero rows means the op_id was seen before;
+// a concurrent insert of the same op_id waits for the first transaction.
+func (q *Queries) RecordFoodOp(ctx context.Context, arg RecordFoodOpParams) (int64, error) {
+	result, err := q.db.Exec(ctx, recordFoodOp, arg.WorkspaceID, arg.OpID, arg.Kind)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const setFoodPantryLevel = `-- name: SetFoodPantryLevel :one
+UPDATE food_pantry_items
+SET level      = $3,
+    updated_by = $4,
+    updated_at = now()
+WHERE workspace_id = $1
+  AND id = $2
+RETURNING id, workspace_id, ingredient_id, name, qty, unit, level, location, expires_on, purchase_id, updated_by, updated_at
+`
+
+type SetFoodPantryLevelParams struct {
+	WorkspaceID pgtype.UUID `json:"workspace_id"`
+	ID          pgtype.UUID `json:"id"`
+	Level       string      `json:"level"`
+	UpdatedBy   pgtype.UUID `json:"updated_by"`
+}
+
+// A mark: the last write wins.
+func (q *Queries) SetFoodPantryLevel(ctx context.Context, arg SetFoodPantryLevelParams) (FoodPantryItem, error) {
+	row := q.db.QueryRow(ctx, setFoodPantryLevel,
+		arg.WorkspaceID,
+		arg.ID,
+		arg.Level,
+		arg.UpdatedBy,
+	)
+	var i FoodPantryItem
+	err := row.Scan(
+		&i.ID,
+		&i.WorkspaceID,
+		&i.IngredientID,
+		&i.Name,
+		&i.Qty,
+		&i.Unit,
+		&i.Level,
+		&i.Location,
+		&i.ExpiresOn,
+		&i.PurchaseID,
+		&i.UpdatedBy,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const setFoodPantryQty = `-- name: SetFoodPantryQty :one
+UPDATE food_pantry_items
+SET qty        = $3,
+    updated_by = $4,
+    updated_at = now()
+WHERE workspace_id = $1
+  AND id = $2
+RETURNING id, workspace_id, ingredient_id, name, qty, unit, level, location, expires_on, purchase_id, updated_by, updated_at
+`
+
+type SetFoodPantryQtyParams struct {
+	WorkspaceID pgtype.UUID `json:"workspace_id"`
+	ID          pgtype.UUID `json:"id"`
+	Qty         *float64    `json:"qty"`
+	UpdatedBy   pgtype.UUID `json:"updated_by"`
+}
+
+func (q *Queries) SetFoodPantryQty(ctx context.Context, arg SetFoodPantryQtyParams) (FoodPantryItem, error) {
+	row := q.db.QueryRow(ctx, setFoodPantryQty,
+		arg.WorkspaceID,
+		arg.ID,
+		arg.Qty,
+		arg.UpdatedBy,
+	)
+	var i FoodPantryItem
+	err := row.Scan(
+		&i.ID,
+		&i.WorkspaceID,
+		&i.IngredientID,
+		&i.Name,
+		&i.Qty,
+		&i.Unit,
+		&i.Level,
+		&i.Location,
+		&i.ExpiresOn,
+		&i.PurchaseID,
+		&i.UpdatedBy,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const setFoodShoppingManualQty = `-- name: SetFoodShoppingManualQty :one
+UPDATE food_shopping_manual
+SET qty        = $3,
+    updated_at = now()
+WHERE workspace_id = $1
+  AND id = $2
+RETURNING id, workspace_id, week, ingredient_id, name, qty, unit, added_by, origin, created_at, updated_at
+`
+
+type SetFoodShoppingManualQtyParams struct {
+	WorkspaceID pgtype.UUID `json:"workspace_id"`
+	ID          pgtype.UUID `json:"id"`
+	Qty         *float64    `json:"qty"`
+}
+
+func (q *Queries) SetFoodShoppingManualQty(ctx context.Context, arg SetFoodShoppingManualQtyParams) (FoodShoppingManual, error) {
+	row := q.db.QueryRow(ctx, setFoodShoppingManualQty, arg.WorkspaceID, arg.ID, arg.Qty)
+	var i FoodShoppingManual
+	err := row.Scan(
+		&i.ID,
+		&i.WorkspaceID,
+		&i.Week,
+		&i.IngredientID,
+		&i.Name,
+		&i.Qty,
+		&i.Unit,
+		&i.AddedBy,
+		&i.Origin,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
 }

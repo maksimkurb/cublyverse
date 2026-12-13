@@ -1660,6 +1660,27 @@ export interface components {
             message: string;
         };
         /**
+         * @description Payload of a `409` answer of the food module. `code` says what
+         *     happened: `conflict` (a stale `version`), `op_conflict` (the `op_id`
+         *     was already used by another operation), `pantry_changed`,
+         *     `plan_changed` (`op_index` is the position of the failed step of a
+         *     batch) or `id_taken`.
+         */
+        ConflictError: {
+            /**
+             * @description Stable machine readable conflict code.
+             * @example plan_changed
+             */
+            code: string;
+            /**
+             * @description Human readable explanation in Russian.
+             * @example План изменился
+             */
+            message: string;
+            /** @description Zero-based index of the failed step of a batch. */
+            op_index?: number;
+        };
+        /**
          * @description Shape of the recurrence.
          *
          *     * `once` — a single occurrence on `start_date` at `time`; the reminder
@@ -3046,6 +3067,19 @@ export interface components {
             };
             content: {
                 "application/json": components["schemas"]["Error"];
+            };
+        };
+        /**
+         * @description The request conflicts with the current state (a stale `version`, an
+         *     `op_id` reused by another operation, a changed pantry or plan). Nothing
+         *     was changed; the client refreshes and repeats the action.
+         */
+        Conflict: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ConflictError"];
             };
         };
         /**

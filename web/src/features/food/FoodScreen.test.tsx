@@ -148,6 +148,7 @@ function makeEntry(overrides: Partial<FoodPlanEntry> = {}): FoodPlanEntry {
     unsafe_for: [],
     missing_equipment: [],
     warning: null,
+    photo: null,
     ...overrides,
   };
 }
@@ -174,6 +175,7 @@ function makeAlternative(overrides: Partial<FoodPlanAlternative> = {}): FoodPlan
     rating_bayes: 4.5,
     views: 100,
     reasons: ["есть капуста, срок до пт"],
+    photo: null,
     ...overrides,
   };
 }

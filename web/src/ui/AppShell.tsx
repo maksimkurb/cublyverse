@@ -36,7 +36,7 @@ export function AppShell({ route, children }: { route: string; children: ReactNo
       <nav className="cv-nav" aria-label="Разделы">
         {navItems.map((item) => {
           const Icon = item.icon;
-          const active = item.route === current;
+          const active = item.route === current || current.startsWith(`${item.route}/`);
           return (
             <Link
               key={item.route}

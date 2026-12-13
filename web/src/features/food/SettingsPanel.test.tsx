@@ -212,8 +212,8 @@ describe("food settings", () => {
         makeMyPrefs({
           never_ingredients: ["id-beet"],
           dislike_ingredients: ["id-milk"],
-          never: [{ id: "id-beet", name: "Свёкла", aisle: "produce" }],
-          dislike: [{ id: "id-milk", name: "Молоко", aisle: "dairy" }],
+          never: [{ id: "id-beet", name: "Свёкла", aisle: "produce", default_qty: null, default_unit: null, suggestions: [] }],
+          dislike: [{ id: "id-milk", name: "Молоко", aisle: "dairy", default_qty: 1, default_unit: "l", suggestions: [] }],
         }),
       ),
     );
@@ -229,7 +229,7 @@ describe("food settings", () => {
     updateMyPrefsMock.mockReturnValue(castMutation(save));
     ingredientsMock.mockImplementation(((_spaceId: string, q: string) => {
       if (q.trim() === "свек") {
-        return castQuery([{ id: "id-beet", name: "Свёкла", aisle: "produce" }]);
+        return castQuery([{ id: "id-beet", name: "Свёкла", aisle: "produce", default_qty: null, default_unit: null, suggestions: [] }]);
       }
       return castQuery([]);
     }) as unknown as typeof useFoodIngredients);
@@ -255,7 +255,7 @@ describe("food settings", () => {
       castQuery(
         makeMyPrefs({
           never_ingredients: ["id-beet"],
-          never: [{ id: "id-beet", name: "Свёкла", aisle: "produce" }],
+          never: [{ id: "id-beet", name: "Свёкла", aisle: "produce", default_qty: null, default_unit: null, suggestions: [] }],
         }),
       ),
     );
@@ -282,7 +282,7 @@ describe("food settings", () => {
               allergens: [],
               never_ingredients: ["id-stranger"],
               dislike_ingredients: [],
-              never: [{ id: "id-stranger", name: "Чужой продукт", aisle: "other" }],
+              never: [{ id: "id-stranger", name: "Чужой продукт", aisle: "other", default_qty: null, default_unit: null, suggestions: [] }],
               dislike: [],
             },
           ],

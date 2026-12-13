@@ -11,6 +11,8 @@ SELECT e.id,
        e.recipe_id,
        e.title_snapshot,
        e.servings,
+       e.cook_mode,
+       e.leftover_of,
        e.status,
        e.version,
        r.labels        AS recipe_labels,
@@ -45,12 +47,15 @@ RETURNING *;
 
 -- name: UpdateFoodPlanEntry :one
 -- Replaces the dish of a slot (the status returns to planned for the new
--- dish; F5-4 adds leftover handling on top). The caller compared the version
--- while holding the row lock from GetFoodPlanEntry.
+-- dish, leftover links are cleared: F5-4 rebuilds them on top when asked).
+-- The caller compared the version while holding the row lock from
+-- GetFoodPlanEntry.
 UPDATE food_plan_entries
 SET recipe_id      = $2,
     title_snapshot = $3,
     servings       = $4,
+    cook_mode      = 'cook',
+    leftover_of    = NULL,
     status         = 'planned',
     version        = version + 1,
     updated_by     = $5,
@@ -63,6 +68,77 @@ DELETE FROM food_plan_entries
 WHERE workspace_id = $1
   AND day = $2
   AND slot = $3;
+
+-- name: CreateFoodPlanLeftover :one
+-- A leftover of a cooked dish (F5-4, "варим ещё на N дней"): the same meal of
+-- a later day in the same week, pointing at the cooked entry. A concurrent
+-- insert of the same slot waits for the first transaction on the unique key;
+-- the caller treats the violation as "slot taken" and skips the day.
+INSERT INTO food_plan_entries (workspace_id, day, slot, recipe_id, title_snapshot, servings, cook_mode, leftover_of, updated_by)
+VALUES ($1, $2, $3, $4, $5, $6, 'leftover', $7, $8)
+RETURNING *;
+
+-- name: ListFoodPlanLeftovers :many
+-- Every leftover of a cooked entry, oldest day first, locking them for a
+-- servings change, a promotion or a rebuild (F5-4).
+SELECT * FROM food_plan_entries
+WHERE workspace_id = $1
+  AND leftover_of = $2
+ORDER BY day
+FOR UPDATE;
+
+-- name: PromoteFoodPlanLeftover :exec
+-- Turns one leftover past the new cook-ahead into an ordinary dish (F5-4):
+-- it keeps its servings, status and day, only the link is cleared.
+UPDATE food_plan_entries
+SET cook_mode   = 'cook',
+    leftover_of = NULL,
+    version     = version + 1,
+    updated_at  = now()
+WHERE workspace_id = $1
+  AND id = $2
+  AND leftover_of = $3;
+
+-- name: PromoteFoodPlanLeftovers :execrows
+-- Turns the leftovers of a removed or replaced cooked dish into ordinary
+-- dishes (DESIGN §6): they keep their servings, status and day, only the
+-- link is cleared. Shared with the skip of F6-4 through PromoteLeftoversTx.
+UPDATE food_plan_entries
+SET cook_mode   = 'cook',
+    leftover_of = NULL,
+    version     = version + 1,
+    updated_at  = now()
+WHERE workspace_id = $1
+  AND leftover_of = $2;
+
+-- name: SetFoodPlanLeftoverServings :execrows
+-- Follows a servings change of the cooked dish: every leftover keeps the
+-- portions of one day (F5-4).
+UPDATE food_plan_entries
+SET servings   = $3,
+    version    = version + 1,
+    updated_at = now()
+WHERE workspace_id = $1
+  AND leftover_of = $2;
+
+-- name: SetFoodPlanEntryServings :one
+-- Rescales the portions of an entry without bumping its version: the scaling
+-- is part of the same client request that created the dish, so the client
+-- sees a single change (F5-4).
+UPDATE food_plan_entries
+SET servings   = $2,
+    updated_at = now()
+WHERE id = $1
+RETURNING *;
+
+-- name: ListFoodPlanSlotDays :many
+-- Days of the week range that already hold the meal: the cook-ahead of F5-4
+-- skips them when it looks for empty slots.
+SELECT day FROM food_plan_entries
+WHERE workspace_id = $1
+  AND slot = $2
+  AND day > $3
+  AND day <= $4;
 
 -- name: ListFoodPlanComments :many
 -- Comments of the week, oldest first, with the author name (empty when the

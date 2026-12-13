@@ -68,6 +68,7 @@ func planEntryToAPI(e food.PlanEntry) gen.FoodPlanEntry {
 	return gen.FoodPlanEntry{
 		Id: e.ID, Day: openapi_types.Date{Time: day}, Slot: gen.FoodMeal(e.Slot),
 		RecipeId: e.RecipeID, Title: e.Title, Servings: e.Servings,
+		CookMode: gen.FoodCookMode(e.CookMode), LeftoverOf: e.LeftoverOf,
 		Status: gen.FoodPlanEntryStatus(e.Status), Version: e.Version,
 		OffSchedule: e.OffSchedule, UnsafeFor: unsafeFor,
 		MissingEquipment: append([]string{}, e.MissingEquipment...), Warning: e.Warning,
@@ -143,7 +144,7 @@ func (h *handlers) SetFoodPlanSlot(ctx context.Context, request gen.SetFoodPlanS
 	allow := b.AllowAllergen != nil && *b.AllowAllergen
 	entry, err := h.deps.Food.SetPlanSlot(ctx, principal, request.Id,
 		request.Day.Format("2006-01-02"), string(request.Slot),
-		b.RecipeId, b.Servings, b.Version, allow)
+		b.RecipeId, b.Servings, b.Version, allow, b.LeftoverDays)
 	if err != nil {
 		switch status, code, message, current := planFailure(err); status {
 		case http.StatusBadRequest:

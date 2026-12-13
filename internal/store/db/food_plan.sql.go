@@ -94,6 +94,57 @@ func (q *Queries) CreateFoodPlanEntry(ctx context.Context, arg CreateFoodPlanEnt
 	return i, err
 }
 
+const createFoodPlanLeftover = `-- name: CreateFoodPlanLeftover :one
+INSERT INTO food_plan_entries (workspace_id, day, slot, recipe_id, title_snapshot, servings, cook_mode, leftover_of, updated_by)
+VALUES ($1, $2, $3, $4, $5, $6, 'leftover', $7, $8)
+RETURNING id, workspace_id, day, slot, recipe_id, title_snapshot, servings, cook_mode, leftover_of, status, version, updated_by, updated_at
+`
+
+type CreateFoodPlanLeftoverParams struct {
+	WorkspaceID   pgtype.UUID `json:"workspace_id"`
+	Day           pgtype.Date `json:"day"`
+	Slot          string      `json:"slot"`
+	RecipeID      pgtype.UUID `json:"recipe_id"`
+	TitleSnapshot string      `json:"title_snapshot"`
+	Servings      int32       `json:"servings"`
+	LeftoverOf    pgtype.UUID `json:"leftover_of"`
+	UpdatedBy     pgtype.UUID `json:"updated_by"`
+}
+
+// A leftover of a cooked dish (F5-4, "варим ещё на N дней"): the same meal of
+// a later day in the same week, pointing at the cooked entry. A concurrent
+// insert of the same slot waits for the first transaction on the unique key;
+// the caller treats the violation as "slot taken" and skips the day.
+func (q *Queries) CreateFoodPlanLeftover(ctx context.Context, arg CreateFoodPlanLeftoverParams) (FoodPlanEntry, error) {
+	row := q.db.QueryRow(ctx, createFoodPlanLeftover,
+		arg.WorkspaceID,
+		arg.Day,
+		arg.Slot,
+		arg.RecipeID,
+		arg.TitleSnapshot,
+		arg.Servings,
+		arg.LeftoverOf,
+		arg.UpdatedBy,
+	)
+	var i FoodPlanEntry
+	err := row.Scan(
+		&i.ID,
+		&i.WorkspaceID,
+		&i.Day,
+		&i.Slot,
+		&i.RecipeID,
+		&i.TitleSnapshot,
+		&i.Servings,
+		&i.CookMode,
+		&i.LeftoverOf,
+		&i.Status,
+		&i.Version,
+		&i.UpdatedBy,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const deleteFoodPlanComment = `-- name: DeleteFoodPlanComment :execrows
 DELETE FROM food_plan_comments
 WHERE workspace_id = $1
@@ -273,6 +324,8 @@ SELECT e.id,
        e.recipe_id,
        e.title_snapshot,
        e.servings,
+       e.cook_mode,
+       e.leftover_of,
        e.status,
        e.version,
        r.labels        AS recipe_labels,
@@ -302,6 +355,8 @@ type ListFoodPlanEntriesRow struct {
 	RecipeID         pgtype.UUID `json:"recipe_id"`
 	TitleSnapshot    string      `json:"title_snapshot"`
 	Servings         int32       `json:"servings"`
+	CookMode         string      `json:"cook_mode"`
+	LeftoverOf       pgtype.UUID `json:"leftover_of"`
 	Status           string      `json:"status"`
 	Version          int32       `json:"version"`
 	RecipeLabels     []string    `json:"recipe_labels"`
@@ -332,6 +387,8 @@ func (q *Queries) ListFoodPlanEntries(ctx context.Context, arg ListFoodPlanEntri
 			&i.RecipeID,
 			&i.TitleSnapshot,
 			&i.Servings,
+			&i.CookMode,
+			&i.LeftoverOf,
 			&i.Status,
 			&i.Version,
 			&i.RecipeLabels,
@@ -350,11 +407,216 @@ func (q *Queries) ListFoodPlanEntries(ctx context.Context, arg ListFoodPlanEntri
 	return items, nil
 }
 
+const listFoodPlanLeftovers = `-- name: ListFoodPlanLeftovers :many
+SELECT id, workspace_id, day, slot, recipe_id, title_snapshot, servings, cook_mode, leftover_of, status, version, updated_by, updated_at FROM food_plan_entries
+WHERE workspace_id = $1
+  AND leftover_of = $2
+ORDER BY day
+FOR UPDATE
+`
+
+type ListFoodPlanLeftoversParams struct {
+	WorkspaceID pgtype.UUID `json:"workspace_id"`
+	LeftoverOf  pgtype.UUID `json:"leftover_of"`
+}
+
+// Every leftover of a cooked entry, oldest day first, locking them for a
+// servings change, a promotion or a rebuild (F5-4).
+func (q *Queries) ListFoodPlanLeftovers(ctx context.Context, arg ListFoodPlanLeftoversParams) ([]FoodPlanEntry, error) {
+	rows, err := q.db.Query(ctx, listFoodPlanLeftovers, arg.WorkspaceID, arg.LeftoverOf)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []FoodPlanEntry{}
+	for rows.Next() {
+		var i FoodPlanEntry
+		if err := rows.Scan(
+			&i.ID,
+			&i.WorkspaceID,
+			&i.Day,
+			&i.Slot,
+			&i.RecipeID,
+			&i.TitleSnapshot,
+			&i.Servings,
+			&i.CookMode,
+			&i.LeftoverOf,
+			&i.Status,
+			&i.Version,
+			&i.UpdatedBy,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listFoodPlanSlotDays = `-- name: ListFoodPlanSlotDays :many
+SELECT day FROM food_plan_entries
+WHERE workspace_id = $1
+  AND slot = $2
+  AND day > $3
+  AND day <= $4
+`
+
+type ListFoodPlanSlotDaysParams struct {
+	WorkspaceID pgtype.UUID `json:"workspace_id"`
+	Slot        string      `json:"slot"`
+	Day         pgtype.Date `json:"day"`
+	Day_2       pgtype.Date `json:"day_2"`
+}
+
+// Days of the week range that already hold the meal: the cook-ahead of F5-4
+// skips them when it looks for empty slots.
+func (q *Queries) ListFoodPlanSlotDays(ctx context.Context, arg ListFoodPlanSlotDaysParams) ([]pgtype.Date, error) {
+	rows, err := q.db.Query(ctx, listFoodPlanSlotDays,
+		arg.WorkspaceID,
+		arg.Slot,
+		arg.Day,
+		arg.Day_2,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []pgtype.Date{}
+	for rows.Next() {
+		var day pgtype.Date
+		if err := rows.Scan(&day); err != nil {
+			return nil, err
+		}
+		items = append(items, day)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const promoteFoodPlanLeftover = `-- name: PromoteFoodPlanLeftover :exec
+UPDATE food_plan_entries
+SET cook_mode   = 'cook',
+    leftover_of = NULL,
+    version     = version + 1,
+    updated_at  = now()
+WHERE workspace_id = $1
+  AND id = $2
+  AND leftover_of = $3
+`
+
+type PromoteFoodPlanLeftoverParams struct {
+	WorkspaceID pgtype.UUID `json:"workspace_id"`
+	ID          pgtype.UUID `json:"id"`
+	LeftoverOf  pgtype.UUID `json:"leftover_of"`
+}
+
+// Turns one leftover past the new cook-ahead into an ordinary dish (F5-4):
+// it keeps its servings, status and day, only the link is cleared.
+func (q *Queries) PromoteFoodPlanLeftover(ctx context.Context, arg PromoteFoodPlanLeftoverParams) error {
+	_, err := q.db.Exec(ctx, promoteFoodPlanLeftover, arg.WorkspaceID, arg.ID, arg.LeftoverOf)
+	return err
+}
+
+const promoteFoodPlanLeftovers = `-- name: PromoteFoodPlanLeftovers :execrows
+UPDATE food_plan_entries
+SET cook_mode   = 'cook',
+    leftover_of = NULL,
+    version     = version + 1,
+    updated_at  = now()
+WHERE workspace_id = $1
+  AND leftover_of = $2
+`
+
+type PromoteFoodPlanLeftoversParams struct {
+	WorkspaceID pgtype.UUID `json:"workspace_id"`
+	LeftoverOf  pgtype.UUID `json:"leftover_of"`
+}
+
+// Turns the leftovers of a removed or replaced cooked dish into ordinary
+// dishes (DESIGN §6): they keep their servings, status and day, only the
+// link is cleared. Shared with the skip of F6-4 through PromoteLeftoversTx.
+func (q *Queries) PromoteFoodPlanLeftovers(ctx context.Context, arg PromoteFoodPlanLeftoversParams) (int64, error) {
+	result, err := q.db.Exec(ctx, promoteFoodPlanLeftovers, arg.WorkspaceID, arg.LeftoverOf)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const setFoodPlanEntryServings = `-- name: SetFoodPlanEntryServings :one
+UPDATE food_plan_entries
+SET servings   = $2,
+    updated_at = now()
+WHERE id = $1
+RETURNING id, workspace_id, day, slot, recipe_id, title_snapshot, servings, cook_mode, leftover_of, status, version, updated_by, updated_at
+`
+
+type SetFoodPlanEntryServingsParams struct {
+	ID       pgtype.UUID `json:"id"`
+	Servings int32       `json:"servings"`
+}
+
+// Rescales the portions of an entry without bumping its version: the scaling
+// is part of the same client request that created the dish, so the client
+// sees a single change (F5-4).
+func (q *Queries) SetFoodPlanEntryServings(ctx context.Context, arg SetFoodPlanEntryServingsParams) (FoodPlanEntry, error) {
+	row := q.db.QueryRow(ctx, setFoodPlanEntryServings, arg.ID, arg.Servings)
+	var i FoodPlanEntry
+	err := row.Scan(
+		&i.ID,
+		&i.WorkspaceID,
+		&i.Day,
+		&i.Slot,
+		&i.RecipeID,
+		&i.TitleSnapshot,
+		&i.Servings,
+		&i.CookMode,
+		&i.LeftoverOf,
+		&i.Status,
+		&i.Version,
+		&i.UpdatedBy,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const setFoodPlanLeftoverServings = `-- name: SetFoodPlanLeftoverServings :execrows
+UPDATE food_plan_entries
+SET servings   = $3,
+    version    = version + 1,
+    updated_at = now()
+WHERE workspace_id = $1
+  AND leftover_of = $2
+`
+
+type SetFoodPlanLeftoverServingsParams struct {
+	WorkspaceID pgtype.UUID `json:"workspace_id"`
+	LeftoverOf  pgtype.UUID `json:"leftover_of"`
+	Servings    int32       `json:"servings"`
+}
+
+// Follows a servings change of the cooked dish: every leftover keeps the
+// portions of one day (F5-4).
+func (q *Queries) SetFoodPlanLeftoverServings(ctx context.Context, arg SetFoodPlanLeftoverServingsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setFoodPlanLeftoverServings, arg.WorkspaceID, arg.LeftoverOf, arg.Servings)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const updateFoodPlanEntry = `-- name: UpdateFoodPlanEntry :one
 UPDATE food_plan_entries
 SET recipe_id      = $2,
     title_snapshot = $3,
     servings       = $4,
+    cook_mode      = 'cook',
+    leftover_of    = NULL,
     status         = 'planned',
     version        = version + 1,
     updated_by     = $5,
@@ -372,8 +634,9 @@ type UpdateFoodPlanEntryParams struct {
 }
 
 // Replaces the dish of a slot (the status returns to planned for the new
-// dish; F5-4 adds leftover handling on top). The caller compared the version
-// while holding the row lock from GetFoodPlanEntry.
+// dish, leftover links are cleared: F5-4 rebuilds them on top when asked).
+// The caller compared the version while holding the row lock from
+// GetFoodPlanEntry.
 func (q *Queries) UpdateFoodPlanEntry(ctx context.Context, arg UpdateFoodPlanEntryParams) (FoodPlanEntry, error) {
 	row := q.db.QueryRow(ctx, updateFoodPlanEntry,
 		arg.ID,

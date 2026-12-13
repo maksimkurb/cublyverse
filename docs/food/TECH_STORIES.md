@@ -446,7 +446,7 @@ LLM (`FOOD_ENRICH_MODEL`), ответ — по JSON Schema в `importer/llm` —
   каталожного — 403.
 (FR-CAT-11)
 
-### ⬜ F3-3 — Оценки, причины, избранное · M
+### ✅ F3-3 — Оценки, причины, избранное · M
 Что сделать: `PUT /recipes/{rid}/feedback` (`stars`, `never_suggest`,
 `reason` ∈ `fatty`, `long`, `spicy`, `dislike:<ingredient_id>`, `note`),
 `PUT/DELETE /favorites/{rid}`. Причина из списка пишет заметку с тегом

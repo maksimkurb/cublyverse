@@ -130,6 +130,11 @@ type FoodService interface {
 	PlanComments(ctx context.Context, userID, workspaceID, week string) ([]food.PlanComment, error)
 	AddPlanComment(ctx context.Context, userID, workspaceID, day string, slot *string, text string) (food.PlanComment, error)
 	DeletePlanComment(ctx context.Context, userID, workspaceID, commentID string) error
+	// Ratings, reasons and favourites (F3-3). SetFeedback replaces the
+	// caller's whole feedback row; favorites are shared by the space.
+	SetFeedback(ctx context.Context, userID, workspaceID, recipeID string, in food.FeedbackInput) (food.MyFeedback, error)
+	SetFavorite(ctx context.Context, userID, workspaceID, recipeID string) error
+	RemoveFavorite(ctx context.Context, userID, workspaceID, recipeID string) error
 }
 
 // CraftService is the craft supplies business logic. The real implementation is

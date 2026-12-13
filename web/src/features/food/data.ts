@@ -3,12 +3,17 @@ import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import type {
   FoodFeedbackPut,
   FoodMeal,
+  FoodOwnRecipeCreate,
+  FoodOwnRecipeUpdate,
   FoodPlanCommentCreate,
   FoodPlanCooked,
   FoodPlanEntry,
   FoodPlanGenerate,
   FoodPlanMove,
   FoodPlanSet,
+  FoodRecipeCard,
+  FoodRecipeList,
+  FoodShoppingManualBatch,
 } from "../../api/client";
 import { $api } from "../../api/query";
 
@@ -58,6 +63,88 @@ export function useFoodWriteoff(spaceId: string, day: string, slot: FoodMeal, en
     { params: { path: { id: spaceId, day, slot } } },
     { enabled: spaceId !== "" && enabled },
   );
+}
+
+/** One page of the catalogue search; the screen accumulates pages itself. */
+export function useFoodSearch(
+  spaceId: string,
+  query: {
+    q?: string;
+    cuisine?: string;
+    max_min?: number;
+    labels?: string;
+    meal?: FoodMeal;
+    all_equipment?: boolean;
+    have_min?: number;
+    cursor?: string;
+    limit?: number;
+  },
+  enabled: boolean,
+) {
+  return $api.useQuery(
+    "get",
+    "/workspaces/{id}/food/recipes",
+    { params: { path: { id: spaceId }, query } },
+    { enabled: spaceId !== "" && enabled },
+  );
+}
+
+/** Full recipe card, fetched once: portions are scaled on the client. */
+export function useFoodRecipe(spaceId: string, recipeId: string | null) {
+  return $api.useQuery(
+    "get",
+    "/workspaces/{id}/food/recipes/{rid}",
+    { params: { path: { id: spaceId, rid: recipeId ?? "" } } },
+    { enabled: spaceId !== "" && recipeId !== null },
+  );
+}
+
+/** Adds a hand-written recipe of the space. */
+export function useCreateFoodRecipe() {
+  const queryClient = useQueryClient();
+  return $api.useMutation("post", "/workspaces/{id}/food/recipes", {
+    onSuccess: () => invalidateFood(queryClient),
+  });
+}
+
+/** Changes a hand-written recipe of the space. */
+export function useUpdateFoodRecipe() {
+  const queryClient = useQueryClient();
+  return $api.useMutation("patch", "/workspaces/{id}/food/recipes/{rid}", {
+    onSuccess: () => invalidateFood(queryClient),
+  });
+}
+
+/** Deletes a hand-written recipe of the space; plan entries keep the title. */
+export function useDeleteFoodRecipe() {
+  const queryClient = useQueryClient();
+  return $api.useMutation("delete", "/workspaces/{id}/food/recipes/{rid}", {
+    onSuccess: () => invalidateFood(queryClient),
+  });
+}
+
+/** Marks a recipe as a favourite of the space. */
+export function useAddFoodFavorite() {
+  const queryClient = useQueryClient();
+  return $api.useMutation("put", "/workspaces/{id}/food/favorites/{rid}", {
+    onSuccess: () => invalidateFood(queryClient),
+  });
+}
+
+/** Removes the favourite mark of the space. */
+export function useRemoveFoodFavorite() {
+  const queryClient = useQueryClient();
+  return $api.useMutation("delete", "/workspaces/{id}/food/favorites/{rid}", {
+    onSuccess: () => invalidateFood(queryClient),
+  });
+}
+
+/** Adds hand-written shopping lines; one batch is «добавить недостающее». */
+export function useAddFoodShoppingManual() {
+  const queryClient = useQueryClient();
+  return $api.useMutation("post", "/workspaces/{id}/food/shopping/manual", {
+    onSuccess: () => invalidateFood(queryClient),
+  });
 }
 
 /** 409 payload of the food module: the code tells what happened. */
@@ -179,3 +266,7 @@ export type FoodCookedBody = FoodPlanCooked;
 export type FoodMoveBody = FoodPlanMove;
 export type FoodCommentBody = FoodPlanCommentCreate;
 export type FoodFeedbackBody = FoodFeedbackPut;
+export type FoodOwnCreateBody = FoodOwnRecipeCreate;
+export type FoodOwnUpdateBody = FoodOwnRecipeUpdate;
+export type FoodShoppingBatchBody = FoodShoppingManualBatch;
+export type { FoodRecipeCard, FoodRecipeList };

@@ -5,14 +5,19 @@ import { EmptyState, Segmented } from "../../ui/controls";
 import { SpaceButton, SpaceState } from "../workspaces/SpaceBar";
 import { useCurrentWorkspace } from "../workspaces/selection";
 import { CatalogPanel } from "./CatalogPanel";
+import { useFoodPrefs, useMyFoodPrefs } from "./data";
+import { Onboarding } from "./Onboarding";
+import { needsOnboarding } from "./prefs";
+import { SettingsPanel } from "./SettingsPanel";
 import { WeekPanel } from "./WeekPanel";
 
-type FoodTab = "week" | "recipes" | "shopping";
+type FoodTab = "week" | "recipes" | "shopping" | "settings";
 
 const TABS: ReadonlyArray<{ value: FoodTab; label: string }> = [
   { value: "week", label: "Неделя" },
   { value: "recipes", label: "Рецепты" },
   { value: "shopping", label: "Купить" },
+  { value: "settings", label: "Настройки" },
 ];
 
 /**
@@ -24,6 +29,16 @@ export default function FoodScreen() {
 
   const space = useCurrentWorkspace("food");
   const current = space.current;
+  const prefs = useFoodPrefs(current?.id ?? "");
+  const myPrefs = useMyFoodPrefs(current?.id ?? "");
+  const showOnboarding =
+    current !== undefined &&
+    current !== null &&
+    !prefs.isPending &&
+    !myPrefs.isPending &&
+    prefs.data !== undefined &&
+    prefs.data !== null &&
+    needsOnboarding(prefs.data, myPrefs.data ?? null);
 
   return (
     <div className="page">
@@ -34,7 +49,11 @@ export default function FoodScreen() {
 
       <SpaceState app="food" space={space} />
 
-      {current && (
+      {current && showOnboarding && prefs.data && (
+        <Onboarding workspaceId={current.id} prefs={prefs.data} myPrefs={myPrefs.data ?? null} onDone={() => setTab("week")} />
+      )}
+
+      {current && !showOnboarding && (
         <>
           <div className="food-tabs">
             <Segmented label="Раздел" value={tab} options={TABS} onChange={setTab} />
@@ -42,6 +61,7 @@ export default function FoodScreen() {
           {tab === "week" && <WeekPanel key={current.id} workspaceId={current.id} />}
           {tab === "recipes" && <CatalogPanel key={current.id} workspaceId={current.id} />}
           {tab === "shopping" && <EmptyState title="Списки скоро появятся">«Дома» и «Купить» ещё готовятся.</EmptyState>}
+          {tab === "settings" && <SettingsPanel key={current.id} workspaceId={current.id} />}
         </>
       )}
     </div>

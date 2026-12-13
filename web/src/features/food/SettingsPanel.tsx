@@ -1,0 +1,572 @@
+import { useState, type ReactNode } from "react";
+
+import type { FoodMeal, FoodMemberPrefs, FoodPrefs } from "../../api/client";
+import { describeApiError } from "../../api/errors";
+import { useHost } from "../../host/HostContext";
+import { Button, Checkbox, Notice, SelectField, Switch, TextField } from "../../ui/controls";
+import { allergenLabel, cuisineLabel, equipmentLabel, reasonLabel } from "./catalog";
+import {
+  useDeleteMyFoodNote,
+  useFoodPrefs,
+  useMyFoodPrefs,
+  useUpdateFoodPrefs,
+  useUpdateMyFoodPrefs,
+  type FoodMyPrefsBody,
+  type FoodPrefsBody,
+} from "./data";
+import {
+  AISLE_OPTIONS,
+  ALLERGEN_CODES,
+  CUISINE_OPTIONS,
+  EQUIPMENT_OPTIONS,
+  WEEKDAY_OPTIONS,
+  aisleLabel,
+  formatWeeklyAt,
+  isValidTime,
+  moveAisle,
+  parseWeeklyAt,
+  toggleCode,
+  weeklyAtLabel,
+  weekdayLabel,
+} from "./prefs";
+import { formatNum } from "./week";
+
+/** One checkbox with a text label; the box itself carries the accessible name. */
+function CheckRow({ label, checked, onChange }: { label: string; checked: boolean; onChange: (next: boolean) => void }) {
+  return (
+    <label className="food-checkrow">
+      <Checkbox checked={checked} onCheckedChange={onChange} aria-label={label} />
+      <span className="food-checkrow__label">{label}</span>
+    </label>
+  );
+}
+
+/** A settings block with its own save button and error line. */
+function Section({
+  title,
+  busy,
+  error,
+  onSave,
+  children,
+}: {
+  title: string;
+  busy: boolean;
+  error: string | null;
+  onSave: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <section className="page__section" aria-label={title}>
+      <h2 className="page__subtitle">{title}</h2>
+      {children}
+      {error && <Notice tone="error">{error}</Notice>}
+      <div className="food-prefs__actions">
+        <Button size="s" loading={busy} onClick={onSave}>
+          Сохранить
+        </Button>
+      </div>
+    </section>
+  );
+}
+
+/** Russian name of a note source. */
+function noteSourceLabel(source: string): string {
+  switch (source) {
+    case "voice":
+      return "голос";
+    case "ui":
+      return "приложение";
+    case "mcp":
+      return "Hermes";
+    default:
+      return source;
+  }
+}
+
+/** Russian name of a remembered-note tag. */
+function noteTagLabel(tag: string): string {
+  if (tag.startsWith("ing:")) {
+    return "не люблю";
+  }
+  return reasonLabel(tag);
+}
+
+/* ---------- Shared sections ---------- */
+
+function GeneralSection({ workspaceId, prefs }: { workspaceId: string; prefs: FoodPrefs }) {
+  const host = useHost();
+  const update = useUpdateFoodPrefs();
+  const [timezone, setTimezone] = useState(prefs.timezone);
+  const [auto, setAuto] = useState(prefs.servings_auto);
+  const [servings, setServings] = useState(String(prefs.servings));
+  const [weekdayMax, setWeekdayMax] = useState(String(prefs.weekday_max_min));
+  const [weekendMax, setWeekendMax] = useState(String(prefs.weekend_max_min));
+  const [error, setError] = useState<string | null>(null);
+
+  async function save() {
+    setError(null);
+    const servingsNum = Number(servings);
+    const weekdayNum = Number(weekdayMax);
+    const weekendNum = Number(weekendMax);
+    if (!auto && (!Number.isInteger(servingsNum) || servingsNum < 1 || servingsNum > 100)) {
+      setError("Порций — от 1 до 100.");
+      return;
+    }
+    if (!Number.isInteger(weekdayNum) || weekdayNum < 1 || weekdayNum > 1440) {
+      setError("Время в будни — от 1 до 1440 минут.");
+      return;
+    }
+    if (!Number.isInteger(weekendNum) || weekendNum < 1 || weekendNum > 1440) {
+      setError("Время в выходные — от 1 до 1440 минут.");
+      return;
+    }
+    const body: FoodPrefsBody = {
+      timezone: timezone.trim(),
+      servings_auto: auto,
+      ...(auto ? {} : { servings: servingsNum }),
+      weekday_max_min: weekdayNum,
+      weekend_max_min: weekendNum,
+    };
+    try {
+      await update.mutateAsync({ params: { path: { id: workspaceId } }, body });
+      host.haptic("success");
+    } catch (cause) {
+      host.haptic("error");
+      setError(`Не удалось сохранить: ${describeApiError(cause)}`);
+    }
+  }
+
+  return (
+    <Section title="Общее" busy={update.isPending} error={error} onSave={() => void save()}>
+      <TextField label="Часовой пояс" value={timezone} onChange={(event) => setTimezone(event.target.value)} hint="Название из базы IANA, например Europe/Moscow." />
+      <div className="food-switchrow">
+        <Switch checked={auto} onCheckedChange={setAuto} aria-label="Порции по числу участников" />
+        <span>Порции по числу участников</span>
+      </div>
+      {!auto && (
+        <TextField label="Порций" inputMode="numeric" value={servings} onChange={(event) => setServings(event.target.value)} />
+      )}
+      <TextField label="Времени на готовку в будни, минут" inputMode="numeric" value={weekdayMax} onChange={(event) => setWeekdayMax(event.target.value)} />
+      <TextField label="Времени на готовку в выходные, минут" inputMode="numeric" value={weekendMax} onChange={(event) => setWeekendMax(event.target.value)} />
+    </Section>
+  );
+}
+
+function EquipmentSection({ workspaceId, prefs }: { workspaceId: string; prefs: FoodPrefs }) {
+  const host = useHost();
+  const update = useUpdateFoodPrefs();
+  const [equipment, setEquipment] = useState<ReadonlyArray<string>>(prefs.equipment);
+  const [error, setError] = useState<string | null>(null);
+
+  async function save() {
+    setError(null);
+    try {
+      const body: FoodPrefsBody = { equipment: [...equipment] };
+      await update.mutateAsync({ params: { path: { id: workspaceId } }, body });
+      host.haptic("success");
+    } catch (cause) {
+      host.haptic("error");
+      setError(`Не удалось сохранить: ${describeApiError(cause)}`);
+    }
+  }
+
+  return (
+    <Section title="Посуда" busy={update.isPending} error={error} onSave={() => void save()}>
+      <div className="food-prefs__group">
+        {EQUIPMENT_OPTIONS.map((code) => (
+          <CheckRow key={code} label={equipmentLabel(code)} checked={equipment.includes(code)} onChange={() => setEquipment(toggleCode(equipment, code))} />
+        ))}
+      </div>
+    </Section>
+  );
+}
+
+function MealsSection({ workspaceId, prefs }: { workspaceId: string; prefs: FoodPrefs }) {
+  const host = useHost();
+  const update = useUpdateFoodPrefs();
+  const [weekday, setWeekday] = useState<ReadonlyArray<FoodMeal>>(prefs.meals.weekday);
+  const [weekend, setWeekend] = useState<ReadonlyArray<FoodMeal>>(prefs.meals.weekend);
+  const [error, setError] = useState<string | null>(null);
+
+  async function save() {
+    setError(null);
+    try {
+      const body: FoodPrefsBody = { meals: { weekday: [...weekday], weekend: [...weekend] } };
+      await update.mutateAsync({ params: { path: { id: workspaceId } }, body });
+      host.haptic("success");
+    } catch (cause) {
+      host.haptic("error");
+      setError(`Не удалось сохранить: ${describeApiError(cause)}`);
+    }
+  }
+
+  return (
+    <Section title="Приёмы пищи" busy={update.isPending} error={error} onSave={() => void save()}>
+      <fieldset className="food-prefs__group">
+        <legend className="cv-field__label">Будни</legend>
+        {(["breakfast", "lunch", "dinner", "snack"] as const).map((meal) => (
+          <CheckRow
+            key={meal}
+            label={{ breakfast: "Завтрак", lunch: "Обед", dinner: "Ужин", snack: "Перекус" }[meal]}
+            checked={weekday.includes(meal)}
+            onChange={() => setWeekday(toggleCode(weekday, meal))}
+          />
+        ))}
+      </fieldset>
+      <fieldset className="food-prefs__group">
+        <legend className="cv-field__label">Выходные</legend>
+        {(["breakfast", "lunch", "dinner", "snack"] as const).map((meal) => (
+          <CheckRow
+            key={meal}
+            label={{ breakfast: "Завтрак", lunch: "Обед", dinner: "Ужин", snack: "Перекус" }[meal]}
+            checked={weekend.includes(meal)}
+            onChange={() => setWeekend(toggleCode(weekend, meal))}
+          />
+        ))}
+      </fieldset>
+    </Section>
+  );
+}
+
+function CuisinesSection({ workspaceId, prefs }: { workspaceId: string; prefs: FoodPrefs }) {
+  const host = useHost();
+  const update = useUpdateFoodPrefs();
+  const [prefer, setPrefer] = useState<ReadonlyArray<string>>(prefs.cuisines_prefer);
+  const [avoid, setAvoid] = useState<ReadonlyArray<string>>(prefs.cuisines_avoid);
+  const [error, setError] = useState<string | null>(null);
+
+  async function save() {
+    setError(null);
+    try {
+      const body: FoodPrefsBody = { cuisines_prefer: [...prefer], cuisines_avoid: [...avoid] };
+      await update.mutateAsync({ params: { path: { id: workspaceId } }, body });
+      host.haptic("success");
+    } catch (cause) {
+      host.haptic("error");
+      setError(`Не удалось сохранить: ${describeApiError(cause)}`);
+    }
+  }
+
+  return (
+    <Section title="Кухни" busy={update.isPending} error={error} onSave={() => void save()}>
+      <fieldset className="food-prefs__group">
+        <legend className="cv-field__label">Любимые — подбор их поднимает</legend>
+        {CUISINE_OPTIONS.map((code) => (
+          <CheckRow key={code} label={cuisineLabel(code)} checked={prefer.includes(code)} onChange={() => setPrefer(toggleCode(prefer, code))} />
+        ))}
+      </fieldset>
+      <fieldset className="food-prefs__group">
+        <legend className="cv-field__label">Нежелательные — подбор их опускает</legend>
+        {CUISINE_OPTIONS.map((code) => (
+          <CheckRow key={code} label={cuisineLabel(code)} checked={avoid.includes(code)} onChange={() => setAvoid(toggleCode(avoid, code))} />
+        ))}
+      </fieldset>
+    </Section>
+  );
+}
+
+function AislesSection({ workspaceId, prefs }: { workspaceId: string; prefs: FoodPrefs }) {
+  const host = useHost();
+  const update = useUpdateFoodPrefs();
+  const [order, setOrder] = useState<ReadonlyArray<string>>(prefs.aisle_order.length > 0 ? prefs.aisle_order : AISLE_OPTIONS);
+  const [error, setError] = useState<string | null>(null);
+
+  async function save() {
+    setError(null);
+    try {
+      const body: FoodPrefsBody = { aisle_order: [...order] };
+      await update.mutateAsync({ params: { path: { id: workspaceId } }, body });
+      host.haptic("success");
+    } catch (cause) {
+      host.haptic("error");
+      setError(`Не удалось сохранить: ${describeApiError(cause)}`);
+    }
+  }
+
+  return (
+    <Section title="Порядок отделов" busy={update.isPending} error={error} onSave={() => void save()}>
+      <ul className="card-list" aria-label="Порядок отделов магазина">
+        {order.map((code, position) => (
+          <li key={code} className="card food-aisle">
+            <span className="food-aisle__name">
+              {formatNum(position + 1)}. {aisleLabel(code)}
+            </span>
+            <span className="food-aisle__move">
+              <Button size="s" variant="ghost" aria-label={`Выше: ${aisleLabel(code)}`} disabled={position === 0} onClick={() => setOrder(moveAisle(order, code, -1))}>
+                ↑
+              </Button>
+              <Button
+                size="s"
+                variant="ghost"
+                aria-label={`Ниже: ${aisleLabel(code)}`}
+                disabled={position === order.length - 1}
+                onClick={() => setOrder(moveAisle(order, code, 1))}
+              >
+                ↓
+              </Button>
+            </span>
+          </li>
+        ))}
+      </ul>
+    </Section>
+  );
+}
+
+/* ---------- Personal sections ---------- */
+
+function AllergiesSection({ workspaceId, myPrefs }: { workspaceId: string; myPrefs: FoodMemberPrefs }) {
+  const host = useHost();
+  const update = useUpdateMyFoodPrefs();
+  const [allergens, setAllergens] = useState<ReadonlyArray<string>>(myPrefs.allergens);
+  const [error, setError] = useState<string | null>(null);
+
+  async function save() {
+    setError(null);
+    try {
+      const body: FoodMyPrefsBody = { allergens: [...allergens] };
+      await update.mutateAsync({ params: { path: { id: workspaceId } }, body });
+      host.haptic("success");
+    } catch (cause) {
+      host.haptic("error");
+      setError(`Не удалось сохранить: ${describeApiError(cause)}`);
+    }
+  }
+
+  return (
+    <Section title="Мои аллергии" busy={update.isPending} error={error} onSave={() => void save()}>
+      <div className="food-prefs__group">
+        {ALLERGEN_CODES.map((code) => (
+          <CheckRow key={code} label={allergenLabel(code)} checked={allergens.includes(code)} onChange={() => setAllergens(toggleCode(allergens, code))} />
+        ))}
+      </div>
+    </Section>
+  );
+}
+
+function DietListsSection({ workspaceId, myPrefs }: { workspaceId: string; myPrefs: FoodMemberPrefs }) {
+  const host = useHost();
+  const update = useUpdateMyFoodPrefs();
+  const [error, setError] = useState<string | null>(null);
+
+  async function clear(kind: "never_ingredients" | "dislike_ingredients") {
+    setError(null);
+    if (!(await host.showConfirm(kind === "never_ingredients" ? "Убрать всё из «не ем»?" : "Убрать всё из «не люблю»?"))) {
+      return;
+    }
+    try {
+      const body: FoodMyPrefsBody = { [kind]: [] };
+      await update.mutateAsync({ params: { path: { id: workspaceId } }, body });
+      host.haptic("success");
+    } catch (cause) {
+      host.haptic("error");
+      setError(`Не удалось очистить: ${describeApiError(cause)}`);
+    }
+  }
+
+  return (
+    <section className="page__section" aria-label="Не ем и не люблю">
+      <h2 className="page__subtitle">Не ем и не люблю</h2>
+      <p className="page__state">
+        Не ем: {formatNum(myPrefs.never_ingredients.length)} · Не люблю: {formatNum(myPrefs.dislike_ingredients.length)}
+      </p>
+      <p className="cv-field__hint">«Не люблю» добавляется из карточки блюда, «не ем» — голосом или через Hermes.</p>
+      {error && <Notice tone="error">{error}</Notice>}
+      <div className="food-prefs__actions">
+        <Button size="s" disabled={myPrefs.never_ingredients.length === 0 || update.isPending} onClick={() => void clear("never_ingredients")}>
+          Очистить «не ем»
+        </Button>
+        <Button size="s" disabled={myPrefs.dislike_ingredients.length === 0 || update.isPending} onClick={() => void clear("dislike_ingredients")}>
+          Очистить «не люблю»
+        </Button>
+      </div>
+    </section>
+  );
+}
+
+function NotesSection({ workspaceId, myPrefs }: { workspaceId: string; myPrefs: FoodMemberPrefs }) {
+  const host = useHost();
+  const remove = useDeleteMyFoodNote();
+  const [error, setError] = useState<string | null>(null);
+
+  async function forget(noteId: string, text: string) {
+    setError(null);
+    if (!(await host.showConfirm(`Забыть заметку «${text}»?`))) {
+      return;
+    }
+    try {
+      await remove.mutateAsync({ params: { path: { id: workspaceId, nid: noteId } } });
+      host.haptic("success");
+    } catch (cause) {
+      host.haptic("error");
+      setError(`Не удалось удалить: ${describeApiError(cause)}`);
+    }
+  }
+
+  return (
+    <section className="page__section" aria-label="Запомненные заметки">
+      <h2 className="page__subtitle">Запомненные заметки</h2>
+      {myPrefs.notes.length === 0 && <p className="page__state">Пока пусто: причины из оценок и голосовые «запомню» появятся здесь.</p>}
+      {myPrefs.notes.length > 0 && (
+        <ul className="card-list" aria-label="Мои запомненные заметки">
+          {myPrefs.notes.map((note) => (
+            <li key={note.id} className="card food-note">
+              <p className="food-note__text">{note.text}</p>
+              <p className="food-note__meta">
+                {noteSourceLabel(note.source)} ·{" "}
+                {new Intl.DateTimeFormat("ru-RU", { day: "numeric", month: "short" }).format(new Date(note.at))}
+                {note.tags.length > 0 && ` · ${note.tags.map(noteTagLabel).join(", ")}`}
+              </p>
+              <Button size="s" variant="ghost" aria-label={`Забыть заметку: ${note.text}`} loading={remove.isPending} onClick={() => void forget(note.id, note.text)}>
+                Забыть
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {error && <Notice tone="error">{error}</Notice>}
+    </section>
+  );
+}
+
+function NotifySection({ workspaceId, myPrefs }: { workspaceId: string; myPrefs: FoodMemberPrefs }) {
+  const host = useHost();
+  const update = useUpdateMyFoodPrefs();
+  const weekly = parseWeeklyAt(myPrefs.notify.weekly_at) ?? { weekday: "sun", time: "18:00" };
+  const [weeklyOn, setWeeklyOn] = useState(myPrefs.notify.weekly);
+  const [weeklyDay, setWeeklyDay] = useState(weekly.weekday);
+  const [weeklyTime, setWeeklyTime] = useState(weekly.time);
+  const [morningOn, setMorningOn] = useState(myPrefs.notify.morning);
+  const [morningTime, setMorningTime] = useState(myPrefs.notify.morning_at);
+  const [error, setError] = useState<string | null>(null);
+
+  async function save() {
+    setError(null);
+    if (weeklyOn && !isValidTime(weeklyTime)) {
+      setError("Время недельного напоминания — часы и минуты.");
+      return;
+    }
+    if (morningOn && !isValidTime(morningTime)) {
+      setError("Время утреннего напоминания — часы и минуты.");
+      return;
+    }
+    try {
+      const body: FoodMyPrefsBody = {
+        notify: {
+          weekly: weeklyOn,
+          weekly_at: formatWeeklyAt(weeklyDay, weeklyTime),
+          morning: morningOn,
+          morning_at: morningTime,
+        },
+      };
+      await update.mutateAsync({ params: { path: { id: workspaceId } }, body });
+      host.haptic("success");
+    } catch (cause) {
+      host.haptic("error");
+      setError(`Не удалось сохранить: ${describeApiError(cause)}`);
+    }
+  }
+
+  return (
+    <Section title="Уведомления" busy={update.isPending} error={error} onSave={() => void save()}>
+      <div className="food-switchrow">
+        <Switch checked={weeklyOn} onCheckedChange={setWeeklyOn} aria-label="План на неделю готов" />
+        <span>План на неделю готов</span>
+      </div>
+      {weeklyOn && (
+        <>
+          <SelectField label="День недели" value={weeklyDay} onChange={(event) => setWeeklyDay(event.target.value)}>
+            {WEEKDAY_OPTIONS.map((day) => (
+              <option key={day.value} value={day.value}>
+                {day.label}
+              </option>
+            ))}
+          </SelectField>
+          <TextField label="Время" type="time" value={weeklyTime} onChange={(event) => setWeeklyTime(event.target.value)} />
+          <p className="cv-field__hint">Сейчас: {weekdayLabel(weeklyDay)} {weeklyTime}.</p>
+        </>
+      )}
+      <div className="food-switchrow">
+        <Switch checked={morningOn} onCheckedChange={setMorningOn} aria-label="Что сегодня готовим" />
+        <span>Что сегодня готовим</span>
+      </div>
+      {morningOn && (
+        <TextField label="Время" type="time" value={morningTime} onChange={(event) => setMorningTime(event.target.value)} />
+      )}
+      {!weeklyOn && !morningOn && <p className="cv-field__hint">Оба напоминания выключены.</p>}
+      {weeklyOn && <p className="cv-field__hint">Недельное: {weeklyAtLabel(formatWeeklyAt(weeklyDay, weeklyTime))}.</p>}
+    </Section>
+  );
+}
+
+function MembersSection({ prefs }: { prefs: FoodPrefs }) {
+  if (prefs.members.length === 0) {
+    return null;
+  }
+  return (
+    <section className="page__section" aria-label="Участники">
+      <h2 className="page__subtitle">Участники</h2>
+      <ul className="card-list" aria-label="Что не едят участники">
+        {prefs.members.map((member) => (
+          <li key={member.user_id} className="card food-member">
+            <p className="food-member__name">{member.display_name || "Участник"}</p>
+            <p className="food-member__diet">
+              {member.allergens.length > 0 ? `Аллергии: ${member.allergens.map(allergenLabel).join(", ")}` : "Без аллергий"}
+              {member.never_ingredients.length > 0 && ` · не ест: ${formatNum(member.never_ingredients.length)}`}
+              {member.dislike_ingredients.length > 0 && ` · не любит: ${formatNum(member.dislike_ingredients.length)}`}
+            </p>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/**
+ * «Настройки»: shared settings any member may change, the caller's own
+ * preferences with remembered notes and notification toggles. Other members'
+ * notes and notification settings never reach this screen: they are not part
+ * of either response the screen reads.
+ */
+export function SettingsPanel({ workspaceId }: { workspaceId: string }) {
+  const prefs = useFoodPrefs(workspaceId);
+  const myPrefs = useMyFoodPrefs(workspaceId);
+
+  if (prefs.isPending || myPrefs.isPending) {
+    return (
+      <p className="page__state" role="status">
+        Загрузка…
+      </p>
+    );
+  }
+  if (prefs.isError || myPrefs.isError || !prefs.data || !myPrefs.data) {
+    return (
+      <Notice tone="error">
+        <span>Не удалось загрузить настройки.</span>
+        <Button
+          size="s"
+          onClick={() => {
+            void prefs.refetch();
+            void myPrefs.refetch();
+          }}
+        >
+          Повторить
+        </Button>
+      </Notice>
+    );
+  }
+
+  return (
+    <div className="food-settings">
+      <GeneralSection workspaceId={workspaceId} prefs={prefs.data} />
+      <EquipmentSection workspaceId={workspaceId} prefs={prefs.data} />
+      <MealsSection workspaceId={workspaceId} prefs={prefs.data} />
+      <CuisinesSection workspaceId={workspaceId} prefs={prefs.data} />
+      <AislesSection workspaceId={workspaceId} prefs={prefs.data} />
+      <MembersSection prefs={prefs.data} />
+      <AllergiesSection workspaceId={workspaceId} myPrefs={myPrefs.data} />
+      <DietListsSection workspaceId={workspaceId} myPrefs={myPrefs.data} />
+      <NotesSection workspaceId={workspaceId} myPrefs={myPrefs.data} />
+      <NotifySection workspaceId={workspaceId} myPrefs={myPrefs.data} />
+    </div>
+  );
+}

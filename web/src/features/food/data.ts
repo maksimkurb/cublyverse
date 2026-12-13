@@ -3,6 +3,7 @@ import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import type {
   FoodFeedbackPut,
   FoodMeal,
+  FoodMemberPrefsPatch,
   FoodOwnRecipeCreate,
   FoodOwnRecipeUpdate,
   FoodPlanCommentCreate,
@@ -11,6 +12,7 @@ import type {
   FoodPlanGenerate,
   FoodPlanMove,
   FoodPlanSet,
+  FoodPrefsPatch,
   FoodRecipeCard,
   FoodRecipeList,
   FoodShoppingManualBatch,
@@ -33,6 +35,40 @@ export function useFoodPrefs(spaceId: string) {
     { params: { path: { id: spaceId } } },
     { enabled: spaceId !== "" },
   );
+}
+
+/** Personal settings of the caller: allergies, remembered notes, notifications. */
+export function useMyFoodPrefs(spaceId: string) {
+  return $api.useQuery(
+    "get",
+    "/workspaces/{id}/food/prefs/me",
+    { params: { path: { id: spaceId } } },
+    { enabled: spaceId !== "" },
+  );
+}
+
+/** Changes shared settings; absent fields stay as they are. */
+export function useUpdateFoodPrefs() {
+  const queryClient = useQueryClient();
+  return $api.useMutation("patch", "/workspaces/{id}/food/prefs", {
+    onSuccess: () => invalidateFood(queryClient),
+  });
+}
+
+/** Changes the caller's own settings; nobody else's can be changed. */
+export function useUpdateMyFoodPrefs() {
+  const queryClient = useQueryClient();
+  return $api.useMutation("patch", "/workspaces/{id}/food/prefs/me", {
+    onSuccess: () => invalidateFood(queryClient),
+  });
+}
+
+/** Forgets one remembered note of the caller. */
+export function useDeleteMyFoodNote() {
+  const queryClient = useQueryClient();
+  return $api.useMutation("delete", "/workspaces/{id}/food/prefs/me/notes/{nid}", {
+    onSuccess: () => invalidateFood(queryClient),
+  });
 }
 
 /** Dishes of one week, Monday to Sunday. */
@@ -269,4 +305,6 @@ export type FoodFeedbackBody = FoodFeedbackPut;
 export type FoodOwnCreateBody = FoodOwnRecipeCreate;
 export type FoodOwnUpdateBody = FoodOwnRecipeUpdate;
 export type FoodShoppingBatchBody = FoodShoppingManualBatch;
+export type FoodPrefsBody = FoodPrefsPatch;
+export type FoodMyPrefsBody = FoodMemberPrefsPatch;
 export type { FoodRecipeCard, FoodRecipeList };

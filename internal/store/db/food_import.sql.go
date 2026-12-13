@@ -50,6 +50,59 @@ func (q *Queries) FoodAllMatchedRecipeCount(ctx context.Context) (FoodAllMatched
 	return i, err
 }
 
+const foodAllergenTotals = `-- name: FoodAllergenTotals :many
+SELECT 'total'::text AS allergen, count(*)::bigint AS recipes
+FROM food_recipes WHERE workspace_id IS NULL
+UNION ALL
+SELECT 'unknown', count(*) FROM food_recipes WHERE workspace_id IS NULL AND NOT all_matched
+UNION ALL
+SELECT a, count(*) FROM food_recipes r, unnest(r.allergens) AS a
+WHERE r.workspace_id IS NULL GROUP BY a
+`
+
+type FoodAllergenTotalsRow struct {
+	Allergen string `json:"allergen"`
+	Recipes  int64  `json:"recipes"`
+}
+
+// The allergen stage report: catalogue recipes per allergen, plus the totals.
+func (q *Queries) FoodAllergenTotals(ctx context.Context) ([]FoodAllergenTotalsRow, error) {
+	rows, err := q.db.Query(ctx, foodAllergenTotals)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []FoodAllergenTotalsRow{}
+	for rows.Next() {
+		var i FoodAllergenTotalsRow
+		if err := rows.Scan(&i.Allergen, &i.Recipes); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const foodApplyAllergens = `-- name: FoodApplyAllergens :exec
+UPDATE food_recipes r SET
+    allergens = u.allergens,
+    all_matched = u.all_matched
+FROM jsonb_to_recordset($1::jsonb) AS u(recipe_id uuid, allergens text[], all_matched boolean)
+WHERE r.id = u.recipe_id
+  AND (r.allergens IS DISTINCT FROM u.allergens OR r.all_matched IS DISTINCT FROM u.all_matched)
+`
+
+// Writes the result of the allergen stage for many recipes at once: results
+// is a JSON array of {recipe_id, allergens, all_matched}. Recipes that already
+// hold the same values are left untouched.
+func (q *Queries) FoodApplyAllergens(ctx context.Context, results []byte) error {
+	_, err := q.db.Exec(ctx, foodApplyAllergens, results)
+	return err
+}
+
 const foodApplyIngredientMatches = `-- name: FoodApplyIngredientMatches :exec
 UPDATE food_recipe_ingredients t SET
     ingredient_id = u.ingredient_id,
@@ -422,6 +475,50 @@ WHERE raw_norm IN (SELECT raw_norm FROM gone) AND resolved_ingredient_id IS NOT 
 func (q *Queries) FoodPruneUnmatched(ctx context.Context, seen []string) error {
 	_, err := q.db.Exec(ctx, foodPruneUnmatched, seen)
 	return err
+}
+
+const foodRecipeAllergenLines = `-- name: FoodRecipeAllergenLines :many
+SELECT ri.recipe_id, ri.raw,
+       coalesce(i.status = 'approved', false)::boolean AS known,
+       coalesce(i.allergens, '{}')::text[] AS allergens
+FROM food_recipe_ingredients ri
+LEFT JOIN food_ingredients i ON i.id = ri.ingredient_id
+WHERE ri.recipe_id = ANY($1::uuid[])
+`
+
+type FoodRecipeAllergenLinesRow struct {
+	RecipeID  pgtype.UUID `json:"recipe_id"`
+	Raw       string      `json:"raw"`
+	Known     bool        `json:"known"`
+	Allergens []string    `json:"allergens"`
+}
+
+// The lines of the given recipes as the allergen stage reads them: the raw
+// text and the allergens of the matched reference ingredient. A line counts
+// as known only when its ingredient is approved.
+func (q *Queries) FoodRecipeAllergenLines(ctx context.Context, recipeIds []pgtype.UUID) ([]FoodRecipeAllergenLinesRow, error) {
+	rows, err := q.db.Query(ctx, foodRecipeAllergenLines, recipeIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []FoodRecipeAllergenLinesRow{}
+	for rows.Next() {
+		var i FoodRecipeAllergenLinesRow
+		if err := rows.Scan(
+			&i.RecipeID,
+			&i.Raw,
+			&i.Known,
+			&i.Allergens,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const foodRecipeCountsBySource = `-- name: FoodRecipeCountsBySource :many

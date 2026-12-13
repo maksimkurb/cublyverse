@@ -194,3 +194,35 @@ ORDER BY name;
 UPDATE food_ingredients SET status = 'approved'
 WHERE id = $1 AND status = 'draft'
 RETURNING name;
+
+-- name: FoodRecipeAllergenLines :many
+-- The lines of the given recipes as the allergen stage reads them: the raw
+-- text and the allergens of the matched reference ingredient. A line counts
+-- as known only when its ingredient is approved.
+SELECT ri.recipe_id, ri.raw,
+       coalesce(i.status = 'approved', false)::boolean AS known,
+       coalesce(i.allergens, '{}')::text[] AS allergens
+FROM food_recipe_ingredients ri
+LEFT JOIN food_ingredients i ON i.id = ri.ingredient_id
+WHERE ri.recipe_id = ANY(sqlc.arg(recipe_ids)::uuid[]);
+
+-- name: FoodApplyAllergens :exec
+-- Writes the result of the allergen stage for many recipes at once: results
+-- is a JSON array of {recipe_id, allergens, all_matched}. Recipes that already
+-- hold the same values are left untouched.
+UPDATE food_recipes r SET
+    allergens = u.allergens,
+    all_matched = u.all_matched
+FROM jsonb_to_recordset(sqlc.arg(results)::jsonb) AS u(recipe_id uuid, allergens text[], all_matched boolean)
+WHERE r.id = u.recipe_id
+  AND (r.allergens IS DISTINCT FROM u.allergens OR r.all_matched IS DISTINCT FROM u.all_matched);
+
+-- name: FoodAllergenTotals :many
+-- The allergen stage report: catalogue recipes per allergen, plus the totals.
+SELECT 'total'::text AS allergen, count(*)::bigint AS recipes
+FROM food_recipes WHERE workspace_id IS NULL
+UNION ALL
+SELECT 'unknown', count(*) FROM food_recipes WHERE workspace_id IS NULL AND NOT all_matched
+UNION ALL
+SELECT a, count(*) FROM food_recipes r, unnest(r.allergens) AS a
+WHERE r.workspace_id IS NULL GROUP BY a;

@@ -10,7 +10,6 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/parquet-go/parquet-go"
 
-	"github.com/maksimkurb/cublyverse/internal/features/food"
 	"github.com/maksimkurb/cublyverse/internal/features/food/importer"
 	"github.com/maksimkurb/cublyverse/internal/store"
 )
@@ -24,8 +23,8 @@ func line(name, amount string) importer.Ingredient {
 }
 
 // importLines imports one recipe per slice of ingredient lines, recipe ids
-// start..; the pipeline decides what happens after the write.
-func importLines(t *testing.T, st *store.Store, p *importer.Pipeline, start int, recipes ...[]importer.Ingredient) {
+// start..; it returns the file so the test can re-import everything.
+func importLines(t *testing.T, st *store.Store, start int, recipes ...[]importer.Ingredient) string {
 	t.Helper()
 	rows := make([]importer.PovarenokRecipe, len(recipes))
 	for i, lines := range recipes {
@@ -36,7 +35,13 @@ func importLines(t *testing.T, st *store.Store, p *importer.Pipeline, start int,
 	if err := parquet.WriteFile(f, rows); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := runner(st, p).RunPovarenok(context.Background(), importer.PovarenokConfig{Recipes: []string{f}, Restart: true}); err != nil {
+	return f
+}
+
+// reimport runs a full idempotent import over the given files.
+func reimport(t *testing.T, st *store.Store, files ...string) {
+	t.Helper()
+	if _, err := runner(st).RunPovarenok(context.Background(), importer.PovarenokConfig{Recipes: files}); err != nil {
 		t.Fatalf("import: %v", err)
 	}
 }
@@ -98,18 +103,18 @@ func unmatchedCounts(t *testing.T, st *store.Store) map[string]int {
 
 func eq(a, b float64) bool { return math.Abs(a-b) < 1e-9 }
 
-// TestIngredientsStage uses one database for all of it: the steps build on the
-// state the previous ones left.
-func TestIngredientsStage(t *testing.T) {
+// TestIngredientsNormalization uses one database for all of it: the steps
+// build on the state the previous ones left.
+func TestIngredientsNormalization(t *testing.T) {
 	ctx := context.Background()
 	st := newStore(t)
-	pipe := importer.NewPipeline(importer.DefaultStages()...)
 
 	recipeA := []importer.Ingredient{line("Яйцо куриное", "2 шт"), line("Свёкла", "1/2 шт"), line("Соль", "по вкусу"), line("Мука пшеничная", "Мука"), line("Аспирин", "1 шт")}
 	recipeB := []importer.Ingredient{line("Молоко", "200 мл"), line("Аспирин", "2 шт"), line("Кора дуба", ""), line("Яйцо куриное", "bad &amp; amount")}
 
-	t.Run("import runs the stage", func(t *testing.T) {
-		importLines(t, st, pipe, 1, recipeA, recipeB)
+	t.Run("import stores the match in final form", func(t *testing.T) {
+		f := importLines(t, st, 1, recipeA, recipeB)
+		reimport(t, st, f)
 		a := ingRows(t, st, 1)
 		if len(a) != 5 {
 			t.Fatalf("recipe 1 has %d lines", len(a))
@@ -149,67 +154,36 @@ func TestIngredientsStage(t *testing.T) {
 		}
 	})
 
-	t.Run("recompute matches recipes loaded before the stage", func(t *testing.T) {
-		if _, err := st.Pool().Exec(ctx, `TRUNCATE food_recipes CASCADE`); err != nil {
+	t.Run("a re-import changes nothing", func(t *testing.T) {
+		f := importLines(t, st, 1, recipeA, recipeB)
+		rep, err := runner(st).RunPovarenok(ctx, importer.PovarenokConfig{Recipes: []string{f}})
+		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := st.Pool().Exec(ctx, `TRUNCATE food_ingredient_unmatched`); err != nil {
-			t.Fatal(err)
-		}
-		// Imported without a pipeline: the lines are only raw text.
-		importLines(t, st, nil, 1, recipeA, recipeB)
-		if n := count(t, st, `SELECT count(*) FROM food_recipe_ingredients WHERE ingredient_id IS NOT NULL OR qty IS NOT NULL`); n != 0 {
-			t.Fatalf("%d lines already parsed", n)
-		}
-		if _, err := pipe.Recompute(ctx, st, food.LockClassFood, quiet(), importer.IngredientsStageName); err != nil {
-			t.Fatal(err)
-		}
-		if n := count(t, st, `SELECT count(*) FROM food_recipe_ingredients WHERE ingredient_id IS NOT NULL`); n != 6 {
-			t.Errorf("matched lines = %d, want 6 of 9", n)
+		if rep.Stats.Inserted != 0 || rep.Stats.Updated != 0 || rep.Stats.Unchanged != 2 {
+			t.Errorf("second run stats = %+v, want 2 unchanged", rep.Stats)
 		}
 		if a := ingRows(t, st, 1); a[0].Grams == nil || !eq(*a[0].Grams, 110) || !a[2].Optional {
-			t.Errorf("recompute result = %+v", a)
-		}
-		got := unmatchedCounts(t, st)
-		if len(got) != 2 || got["аспирин"] != 2 || got["кора дуба"] != 1 {
-			t.Errorf("unmatched = %v", got)
-		}
-	})
-
-	t.Run("recompute twice does not double the counts", func(t *testing.T) {
-		if _, err := pipe.Recompute(ctx, st, food.LockClassFood, quiet(), importer.AllStages); err != nil {
-			t.Fatal(err)
+			t.Errorf("re-import result = %+v", a)
 		}
 		if got := unmatchedCounts(t, st); got["аспирин"] != 2 || got["кора дуба"] != 1 {
 			t.Errorf("unmatched = %v", got)
 		}
 	})
 
-	t.Run("an import batch adds to the counts", func(t *testing.T) {
-		importLines(t, st, pipe, 10, []importer.Ingredient{line("Аспирин", "1 г"), line("Хмель", "")})
-		got := unmatchedCounts(t, st)
-		if got["аспирин"] != 3 || got["хмель"] != 1 || got["кора дуба"] != 1 {
-			t.Errorf("unmatched = %v", got)
-		}
-	})
-
-	t.Run("a resolved name matches, a vanished one is dropped", func(t *testing.T) {
-		// Owner maps «аспирин» to milk; recipe 10 goes away.
+	t.Run("a resolved name matches on the next import, a vanished one is dropped", func(t *testing.T) {
+		// Owner maps «аспирин» to milk; recipe 2 goes away from the files.
 		if _, err := st.Pool().Exec(ctx, `UPDATE food_ingredient_unmatched SET resolved_ingredient_id = (SELECT id FROM food_ingredients WHERE name = 'молоко') WHERE raw_norm = 'аспирин'`); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := st.Pool().Exec(ctx, `DELETE FROM food_recipes WHERE source_id = '10'`); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := pipe.Recompute(ctx, st, food.LockClassFood, quiet(), importer.IngredientsStageName); err != nil {
-			t.Fatal(err)
-		}
+		f := importLines(t, st, 1, recipeA)
+		reimport(t, st, f)
 		if a := ingRows(t, st, 1); !a[4].Matched || a[4].Name != "молоко" {
 			t.Errorf("resolved line = %+v", a[4])
 		}
 		got := unmatchedCounts(t, st)
-		if len(got) != 2 || got["аспирин"] != 0 || got["кора дуба"] != 1 {
-			t.Errorf("unmatched = %v (хмель must be gone, аспирин kept at 0)", got)
+		if len(got) != 1 || got["аспирин"] != 0 {
+			t.Errorf("unmatched = %v (кора дуба must be gone, аспирин kept at 0)", got)
 		}
 	})
 
@@ -218,16 +192,15 @@ func TestIngredientsStage(t *testing.T) {
 		if err := st.Pool().QueryRow(ctx, `INSERT INTO food_ingredients (name, synonyms, status) VALUES ('тестовый продукт', '{продукт для теста}', 'draft') RETURNING id`).Scan(&id); err != nil {
 			t.Fatal(err)
 		}
-		importLines(t, st, pipe, 20, []importer.Ingredient{line("Продукт для теста", "200 г")})
+		f := importLines(t, st, 20, []importer.Ingredient{line("Продукт для теста", "200 г")})
+		reimport(t, st, f)
 		if r := ingRows(t, st, 20); r[0].Matched || unmatchedCounts(t, st)["продукт для теста"] != 1 {
 			t.Fatalf("draft matched: %+v", r)
 		}
 		if name, err := st.Queries().FoodApproveIngredient(ctx, id); err != nil || name != "тестовый продукт" {
 			t.Fatalf("approve = %q, %v", name, err)
 		}
-		if _, err := pipe.Recompute(ctx, st, food.LockClassFood, quiet(), importer.IngredientsStageName); err != nil {
-			t.Fatal(err)
-		}
+		reimport(t, st, f)
 		if r := ingRows(t, st, 20); !r[0].Matched || r[0].Name != "тестовый продукт" {
 			t.Errorf("approved ingredient did not match: %+v", r)
 		}

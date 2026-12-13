@@ -6,7 +6,7 @@
 //	migrate   apply or inspect the embedded database migrations
 //	import-n8n import reminders from the old n8n export
 //	catalog   refresh the global craft catalogue from a manufacturer
-//	food      food module commands (seed, import, recompute)
+//	food      food module commands (seed, import, source, ingredients)
 package main
 
 import (
@@ -48,12 +48,11 @@ commands:
   catalog colors   approximate colours: shop table and new product photos
   food seed [-database-url url]
                    load the food reference data (idempotent upsert)
-  food import run povarenok -file <file|dir> [-likes <file|dir>] [-restart] [-batch 500]
-                   load the povarenok dataset from parquet (resumable)
-  food import status
+  food import run povarenok -file <file|dir> [-likes <file|dir>] [-batch 500]
+                   load the povarenok dataset from parquet (idempotent:
+                   a repeated run rewrites nothing)
+  food import status [--quality]
                    progress and totals per source
-  food recompute <stage>|all
-                   rerun pipeline stages over the loaded recipes
   food source disable|enable <code>
                    hide or restore a source's recipes and re-elect the
                    main versions of the duplicate groups

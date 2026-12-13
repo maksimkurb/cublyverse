@@ -9,7 +9,6 @@ import (
 
 	"github.com/parquet-go/parquet-go"
 
-	"github.com/maksimkurb/cublyverse/internal/features/food"
 	"github.com/maksimkurb/cublyverse/internal/features/food/importer"
 	"github.com/maksimkurb/cublyverse/internal/store"
 )
@@ -37,21 +36,19 @@ func featureRowOf(t *testing.T, st *store.Store, sourceID int) featureRow {
 	return r
 }
 
-func importFeatureRecipes(t *testing.T, st *store.Store, p *importer.Pipeline, recipes ...importer.PovarenokRecipe) {
+func importFeatureRecipes(t *testing.T, st *store.Store, recipes ...importer.PovarenokRecipe) string {
 	t.Helper()
 	f := filepath.Join(t.TempDir(), "0.parquet")
 	if err := parquet.WriteFile(f, recipes); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := runner(st, p).RunPovarenok(context.Background(), importer.PovarenokConfig{Recipes: []string{f}, Restart: true}); err != nil {
-		t.Fatalf("import: %v", err)
-	}
+	reimport(t, st, f)
+	return f
 }
 
-func TestFeaturesStage(t *testing.T) {
+func TestFeaturesNormalization(t *testing.T) {
 	ctx := context.Background()
 	st := newStore(t)
-	pipe := importer.NewPipeline(importer.DefaultStages()...)
 
 	// Borscht with beans for six, no nutrition in the source.
 	borscht := rec(1, "")
@@ -80,7 +77,7 @@ func TestFeaturesStage(t *testing.T) {
 	noServings.PortionsCount = nil
 	noServings.Ingredients = []importer.Ingredient{line("Морковь", "500 г"), line("Свёкла", "500 г")}
 
-	importFeatureRecipes(t, st, pipe, borscht, pie, noServings)
+	importFeatureRecipes(t, st, borscht, pie, noServings)
 
 	t.Run("borscht", func(t *testing.T) {
 		r := featureRowOf(t, st, 1)
@@ -113,7 +110,7 @@ func TestFeaturesStage(t *testing.T) {
 			t.Errorf("source nutrition replaced: %+v", r)
 		}
 		if !slices.Equal(r.Labels, []string{"low_fat"}) {
-			t.Errorf("labels = %v (fat 9 g, fibre %v)", r.Labels, r.Fiber)
+			t.Errorf("labels = %v (fat %v, fibre %v)", r.Labels, r.Fat, r.Fiber)
 		}
 		if !slices.Equal(r.Equipment, []string{"multicooker"}) || r.Protein != "chicken" {
 			t.Errorf("equipment/protein = %v/%s", r.Equipment, r.Protein)
@@ -126,37 +123,21 @@ func TestFeaturesStage(t *testing.T) {
 			t.Errorf("row = %+v", r)
 		}
 		if !slices.Equal(r.Equipment, []string{"oven"}) {
-			t.Errorf("equipment = %v", r.Equipment)
+			t.Errorf("equipment = %v", r)
 		}
 	})
 
-	t.Run("recompute reprocesses recipes loaded before the stage", func(t *testing.T) {
-		if _, err := st.Pool().Exec(ctx, `TRUNCATE food_recipes CASCADE`); err != nil {
-			t.Fatal(err)
-		}
-		importFeatureRecipes(t, st, importer.NewPipeline(importer.IngredientsStage()), borscht, pie, noServings)
-		if r := featureRowOf(t, st, 1); r.Dish != "other" || r.Fiber != nil {
-			t.Fatalf("features present before the stage: %+v", r)
-		}
-		if _, err := pipe.Recompute(ctx, st, food.LockClassFood, quiet(), importer.FeaturesStageName); err != nil {
-			t.Fatal(err)
-		}
-		if r := featureRowOf(t, st, 1); r.Dish != "soup" || r.Protein != "beef" || r.Fiber == nil || *r.Fiber < 6.5 {
-			t.Errorf("after recompute: %+v", r)
-		}
-	})
-
-	t.Run("recompute refreshes computed nutrition and keeps the source's", func(t *testing.T) {
+	t.Run("a re-import applies source edits and then converges", func(t *testing.T) {
 		before := featureRowOf(t, st, 1)
-		// Twice the beef: the computed kcal must follow, the source kcal of recipe 2 must not.
-		if _, err := st.Pool().Exec(ctx, `
-			UPDATE food_recipe_ingredients SET grams = grams * 2
-			WHERE recipe_id IN (SELECT id FROM food_recipes WHERE source_id IN ('1', '2')) AND (raw LIKE 'Говядина%' OR raw LIKE 'Курица%')`); err != nil {
-			t.Fatal(err)
+		// Twice the beef in the source: the computed kcal must follow, the
+		// source kcal of recipe 2 must not.
+		doubled := borscht
+		doubled.Ingredients = []importer.Ingredient{
+			line("Свёкла", "300 г"), line("Говядина", "1000 г"), line("Капуста белокочанная", "300 г"),
+			line("Картофель", "300 г"), line("Морковь", "150 г"), line("Лук репчатый", "100 г"),
+			line("Томатная паста", "40 г"), line("Фасоль консервированная", "250 г"), line("Соль", "по вкусу"),
 		}
-		if _, err := pipe.Recompute(ctx, st, food.LockClassFood, quiet(), importer.FeaturesStageName); err != nil {
-			t.Fatal(err)
-		}
+		f := importFeatureRecipes(t, st, doubled, pie, noServings)
 		after := featureRowOf(t, st, 1)
 		if before.Kcal == nil || after.Kcal == nil || *after.Kcal <= *before.Kcal {
 			t.Errorf("computed kcal %v -> %v, want an increase", before.Kcal, after.Kcal)
@@ -164,12 +145,19 @@ func TestFeaturesStage(t *testing.T) {
 		if r := featureRowOf(t, st, 2); r.Kcal == nil || *r.Kcal != 300 || r.Computed {
 			t.Errorf("source kcal changed: %+v", r)
 		}
+		rep, err := runner(st).RunPovarenok(ctx, importer.PovarenokConfig{Recipes: []string{f}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if rep.Stats.Updated != 0 || rep.Stats.Unchanged != 3 {
+			t.Errorf("converged run stats = %+v, want 3 unchanged", rep.Stats)
+		}
 	})
 
 	t.Run("a changed source record drops the computed flag", func(t *testing.T) {
 		changed := borscht
 		changed.NAEValue = &importer.NAEValue{PerPortion: &importer.Nutrition{Kcal: ptr(200.0), Protein: ptr(10.0), Fats: ptr(5.0), Carb: ptr(20.0)}}
-		importFeatureRecipes(t, st, pipe, changed)
+		importFeatureRecipes(t, st, changed)
 		if r := featureRowOf(t, st, 1); r.Computed || r.Kcal == nil || *r.Kcal != 200 {
 			t.Errorf("row = %+v", r)
 		}

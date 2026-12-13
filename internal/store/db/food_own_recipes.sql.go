@@ -32,10 +32,11 @@ type CreateFoodOwnRecipeParams struct {
 	ContentHash *string     `json:"content_hash"`
 }
 
-// A hand-written recipe of a space (source manual). The ingredient, feature
-// and allergen pipeline stages fill in the computed columns after the insert;
-// the rating and duplicate columns stay at their defaults (a space recipe
-// never joins a duplicate group).
+// A hand-written recipe of the space (source manual). The caller writes the
+// computed columns (features, nutrition, allergens) with
+// FoodUpdateOwnComputed right after the insert; the rating and duplicate
+// columns stay at their defaults (a space recipe never joins a duplicate
+// group).
 func (q *Queries) CreateFoodOwnRecipe(ctx context.Context, arg CreateFoodOwnRecipeParams) (FoodRecipe, error) {
 	row := q.db.QueryRow(ctx, createFoodOwnRecipe,
 		arg.WorkspaceID,
@@ -118,6 +119,71 @@ WHERE recipe_id = $1
 
 func (q *Queries) DeleteFoodOwnRecipeEquipment(ctx context.Context, recipeID pgtype.UUID) error {
 	_, err := q.db.Exec(ctx, deleteFoodOwnRecipeEquipment, recipeID)
+	return err
+}
+
+const foodDeleteManyRecipeEquipment = `-- name: FoodDeleteManyRecipeEquipment :exec
+DELETE FROM food_recipe_equipment
+WHERE recipe_id = ANY($1::uuid[])
+`
+
+// Clears the equipment of many recipes at once (the import rewrites the
+// detected set of every changed recipe).
+func (q *Queries) FoodDeleteManyRecipeEquipment(ctx context.Context, recipeIds []pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, foodDeleteManyRecipeEquipment, recipeIds)
+	return err
+}
+
+const foodUpdateOwnComputed = `-- name: FoodUpdateOwnComputed :exec
+UPDATE food_recipes SET
+    dish_type = $1,
+    cuisine = $2,
+    protein_kind = $3,
+    kcal = $4, protein = $5,
+    fat = $6, carbs = $7,
+    fiber = $8, fiber_partial = $9,
+    labels = $10, nutrition_computed = $11,
+    allergens = $12, all_matched = $13
+WHERE id = $14
+`
+
+type FoodUpdateOwnComputedParams struct {
+	DishType          string      `json:"dish_type"`
+	Cuisine           *string     `json:"cuisine"`
+	ProteinKind       string      `json:"protein_kind"`
+	Kcal              *float64    `json:"kcal"`
+	Protein           *float64    `json:"protein"`
+	Fat               *float64    `json:"fat"`
+	Carbs             *float64    `json:"carbs"`
+	Fiber             *float64    `json:"fiber"`
+	FiberPartial      bool        `json:"fiber_partial"`
+	Labels            []string    `json:"labels"`
+	NutritionComputed bool        `json:"nutrition_computed"`
+	Allergens         []string    `json:"allergens"`
+	AllMatched        bool        `json:"all_matched"`
+	ID                pgtype.UUID `json:"id"`
+}
+
+// Writes the columns the in-memory normalization computed for a space
+// recipe: dish type, cuisine, protein, nutrition, labels, allergens and the
+// match flag. Rating and duplicates stay at their defaults.
+func (q *Queries) FoodUpdateOwnComputed(ctx context.Context, arg FoodUpdateOwnComputedParams) error {
+	_, err := q.db.Exec(ctx, foodUpdateOwnComputed,
+		arg.DishType,
+		arg.Cuisine,
+		arg.ProteinKind,
+		arg.Kcal,
+		arg.Protein,
+		arg.Fat,
+		arg.Carbs,
+		arg.Fiber,
+		arg.FiberPartial,
+		arg.Labels,
+		arg.NutritionComputed,
+		arg.Allergens,
+		arg.AllMatched,
+		arg.ID,
+	)
 	return err
 }
 

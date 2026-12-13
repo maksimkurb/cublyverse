@@ -20,7 +20,7 @@ ON CONFLICT (raw_norm) DO UPDATE
 SET seen_count = food_ingredient_unmatched.seen_count + excluded.seen_count
 `
 
-// Counts lines the matcher did not know (an import adds to the counts).
+// Counts lines the matcher did not know (a space recipe adds to the counts).
 func (q *Queries) FoodAddUnmatched(ctx context.Context, lines []byte) error {
 	_, err := q.db.Exec(ctx, foodAddUnmatched, lines)
 	return err
@@ -86,50 +86,22 @@ func (q *Queries) FoodAllergenTotals(ctx context.Context) ([]FoodAllergenTotalsR
 	return items, nil
 }
 
-const foodApplyAllergens = `-- name: FoodApplyAllergens :exec
-UPDATE food_recipes r SET
-    allergens = u.allergens,
-    all_matched = u.all_matched
-FROM jsonb_to_recordset($1::jsonb) AS u(recipe_id uuid, allergens text[], all_matched boolean)
-WHERE r.id = u.recipe_id
-  AND (r.allergens IS DISTINCT FROM u.allergens OR r.all_matched IS DISTINCT FROM u.all_matched)
+const foodApplyCanonical = `-- name: FoodApplyCanonical :exec
+UPDATE food_recipes r SET canonical_id = u.canonical
+FROM (SELECT unnest($1::uuid[]) AS id, unnest($2::uuid[]) AS canonical) u
+WHERE r.id = u.id AND r.canonical_id IS DISTINCT FROM u.canonical
 `
 
-// Writes the result of the allergen stage for many recipes at once: results
-// is a JSON array of {recipe_id, allergens, all_matched}. Recipes that already
-// hold the same values are left untouched.
-func (q *Queries) FoodApplyAllergens(ctx context.Context, results []byte) error {
-	_, err := q.db.Exec(ctx, foodApplyAllergens, results)
-	return err
+type FoodApplyCanonicalParams struct {
+	Ids        []pgtype.UUID `json:"ids"`
+	Canonicals []pgtype.UUID `json:"canonicals"`
 }
 
-const foodApplyIngredientMatches = `-- name: FoodApplyIngredientMatches :exec
-UPDATE food_recipe_ingredients t SET
-    ingredient_id = u.ingredient_id,
-    qty = u.qty,
-    qty_max = u.qty_max,
-    unit = u.unit,
-    grams = u.grams,
-    optional = u.optional
-FROM jsonb_to_recordset($1::jsonb) AS u(
-    recipe_id uuid, pos integer, ingredient_id uuid, qty double precision,
-    qty_max double precision, unit text, grams double precision, optional boolean
-)
-WHERE t.recipe_id = u.recipe_id AND t.pos = u.pos
-  AND (t.ingredient_id IS DISTINCT FROM u.ingredient_id
-       OR t.qty IS DISTINCT FROM u.qty
-       OR t.qty_max IS DISTINCT FROM u.qty_max
-       OR t.unit IS DISTINCT FROM u.unit
-       OR t.grams IS DISTINCT FROM u.grams
-       OR t.optional IS DISTINCT FROM u.optional)
-`
-
-// Writes the result of the ingredient stage for many lines at once: lines is a
-// JSON array of {recipe_id, pos, ingredient_id, qty, qty_max, unit, grams,
-// optional} (null where unknown). Lines that already hold the same values are
-// left untouched.
-func (q *Queries) FoodApplyIngredientMatches(ctx context.Context, lines []byte) error {
-	_, err := q.db.Exec(ctx, foodApplyIngredientMatches, lines)
+// Points recipes at the main versions the in-memory election chose. ids and
+// canonicals pair up by position; a NULL canonical makes the recipe a main
+// version of its own.
+func (q *Queries) FoodApplyCanonical(ctx context.Context, arg FoodApplyCanonicalParams) error {
+	_, err := q.db.Exec(ctx, foodApplyCanonical, arg.Ids, arg.Canonicals)
 	return err
 }
 
@@ -147,70 +119,58 @@ func (q *Queries) FoodApproveIngredient(ctx context.Context, id pgtype.UUID) (st
 	return name, err
 }
 
-const foodCatalogueRecipeIDsAfter = `-- name: FoodCatalogueRecipeIDsAfter :many
-SELECT id FROM food_recipes
-WHERE workspace_id IS NULL AND id > $1::uuid
-ORDER BY id
-LIMIT $2::int
-`
-
-type FoodCatalogueRecipeIDsAfterParams struct {
-	After    pgtype.UUID `json:"after"`
-	PageSize int32       `json:"page_size"`
+type FoodCopyFullLinesParams struct {
+	RecipeID     pgtype.UUID `json:"recipe_id"`
+	Pos          int32       `json:"pos"`
+	Raw          string      `json:"raw"`
+	IngredientID pgtype.UUID `json:"ingredient_id"`
+	Qty          *float64    `json:"qty"`
+	QtyMax       *float64    `json:"qty_max"`
+	Unit         *string     `json:"unit"`
+	Grams        *float64    `json:"grams"`
+	Optional     bool        `json:"optional"`
+	IsMain       bool        `json:"is_main"`
 }
 
-// One page of catalogue recipe ids in id order, after the given id.
-func (q *Queries) FoodCatalogueRecipeIDsAfter(ctx context.Context, arg FoodCatalogueRecipeIDsAfterParams) ([]pgtype.UUID, error) {
-	rows, err := q.db.Query(ctx, foodCatalogueRecipeIDsAfter, arg.After, arg.PageSize)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []pgtype.UUID{}
-	for rows.Next() {
-		var id pgtype.UUID
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		items = append(items, id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-type FoodCopyRecipeIngredientsParams struct {
-	RecipeID pgtype.UUID `json:"recipe_id"`
-	Pos      int32       `json:"pos"`
-	Raw      string      `json:"raw"`
+type FoodCopyFullRecipesParams struct {
+	ID                pgtype.UUID        `json:"id"`
+	Source            string             `json:"source"`
+	SourceID          string             `json:"source_id"`
+	SourceUrl         *string            `json:"source_url"`
+	SourceLastmod     pgtype.Timestamptz `json:"source_lastmod"`
+	ContentHash       *string            `json:"content_hash"`
+	Views             int64              `json:"views"`
+	Likes             *int32             `json:"likes"`
+	Title             string             `json:"title"`
+	Description       string             `json:"description"`
+	Course            []string           `json:"course"`
+	SourceRubrics     []string           `json:"source_rubrics"`
+	Servings          *int32             `json:"servings"`
+	TotalMin          *int32             `json:"total_min"`
+	Kcal              *float64           `json:"kcal"`
+	Protein           *float64           `json:"protein"`
+	Fat               *float64           `json:"fat"`
+	Carbs             *float64           `json:"carbs"`
+	Fiber             *float64           `json:"fiber"`
+	FiberPartial      bool               `json:"fiber_partial"`
+	Labels            []string           `json:"labels"`
+	NutritionComputed bool               `json:"nutrition_computed"`
+	DishType          string             `json:"dish_type"`
+	Cuisine           *string            `json:"cuisine"`
+	ProteinKind       string             `json:"protein_kind"`
+	Allergens         []string           `json:"allergens"`
+	AllMatched        bool               `json:"all_matched"`
+	RatingValue       *float64           `json:"rating_value"`
+	RatingCount       int32              `json:"rating_count"`
+	RatingBayes       float64            `json:"rating_bayes"`
+	DedupeKey         *string            `json:"dedupe_key"`
+	CanonicalID       pgtype.UUID        `json:"canonical_id"`
 }
 
 type FoodCopyRecipeStepsParams struct {
 	RecipeID pgtype.UUID `json:"recipe_id"`
 	Pos      int32       `json:"pos"`
 	Text     string      `json:"text"`
-}
-
-type FoodCopyRecipesParams struct {
-	ID            pgtype.UUID        `json:"id"`
-	Source        string             `json:"source"`
-	SourceID      string             `json:"source_id"`
-	SourceUrl     *string            `json:"source_url"`
-	SourceLastmod pgtype.Timestamptz `json:"source_lastmod"`
-	ContentHash   *string            `json:"content_hash"`
-	Views         int64              `json:"views"`
-	Likes         *int32             `json:"likes"`
-	Title         string             `json:"title"`
-	Description   string             `json:"description"`
-	Course        []string           `json:"course"`
-	SourceRubrics []string           `json:"source_rubrics"`
-	Servings      *int32             `json:"servings"`
-	TotalMin      *int32             `json:"total_min"`
-	Kcal          *float64           `json:"kcal"`
-	Protein       *float64           `json:"protein"`
-	Fat           *float64           `json:"fat"`
-	Carbs         *float64           `json:"carbs"`
 }
 
 const foodDeleteRecipeIngredients = `-- name: FoodDeleteRecipeIngredients :exec
@@ -254,6 +214,75 @@ func (q *Queries) FoodDraftIngredients(ctx context.Context) ([]FoodDraftIngredie
 	for rows.Next() {
 		var i FoodDraftIngredientsRow
 		if err := rows.Scan(&i.ID, &i.Name, &i.Synonyms); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const foodElectionRows = `-- name: FoodElectionRows :many
+SELECT r.id, r.source, r.source_id, r.dedupe_key, r.canonical_id,
+       r.all_matched, r.rating_bayes, r.views,
+       r.description, r.image_url, r.total_min, r.kcal, r.cuisine, r.source_url,
+       (r.hidden_at IS NOT NULL)::boolean AS hidden, s.enabled AS source_enabled
+FROM food_recipes r
+JOIN food_sources s ON s.code = r.source
+WHERE r.workspace_id IS NULL
+`
+
+type FoodElectionRowsRow struct {
+	ID            pgtype.UUID `json:"id"`
+	Source        string      `json:"source"`
+	SourceID      string      `json:"source_id"`
+	DedupeKey     *string     `json:"dedupe_key"`
+	CanonicalID   pgtype.UUID `json:"canonical_id"`
+	AllMatched    bool        `json:"all_matched"`
+	RatingBayes   float64     `json:"rating_bayes"`
+	Views         int64       `json:"views"`
+	Description   string      `json:"description"`
+	ImageUrl      *string     `json:"image_url"`
+	TotalMin      *int32      `json:"total_min"`
+	Kcal          *float64    `json:"kcal"`
+	Cuisine       *string     `json:"cuisine"`
+	SourceUrl     *string     `json:"source_url"`
+	Hidden        bool        `json:"hidden"`
+	SourceEnabled bool        `json:"source_enabled"`
+}
+
+// The minimal catalogue rows the in-memory duplicate election merges with the
+// normalized import set: the key, the election inputs and the current main
+// version. Recipes of other sources keep their groups without a re-read.
+func (q *Queries) FoodElectionRows(ctx context.Context) ([]FoodElectionRowsRow, error) {
+	rows, err := q.db.Query(ctx, foodElectionRows)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []FoodElectionRowsRow{}
+	for rows.Next() {
+		var i FoodElectionRowsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Source,
+			&i.SourceID,
+			&i.DedupeKey,
+			&i.CanonicalID,
+			&i.AllMatched,
+			&i.RatingBayes,
+			&i.Views,
+			&i.Description,
+			&i.ImageUrl,
+			&i.TotalMin,
+			&i.Kcal,
+			&i.Cuisine,
+			&i.SourceUrl,
+			&i.Hidden,
+			&i.SourceEnabled,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -325,6 +354,71 @@ func (q *Queries) FoodFinishImportRun(ctx context.Context, arg FoodFinishImportR
 		arg.Stats,
 	)
 	return err
+}
+
+const foodIngredientCatalog = `-- name: FoodIngredientCatalog :many
+SELECT id, name, synonyms, piece_grams, ml_grams, unit_grams,
+       staple, protein_kind, kcal, protein, fat, carbs, fiber, allergens
+FROM food_ingredients
+WHERE status = 'approved'
+ORDER BY id
+`
+
+type FoodIngredientCatalogRow struct {
+	ID          pgtype.UUID `json:"id"`
+	Name        string      `json:"name"`
+	Synonyms    []string    `json:"synonyms"`
+	PieceGrams  *float64    `json:"piece_grams"`
+	MlGrams     *float64    `json:"ml_grams"`
+	UnitGrams   []byte      `json:"unit_grams"`
+	Staple      bool        `json:"staple"`
+	ProteinKind string      `json:"protein_kind"`
+	Kcal        *float64    `json:"kcal"`
+	Protein     *float64    `json:"protein"`
+	Fat         *float64    `json:"fat"`
+	Carbs       *float64    `json:"carbs"`
+	Fiber       *float64    `json:"fiber"`
+	Allergens   []string    `json:"allergens"`
+}
+
+// The approved reference ingredients with everything the in-memory
+// normalization needs: the matcher input plus the per-100-g nutrition, the
+// staple and protein flags and the allergens. One query loads the whole
+// reference set before an import; the import itself never reads back what it
+// wrote. In id order, which breaks similarity ties.
+func (q *Queries) FoodIngredientCatalog(ctx context.Context) ([]FoodIngredientCatalogRow, error) {
+	rows, err := q.db.Query(ctx, foodIngredientCatalog)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []FoodIngredientCatalogRow{}
+	for rows.Next() {
+		var i FoodIngredientCatalogRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Synonyms,
+			&i.PieceGrams,
+			&i.MlGrams,
+			&i.UnitGrams,
+			&i.Staple,
+			&i.ProteinKind,
+			&i.Kcal,
+			&i.Protein,
+			&i.Fat,
+			&i.Carbs,
+			&i.Fiber,
+			&i.Allergens,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const foodIngredientDictionary = `-- name: FoodIngredientDictionary :many
@@ -479,50 +573,6 @@ func (q *Queries) FoodPruneUnmatched(ctx context.Context, seen []string) error {
 	return err
 }
 
-const foodRecipeAllergenLines = `-- name: FoodRecipeAllergenLines :many
-SELECT ri.recipe_id, ri.raw,
-       coalesce(i.status = 'approved', false)::boolean AS known,
-       coalesce(i.allergens, '{}')::text[] AS allergens
-FROM food_recipe_ingredients ri
-LEFT JOIN food_ingredients i ON i.id = ri.ingredient_id
-WHERE ri.recipe_id = ANY($1::uuid[])
-`
-
-type FoodRecipeAllergenLinesRow struct {
-	RecipeID  pgtype.UUID `json:"recipe_id"`
-	Raw       string      `json:"raw"`
-	Known     bool        `json:"known"`
-	Allergens []string    `json:"allergens"`
-}
-
-// The lines of the given recipes as the allergen stage reads them: the raw
-// text and the allergens of the matched reference ingredient. A line counts
-// as known only when its ingredient is approved.
-func (q *Queries) FoodRecipeAllergenLines(ctx context.Context, recipeIds []pgtype.UUID) ([]FoodRecipeAllergenLinesRow, error) {
-	rows, err := q.db.Query(ctx, foodRecipeAllergenLines, recipeIds)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []FoodRecipeAllergenLinesRow{}
-	for rows.Next() {
-		var i FoodRecipeAllergenLinesRow
-		if err := rows.Scan(
-			&i.RecipeID,
-			&i.Raw,
-			&i.Known,
-			&i.Allergens,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const foodRecipeCountsBySource = `-- name: FoodRecipeCountsBySource :many
 SELECT source, count(*)::bigint AS total, count(hidden_at)::bigint AS hidden
 FROM food_recipes
@@ -547,37 +597,6 @@ func (q *Queries) FoodRecipeCountsBySource(ctx context.Context) ([]FoodRecipeCou
 	for rows.Next() {
 		var i FoodRecipeCountsBySourceRow
 		if err := rows.Scan(&i.Source, &i.Total, &i.Hidden); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const foodRecipeIngredientLines = `-- name: FoodRecipeIngredientLines :many
-SELECT recipe_id, pos, raw FROM food_recipe_ingredients
-WHERE recipe_id = ANY($1::uuid[])
-`
-
-type FoodRecipeIngredientLinesRow struct {
-	RecipeID pgtype.UUID `json:"recipe_id"`
-	Pos      int32       `json:"pos"`
-	Raw      string      `json:"raw"`
-}
-
-func (q *Queries) FoodRecipeIngredientLines(ctx context.Context, recipeIds []pgtype.UUID) ([]FoodRecipeIngredientLinesRow, error) {
-	rows, err := q.db.Query(ctx, foodRecipeIngredientLines, recipeIds)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []FoodRecipeIngredientLinesRow{}
-	for rows.Next() {
-		var i FoodRecipeIngredientLinesRow
-		if err := rows.Scan(&i.RecipeID, &i.Pos, &i.Raw); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -651,10 +670,22 @@ FROM jsonb_to_recordset($1::jsonb) AS u(raw_norm text, example_raw text, seen_co
 ON CONFLICT (raw_norm) DO UPDATE SET seen_count = excluded.seen_count
 `
 
-// Counts lines the matcher did not know (a recompute states the totals).
+// Counts lines the matcher did not know (an import states the totals).
 func (q *Queries) FoodSetUnmatched(ctx context.Context, lines []byte) error {
 	_, err := q.db.Exec(ctx, foodSetUnmatched, lines)
 	return err
+}
+
+const foodSourceEnabled = `-- name: FoodSourceEnabled :one
+SELECT enabled FROM food_sources WHERE code = $1
+`
+
+// Whether the source takes part in the duplicate election.
+func (q *Queries) FoodSourceEnabled(ctx context.Context, code string) (bool, error) {
+	row := q.db.QueryRow(ctx, foodSourceEnabled, code)
+	var enabled bool
+	err := row.Scan(&enabled)
+	return enabled, err
 }
 
 const foodStartImportRun = `-- name: FoodStartImportRun :one
@@ -674,6 +705,43 @@ func (q *Queries) FoodStartImportRun(ctx context.Context, arg FoodStartImportRun
 	var started_at time.Time
 	err := row.Scan(&started_at)
 	return started_at, err
+}
+
+const foodTitleKeys = `-- name: FoodTitleKeys :many
+SELECT t.title::text AS title,
+       coalesce((SELECT string_agg(l.lexeme, ' ' ORDER BY l.lexeme)
+        FROM unnest(to_tsvector('russian', craft_search_text(t.title))) l
+        WHERE l.lexeme <> ALL (SELECT lexeme FROM unnest(to_tsvector('russian', 'рецепт классический домашний')))), '')::text AS title_key
+FROM unnest($1::text[]) AS t(title)
+`
+
+type FoodTitleKeysRow struct {
+	Title    string `json:"title"`
+	TitleKey string `json:"title_key"`
+}
+
+// The sorted title lexemes of the dedupe key (DESIGN §3) for free-text
+// titles, computed read-only by PostgreSQL: the same expression the old
+// dedupe stage used, without touching any stored recipe. Empty when the title
+// has no lexemes outside the noise words.
+func (q *Queries) FoodTitleKeys(ctx context.Context, titles []string) ([]FoodTitleKeysRow, error) {
+	rows, err := q.db.Query(ctx, foodTitleKeys, titles)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []FoodTitleKeysRow{}
+	for rows.Next() {
+		var i FoodTitleKeysRow
+		if err := rows.Scan(&i.Title, &i.TitleKey); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const foodTopUnmatched = `-- name: FoodTopUnmatched :many
@@ -710,7 +778,7 @@ func (q *Queries) FoodTopUnmatched(ctx context.Context, maxRows int32) ([]FoodTo
 	return items, nil
 }
 
-const foodUpdateImportedRecipe = `-- name: FoodUpdateImportedRecipe :exec
+const foodUpdateFullRecipe = `-- name: FoodUpdateFullRecipe :exec
 UPDATE food_recipes SET
     source_url = $1, source_lastmod = $2,
     content_hash = $3, imported_at = now(),
@@ -719,35 +787,54 @@ UPDATE food_recipes SET
     course = $8, source_rubrics = $9,
     servings = $10, total_min = $11,
     kcal = $12, protein = $13, fat = $14, carbs = $15,
-    nutrition_computed = false,
+    fiber = $16, fiber_partial = $17,
+    labels = $18, nutrition_computed = $19,
+    dish_type = $20, cuisine = $21, protein_kind = $22,
+    allergens = $23, all_matched = $24,
+    rating_value = $25, rating_count = $26, rating_bayes = $27,
+    dedupe_key = $28, canonical_id = $29,
     steps_annotated_at = NULL
-WHERE id = $16
+WHERE id = $30
 `
 
-type FoodUpdateImportedRecipeParams struct {
-	SourceUrl     *string            `json:"source_url"`
-	SourceLastmod pgtype.Timestamptz `json:"source_lastmod"`
-	ContentHash   *string            `json:"content_hash"`
-	Views         int64              `json:"views"`
-	Likes         *int32             `json:"likes"`
-	Title         string             `json:"title"`
-	Description   string             `json:"description"`
-	Course        []string           `json:"course"`
-	SourceRubrics []string           `json:"source_rubrics"`
-	Servings      *int32             `json:"servings"`
-	TotalMin      *int32             `json:"total_min"`
-	Kcal          *float64           `json:"kcal"`
-	Protein       *float64           `json:"protein"`
-	Fat           *float64           `json:"fat"`
-	Carbs         *float64           `json:"carbs"`
-	ID            pgtype.UUID        `json:"id"`
+type FoodUpdateFullRecipeParams struct {
+	SourceUrl         *string            `json:"source_url"`
+	SourceLastmod     pgtype.Timestamptz `json:"source_lastmod"`
+	ContentHash       *string            `json:"content_hash"`
+	Views             int64              `json:"views"`
+	Likes             *int32             `json:"likes"`
+	Title             string             `json:"title"`
+	Description       string             `json:"description"`
+	Course            []string           `json:"course"`
+	SourceRubrics     []string           `json:"source_rubrics"`
+	Servings          *int32             `json:"servings"`
+	TotalMin          *int32             `json:"total_min"`
+	Kcal              *float64           `json:"kcal"`
+	Protein           *float64           `json:"protein"`
+	Fat               *float64           `json:"fat"`
+	Carbs             *float64           `json:"carbs"`
+	Fiber             *float64           `json:"fiber"`
+	FiberPartial      bool               `json:"fiber_partial"`
+	Labels            []string           `json:"labels"`
+	NutritionComputed bool               `json:"nutrition_computed"`
+	DishType          string             `json:"dish_type"`
+	Cuisine           *string            `json:"cuisine"`
+	ProteinKind       string             `json:"protein_kind"`
+	Allergens         []string           `json:"allergens"`
+	AllMatched        bool               `json:"all_matched"`
+	RatingValue       *float64           `json:"rating_value"`
+	RatingCount       int32              `json:"rating_count"`
+	RatingBayes       float64            `json:"rating_bayes"`
+	DedupeKey         *string            `json:"dedupe_key"`
+	CanonicalID       pgtype.UUID        `json:"canonical_id"`
+	ID                pgtype.UUID        `json:"id"`
 }
 
-// A changed source record: every imported field is replaced, the annotation of
-// the steps is dropped (the steps may have changed). Fields later stages own
-// (dish type, cuisine, allergens, rating, duplicates) are left alone.
-func (q *Queries) FoodUpdateImportedRecipe(ctx context.Context, arg FoodUpdateImportedRecipeParams) error {
-	_, err := q.db.Exec(ctx, foodUpdateImportedRecipe,
+// Replaces every imported and computed column of a catalogue recipe whose
+// content hash changed. The annotation of the steps is dropped (the steps may
+// have changed).
+func (q *Queries) FoodUpdateFullRecipe(ctx context.Context, arg FoodUpdateFullRecipeParams) error {
+	_, err := q.db.Exec(ctx, foodUpdateFullRecipe,
 		arg.SourceUrl,
 		arg.SourceLastmod,
 		arg.ContentHash,
@@ -763,6 +850,20 @@ func (q *Queries) FoodUpdateImportedRecipe(ctx context.Context, arg FoodUpdateIm
 		arg.Protein,
 		arg.Fat,
 		arg.Carbs,
+		arg.Fiber,
+		arg.FiberPartial,
+		arg.Labels,
+		arg.NutritionComputed,
+		arg.DishType,
+		arg.Cuisine,
+		arg.ProteinKind,
+		arg.Allergens,
+		arg.AllMatched,
+		arg.RatingValue,
+		arg.RatingCount,
+		arg.RatingBayes,
+		arg.DedupeKey,
+		arg.CanonicalID,
 		arg.ID,
 	)
 	return err

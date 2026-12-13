@@ -4,6 +4,7 @@ import { usePageTitle } from "../../router/router";
 import { EmptyState, Segmented } from "../../ui/controls";
 import { SpaceButton, SpaceState } from "../workspaces/SpaceBar";
 import { useCurrentWorkspace } from "../workspaces/selection";
+import { CatalogPanel } from "./CatalogPanel";
 import { WeekPanel } from "./WeekPanel";
 
 type FoodTab = "week" | "recipes" | "shopping";
@@ -15,8 +16,7 @@ const TABS: ReadonlyArray<{ value: FoodTab; label: string }> = [
 ];
 
 /**
- * «Покушать»: week plan first, the catalogue and the shopping lists arrive
- * with their own stories (F8-2, F8-4).
+ * «Покушать»: week plan first, the shopping lists arrive with F8-4.
  */
 export default function FoodScreen() {
   const [tab, setTab] = useState<FoodTab>("week");
@@ -40,7 +40,7 @@ export default function FoodScreen() {
             <Segmented label="Раздел" value={tab} options={TABS} onChange={setTab} />
           </div>
           {tab === "week" && <WeekPanel key={current.id} workspaceId={current.id} />}
-          {tab === "recipes" && <EmptyState title="Рецепты скоро появятся">Каталог и карточка блюда ещё готовятся.</EmptyState>}
+          {tab === "recipes" && <CatalogPanel key={current.id} workspaceId={current.id} />}
           {tab === "shopping" && <EmptyState title="Списки скоро появятся">«Дома» и «Купить» ещё готовятся.</EmptyState>}
         </>
       )}

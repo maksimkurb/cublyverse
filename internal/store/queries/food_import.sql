@@ -74,3 +74,123 @@ FROM food_recipes
 WHERE workspace_id IS NULL
 GROUP BY source
 ORDER BY source;
+
+-- name: FoodIngredientDictionary :many
+-- The approved reference ingredients the ingredient stage matches against,
+-- in id order (the order breaks similarity ties).
+SELECT id, name, synonyms, piece_grams, ml_grams
+FROM food_ingredients
+WHERE status = 'approved'
+ORDER BY id;
+
+-- name: FoodResolvedUnmatched :many
+-- Lines an owner or the resolver already mapped to a reference ingredient:
+-- they match exactly from then on.
+SELECT u.raw_norm, u.resolved_ingredient_id::uuid AS ingredient_id
+FROM food_ingredient_unmatched u
+JOIN food_ingredients i ON i.id = u.resolved_ingredient_id
+WHERE i.status = 'approved';
+
+-- name: FoodCatalogueRecipeIDsAfter :many
+-- One page of catalogue recipe ids in id order, after the given id.
+SELECT id FROM food_recipes
+WHERE workspace_id IS NULL AND id > sqlc.arg(after)::uuid
+ORDER BY id
+LIMIT sqlc.arg(page_size)::int;
+
+-- name: FoodRecipeIngredientLines :many
+SELECT recipe_id, pos, raw FROM food_recipe_ingredients
+WHERE recipe_id = ANY(sqlc.arg(recipe_ids)::uuid[]);
+
+-- name: FoodApplyIngredientMatches :exec
+-- Writes the result of the ingredient stage for many lines at once: lines is a
+-- JSON array of {recipe_id, pos, ingredient_id, qty, qty_max, unit, grams,
+-- optional} (null where unknown). Lines that already hold the same values are
+-- left untouched.
+UPDATE food_recipe_ingredients t SET
+    ingredient_id = u.ingredient_id,
+    qty = u.qty,
+    qty_max = u.qty_max,
+    unit = u.unit,
+    grams = u.grams,
+    optional = u.optional
+FROM jsonb_to_recordset(sqlc.arg(lines)::jsonb) AS u(
+    recipe_id uuid, pos integer, ingredient_id uuid, qty double precision,
+    qty_max double precision, unit text, grams double precision, optional boolean
+)
+WHERE t.recipe_id = u.recipe_id AND t.pos = u.pos
+  AND (t.ingredient_id IS DISTINCT FROM u.ingredient_id
+       OR t.qty IS DISTINCT FROM u.qty
+       OR t.qty_max IS DISTINCT FROM u.qty_max
+       OR t.unit IS DISTINCT FROM u.unit
+       OR t.grams IS DISTINCT FROM u.grams
+       OR t.optional IS DISTINCT FROM u.optional);
+
+-- name: FoodAddUnmatched :exec
+-- Counts lines the matcher did not know (an import adds to the counts).
+INSERT INTO food_ingredient_unmatched (raw_norm, example_raw, seen_count)
+SELECT raw_norm, example_raw, seen_count
+FROM jsonb_to_recordset(sqlc.arg(lines)::jsonb) AS u(raw_norm text, example_raw text, seen_count integer)
+ON CONFLICT (raw_norm) DO UPDATE
+SET seen_count = food_ingredient_unmatched.seen_count + excluded.seen_count;
+
+-- name: FoodSetUnmatched :exec
+-- Counts lines the matcher did not know (a recompute states the totals).
+INSERT INTO food_ingredient_unmatched (raw_norm, example_raw, seen_count)
+SELECT raw_norm, example_raw, seen_count
+FROM jsonb_to_recordset(sqlc.arg(lines)::jsonb) AS u(raw_norm text, example_raw text, seen_count integer)
+ON CONFLICT (raw_norm) DO UPDATE SET seen_count = excluded.seen_count;
+
+-- name: FoodPruneUnmatched :exec
+-- After a recompute: the names that no line has any more. Resolved ones stay
+-- (with zero lines), the rest go.
+WITH gone AS (
+    SELECT raw_norm FROM food_ingredient_unmatched WHERE raw_norm <> ALL(sqlc.arg(seen)::text[])
+), del AS (
+    DELETE FROM food_ingredient_unmatched
+    WHERE raw_norm IN (SELECT raw_norm FROM gone) AND resolved_ingredient_id IS NULL
+)
+UPDATE food_ingredient_unmatched SET seen_count = 0
+WHERE raw_norm IN (SELECT raw_norm FROM gone) AND resolved_ingredient_id IS NOT NULL;
+
+-- name: FoodIngredientMatchTotals :one
+-- The ingredient stage report: lines and recipes of the catalogue by outcome.
+SELECT
+    count(*)::bigint AS lines,
+    count(*) FILTER (WHERE ri.ingredient_id IS NOT NULL)::bigint AS matched,
+    count(*) FILTER (WHERE ri.qty IS NOT NULL)::bigint AS with_qty,
+    count(*) FILTER (WHERE ri.ingredient_id IS NOT NULL AND ri.qty IS NOT NULL)::bigint AS matched_with_qty,
+    count(*) FILTER (WHERE ri.ingredient_id IS NOT NULL AND ri.qty IS NOT NULL AND ri.grams IS NOT NULL)::bigint AS matched_with_grams
+FROM food_recipe_ingredients ri
+JOIN food_recipes r ON r.id = ri.recipe_id
+WHERE r.workspace_id IS NULL;
+
+-- name: FoodAllMatchedRecipeCount :one
+SELECT count(*)::bigint AS total,
+       count(*) FILTER (WHERE all_matched)::bigint AS fully_matched
+FROM (
+    SELECT bool_and(ri.ingredient_id IS NOT NULL) AS all_matched
+    FROM food_recipe_ingredients ri
+    JOIN food_recipes r ON r.id = ri.recipe_id
+    WHERE r.workspace_id IS NULL
+    GROUP BY ri.recipe_id
+) s;
+
+-- name: FoodTopUnmatched :many
+-- The unknown ingredient names that occur most, for the status report.
+SELECT raw_norm, example_raw, seen_count FROM food_ingredient_unmatched
+WHERE resolved_ingredient_id IS NULL AND seen_count > 0
+ORDER BY seen_count DESC, raw_norm
+LIMIT sqlc.arg(max_rows)::int;
+
+-- name: FoodDraftIngredients :many
+-- Ingredients waiting for the owner's approval.
+SELECT id, name, synonyms FROM food_ingredients
+WHERE status = 'draft'
+ORDER BY name;
+
+-- name: FoodApproveIngredient :one
+-- Approves a draft; an unknown id or an approved ingredient gives no row.
+UPDATE food_ingredients SET status = 'approved'
+WHERE id = $1 AND status = 'draft'
+RETURNING name;

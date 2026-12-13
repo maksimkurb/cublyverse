@@ -12,6 +12,121 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const foodAddUnmatched = `-- name: FoodAddUnmatched :exec
+INSERT INTO food_ingredient_unmatched (raw_norm, example_raw, seen_count)
+SELECT raw_norm, example_raw, seen_count
+FROM jsonb_to_recordset($1::jsonb) AS u(raw_norm text, example_raw text, seen_count integer)
+ON CONFLICT (raw_norm) DO UPDATE
+SET seen_count = food_ingredient_unmatched.seen_count + excluded.seen_count
+`
+
+// Counts lines the matcher did not know (an import adds to the counts).
+func (q *Queries) FoodAddUnmatched(ctx context.Context, lines []byte) error {
+	_, err := q.db.Exec(ctx, foodAddUnmatched, lines)
+	return err
+}
+
+const foodAllMatchedRecipeCount = `-- name: FoodAllMatchedRecipeCount :one
+SELECT count(*)::bigint AS total,
+       count(*) FILTER (WHERE all_matched)::bigint AS fully_matched
+FROM (
+    SELECT bool_and(ri.ingredient_id IS NOT NULL) AS all_matched
+    FROM food_recipe_ingredients ri
+    JOIN food_recipes r ON r.id = ri.recipe_id
+    WHERE r.workspace_id IS NULL
+    GROUP BY ri.recipe_id
+) s
+`
+
+type FoodAllMatchedRecipeCountRow struct {
+	Total        int64 `json:"total"`
+	FullyMatched int64 `json:"fully_matched"`
+}
+
+func (q *Queries) FoodAllMatchedRecipeCount(ctx context.Context) (FoodAllMatchedRecipeCountRow, error) {
+	row := q.db.QueryRow(ctx, foodAllMatchedRecipeCount)
+	var i FoodAllMatchedRecipeCountRow
+	err := row.Scan(&i.Total, &i.FullyMatched)
+	return i, err
+}
+
+const foodApplyIngredientMatches = `-- name: FoodApplyIngredientMatches :exec
+UPDATE food_recipe_ingredients t SET
+    ingredient_id = u.ingredient_id,
+    qty = u.qty,
+    qty_max = u.qty_max,
+    unit = u.unit,
+    grams = u.grams,
+    optional = u.optional
+FROM jsonb_to_recordset($1::jsonb) AS u(
+    recipe_id uuid, pos integer, ingredient_id uuid, qty double precision,
+    qty_max double precision, unit text, grams double precision, optional boolean
+)
+WHERE t.recipe_id = u.recipe_id AND t.pos = u.pos
+  AND (t.ingredient_id IS DISTINCT FROM u.ingredient_id
+       OR t.qty IS DISTINCT FROM u.qty
+       OR t.qty_max IS DISTINCT FROM u.qty_max
+       OR t.unit IS DISTINCT FROM u.unit
+       OR t.grams IS DISTINCT FROM u.grams
+       OR t.optional IS DISTINCT FROM u.optional)
+`
+
+// Writes the result of the ingredient stage for many lines at once: lines is a
+// JSON array of {recipe_id, pos, ingredient_id, qty, qty_max, unit, grams,
+// optional} (null where unknown). Lines that already hold the same values are
+// left untouched.
+func (q *Queries) FoodApplyIngredientMatches(ctx context.Context, lines []byte) error {
+	_, err := q.db.Exec(ctx, foodApplyIngredientMatches, lines)
+	return err
+}
+
+const foodApproveIngredient = `-- name: FoodApproveIngredient :one
+UPDATE food_ingredients SET status = 'approved'
+WHERE id = $1 AND status = 'draft'
+RETURNING name
+`
+
+// Approves a draft; an unknown id or an approved ingredient gives no row.
+func (q *Queries) FoodApproveIngredient(ctx context.Context, id pgtype.UUID) (string, error) {
+	row := q.db.QueryRow(ctx, foodApproveIngredient, id)
+	var name string
+	err := row.Scan(&name)
+	return name, err
+}
+
+const foodCatalogueRecipeIDsAfter = `-- name: FoodCatalogueRecipeIDsAfter :many
+SELECT id FROM food_recipes
+WHERE workspace_id IS NULL AND id > $1::uuid
+ORDER BY id
+LIMIT $2::int
+`
+
+type FoodCatalogueRecipeIDsAfterParams struct {
+	After    pgtype.UUID `json:"after"`
+	PageSize int32       `json:"page_size"`
+}
+
+// One page of catalogue recipe ids in id order, after the given id.
+func (q *Queries) FoodCatalogueRecipeIDsAfter(ctx context.Context, arg FoodCatalogueRecipeIDsAfterParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, foodCatalogueRecipeIDsAfter, arg.After, arg.PageSize)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []pgtype.UUID{}
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 type FoodCopyRecipeIngredientsParams struct {
 	RecipeID pgtype.UUID `json:"recipe_id"`
 	Pos      int32       `json:"pos"`
@@ -61,6 +176,39 @@ DELETE FROM food_recipe_steps WHERE recipe_id = ANY($1::uuid[])
 func (q *Queries) FoodDeleteRecipeSteps(ctx context.Context, recipeIds []pgtype.UUID) error {
 	_, err := q.db.Exec(ctx, foodDeleteRecipeSteps, recipeIds)
 	return err
+}
+
+const foodDraftIngredients = `-- name: FoodDraftIngredients :many
+SELECT id, name, synonyms FROM food_ingredients
+WHERE status = 'draft'
+ORDER BY name
+`
+
+type FoodDraftIngredientsRow struct {
+	ID       pgtype.UUID `json:"id"`
+	Name     string      `json:"name"`
+	Synonyms []string    `json:"synonyms"`
+}
+
+// Ingredients waiting for the owner's approval.
+func (q *Queries) FoodDraftIngredients(ctx context.Context) ([]FoodDraftIngredientsRow, error) {
+	rows, err := q.db.Query(ctx, foodDraftIngredients)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []FoodDraftIngredientsRow{}
+	for rows.Next() {
+		var i FoodDraftIngredientsRow
+		if err := rows.Scan(&i.ID, &i.Name, &i.Synonyms); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const foodExistingRecipes = `-- name: FoodExistingRecipes :many
@@ -126,6 +274,83 @@ func (q *Queries) FoodFinishImportRun(ctx context.Context, arg FoodFinishImportR
 	return err
 }
 
+const foodIngredientDictionary = `-- name: FoodIngredientDictionary :many
+SELECT id, name, synonyms, piece_grams, ml_grams
+FROM food_ingredients
+WHERE status = 'approved'
+ORDER BY id
+`
+
+type FoodIngredientDictionaryRow struct {
+	ID         pgtype.UUID `json:"id"`
+	Name       string      `json:"name"`
+	Synonyms   []string    `json:"synonyms"`
+	PieceGrams *float64    `json:"piece_grams"`
+	MlGrams    *float64    `json:"ml_grams"`
+}
+
+// The approved reference ingredients the ingredient stage matches against,
+// in id order (the order breaks similarity ties).
+func (q *Queries) FoodIngredientDictionary(ctx context.Context) ([]FoodIngredientDictionaryRow, error) {
+	rows, err := q.db.Query(ctx, foodIngredientDictionary)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []FoodIngredientDictionaryRow{}
+	for rows.Next() {
+		var i FoodIngredientDictionaryRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Synonyms,
+			&i.PieceGrams,
+			&i.MlGrams,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const foodIngredientMatchTotals = `-- name: FoodIngredientMatchTotals :one
+SELECT
+    count(*)::bigint AS lines,
+    count(*) FILTER (WHERE ri.ingredient_id IS NOT NULL)::bigint AS matched,
+    count(*) FILTER (WHERE ri.qty IS NOT NULL)::bigint AS with_qty,
+    count(*) FILTER (WHERE ri.ingredient_id IS NOT NULL AND ri.qty IS NOT NULL)::bigint AS matched_with_qty,
+    count(*) FILTER (WHERE ri.ingredient_id IS NOT NULL AND ri.qty IS NOT NULL AND ri.grams IS NOT NULL)::bigint AS matched_with_grams
+FROM food_recipe_ingredients ri
+JOIN food_recipes r ON r.id = ri.recipe_id
+WHERE r.workspace_id IS NULL
+`
+
+type FoodIngredientMatchTotalsRow struct {
+	Lines            int64 `json:"lines"`
+	Matched          int64 `json:"matched"`
+	WithQty          int64 `json:"with_qty"`
+	MatchedWithQty   int64 `json:"matched_with_qty"`
+	MatchedWithGrams int64 `json:"matched_with_grams"`
+}
+
+// The ingredient stage report: lines and recipes of the catalogue by outcome.
+func (q *Queries) FoodIngredientMatchTotals(ctx context.Context) (FoodIngredientMatchTotalsRow, error) {
+	row := q.db.QueryRow(ctx, foodIngredientMatchTotals)
+	var i FoodIngredientMatchTotalsRow
+	err := row.Scan(
+		&i.Lines,
+		&i.Matched,
+		&i.WithQty,
+		&i.MatchedWithQty,
+		&i.MatchedWithGrams,
+	)
+	return i, err
+}
+
 const foodLatestImportRuns = `-- name: FoodLatestImportRuns :many
 SELECT DISTINCT ON (source) source, started_at, cursor, stats, finished_at
 FROM food_import_runs
@@ -181,6 +406,24 @@ func (q *Queries) FoodOpenImportRun(ctx context.Context, source string) (FoodImp
 	return i, err
 }
 
+const foodPruneUnmatched = `-- name: FoodPruneUnmatched :exec
+WITH gone AS (
+    SELECT raw_norm FROM food_ingredient_unmatched WHERE raw_norm <> ALL($1::text[])
+), del AS (
+    DELETE FROM food_ingredient_unmatched
+    WHERE raw_norm IN (SELECT raw_norm FROM gone) AND resolved_ingredient_id IS NULL
+)
+UPDATE food_ingredient_unmatched SET seen_count = 0
+WHERE raw_norm IN (SELECT raw_norm FROM gone) AND resolved_ingredient_id IS NOT NULL
+`
+
+// After a recompute: the names that no line has any more. Resolved ones stay
+// (with zero lines), the rest go.
+func (q *Queries) FoodPruneUnmatched(ctx context.Context, seen []string) error {
+	_, err := q.db.Exec(ctx, foodPruneUnmatched, seen)
+	return err
+}
+
 const foodRecipeCountsBySource = `-- name: FoodRecipeCountsBySource :many
 SELECT source, count(*)::bigint AS total, count(hidden_at)::bigint AS hidden
 FROM food_recipes
@@ -215,6 +458,71 @@ func (q *Queries) FoodRecipeCountsBySource(ctx context.Context) ([]FoodRecipeCou
 	return items, nil
 }
 
+const foodRecipeIngredientLines = `-- name: FoodRecipeIngredientLines :many
+SELECT recipe_id, pos, raw FROM food_recipe_ingredients
+WHERE recipe_id = ANY($1::uuid[])
+`
+
+type FoodRecipeIngredientLinesRow struct {
+	RecipeID pgtype.UUID `json:"recipe_id"`
+	Pos      int32       `json:"pos"`
+	Raw      string      `json:"raw"`
+}
+
+func (q *Queries) FoodRecipeIngredientLines(ctx context.Context, recipeIds []pgtype.UUID) ([]FoodRecipeIngredientLinesRow, error) {
+	rows, err := q.db.Query(ctx, foodRecipeIngredientLines, recipeIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []FoodRecipeIngredientLinesRow{}
+	for rows.Next() {
+		var i FoodRecipeIngredientLinesRow
+		if err := rows.Scan(&i.RecipeID, &i.Pos, &i.Raw); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const foodResolvedUnmatched = `-- name: FoodResolvedUnmatched :many
+SELECT u.raw_norm, u.resolved_ingredient_id::uuid AS ingredient_id
+FROM food_ingredient_unmatched u
+JOIN food_ingredients i ON i.id = u.resolved_ingredient_id
+WHERE i.status = 'approved'
+`
+
+type FoodResolvedUnmatchedRow struct {
+	RawNorm      string      `json:"raw_norm"`
+	IngredientID pgtype.UUID `json:"ingredient_id"`
+}
+
+// Lines an owner or the resolver already mapped to a reference ingredient:
+// they match exactly from then on.
+func (q *Queries) FoodResolvedUnmatched(ctx context.Context) ([]FoodResolvedUnmatchedRow, error) {
+	rows, err := q.db.Query(ctx, foodResolvedUnmatched)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []FoodResolvedUnmatchedRow{}
+	for rows.Next() {
+		var i FoodResolvedUnmatchedRow
+		if err := rows.Scan(&i.RawNorm, &i.IngredientID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const foodSaveImportRun = `-- name: FoodSaveImportRun :exec
 UPDATE food_import_runs SET cursor = $3, stats = $4
 WHERE source = $1 AND started_at = $2
@@ -237,6 +545,19 @@ func (q *Queries) FoodSaveImportRun(ctx context.Context, arg FoodSaveImportRunPa
 	return err
 }
 
+const foodSetUnmatched = `-- name: FoodSetUnmatched :exec
+INSERT INTO food_ingredient_unmatched (raw_norm, example_raw, seen_count)
+SELECT raw_norm, example_raw, seen_count
+FROM jsonb_to_recordset($1::jsonb) AS u(raw_norm text, example_raw text, seen_count integer)
+ON CONFLICT (raw_norm) DO UPDATE SET seen_count = excluded.seen_count
+`
+
+// Counts lines the matcher did not know (a recompute states the totals).
+func (q *Queries) FoodSetUnmatched(ctx context.Context, lines []byte) error {
+	_, err := q.db.Exec(ctx, foodSetUnmatched, lines)
+	return err
+}
+
 const foodStartImportRun = `-- name: FoodStartImportRun :one
 INSERT INTO food_import_runs (source, cursor, stats)
 VALUES ($1, $2, $3)
@@ -254,6 +575,40 @@ func (q *Queries) FoodStartImportRun(ctx context.Context, arg FoodStartImportRun
 	var started_at time.Time
 	err := row.Scan(&started_at)
 	return started_at, err
+}
+
+const foodTopUnmatched = `-- name: FoodTopUnmatched :many
+SELECT raw_norm, example_raw, seen_count FROM food_ingredient_unmatched
+WHERE resolved_ingredient_id IS NULL AND seen_count > 0
+ORDER BY seen_count DESC, raw_norm
+LIMIT $1::int
+`
+
+type FoodTopUnmatchedRow struct {
+	RawNorm    string `json:"raw_norm"`
+	ExampleRaw string `json:"example_raw"`
+	SeenCount  int32  `json:"seen_count"`
+}
+
+// The unknown ingredient names that occur most, for the status report.
+func (q *Queries) FoodTopUnmatched(ctx context.Context, maxRows int32) ([]FoodTopUnmatchedRow, error) {
+	rows, err := q.db.Query(ctx, foodTopUnmatched, maxRows)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []FoodTopUnmatchedRow{}
+	for rows.Next() {
+		var i FoodTopUnmatchedRow
+		if err := rows.Scan(&i.RawNorm, &i.ExampleRaw, &i.SeenCount); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const foodUpdateImportedRecipe = `-- name: FoodUpdateImportedRecipe :exec

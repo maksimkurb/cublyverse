@@ -13,6 +13,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+
 	"github.com/maksimkurb/cublyverse/internal/features/food"
 	"github.com/maksimkurb/cublyverse/internal/features/food/importer"
 	"github.com/maksimkurb/cublyverse/internal/features/food/seed"
@@ -21,13 +25,15 @@ import (
 // runFood dispatches the food module commands.
 func runFood(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	if len(args) == 0 {
-		return fmt.Errorf("food needs a subcommand: seed, import or recompute")
+		return fmt.Errorf("food needs a subcommand: seed, import, recompute or ingredients")
 	}
 	switch args[0] {
 	case "import":
 		return runFoodImport(ctx, args[1:], stdout, stderr)
 	case "recompute":
 		return runFoodRecompute(ctx, args[1:], stdout, stderr)
+	case "ingredients":
+		return runFoodIngredients(ctx, args[1:], stdout, stderr)
 	case "seed":
 		return runFoodSeed(ctx, args[1:], stdout, stderr)
 	default:
@@ -152,6 +158,11 @@ func runFoodImportStatus(ctx context.Context, args []string, stdout, stderr io.W
 		return err
 	}
 	importer.WriteStatus(stdout, all)
+	ing, err := importer.ReadIngredientStatus(ctx, st, 30)
+	if err != nil {
+		return err
+	}
+	importer.WriteIngredientStatus(stdout, ing)
 	return nil
 }
 
@@ -217,5 +228,57 @@ func runFoodSeed(ctx context.Context, args []string, stdout, stderr io.Writer) e
 		return err
 	}
 	rep.Write(stdout)
+	return nil
+}
+
+// runFoodIngredients lists and approves draft reference ingredients: a draft
+// takes no part in nutrition or allergen checks until the owner approves it.
+func runFoodIngredients(ctx context.Context, args []string, stdout, stderr io.Writer) error {
+	if len(args) == 0 || (args[0] != "drafts" && args[0] != "approve") {
+		return fmt.Errorf("food ingredients needs drafts or approve <id>")
+	}
+	cmd := args[0]
+	flags := flag.NewFlagSet("food ingredients "+cmd, flag.ContinueOnError)
+	flags.SetOutput(stderr)
+	databaseURL := flags.String("database-url", "", "PostgreSQL URL; defaults to DATABASE_URL")
+	if err := flags.Parse(args[1:]); err != nil {
+		return err
+	}
+	if cmd == "drafts" && flags.NArg() != 0 || cmd == "approve" && flags.NArg() != 1 {
+		return fmt.Errorf("usage: food ingredients drafts | food ingredients approve <id>")
+	}
+	var id uuid.UUID
+	if cmd == "approve" {
+		var err error
+		if id, err = uuid.Parse(flags.Arg(0)); err != nil {
+			return fmt.Errorf("ingredient id: %w", err)
+		}
+	}
+	st, _, err := openCatalogStore(ctx, *databaseURL, stderr)
+	if err != nil {
+		return err
+	}
+	defer st.Close()
+	if cmd == "approve" {
+		name, err := st.Queries().FoodApproveIngredient(ctx, pgtype.UUID{Bytes: id, Valid: true})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return fmt.Errorf("no draft ingredient %s", id)
+		}
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(stdout, "approved: %s\nrun `food recompute ingredients` to match recipes with it\n", name)
+		return nil
+	}
+	drafts, err := st.Queries().FoodDraftIngredients(ctx)
+	if err != nil {
+		return err
+	}
+	if len(drafts) == 0 {
+		fmt.Fprintln(stdout, "no draft ingredients")
+	}
+	for _, d := range drafts {
+		fmt.Fprintf(stdout, "%s  %s  (%s)\n", uuid.UUID(d.ID.Bytes), d.Name, strings.Join(d.Synonyms, ", "))
+	}
 	return nil
 }

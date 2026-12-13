@@ -1,6 +1,7 @@
 package craft
 
 import (
+	"github.com/maksimkurb/cublyverse/internal/searchtext"
 	"regexp"
 	"slices"
 	"strings"
@@ -10,25 +11,8 @@ import (
 // maxSearchWords bounds the work one query can ask for.
 const maxSearchWords = 10
 
-// accented and plain mirror craft_search_text of the database.
-const (
-	accented = "áàâäãåąāčćçďéèêëěęēíìîïīĺľłňńñóòôöõőōřŕšśşťţúùûüůűūýÿžźżё"
-	plain    = "aaaaaaaacccdeeeeeeeiiiiilllnnnooooooorrsssttuuuuuuuyyzzzе"
-)
-
-var foldAccents = func() *strings.Replacer {
-	from, to := []rune(accented), []rune(plain)
-	pairs := make([]string, 0, 2*len(from))
-	for i := range from {
-		pairs = append(pairs, string(from[i]), string(to[i]))
-	}
-	return strings.NewReplacer(pairs...)
-}()
-
 // searchFold lowers a text and drops the diacritics search ignores.
-func searchFold(value string) string {
-	return foldAccents.Replace(strings.ToLower(value))
-}
+func searchFold(value string) string { return searchtext.Fold(value) }
 
 // synonym widens a word of the query. A word that starts with one of the
 // triggers, or is a beginning of one at least four letters long, also finds the

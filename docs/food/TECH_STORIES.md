@@ -293,7 +293,7 @@ gastronom.ru, edimdoma.ru, iamcook.ru, eda.ru и food.ru, в `testdata`
 - `food import status` показывает причину остановки.
 (FR-CAT-1, NFR-LEGAL-2, NFR-REL-1)
 
-### ⬜ F2-4 — Сопоставление ингредиентов · M
+### ✅ F2-4 — Сопоставление ингредиентов · M
 Что сделать: правила DESIGN §3 «Разбор ингредиентов»: нормализация `raw`
 (та же нормализация, что SQL-функция `craft_search_text` из миграции
 `00020_search_text.sql` и её Go-зеркало `craft/search.go`; вызвать или

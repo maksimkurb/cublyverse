@@ -248,8 +248,8 @@ func FromText(text string) []string {
 	return out
 }
 
-// Line is one ingredient line of a recipe, as the safety check sees it.
-type Line struct {
+// AllergenLine is one ingredient line of a recipe, as the safety check sees it.
+type AllergenLine struct {
 	// Raw is the line as stored.
 	Raw string
 	// Known is true when the line is matched to an approved reference
@@ -258,8 +258,8 @@ type Line struct {
 	Allergens []string
 }
 
-// Result is what the allergen check stores on a recipe.
-type Result struct {
+// AllergenResult is what the allergen check stores on a recipe.
+type AllergenResult struct {
 	// Allergens is the union of the matched ingredients' allergens and those
 	// found in the text of every line.
 	Allergens []string
@@ -270,9 +270,9 @@ type Result struct {
 }
 
 // Recipe computes the allergen result of one recipe from its lines.
-func Recipe(lines []Line) Result {
+func Recipe(lines []AllergenLine) AllergenResult {
 	have := map[string]bool{}
-	res := Result{AllMatched: len(lines) > 0}
+	res := AllergenResult{AllMatched: len(lines) > 0}
 	for _, l := range lines {
 		if !l.Known {
 			res.AllMatched = false
@@ -298,7 +298,7 @@ func Recipe(lines []Line) Result {
 // to a person with the given allergies: it carries one of them, or it has an
 // ingredient nobody recognised (DESIGN §4). It is the one check every path
 // into the plan uses; an empty allergies list is never unsafe.
-func Unsafe(r Result, allergies []string) bool {
+func Unsafe(r AllergenResult, allergies []string) bool {
 	if len(allergies) == 0 {
 		return false
 	}

@@ -35,17 +35,17 @@ func TestFromTextVectors(t *testing.T) {
 func TestRecipe(t *testing.T) {
 	tests := []struct {
 		name  string
-		lines []Line
-		want  Result
+		lines []AllergenLine
+		want  AllergenResult
 	}{
-		{"all known, union of ingredient and text", []Line{
+		{"all known, union of ingredient and text", []AllergenLine{
 			{Raw: "яйцо - 2 шт.", Known: true, Allergens: []string{Eggs}},
 			{Raw: "соль, перец по вкусу", Known: true},
 			{Raw: "сливочное масло", Known: true},
-		}, Result{Allergens: []string{Eggs, Milk}, AllMatched: true}},
-		{"unmatched line", []Line{{Raw: "кора дуба", Known: false}, {Raw: "вода", Known: true}}, Result{Allergens: []string{}, AllMatched: false}},
-		{"unmatched line still scanned as text", []Line{{Raw: "какой-то сыр", Known: false}}, Result{Allergens: []string{Milk}, AllMatched: false}},
-		{"no lines", nil, Result{Allergens: []string{}, AllMatched: false}},
+		}, AllergenResult{Allergens: []string{Eggs, Milk}, AllMatched: true}},
+		{"unmatched line", []AllergenLine{{Raw: "кора дуба", Known: false}, {Raw: "вода", Known: true}}, AllergenResult{Allergens: []string{}, AllMatched: false}},
+		{"unmatched line still scanned as text", []AllergenLine{{Raw: "какой-то сыр", Known: false}}, AllergenResult{Allergens: []string{Milk}, AllMatched: false}},
+		{"no lines", nil, AllergenResult{Allergens: []string{}, AllMatched: false}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -58,11 +58,11 @@ func TestRecipe(t *testing.T) {
 }
 
 func TestUnsafe(t *testing.T) {
-	safe := Result{Allergens: []string{Milk}, AllMatched: true}
-	unknown := Result{Allergens: []string{}, AllMatched: false}
+	safe := AllergenResult{Allergens: []string{Milk}, AllMatched: true}
+	unknown := AllergenResult{Allergens: []string{}, AllMatched: false}
 	tests := []struct {
 		name      string
-		r         Result
+		r         AllergenResult
 		allergies []string
 		want      bool
 	}{

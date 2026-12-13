@@ -66,9 +66,9 @@ func allergensPageRun(ctx context.Context, q *db.Queries, recipes []pgtype.UUID)
 	if err != nil {
 		return fmt.Errorf("read ingredient lines: %w", err)
 	}
-	lines := make(map[pgtype.UUID][]nutrition.Line, len(recipes))
+	lines := make(map[pgtype.UUID][]nutrition.AllergenLine, len(recipes))
 	for _, r := range rows {
-		lines[r.RecipeID] = append(lines[r.RecipeID], nutrition.Line{Raw: r.Raw, Known: r.Known, Allergens: r.Allergens})
+		lines[r.RecipeID] = append(lines[r.RecipeID], nutrition.AllergenLine{Raw: r.Raw, Known: r.Known, Allergens: r.Allergens})
 	}
 	out := make([]allergenResultJSON, len(recipes))
 	for i, id := range recipes {

@@ -112,6 +112,8 @@ function snapshot(sections: Partial<FoodStreamSnapshot> = {}): FoodStreamSnapsho
       allergens: [],
       never_ingredients: [],
       dislike_ingredients: [],
+      never: [],
+      dislike: [],
       notes: [],
       notify: { weekly: false, weekly_at: "sun 18:00", morning: false, morning_at: "08:00" },
       onboarded_at: null,

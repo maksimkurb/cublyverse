@@ -65,9 +65,12 @@ func TestStreamShapesMatchREST(t *testing.T) {
 	diets := []food.MemberDiet{{
 		UserID: "user-2", DisplayName: "Аня",
 		Allergens: []string{"milk"}, NeverIngredients: []string{"ing-9"},
+		Never:   []food.IngredientRef{{ID: "ing-9", Name: "Арахис", Aisle: "grocery"}},
+		Dislike: []food.IngredientRef{{ID: "ing-3", Name: "Кинза", Aisle: "produce"}},
 	}}
 	me := food.MemberPrefs{
 		Allergens: []string{"soy"},
+		Never:     []food.IngredientRef{{ID: "ing-9", Name: "Арахис", Aisle: "grocery"}},
 		Notes:     []food.Note{{ID: "note-1", Text: "не люблю кинзу", Tags: []string{"ing:3"}, Source: "ui", At: "2026-12-14"}},
 		Notify:    food.Notify{WeeklyAt: "sun 18:00", MorningAt: "08:00"},
 	}

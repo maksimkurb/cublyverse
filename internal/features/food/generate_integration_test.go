@@ -389,9 +389,12 @@ func TestGenerateNoRepeats(t *testing.T) {
 	f := newGenFixture(t, time.Date(2026, 12, 14, 9, 0, 0, 0, time.UTC))
 	f.ingredient(t, "говядина", "meat_fish", nil, "beef", false)
 	proteins := []string{"beef", "chicken", "pork", "fish", "legume", "none", "beef", "chicken"}
+	// Ratings are spread wider than twice the seed jitter: the jitter hashes
+	// the random recipe ids, so a narrow spread made the top dish drop out of
+	// the three alternatives in some runs.
 	for i := 0; i < 8; i++ {
 		f.recipe(t, fmt.Sprintf("soup-%d", i), genRecipeOpts{Title: fmt.Sprintf("Суп %d", i),
-			Dish: "soup", Protein: proteins[i], Rating: 5.0 - float64(i)*0.05, Views: int64(100 + i),
+			Dish: "soup", Protein: proteins[i], Rating: 5.0 - float64(i)*0.5, Views: int64(100 + i),
 			Equip: []string{"stove"},
 			Lines: []genLine{{Ing: "говядина", Raw: "говядина 300 г"}}, Key: fmt.Sprintf("суп %d:x%d", i, i)})
 	}

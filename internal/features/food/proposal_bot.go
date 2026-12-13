@@ -154,11 +154,15 @@ func (s *Service) proposalBotMessage(ctx context.Context, userID, workspaceID st
 			Payload: p.ID, PrincipalID: principal, TTL: ProposalBotTTL,
 		},
 	}}
-	if url := strings.TrimSpace(s.webAppURL); url != "" {
+	// Messengers reject a WebApp button with a non-https URL (as the core
+	// bot's AppAction does), so a dev setup on http sends no button rather
+	// than failing the whole message. The button opens the food screen,
+	// where pending proposals are listed on top of «Неделя».
+	if url := strings.TrimSpace(s.webAppURL); strings.HasPrefix(url, "https://") {
 		message.Actions = append(message.Actions, []unibot.Action{{
 			ID: ActionFoodOpen, Label: "Открыть", Icon: "🧩",
 			Kind: unibot.ActionOpenApp, Style: unibot.ActionStylePrimary,
-			URL: url, Payload: p.ID, PrincipalID: principal,
+			URL: strings.TrimSuffix(url, "/") + "/food", Payload: p.ID, PrincipalID: principal,
 		}})
 	}
 	return message

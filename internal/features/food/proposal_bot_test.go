@@ -138,8 +138,8 @@ func TestProposalBotMessageOnMCPCreate(t *testing.T) {
 	if open.ID != food.ActionFoodOpen || open.Kind != unibot.ActionOpenApp {
 		t.Fatalf("open action = %+v, want the food.open app link", open)
 	}
-	if open.URL != "https://cublyverse.example.com/app/" {
-		t.Errorf("open url = %q, want the WebApp root", open.URL)
+	if open.URL != "https://cublyverse.example.com/app/food" {
+		t.Errorf("open url = %q, want the food screen", open.URL)
 	}
 	if string(open.PrincipalID) != f.owner {
 		t.Errorf("open principal = %q, want the author", open.PrincipalID)
@@ -500,4 +500,25 @@ func TestProposalBotPressFlow(t *testing.T) {
 			t.Fatalf("ack = %+v, want the stale hint", record)
 		}
 	})
+}
+
+// TestProposalBotNoOpenButtonOnHTTP: messengers reject a WebApp button with a
+// non-https URL, so a dev setup on http sends the message without «Открыть».
+func TestProposalBotNoOpenButtonOnHTTP(t *testing.T) {
+	f := newProposalFixture(t)
+	d := &proposalBotDelivery{}
+	svc := food.New(f.st, f.workspaces, food.WithDelivery(d), food.WithWebAppURL("http://localhost:8080/app/"))
+	mustPropose(t, svc, f.owner, f.space, food.ProposalInput{
+		Source: "mcp", Explanation: "Поставь гречку на ужин",
+		Ops: []food.ProposalOp{planSetOp(f.monday, "dinner", f.recipe, nil)},
+	})
+	msg := d.last()
+	if len(msg.Actions) != 1 {
+		t.Fatalf("action rows = %d, want 1 (apply/reject only)", len(msg.Actions))
+	}
+	for _, a := range msg.Actions[0] {
+		if a.ID == food.ActionFoodOpen {
+			t.Fatal("open button sent with an http URL")
+		}
+	}
 }

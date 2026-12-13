@@ -140,7 +140,7 @@ N-1).
 - Области `food:*` есть у PAT и в согласии OAuth (тест).
 (NFR-SEC-1, NFR-SEC-2)
 
-### ⬜ F1-1 — Миграции каталога · M
+### ✅ F1-1 — Миграции каталога · M
 Что сделать: миграция для `food_sources`, `food_recipes`,
 `food_recipe_ingredients`, `food_recipe_steps`, `food_recipe_equipment`,
 `food_ingredients`, `food_ingredient_unmatched`, `food_aisles`,

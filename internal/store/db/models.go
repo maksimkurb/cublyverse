@@ -187,6 +187,142 @@ type CraftWishlistLink struct {
 	CreatedAt      time.Time          `json:"created_at"`
 }
 
+type FoodAisle struct {
+	Code string `json:"code"`
+	Name string `json:"name"`
+	Sort int32  `json:"sort"`
+}
+
+type FoodCuisine struct {
+	Code     string `json:"code"`
+	Name     string `json:"name"`
+	Familiar bool   `json:"familiar"`
+}
+
+type FoodEquipment struct {
+	Code string `json:"code"`
+	Name string `json:"name"`
+	Sort int32  `json:"sort"`
+}
+
+type FoodImportRun struct {
+	Source     string             `json:"source"`
+	StartedAt  time.Time          `json:"started_at"`
+	Cursor     []byte             `json:"cursor"`
+	Stats      []byte             `json:"stats"`
+	FinishedAt pgtype.Timestamptz `json:"finished_at"`
+}
+
+type FoodIngredient struct {
+	ID               pgtype.UUID `json:"id"`
+	Name             string      `json:"name"`
+	Synonyms         []string    `json:"synonyms"`
+	Aisle            string      `json:"aisle"`
+	ProteinKind      string      `json:"protein_kind"`
+	PieceGrams       *float64    `json:"piece_grams"`
+	MlGrams          *float64    `json:"ml_grams"`
+	Staple           bool        `json:"staple"`
+	Spicy            bool        `json:"spicy"`
+	Kcal             *float64    `json:"kcal"`
+	Protein          *float64    `json:"protein"`
+	Fat              *float64    `json:"fat"`
+	Carbs            *float64    `json:"carbs"`
+	Fiber            *float64    `json:"fiber"`
+	Allergens        []string    `json:"allergens"`
+	FdcID            *int32      `json:"fdc_id"`
+	DefaultShelfDays *int32      `json:"default_shelf_days"`
+	Status           string      `json:"status"`
+}
+
+type FoodIngredientUnmatched struct {
+	RawNorm              string      `json:"raw_norm"`
+	ExampleRaw           string      `json:"example_raw"`
+	SeenCount            int32       `json:"seen_count"`
+	FirstSeenAt          time.Time   `json:"first_seen_at"`
+	ResolvedIngredientID pgtype.UUID `json:"resolved_ingredient_id"`
+}
+
+type FoodKnownDish struct {
+	DedupeKey string `json:"dedupe_key"`
+	Title     string `json:"title"`
+	Kind      string `json:"kind"`
+}
+
+type FoodRecipe struct {
+	ID               pgtype.UUID        `json:"id"`
+	WorkspaceID      pgtype.UUID        `json:"workspace_id"`
+	Source           string             `json:"source"`
+	SourceID         string             `json:"source_id"`
+	SourceUrl        *string            `json:"source_url"`
+	SourceLastmod    pgtype.Timestamptz `json:"source_lastmod"`
+	ContentHash      *string            `json:"content_hash"`
+	ImportedAt       time.Time          `json:"imported_at"`
+	HiddenAt         pgtype.Timestamptz `json:"hidden_at"`
+	CanonicalID      pgtype.UUID        `json:"canonical_id"`
+	DedupeKey        *string            `json:"dedupe_key"`
+	RatingValue      *float64           `json:"rating_value"`
+	RatingCount      int32              `json:"rating_count"`
+	Views            int64              `json:"views"`
+	Likes            int32              `json:"likes"`
+	RatingBayes      float64            `json:"rating_bayes"`
+	Title            string             `json:"title"`
+	Description      string             `json:"description"`
+	Cuisine          *string            `json:"cuisine"`
+	Course           []string           `json:"course"`
+	DishType         string             `json:"dish_type"`
+	ProteinKind      string             `json:"protein_kind"`
+	Servings         int32              `json:"servings"`
+	TotalMin         *int32             `json:"total_min"`
+	ImageUrl         *string            `json:"image_url"`
+	Kcal             *float64           `json:"kcal"`
+	Protein          *float64           `json:"protein"`
+	Fat              *float64           `json:"fat"`
+	Carbs            *float64           `json:"carbs"`
+	Fiber            *float64           `json:"fiber"`
+	FiberPartial     bool               `json:"fiber_partial"`
+	Labels           []string           `json:"labels"`
+	Allergens        []string           `json:"allergens"`
+	AllMatched       bool               `json:"all_matched"`
+	Search           interface{}        `json:"search"`
+	StepsAnnotatedAt pgtype.Timestamptz `json:"steps_annotated_at"`
+}
+
+type FoodRecipeEquipment struct {
+	RecipeID      pgtype.UUID `json:"recipe_id"`
+	EquipmentCode string      `json:"equipment_code"`
+}
+
+type FoodRecipeIngredient struct {
+	RecipeID     pgtype.UUID `json:"recipe_id"`
+	Pos          int32       `json:"pos"`
+	GroupName    *string     `json:"group_name"`
+	IngredientID pgtype.UUID `json:"ingredient_id"`
+	Raw          string      `json:"raw"`
+	Qty          *float64    `json:"qty"`
+	QtyMax       *float64    `json:"qty_max"`
+	Unit         *string     `json:"unit"`
+	Grams        *float64    `json:"grams"`
+	Optional     bool        `json:"optional"`
+	IsMain       bool        `json:"is_main"`
+}
+
+type FoodRecipeStep struct {
+	RecipeID      pgtype.UUID `json:"recipe_id"`
+	Pos           int32       `json:"pos"`
+	Text          string      `json:"text"`
+	TextAnnotated *string     `json:"text_annotated"`
+	Refs          []byte      `json:"refs"`
+	Timers        []byte      `json:"timers"`
+	ImageUrl      *string     `json:"image_url"`
+}
+
+type FoodSource struct {
+	Code        string `json:"code"`
+	Name        string `json:"name"`
+	Enabled     bool   `json:"enabled"`
+	Attribution string `json:"attribution"`
+}
+
 type Interaction struct {
 	ID             pgtype.UUID `json:"id"`
 	TokenHash      []byte      `json:"token_hash"`

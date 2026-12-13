@@ -52,8 +52,9 @@ cublyverse migrate status
 | 00023 | `00023_user_delivery_mode.sql` | `users.delivery_mode`: куда пользователь получает напоминания (`telegram`, `matrix`, `telegram_then_matrix` по умолчанию, `all`). |
 
 | 00024 | `00024_food_app.sql` | «Покушать»: `workspaces_app_check` пересоздан и допускает `app = 'food'`. Down удаляет пространства `food` и возвращает прежнее ограничение (только для разработки). |
+| 00025 | `00025_food_catalog.sql` | «Покушать», каталог (DESIGN §2): расширение `pg_trgm` (первая миграция с `CREATE EXTENSION`; Down его удаляет), функция `food_synonyms_text`, справочники `food_sources`, `food_aisles`, `food_equipment`, `food_cuisines`, `food_known_dishes`, ингредиенты `food_ingredients` и `food_ingredient_unmatched`, рецепты `food_recipes` (общий каталог — `workspace_id IS NULL`; `search tsvector` генерируется из названия и описания) с `food_recipe_ingredients`, `food_recipe_steps`, `food_recipe_equipment`, журнал `food_import_runs`. Индексы: GIN по `search` и `allergens`, `pg_trgm` по названию рецепта, имени и синонимам ингредиента, частичный по рейтингу каталога. |
 
-Нумерация не переиспользуется: следующая миграция — `00025_<тема>.sql`.
+Нумерация не переиспользуется: следующая миграция — `00026_<тема>.sql`.
 `make check` сверяет, что каждый файл из `internal/store/migrations/*.sql`
 упомянут в этом документе.
 

@@ -21,6 +21,7 @@ import { buildShoppingExport, groupShopping, shoppingLineQty, storeLines } from 
 import { enqueueFoodOp, flushFoodQueue, isRowDeletedError, listFoodOps, type StoredFoodOp } from "./offline";
 import { useOnline } from "./PantryPanel";
 import { useFoodStream } from "./stream";
+import { VoiceMic } from "./VoiceSheet";
 import { addWeeksISO, browserTimeZone, currentMonday, formatNeed, weekRangeLabel, zonedToday } from "./week";
 
 /** One computed row: bought mark, sources, hand-added parts, edits. */
@@ -474,6 +475,7 @@ export function ShoppingPanel({ workspaceId }: { workspaceId: string }) {
           <Checkbox checked={showHidden} onCheckedChange={(checked) => setShowHidden(checked)} aria-label="Показать скрытые строки" />
           <span>Показать скрытые{hiddenCount > 0 ? ` (${hiddenCount})` : ""}</span>
         </label>
+        <VoiceMic workspaceId={workspaceId} screen="shop" week={shownWeek} />
       </div>
       {storeMode && <p className="page__state">В магазине: купленное скрыто, отделы в порядке вашего магазина, строки крупные.</p>}
       {!online && <p className="page__state">Без сети: отметки сохраняются и отправятся, когда появится связь.</p>}

@@ -68,6 +68,14 @@ export function useAuth(): AuthContextValue {
   return value;
 }
 
+/**
+ * Signed-in user, or null outside the provider. Screens that render in tests
+ * without `AuthProvider` use this to degrade (hide voice) instead of throwing.
+ */
+export function useOptionalUser(): Me | null {
+  return useContext(AuthContext)?.user ?? null;
+}
+
 /** Props of the auth gate. */
 export interface AuthProviderProps {
   children: ReactNode;

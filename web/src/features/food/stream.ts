@@ -19,6 +19,7 @@ import type {
   FoodPlan,
   FoodPlanCommentList,
   FoodPrefs,
+  FoodProposal,
   FoodShoppingList,
 } from "../../api/client";
 import { listFoodOps } from "./offline";
@@ -38,8 +39,8 @@ export interface FoodStreamSnapshot {
   comments: FoodPlanCommentList;
   prefs: FoodPrefs;
   me: FoodMemberPrefs;
-  /** Hook point for F9-2/F9-4: pending suggestions ride here once they exist. */
-  proposals?: unknown[];
+  /** Pending proposals ride redacted (F9-2, shown by F9-4). */
+  proposals?: FoodProposal[] | null;
   presence: FoodPresenceMember[];
   server_time: string;
 }

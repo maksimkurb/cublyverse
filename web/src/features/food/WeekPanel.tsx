@@ -18,6 +18,8 @@ import {
   useSkipFoodPlanSlot,
 } from "./data";
 import { isFoodStreamConnected, useFoodStream } from "./stream";
+import { ProposalsSection } from "./Proposals";
+import { VoiceMic } from "./VoiceSheet";
 import { CookedDialog, MoveDialog, RatingDialog, ReplaceDialog } from "./WeekDialogs";
 import {
   addWeeksISO,
@@ -396,6 +398,8 @@ export function WeekPanel({ workspaceId }: { workspaceId: string }) {
         )}
       </div>
 
+      <ProposalsSection workspaceId={workspaceId} />
+
       {result && (
         <Notice title="Неделя собрана">
           <span>{result}</span>
@@ -436,6 +440,7 @@ export function WeekPanel({ workspaceId }: { workspaceId: string }) {
             <Button size="s" loading={generate.isPending} onClick={() => void handleGenerate("all")}>
               Собрать заново
             </Button>
+            <VoiceMic workspaceId={workspaceId} screen="week" week={shownWeek} />
           </div>
           <section className="card food-summary" aria-label="Баланс недели">
             <ul className="food-summary__list">

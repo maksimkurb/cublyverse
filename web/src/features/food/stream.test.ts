@@ -4,7 +4,7 @@ import { QueryClient } from "@tanstack/react-query";
 import { renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { FoodPlanEntry, FoodPlanSummary } from "../../api/client";
+import type { FoodPlanEntry, FoodPlanSummary, FoodProposal } from "../../api/client";
 import { resetSessionState, setSessionRefresher, setSessionToken } from "../../auth/session";
 import { clearFoodQueueForTests, enqueueFoodOp, listFoodOps } from "./offline";
 import {
@@ -77,6 +77,29 @@ function planEntry(id: string): FoodPlanEntry {
 
 function planSummary(): FoodPlanSummary {
   return { total: 0, fiber_high: 0, low_fat: 0, fish: 0, legume: 0 };
+}
+
+/** Minimal pending proposal for the snapshot hook test (story F9-4). */
+export function streamProposal(): FoodProposal {
+  return {
+    id: "p-1",
+    workspace_id: SPACE,
+    author_id: "user-1",
+    author_name: "Аня",
+    source: "voice",
+    screen: "week",
+    transcript: "замени пятницу",
+    explanation: "Заменю ужин пятницы.",
+    ops: [{ op: "plan.clear", day: WEEK, slot: "dinner", expect_recipe_id: "recipe-1" }],
+    memories: [],
+    status: "pending",
+    personal_status: "none",
+    error: { code: "", op_index: null, reason: "" },
+    created_at: "2026-12-14T10:00:00Z",
+    apply_until: "2026-12-16T10:00:00Z",
+    purge_at: "2027-01-13T10:00:00Z",
+    updated_at: "2026-12-14T10:00:00Z",
+  };
 }
 
 function frame(message: FoodStreamMessage): string {
@@ -300,7 +323,7 @@ describe("food stream cache", () => {
 
   it("invalidates the proposals list from the stream (F9-4 hook point)", () => {
     client.setQueryData(proposalsKey(), { items: [] });
-    applyFoodSnapshot(client, SPACE, snapshot({ proposals: [{ id: "p-1" }] }));
+    applyFoodSnapshot(client, SPACE, snapshot({ proposals: [streamProposal()] }));
     expect(client.getQueryState(proposalsKey())?.isInvalidated).toBe(true);
     expect(applyFoodChange(client, SPACE, WEEK, "proposal")).toBe(true);
   });

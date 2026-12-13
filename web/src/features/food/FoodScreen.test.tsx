@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { FoodPlan, FoodPlanAlternative, FoodPlanEntry, FoodPrefs, FoodWriteoffPreview } from "../../api/client";
+import type { FoodMemberPrefs, FoodPlan, FoodPlanAlternative, FoodPlanEntry, FoodPrefs, FoodWriteoffPreview } from "../../api/client";
 import { makeFakeHost } from "../../test/fakeHost";
 import { renderWithHost } from "../../test/render";
 import {
@@ -12,6 +12,7 @@ import {
   useFoodComments,
   useFoodPlan,
   useFoodPrefs,
+  useMyFoodPrefs,
   useGenerateFoodPlan,
   useMoveFoodPlanSlot,
   useReopenFoodPlanSlot,
@@ -52,6 +53,18 @@ vi.mock("./data", async (importOriginal) => {
     useSetFoodFeedback: vi.fn(mutation),
     useCreateFoodComment: vi.fn(mutation),
     useDeleteFoodComment: vi.fn(mutation),
+    useUpdateFoodPrefs: vi.fn(mutation),
+    useUpdateMyFoodPrefs: vi.fn(mutation),
+    useMyFoodPrefs: vi.fn(() => query(null)),
+    useFoodIngredients: vi.fn(() => query([])),
+    useFoodRecipe: vi.fn(() => query(null)),
+    useAddFoodFavorite: vi.fn(mutation),
+    useRemoveFoodFavorite: vi.fn(mutation),
+    useAddFoodShoppingManual: vi.fn(mutation),
+    useCreateFoodRecipe: vi.fn(mutation),
+    useUpdateFoodRecipe: vi.fn(mutation),
+    useDeleteFoodRecipe: vi.fn(mutation),
+    useDeleteMyFoodNote: vi.fn(mutation),
   };
 });
 
@@ -72,6 +85,7 @@ vi.mock("../../api/query", () => ({
 }));
 
 const prefsMock = vi.mocked(useFoodPrefs);
+const myPrefsMock = vi.mocked(useMyFoodPrefs);
 const planMock = vi.mocked(useFoodPlan);
 const commentsMock = vi.mocked(useFoodComments);
 const writeoffMock = vi.mocked(useFoodWriteoff);
@@ -113,6 +127,19 @@ function castMutation<T>(mutateAsync: ReturnType<typeof vi.fn>): T {
   return { mutateAsync } as unknown as T;
 }
 
+function makeMyPrefs(): FoodMemberPrefs {
+  return {
+    allergens: [],
+    never_ingredients: [],
+    dislike_ingredients: [],
+    never: [],
+    dislike: [],
+    notes: [],
+    notify: { weekly: false, weekly_at: "sun 18:00", morning: false, morning_at: "08:00" },
+    onboarded_at: "2026-01-01T00:00:00Z",
+  } as unknown as FoodMemberPrefs;
+}
+
 function makePrefs(): FoodPrefs {
   return {
     timezone: TZ,
@@ -148,6 +175,7 @@ function makeEntry(overrides: Partial<FoodPlanEntry> = {}): FoodPlanEntry {
     unsafe_for: [],
     missing_equipment: [],
     warning: null,
+    photo: null,
     ...overrides,
   };
 }
@@ -174,6 +202,7 @@ function makeAlternative(overrides: Partial<FoodPlanAlternative> = {}): FoodPlan
     rating_bayes: 4.5,
     views: 100,
     reasons: ["есть капуста, срок до пт"],
+    photo: null,
     ...overrides,
   };
 }
@@ -238,6 +267,10 @@ describe("FoodScreen week", () => {
     expect(screen.getByRole("button", { name: "Неделя" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("button", { name: "Рецепты" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Купить" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Дома" })).toBeInTheDocument();
+    const tabs = screen.getByRole("group", { name: "Раздел" });
+    expect(within(tabs).queryByRole("button", { name: "Настройки" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Настройки" })).toBeInTheDocument();
   });
 
   it("offers «Собрать неделю» on an empty week", async () => {
@@ -246,7 +279,8 @@ describe("FoodScreen week", () => {
     renderScreen();
 
     expect(screen.getByText("Неделя пустая")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Собрать неделю" }));
+    fireEvent.click(screen.getByRole("button", { name: "Действия недели" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Собрать неделю" }));
 
     await waitFor(() =>
       expect(mutateAsync).toHaveBeenCalledWith({
@@ -262,12 +296,11 @@ describe("FoodScreen week", () => {
     generateMock.mockReturnValue(castMutation(mutateAsync));
     const host = renderScreen();
 
-    expect(screen.getByText("Борщ")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Открыть рецепт: Ужин: Борщ" })).toBeInTheDocument();
     expect(screen.getByText("15 из 21")).toBeInTheDocument();
-    // One lime button at most; a full week keeps none on the screen itself.
-    expect(document.querySelectorAll(".cv-btn--primary")).toHaveLength(0);
 
-    fireEvent.click(screen.getByRole("button", { name: "Собрать заново" }));
+    fireEvent.click(screen.getByRole("button", { name: "Действия недели" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Собрать заново" }));
     expect(host.showConfirm).toHaveBeenCalled();
     await waitFor(() =>
       expect(mutateAsync).toHaveBeenCalledWith({
@@ -289,7 +322,7 @@ describe("FoodScreen week", () => {
     expect(screen.getByText(/1\s000 из 1\s049/)).toBeInTheDocument();
   });
 
-  it("replaces a slot in one tap on the candidate", async () => {
+  it("replaces a slot from the actions menu", async () => {
     planMock.mockReturnValue(castQuery(makePlan([makeEntry()])));
     const suggest = vi.fn().mockResolvedValue({ entry: makeEntry(), items: [makeAlternative()] });
     suggestMock.mockReturnValue(castMutation(suggest));
@@ -297,11 +330,12 @@ describe("FoodScreen week", () => {
     setSlotMock.mockReturnValue(castMutation(apply));
     renderScreen();
 
-    fireEvent.click(screen.getByRole("button", { name: "Заменить" }));
+    fireEvent.click(screen.getByRole("button", { name: "Действия: Борщ" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Заменить" }));
     await waitFor(() => expect(screen.getByText("Щи")).toBeInTheDocument());
     expect(screen.getByText("есть капуста, срок до пт")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Заменить на Щи" }));
+    fireEvent.click(screen.getByRole("button", { name: "Выбрать: Щи" }));
     await waitFor(() =>
       expect(apply).toHaveBeenCalledWith({
         params: { path: { id: "space-1", day: TODAY, slot: "dinner" } },
@@ -318,7 +352,8 @@ describe("FoodScreen week", () => {
     cookMock.mockReturnValue(castMutation(cooked));
     renderScreen();
 
-    fireEvent.click(screen.getByRole("button", { name: "Приготовили" }));
+    fireEvent.click(screen.getByRole("button", { name: "Действия: Борщ" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Приготовили" }));
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByText("Свёкла")).toBeInTheDocument();
 
@@ -343,7 +378,8 @@ describe("FoodScreen week", () => {
     renderScreen();
 
     expect(screen.getByText("Небезопасно для: Аня")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Приготовили" }));
+    fireEvent.click(screen.getByRole("button", { name: "Действия: Борщ" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Приготовили" }));
 
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByText(/Сначала подтвердите/)).toBeInTheDocument();
@@ -359,8 +395,7 @@ describe("FoodScreen week", () => {
     expect(call.body.confirm_unsafe).toBe(true);
   });
 
-  it("leaves and shows day comments as text", async () => {
-    planMock.mockReturnValue(castQuery(makePlan([makeEntry()])));
+  it("leaves and shows day comments as text", async () => {    planMock.mockReturnValue(castQuery(makePlan([makeEntry()])));
     commentsMock.mockReturnValue(
       castQuery({
         items: [
@@ -389,5 +424,32 @@ describe("FoodScreen week", () => {
         body: { day: TODAY, text: "а в субботу — плов" },
       }),
     );
+  });
+
+  it("opens the recipe view from a tile and goes back to the week", async () => {
+    window.history.pushState(null, "", "/app/food");
+    planMock.mockReturnValue(castQuery(makePlan([makeEntry()])));
+    renderScreen();
+
+    fireEvent.click(screen.getByRole("button", { name: "Открыть рецепт: Ужин: Борщ" }));
+    expect(window.location.pathname).toBe("/app/food/recipe/recipe-1");
+    expect(await screen.findByRole("button", { name: "Назад" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Назад" }));
+    await waitFor(() => expect(window.location.pathname).toBe("/app/food"));
+    expect(screen.getByRole("button", { name: "Открыть рецепт: Ужин: Борщ" })).toBeInTheDocument();
+  });
+
+  it("opens the settings from the gear button", async () => {
+    window.history.pushState(null, "", "/app/food");
+    myPrefsMock.mockReturnValue(castQuery(makeMyPrefs()));
+    renderScreen();
+
+    fireEvent.click(screen.getByRole("button", { name: "Настройки" }));
+    expect(window.location.pathname).toBe("/app/food/settings");
+    expect(await screen.findByRole("button", { name: /Посуда/ })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /Посуда/ }));
+    expect(window.location.pathname).toBe("/app/food/settings/equipment");
   });
 });

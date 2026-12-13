@@ -9,6 +9,7 @@ import type { HostBridge } from "./host/types";
 import ProfileScreen from "./profile/ProfileScreen";
 import { useRoute } from "./router/router";
 import { AppShell, homeRoute } from "./ui/AppShell";
+import { ToastHost } from "./ui/toasts";
 
 /** Query client shared by every screen. */
 export function createQueryClient(): QueryClient {
@@ -38,7 +39,10 @@ function RoutedScreen() {
   const route = useRoute();
   // The token screen moved into the profile; old links keep working.
   const current = route === "/" ? homeRoute : route === "/tokens" ? "/profile" : route;
-  const feature = features.find((item) => item.route === current) ?? features[0];
+  // Subpages (like /food/recipe/…) belong to their feature: prefix match keeps
+  // the screen mounted while the URL deepens, so the browser back button and
+  // the host back button walk back through them.
+  const feature = features.find((item) => item.route === current || current.startsWith(`${item.route}/`)) ?? features[0];
   const Screen = current === "/profile" ? ProfileScreen : feature.component;
 
   return (
@@ -80,6 +84,7 @@ export default function App({ host = defaultHost, queryClient, authDeps }: AppPr
         <div className="cv-root">
           <AuthProvider deps={authDeps}>
             <RoutedScreen />
+            <ToastHost />
           </AuthProvider>
         </div>
       </HostContext.Provider>

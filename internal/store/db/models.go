@@ -247,6 +247,8 @@ type FoodIngredient struct {
 	DefaultShelfDays *int32      `json:"default_shelf_days"`
 	Status           string      `json:"status"`
 	UnitGrams        []byte      `json:"unit_grams"`
+	SuggestQty       *float64    `json:"suggest_qty"`
+	SuggestUnit      *string     `json:"suggest_unit"`
 }
 
 type FoodIngredientUnmatched struct {

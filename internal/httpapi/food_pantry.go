@@ -11,11 +11,12 @@ import (
 )
 
 const (
-	msgFoodRowDeleted  = "Строка удалена"
-	msgFoodOpRequired  = "Не передан op_id"
-	msgFoodIDTaken     = "Этот id уже занят"
-	msgFoodOpConflict  = "Этот op_id уже использован для другой операции"
-	msgFoodGenConflict = "Данные изменились, обновите страницу"
+	msgFoodRowDeleted       = "Строка удалена"
+	msgFoodOpRequired       = "Не передан op_id"
+	msgFoodIDTaken          = "Этот id уже занят"
+	msgFoodOpConflict       = "Этот op_id уже использован для другой операции"
+	msgFoodGenConflict      = "Данные изменились, обновите страницу"
+	msgFoodShareRateLimited = "Список уже отправляли меньше минуты назад, подождите"
 )
 
 // pantryFailure classifies an error of the pantry operations: 400 (message),

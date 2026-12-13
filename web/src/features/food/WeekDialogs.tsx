@@ -9,6 +9,7 @@ import type {
 import { describeApiError } from "../../api/errors";
 import { useHost } from "../../host/HostContext";
 import { Button, Checkbox, Notice, Sheet, TextField } from "../../ui/controls";
+import { Photo } from "../../ui/photo";
 import {
   asFoodConflict,
   newOpId,
@@ -36,33 +37,43 @@ interface CloseProps {
 
 const LEFTOVER_CHOICES = [0, 1, 2, 3] as const;
 
-/** One replacement candidate: tap applies it at once, with the chosen leftover days. */
+/** One replacement candidate: tap opens the full recipe, «Выбрать» applies it. */
 function AlternativeRow({
   item,
   busy,
+  onOpen,
   onPick,
 }: {
   item: FoodPlanAlternative;
   busy: boolean;
+  onOpen: (item: FoodPlanAlternative) => void;
   onPick: (item: FoodPlanAlternative) => void;
 }) {
   const reasons = item.reasons.join(" · ");
   return (
     <li className="card food-alt">
-      <button
-        type="button"
-        className="food-alt__main"
-        disabled={busy}
-        aria-label={`Заменить на ${item.title}`}
-        onClick={() => onPick(item)}
-      >
-        <span className="food-alt__title">{item.title}</span>
-        <span className="food-alt__meta">
-          {item.total_min !== null && item.total_min !== undefined ? `${item.total_min} мин · ` : ""}
-          {mealProteinLabel(item.protein_kind)}
+      <div className="food-tile">
+        <span className="food-tile__thumb">
+          <Photo url={item.photo} alt={item.title} />
         </span>
-        {reasons !== "" && <span className="food-alt__why">{reasons}</span>}
-      </button>
+        <button
+          type="button"
+          className="food-tile__body"
+          disabled={busy}
+          aria-label={`Открыть рецепт: ${item.title}`}
+          onClick={() => onOpen(item)}
+        >
+          <span className="food-tile__title">{item.title}</span>
+          <span className="food-tile__meta">
+            {item.total_min !== null && item.total_min !== undefined ? `${item.total_min} мин · ` : ""}
+            {mealProteinLabel(item.protein_kind)}
+          </span>
+          {reasons !== "" && <span className="food-tile__sub">{reasons}</span>}
+        </button>
+        <Button size="s" disabled={busy} aria-label={`Выбрать: ${item.title}`} onClick={() => onPick(item)}>
+          Выбрать
+        </Button>
+      </div>
     </li>
   );
 }
@@ -104,8 +115,9 @@ function mealProteinLabel(kind: string): string {
 }
 
 /**
- * Replacement sheet of a slot: three candidates with reasons (one tap
- * applies), plus «Варим ещё на N дней» for the new dish.
+ * Replacement sheet of a slot: three candidates with photos and reasons (tap
+ * opens the recipe, «Выбрать» applies), plus «Варим ещё на N дней» for the
+ * new dish.
  */
 export function ReplaceDialog({
   workspaceId,
@@ -113,7 +125,14 @@ export function ReplaceDialog({
   slot,
   entry,
   onClose,
-}: CloseProps & { workspaceId: string; day: string; slot: FoodMeal; entry: FoodPlanEntry | undefined }) {
+  onOpenRecipe,
+}: CloseProps & {
+  workspaceId: string;
+  day: string;
+  slot: FoodMeal;
+  entry: FoodPlanEntry | undefined;
+  onOpenRecipe: (recipeId: string, choose: (recipeId: string) => void) => void;
+}) {
   const host = useHost();
   const alternatives = useSuggestFoodAlternatives();
   const setSlot = useSetFoodPlanSlot();
@@ -230,7 +249,13 @@ export function ReplaceDialog({
             {items !== null && items.length > 0 && (
               <ul className="card-list" aria-label="Варианты замены">
                 {items.map((item) => (
-                  <AlternativeRow key={item.recipe_id} item={item} busy={busyId !== null} onPick={(picked) => void apply(picked.recipe_id, false)} />
+                  <AlternativeRow
+                    key={item.recipe_id}
+                    item={item}
+                    busy={busyId !== null}
+                    onOpen={(opened) => onOpenRecipe(opened.recipe_id, (chosen) => void apply(chosen, false))}
+                    onPick={(picked) => void apply(picked.recipe_id, false)}
+                  />
                 ))}
               </ul>
             )}

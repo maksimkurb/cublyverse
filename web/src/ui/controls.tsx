@@ -1,5 +1,8 @@
 import {
+  useEffect,
   useId,
+  useRef,
+  useState,
   type ButtonHTMLAttributes,
   type InputHTMLAttributes,
   type ReactNode,
@@ -57,10 +60,10 @@ export function Button({
   );
 }
 
-function FieldShell({ id, label, hint, children }: { id: string; label: string; hint?: string; children: ReactNode }) {
+function FieldShell({ id, label, hint, hideLabel, children }: { id: string; label: string; hint?: string; hideLabel?: boolean; children: ReactNode }) {
   return (
     <div className="cv-field">
-      <label className="cv-field__label" htmlFor={id}>
+      <label className={hideLabel ? "cv-sr-only" : "cv-field__label"} htmlFor={id}>
         {label}
       </label>
       {children}
@@ -76,10 +79,10 @@ interface FieldProps {
   mono?: boolean;
 }
 
-export function TextField({ label, hint, mono, className, ...rest }: FieldProps & InputHTMLAttributes<HTMLInputElement>) {
+export function TextField({ label, hint, mono, className, hideLabel, ...rest }: FieldProps & InputHTMLAttributes<HTMLInputElement> & { hideLabel?: boolean }) {
   const id = useId();
   return (
-    <FieldShell id={id} label={label} hint={hint}>
+    <FieldShell id={id} label={label} hint={hint} hideLabel={hideLabel}>
       <input id={id} className={cx("cv-input", mono && "cv-input--mono", className)} {...rest} />
     </FieldShell>
   );
@@ -179,6 +182,91 @@ export function Segmented<T extends string>({
           {option.label}
         </button>
       ))}
+    </div>
+  );
+}
+
+export interface MenuItem {
+  label: string;
+  onSelect: () => void;
+  danger?: boolean;
+  disabled?: boolean;
+  /** Toggle state, shown as a checkmark. */
+  checked?: boolean;
+}
+
+/**
+ * Compact «⋯/Действия» menu (WebApp rework): secondary actions of a tile live
+ * in one menu instead of a row of buttons. Escape, an outside tap, or the
+ * host back button closes it.
+ */
+export function Menu({ label, items }: { label: string; items: MenuItem[] }) {
+  const [open, setOpen] = useState(false);
+  const boxRef = useRef<HTMLDivElement>(null);
+  const buttonId = useId();
+
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+    function onPointer(event: PointerEvent) {
+      if (boxRef.current && !boxRef.current.contains(event.target as Node)) {
+        setOpen(false);
+      }
+    }
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setOpen(false);
+      }
+    }
+    window.addEventListener("pointerdown", onPointer);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("pointerdown", onPointer);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [open ]);
+
+  return (
+    <div className="cv-menu" ref={boxRef}>
+      <button
+        type="button"
+        id={buttonId}
+        className="cv-iconbtn cv-menu__trigger"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-label={label}
+        onClick={() => setOpen((value) => !value)}
+      >
+        <span aria-hidden="true">⋯</span>
+      </button>
+      {open && (
+        <ul className="cv-menu__list" role="menu" aria-labelledby={buttonId}>
+          {items.map((item) => (
+            <li key={item.label} role="none">
+              <button
+                type="button"
+                role={item.checked === undefined ? "menuitem" : "menuitemcheckbox"}
+                aria-checked={item.checked === undefined ? undefined : item.checked}
+                className="cv-menu__item"
+                data-danger={item.danger || undefined}
+                disabled={item.disabled}
+                onClick={() => {
+                  setOpen(false);
+                  item.onSelect();
+                }}
+              >
+                {item.checked !== undefined && (
+                  <span className="cv-menu__check" aria-hidden="true">
+                    {item.checked ? "✓" : ""}
+                  </span>
+                )}
+                {item.label}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }

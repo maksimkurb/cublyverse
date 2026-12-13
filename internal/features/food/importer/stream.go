@@ -44,9 +44,9 @@ type compactRecipe struct {
 	bayes      float64
 	allMatched bool
 	// filled counts the showcase fields the election uses as its fourth
-	// tie-break, exactly like Normalized.Filled: description, total time and
-	// kcal when known, plus cuisine and the source URL which the import
-	// always sets.
+	// tie-break, exactly like Normalized.Filled: description and image when
+	// set, total time and kcal when known, plus cuisine and the source URL
+	// which the import always sets.
 	filled    int
 	dedupeKey *string
 	// Election outputs, assigned before the write pass.
@@ -117,6 +117,9 @@ func summarizeCompact(m Mapped, norm *Normalizer) *compactRecipe {
 	// unknown cuisine to "other" and a source recipe always has its URL.
 	filled := 2
 	if m.Description != "" {
+		filled++
+	}
+	if m.ImageURL != nil {
 		filled++
 	}
 	if m.TotalMin != nil {

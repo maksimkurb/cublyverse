@@ -35,7 +35,15 @@ func (h *handlers) SearchFoodIngredients(ctx context.Context, request gen.Search
 	}
 	out := make(gen.SearchFoodIngredients200JSONResponse, 0, len(refs))
 	for _, ref := range refs {
-		out = append(out, gen.FoodIngredientRef{Id: ref.ID, Name: ref.Name, Aisle: ref.Aisle})
+		item := gen.FoodIngredientRef{
+			Id: ref.ID, Name: ref.Name, Aisle: ref.Aisle,
+			DefaultQty: ref.DefaultQty, DefaultUnit: ref.DefaultUnit,
+			Suggestions: make([]gen.FoodIngredientSuggestion, 0, len(ref.Suggestions)),
+		}
+		for _, chip := range ref.Suggestions {
+			item.Suggestions = append(item.Suggestions, gen.FoodIngredientSuggestion{Qty: chip.Qty, Unit: chip.Unit})
+		}
+		out = append(out, item)
 	}
 	return out, nil
 }

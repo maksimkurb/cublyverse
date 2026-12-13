@@ -13,7 +13,7 @@ import {
   useUseProjectMaterial,
 } from "./data";
 import { Swatch } from "./Swatch";
-import { formatQty, itemMeta } from "./format";
+import { formatQty, unitDisplay, itemMeta } from "./format";
 import { plannedLabel } from "./project";
 
 /** Props of the create dialog. */
@@ -240,7 +240,7 @@ export function AddMaterialDialog({ workspaceId, projectId, existingItemIds, onC
                 <div className="craft-row__text">
                   <span className="craft-row__title">{item.name}</span>
                   <span className="craft-row__meta">
-                    {[itemMeta(item), `${formatQty(item.stock_qty)} ${item.unit}`].filter(Boolean).join(" · ")}
+                    {[itemMeta(item), `${formatQty(item.stock_qty)} ${unitDisplay(item.unit)}`].filter(Boolean).join(" · ")}
                   </span>
                 </div>
                 <Button size="s" variant="solid" aria-label={`Добавить материал: ${item.name}`} loading={busy === item.id} onClick={() => void handleAdd(item)}>
@@ -312,7 +312,7 @@ export function SetMaterialDialog({ workspaceId, projectId, material, onClose }:
         <p className="page__state">
           {`Сейчас: ${plannedLabel(material)}. Пустое поле очищает план.`}
         </p>
-        <TextField label={`Плановое количество, ${material.item.unit}`} inputMode="decimal" mono value={qty} onChange={(event) => setQty(event.target.value)} />
+        <TextField label={`Плановое количество, ${unitDisplay(material.item.unit)}`} inputMode="decimal" mono value={qty} onChange={(event) => setQty(event.target.value)} />
         <Button type="submit" variant="primary" block loading={busy}>
           Сохранить план
         </Button>
@@ -372,9 +372,9 @@ export function UseMaterialDialog({ workspaceId, projectId, material, onClose }:
           </Notice>
         )}
         <p className="page__state">
-          {`На складе: ${formatQty(material.item.stock_qty)} ${material.item.unit}. Остаток уменьшится, а использованное количество вырастет.`}
+          {`На складе: ${formatQty(material.item.stock_qty)} ${unitDisplay(material.item.unit)}. Остаток уменьшится, а использованное количество вырастет.`}
         </p>
-        <TextField label={`Сколько использовать, ${material.item.unit}`} inputMode="decimal" mono value={qty} onChange={(event) => setQty(event.target.value)} />
+        <TextField label={`Сколько использовать, ${unitDisplay(material.item.unit)}`} inputMode="decimal" mono value={qty} onChange={(event) => setQty(event.target.value)} />
         <Button type="submit" variant="primary" block loading={busy}>
           Использовать
         </Button>

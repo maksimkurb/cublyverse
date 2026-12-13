@@ -152,3 +152,90 @@ func TestMemberPrefsReturnNamesWithIDs(t *testing.T) {
 		t.Errorf("after clearing: %+v (%v), want empty", mine, err)
 	}
 }
+
+// TestSearchIngredientsToleratesTypos pins the trigram fallback (rework item
+// 13): one-letter substitutions still find the product.
+func TestSearchIngredientsToleratesTypos(t *testing.T) {
+	f := ingredientsFixture(t)
+	f.exec(t, `INSERT INTO food_ingredients (name, synonyms, aisle, status) VALUES
+		('Помидор', '{помидоры|томат}', 'produce', 'approved')`)
+	ctx := context.Background()
+	for want, q := range map[string]string{"Молоко": "молко", "Помидор": "памидор"} {
+		refs, err := f.svc.SearchIngredients(ctx, f.owner, f.space, q, 20)
+		if err != nil {
+			t.Fatalf("SearchIngredients(%q): %v", q, err)
+		}
+		if !slices.Contains(names(refs), want) {
+			t.Errorf("SearchIngredients(%q) = %v, want %q inside", q, names(refs), want)
+		}
+	}
+}
+
+// TestSearchIngredientsSuggestDefaults pins the quick-amount hints of the
+// add forms (rework item 13): a seed pin wins, otherwise the hint derives
+// from the dictionary weights, and spices get none.
+func TestSearchIngredientsSuggestDefaults(t *testing.T) {
+	f := ingredientsFixture(t)
+	f.exec(t, `INSERT INTO food_aisles (code, name, sort) VALUES ('grocery', 'Бакалея', 4), ('bread', 'Хлеб', 5)`)
+	f.exec(t, `INSERT INTO food_ingredients (name, synonyms, aisle, piece_grams, ml_grams, unit_grams, spicy, suggest_qty, suggest_unit, status) VALUES
+		('Молоко 3,2%', '{молоко}', 'dairy', NULL, 1.03, '{}', false, 1, 'l', 'approved'),
+		('Яйцо', '{яйца}', 'dairy', 55, NULL, '{}', false, NULL, NULL, 'approved'),
+		('Картофель', '{картошка}', 'produce', 100, NULL, '{}', false, NULL, NULL, 'approved'),
+		('Масло', '{масло сливочное}', 'dairy', NULL, NULL, '{"box": 180}', false, NULL, NULL, 'approved'),
+		('Мука', '{мука}', 'grocery', NULL, 0.55, '{}', false, NULL, NULL, 'approved'),
+		('Сметана', '{сметана}', 'dairy', NULL, 1.02, '{}', false, NULL, NULL, 'approved'),
+		('Перец чили', '{чили}', 'grocery', NULL, NULL, '{}', true, NULL, NULL, 'approved')`)
+	ctx := context.Background()
+	byName := map[string]food.IngredientRef{}
+	for _, q := range []string{"молоко", "яйцо", "картофель", "масло", "мука", "сметана", "чили"} {
+		refs, err := f.svc.SearchIngredients(ctx, f.owner, f.space, q, 20)
+		if err != nil {
+			t.Fatalf("SearchIngredients(%q): %v", q, err)
+		}
+		for _, ref := range refs {
+			if _, ok := byName[ref.Name]; !ok {
+				byName[ref.Name] = ref
+			}
+		}
+	}
+	qty := func(ref food.IngredientRef) float64 {
+		if ref.DefaultQty == nil {
+			return -1
+		}
+		return *ref.DefaultQty
+	}
+	unit := func(ref food.IngredientRef) string {
+		if ref.DefaultUnit == nil {
+			return "-"
+		}
+		return *ref.DefaultUnit
+	}
+	for name, want := range map[string]struct {
+		qty  float64
+		unit string
+	}{
+		"Молоко 3,2%": {1, "l"},
+		"Яйцо":        {10, "pcs"},
+		"Картофель":   {1, "kg"},
+		"Масло":       {1, "box"},
+		"Мука":        {1, "kg"},
+		"Сметана":     {500, "g"},
+	} {
+		ref, ok := byName[name]
+		if !ok {
+			t.Errorf("%q not found", name)
+			continue
+		}
+		if qty(ref) != want.qty || unit(ref) != want.unit {
+			t.Errorf("%s default = %v %s, want %v %s", name, qty(ref), unit(ref), want.qty, want.unit)
+		}
+		if len(ref.Suggestions) == 0 || ref.Suggestions[0].Qty != qty(ref) || ref.Suggestions[0].Unit != unit(ref) {
+			t.Errorf("%s suggestions = %+v, want the default first", name, ref.Suggestions)
+		}
+	}
+	if ref, ok := byName["Перец чили"]; !ok {
+		t.Error("Перец чили not found")
+	} else if ref.DefaultQty != nil || ref.DefaultUnit != nil || len(ref.Suggestions) != 0 {
+		t.Errorf("Перец чили default = %+v, want no suggestion", ref)
+	}
+}

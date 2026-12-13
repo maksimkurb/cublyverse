@@ -28,8 +28,7 @@ func TestRecipeFailureStatus(t *testing.T) {
 	}
 }
 
-// stubImages signs every non-empty address and counts the calls, so the tests
-// can prove povarenok photos are never signed (their site answers 403).
+// stubImages signs every non-empty address and counts the calls.
 type stubImages struct{ calls *int }
 
 func (s stubImages) ServeHTTP(http.ResponseWriter, *http.Request) {}
@@ -145,18 +144,31 @@ func TestRecipePhotosToAPI(t *testing.T) {
 		t.Fatalf("proxy = %v, want a signed imageproxy address", got.ImageProxyUrl)
 	}
 
-	// Povarenok photos are never signed: the placeholder needs no request.
+	// Povarenok photos are signed like any other stored photo; only a
+	// missing photo falls back to the placeholder without a request.
 	calls = 0
 	povarenok := food.RecipeSummary{
 		ID: "pid", Title: "Щи", Servings: 4, DishType: "soup",
 		SourceCode: "povarenok", SourceName: "Поварёнок", ImageURL: &photo,
 	}
 	gotPov := h.recipeSummaryToAPI(povarenok)
-	if gotPov.ImageProxyUrl == nil || *gotPov.ImageProxyUrl != food.PhotoPlaceholder {
-		t.Fatalf("povarenok proxy = %v, want the placeholder", gotPov.ImageProxyUrl)
+	if gotPov.ImageProxyUrl == nil || !strings.HasPrefix(*gotPov.ImageProxyUrl, "/api/v1/images?") {
+		t.Fatalf("povarenok proxy = %v, want a signed imageproxy address", gotPov.ImageProxyUrl)
+	}
+	if calls != 1 {
+		t.Fatalf("povarenok signed %d addresses, want 1", calls)
+	}
+	calls = 0
+	photoLess := food.RecipeSummary{
+		ID: "pid2", Title: "Щи без фото", Servings: 4, DishType: "soup",
+		SourceCode: "povarenok", SourceName: "Поварёнок",
+	}
+	gotLess := h.recipeSummaryToAPI(photoLess)
+	if gotLess.ImageProxyUrl == nil || *gotLess.ImageProxyUrl != food.PhotoPlaceholder {
+		t.Fatalf("photo-less proxy = %v, want the placeholder", gotLess.ImageProxyUrl)
 	}
 	if calls != 0 {
-		t.Fatalf("povarenok signed %d addresses, want none", calls)
+		t.Fatalf("photo-less signed %d addresses, want none", calls)
 	}
 
 	// Without a proxy the client gets no address to fetch.

@@ -260,7 +260,11 @@ func (r *Runner) writeBatch(ctx context.Context, q *db.Queries, batch []*Normali
 			})
 		}
 		for pos, text := range n.Steps {
-			stepRows = append(stepRows, db.FoodCopyRecipeStepsParams{RecipeID: n.writeID, Pos: int32(pos), Text: text})
+			var img *string
+			if pos < len(n.StepImages) && n.StepImages[pos] != "" {
+				img = &n.StepImages[pos]
+			}
+			stepRows = append(stepRows, db.FoodCopyRecipeStepsParams{RecipeID: n.writeID, Pos: int32(pos), Text: text, ImageUrl: img})
 		}
 		for _, code := range n.Equipment {
 			equipRows = append(equipRows, db.CopyFoodOwnRecipeEquipmentParams{RecipeID: n.writeID, EquipmentCode: code})
@@ -330,7 +334,7 @@ func copyParams(id pgtype.UUID, n *Normalized) db.FoodCopyFullRecipesParams {
 	return db.FoodCopyFullRecipesParams{
 		ID: id, Source: n.Source, SourceID: n.SourceID, SourceUrl: u.SourceUrl, SourceLastmod: u.SourceLastmod,
 		ContentHash: u.ContentHash, Views: u.Views, Likes: u.Likes, Title: u.Title, Description: u.Description,
-		Course: u.Course, SourceRubrics: u.SourceRubrics, Servings: u.Servings, TotalMin: u.TotalMin,
+		Course: u.Course, SourceRubrics: u.SourceRubrics, Servings: u.Servings, TotalMin: u.TotalMin, ImageUrl: u.ImageUrl,
 		Kcal: u.Kcal, Protein: u.Protein, Fat: u.Fat, Carbs: u.Carbs,
 		Fiber: u.Fiber, FiberPartial: u.FiberPartial, Labels: u.Labels, NutritionComputed: u.NutritionComputed,
 		DishType: u.DishType, Cuisine: u.Cuisine, ProteinKind: u.ProteinKind,
@@ -351,7 +355,8 @@ func updateParams(n *Normalized) db.FoodUpdateFullRecipeParams {
 		ID: n.writeID, SourceUrl: &n.SourceURL, SourceLastmod: lastmod, ContentHash: &n.Hash,
 		Views: n.Views, Likes: n.Likes, Title: n.Title, Description: n.Description,
 		Course: nonNil(n.Course), SourceRubrics: nonNil(n.Rubrics), Servings: n.Servings, TotalMin: n.TotalMin,
-		Kcal: n.Kcal, Protein: n.ProteinG, Fat: n.Fat, Carbs: n.Carbs,
+		ImageUrl: n.ImageURL,
+		Kcal:     n.Kcal, Protein: n.ProteinG, Fat: n.Fat, Carbs: n.Carbs,
 		Fiber: n.Fiber, FiberPartial: n.FiberPartial, Labels: nonNil(n.Labels), NutritionComputed: n.NutritionComputed,
 		DishType: n.DishType, Cuisine: &cuisine, ProteinKind: n.Protein,
 		Allergens: nonNil(n.Allergens), AllMatched: n.AllMatched,

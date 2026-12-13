@@ -28,8 +28,14 @@ LIMIT sqlc.arg(row_limit);
 -- name: SearchFoodIngredients :many
 -- Approved ingredients by prefix over the folded name and synonyms (ё as е,
 -- lower case, like the catalogue index), with a trigram fallback for typos.
--- The caller folds the query with the same rules as craft_search_text.
-SELECT i.id, i.name, i.aisle
+-- The caller folds the query with the same rules as craft_search_text. The
+-- typo fallback uses explicit similarity cutoffs (not the `%` operators with
+-- the database-wide threshold), so one-letter substitutions like «памидор»
+-- still find помидор. The extra columns feed the quick-amount hints of the
+-- «Дома» and «Купить» add forms (derived server-side, pinned by
+-- suggest_qty/suggest_unit when set).
+SELECT i.id, i.name, i.aisle, i.protein_kind, i.piece_grams, i.ml_grams,
+       i.unit_grams, i.staple, i.spicy, i.suggest_qty, i.suggest_unit
 FROM food_ingredients i
 WHERE i.status = 'approved'
   AND (craft_search_text(i.name) LIKE craft_search_text(sqlc.arg(query)::text) || '%'
@@ -37,8 +43,9 @@ WHERE i.status = 'approved'
        OR EXISTS (SELECT 1 FROM unnest(i.synonyms) AS s
                   WHERE craft_search_text(s) LIKE craft_search_text(sqlc.arg(query)::text) || '%'
                      OR craft_search_text(s) LIKE '% ' || craft_search_text(sqlc.arg(query)::text) || '%')
-       OR craft_search_text(i.name) % craft_search_text(sqlc.arg(query)::text)
-       OR craft_search_text(sqlc.arg(query)::text) <% food_synonyms_text(i.synonyms))
+       OR similarity(craft_search_text(i.name), craft_search_text(sqlc.arg(query)::text)) > 0.2
+       OR word_similarity(craft_search_text(sqlc.arg(query)::text), craft_search_text(i.name)) > 0.35
+       OR word_similarity(craft_search_text(sqlc.arg(query)::text), food_synonyms_text(i.synonyms)) > 0.35)
 ORDER BY (craft_search_text(i.name) LIKE craft_search_text(sqlc.arg(query)::text) || '%') DESC,
          greatest(similarity(craft_search_text(i.name), craft_search_text(sqlc.arg(query)::text)),
                  word_similarity(craft_search_text(sqlc.arg(query)::text), food_synonyms_text(i.synonyms))) DESC,

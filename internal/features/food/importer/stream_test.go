@@ -73,6 +73,7 @@ func TestSummarizeCompactMatchesFull(t *testing.T) {
 			Kcal: &kcal, Protein: &protein, Fat: &fat, Carbs: &carbs,
 			Ingredients: []string{"Яйцо куриное — 2 шт"},
 			Steps:       []string{"Взбить.", "Запечь."},
+			ImageURL:    ptr("https://www.povarenok.ru/images/recipes/0/1/153.jpg"),
 		},
 		"computed kcal only": {
 			SourceID: "2", SourceURL: "https://www.povarenok.ru/recipes/show/2/", Title: "Омлет на молоке",

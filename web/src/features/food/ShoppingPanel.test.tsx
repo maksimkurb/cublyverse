@@ -4,12 +4,14 @@ import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { FoodShoppingLine } from "../../api/client";
+import { api } from "../../api/client";
 import { makeFakeHost } from "../../test/fakeHost";
 import { renderWithHost } from "../../test/render";
 import {
   useAddFoodShoppingManual,
   useAdjustFoodShoppingManual,
   useDeleteFoodShoppingManual,
+  useFoodIngredients,
   useFoodPrefs,
   useFoodShopping,
   useSetFoodShoppingBought,
@@ -17,6 +19,7 @@ import {
 } from "./data";
 import { clearFoodQueueForTests, listFoodOps } from "./offline";
 import { ShoppingPanel } from "./ShoppingPanel";
+import { ToastHost, resetToastsForTests } from "../../ui/toasts";
 import { currentMonday } from "./week";
 
 vi.mock("./stream", () => ({
@@ -48,6 +51,7 @@ vi.mock("./data", async (importOriginal) => {
     useAdjustFoodShoppingManual: vi.fn(() => ({ mutateAsync: vi.fn() })),
     useSetFoodShoppingOverride: vi.fn(() => ({ mutateAsync: vi.fn() })),
     useSetFoodShoppingBought: vi.fn(() => ({ mutateAsync: vi.fn() })),
+    useFoodIngredients: vi.fn(() => query([])),
   };
 });
 
@@ -58,6 +62,7 @@ const removeManualMock = vi.mocked(useDeleteFoodShoppingManual);
 const adjustManualMock = vi.mocked(useAdjustFoodShoppingManual);
 const overrideMock = vi.mocked(useSetFoodShoppingOverride);
 const boughtMock = vi.mocked(useSetFoodShoppingBought);
+const ingredientsMock = vi.mocked(useFoodIngredients);
 
 void removeManualMock;
 void adjustManualMock;
@@ -105,13 +110,22 @@ function setOnline(value: boolean) {
 beforeEach(async () => {
   vi.clearAllMocks();
   await clearFoodQueueForTests();
+  resetToastsForTests();
   setOnline(true);
   prefsMock.mockReturnValue(castQuery({ timezone: "Europe/Moscow", aisle_order: ["produce", "dairy", "other"] }));
   shoppingMock.mockReturnValue(castQuery({ week: WEEK, lines: [] }));
   for (const hook of [addMock, overrideMock, boughtMock]) {
     hook.mockReturnValue(castMutation(vi.fn().mockResolvedValue({})));
   }
+  ingredientsMock.mockReturnValue(castQuery([]));
+  postMock = vi.spyOn(api, "POST").mockImplementation(
+    async () => ({ data: { empty: false, reached: 2, unreached: [], chunks: 1 }, error: undefined }),
+  );
 });
+
+// Network stub of the share endpoint; recreated every test (restoreMocks).
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+let postMock: any;
 
 describe("ShoppingPanel", () => {
   it("groups rows by aisle in the space order", () => {
@@ -145,7 +159,8 @@ describe("ShoppingPanel", () => {
     renderWithHost(<ShoppingPanel workspaceId="space-1" />, host);
 
     expect(screen.getByText("Хлеб")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("checkbox", { name: "В магазине" }));
+    fireEvent.click(screen.getByRole("button", { name: "Действия списка" }));
+    fireEvent.click(screen.getByRole("menuitemcheckbox", { name: "В магазине" }));
     expect(screen.queryByText("Хлеб")).not.toBeInTheDocument();
     expect(screen.getByText("Морковь")).toBeInTheDocument();
     expect(screen.getByText(/купленное скрыто/)).toBeInTheDocument();
@@ -180,7 +195,8 @@ describe("ShoppingPanel", () => {
     const host = makeFakeHost();
     renderWithHost(<ShoppingPanel workspaceId="space-1" />, host);
 
-    fireEvent.click(screen.getByRole("button", { name: "Скрыть Морковь" }));
+    fireEvent.click(screen.getByRole("button", { name: "Действия: Морковь" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Скрыть" }));
     await waitFor(() => expect(override).toHaveBeenCalledTimes(1));
     const call = override.mock.calls[0]?.[0] as { body: { hidden: boolean; week: string } };
     expect(call.body.hidden).toBe(true);
@@ -213,7 +229,7 @@ describe("ShoppingPanel", () => {
     const host = makeFakeHost();
     renderWithHost(<ShoppingPanel workspaceId="space-1" />, host);
 
-    expect(screen.getByText(/Для: Борщ/)).toBeInTheDocument();
+    expect(screen.getByText(/для: Борщ/)).toBeInTheDocument();
     expect(screen.getByText(/Аня/)).toBeInTheDocument();
   });
 
@@ -233,24 +249,116 @@ describe("ShoppingPanel", () => {
     expect(call.body.items[0]?.week).toBe(WEEK);
   });
 
-  it("shares the list text in the server format", async () => {
+  it("shares the list with every member after a confirmation", async () => {
     shoppingMock.mockReturnValue(
       castQuery({
         week: WEEK,
         lines: [
-          line({ product_key: "milk", name: "молоко", aisle: "dairy", aisle_name: "Молочка", qty: 700, unit: "г" }),
+          line({ product_key: "milk", name: "молоко", aisle: "dairy", aisle_name: "Молочка", qty: 700, unit: "g" }),
           line({ product_key: "bread", name: "хлеб", aisle: "other", aisle_name: "Прочее", qty: 1, unit: "" }),
         ],
       }),
     );
     const host = makeFakeHost();
+    renderWithHost(
+      <>
+        <ShoppingPanel workspaceId="space-1" />
+        <ToastHost />
+      </>,
+      host,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Действия списка" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Поделиться списком" }));
+    expect(host.showConfirm).toHaveBeenCalledWith("Отправить список всем участникам?");
+    await waitFor(() =>
+      expect(postMock).toHaveBeenCalledWith(
+        "/workspaces/{id}/food/shopping/share",
+        expect.objectContaining({ params: { path: { id: "space-1" } }, body: { week: WEEK } }),
+      ),
+    );
+    expect(await screen.findByText("Отправлено: 2.")).toBeInTheDocument();
+  });
+
+  it("names the members the list did not reach", async () => {
+    postMock.mockImplementation(
+      async () => ({ data: { empty: false, reached: 1, unreached: ["Аня"], chunks: 2 }, error: undefined }),
+    );
+    const host = makeFakeHost();
+    renderWithHost(
+      <>
+        <ShoppingPanel workspaceId="space-1" />
+        <ToastHost />
+      </>,
+      host,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Действия списка" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Поделиться списком" }));
+    expect(await screen.findByText("Отправлено: 1. Не дошли до: Аня.")).toBeInTheDocument();
+  });
+
+  it("reports an empty list and a rate limit as toasts", async () => {
+    postMock.mockImplementation(
+      async () => ({ data: { empty: true, reached: 0, unreached: [], chunks: 0 }, error: undefined }),
+    );
+    const host = makeFakeHost();
+    renderWithHost(
+      <>
+        <ShoppingPanel workspaceId="space-1" />
+        <ToastHost />
+      </>,
+      host,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Действия списка" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Поделиться списком" }));
+    expect(await screen.findByText("Список пуст — отправлять нечего.")).toBeInTheDocument();
+
+    postMock.mockImplementation(
+      async () => ({ data: undefined, error: { code: "rate_limited", message: "Подождите" } }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Действия списка" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Поделиться списком" }));
+    expect(await screen.findByText("Список уже отправляли меньше минуты назад, подождите.")).toBeInTheDocument();
+  });
+
+  it("picks a product with its default amount and sends its id", async () => {
+    const add = vi.fn().mockResolvedValue({});
+    addMock.mockReturnValue(castMutation(add));
+    ingredientsMock.mockImplementation(
+      ((_spaceId: string, q: string) =>
+        castQuery(
+          q.trim() === "мол"
+            ? [
+                {
+                  id: "ing-milk",
+                  name: "Молоко",
+                  aisle: "dairy",
+                  default_qty: 1,
+                  default_unit: "l",
+                  suggestions: [
+                    { qty: 1, unit: "l" },
+                    { qty: 2, unit: "l" },
+                  ],
+                },
+              ]
+            : [],
+        )) as unknown as typeof useFoodIngredients,
+    );
+    const host = makeFakeHost();
     renderWithHost(<ShoppingPanel workspaceId="space-1" />, host);
 
-    fireEvent.click(screen.getByRole("button", { name: "Поделиться списком" }));
-    const head = "Купить, неделя с " + WEEK.slice(8) + "." + WEEK.slice(5, 7);
-    const exportBlock = await screen.findByLabelText("Текст списка");
-    expect(exportBlock.textContent).toContain(head);
-    expect(exportBlock.textContent).toContain("— молоко 700 г");
+    fireEvent.change(screen.getByLabelText("Что купить"), { target: { value: "мол" } });
+    fireEvent.click(await screen.findByRole("button", { name: "Выбрать Молоко" }));
+    // The default amount is preselected; the chip doubles it.
+    expect(screen.getByLabelText("Количество")).toHaveValue("1");
+    fireEvent.click(screen.getByRole("button", { name: "Взять 2 л" }));
+    fireEvent.click(screen.getByRole("button", { name: "Добавить в «Купить»" }));
+
+    await waitFor(() => expect(add).toHaveBeenCalledTimes(1));
+    const call = add.mock.calls[0]?.[0] as { body: { items: Array<Record<string, unknown>> } };
+    expect(call.body.items[0]).toMatchObject({ ingredient_id: "ing-milk", name: "Молоко", qty: 2, unit: "l" });
   });
 
   it("queues an offline bought mark and sends it after reconnect", async () => {

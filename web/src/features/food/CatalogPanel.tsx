@@ -2,12 +2,13 @@ import { useEffect, useState } from "react";
 
 import type { FoodMeal, FoodRecipeSummary } from "../../api/client";
 import { describeApiError } from "../../api/errors";
-import { Button, Checkbox, EmptyState, Notice, SelectField, TextField } from "../../ui/controls";
+import { Button, EmptyState, Notice, TextField } from "../../ui/controls";
+import { Photo } from "../../ui/photo";
 import { cuisineLabel, equipmentLabel, haveLine, labelName, ratingLine, variantsLine } from "./catalog";
 import { useFoodSearch } from "./data";
-import { formatNum } from "./week";
-import { RecipeCard } from "./RecipeCard";
+import { openRecipe } from "./FoodScreen";
 import { OwnRecipeForm } from "./OwnRecipeForm";
+import { formatNum } from "./week";
 
 /** Search filters of the catalogue; empty means "no filter". */
 interface Filters {
@@ -71,34 +72,86 @@ function mergePages(current: FoodRecipeSummary[], next: FoodRecipeSummary[]): Fo
   return fresh.length === 0 ? current : [...current, ...fresh];
 }
 
-/** One dish group in the search results. */
+/** One dish group in the search results, with a thumbnail. */
 function RecipeRow({ item, onOpen }: { item: FoodRecipeSummary; onOpen: () => void }) {
+  const meta = [
+    ratingLine(item),
+    item.total_min !== null && item.total_min !== undefined ? `${formatNum(item.total_min)} мин` : null,
+    haveLine(item.have_have, item.have_total),
+    ...item.labels.map(labelName),
+    item.variants_count > 0 ? variantsLine(item.variants_count) : null,
+  ]
+    .filter((part) => part !== null && part !== "")
+    .join(" · ");
   return (
     <li className="card food-recipe">
       <button type="button" className="food-recipe__main" aria-label={`Открыть рецепт: ${item.title}`} onClick={onOpen}>
-        <span className="food-recipe__title">{item.title}</span>
-        <span className="food-recipe__rating">{ratingLine(item)}</span>
-        <span className="food-recipe__meta">
-          {item.total_min !== null && item.total_min !== undefined ? `${formatNum(item.total_min)} мин · ` : ""}
-          {haveLine(item.have_have, item.have_total)}
+        <span className="food-recipe__thumb">
+          <Photo url={item.image_proxy_url} alt={item.title} />
         </span>
-        {item.labels.length > 0 && (
-          <span className="food-recipe__labels">
-            {item.labels.map((label) => (
-              <span key={label} className="pill g">
-                {labelName(label)}
-              </span>
-            ))}
-          </span>
-        )}
-        {item.variants_count > 0 && <span className="food-recipe__variants">{variantsLine(item.variants_count)}</span>}
-        {item.missing_equipment.length > 0 && (
-          <span className="food-recipe__warn">
-            Нет посуды: {item.missing_equipment.map(equipmentLabel).join(", ")}
-          </span>
-        )}
+        <span className="food-recipe__body">
+          <span className="food-recipe__title">{item.title}</span>
+          <span className="food-recipe__meta">{meta}</span>
+          {item.missing_equipment.length > 0 && (
+            <span className="food-recipe__warn">
+              Нет посуды: {item.missing_equipment.map(equipmentLabel).join(", ")}
+            </span>
+          )}
+        </span>
       </button>
     </li>
+  );
+}
+
+/** One single-select chip group of the filter row; tapping the active chip clears it. */
+function ChipGroup({
+  label,
+  options,
+  value,
+  onChange,
+}: {
+  label: string;
+  options: ReadonlyArray<{ value: string; label: string }>;
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <span className="food-filters__group" role="group" aria-label={label}>
+      {options.map((option) => (
+        <button
+          key={option.value}
+          type="button"
+          className="cv-btn cv-btn--s"
+          aria-pressed={value === option.value}
+          aria-label={`${label}: ${option.label}`}
+          onClick={() => onChange(value === option.value ? "" : option.value)}
+        >
+          {option.label}
+        </button>
+      ))}
+    </span>
+  );
+}
+
+/** One independent toggle chip. */
+function ToggleChip({
+  label,
+  pressed,
+  onChange,
+}: {
+  label: string;
+  pressed: boolean;
+  onChange: (pressed: boolean) => void;
+}) {
+  return (
+    <button
+      type="button"
+      className="cv-btn cv-btn--s"
+      aria-pressed={pressed}
+      onClick={() => onChange(!pressed)}
+    >
+      {label}
+    </button>
   );
 }
 
@@ -112,7 +165,6 @@ export function CatalogPanel({ workspaceId }: { workspaceId: string }) {
   const [filters, setFilters] = useState<Filters>(EMPTY_FILTERS);
   const [cursor, setCursor] = useState<string | undefined>(undefined);
   const [items, setItems] = useState<FoodRecipeSummary[]>([]);
-  const [openedId, setOpenedId] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
 
   // The list updates while typing; the request waits 300 ms after a keystroke.
@@ -181,49 +233,36 @@ export function CatalogPanel({ workspaceId }: { workspaceId: string }) {
         <TextField label="Поиск" placeholder="Борщ или кабачок с курицей" value={q} onChange={(event) => setQ(event.target.value)} />
       </form>
 
-      <div className="food-catalog__filters">
-        <SelectField label="Время" value={filters.maxMin} onChange={(event) => update({ maxMin: event.target.value })}>
-          <option value="">Любое время</option>
-          {TIME_OPTIONS.map((minutes) => (
-            <option key={minutes} value={minutes}>
-              до {minutes} мин
-            </option>
-          ))}
-        </SelectField>
-        <SelectField label="Приём пищи" value={filters.meal} onChange={(event) => update({ meal: event.target.value })}>
-          <option value="">Любой приём</option>
-          {MEAL_OPTIONS.map((meal) => (
-            <option key={meal} value={meal}>
-              {mealFilterLabel(meal)}
-            </option>
-          ))}
-        </SelectField>
-        <SelectField label="Кухня" value={filters.cuisine} onChange={(event) => update({ cuisine: event.target.value })}>
-          <option value="">Любая кухня</option>
+      <div className="food-filters" role="group" aria-label="Фильтры">
+        <ChipGroup
+          label="Время"
+          options={TIME_OPTIONS.map((minutes) => ({ value: minutes, label: `до ${minutes}` }))}
+          value={filters.maxMin}
+          onChange={(value) => update({ maxMin: value })}
+        />
+        <ChipGroup
+          label="Приём пищи"
+          options={MEAL_OPTIONS.map((meal) => ({ value: meal, label: mealFilterLabel(meal) }))}
+          value={filters.meal}
+          onChange={(value) => update({ meal: value })}
+        />
+        <select
+          className="cv-input cv-input--select food-filters__select"
+          aria-label="Кухня"
+          value={filters.cuisine}
+          onChange={(event) => update({ cuisine: event.target.value })}
+        >
+          <option value="">Кухня</option>
           {CUISINE_OPTIONS.map((cuisine) => (
             <option key={cuisine} value={cuisine}>
               {cuisineLabel(cuisine)}
             </option>
           ))}
-        </SelectField>
-        <div className="food-catalog__checks" role="group" aria-label="Фильтры по ярлыкам и дому">
-          <label className="food-check">
-            <Checkbox checked={filters.fiberHigh} onCheckedChange={(checked) => update({ fiberHigh: checked })} aria-label="Много клетчатки" />
-            <span>Много клетчатки</span>
-          </label>
-          <label className="food-check">
-            <Checkbox checked={filters.lowFat} onCheckedChange={(checked) => update({ lowFat: checked })} aria-label="Нежирное" />
-            <span>Нежирное</span>
-          </label>
-          <label className="food-check">
-            <Checkbox checked={filters.haveHome} onCheckedChange={(checked) => update({ haveHome: checked })} aria-label="Есть дома хотя бы половина" />
-            <span>Есть дома</span>
-          </label>
-          <label className="food-check">
-            <Checkbox checked={filters.showAll} onCheckedChange={(checked) => update({ showAll: checked })} aria-label="Показать рецепты под другую посуду" />
-            <span>Показать все</span>
-          </label>
-        </div>
+        </select>
+        <ToggleChip label="Много клетчатки" pressed={filters.fiberHigh} onChange={(pressed) => update({ fiberHigh: pressed })} />
+        <ToggleChip label="Нежирное" pressed={filters.lowFat} onChange={(pressed) => update({ lowFat: pressed })} />
+        <ToggleChip label="Есть дома" pressed={filters.haveHome} onChange={(pressed) => update({ haveHome: pressed })} />
+        <ToggleChip label="Показать все" pressed={filters.showAll} onChange={(pressed) => update({ showAll: pressed })} />
       </div>
 
       {!filters.showAll && hiddenCount > 0 && (
@@ -260,7 +299,7 @@ export function CatalogPanel({ workspaceId }: { workspaceId: string }) {
       {items.length > 0 && (
         <ul className="card-list" aria-label="Найденные рецепты">
           {items.map((item) => (
-            <RecipeRow key={item.id} item={item} onOpen={() => setOpenedId(item.id)} />
+            <RecipeRow key={item.id} item={item} onOpen={() => openRecipe(item.id)} />
           ))}
         </ul>
       )}
@@ -277,14 +316,13 @@ export function CatalogPanel({ workspaceId }: { workspaceId: string }) {
         </Button>
       </div>
 
-      {openedId !== null && <RecipeCard workspaceId={workspaceId} recipeId={openedId} onClose={() => setOpenedId(null)} />}
       {creating && (
         <OwnRecipeForm
           workspaceId={workspaceId}
           onClose={() => setCreating(false)}
           onSaved={(recipeId) => {
             setCreating(false);
-            setOpenedId(recipeId);
+            openRecipe(recipeId);
           }}
         />
       )}

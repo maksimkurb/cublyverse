@@ -23,7 +23,7 @@
 | [`mockup.html`](mockup.html) | Демка экранов: неделя, каталог, рецепт, готовка по шагам, продукты и покупки, голос. |
 
 Порядок чтения: README → REQUIREMENTS → USER_STORIES → DESIGN → TECH_STORIES.
-SOURCES нужен тому, кто делает импорт.
+SOURCES нужен тому, кто делает импорт. Таблицы частот по povarenok — в `checks/` (CSV, ссылка из SOURCES).
 
 ## Цель и границы
 

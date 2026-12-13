@@ -72,6 +72,7 @@ function planEntry(id: string): FoodPlanEntry {
     unsafe_for: [],
     missing_equipment: [],
     warning: null,
+    photo: null,
   };
 }
 

@@ -296,3 +296,42 @@ export function formatWithGrams(a: Amount, short: boolean, pieceGrams: number, m
   }
   return `${s} (${g})`;
 }
+
+/**
+ * Russian short name of a unit code for display («г», «кг», «мл», «л»,
+ * «шт», …); an unknown code renders as is, never as an API code.
+ */
+export function unitShort(code: string): string {
+  if (code === "") {
+    return "";
+  }
+  const def = byCode.get(code);
+  if (!def) {
+    return code;
+  }
+  return def.short === "" ? code : def.short;
+}
+
+/** Unit codes of the segmented picker: the common five. */
+export const UNIT_CODES = ["g", "kg", "ml", "l", "pcs"] as const;
+
+/** Russian labels of the unit picker, in API code order. */
+export const UNIT_LABELS: Record<(typeof UNIT_CODES)[number], string> = {
+  g: "г",
+  kg: "кг",
+  ml: "мл",
+  l: "л",
+  pcs: "шт",
+};
+
+/**
+ * Options of the unit segmented control: the five common units plus the
+ * row's current unit when it is another one, so nothing gets lost.
+ */
+export function unitOptions(current: string): Array<{ value: string; label: string }> {
+  const options: Array<{ value: string; label: string }> = UNIT_CODES.map((value) => ({ value, label: UNIT_LABELS[value] }));
+  if (current !== "" && !UNIT_CODES.includes(current as (typeof UNIT_CODES)[number])) {
+    options.push({ value: current, label: unitShort(current) });
+  }
+  return options;
+}

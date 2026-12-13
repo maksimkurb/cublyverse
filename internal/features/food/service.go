@@ -59,6 +59,10 @@ type Service struct {
 	// daily job stays idle and only `food ingredients resolve` works.
 	resolve     markupClient
 	resolveSync bool
+	// photoSign maps a stored recipe photo to the address the client shows
+	// (nil reads as no proxy: entries still carry the placeholder of sources
+	// without photos, and nil otherwise).
+	photoSign func(string) string
 }
 
 // Option customises the service.
@@ -87,6 +91,15 @@ func WithClock(now func() time.Time) Option {
 func WithWebAppURL(url string) Option {
 	return func(s *Service) {
 		s.webAppURL = url
+	}
+}
+
+// WithPhotoSign sets the imageproxy signer the plan and alternative entries
+// show their dish photos through (DisplayPhoto). Nil means no proxy: entries
+// of photo-less sources still carry the placeholder, others carry no photo.
+func WithPhotoSign(sign func(string) string) Option {
+	return func(s *Service) {
+		s.photoSign = sign
 	}
 }
 

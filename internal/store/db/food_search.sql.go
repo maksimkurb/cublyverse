@@ -501,6 +501,40 @@ func (q *Queries) FoodRecipeEquipmentByIDs(ctx context.Context, ids []pgtype.UUI
 	return items, nil
 }
 
+const foodRecipePhotosByIDs = `-- name: FoodRecipePhotosByIDs :many
+SELECT r.id, r.source, r.image_url
+FROM food_recipes r
+WHERE r.id = ANY($1::uuid[])
+`
+
+type FoodRecipePhotosByIDsRow struct {
+	ID       pgtype.UUID `json:"id"`
+	Source   string      `json:"source"`
+	ImageUrl *string     `json:"image_url"`
+}
+
+// Photo inputs of many recipes at once (source and stored photo) for the
+// slot alternatives: one query for the ranked few, never one per recipe.
+func (q *Queries) FoodRecipePhotosByIDs(ctx context.Context, ids []pgtype.UUID) ([]FoodRecipePhotosByIDsRow, error) {
+	rows, err := q.db.Query(ctx, foodRecipePhotosByIDs, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []FoodRecipePhotosByIDsRow{}
+	for rows.Next() {
+		var i FoodRecipePhotosByIDsRow
+		if err := rows.Scan(&i.ID, &i.Source, &i.ImageUrl); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const foodSearchSafetyLines = `-- name: FoodSearchSafetyLines :many
 SELECT recipe_id, ingredient_id, raw
 FROM food_recipe_ingredients

@@ -135,8 +135,8 @@ func TestSeedUpdatesAndKeepsRemovedRows(t *testing.T) {
 	}
 
 	edited["food_known_dishes.csv"] = &fstest.MapFile{Data: []byte("title,kind\nБорщ классический,liked\n")}
-	edited["food_ingredients.csv"] = &fstest.MapFile{Data: []byte("name,synonyms,aisle,protein_kind,piece_grams,ml_grams,unit_grams,staple,spicy,kcal,protein,fat,carbs,fiber,allergens,fdc_id,default_shelf_days,status\n" +
-		"сахар,сахар песок,grocery,none,,,,true,false,,,,,,,,,approved\n")}
+	edited["food_ingredients.csv"] = &fstest.MapFile{Data: []byte("name,synonyms,aisle,protein_kind,piece_grams,ml_grams,unit_grams,staple,spicy,kcal,protein,fat,carbs,fiber,allergens,fdc_id,default_shelf_days,suggest_qty,suggest_unit,status\n" +
+		"сахар,сахар песок,grocery,none,,,,true,false,,,,,,,,,,,approved\n")}
 	set2, err = seed.Load(edited)
 	if err != nil {
 		t.Fatal(err)

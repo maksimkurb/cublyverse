@@ -161,6 +161,7 @@ function entry(): FoodPlanEntry {
     unsafe_for: [],
     missing_equipment: [],
     warning: null,
+    photo: null,
   };
 }
 

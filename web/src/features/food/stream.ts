@@ -285,64 +285,15 @@ export function applyFoodShopping(queryClient: QueryClient, spaceId: string, sho
 
 // --- toasts ----------------------------------------------------------------
 
-export interface FoodToast {
-  id: string;
-  text: string;
-  at: number;
-}
+// The live toasts of the food stream ride the shared bottom stack
+// (`ui/toasts`); the stream only decides the text.
+export type { Toast as FoodToast } from "../../ui/toasts";
+export { dismissToast as dismissFoodToast, useToasts as useFoodToasts } from "../../ui/toasts";
+import { pushToast, resetToastsForTests } from "../../ui/toasts";
 
-const MAX_TOASTS = 3;
-const TOAST_TTL_MS = 8000;
-
-let toasts: FoodToast[] = [];
-let toastSeq = 0;
-const toastListeners = new Set<() => void>();
-
-function emitToasts(): void {
-  for (const listener of toastListeners) {
-    listener();
-  }
-}
-
-/** Shows one toast; an identical text within 3 s shows only once. */
-export function pushFoodToast(text: string, now: number = Date.now()): FoodToast | null {
-  const recent = toasts.find((toast) => toast.text === text && now - toast.at < 3000);
-  if (recent) {
-    return null;
-  }
-  toastSeq += 1;
-  const toast: FoodToast = { id: `toast-${toastSeq}`, text, at: now };
-  toasts = [...toasts, toast].slice(-MAX_TOASTS);
-  emitToasts();
-  window.setTimeout(() => {
-    toasts = toasts.filter((entry) => entry.id !== toast.id);
-    emitToasts();
-  }, TOAST_TTL_MS);
-  return toast;
-}
-
-/** Dismisses one toast. */
-export function dismissFoodToast(id: string): void {
-  toasts = toasts.filter((toast) => toast.id !== id);
-  emitToasts();
-}
-
-function subscribeFoodToasts(listener: () => void): () => void {
-  toastListeners.add(listener);
-  return () => {
-    toastListeners.delete(listener);
-  };
-}
-
-const NO_TOASTS: FoodToast[] = [];
-
-function getFoodToastsSnapshot(): FoodToast[] {
-  return toasts.length === 0 ? NO_TOASTS : toasts;
-}
-
-/** Live toast list of the food stream. */
-export function useFoodToasts(): FoodToast[] {
-  return useSyncExternalStore(subscribeFoodToasts, getFoodToastsSnapshot, getFoodToastsSnapshot);
+/** Shows one toast for somebody else's change. */
+export function pushFoodToast(text: string): void {
+  pushToast(text);
 }
 
 // --- presence ----------------------------------------------------------------
@@ -801,8 +752,7 @@ export function resetFoodStreamForTests(): void {
   presenceListeners.clear();
   statusByStream.clear();
   statusListeners.clear();
-  toasts = [];
-  toastListeners.clear();
+  resetToastsForTests();
   fetchOverride = null;
   lastOwnMutationAt = 0;
 }

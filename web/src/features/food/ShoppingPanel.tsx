@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
 
-import type { FoodShoppingLine, FoodShoppingManualCreate } from "../../api/client";
+import type { FoodIngredientRef, FoodShoppingLine, FoodShoppingManualCreate } from "../../api/client";
 import { api } from "../../api/client";
 import { describeApiError } from "../../api/errors";
 import { useHost } from "../../host/HostContext";
-import { Button, Checkbox, EmptyState, Notice, Sheet, TextField } from "../../ui/controls";
+import { Button, Checkbox, EmptyState, Menu, Notice, Sheet, TextField } from "../../ui/controls";
+import { pushToast } from "../../ui/toasts";
+import { IngredientNameField, parseQtyInput, QtyChips, UnitField } from "./IngredientField";
 import {
   newOpId,
   useAddFoodShoppingManual,
@@ -78,82 +80,60 @@ function ShoppingRow({
 
   return (
     <li className={`card food-shop__row${storeMode ? " food-shop__row--store" : ""}${line.bought ? " food-shop__row--bought" : ""}`}>
-      <label className="food-shop__main">
+      <div className="food-shop__main">
         <Checkbox
           checked={line.bought}
           onCheckedChange={(checked) => onBought(line, checked)}
           aria-label={line.bought ? `Снять отметку: ${line.name}` : `Куплено: ${line.name}`}
         />
-        <span className="food-shop__text">
+        <button
+          type="button"
+          className="food-shop__text"
+          aria-label={`Исправить: ${line.name}`}
+          onClick={() => onEdit(line)}
+        >
           <span className="food-shop__name">{line.name}</span>
           <span className="food-shop__meta">
             {qty === "" ? "по вкусу" : qty}
             {line.edited ? " · исправлено" : ""}
             {line.hidden ? " · скрыто" : ""}
+            {line.sources.length > 0 ? ` · для: ${line.sources.map((source) => source.title).join(", ")}` : ""}
           </span>
-          {line.sources.length > 0 && (
-            <span className="food-shop__sources">Для: {line.sources.map((source) => source.title).join(", ")}</span>
-          )}
-          {line.manual.length > 0 && (
-            <span className="food-shop__manual">
-              {line.manual.map((part) => (
-                <span key={part.id} className="food-shop__part">
-                  {part.name}
-                  {part.qty !== null && part.qty !== undefined ? ` · ${formatNeed(part.qty, part.unit)}` : ""}
-                  {part.added_by_name ? ` · ${part.added_by_name}` : ""}
-                  <Button
-                    size="s"
-                    variant="ghost"
-                    aria-label={`Убрать вручную добавленное: ${part.name}`}
-                    onClick={(event) => {
-                      event.preventDefault();
-                      void eraseManual(part.id, part.name);
-                    }}
-                  >
-                    Убрать
-                  </Button>
-                  <Button
-                    size="s"
-                    variant="ghost"
-                    aria-label={`Меньше: ${part.name}`}
-                    onClick={(event) => {
-                      event.preventDefault();
-                      void stepManual(part.id, -1);
-                    }}
-                  >
-                    −1
-                  </Button>
-                  <Button
-                    size="s"
-                    variant="ghost"
-                    aria-label={`Больше: ${part.name}`}
-                    onClick={(event) => {
-                      event.preventDefault();
-                      void stepManual(part.id, 1);
-                    }}
-                  >
-                    +1
-                  </Button>
-                </span>
-              ))}
-            </span>
-          )}
-        </span>
-      </label>
-      <div className="food-shop__actions">
-        <Button size="s" variant="ghost" onClick={() => onEdit(line)}>
-          Исправить
-        </Button>
-        {line.hidden ? (
-          <Button size="s" variant="ghost" onClick={() => onHidden(line, false)}>
-            Вернуть
-          </Button>
-        ) : (
-          <Button size="s" variant="ghost" aria-label={`Скрыть ${line.name}`} onClick={() => onHidden(line, true)}>
-            Скрыть
-          </Button>
-        )}
+        </button>
+        <Menu
+          label={`Действия: ${line.name}`}
+          items={[
+            { label: "Исправить", onSelect: () => onEdit(line) },
+            line.hidden
+              ? { label: "Вернуть", onSelect: () => onHidden(line, false) }
+              : { label: "Скрыть", onSelect: () => onHidden(line, true) },
+          ]}
+        />
       </div>
+      {line.manual.length > 0 && (
+        <span className="food-shop__manual">
+          {line.manual.map((part) => (
+            <span key={part.id} className="food-shop__part">
+              <span className="food-shop__partname">
+                {part.name}
+                {part.qty !== null && part.qty !== undefined ? ` · ${formatNeed(part.qty, part.unit)}` : ""}
+                {part.added_by_name ? ` · ${part.added_by_name}` : ""}
+              </span>
+              <span className="food-shop__stepper" role="group" aria-label={part.name}>
+                <Button size="s" variant="ghost" aria-label={`Меньше: ${part.name}`} onClick={() => void stepManual(part.id, -1)}>
+                  −1
+                </Button>
+                <Button size="s" variant="ghost" aria-label={`Больше: ${part.name}`} onClick={() => void stepManual(part.id, 1)}>
+                  +1
+                </Button>
+                <Button size="s" variant="ghost" aria-label={`Убрать вручную добавленное: ${part.name}`} onClick={() => void eraseManual(part.id, part.name)}>
+                  ×
+                </Button>
+              </span>
+            </span>
+          ))}
+        </span>
+      )}
       {!online && <span className="pill">без сети</span>}
       <span className="food-shop__week" hidden>
         {week}
@@ -211,7 +191,7 @@ function EditShoppingSheet({
   return (
     <Sheet title={`Исправить: ${line.name}`} onClose={onClose}>
       <TextField label="Количество" inputMode="decimal" value={qty} placeholder="Пусто — вернуть вычисленное" onChange={(event) => setQty(event.target.value)} />
-      <TextField label="Единица" value={unit} placeholder={line.unit ?? "г"} onChange={(event) => setUnit(event.target.value)} />
+      <UnitField label="Единица" value={unit} onChange={setUnit} />
       <div className="food-dialog__actions">
         <Button variant="primary" loading={override.isPending} onClick={() => void save(false)}>
           Сохранить
@@ -231,6 +211,34 @@ function AddShoppingForm({ workspaceId, week, online }: { workspaceId: string; w
   const [name, setName] = useState("");
   const [qty, setQty] = useState("");
   const [unit, setUnit] = useState("");
+  const [ingredientId, setIngredientId] = useState<string | null>(null);
+  const [picked, setPicked] = useState<FoodIngredientRef | null>(null);
+
+  function changeName(next: string) {
+    setName(next);
+    if (picked && next !== picked.name) {
+      setPicked(null);
+      setIngredientId(null);
+    }
+  }
+
+  function pick(ref: FoodIngredientRef) {
+    setPicked(ref);
+    setIngredientId(ref.id);
+    setName(ref.name);
+    if (ref.default_qty !== null && ref.default_qty !== undefined && ref.default_unit) {
+      setQty(String(ref.default_qty));
+      setUnit(ref.default_unit);
+    }
+  }
+
+  function reset() {
+    setName("");
+    setQty("");
+    setUnit("");
+    setIngredientId(null);
+    setPicked(null);
+  }
 
   async function submit() {
     const trimmed = name.trim();
@@ -238,9 +246,8 @@ function AddShoppingForm({ workspaceId, week, online }: { workspaceId: string; w
       await host.showAlert("Название — обязательно.");
       return;
     }
-    const trimmedQty = qty.trim();
-    const parsed = trimmedQty === "" ? undefined : Number(trimmedQty.replace(",", "."));
-    if (parsed !== undefined && !(Number.isFinite(parsed) && parsed >= 0)) {
+    const parsed = parseQtyInput(qty);
+    if (parsed !== undefined && Number.isNaN(parsed)) {
       await host.showAlert("Количество — число от 0.");
       return;
     }
@@ -258,14 +265,13 @@ function AddShoppingForm({ workspaceId, week, online }: { workspaceId: string; w
               week,
               name: trimmed,
               ...(parsed === undefined ? {} : { qty: parsed }),
-              ...(unit.trim() === "" ? {} : { unit: unit.trim() }),
+              ...(unit === "" ? {} : { unit }),
+              ...(ingredientId ? { ingredient_id: ingredientId } : {}),
             },
           ],
         },
       });
-      setName("");
-      setQty("");
-      setUnit("");
+      reset();
       host.haptic("success");
     } catch (cause) {
       host.haptic("error");
@@ -276,10 +282,26 @@ function AddShoppingForm({ workspaceId, week, online }: { workspaceId: string; w
   return (
     <section aria-label="Добавить в «Купить»">
       <div className="food-shop__add">
-        <TextField label="Что купить" value={name} maxLength={200} placeholder="Например: хлеб" onChange={(event) => setName(event.target.value)} />
+        <IngredientNameField
+          workspaceId={workspaceId}
+          label="Что купить"
+          placeholder="Например: хлеб"
+          name={name}
+          onName={changeName}
+          onPick={pick}
+        />
+        {picked && picked.suggestions.length > 0 && (
+          <QtyChips
+            suggestions={picked.suggestions}
+            onPick={(chip) => {
+              setQty(String(chip.qty));
+              setUnit(chip.unit);
+            }}
+          />
+        )}
         <div className="food-pantry__addrow">
           <TextField label="Количество" inputMode="decimal" value={qty} placeholder="Необязательно" onChange={(event) => setQty(event.target.value)} />
-          <TextField label="Единица" value={unit} placeholder="г, шт" onChange={(event) => setUnit(event.target.value)} />
+          <UnitField label="Единица" value={unit} onChange={setUnit} />
         </div>
         <Button variant="primary" loading={add.isPending} onClick={() => void submit()}>
           Добавить в «Купить»
@@ -311,7 +333,6 @@ export function ShoppingPanel({ workspaceId }: { workspaceId: string }) {
   const [editing, setEditing] = useState<FoodShoppingLine | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [queued, setQueued] = useState(0);
-  const [exportText, setExportText] = useState<string | null>(null);
 
   const aisleOrder = useMemo(() => prefs.data?.aisle_order ?? [], [prefs.data]);
 
@@ -408,33 +429,50 @@ export function ShoppingPanel({ workspaceId }: { workspaceId: string }) {
     }
   }
 
+  /** Sends the week list to every member of the space through the bot. */
   async function share() {
-    const lines = shopping.data?.lines ?? [];
-    let text: string | null = null;
-    try {
-      const { data, error } = await api.GET("/workspaces/{id}/food/shopping/export", {
-        params: { path: { id: workspaceId }, query: { week: shownWeek } },
-      });
-      if (!error && typeof data === "string") {
-        text = data;
-      }
-    } catch {
-      text = null;
+    if (!(await host.showConfirm("Отправить список всем участникам?"))) {
+      return;
     }
-    // The server text when it answers; otherwise the same format locally.
-    const fallback = buildShoppingExport(shownWeek, lines, aisleOrder);
-    const finalText = text ?? fallback;
-    setExportText(finalText);
     try {
-      const nav = navigator as Navigator & { share?: (data: { title: string; text: string }) => Promise<void> };
-      if (typeof nav.share === "function") {
-        await nav.share({ title: "Купить", text: finalText });
+      const { data, error } = await api.POST("/workspaces/{id}/food/shopping/share", {
+        params: { path: { id: workspaceId } },
+        body: { week: shownWeek },
+      });
+      if (error) {
+        const code = (error as { code?: string }).code;
+        if (code === "rate_limited") {
+          pushToast("Список уже отправляли меньше минуты назад, подождите.");
+        } else {
+          await host.showAlert(`Не удалось отправить: ${describeApiError(error)}`);
+        }
         return;
       }
-      await navigator.clipboard.writeText(finalText);
-      setMessage("Список скопирован — вставьте его, где удобно.");
-    } catch {
-      setMessage("Не удалось поделиться: скопируйте текст ниже.");
+      if (data.empty) {
+        pushToast("Список пуст — отправлять нечего.");
+        return;
+      }
+      host.haptic("success");
+      if (data.reached === 0) {
+        const fallback = buildShoppingExport(shownWeek, shopping.data?.lines ?? [], aisleOrder);
+        pushToast("Никто не получил список: нет привязанных мессенджеров.", {
+          action: {
+            label: "Скопировать",
+            onPress: () => {
+              void navigator.clipboard.writeText(fallback).then(
+                () => pushToast("Список скопирован — вставьте его, где удобно."),
+                () => pushToast("Не удалось скопировать."),
+              );
+            },
+          },
+        });
+        return;
+      }
+      const unreached = data.unreached.length > 0 ? ` Не дошли до: ${data.unreached.join(", ")}.` : "";
+      pushToast(`Отправлено: ${data.reached}.${unreached}`);
+    } catch (cause) {
+      host.haptic("error");
+      await host.showAlert(`Не удалось отправить: ${describeApiError(cause)}`);
     }
   }
 
@@ -540,23 +578,6 @@ export function ShoppingPanel({ workspaceId }: { workspaceId: string }) {
           Поделиться списком
         </Button>
       </div>
-      {exportText !== null && (
-        <section aria-label="Текст списка">
-          <h2 className="page__subtitle">Текст для отправки</h2>
-          <p className="food-shop__export">{exportText}</p>
-          <Button
-            size="s"
-            onClick={() => {
-              void navigator.clipboard.writeText(exportText).then(
-                () => setMessage("Список скопирован — вставьте его, где удобно."),
-                () => setMessage("Не удалось скопировать."),
-              );
-            }}
-          >
-            Скопировать
-          </Button>
-        </section>
-      )}
 
       <AddShoppingForm workspaceId={workspaceId} week={shownWeek} online={online} />
       {editing && <EditShoppingSheet workspaceId={workspaceId} week={shownWeek} line={editing} onClose={() => setEditing(null)} />}

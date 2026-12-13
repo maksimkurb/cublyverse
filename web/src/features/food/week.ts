@@ -2,7 +2,7 @@
 // Russian labels and number formatting. No React, no network.
 
 import type { FoodMeal, FoodPlanSummary } from "../../api/client";
-import { plural } from "./units";
+import { plural, unitShort } from "./units";
 
 /** Meal slots in serving order. */
 export const MEAL_ORDER: ReadonlyArray<FoodMeal> = ["breakfast", "lunch", "dinner", "snack"];
@@ -175,7 +175,8 @@ export function formatNeed(qty: number | null, unit: string | null): string {
   if (qty === null || qty === undefined) {
     return "без количества";
   }
-  return unit ? `${formatNum(qty)} ${unit}` : formatNum(qty);
+  const shown = unit ? unitShort(unit) : "";
+  return shown !== "" ? `${formatNum(qty)} ${shown}` : formatNum(qty);
 }
 
 /** Week balance as label/text pairs for the summary block. */

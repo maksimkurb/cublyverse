@@ -1461,10 +1461,13 @@ export interface paths {
          * Search the ingredient dictionary
          * @description Prefix and stem search over the approved ingredient dictionary (name and
          *     synonyms), folded the same way as the catalogue index (lower case, `ё`
-         *     as `е`), so `свек`, `свёкла` and `буряк` find свекла. Returns
-         *     `{id, name, aisle}` for the settings pickers of "never eat" and
-         *     "dislike". An empty query returns an empty list. Session only:
-         *     a personal access token gets `403`.
+         *     as `е`), with a trigram fallback for typos, so `свек`, `свёкла` and
+         *     `буряк` find свекла, and `молко` still finds молоко. Returns
+         *     `{id, name, aisle}` with the quick-amount hints (`default_qty`,
+         *     `default_unit`, `suggestions`) for the settings pickers of "never eat"
+         *     and "dislike" and for the «Дома» and «Купить» add forms. An empty query
+         *     returns an empty list. Session only: a personal access token gets
+         *     `403`.
          */
         get: operations["searchFoodIngredients"];
         put?: never;
@@ -1778,6 +1781,42 @@ export interface paths {
         get: operations["getFoodShoppingExport"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{id}/food/shopping/share": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send the shopping list to every member of the space
+         * @description Sends the «Купить» list of one week (the same text as
+         *     `GET /food/shopping/export`, without bought and hidden rows) through
+         *     the bot to every member of the space, each in their own delivery mode,
+         *     with the name of who shared it. Long lists are split into several
+         *     messages within the messenger limits, HTML-escaped. Tapping twice is
+         *     safe: a second call within a minute gets `429 rate_limited`. An empty
+         *     list sends nothing and answers `empty: true`. The answer tells how many
+         *     members received it (`reached`) and names the members without a linked
+         *     messenger (`unreached`), so the client can toast the result and offer
+         *     copying the text when nobody could be reached. Session only:
+         *     a personal access token gets `403`.
+         */
+        post: operations["shareFoodShoppingList"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3054,6 +3093,37 @@ export interface components {
              * @example produce
              */
             aisle: string;
+            /**
+             * Format: double
+             * @description Preselected quick amount for the «Дома» and «Купить» add forms,
+             *     derived server-side from the dictionary (unit weights, density,
+             *     pack sizes); `null` means no suggestion (spices and the like), so
+             *     the client leaves the amount empty.
+             * @example 1
+             */
+            default_qty: number | null;
+            /**
+             * @description Unit code of `default_qty` (`null` together with it); the client
+             *     shows it in Russian like any other unit.
+             * @example l
+             */
+            default_unit: string | null;
+            /** @description Quick quantity chips for the add forms, `default_qty` first (up to three). */
+            suggestions: components["schemas"]["FoodIngredientSuggestion"][];
+        };
+        /** @description One quick quantity chip for the «Дома» and «Купить» add forms. */
+        FoodIngredientSuggestion: {
+            /**
+             * Format: double
+             * @description Quantity of the chip.
+             * @example 1
+             */
+            qty: number;
+            /**
+             * @description Unit code of the chip.
+             * @example l
+             */
+            unit: string;
         };
         /**
          * @description What a member does not eat. Visible to every member; their notes and
@@ -3439,6 +3509,25 @@ export interface components {
         FoodShoppingManualBatch: {
             /** @description Lines to add; one batch is how the client posts "добавить недостающее". */
             items: components["schemas"]["FoodShoppingManualCreate"][];
+        };
+        /** @description Sends the «Купить» list of one week to every member of the space. */
+        FoodShoppingShareRequest: {
+            /**
+             * Format: date
+             * @description Monday of the week (`YYYY-MM-DD`) in the time zone of the space; defaults to the current week. A day that is not a Monday is `400`.
+             */
+            week?: string;
+        };
+        /** @description Who received the shared shopping list. */
+        FoodShoppingShareResult: {
+            /** @description True when the list had no rows to send; nothing was sent. */
+            empty: boolean;
+            /** @description Members who received the list. */
+            reached: number;
+            /** @description Display names of the members without a linked messenger, so the client can name them. */
+            unreached: string[];
+            /** @description Messages sent per reached member (long lists are split). */
+            chunks: number;
         };
         /** @description A stored hand-added shopping line. */
         FoodShoppingManual: {
@@ -3987,6 +4076,13 @@ export interface components {
             missing_equipment: string[];
             /** @description Warning for the screen (`null` when safe, equipped and the source on). */
             warning: string | null;
+            /**
+             * @description Dish photo for the week tile and the stream snapshot: the
+             *     placeholder for a catalogue recipe without a stored photo, a
+             *     signed imageproxy address for a stored photo, `null` for a space
+             *     recipe without one or a deleted recipe.
+             */
+            photo: string | null;
         };
         /** @description Balance of the week over the dishes with `status = planned`. */
         FoodPlanSummary: {
@@ -4124,6 +4220,12 @@ export interface components {
              * @description Number of views the rating breaks ties with.
              */
             views: number;
+            /**
+             * @description Candidate photo: the placeholder for a catalogue recipe without a
+             *     stored photo, a signed imageproxy address for a stored photo,
+             *     `null` for a space recipe without one.
+             */
+            photo: string | null;
             /** @description One or two lines about the candidate, from the features with the biggest score. */
             reasons: string[];
         };
@@ -9043,6 +9145,57 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    shareFoodShoppingList: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["FoodShoppingShareRequest"];
+            };
+        };
+        responses: {
+            /** @description How many members received the list. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoodShoppingShareResult"];
+                };
+            };
+            /** @description The week is not a Monday. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description A list was shared from this space less than a minute ago. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
         };
     };
     setFoodShoppingBought: {

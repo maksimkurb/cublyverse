@@ -276,6 +276,9 @@ type Deps struct {
 	Workspaces WorkspaceService
 	// Food backs the food operations. It is always wired by internal/app.
 	Food FoodService
+	// FoodHub fans the food live-update stream to the open SSE connections.
+	// It is always wired by internal/app.
+	FoodHub *food.Hub
 	// Craft backs the catalogue, stock and reference operations. It is always
 	// wired by internal/app.
 	Craft CraftService
@@ -326,6 +329,11 @@ func New(deps Deps) http.Handler {
 	// only touches /api/v1/* and never static files. The base path is stripped
 	// by the mount below, so the generated patterns are "/health", "/me", …
 	apiMux := http.NewServeMux()
+	// The live-update stream speaks SSE, not JSON, so it is excluded from the
+	// strict codegen and registered here, inside the session middleware.
+	if deps.FoodHub != nil {
+		apiMux.HandleFunc("GET /workspaces/{id}/food/stream", h.foodStream)
+	}
 	strict := gen.NewStrictHandlerWithOptions(h, nil, gen.StrictHTTPServerOptions{
 		RequestErrorHandlerFunc:  rejectRequest,
 		ResponseErrorHandlerFunc: failRequest,

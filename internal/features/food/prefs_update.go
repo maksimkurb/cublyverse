@@ -556,14 +556,22 @@ func (s *Service) DeleteNote(ctx context.Context, userID, workspaceID, noteID st
 // transaction that removes the membership. The leaver's personal settings and
 // their ratings and "never suggest" marks go, so their allergies and marks stop
 // applying; what the space owns (plan, favourites, comments, pantry, shopping)
-// stays. The pg_notify that closes the member's streams is added with F7-1,
-// using q.
+// stays. The departure is announced with pg_notify in the same transaction,
+// so the hub of every replica closes the member's streams only when the
+// removal commits.
 func removeMemberData(ctx context.Context, q *db.Queries, spaceID, userID pgtype.UUID) error {
 	if _, err := q.DeleteFoodMemberPrefs(ctx, db.DeleteFoodMemberPrefsParams{WorkspaceID: spaceID, UserID: userID}); err != nil {
 		return fmt.Errorf("delete member prefs: %w", err)
 	}
 	if _, err := q.DeleteFoodMemberFeedback(ctx, db.DeleteFoodMemberFeedbackParams{WorkspaceID: spaceID, UserID: userID}); err != nil {
 		return fmt.Errorf("delete member feedback: %w", err)
+	}
+	payload, err := memberRemovedPayload(spaceID, userID)
+	if err != nil {
+		return err
+	}
+	if _, err := q.NotifyFood(ctx, payload); err != nil {
+		return fmt.Errorf("pg_notify member removed: %w", err)
 	}
 	return nil
 }

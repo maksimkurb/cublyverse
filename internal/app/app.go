@@ -56,6 +56,7 @@ type App struct {
 	runtime *unibot.Runtime
 	router  *bot.Router
 	mcp     *mcpserver.Server
+	foodHub *food.Hub
 
 	// delivery is the reminders messenger adapter; it is attached to the
 	// runtime in startBot.
@@ -123,7 +124,10 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 
 	// Food notifications use the same messenger delivery as reminders: it sends
 	// every message the way the recipient chose in their delivery mode.
-	foodService := food.New(st, workspaces, food.WithDelivery(delivery))
+	foodService := food.New(st, workspaces, food.WithDelivery(delivery), food.WithNotifier(food.NewPgNotifier(st)))
+	foodHub := food.NewHub(st, workspaces, food.DefaultStreamConfig())
+	foodHub.AttachService(foodService)
+	foodHub.Start(context.Background())
 
 	registry := NewRegistry(craft.NewFeature(craftService, craftOpts...), food.NewFeature(foodService), reminders.NewFeature(reminderService, logger,
 		reminders.WithTickInterval(cfg.RemindersTickIntervalOr()),
@@ -164,6 +168,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 		jobs:     NewRunner(logger),
 		auth:     authService,
 		mcp:      mcpServer,
+		foodHub:  foodHub,
 		delivery: delivery,
 	}
 
@@ -193,6 +198,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 		Workspaces:  workspaces,
 		Craft:       craftService,
 		Food:        foodService,
+		FoodHub:     foodHub,
 		FoodVoice:   cfg.Food.VoiceEnabled(),
 		MCP:         mcpServer.Handler(),
 	})
@@ -458,6 +464,9 @@ func (a *App) Close() {
 	a.closeOnce.Do(func() {
 		if a.runtime != nil {
 			_ = a.runtime.Close()
+		}
+		if a.foodHub != nil {
+			a.foodHub.Close()
 		}
 		if a.store != nil {
 			a.store.Close()

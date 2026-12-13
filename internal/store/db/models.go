@@ -339,6 +339,12 @@ type FoodPref struct {
 	UpdatedAt      time.Time          `json:"updated_at"`
 }
 
+type FoodPresence struct {
+	WorkspaceID pgtype.UUID `json:"workspace_id"`
+	UserID      pgtype.UUID `json:"user_id"`
+	LastSeen    time.Time   `json:"last_seen"`
+}
+
 type FoodPurchase struct {
 	ID          pgtype.UUID `json:"id"`
 	WorkspaceID pgtype.UUID `json:"workspace_id"`

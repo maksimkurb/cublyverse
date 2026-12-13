@@ -1,10 +1,25 @@
 package httpapi
 
 import (
+	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/maksimkurb/cublyverse/internal/features/food"
 )
+
+// stubImages signs every non-empty address and counts the calls, so the tests
+// can prove povarenok photos are never signed (their site answers 403).
+type stubImages struct{ calls *int }
+
+func (s stubImages) ServeHTTP(http.ResponseWriter, *http.Request) {}
+func (s stubImages) URL(raw string) string {
+	*s.calls++
+	if raw == "" {
+		return ""
+	}
+	return "/api/v1/images?s=signed"
+}
 
 func TestRecipeListToAPIKeepsNulls(t *testing.T) {
 	share := 0.5
@@ -17,7 +32,7 @@ func TestRecipeListToAPIKeepsNulls(t *testing.T) {
 		HiddenByEquipment: 3,
 		NextCursor:        "cursor",
 	}
-	got := recipeListToAPI(list)
+	got := (&handlers{}).recipeListToAPI(list)
 	if len(got.Items) != 1 || got.HiddenByEquipment != 3 {
 		t.Fatalf("list = %+v", got)
 	}
@@ -25,6 +40,10 @@ func TestRecipeListToAPIKeepsNulls(t *testing.T) {
 	if it.ImageUrl != nil || it.TotalMin != nil || it.Cuisine != nil || it.RatingValue != nil ||
 		it.Likes != nil || it.Kcal != nil || it.SourceUrl != nil || it.HaveShare == nil {
 		t.Fatalf("nulls = %+v", it)
+	}
+	// A povarenok recipe without a photo still carries the placeholder marker.
+	if it.ImageProxyUrl == nil || *it.ImageProxyUrl != food.PhotoPlaceholder {
+		t.Fatalf("proxy = %+v, want the placeholder", it)
 	}
 	if got.NextCursor == nil || *got.NextCursor != "cursor" {
 		t.Fatalf("cursor = %+v", got.NextCursor)
@@ -47,7 +66,7 @@ func TestRecipeCardToAPIHaveEnum(t *testing.T) {
 		Warning: &warning,
 		UnsafeFor: []food.UnsafeMember{{UserID: "u", DisplayName: "Аня"}},
 	}
-	got := recipeCardToAPI(card)
+	got := (&handlers{}).recipeCardToAPI(card)
 	if len(got.Ingredients) != 2 {
 		t.Fatalf("ingredients = %+v", got.Ingredients)
 	}
@@ -56,5 +75,68 @@ func TestRecipeCardToAPIHaveEnum(t *testing.T) {
 	}
 	if got.Warning == nil || len(got.UnsafeFor) != 1 {
 		t.Fatalf("warning = %+v", got)
+	}
+}
+
+func TestRecipePhotosToAPI(t *testing.T) {
+	photo := "https://example.com/borsch.jpg"
+	stepPhoto := "https://example.com/step1.jpg"
+
+	var calls int
+	h := &handlers{deps: Deps{Images: stubImages{calls: &calls}}}
+
+	summary := food.RecipeSummary{
+		ID: "id", Title: "Борщ", Servings: 4, DishType: "soup",
+		SourceCode: "manual", SourceName: "Свои рецепты", ImageURL: &photo,
+	}
+	got := h.recipeSummaryToAPI(summary)
+	if got.ImageUrl == nil || *got.ImageUrl != photo {
+		t.Fatalf("raw = %v, want the stored address", got.ImageUrl)
+	}
+	if got.ImageProxyUrl == nil || !strings.HasPrefix(*got.ImageProxyUrl, "/api/v1/images?") {
+		t.Fatalf("proxy = %v, want a signed imageproxy address", got.ImageProxyUrl)
+	}
+
+	// Povarenok photos are never signed: the placeholder needs no request.
+	calls = 0
+	povarenok := food.RecipeSummary{
+		ID: "pid", Title: "Щи", Servings: 4, DishType: "soup",
+		SourceCode: "povarenok", SourceName: "Поварёнок", ImageURL: &photo,
+	}
+	gotPov := h.recipeSummaryToAPI(povarenok)
+	if gotPov.ImageProxyUrl == nil || *gotPov.ImageProxyUrl != food.PhotoPlaceholder {
+		t.Fatalf("povarenok proxy = %v, want the placeholder", gotPov.ImageProxyUrl)
+	}
+	if calls != 0 {
+		t.Fatalf("povarenok signed %d addresses, want none", calls)
+	}
+
+	// Without a proxy the client gets no address to fetch.
+	naked := (&handlers{}).recipeSummaryToAPI(summary)
+	if naked.ImageProxyUrl != nil {
+		t.Fatalf("proxy without Images = %q, want nil", *naked.ImageProxyUrl)
+	}
+
+	card := food.RecipeCard{
+		ID: "id", Title: "Борщ", Servings: 4, BaseServings: 4,
+		DishType: "soup", SourceCode: "manual", SourceName: "Свои рецепты",
+		ImageURL: &photo,
+		Steps: []food.RecipeCardStep{
+			{Pos: 0, Text: "Сварить.", ImageURL: &stepPhoto},
+			{Pos: 1, Text: "Подать."},
+		},
+	}
+	gotCard := h.recipeCardToAPI(card)
+	if gotCard.ImageProxyUrl == nil || !strings.HasPrefix(*gotCard.ImageProxyUrl, "/api/v1/images?") {
+		t.Fatalf("card proxy = %v, want a signed imageproxy address", gotCard.ImageProxyUrl)
+	}
+	if len(gotCard.Steps) != 2 {
+		t.Fatalf("steps = %+v", gotCard.Steps)
+	}
+	if gotCard.Steps[0].ImageProxyUrl == nil || !strings.HasPrefix(*gotCard.Steps[0].ImageProxyUrl, "/api/v1/images?") {
+		t.Fatalf("step proxy = %v, want a signed imageproxy address", gotCard.Steps[0].ImageProxyUrl)
+	}
+	if gotCard.Steps[1].ImageUrl != nil || gotCard.Steps[1].ImageProxyUrl != nil {
+		t.Fatalf("photo-less step = %+v, want nils", gotCard.Steps[1])
 	}
 }

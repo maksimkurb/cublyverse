@@ -2825,3 +2825,95 @@ a.wish-link:focus-visible {
   text-decoration: line-through;
   color: var(--muted);
 }
+
+.food-prefs__group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0 0 12px;
+  padding: 0;
+  border: 0;
+}
+
+.food-checkrow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 4px 0;
+  cursor: pointer;
+}
+
+.food-checkrow__label {
+  font-size: 15px;
+}
+
+.food-prefs__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0 20px;
+}
+
+.food-prefs__actions > * {
+  flex: 1 1 auto;
+}
+
+.food-switchrow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  font-size: 15px;
+}
+
+.food-aisle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 12px;
+}
+
+.food-aisle__name {
+  font-size: 15px;
+}
+
+.food-aisle__move {
+  display: flex;
+  gap: 4px;
+}
+
+.food-note {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+}
+
+.food-note__text {
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.food-note__meta {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.food-member {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+}
+
+.food-member__name {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.food-member__diet {
+  color: var(--muted);
+  font-size: 13px;
+}

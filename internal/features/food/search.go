@@ -10,7 +10,6 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
-	"github.com/maksimkurb/cublyverse/internal/features/food/nutrition"
 	"github.com/maksimkurb/cublyverse/internal/searchtext"
 	"github.com/maksimkurb/cublyverse/internal/store/db"
 	"github.com/maksimkurb/cublyverse/internal/workspace"
@@ -242,40 +241,6 @@ func (s *Service) spaceDiets(ctx context.Context, wid pgtype.UUID) (allergens []
 	return allergens, neverIDs, neverNames, nil
 }
 
-// neverInText reports whether a matched raw line names a "never eat" product:
-// every folded word of the product name starts a word of the folded line
-// (DESIGN §4, like the allergen stems).
-func neverInText(raw string, neverNames []string) bool {
-	words := strings.Fields(nutrition.Normalize(raw))
-	if len(words) == 0 {
-		return false
-	}
-	for _, name := range neverNames {
-		parts := strings.Fields(nutrition.Normalize(name))
-		if len(parts) == 0 {
-			continue
-		}
-		hit := true
-		for _, p := range parts {
-			found := false
-			for _, w := range words {
-				if strings.HasPrefix(w, p) {
-					found = true
-					break
-				}
-			}
-			if !found {
-				hit = false
-				break
-			}
-		}
-		if hit {
-			return true
-		}
-	}
-	return false
-}
-
 // SearchRecipes runs GET /recipes: one card per dish group, best first,
 // unsafe recipes hidden, missing equipment hidden or marked.
 func (s *Service) SearchRecipes(ctx context.Context, userID, workspaceID string, f SearchFilter) (RecipeList, error) {
@@ -480,6 +445,13 @@ func (r searchRow) views() int64 {
 	return r.rating.Views
 }
 
+func (r searchRow) title() string {
+	if r.row.ID.Valid {
+		return r.row.Title
+	}
+	return r.rating.Title
+}
+
 func (r searchRow) pos() searchPos {
 	key := r.rating.RatingBayes
 	return searchPos{Value: key, Views: r.views(), ID: workspace.FormatID(r.id())}
@@ -548,7 +520,7 @@ func (s *Service) filterSearchBatch(ctx context.Context, userID, workspaceID str
 		if len(kept) >= want {
 			continue
 		}
-		if len(neverNames) > 0 && violatesNever(safety[id], neverNames) {
+		if len(neverNames) > 0 && violatesNever(safety[id], r.title(), neverNames) {
 			continue
 		}
 		h := have[workspace.FormatID(id)]
@@ -562,9 +534,12 @@ func (s *Service) filterSearchBatch(ctx context.Context, userID, workspaceID str
 	return kept, examined, returned, hasReturned, nil
 }
 
-// violatesNever reports whether a matched raw line of the recipe names a
-// "never eat" product. Unmatched lines never count (DESIGN §4).
-func violatesNever(lines []db.FoodSearchSafetyLinesRow, neverNames []string) bool {
+// violatesNever reports whether the title or a matched raw line of the recipe
+// names a "never eat" product. Unmatched lines never count (DESIGN §4).
+func violatesNever(lines []db.FoodSearchSafetyLinesRow, title string, neverNames []string) bool {
+	if title != "" && neverInText(title, neverNames) {
+		return true
+	}
 	for _, l := range lines {
 		if !l.IngredientID.Valid {
 			continue

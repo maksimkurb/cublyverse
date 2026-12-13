@@ -251,8 +251,8 @@ func (s *Service) loadSuggestPool(ctx context.Context, wid pgtype.UUID, meals []
 			byRecipe[l.RecipeID] = append(byRecipe[l.RecipeID], l)
 		}
 		names := neverTextNames(diets, nameCacheOf(ctx, q, diets))
-		for id, lines := range byRecipe {
-			if violatesNever(lines, names) {
+		for id, r := range merged {
+			if violatesNever(byRecipe[id], r.title, names) {
 				delete(merged, id)
 			}
 		}

@@ -251,6 +251,70 @@ func (q *Queries) FoodHideSourceRecipes(ctx context.Context, source string) (int
 	return result.RowsAffected(), nil
 }
 
+const foodQualityLineTotals = `-- name: FoodQualityLineTotals :one
+SELECT count(*)::bigint AS lines,
+       count(*) FILTER (WHERE ri.ingredient_id IS NOT NULL)::bigint AS matched,
+       count(*) FILTER (WHERE ri.qty IS NOT NULL)::bigint AS with_qty,
+       count(*) FILTER (WHERE ri.ingredient_id IS NOT NULL AND ri.qty IS NOT NULL)::bigint AS matched_with_qty,
+       count(*) FILTER (WHERE ri.ingredient_id IS NOT NULL AND ri.qty IS NOT NULL AND ri.grams IS NOT NULL)::bigint AS matched_with_grams
+FROM food_recipe_ingredients ri
+JOIN (
+    SELECT id FROM food_recipes
+    WHERE workspace_id IS NULL AND canonical_id IS NULL AND hidden_at IS NULL
+    ORDER BY rating_bayes DESC NULLS LAST, id
+    LIMIT 10000
+) top ON top.id = ri.recipe_id
+`
+
+type FoodQualityLineTotalsRow struct {
+	Lines            int64 `json:"lines"`
+	Matched          int64 `json:"matched"`
+	WithQty          int64 `json:"with_qty"`
+	MatchedWithQty   int64 `json:"matched_with_qty"`
+	MatchedWithGrams int64 `json:"matched_with_grams"`
+}
+
+// The ingredient lines of the same 10 thousand best main versions: how many
+// are matched and how many of the matched lines with a quantity got grams.
+func (q *Queries) FoodQualityLineTotals(ctx context.Context) (FoodQualityLineTotalsRow, error) {
+	row := q.db.QueryRow(ctx, foodQualityLineTotals)
+	var i FoodQualityLineTotalsRow
+	err := row.Scan(
+		&i.Lines,
+		&i.Matched,
+		&i.WithQty,
+		&i.MatchedWithQty,
+		&i.MatchedWithGrams,
+	)
+	return i, err
+}
+
+const foodQualityRecipeCount = `-- name: FoodQualityRecipeCount :one
+SELECT count(*)::bigint AS total,
+       count(*) FILTER (WHERE top.all_matched)::bigint AS fully_matched
+FROM (
+    SELECT all_matched FROM food_recipes
+    WHERE workspace_id IS NULL AND canonical_id IS NULL AND hidden_at IS NULL
+    ORDER BY rating_bayes DESC NULLS LAST, id
+    LIMIT 10000
+) top
+`
+
+type FoodQualityRecipeCountRow struct {
+	Total        int64 `json:"total"`
+	FullyMatched int64 `json:"fully_matched"`
+}
+
+// The acceptance report of F2-9: recipes and fully matched recipes among the
+// 10 thousand best main versions of the visible catalogue (a main version has
+// no canonical_id; hidden recipes are out; the best go first by rating).
+func (q *Queries) FoodQualityRecipeCount(ctx context.Context) (FoodQualityRecipeCountRow, error) {
+	row := q.db.QueryRow(ctx, foodQualityRecipeCount)
+	var i FoodQualityRecipeCountRow
+	err := row.Scan(&i.Total, &i.FullyMatched)
+	return i, err
+}
+
 const foodRecipeAvailability = `-- name: FoodRecipeAvailability :one
 SELECT (r.hidden_at IS NOT NULL)::bool AS hidden, s.enabled AS source_enabled
 FROM food_recipes r

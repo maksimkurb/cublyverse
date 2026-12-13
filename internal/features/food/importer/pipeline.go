@@ -27,6 +27,10 @@ type Stage struct {
 	// import q is the transaction of the batch, so a stage failure rolls the
 	// batch back; in a recompute it is the plain connection pool.
 	Run func(ctx context.Context, q *db.Queries, ids []pgtype.UUID) error
+	// Finish, when set, runs once after an import ends, over the whole
+	// catalogue: for results that depend on all the recipes (the mean rating
+	// of a source, the main version of a group).
+	Finish func(ctx context.Context, q *db.Queries) error
 }
 
 // Pipeline is the ordered list of stages.
@@ -38,7 +42,21 @@ func NewPipeline(stages ...Stage) *Pipeline { return &Pipeline{stages: stages} }
 // DefaultStages is the list of the stages the module has, in order. Each of
 // F2-5, F2-8 and F2-6 appends its own.
 func DefaultStages() []Stage {
-	return []Stage{IngredientsStage(), FeaturesStage(), AllergensStage()}
+	// Rating runs before the duplicates: the main version is chosen by rating.
+	return []Stage{IngredientsStage(), FeaturesStage(), AllergensStage(), RatingStage(), DedupeStage()}
+}
+
+// Finish runs the Finish hook of every stage that has one.
+func (p *Pipeline) Finish(ctx context.Context, q *db.Queries) error {
+	for _, s := range p.stages {
+		if s.Finish == nil {
+			continue
+		}
+		if err := s.Finish(ctx, q); err != nil {
+			return fmt.Errorf("stage %s: %w", s.Name, err)
+		}
+	}
+	return nil
 }
 
 // Names returns the stage names in order.

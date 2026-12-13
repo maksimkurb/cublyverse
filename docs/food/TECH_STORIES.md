@@ -327,7 +327,7 @@ gastronom.ru, edimdoma.ru, iamcook.ru, eda.ru и food.ru, в `testdata`
 макета — клетчатка 6,5–7,5 г на порцию, `dish_type = soup`,
 `protein_kind = beef`. (FR-CAT-3, FR-CAT-5, FR-CAT-6, FR-SET-5)
 
-### ⬜ F2-6 — Дубли, рейтинг, отключение источника · M
+### ✅ F2-6 — Дубли, рейтинг, отключение источника · M
 Что сделать: `dedupe_key`, `canonical_id` (первой — безопасная версия),
 `rating_bayes` (формулы — DESIGN §3, константы — `importer/rating.go`);
 этап конвейера и `food recompute dedupe`. `food source disable|enable

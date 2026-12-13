@@ -218,6 +218,11 @@ func (r *Runner) RunPovarenok(ctx context.Context, cfg PovarenokConfig) (*Report
 		}
 		return nil, err
 	}
+	if r.Pipeline != nil {
+		if err := r.Pipeline.Finish(ctx, q); err != nil {
+			return nil, err
+		}
+	}
 	rep.Cursor.Row = total
 	elapse()
 	rep.Stats.Upserted = rep.Stats.Inserted + rep.Stats.Updated

@@ -54,6 +54,9 @@ commands:
                    progress and totals per source
   food recompute <stage>|all
                    rerun pipeline stages over the loaded recipes
+  food source disable|enable <code>
+                   hide or restore a source's recipes and re-elect the
+                   main versions of the duplicate groups
   docs mcp [--write] [--names]
                    print the MCP tool reference, rewrite docs/MCP.md between
                    the generated markers, or list the registered tool names

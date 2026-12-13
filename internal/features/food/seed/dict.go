@@ -25,8 +25,9 @@ type TitleWord struct {
 
 // EquipmentWord maps a step-text stem to equipment (equipment_words.csv).
 // Strength is "hard" (required) or "soft" (a hint).
+// Match is "prefix" (a word starts with Stem) or "word" (equals it, e.g. «вок»).
 type EquipmentWord struct {
-	Stem, EquipmentCode, Strength, Note string
+	Stem, EquipmentCode, Strength, Note, Match string
 }
 
 // OptionalMarker is a word that makes an ingredient optional
@@ -87,9 +88,9 @@ func LoadDictionaries(fsys fs.FS, set *Set) (*Dictionaries, error) {
 		return nil, err
 	}
 	if d.EquipmentWords, err = readTable(fsys, "equipment_words.csv",
-		[]string{"stem", "equipment_code", "strength", "note"},
+		[]string{"stem", "equipment_code", "strength", "note", "match"},
 		func(r row) (EquipmentWord, error) {
-			w := EquipmentWord{r.req("stem"), r.req("equipment_code"), r.oneOf("strength", strengthLevels), r.get("note")}
+			w := EquipmentWord{r.req("stem"), r.req("equipment_code"), r.oneOf("strength", strengthLevels), r.get("note"), r.oneOf("match", matchKinds)}
 			if w.EquipmentCode != "" && !equipment[w.EquipmentCode] {
 				r.fail("equipment_code", fmt.Sprintf("unknown equipment %q (not in food_equipment.csv)", w.EquipmentCode))
 			}

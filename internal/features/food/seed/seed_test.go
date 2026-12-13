@@ -20,7 +20,7 @@ func fixture(over map[string]string) fstest.MapFS {
 		"food_known_dishes.csv":          {Data: []byte("title,kind\nборщ,liked\n")},
 		"rubric_map.csv":                 {Data: []byte("rubric,level,recipes,dish_type,cuisine,equipment\nСупы,1,5,soup,russian,wok|stove\n")},
 		"title_words.csv":                {Data: []byte("stem,match,dish_type,cuisine,note\nборщ,prefix,soup,russian,\n")},
-		"equipment_words.csv":            {Data: []byte("stem,equipment_code,strength,note\nвок,wok,hard,\n")},
+		"equipment_words.csv":            {Data: []byte("stem,equipment_code,strength,note,match\nвок,wok,hard,,word\n")},
 		"equipment_optional_markers.csv": {Data: []byte("marker,match\nили,word\n")},
 	}
 	for name, content := range over {
@@ -64,7 +64,7 @@ func TestLoadRejectsBadCodes(t *testing.T) {
 		{"missing column", map[string]string{"food_aisles.csv": "code,name\ngrocery,Бакалея\n"}, false, `missing column "sort"`},
 		{"known dish kind", map[string]string{"food_known_dishes.csv": "title,kind\nборщ,maybe\n"}, false, `unknown code "maybe"`},
 		{"dictionary dish type", map[string]string{"rubric_map.csv": "rubric,level,recipes,dish_type,cuisine,equipment\nСупы,1,5,gruel,,\n"}, true, `unknown code "gruel"`},
-		{"dictionary equipment", map[string]string{"equipment_words.csv": "stem,equipment_code,strength,note\nпар,steamer,hard,\n"}, true, `unknown equipment "steamer"`},
+		{"dictionary equipment", map[string]string{"equipment_words.csv": "stem,equipment_code,strength,note,match\nпар,steamer,hard,,prefix\n"}, true, `unknown equipment "steamer"`},
 		{"dictionary cuisine", map[string]string{"title_words.csv": "stem,match,dish_type,cuisine,note\nборщ,prefix,soup,martian,\n"}, true, `unknown cuisine "martian"`},
 	}
 	for _, tt := range tests {

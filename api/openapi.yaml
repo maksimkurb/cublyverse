@@ -3044,6 +3044,111 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
 
+  /workspaces/{id}/food/shopping/export:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+    get:
+      operationId: getFoodShoppingExport
+      tags:
+        - food
+      summary: Shopping list as plain text
+      description: |
+        The "Купить" list of one week as plain text for sharing: one line per
+        row grouped under its aisle in the aisle order of the space. Bought and
+        hidden rows are skipped. The first line is the week ("Купить, неделя с
+        15.12"), then each aisle gives its name and lines like "— морковь
+        450 г"; rows without a quantity ("по вкусу") give the name only.
+        Session only: a personal access token gets `403`.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      parameters:
+        - name: week
+          in: query
+          required: false
+          description: Monday of the week (`YYYY-MM-DD`) in the time zone of the space; defaults to the current week. A day that is not a Monday is `400`.
+          schema:
+            type: string
+            format: date
+      responses:
+        "200":
+          description: The list as plain text.
+          content:
+            text/plain:
+              schema:
+                type: string
+        "400":
+          description: The week is not a Monday.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /workspaces/{id}/food/shopping/{key}/bought:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+      - name: key
+        in: path
+        required: true
+        description: Product key of the computed row (`ing:<ingredient id>` or `name:<normalized name>`, URL-encoded).
+        schema:
+          type: string
+    put:
+      operationId: setFoodShoppingBought
+      tags:
+        - food
+      summary: Mark a shopping row bought or not
+      description: |
+        Marks the product bought (`bought: true`) or takes the mark back
+        (`bought: false`). Marking stores the purchase with the quantity of the
+        row and adds the product to "Дома": `level` is `have`, the quantity is
+        the bought one, the place follows the aisle of the product (frozen goes
+        to the freezer; produce, dairy and meat with fish to the fridge; the
+        rest to the cupboard), and the best-before date is today plus the
+        default shelf life of the ingredient (none when unknown). Marking twice
+        from two devices still makes a single "Дома" row. Unmarking removes the
+        purchase; the "Дома" row is removed too unless it was changed after the
+        purchase, in which case only its link to the purchase is cleared. A
+        repeated `op_id` changes nothing; the same `op_id` with another
+        operation is `409 op_conflict`. Session only: a personal access token
+        gets `403`.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FoodShoppingBoughtPut"
+      responses:
+        "200":
+          description: The purchase after the change (not bought when the mark was taken back).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FoodShoppingBought"
+        "400":
+          description: A value is invalid (bad product key, bad week, no `op_id`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
   /workspaces/{id}/food/recipes:
     parameters:
       - $ref: "#/components/parameters/WorkspaceID"
@@ -5389,6 +5494,57 @@ components:
         hidden:
           type: boolean
           description: True hides the row.
+
+    FoodShoppingBoughtPut:
+      type: object
+      additionalProperties: false
+      description: Mark a shopping row bought or take the mark back.
+      required:
+        - week
+        - bought
+        - op_id
+      properties:
+        week:
+          type: string
+          format: date
+          description: Monday of the week the row belongs to.
+        bought:
+          type: boolean
+          description: True marks the product bought, false takes the mark back.
+        op_id:
+          type: string
+          description: Client operation id; a repeat changes nothing, another operation with the same id is `409 op_conflict`.
+
+    FoodShoppingBought:
+      type: object
+      additionalProperties: false
+      description: The purchase of one shopping row (not bought once the mark is taken back).
+      required:
+        - product_key
+        - week
+        - bought
+        - qty
+        - unit
+      properties:
+        product_key:
+          type: string
+          description: Product the purchase is for.
+        week:
+          type: string
+          format: date
+          description: Monday of the week the purchase belongs to.
+        bought:
+          type: boolean
+          description: True when the product is marked bought this week.
+        qty:
+          type: number
+          format: double
+          nullable: true
+          description: Bought quantity; `null` when the row has no number ("по вкусу").
+        unit:
+          type: string
+          nullable: true
+          description: Unit code of `qty`.
 
     FoodRecipeSummary:
       type: object

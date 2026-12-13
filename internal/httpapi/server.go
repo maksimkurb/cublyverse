@@ -152,6 +152,12 @@ type FoodService interface {
 	DeleteShoppingManualLine(ctx context.Context, userID, workspaceID, lineID string) error
 	AdjustShoppingManualLine(ctx context.Context, userID, workspaceID, lineID, opID string, delta float64) (food.ShoppingManualLine, error)
 	SetShoppingOverride(ctx context.Context, userID, workspaceID, productKey, week string, qty *float64, unit *string, hidden bool) (food.ShoppingOverride, error)
+	// Bought mark of a shopping row (F6-3): stores the purchase and the
+	// "Дома" row, or takes both back.
+	SetShoppingBought(ctx context.Context, userID, workspaceID, productKey, week string, bought bool, opID string) (food.ShoppingPurchase, error)
+	// Shopping list as plain text (F6-5): aisles in the order of the space,
+	// without bought and hidden rows.
+	ExportShoppingList(ctx context.Context, userID, workspaceID, week string) (string, error)
 }
 
 // CraftService is the craft supplies business logic. The real implementation is

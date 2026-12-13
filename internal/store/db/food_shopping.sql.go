@@ -7,9 +7,117 @@ package db
 
 import (
 	"context"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
 )
+
+const clearEditedFoodPantryPurchase = `-- name: ClearEditedFoodPantryPurchase :execrows
+UPDATE food_pantry_items
+SET purchase_id = NULL,
+    updated_at = now()
+WHERE workspace_id = $1
+  AND purchase_id = $2
+  AND updated_at > $3
+`
+
+type ClearEditedFoodPantryPurchaseParams struct {
+	WorkspaceID pgtype.UUID `json:"workspace_id"`
+	PurchaseID  pgtype.UUID `json:"purchase_id"`
+	UpdatedAt   time.Time   `json:"updated_at"`
+}
+
+// Keeps a "Дома" row changed after the purchase but forgets the purchase, so
+// taking the mark back does not delete the edits. Untouched rows (updated_at
+// not after bought_at) are left for the delete below.
+func (q *Queries) ClearEditedFoodPantryPurchase(ctx context.Context, arg ClearEditedFoodPantryPurchaseParams) (int64, error) {
+	result, err := q.db.Exec(ctx, clearEditedFoodPantryPurchase, arg.WorkspaceID, arg.PurchaseID, arg.UpdatedAt)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const createFoodPantryFromPurchase = `-- name: CreateFoodPantryFromPurchase :one
+INSERT INTO food_pantry_items (workspace_id, ingredient_id, name, qty, unit, level, location, expires_on, purchase_id, updated_by)
+VALUES ($1, $2, $3, $4, $5, 'have', $6, $7, $8, $9)
+RETURNING id, workspace_id, ingredient_id, name, qty, unit, level, location, expires_on, purchase_id, updated_by, updated_at
+`
+
+type CreateFoodPantryFromPurchaseParams struct {
+	WorkspaceID  pgtype.UUID `json:"workspace_id"`
+	IngredientID pgtype.UUID `json:"ingredient_id"`
+	Name         string      `json:"name"`
+	Qty          *float64    `json:"qty"`
+	Unit         *string     `json:"unit"`
+	Location     string      `json:"location"`
+	ExpiresOn    pgtype.Date `json:"expires_on"`
+	PurchaseID   pgtype.UUID `json:"purchase_id"`
+	UpdatedBy    pgtype.UUID `json:"updated_by"`
+}
+
+// The "Дома" row of a purchase: level have, the bought quantity, the place by
+// the aisle of the product and the date from its default shelf life. The
+// caller computed every value in Go; nothing is fixed up afterwards. A second
+// mark finds the row made by the first through ListFoodPantryByPurchase and
+// does not reach this insert, so two clients make a single row.
+func (q *Queries) CreateFoodPantryFromPurchase(ctx context.Context, arg CreateFoodPantryFromPurchaseParams) (FoodPantryItem, error) {
+	row := q.db.QueryRow(ctx, createFoodPantryFromPurchase,
+		arg.WorkspaceID,
+		arg.IngredientID,
+		arg.Name,
+		arg.Qty,
+		arg.Unit,
+		arg.Location,
+		arg.ExpiresOn,
+		arg.PurchaseID,
+		arg.UpdatedBy,
+	)
+	var i FoodPantryItem
+	err := row.Scan(
+		&i.ID,
+		&i.WorkspaceID,
+		&i.IngredientID,
+		&i.Name,
+		&i.Qty,
+		&i.Unit,
+		&i.Level,
+		&i.Location,
+		&i.ExpiresOn,
+		&i.PurchaseID,
+		&i.UpdatedBy,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const deleteFoodPurchase = `-- name: DeleteFoodPurchase :one
+DELETE FROM food_purchases
+WHERE workspace_id = $1
+  AND week = $2
+  AND product_key = $3
+RETURNING id, bought_at
+`
+
+type DeleteFoodPurchaseParams struct {
+	WorkspaceID pgtype.UUID `json:"workspace_id"`
+	Week        pgtype.Date `json:"week"`
+	ProductKey  string      `json:"product_key"`
+}
+
+type DeleteFoodPurchaseRow struct {
+	ID       pgtype.UUID `json:"id"`
+	BoughtAt time.Time   `json:"bought_at"`
+}
+
+// Takes the mark back, returning the purchase so the caller can tell an
+// untouched "Дома" row (updated_at not after bought_at) from an edited one.
+func (q *Queries) DeleteFoodPurchase(ctx context.Context, arg DeleteFoodPurchaseParams) (DeleteFoodPurchaseRow, error) {
+	row := q.db.QueryRow(ctx, deleteFoodPurchase, arg.WorkspaceID, arg.Week, arg.ProductKey)
+	var i DeleteFoodPurchaseRow
+	err := row.Scan(&i.ID, &i.BoughtAt)
+	return i, err
+}
 
 const deleteFoodShoppingManual = `-- name: DeleteFoodShoppingManual :execrows
 DELETE FROM food_shopping_manual
@@ -51,6 +159,58 @@ func (q *Queries) DeleteFoodShoppingOverride(ctx context.Context, arg DeleteFood
 	return result.RowsAffected(), nil
 }
 
+const deleteUntouchedFoodPantryByPurchase = `-- name: DeleteUntouchedFoodPantryByPurchase :execrows
+DELETE FROM food_pantry_items
+WHERE workspace_id = $1
+  AND purchase_id = $2
+  AND NOT (updated_at > $3)
+`
+
+type DeleteUntouchedFoodPantryByPurchaseParams struct {
+	WorkspaceID pgtype.UUID `json:"workspace_id"`
+	PurchaseID  pgtype.UUID `json:"purchase_id"`
+	UpdatedAt   time.Time   `json:"updated_at"`
+}
+
+// Removes the "Дома" rows of a purchase that nobody changed since.
+func (q *Queries) DeleteUntouchedFoodPantryByPurchase(ctx context.Context, arg DeleteUntouchedFoodPantryByPurchaseParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteUntouchedFoodPantryByPurchase, arg.WorkspaceID, arg.PurchaseID, arg.UpdatedAt)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const getFoodPurchase = `-- name: GetFoodPurchase :one
+SELECT id, workspace_id, week, product_key, qty, unit, bought_by, bought_at FROM food_purchases
+WHERE workspace_id = $1
+  AND week = $2
+  AND product_key = $3
+`
+
+type GetFoodPurchaseParams struct {
+	WorkspaceID pgtype.UUID `json:"workspace_id"`
+	Week        pgtype.Date `json:"week"`
+	ProductKey  string      `json:"product_key"`
+}
+
+// One week's purchase of a product, if it is marked bought.
+func (q *Queries) GetFoodPurchase(ctx context.Context, arg GetFoodPurchaseParams) (FoodPurchase, error) {
+	row := q.db.QueryRow(ctx, getFoodPurchase, arg.WorkspaceID, arg.Week, arg.ProductKey)
+	var i FoodPurchase
+	err := row.Scan(
+		&i.ID,
+		&i.WorkspaceID,
+		&i.Week,
+		&i.ProductKey,
+		&i.Qty,
+		&i.Unit,
+		&i.BoughtBy,
+		&i.BoughtAt,
+	)
+	return i, err
+}
+
 const listFoodAisles = `-- name: ListFoodAisles :many
 SELECT code, name, sort FROM food_aisles
 ORDER BY sort, code
@@ -66,6 +226,51 @@ func (q *Queries) ListFoodAisles(ctx context.Context) ([]FoodAisle, error) {
 	for rows.Next() {
 		var i FoodAisle
 		if err := rows.Scan(&i.Code, &i.Name, &i.Sort); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listFoodPantryByPurchase = `-- name: ListFoodPantryByPurchase :many
+SELECT id, workspace_id, ingredient_id, name, qty, unit, level, location, expires_on, purchase_id, updated_by, updated_at FROM food_pantry_items
+WHERE workspace_id = $1
+  AND purchase_id = $2
+`
+
+type ListFoodPantryByPurchaseParams struct {
+	WorkspaceID pgtype.UUID `json:"workspace_id"`
+	PurchaseID  pgtype.UUID `json:"purchase_id"`
+}
+
+// The "Дома" rows made by one purchase (normally one; see the story F6-3).
+func (q *Queries) ListFoodPantryByPurchase(ctx context.Context, arg ListFoodPantryByPurchaseParams) ([]FoodPantryItem, error) {
+	rows, err := q.db.Query(ctx, listFoodPantryByPurchase, arg.WorkspaceID, arg.PurchaseID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []FoodPantryItem{}
+	for rows.Next() {
+		var i FoodPantryItem
+		if err := rows.Scan(
+			&i.ID,
+			&i.WorkspaceID,
+			&i.IngredientID,
+			&i.Name,
+			&i.Qty,
+			&i.Unit,
+			&i.Level,
+			&i.Location,
+			&i.ExpiresOn,
+			&i.PurchaseID,
+			&i.UpdatedBy,
+			&i.UpdatedAt,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -319,6 +524,51 @@ func (q *Queries) ListFoodShoppingPlanLines(ctx context.Context, arg ListFoodSho
 		return nil, err
 	}
 	return items, nil
+}
+
+const upsertFoodPurchase = `-- name: UpsertFoodPurchase :one
+INSERT INTO food_purchases (workspace_id, week, product_key, qty, unit, bought_by)
+VALUES ($1, $2, $3, $4, $5, $6)
+ON CONFLICT (workspace_id, week, product_key)
+DO UPDATE SET qty = excluded.qty,
+              unit = excluded.unit
+RETURNING id, workspace_id, week, product_key, qty, unit, bought_by, bought_at
+`
+
+type UpsertFoodPurchaseParams struct {
+	WorkspaceID pgtype.UUID `json:"workspace_id"`
+	Week        pgtype.Date `json:"week"`
+	ProductKey  string      `json:"product_key"`
+	Qty         *float64    `json:"qty"`
+	Unit        *string     `json:"unit"`
+	BoughtBy    pgtype.UUID `json:"bought_by"`
+}
+
+// Marks the product bought with the quantity of the shopping row. A second
+// mark (two clients tapping "bought") rewrites the quantity but keeps the
+// first bought_at, so the "Дома" row still counts as untouched. Bought rows
+// are read back by ListFoodPurchases for shopping.Build.
+func (q *Queries) UpsertFoodPurchase(ctx context.Context, arg UpsertFoodPurchaseParams) (FoodPurchase, error) {
+	row := q.db.QueryRow(ctx, upsertFoodPurchase,
+		arg.WorkspaceID,
+		arg.Week,
+		arg.ProductKey,
+		arg.Qty,
+		arg.Unit,
+		arg.BoughtBy,
+	)
+	var i FoodPurchase
+	err := row.Scan(
+		&i.ID,
+		&i.WorkspaceID,
+		&i.Week,
+		&i.ProductKey,
+		&i.Qty,
+		&i.Unit,
+		&i.BoughtBy,
+		&i.BoughtAt,
+	)
+	return i, err
 }
 
 const upsertFoodShoppingOverride = `-- name: UpsertFoodShoppingOverride :one

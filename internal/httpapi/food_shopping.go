@@ -196,3 +196,56 @@ func (h *handlers) SetFoodShoppingOverride(ctx context.Context, request gen.SetF
 	}
 	return gen.SetFoodShoppingOverride200JSONResponse(out), nil
 }
+
+// SetFoodShoppingBought implements PUT /api/v1/workspaces/{id}/food/shopping/{key}/bought.
+func (h *handlers) SetFoodShoppingBought(ctx context.Context, request gen.SetFoodShoppingBoughtRequestObject) (gen.SetFoodShoppingBoughtResponseObject, error) {
+	principal, ok := h.principalID(ctx)
+	if !ok {
+		return gen.SetFoodShoppingBought401JSONResponse{UnauthorizedJSONResponse: unauthorizedFood()}, nil
+	}
+	if request.Body == nil {
+		return gen.SetFoodShoppingBought400JSONResponse(errorPayload(codeBadRequest, msgBadRequest)), nil
+	}
+	if request.Body.OpId == "" {
+		return gen.SetFoodShoppingBought400JSONResponse(errorPayload(codeBadRequest, msgFoodOpRequired)), nil
+	}
+	b := request.Body
+	p, err := h.deps.Food.SetShoppingBought(ctx, principal, request.Id, request.Key,
+		b.Week.Format("2006-01-02"), b.Bought, b.OpId)
+	if err != nil {
+		switch status, code, message := pantryFailure(err); status {
+		case http.StatusBadRequest:
+			return gen.SetFoodShoppingBought400JSONResponse(errorPayload(code, message)), nil
+		case http.StatusNotFound:
+			return gen.SetFoodShoppingBought404JSONResponse{NotFoundJSONResponse: notFoundFoodCode(code, message)}, nil
+		case http.StatusConflict:
+			return gen.SetFoodShoppingBought409JSONResponse{ConflictJSONResponse: conflictFood(code, message)}, nil
+		}
+		return nil, err
+	}
+	day, _ := time.Parse("2006-01-02", p.Week)
+	out := gen.FoodShoppingBought{ProductKey: p.ProductKey, Week: openapi_types.Date{Time: day}, Bought: p.Bought, Qty: p.Qty}
+	if p.Unit != "" {
+		out.Unit = &p.Unit
+	}
+	return gen.SetFoodShoppingBought200JSONResponse(out), nil
+}
+
+// GetFoodShoppingExport implements GET /api/v1/workspaces/{id}/food/shopping/export.
+func (h *handlers) GetFoodShoppingExport(ctx context.Context, request gen.GetFoodShoppingExportRequestObject) (gen.GetFoodShoppingExportResponseObject, error) {
+	principal, ok := h.principalID(ctx)
+	if !ok {
+		return gen.GetFoodShoppingExport401JSONResponse{UnauthorizedJSONResponse: unauthorizedFood()}, nil
+	}
+	text, err := h.deps.Food.ExportShoppingList(ctx, principal, request.Id, planWeekParam(request.Params.Week))
+	if err != nil {
+		switch status, code, message := pantryFailure(err); status {
+		case http.StatusBadRequest:
+			return gen.GetFoodShoppingExport400JSONResponse(errorPayload(code, message)), nil
+		case http.StatusNotFound:
+			return gen.GetFoodShoppingExport404JSONResponse{NotFoundJSONResponse: notFoundFoodCode(code, message)}, nil
+		}
+		return nil, err
+	}
+	return gen.GetFoodShoppingExport200TextResponse(text), nil
+}

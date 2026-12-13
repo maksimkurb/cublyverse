@@ -72,7 +72,9 @@ func (f *shoppingFixture) recipe(t *testing.T, title string, servings int, lines
 	for i, l := range lines {
 		var ing any
 		if name := l[0].(string); name != "" {
-			ing = f.ids[name]
+			if id, ok := f.ids[name]; ok {
+				ing = id
+			}
 		}
 		f.exec(t, `INSERT INTO food_recipe_ingredients (recipe_id, pos, ingredient_id, raw, qty, unit, grams) VALUES ($1::uuid, $2, $3::uuid, $4, $5, $6, $7)`,
 			id, i, ing, l[0].(string), l[1], l[2], l[3])

@@ -34,12 +34,13 @@
 - Голосом менять план и списки; изменения агента — только после
   подтверждения человеком.
 - Масштаб: 2–4 участника в пространстве, один-два устройства на человека;
-  каталог в сотни тысяч рецептов, подбор — по нескольким тысячам лучших.
+  каталог около 156 тыс. рецептов (датасеты Hugging Face), подбор — по нескольким тысячам лучших.
 
 ### Не цели первого выпуска
 
 | Что | Почему |
 |---|---|
+| Импорт по ссылке и обход сайтов (eda.ru, food.ru) | Решение владельца 13.12.2026 (N-1): в каталог идут только подготовленные датасеты; сайты не трогаем. Описано в §3 как «после выпуска» (F2-2, F2-3, F3-5, F9-7). |
 | Голосовые сообщения боту | `unibot` получает только текст; нужна доработка адаптеров (§8). |
 | Прямые изменения через MCP (`food:write`) | Ни одному клиенту не нужны; обходят подтверждение (§7). |
 | Обучение подбора на оценках (F11) | Сначала нужны оценки реальной семьи. |
@@ -53,7 +54,7 @@
 ## 1. Место в Cublyverse
 
 ```text
-WebApp (экраны food)    бот (ссылки, кнопки)    MCP /mcp (food_*)        Hermes / LLM
+WebApp (экраны food)    бот (кнопки)           MCP /mcp (food_*)        Hermes / LLM
         │                       │                     │                         ▲
   internal/httpapi        internal/bot          internal/mcpserver              │ OpenAI-совместимые
         └───────────┬───────────┴─────────────────────┘                         │ /v1/chat/completions
@@ -64,11 +65,11 @@ WebApp (экраны food)    бот (ссылки, кнопки)    MCP /mcp (f
           ├── suggest/          подбор недели (чистые функции, weights.go)
           ├── shopping/         расчёт «Купить» при чтении (чистые функции)
           ├── units/            единицы, округление, масштабирование
-          ├── importer/         eda.ru, food.ru, povarenok parquet, URL
+          ├── importer/         povarenok (parquet), eda (CSV); после выпуска: сайты, URL
           ├── nutrition/        справочник, аллергены, клетчатка, ярлыки
           ├── agent/            клиент STT и LLM, проверка ops
           ├── seed/data/        справочники и словари для `food seed` (N-2, N-3, N-9)
-          └── testdata/         страницы источников для тестов
+          └── testdata/         синтетические фикстуры источников для тестов (страниц сайтов нет, N-1)
                     │
              internal/store (sqlc) → PostgreSQL
 ```
@@ -94,9 +95,9 @@ MCP-инструменты с аргументом `space`, свой `Service.Re
 | `internal/httpapi/session.go` | Без изменений: `patPermission` уже закрывает для PAT все незаписанные пути. Добавить тест, что маршруты food с PAT получают 403. |
 | `internal/auth/tokens.go` | `ScopeFoodRead`, `ScopeFoodPropose` с описаниями и текстом согласия. |
 | `internal/mcpserver/tools_spaces.go` | Все три строки, перечисляющие приложения (описание `spaces_list`, `jsonschema` поля `app`, текст ошибки), знают `food`. |
-| `internal/bot/router.go` | Цепочка текстовых обработчиков перед `Fallback`: фича регистрирует обработчик, который берёт сообщение, если может; иначе срабатывает обычный ответ. |
+| `internal/bot/router.go` | **После выпуска (F9-7).** Цепочка текстовых обработчиков перед `Fallback`: фича регистрирует обработчик ссылок, который берёт сообщение, если может; иначе срабатывает обычный ответ. В первом выпуске не нужна: кнопки предложений (§8) идут через `unibot`. |
 | `internal/store/store.go` | `InTxOptions(ctx, pgx.TxOptions, fn)` для транзакции `REPEATABLE READ`. |
-| `internal/imageproxy/imageproxy.go` → новый `internal/netguard` | Из imageproxy выносятся: `netguard.WebURL(raw string) (*url.URL, error)` (бывший `webAddress`: схема, пустой хост, userinfo), `netguard.Control(ports ...int)` (бывшие `publicOnly`, `public`, `reserved`) и `netguard.CheckRedirect(max int)`. imageproxy оставляет свой лимит 5 редиректов, порты 80/443, `Transport` без прокси окружения и параметр `control` у `newProxy` для тестов; тест `publicOnly` переезжает в `netguard`. Импорт по ссылке: те же порты, 3 редиректа. |
+| `internal/imageproxy/imageproxy.go` → новый `internal/netguard` | **После выпуска (F3-5), нужен только импорту по ссылке.** Из imageproxy выносятся: `netguard.WebURL(raw string) (*url.URL, error)` (бывший `webAddress`: схема, пустой хост, userinfo), `netguard.Control(ports ...int)` (бывшие `publicOnly`, `public`, `reserved`) и `netguard.CheckRedirect(max int)`. imageproxy оставляет свой лимит 5 редиректов, порты 80/443, `Transport` без прокси окружения и параметр `control` у `newProxy` для тестов; тест `publicOnly` переезжает в `netguard`. Импорт по ссылке: те же порты, 3 редиректа. |
 | `internal/config` | Переменные из §8. |
 | `internal/app/app.go` | Сборка сервиса food, регистрация задач, передача того же `messengerDelivery`. Food принимает интерфейс с тем же набором методов, что `reminders.Delivery` (`Send`, `Edit`, `Delete`), поэтому `internal/app/delivery.go` не меняется. |
 | `cmd/cublyverse` | Подкоманды `food import run <source>`, `food import status`, `food source disable|enable <code>`, `food seed`, `food ingredients drafts|approve <id>|resolve --limit N`, `food recompute ingredients|features|allergens|dedupe|all`. |
@@ -119,9 +120,10 @@ MCP-инструменты с аргументом `space`, свой `Service.Re
 Новые зависимости:
 
 - Go: `github.com/parquet-go/parquet-go` (только команда импорта povarenok);
-  `golang.org/x/net/html` становится прямой зависимостью (разбор страниц);
-  sitemap — `encoding/xml`; robots.txt — `github.com/temoto/robotstxt`
-  (группы агентов, шаблоны, `Crawl-delay`).
+  CSV датасета eda.ru — `encoding/csv` из стандартной библиотеки.
+  После выпуска, для обхода сайтов и импорта по ссылке: `golang.org/x/net/html`
+  становится прямой зависимостью (разбор страниц); sitemap — `encoding/xml`;
+  robots.txt — `github.com/temoto/robotstxt` (группы агентов, шаблоны, `Crawl-delay`).
 - PostgreSQL: `pg_trgm`. С PostgreSQL 13 расширение доверенное, его создаёт
   роль с правом `CREATE` на базу; в `postgres:17` из compose и в
   testcontainers оно есть. Это первая миграция с `CREATE EXTENSION`.
@@ -149,10 +151,10 @@ MCP-инструменты с аргументом `space`, свой `Service.Re
 
 | Таблица | Поля | Ключи и ограничения |
 |---|---|---|
-| `food_sources` | `code` (`eda`, `foodru`, `povarenok`, `url`, `manual`), `name`, `enabled`, `attribution` | PK `code`. |
+| `food_sources` | `code` (`eda`, `foodru`, `povarenok`, `url`, `manual`), `name`, `enabled`, `attribution` | PK `code`. В первом выпуске рецепты есть у `povarenok`, `eda` (датасет) и `manual`; `foodru` и `url` заведены сидом заранее и ждут обхода и импорта по ссылке (после выпуска). |
 | `food_recipes` | **источник:** `id`, `workspace_id NULL`, `source`, `source_id`, `source_url`, `source_lastmod`, `content_hash`, `imported_at`, `hidden_at` | Уникальный `(source, source_id, coalesce(workspace_id, '00000000-…'))`. `source_id`: id сайта; для `url` — sha256 нормализованного URL; для `manual` — UUID. |
 | | **дубли и рейтинг:** `canonical_id NULL`, `dedupe_key`, `rating_value`, `rating_count`, `views`, `likes`, `rating_bayes` | `canonical_id → food_recipes(id)`, у главной версии `NULL`. |
-| | **описание:** `title`, `description`, `cuisine`, `course[]`, `dish_type`, `protein_kind`, `servings`, `total_min`, `image_url NULL` | `cuisine` — код из `food_cuisines` (ниже). `dish_type` ∈ `soup`, `stew`, `main`, `side`, `salad`, `porridge`, `breakfast`, `bake`, `dessert`, `drink`, `other`. `protein_kind` — как у ингредиента, по основному ингредиенту. |
+| | **описание:** `title`, `description`, `cuisine`, `course[]`, `dish_type`, `protein_kind`, `servings`, `total_min`, `image_url NULL` | `cuisine` — код из `food_cuisines` (ниже). `dish_type` ∈ `soup`, `stew`, `main`, `side`, `salad`, `porridge`, `breakfast`, `bake`, `dessert`, `drink`, `snack` (закуски и бутерброды), `other`. `protein_kind` — как у ингредиента, по основному ингредиенту. |
 | | **питание на порцию:** `kcal`, `protein`, `fat`, `carbs`, `fiber`, `fiber_partial`, `labels[]` | `labels` ⊂ {`fiber_high`, `low_fat`}. |
 | | **аллергены:** `allergens[]`, `all_matched` | Вычисляются (§4, «Аллергены»); GIN-индекс по `allergens`. |
 | | **поиск и разметка:** `search tsvector`, `steps_annotated_at` | `search` — generated из `title` (вес A) и `description` (вес B) после нормализации `craft_search_text`, конфигурация `russian`. |
@@ -162,7 +164,7 @@ MCP-инструменты с аргументом `space`, свой `Service.Re
 | `food_ingredients` | `id`, `name`, `synonyms[]`, `aisle`, `protein_kind`, `piece_grams NULL`, `ml_grams NULL`, `staple`, `spicy`, `kcal`, `protein`, `fat`, `carbs`, `fiber` (на 100 г), `allergens[]`, `fdc_id NULL`, `default_shelf_days NULL`, `status` | `status` ∈ `approved`, `draft`. `allergens` ⊂ коды аллергенов (ниже). `protein_kind` ∈ `chicken`, `turkey`, `duck`, `goose`, `beef`, `pork`, `lamb`, `rabbit`, `game` (дичь), `fish`, `legume`, `dairy`, `egg`, `none`; мясо — первые девять. Индекс `pg_trgm` по `name` и `synonyms`. |
 | `food_ingredient_unmatched` | `raw_norm`, `example_raw`, `seen_count`, `first_seen_at`, `resolved_ingredient_id NULL` | PK `raw_norm`. |
 | `food_aisles` | `code`, `name`, `sort` | Коды: `produce`, `dairy`, `meat_fish`, `grocery`, `bread`, `frozen`, `other`. |
-| `food_equipment` | `code`, `name`, `sort` | Коды: `stove`, `oven`, `microwave`, `multicooker`, `blender`, `mixer`, `kazan`, `grill`, `airfryer`, `pressure_cooker` (уточняет N-3). |
+| `food_equipment` | `code`, `name`, `sort` | Коды: `stove`, `oven`, `microwave`, `multicooker`, `blender`, `mixer`, `kazan`, `grill`, `airfryer`, `pressure_cooker`, `steamer` (пароварка), `deep_fryer` (фритюрница), `food_processor` (кухонный комбайн), `wok` (вок), `bread_maker` (хлебопечка) (уточняет N-3). |
 | `food_cuisines` | `code`, `name`, `familiar` | Коды: `russian`, `kazakh`, `uzbek`, `ukrainian`, `belarusian`, `georgian`, `caucasian`, `european`, `italian`, `asian`, `other`. Рубрики источников сводятся к ним при импорте. `other` (нет национального признака, около 80 % povarenok) нейтральна: не предлагается в опросе, не входит в `cuisines_prefer` и `cuisines_avoid`, подбор её не штрафует. |
 | `food_known_dishes` | `dedupe_key`, `title`, `kind` | `kind` ∈ `liked`, `avoid`. Загружается `cublyverse food seed` из `seed/data` (N-2: CSV `title,kind`). `dedupe_key` здесь — только лексемы названия; рецепт совпадает, если лексемы его названия содержат все лексемы ключа. |
 | `food_import_runs` | `source`, `started_at`, `cursor jsonb`, `stats jsonb`, `finished_at` | PK `(source, started_at)`. |
@@ -197,7 +199,7 @@ MCP-инструменты с аргументом `space`, свой `Service.Re
 | `food_presence` | `workspace_id`, `user_id`, `last_seen` | PK `(workspace_id, user_id)`. |
 | `food_proposals` | `id`, `workspace_id`, `user_id`, `source`, `screen NULL`, `transcript NULL`, `explanation`, `ops jsonb`, `memories jsonb`, `status`, `personal_status`, `error jsonb NULL`, `created_at`, `apply_until`, `purge_at`, `updated_at` | `source` ∈ `voice`, `mcp`. `screen` — `NULL` у MCP. `status` ∈ `pending`, `applied`, `rejected`, `expired`. `personal_status` ∈ `none`, `pending`, `applied`, `dropped` — личная часть (§7). |
 | `food_notifications_sent` | `workspace_id`, `user_id`, `kind`, `for_date` | PK все четыре поля. `kind` ∈ `weekly`, `morning`. `for_date` — местная дата отправки. |
-| `food_rate_events` | `user_id`, `kind`, `at` | Индекс `(user_id, kind, at)`. `kind` ∈ `voice`, `import`. Строка пишется до вызова внешнего сервиса; задача удаляет строки старше суток. |
+| `food_rate_events` | `user_id`, `kind`, `at` | Индекс `(user_id, kind, at)`. `kind` ∈ `voice`, `import` (`import` — импорт по ссылке, после выпуска). Строка пишется до вызова внешнего сервиса; задача удаляет строки старше суток. |
 
 `product_key` — `ing:<ingredient_id>` или `name:<нормализованное название>`.
 `week` — дата понедельника в `food_prefs.timezone`. Сервер отвергает `week`,
@@ -244,7 +246,7 @@ food_recipe_steps.timers  [{ seconds, span: [start, end) }]
 food_proposals.ops        [Op]          см. §7
 food_proposals.memories   [{ text, tags }]
 food_proposals.error      { code, op_index?, reason }
-food_import_runs.cursor   sitemap: { file, pos }; parquet: { row }
+food_import_runs.cursor   parquet и CSV: { row }; sitemap (после выпуска): { file, pos }
 food_import_runs.stats    { seen, upserted, unchanged, failed, last_error? }
 ```
 
@@ -257,59 +259,99 @@ food_import_runs.stats    { seen, upserted, unchanged, failed, last_error? }
 ## 3. Импорт каталога
 
 ```text
-список URL ─► скачать ─► разобрать ─► нормализовать ─► посчитать ─► склеить ─► ранжировать
- sitemap     1 запрос    JSON-LD      ингредиенты →    клетчатка,   dedupe_key  rating_bayes
- parquet     в 2,5 с     Recipe       справочник,      ярлыки,
-                                      qty/unit/grams   посуда, тип
+файл датасета ─► прочитать ─► нормализовать ─► посчитать ─► склеить ─► ранжировать
+ parquet, CSV     строка       ингредиенты →    клетчатка,   dedupe_key  rating_bayes
+ (Hugging Face)                справочник,      ярлыки,
+                               qty/unit/grams   посуда, тип
 ```
 
-Цифры по источникам — в [`SOURCES.md`](SOURCES.md):
+В первом выпуске каталог — только подготовленные датасеты Hugging Face
+(решение владельца 13.12.2026, N-1): сайты не обходятся, страницы сайтов в
+репозиторий не кладутся. Цифры по источникам — в [`SOURCES.md`](SOURCES.md):
 
 - **povarenok** — parquet `d0rj/povarenok_recipes_detail` (154 158 рецептов) и
   лайки из `dim/povarenok` по URL. Сайт отвечает 403 и на страницы, и на фото,
   поэтому к нему не обращаемся: `image_url = NULL`, WebApp показывает
   заглушку `food/placeholder.svg`.
-- **eda.ru** — sitemap `map_RecipePagesGroup_https_{0,1}` (57 819 URL),
-  страница → JSON-LD `Recipe`.
-- **food.ru** — sitemap `recipes-*.xml` (около 167 тыс. URL), JSON-LD.
-- **URL пользователя** — тот же разборщик, рецепт кладётся в пространство.
+- **eda** — CSV `marlatara/ru_recipes_dataset` (около 2,3 тыс. рецептов eda.ru
+  с граммами; одна выгрузка, лицензия `unknown`, доступ по запросу — N-12).
+  Источник `eda` уже есть в `food_sources`. Фото — как у povarenok, пока
+  в датасете нет адресов картинок (`image_url = NULL`).
+- **После выпуска** (L, стори остаются в `TECH_STORIES.md`): обход eda.ru
+  (sitemap `map_RecipePagesGroup_https_{0,1}`, 57 819 URL) и food.ru (sitemap
+  `recipes-*.xml`, около 167 тыс. URL) с разбором JSON-LD `Recipe` (F2-2,
+  F2-3) и импорт рецепта по ссылке пользователя (F3-5, F9-7). Они возможны,
+  только если правообладатели письменно разрешат обход (SOURCES.md, N-1);
+  описание ниже помечено «после выпуска».
+
+**Датасет eda: поля и маппинг.** Карточка датасета на Hugging Face закрыта
+(`gated: manual`), поэтому имена колонок первой версии записаны по смыслу
+(файл называется `recipes_eda_gramms_with_translit_texts_2306_shape.csv`:
+ингредиенты в граммах и транслитерированные тексты). Первый шаг F2-11 — прочитать
+заголовок CSV и свести таблицу с реальными именами в `SOURCES.md`; правило —
+как у povarenok: что не нужно, не читается.
+
+| Поле датасета (по смыслу) | Колонка DESIGN §2 | Как |
+|---|---|---|
+| ссылка на рецепт eda.ru | `food_recipes.source_url`; `source_id` — slug или число из пути | `source = 'eda'`; нет ссылки — `source_id` = sha256 нормализованного названия, `source_url = NULL` |
+| название | `title` | как есть |
+| описание | `description` | как есть |
+| рубрики и теги | `course[]`, `dish_type`, `cuisine` | словарь рубрик → тип блюда и кухня (`seed/data`, N-9); неизвестная кухня — `other` |
+| время приготовления | `total_min` | минуты; нет — `NULL` |
+| порции | `servings` | целое; нет — значение по умолчанию пространства (`food_prefs.servings`) |
+| ингредиенты с количеством в граммах | `food_recipe_ingredients.raw`, `qty`, `unit`, `grams`, `optional` | `raw` = название + количество; граммы из датасета пишутся в `grams` сразу, без `piece_grams`; «по вкусу» → `optional`, `qty = NULL`; разбор — `units` (§13) |
+| шаги | `food_recipe_steps.text` по `pos` | пустые и служебные шаги убираются |
+| КБЖУ | `kcal`, `protein`, `fat`, `carbs` (на порцию) | если в датасете есть; та же проверка правдоподобия, что у povarenok (порция свыше 2 500 ккал отбрасывается); нет — считается по ингредиентам |
+| оценка и число голосов | `rating_value`, `rating_count` | если есть; нет — `rating_count = NULL`, рейтинг рецепта равен средней оценке источника (§3, «Общий рейтинг») |
+| транслитерированные тексты | не используются | копии русских полей латиницей |
+| фото | не используется | `image_url = NULL`, пока в датасете нет адресов |
+| — | `fiber`, `fiber_partial`, `allergens`, `labels` | в датасете нет, считаются этапами конвейера |
+
+Один и тот же рецепт из `povarenok` и `eda` склеивается этапом дублей (F2-6);
+главной становится версия с лучшим рейтингом среди `all_matched`.
 
 **Как запускается.** Отличие от «Склада»: там `CatalogSyncJob` раз в неделю
-синхронизирует небольшие официальные каталоги, а здесь первичная загрузка идёт
-несколько суток. Поэтому:
+синхронизирует небольшие официальные каталоги, а здесь первичная загрузка
+большая (154 тыс. рецептов povarenok). Поэтому:
 
-- первичная загрузка — разовая команда `cublyverse food import run <source>`
-  (по образцу `cublyverse catalog`); прогресс — `cublyverse food import status`.
-  Источники обходятся параллельно, по одному процессу на источник;
-- дальше — фоновая задача обновления, только при `FOOD_IMPORT_SYNC=1` (как
-  `CRAFT_CATALOG_SYNC`): раз в сутки проходит sitemap и скачивает страницы,
-  у которых `lastmod` новее `source_lastmod`;
-- команда и задача держат одно соединение из пула (`pool.Acquire`) на весь
-  обход и берут на нём `pg_try_advisory_lock(hashtext('food_import_' || source))`:
-  на нескольких репликах источник обходит только одна, а при падении
-  процесса соединение закрывается и блокировка снимается;
-- курсор — `food_import_runs.cursor`, рестарт продолжает с него;
-- `content_hash` от нормализованного JSON-LD: не изменился — запись не
+- загрузка — разовая команда `cublyverse food import run <source> --file …`
+  (`povarenok`, `eda`; по образцу `cublyverse catalog`); файлы датасетов
+  владелец скачивает сам, команда сеть не трогает; прогресс —
+  `cublyverse food import status`. Повторная загрузка тех же файлов ничего не
+  меняет (upsert по `(source, source_id)`);
+- команда держит одно соединение из пула (`pool.Acquire`) на весь импорт и
+  берёт на нём `pg_try_advisory_lock(hashtext('food_import_' || source))`:
+  на нескольких репликах источник грузит только одна, а при падении процесса
+  соединение закрывается и блокировка снимается. Её же берут фоновые задачи
+  каталога под блокировкой (`FOOD_IMPORT_SYNC`, разбор неопознанных
+  ингредиентов);
+- курсор — `food_import_runs.cursor` (номер строки), рестарт продолжает с него;
+- `content_hash` от нормализованной записи: не изменился — запись не
   трогаем; изменился — обновляем и сбрасываем `steps_annotated_at`;
 - после записи рецепта идут этапы: сопоставление ингредиентов, признаки,
   аллергены, дубли. `cublyverse food recompute <этап>|all` прогоняет этапы
   по уже загруженным рецептам без скачивания — после нового этапа или
   новых словарей (`food seed`);
-- обход соблюдает robots.txt, задержку `FOOD_IMPORT_DELAY`, повторяет с
-  отступом на 429 и 5xx, останавливает источник на 403 или если из последних
-  100 страниц больше 20 не разобрались (поменялась разметка);
 - `cublyverse food source disable <code>` ставит `hidden_at` всем рецептам
   источника и `enabled = false`, затем пересчитывает группы дублей: главной
   становится лучшая версия из включённых источников. `food source enable
   <code>` снимает `hidden_at` и тоже пересчитывает группы. Планы и оценки не
   ломаются: записи плана хранят `title_snapshot`, скрытый рецепт открывается
-  со строкой «источник отключён»;
-- robots.txt недоступен (5xx, тайм-аут) — источник не обходится; 4xx —
-  разрешено всё; `FOOD_IMPORT_DELAY` меньше 2 с — ошибка конфигурации при
-  старте.
+  со строкой «источник отключён».
 
-**Импорт по ссылке** (`POST /recipes/import`, бот, U-2-7). Ссылку даёт
-пользователь, поэтому:
+**Обход сайтов (после выпуска, F2-3).** Только если правообладатели письменно
+разрешили (N-1). Обход берёт ту же блокировку источника и тот же курсор
+(`{ file, pos }`); фоновое обновление раз в сутки проходит sitemap и
+скачивает страницы, у которых `lastmod` новее `source_lastmod`, при
+`FOOD_IMPORT_SYNC=1`. Обход соблюдает robots.txt, задержку
+`FOOD_IMPORT_DELAY`, повторяет с отступом на 429 и 5xx, останавливает
+источник на 403 или если из последних 100 страниц больше 20 не разобрались
+(поменялась разметка). robots.txt недоступен (5xx, тайм-аут) — источник не
+обходится; 4xx — разрешено всё; `FOOD_IMPORT_DELAY` меньше 2 с — ошибка
+конфигурации при старте. `content_hash` считается от нормализованного JSON-LD.
+
+**Импорт по ссылке (после выпуска, F3-5, F9-7)** (`POST /recipes/import`, бот,
+U-2-7). Ссылку даёт пользователь, поэтому:
 
 - только `http` и `https`; адрес и каждый редирект (не больше 3) проверяются
   той же проверкой публичного адреса, что в `internal/imageproxy`;
@@ -324,7 +366,8 @@ food_import_runs.stats    { seen, upserted, unchanged, failed, last_error? }
 единица из словаря, «по вкусу»), затем сопоставление с `food_ingredients` со
 статусом `approved`: синонимы, затем `pg_trgm` со сходством ≥ 0,4.
 Неопознанные строки копятся в `food_ingredient_unmatched`. Раз в сутки (под
-advisory lock, только при `FOOD_IMPORT_SYNC=1`) LLM получает 200 самых частых
+advisory lock, только при `FOOD_IMPORT_SYNC=1` — в первом выпуске только она
+читает эту переменную) LLM получает 200 самых частых
 (`seen_count`) и предлагает сопоставление или новую запись справочника — со
 статусом `draft`. Первый большой проход после первичного импорта —
 командой `cublyverse food ingredients resolve --limit N` (запускает владелец
@@ -338,8 +381,8 @@ advisory lock, только при `FOOD_IMPORT_SYNC=1`) LLM получает 20
 небазовый по порядку. По нему ставится `food_recipes.protein_kind`.
 
 **Разметка шагов.** Реализует требование показывать количества прямо в шаге
-(FR-COOK-2). Только в фоне: при постановке рецепта в план и при импорте по
-ссылке. При открытии рецепта LLM не вызывается: если разметки ещё нет, шаги
+(FR-COOK-2). Только в фоне: при постановке рецепта в план (и при импорте по
+ссылке, после выпуска). При открытии рецепта LLM не вызывается: если разметки ещё нет, шаги
 показываются как есть, а кнопка «Ингредиенты» доступна (FR-COOK-3). Одна
 разметка на рецепт одновременно (single-flight по `recipe_id`), дневной лимит
 `FOOD_ENRICH_DAILY_LIMIT`. LLM получает шаги и пронумерованные ингредиенты и
@@ -371,7 +414,9 @@ advisory lock, только при `FOOD_IMPORT_SYNC=1`) LLM получает 20
 голосов, `m` — средняя оценка источника (пересчитывается после импорта),
 `C = 50`.
 
-- eda.ru, food.ru: `r` и `n` из `aggregateRating`.
+- eda (датасет): `r` и `n` — из датасета, если там есть оценка и число голосов
+  (имена колонок — в F2-11); нет — `n = 0`, рейтинг равен `m`. После выпуска,
+  для eda.ru и food.ru с сайта: `r` и `n` из `aggregateRating`.
 - povarenok: `lp` — лайков на 1 000 просмотров, `r = 3,5 + 1,3 · min(1, lp / 30)`
   (линейно от 3,5 при 0 до 4,8 при 30 и выше), `n = ⌊likes / 10⌋`; без
   просмотров или лайков `n = 0`, рейтинг равен `m`.
@@ -386,7 +431,9 @@ advisory lock, только при `FOOD_IMPORT_SYNC=1`) LLM получает 20
 
 **Тип блюда, кухня и посуда** — по рубрикам источника и словарю слов в
 названии и шагах («суп», «рагу», «каша»; «духовка», «мультиварка», «казан»).
-Кухня сводится к коду `food_cuisines`; неизвестная — `other`.
+Кухня сводится к коду `food_cuisines`; неизвестная — `other`. Закуски и
+бутерброды получают `snack` (в povarenok — рубрика «Закуски»), остальное
+неопознанное — `other`.
 
 ## 4. Подбор недели
 
@@ -400,10 +447,16 @@ advisory lock, только при `FOOD_IMPORT_SYNC=1`) LLM получает 20
 
 | Приём | `dish_type` |
 |---|---|
-| `breakfast` | `breakfast`, `porridge`, `bake` |
+| `breakfast` | `breakfast`, `porridge`, `bake`, `snack` (бутерброды) |
 | `lunch` | `soup`, `stew`, `main`, `salad` |
 | `dinner` | `main`, `stew`, `salad` |
-| `snack` | `salad`, `bake`, `dessert`, `drink` |
+| `snack` | `snack`, `salad`, `bake`, `dessert`, `drink` |
+
+`snack` и `side` — не самостоятельный обед или ужин: подбор сам их в `lunch` и
+`dinner` не ставит (вручную поставить можно). Приёму `snack` подходит `snack`,
+а `food_plan_suggest` может вернуть агенту `side` и `snack` как гарнир к
+основному блюду. Автоматической пары «основное + гарнир» нет: запись плана
+одна на слот (§2).
 
 1. **Кандидаты** — SQL-предфильтр: главные версии каталога и рецепты
    пространства, не скрытые, подходят приёму пищи, вся посуда есть в
@@ -837,7 +890,7 @@ feedback.set    { recipe_id, stars?, never_suggest?, reason? }
   первые 10 операций, дальше «и ещё N» с кнопкой «Открыть»; заметки —
   числом («+2 заметки»). Остальные участники видят предложение в WebApp:
   только операции «было → стало», без расшифровки и строк «Запомню» автора.
-- **Ссылки на рецепты**: фича регистрирует текстовый обработчик в цепочке
+- **Ссылки на рецепты (после выпуска, F9-7)**: фича регистрирует текстовый обработчик в цепочке
   `bot.Router` перед обычным ответом. Сообщение ровно с одной ссылкой
   `http(s)` импортирует рецепт (правила §3). Пространство выбирается через
   `workspace.Service.List(ctx, user, AppFood)`: одно — оно; несколько —
@@ -877,9 +930,9 @@ feedback.set    { recipe_id, stars?, never_suggest?, reason? }
 | `FOOD_AGENT_BASE_URL`, `FOOD_AGENT_API_KEY`, `FOOD_AGENT_MODEL` | строки, пусто | Агент для голосовых просьб. |
 | `FOOD_ENRICH_MODEL` | строка, = `FOOD_AGENT_MODEL` | Модель для разметки шагов и справочника (та же ручка). |
 | `FOOD_ENRICH_DAILY_LIMIT` | число, `500` | Сколько рецептов размечать в сутки. |
-| `FOOD_IMPORT_SYNC` | `0`/`1`, `0` | Фоновое обновление каталога и разбор неопознанных ингредиентов. |
-| `FOOD_IMPORT_DELAY` | длительность, `2.5s` | Пауза между запросами к сайту. |
-| `FOOD_IMPORT_USER_AGENT` | строка, `CublyverseBot/1.0 (+<PUBLIC_BASE_URL>)` | User-Agent обхода; владелец может заменить. |
+| `FOOD_IMPORT_SYNC` | `0`/`1`, `0` | Фоновая задача разбора неопознанных ингредиентов (F2-10). После выпуска — ещё и обновление каталога из sitemap сайтов (F2-3). |
+| `FOOD_IMPORT_DELAY` | длительность, `2.5s` | **После выпуска** (F2-3). Пауза между запросами к сайту. Загрузке датасетов не нужна. |
+| `FOOD_IMPORT_USER_AGENT` | строка, `CublyverseBot/1.0 (+<PUBLIC_BASE_URL>)` | **После выпуска** (F2-3). User-Agent обхода сайтов; владелец может заменить. |
 
 Голос доступен, если заданы обе ручки; это отражает `GET /me` →
 `features.food_voice`, и WebApp скрывает микрофон без него.
@@ -919,7 +972,7 @@ feedback.set    { recipe_id, stars?, never_suggest?, reason? }
 |---|---|
 | `GET /recipes?q=&cuisine=&max_min=&labels=&meal=&all_equipment=&have_min=&cursor=` | Поиск (§13, «Поиск»); по умолчанию скрыты рецепты без нужной посуды (FR-CAT-6). |
 | `GET /recipes/{rid}?servings=` | Карточка под порции, с долей «есть дома». |
-| `POST /recipes/import` `{url}` | Импорт по ссылке (§3). |
+| `POST /recipes/import` `{url}` | **После выпуска (F3-5).** Импорт по ссылке (§3). |
 | `POST /recipes`, `PATCH /recipes/{rid}` | Свои рецепты; каталожный — `403`. Правка пересчитывает ингредиенты, `content_hash` и сбрасывает разметку. |
 | `PUT /recipes/{rid}/feedback` | Своя оценка и причина. |
 | `PUT /favorites/{rid}`, `DELETE /favorites/{rid}` | Избранное. |
@@ -970,15 +1023,15 @@ feedback.set    { recipe_id, stars?, never_suggest?, reason? }
 | Пропуск аллергена | Блюдо с аллергеном в плане | Одна проверка для всех путей (§4): закрытый список, второй барьер по тексту, любой неопознанный или черновой ингредиент — небезопасно; агент обойти не может; тестовые векторы. |
 | Строгое правило аллергенов оставит мало рецептов | Семье с аллергией почти нечего предложить | Доля `all_matched` среди 10 тыс. лучших проверяется отчётом F2-9 (сначала на povarenok). Условие выпуска — ≥ 60 %; ниже — до выпуска расширяется справочник (частые неопознанные строки, базовые продукты вроде соли и перца), а не ослабляется правило. |
 | Prompt injection из текста рецепта или речи | Агент предлагает лишние изменения, в рецепте появляется чужой текст | Только предложения, проверка операций, экран «было → стало» со всеми операциями и заметками, у агентов нет прямой записи; проверка разметки шагов и вывод только текстом. |
-| Запрос на внутренний адрес через импорт по ссылке (SSRF) | Доступ к сервисам кластера | Проверка публичного адреса на каждом редиректе, лимиты размера и времени (§3). |
+| Запрос на внутренний адрес через импорт по ссылке (SSRF; после выпуска) | Доступ к сервисам кластера | Проверка публичного адреса на каждом редиректе, лимиты размера и времени (§3). |
 | Утечка токена агента | Чужие предложения в пространстве | Токен даёт только чтение и предложения; применить может только человек; токен отзывается в профиле. |
 | Данные семьи у облачного LLM | Аллергии и комментарии у третьей стороны | Адреса выбирает владелец; в журнал текст не пишется; раздел «Приватность» в USER_GUIDE. |
 | STT или LLM недоступны | Голос не работает | Остальной модуль работает, событие `error`, «Повторить» (NFR-REL-4). |
-| Права на контент | Требование удалить данные | Только внутри сервиса, ссылка на оригинал, `food source disable`, проверка соглашений (N-1) до обхода. Если N-1 против — каталог из датасета povarenok и импорта по ссылкам; обход запускает только владелец командой, User-Agent настраивается. |
-| Сайт поменял разметку или блокирует | Импорт ломается | Остановка при 403 и при > 20 ошибках из 100, `food import status`. |
+| Права на контент | Требование удалить данные | Решение N-1 (13.12.2026): сайты не обходятся, каталог — только датасеты Hugging Face (povarenok, eda), у них своя лицензия не даёт прав на рецепты; только внутри сервиса, ссылка на оригинал, `food source disable <code>` скрывает источник одной командой, реальные страницы сайтов в репозиторий не кладутся. |
+| Сайт поменял разметку или блокирует (после выпуска, обход сайтов) | Импорт ломается | Остановка при 403 и при > 20 ошибках из 100, `food import status`. |
 | Ложные дубли | Разные блюда склеились | Ключ включает состав; выборочная проверка N-4; оценки привязаны к рецепту, а не к группе. |
 | Потерянное уведомление или обрыв потока | У второго участника устаревшие данные | Снимок при каждом подключении; закрытие потока при сомнении; изменения перечитывают строку. |
-| Размер базы (оценочно 2–4 ГБ) | Долгий бэкап | Всё в бэкапе; если станет мешать — отдельный дамп таблиц каталога с другим расписанием. |
+| Размер базы (оценочно 1–2 ГБ) | Долгий бэкап | Всё в бэкапе; если станет мешать — отдельный дамп таблиц каталога с другим расписанием. |
 | Стоимость LLM | Счёт за вызовы | Разметка в фоне с дневным лимитом и single-flight, лимит голосовых запросов. |
 | Фото — оригиналы через `imageproxy` (до 8 МБ, 6 параллельно) | Медленная лента на мобильной сети | `Cache-Control` и service worker на клиенте; превью — отдельная работа после выпуска. |
 | `sqlc` не знает `pg_trgm` (`similarity`, `gin_trgm_ops`) | Генерация запросов падает в первой стори | Проверено в F1-1: `sqlc` разбирает `%` и `similarity` без заглушек (`queries/food_catalog.sql`). Индексные выражения с `craft_search_text` внутри своих функций требуют `SET search_path` у функции: сборка индекса идёт с урезанным `search_path`. |
@@ -1039,14 +1092,15 @@ feedback.set    { recipe_id, stars?, never_suggest?, reason? }
 
 ## 14. Объём и производительность
 
-- **Объём:** около 380 тыс. исходных рецептов, по 7–10 КБ с ингредиентами,
-  шагами и индексами — 2,5–4 ГБ. Индексы GIN и триграмм могут оказаться
+- **Объём:** около 156 тыс. исходных рецептов (154 158 povarenok и около
+  2,3 тыс. eda), по 7–10 КБ с ингредиентами, шагами и индексами — 1–1,6 ГБ. Индексы GIN и триграмм могут оказаться
   больше оценки — проверяется на пробном импорте F0-2.
 - **Поиск** ≤ 200 мс p95 — цель, проверяется бенчмарком в F3-1 на 300 тыс.
   записей; запасной путь — §11.
 - **Подбор** ≤ 1 с p95: SQL-предфильтр и 2 000 кандидатов в памяти.
-- **Первый обход** eda.ru (58 тыс.) и food.ru (167 тыс.) при паузе 2,5 с,
-  параллельно по источникам — около 5 суток (food.ru), eda.ru — около 2 суток.
+- **Первый импорт:** povarenok (154 тыс.) — меньше 30 минут (F2-1), eda (2,3 тыс.) —
+  секунды. Обход сайтов (после выпуска) при паузе 2,5 с, параллельно по
+  источникам: food.ru (167 тыс.) около 5 суток, eda.ru (58 тыс.) около 2 суток.
 - **Соединения на реплику:** пул `pgxpool` + 1 слушатель + 1 на каждый
   идущий импорт или задачу под блокировкой + 1 на каждый идущий голосовой
   запрос (на время до 35 с; при 2–4 участниках — не больше 4). Размер пула
@@ -1103,5 +1157,7 @@ feedback.set    { recipe_id, stars?, never_suggest?, reason? }
     (более 2000 ккал) — нужна проверка;
   - фото шагов не совпадают с шагами по числу, кухни в данных нет.
   Доля неопознанных ингредиентов после N-9 и `all_matched` — по F2-9.
-- **N-1 (права на контент):** итог определяет, какие источники обходятся
-  (§12).
+- **N-1 (права на контент) — решено 13.12.2026:** ни один сайт не обходится, в
+  первом выпуске каталог — только датасеты Hugging Face (povarenok и eda),
+  страницы сайтов в `testdata` не хранятся; обход и импорт по ссылке — после
+  выпуска (§3, §12; SOURCES.md).

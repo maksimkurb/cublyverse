@@ -362,8 +362,11 @@ export function describeProposalOp(op: FoodProposalOp, titles: Record<string, st
     }
     case "shop.add":
       return `Купить: + ${op.name ?? "позиция"}${qtyText(op.qty, op.unit)}`;
-    case "shop.set_qty":
-      return `Купить, ${op.product_key ?? "позиция"}: ${op.qty ?? "?"}${op.unit ? ` ${op.unit}` : ""}`;
+    case "shop.set_qty": {
+      const qty = op.qty ?? null;
+      const shown = qty === null ? "?" : formatNeed(qty, op.unit ?? null);
+      return `Купить, ${op.product_key ?? "позиция"}: ${shown}`;
+    }
     case "shop.hide":
       return `Купить: скрыть ${op.product_key ?? "позицию"}`;
     case "pantry.upsert": {

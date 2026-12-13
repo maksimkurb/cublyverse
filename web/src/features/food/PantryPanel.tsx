@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 
-import type { FoodPantryItem } from "../../api/client";
+import type { FoodIngredientRef, FoodPantryItem } from "../../api/client";
 import { describeApiError } from "../../api/errors";
 import { useHost } from "../../host/HostContext";
 import { Button, EmptyState, Notice, SelectField, Sheet, TextField } from "../../ui/controls";
@@ -16,6 +16,7 @@ import {
   type FoodPantryCreateBody,
   type FoodPantryPatchBody,
 } from "./data";
+import { IngredientNameField, parseQtyInput, QtyChips, UnitField } from "./IngredientField";
 import {
   expiryBadge,
   expiryLabel,
@@ -176,7 +177,7 @@ function EditPantrySheet({
   return (
     <Sheet title={`Изменить: ${item.name}`} onClose={onClose}>
       <TextField label="Количество" inputMode="decimal" value={qty} placeholder="Без количества — пусто" onChange={(event) => setQty(event.target.value)} />
-      <TextField label="Единица" value={unit} placeholder="г, шт, ст. л." onChange={(event) => setUnit(event.target.value)} />
+      <UnitField label="Единица" value={unit} onChange={setUnit} />
       <SelectField label="Место" value={location} onChange={(event) => setLocation(event.target.value)}>
         {(Object.keys(LOCATION_NAMES) as Array<keyof typeof LOCATION_NAMES>).map((code) => (
           <option key={code} value={code}>
@@ -194,7 +195,7 @@ function EditPantrySheet({
   );
 }
 
-/** Add form: only the name is required; the place stays auto by the aisle. */
+/** Add form: name with suggestions, quick chips, amount and unit. */
 function AddPantryForm({
   workspaceId,
   online,
@@ -209,7 +210,35 @@ function AddPantryForm({
   const [name, setName] = useState("");
   const [qty, setQty] = useState("");
   const [unit, setUnit] = useState("");
+  const [ingredientId, setIngredientId] = useState<string | null>(null);
+  const [picked, setPicked] = useState<FoodIngredientRef | null>(null);
   const [pending, setPending] = useState<FoodPantryItem[]>([]);
+
+  function changeName(next: string) {
+    setName(next);
+    if (picked && next !== picked.name) {
+      setPicked(null);
+      setIngredientId(null);
+    }
+  }
+
+  function pick(ref: FoodIngredientRef) {
+    setPicked(ref);
+    setIngredientId(ref.id);
+    setName(ref.name);
+    if (ref.default_qty !== null && ref.default_qty !== undefined && ref.default_unit) {
+      setQty(String(ref.default_qty));
+      setUnit(ref.default_unit);
+    }
+  }
+
+  function reset() {
+    setName("");
+    setQty("");
+    setUnit("");
+    setIngredientId(null);
+    setPicked(null);
+  }
 
   async function add() {
     const trimmed = name.trim();
@@ -217,13 +246,19 @@ function AddPantryForm({
       await host.showAlert("Название — обязательно.");
       return;
     }
-    const trimmedQty = qty.trim();
-    const parsed = trimmedQty === "" ? undefined : Number(trimmedQty.replace(",", "."));
-    if (parsed !== undefined && !(Number.isFinite(parsed) && parsed >= 0)) {
+    const parsed = parseQtyInput(qty);
+    if (parsed !== undefined && Number.isNaN(parsed)) {
       await host.showAlert("Количество — число от 0.");
       return;
     }
     const id = newOpId();
+    const createBody = {
+      id,
+      name: trimmed,
+      ...(parsed === undefined ? {} : { qty: parsed }),
+      ...(unit === "" ? {} : { unit }),
+      ...(ingredientId ? { ingredient_id: ingredientId } : {}),
+    };
     if (!online) {
       await enqueueFoodOp({
         opId: id,
@@ -231,23 +266,18 @@ function AddPantryForm({
         kind: "pantry.create",
         label: trimmed,
         spaceId: workspaceId,
-        body: {
-          id,
-          name: trimmed,
-          ...(parsed === undefined ? {} : { qty: parsed }),
-          ...(unit.trim() === "" ? {} : { unit: unit.trim() }),
-        },
+        body: createBody,
       });
       // The row added offline shows as entered with the client-generated id.
       setPending((current) => [
         ...current,
         {
           id,
-          ingredient_id: null,
-          ingredient_name: null,
+          ingredient_id: ingredientId,
+          ingredient_name: picked?.name ?? null,
           name: trimmed,
           qty: parsed ?? null,
-          unit: unit.trim() === "" ? null : unit.trim(),
+          unit: unit === "" ? null : unit,
           level: "have",
           location: "pantry",
           expires_on: null,
@@ -257,25 +287,13 @@ function AddPantryForm({
           updated_at: new Date().toISOString(),
         } as FoodPantryItem,
       ]);
-      setName("");
-      setQty("");
-      setUnit("");
+      reset();
       onQueued("Без сети: строка показана как введена и уйдёт, когда появится связь.");
       return;
     }
     try {
-      await create.mutateAsync({
-        params: { path: { id: workspaceId } },
-        body: {
-          id,
-          name: trimmed,
-          ...(parsed === undefined ? {} : { qty: parsed }),
-          ...(unit.trim() === "" ? {} : { unit: unit.trim() }),
-        },
-      });
-      setName("");
-      setQty("");
-      setUnit("");
+      await create.mutateAsync({ params: { path: { id: workspaceId } }, body: createBody });
+      reset();
       host.haptic("success");
     } catch (cause) {
       host.haptic("error");
@@ -286,10 +304,26 @@ function AddPantryForm({
   return (
     <section aria-label="Добавить в «Дома»">
       <div className="food-pantry__add">
-        <TextField label="Что дома" value={name} maxLength={200} placeholder="Например: молоко" onChange={(event) => setName(event.target.value)} />
+        <IngredientNameField
+          workspaceId={workspaceId}
+          label="Что дома"
+          placeholder="Например: молоко"
+          name={name}
+          onName={changeName}
+          onPick={pick}
+        />
+        {picked && picked.suggestions.length > 0 && (
+          <QtyChips
+            suggestions={picked.suggestions}
+            onPick={(chip) => {
+              setQty(String(chip.qty));
+              setUnit(chip.unit);
+            }}
+          />
+        )}
         <div className="food-pantry__addrow">
           <TextField label="Количество" inputMode="decimal" value={qty} placeholder="Необязательно" onChange={(event) => setQty(event.target.value)} />
-          <TextField label="Единица" value={unit} placeholder="г, шт" onChange={(event) => setUnit(event.target.value)} />
+          <UnitField label="Единица" value={unit} onChange={setUnit} />
         </div>
         <p className="page__state">Место подберём по отделу продукта (у нераспознанного — шкаф), его можно сменить.</p>
         <Button variant="primary" loading={create.isPending} onClick={() => void add()}>

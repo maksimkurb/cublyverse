@@ -444,13 +444,6 @@ describe("recipe card from the catalog", () => {
 });
 
 describe("own recipes", () => {
-  function openCard(card: FoodRecipeCard) {
-    recipeMock.mockReturnValue(castQuery(card));
-    searchMock.mockReturnValue(castQuery({ items: [makeSummary()], next_cursor: null, hidden_by_equipment: 0 }));
-    renderPanel();
-    return screen.findByText("Борщ");
-  }
-
   it("validates the new-recipe form before sending", async () => {
     const create = vi.fn().mockResolvedValue({ id: "recipe-new" });
     vi.mocked(useCreateFoodRecipe).mockReturnValue(castMutation(create));

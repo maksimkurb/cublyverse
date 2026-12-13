@@ -2,6 +2,7 @@
 // expiry labels, quantities and the share text. No React, no network.
 
 import type { FoodPantryItem, FoodShoppingLine } from "../../api/client";
+import { unitShort } from "./units";
 
 /** Russian aisle names when the server sends an empty `aisle_name`. */
 export const AISLE_FALLBACK_NAMES: Record<string, string> = {
@@ -215,10 +216,8 @@ export function shoppingLineQty(line: Pick<FoodShoppingLine, "qty" | "unit" | "n
   if (!line.unit) {
     return formatBareQty(qty);
   }
-  if (line.unit === "g" || line.unit === "ml") {
-    return `${formatBareQty(qty)} ${line.unit === "g" ? "г" : "мл"}`;
-  }
-  return `${formatBareQty(qty)} ${line.unit}`;
+  const shown = unitShort(line.unit);
+  return shown !== "" ? `${formatBareQty(qty)} ${shown}` : formatBareQty(qty);
 }
 
 function formatBareQty(value: number): string {

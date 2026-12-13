@@ -358,12 +358,18 @@ gastronom.ru, edimdoma.ru, iamcook.ru, eda.ru и food.ru, в `testdata`
 - Исчерпание лимита откладывает разметку на завтра.
 (FR-COOK-2, NFR-OPS-6)
 
-### ⬜ F2-8 — Аллергены · M
+### ✅ F2-8 — Аллергены · M
 Что сделать: `nutrition/allergens.go` (14 аллергенов ЕС, основы слов и
 составные продукты), `nutrition/testdata/allergens.json`; поля рецепта
 `allergens[]` и `all_matched` при импорте, правке и подтверждении
 черновика; одна функция проверки для всех путей в план; этап конвейера и
 `food recompute allergens`.
+Сделано: этап `allergens` идёт после `ingredients` (`importer/allergens_stage.go`);
+`nutrition.FromText` читает нормализованный `raw` каждой строки (в том числе
+сопоставленной), `nutrition.Recipe` собирает `allergens` и `all_matched`,
+`nutrition.Unsafe` — единая проверка для путей в план (F3-1, F5-2).
+`food ingredients approve` после подтверждения прогоняет `ingredients` и
+`allergens` по каталогу. Миграции нет: поля заведены в 00025.
 Зависит от: F2-4.
 КП:
 - Векторы: аллерген по справочнику, по тексту строки («сливочное масло»,

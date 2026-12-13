@@ -267,7 +267,15 @@ func runFoodIngredients(ctx context.Context, args []string, stdout, stderr io.Wr
 		if err != nil {
 			return err
 		}
-		fmt.Fprintf(stdout, "approved: %s\nrun `food recompute ingredients` to match recipes with it\n", name)
+		fmt.Fprintf(stdout, "approved: %s\n", name)
+		// The approved name now matches lines it did not before, and the
+		// allergens of those recipes change with them (F2-8).
+		logger := slog.New(slog.NewTextHandler(stderr, &slog.HandlerOptions{Level: slog.LevelInfo}))
+		ran, err := importer.NewPipeline(importer.DefaultStages()...).Recompute(ctx, st, food.LockClassFood, logger, importer.IngredientsStageName, importer.AllergensStageName)
+		if err != nil {
+			return fmt.Errorf("recompute after approve: %w", err)
+		}
+		fmt.Fprintf(stdout, "recomputed: %s\n", strings.Join(ran, ", "))
 		return nil
 	}
 	drafts, err := st.Queries().FoodDraftIngredients(ctx)

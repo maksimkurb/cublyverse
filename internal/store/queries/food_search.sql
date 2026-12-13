@@ -178,6 +178,13 @@ JOIN food_sources s ON s.code = r.source
 WHERE r.id = $1
   AND (r.workspace_id = $2 OR r.workspace_id IS NULL);
 
+-- name: FoodRecipePhotosByIDs :many
+-- Photo inputs of many recipes at once (source and stored photo) for the
+-- slot alternatives: one query for the ranked few, never one per recipe.
+SELECT r.id, r.source, r.image_url
+FROM food_recipes r
+WHERE r.id = ANY(sqlc.arg(ids)::uuid[]);
+
 -- name: FoodRecipeCardLines :many
 -- Ingredient lines of the card with what the reference table says about each
 -- recognised ingredient.

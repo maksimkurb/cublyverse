@@ -79,7 +79,13 @@ type Ingredient struct {
 	Allergens        []string
 	FdcID            *int32
 	DefaultShelfDays *int32
-	Status           string
+	// SuggestQty/SuggestUnit pin the quick-amount chip of the «Дома» and
+	// «Купить» add forms (milk 1 l, butter 1 pack); both are nil when the
+	// derivation from the weights below applies, or when the product gets no
+	// suggestion at all (spices).
+	SuggestQty  *float64
+	SuggestUnit *string
+	Status      string
 }
 
 // KnownDish is a row of food_known_dishes.csv.
@@ -151,7 +157,7 @@ func Load(fsys fs.FS) (*Set, error) {
 
 var ingredientColumns = []string{"name", "synonyms", "aisle", "protein_kind", "piece_grams", "ml_grams",
 	"unit_grams", "staple", "spicy", "kcal", "protein", "fat", "carbs", "fiber", "allergens", "fdc_id",
-	"default_shelf_days", "status"}
+	"default_shelf_days", "suggest_qty", "suggest_unit", "status"}
 
 func parseIngredient(r row, aisles map[string]bool) (Ingredient, error) {
 	in := Ingredient{
@@ -174,6 +180,7 @@ func parseIngredient(r row, aisles map[string]bool) (Ingredient, error) {
 		Status:      r.oneOf("status", IngredientStatuses),
 	}
 	in.DefaultShelfDays = r.optInt("default_shelf_days")
+	in.SuggestQty, in.SuggestUnit = r.optQtyUnit("suggest_qty", "suggest_unit")
 	if in.Aisle != "" && !aisles[in.Aisle] {
 		r.fail("aisle", fmt.Sprintf("unknown aisle %q (not in food_aisles.csv)", in.Aisle))
 	}
@@ -278,6 +285,31 @@ func (r *row) optInt(col string) *int32 {
 	}
 	n32 := int32(n)
 	return &n32
+}
+
+// optQtyUnit reads the pinned quick-amount chip («1|l», «10|pcs»): both cells
+// are empty for no pin, both are set for one, anything else fails. The unit
+// must be a canonical unit code (units.Known).
+func (r *row) optQtyUnit(qcol, ucol string) (*float64, *string) {
+	q, u := r.get(qcol), r.get(ucol)
+	if q == "" && u == "" {
+		return nil, nil
+	}
+	if q == "" || u == "" {
+		r.fail(qcol, "suggest_qty and suggest_unit are set together or not at all")
+		return nil, nil
+	}
+	f, err := strconv.ParseFloat(q, 64)
+	if err != nil || f <= 0 {
+		r.fail(qcol, "not a positive number: "+q)
+		return nil, nil
+	}
+	if !units.Known(u) {
+		r.fail(ucol, "unknown unit code: "+u)
+		return nil, nil
+	}
+	code := u
+	return &f, &code
 }
 
 // unitGrams reads «bunch:30|can:185»: a "|" separated list of unit code and

@@ -78,6 +78,10 @@ type PlanEntry struct {
 	UnsafeFor        []UnsafeMember
 	MissingEquipment []string
 	Warning          *string
+	// Photo is the dish photo for the week tile and the stream snapshot:
+	// the placeholder of sources without photos, a signed imageproxy address
+	// for a stored photo, nil when the recipe has no photo or is deleted.
+	Photo *string
 }
 
 // PlanSummary is the balance of the week over planned dishes.
@@ -339,6 +343,8 @@ type planDish struct {
 	labels    []string
 	protein   string
 	sourceOff bool
+	source    string
+	imageURL  *string
 }
 
 // loadPlanDish reads the dish data of one recipe (workspace.ErrNotFound when
@@ -366,6 +372,8 @@ func loadPlanDish(ctx context.Context, q *db.Queries, wid, rid pgtype.UUID) (pla
 		labels:    row.Labels,
 		protein:   row.ProteinKind,
 		sourceOff: !row.SourceEnabled,
+		source:    row.Source,
+		imageURL:  row.ImageUrl,
 	}, nil
 }
 
@@ -424,8 +432,10 @@ func (s *Service) loadPlanContext(ctx context.Context, q *db.Queries, wid pgtype
 	return planContext{prefs: prefs, diets: diets, never: never, names: names, dishes: dishes}, nil
 }
 
-// buildEntry renders one stored row for the screen.
-func buildEntry(day time.Time, slot string, rowID pgtype.UUID, title string, servings int32, cookMode string, leftoverOf pgtype.UUID, status string, version int32, recipeID pgtype.UUID, dish *planDish, pc planContext) PlanEntry {
+// buildEntry renders one stored row for the screen. sign maps a stored recipe
+// photo to the address the client shows (nil reads as no proxy: photo-less
+// sources still report their placeholder).
+func buildEntry(day time.Time, slot string, rowID pgtype.UUID, title string, servings int32, cookMode string, leftoverOf pgtype.UUID, status string, version int32, recipeID pgtype.UUID, dish *planDish, sign func(string) string, pc planContext) PlanEntry {
 	out := PlanEntry{
 		ID: workspace.FormatID(rowID), Day: formatPlanDay(day), Slot: slot,
 		Title: title, Servings: int(servings), Status: status, Version: int(version),
@@ -443,6 +453,7 @@ func buildEntry(day time.Time, slot string, rowID pgtype.UUID, title string, ser
 	}
 	id := workspace.FormatID(recipeID)
 	out.RecipeID = &id
+	out.Photo = DisplayPhoto(dish.source, dish.imageURL, sign)
 	out.UnsafeFor = unsafeForMembers(pc.diets, dish.safety, pc.never)
 	for _, code := range missingEquipment(dish.equipment, pc.prefs) {
 		out.MissingEquipment = append(out.MissingEquipment, code)
@@ -519,7 +530,7 @@ func (s *Service) WeekPlan(ctx context.Context, userID, workspaceID, week string
 		if d, ok := pc.dishes[r.RecipeID]; ok {
 			dish = &d
 		}
-		entries = append(entries, buildEntry(r.Day.Time, r.Slot, r.ID, r.TitleSnapshot, r.Servings, r.CookMode, r.LeftoverOf, r.Status, r.Version, r.RecipeID, dish, pc))
+		entries = append(entries, buildEntry(r.Day.Time, r.Slot, r.ID, r.TitleSnapshot, r.Servings, r.CookMode, r.LeftoverOf, r.Status, r.Version, r.RecipeID, dish, s.photoSign, pc))
 		ids = append(ids, r.RecipeID)
 	}
 	return WeekPlan{Week: formatPlanDay(monday), Entries: entries, Summary: summarize(entries, pc.dishes, ids)}, nil
@@ -566,7 +577,7 @@ func (s *Service) freshEntry(ctx context.Context, wid pgtype.UUID, day time.Time
 	if d, ok := pc.dishes[row.RecipeID]; ok {
 		dish = &d
 	}
-	out := buildEntry(row.Day.Time, row.Slot, row.ID, row.TitleSnapshot, row.Servings, row.CookMode, row.LeftoverOf, row.Status, row.Version, row.RecipeID, dish, pc)
+	out := buildEntry(row.Day.Time, row.Slot, row.ID, row.TitleSnapshot, row.Servings, row.CookMode, row.LeftoverOf, row.Status, row.Version, row.RecipeID, dish, s.photoSign, pc)
 	return &out, nil
 }
 
@@ -714,7 +725,7 @@ func (s *Service) scaleCookTx(ctx context.Context, q *db.Queries, pc planContext
 		}
 		cook = scaled
 	}
-	*out = buildEntry(cook.Day.Time, cook.Slot, cook.ID, cook.TitleSnapshot, cook.Servings, cook.CookMode, cook.LeftoverOf, cook.Status, cook.Version, cook.RecipeID, dish, pc)
+	*out = buildEntry(cook.Day.Time, cook.Slot, cook.ID, cook.TitleSnapshot, cook.Servings, cook.CookMode, cook.LeftoverOf, cook.Status, cook.Version, cook.RecipeID, dish, s.photoSign, pc)
 	return nil
 }
 
@@ -760,7 +771,7 @@ func (s *Service) rescaleCookTx(ctx context.Context, q *db.Queries, pc planConte
 	}); err != nil {
 		return fmt.Errorf("rescale leftovers: %w", err)
 	}
-	*out = buildEntry(updated.Day.Time, updated.Slot, updated.ID, updated.TitleSnapshot, updated.Servings, updated.CookMode, updated.LeftoverOf, updated.Status, updated.Version, updated.RecipeID, dish, pc)
+	*out = buildEntry(updated.Day.Time, updated.Slot, updated.ID, updated.TitleSnapshot, updated.Servings, updated.CookMode, updated.LeftoverOf, updated.Status, updated.Version, updated.RecipeID, dish, s.photoSign, pc)
 	return nil
 }
 

@@ -77,6 +77,9 @@ type PlanAlternative struct {
 	RatingBayes float64
 	Views       int64
 	Reasons     []string
+	// Photo is the candidate photo (placeholder, signed address or nil),
+	// like PlanEntry.Photo.
+	Photo *string
 }
 
 // Alternatives is the standing entry of a slot with its replacements.
@@ -974,7 +977,42 @@ func (s *Service) SlotAlternatives(ctx context.Context, userID, workspaceID, day
 			Reasons: a.Reasons,
 		})
 	}
+	if err := s.fillAlternativePhotos(ctx, out.Items); err != nil {
+		return Alternatives{}, err
+	}
 	return out, nil
+}
+
+// fillAlternativePhotos attaches the dish photo to every ranked alternative
+// with one query for all of them (never one per recipe).
+func (s *Service) fillAlternativePhotos(ctx context.Context, items []PlanAlternative) error {
+	if len(items) == 0 {
+		return nil
+	}
+	ids := make([]pgtype.UUID, 0, len(items))
+	for _, item := range items {
+		rid, err := workspace.ParseID(item.RecipeID)
+		if err != nil {
+			continue
+		}
+		ids = append(ids, rid)
+	}
+	rows, err := s.st.Queries().FoodRecipePhotosByIDs(ctx, ids)
+	if err != nil {
+		return fmt.Errorf("read alternative photos: %w", err)
+	}
+	byID := make(map[string]db.FoodRecipePhotosByIDsRow, len(rows))
+	for _, row := range rows {
+		byID[workspace.FormatID(row.ID)] = row
+	}
+	for i := range items {
+		row, ok := byID[items[i].RecipeID]
+		if !ok {
+			continue
+		}
+		items[i].Photo = DisplayPhoto(row.Source, row.ImageUrl, s.photoSign)
+	}
+	return nil
 }
 
 // dayLimit is the cooking-time limit of a day: weekends use the weekend list.

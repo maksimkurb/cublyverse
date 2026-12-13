@@ -2624,10 +2624,13 @@ paths:
       description: |
         Prefix and stem search over the approved ingredient dictionary (name and
         synonyms), folded the same way as the catalogue index (lower case, `ё`
-        as `е`), so `свек`, `свёкла` and `буряк` find свекла. Returns
-        `{id, name, aisle}` for the settings pickers of "never eat" and
-        "dislike". An empty query returns an empty list. Session only:
-        a personal access token gets `403`.
+        as `е`), with a trigram fallback for typos, so `свек`, `свёкла` and
+        `буряк` find свекла, and `молко` still finds молоко. Returns
+        `{id, name, aisle}` with the quick-amount hints (`default_qty`,
+        `default_unit`, `suggestions`) for the settings pickers of "never eat"
+        and "dislike" and for the «Дома» and «Купить» add forms. An empty query
+        returns an empty list. Session only: a personal access token gets
+        `403`.
       security:
         - bearerAuth: []
         - cookieAuth: []
@@ -3145,6 +3148,61 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+
+  /workspaces/{id}/food/shopping/share:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+    post:
+      operationId: shareFoodShoppingList
+      tags:
+        - food
+      summary: Send the shopping list to every member of the space
+      description: |
+        Sends the «Купить» list of one week (the same text as
+        `GET /food/shopping/export`, without bought and hidden rows) through
+        the bot to every member of the space, each in their own delivery mode,
+        with the name of who shared it. Long lists are split into several
+        messages within the messenger limits, HTML-escaped. Tapping twice is
+        safe: a second call within a minute gets `429 rate_limited`. An empty
+        list sends nothing and answers `empty: true`. The answer tells how many
+        members received it (`reached`) and names the members without a linked
+        messenger (`unreached`), so the client can toast the result and offer
+        copying the text when nobody could be reached. Session only:
+        a personal access token gets `403`.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FoodShoppingShareRequest'
+      responses:
+        "200":
+          description: How many members received the list.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FoodShoppingShareResult'
+        "400":
+          description: The week is not a Monday.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          description: A list was shared from this space less than a minute ago.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
 
   /workspaces/{id}/food/shopping/{key}/bought:
     parameters:
@@ -5257,6 +5315,9 @@ components:
       - id
       - name
       - aisle
+      - default_qty
+      - default_unit
+      - suggestions
       properties:
         id:
           type: string
@@ -5270,6 +5331,46 @@ components:
           type: string
           description: Shop aisle code of the ingredient.
           example: produce
+        default_qty:
+          type: number
+          format: double
+          nullable: true
+          description: |
+            Preselected quick amount for the «Дома» and «Купить» add forms,
+            derived server-side from the dictionary (unit weights, density,
+            pack sizes); `null` means no suggestion (spices and the like), so
+            the client leaves the amount empty.
+          example: 1
+        default_unit:
+          type: string
+          nullable: true
+          description: |
+            Unit code of `default_qty` (`null` together with it); the client
+            shows it in Russian like any other unit.
+          example: l
+        suggestions:
+          type: array
+          items:
+            $ref: '#/components/schemas/FoodIngredientSuggestion'
+          description: Quick quantity chips for the add forms, `default_qty` first (up to three).
+
+    FoodIngredientSuggestion:
+      type: object
+      additionalProperties: false
+      description: One quick quantity chip for the «Дома» and «Купить» add forms.
+      required:
+      - qty
+      - unit
+      properties:
+        qty:
+          type: number
+          format: double
+          description: Quantity of the chip.
+          example: 1
+        unit:
+          type: string
+          description: Unit code of the chip.
+          example: l
 
     FoodMemberDiet:
       type: object
@@ -5979,6 +6080,41 @@ components:
           items:
             $ref: '#/components/schemas/FoodShoppingManualCreate'
           description: Lines to add; one batch is how the client posts "добавить недостающее".
+
+    FoodShoppingShareRequest:
+      type: object
+      additionalProperties: false
+      description: Sends the «Купить» list of one week to every member of the space.
+      properties:
+        week:
+          type: string
+          format: date
+          description: Monday of the week (`YYYY-MM-DD`) in the time zone of the space; defaults to the current week. A day that is not a Monday is `400`.
+    FoodShoppingShareResult:
+      type: object
+      additionalProperties: false
+      description: Who received the shared shopping list.
+      required:
+        - empty
+        - reached
+        - unreached
+        - chunks
+      properties:
+        empty:
+          type: boolean
+          description: True when the list had no rows to send; nothing was sent.
+        reached:
+          type: integer
+          description: Members who received the list.
+        unreached:
+          type: array
+          items:
+            type: string
+            description: A display name.
+          description: Display names of the members without a linked messenger, so the client can name them.
+        chunks:
+          type: integer
+          description: Messages sent per reached member (long lists are split).
 
     FoodShoppingManual:
       type: object
@@ -6998,6 +7134,7 @@ components:
         - unsafe_for
         - missing_equipment
         - warning
+        - photo
       properties:
         id:
           type: string
@@ -7051,6 +7188,13 @@ components:
           type: string
           nullable: true
           description: Warning for the screen (`null` when safe, equipped and the source on).
+        photo:
+          type: string
+          nullable: true
+          description: |
+            Dish photo for the week tile and the stream snapshot: `food/placeholder.svg`
+            for sources without photos, a signed imageproxy address for a stored
+            photo, `null` when the recipe has no photo or was deleted.
 
     FoodPlanSummary:
       type: object
@@ -7262,6 +7406,7 @@ components:
         - labels
         - rating_bayes
         - views
+        - photo
         - reasons
       properties:
         recipe_id:
@@ -7307,6 +7452,13 @@ components:
           type: integer
           format: int64
           description: Number of views the rating breaks ties with.
+        photo:
+          type: string
+          nullable: true
+          description: |
+            Candidate photo: `food/placeholder.svg` for sources without photos,
+            a signed imageproxy address for a stored photo, `null` when the
+            recipe has no photo.
         reasons:
           type: array
           items:

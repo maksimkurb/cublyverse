@@ -164,6 +164,9 @@ type FoodService interface {
 	// Shopping list as plain text (F6-5): aisles in the order of the space,
 	// without bought and hidden rows.
 	ExportShoppingList(ctx context.Context, userID, workspaceID, week string) (string, error)
+	// Shared shopping list (WebApp rework): the export text through the bot
+	// to every member of the space, with the name of who shared it.
+	ShareShoppingList(ctx context.Context, userID, workspaceID, week string) (food.ShareResult, error)
 	// Proposals (F9-2): agent suggestions that a person confirms.
 	CreateProposal(ctx context.Context, userID, workspaceID string, in food.ProposalInput) (food.Proposal, error)
 	ListProposals(ctx context.Context, userID, workspaceID, status string) ([]food.Proposal, error)

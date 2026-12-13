@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"time"
 
@@ -208,4 +209,34 @@ func (h *handlers) GetFoodShoppingExport(ctx context.Context, request gen.GetFoo
 		return nil, err
 	}
 	return gen.GetFoodShoppingExport200TextResponse(text), nil
+}
+
+// ShareFoodShoppingList implements POST /api/v1/workspaces/{id}/food/shopping/share.
+func (h *handlers) ShareFoodShoppingList(ctx context.Context, request gen.ShareFoodShoppingListRequestObject) (gen.ShareFoodShoppingListResponseObject, error) {
+	principal, ok := h.principalID(ctx)
+	if !ok {
+		return gen.ShareFoodShoppingList401JSONResponse{UnauthorizedJSONResponse: unauthorizedFood()}, nil
+	}
+	week := ""
+	if request.Body != nil && request.Body.Week != nil {
+		week = planWeekParam(request.Body.Week)
+	}
+	out, err := h.deps.Food.ShareShoppingList(ctx, principal, request.Id, week)
+	if err != nil {
+		var limited *food.ShareRateLimitedError
+		if errors.As(err, &limited) {
+			return gen.ShareFoodShoppingList429JSONResponse(errorPayload(food.CodeShareRateLimited, msgFoodShareRateLimited)), nil
+		}
+		switch status, code, message := pantryFailure(err); status {
+		case http.StatusBadRequest:
+			return gen.ShareFoodShoppingList400JSONResponse(errorPayload(code, message)), nil
+		case http.StatusNotFound:
+			return gen.ShareFoodShoppingList404JSONResponse{NotFoundJSONResponse: notFoundFoodCode(code, message)}, nil
+		}
+		return nil, err
+	}
+	return gen.ShareFoodShoppingList200JSONResponse(gen.FoodShoppingShareResult{
+		Empty: out.Empty, Reached: out.Reached,
+		Unreached: append([]string{}, out.Unreached...), Chunks: out.Chunks,
+	}), nil
 }

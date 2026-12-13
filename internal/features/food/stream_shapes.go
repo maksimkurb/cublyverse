@@ -38,6 +38,7 @@ func PlanEntryToAPI(e PlanEntry) gen.FoodPlanEntry {
 		Status: gen.FoodPlanEntryStatus(e.Status), Version: e.Version,
 		OffSchedule: e.OffSchedule, UnsafeFor: unsafeFor,
 		MissingEquipment: append([]string{}, e.MissingEquipment...), Warning: e.Warning,
+		Photo: e.Photo,
 	}
 }
 

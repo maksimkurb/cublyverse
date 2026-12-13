@@ -131,7 +131,8 @@ func Run(ctx context.Context, st *store.Store, set *Set) (*Report, error) {
 				Name: in.Name, Synonyms: in.Synonyms, Aisle: in.Aisle, ProteinKind: in.ProteinKind,
 				PieceGrams: in.PieceGrams, MlGrams: in.MlGrams, UnitGrams: unitGrams, Staple: in.Staple, Spicy: in.Spicy,
 				Kcal: in.Kcal, Protein: in.Protein, Fat: in.Fat, Carbs: in.Carbs, Fiber: in.Fiber,
-				Allergens: in.Allergens, FdcID: in.FdcID, DefaultShelfDays: in.DefaultShelfDays, Status: in.Status,
+				Allergens: in.Allergens, FdcID: in.FdcID, DefaultShelfDays: in.DefaultShelfDays,
+				SuggestQty: in.SuggestQty, SuggestUnit: in.SuggestUnit, Status: in.Status,
 			})
 			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 				err = fmt.Errorf("%q: %w", in.Name, err)

@@ -2984,6 +2984,266 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
 
+  /workspaces/{id}/food/plan:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+    get:
+      operationId: getFoodPlan
+      tags:
+        - food
+      summary: Week plan of a food space
+      description: |
+        The dishes of one week (Monday to Sunday): every entry with its
+        `version`, the members it is unsafe for (`unsafe_for`), the equipment
+        the space has not got (`missing_equipment`, with a `warning`), and
+        whether the slot is no longer in the schedule (`off_schedule`, see
+        U-3-5). Entries of a removed recipe stay with `recipe_id: null` and
+        the old title. `summary` counts the dishes with `status = planned`:
+        total, with much fibre, low fat, fish and legumes. Session only: a
+        personal access token gets `403`.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      parameters:
+        - name: week
+          in: query
+          required: false
+          description: Monday of the week (`YYYY-MM-DD`) in the time zone of the space; defaults to the current week. A day that is not a Monday is `400`.
+          schema:
+            type: string
+            format: date
+      responses:
+        "200":
+          description: The week plan.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FoodPlan"
+        "400":
+          description: The week is not a Monday.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /workspaces/{id}/food/plan/{day}/{slot}:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+      - name: day
+        in: path
+        required: true
+        description: Calendar day of the slot (`YYYY-MM-DD`).
+        schema:
+          type: string
+          format: date
+      - name: slot
+        in: path
+        required: true
+        description: Meal slot of the day.
+        schema:
+          $ref: "#/components/schemas/FoodMeal"
+    put:
+      operationId: setFoodPlanSlot
+      tags:
+        - food
+      summary: Put a recipe into a plan slot
+      description: |
+        Puts a catalogue recipe or a recipe of the space into the slot, or
+        replaces the dish that is there. Portions default to the servings of
+        the space. A dish the space has no equipment for is still placed, with
+        the missing codes in `missing_equipment` and a warning. A dish that is
+        unsafe for somebody (an allergen, a "never eat" product, or an
+        unrecognised ingredient while somebody has an allergy) is refused with
+        `409 unsafe_recipe`, unless `allow_allergen: true` ("всё равно
+        поставить", people only). Replacing passes the `version` the client
+        read: a stale `version`, or no `version` for an occupied slot,
+        is `409 plan_changed` with the fresh entry in `current`.
+        Session only: a personal access token gets `403`.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FoodPlanSet"
+      responses:
+        "200":
+          description: The entry after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FoodPlanEntry"
+        "400":
+          description: The day, slot, servings or recipe are invalid.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+    delete:
+      operationId: clearFoodPlanSlot
+      tags:
+        - food
+      summary: Remove the dish from a plan slot
+      description: |
+        Clears the slot. When `version` is passed it must match the stored
+        one, otherwise the answer is `409 plan_changed` with the fresh entry
+        in `current`. Clearing an empty slot is `204`. Session only:
+        a personal access token gets `403`.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      parameters:
+        - name: version
+          in: query
+          required: false
+          description: Version the client read; when present it must match the stored entry.
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        "204":
+          description: The slot is empty.
+        "400":
+          description: The day or slot is invalid.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /workspaces/{id}/food/plan/comments:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+    get:
+      operationId: listFoodPlanComments
+      tags:
+        - food
+      summary: Comments of a plan week
+      description: |
+        Comments on the days and slots of one week (Monday to Sunday), each
+        with its author. Session only: a personal access token gets `403`.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      parameters:
+        - name: week
+          in: query
+          required: false
+          description: Monday of the week (`YYYY-MM-DD`) in the time zone of the space; defaults to the current week. A day that is not a Monday is `400`.
+          schema:
+            type: string
+            format: date
+      responses:
+        "200":
+          description: The comments of the week.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FoodPlanCommentList"
+        "400":
+          description: The week is not a Monday.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    post:
+      operationId: createFoodPlanComment
+      tags:
+        - food
+      summary: Comment on a plan day or slot
+      description: |
+        Leaves a comment on a day (`slot` empty) or on one slot, visible to
+        every member with the author. Session only: a personal access token
+        gets `403`.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FoodPlanCommentCreate"
+      responses:
+        "201":
+          description: The comment.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FoodPlanComment"
+        "400":
+          description: The day, slot or text is invalid.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /workspaces/{id}/food/plan/comments/{cid}:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+      - name: cid
+        in: path
+        required: true
+        description: Comment id (UUID). A malformed id is reported as `404`, exactly like a comment that does not exist.
+        schema:
+          type: string
+    delete:
+      operationId: deleteFoodPlanComment
+      tags:
+        - food
+      summary: Delete a plan comment
+      description: |
+        Deletes the comment; any member may delete any comment. A comment that
+        is already gone is `404`. Session only: a personal access token
+        gets `403`.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      responses:
+        "204":
+          description: The comment is gone.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
 components:
   securitySchemes:
     bearerAuth:
@@ -4595,6 +4855,222 @@ components:
           nullable: true
           description: Warning for the screen (`null` when safe and the source is on).
 
+    FoodPlanEntry:
+      type: object
+      additionalProperties: false
+      description: One dish in a day slot of the week plan.
+      required:
+        - id
+        - day
+        - slot
+        - recipe_id
+        - title
+        - servings
+        - status
+        - version
+        - off_schedule
+        - unsafe_for
+        - missing_equipment
+        - warning
+      properties:
+        id:
+          type: string
+          description: Id of the plan entry.
+        day:
+          type: string
+          format: date
+          description: Calendar day of the slot (`YYYY-MM-DD`).
+        slot:
+          $ref: '#/components/schemas/FoodMeal'
+          description: Meal slot of the day.
+        recipe_id:
+          type: string
+          nullable: true
+          description: Id of the recipe; `null` when its recipe was deleted (the entry keeps the title).
+        title:
+          type: string
+          description: Dish title as it was when placed; stays after the recipe is deleted.
+        servings:
+          type: integer
+          description: Portions planned for the slot.
+        status:
+          type: string
+          enum: [planned, cooked, skipped]
+          description: State of the slot; cooked and skipped are set by F6-4 (F5-1 only reads them).
+        version:
+          type: integer
+          description: Optimistic version; a change passes the version it read.
+        off_schedule:
+          type: boolean
+          description: True when the slot is no longer in the meals of its day (U-3-5); the dish stays visible.
+        unsafe_for:
+          type: array
+          items:
+            $ref: '#/components/schemas/FoodRecipeUnsafeMember'
+          description: Members the standing dish is unsafe for (added allergies included); empty when safe for everybody.
+        missing_equipment:
+          type: array
+          items:
+            type: string
+            description: An equipment code.
+          description: Equipment the recipe needs that the space has not got; the dish is still placed.
+        warning:
+          type: string
+          nullable: true
+          description: Warning for the screen (`null` when safe, equipped and the source on).
+
+    FoodPlanSummary:
+      type: object
+      additionalProperties: false
+      description: Balance of the week over the dishes with `status = planned`.
+      required:
+        - total
+        - fiber_high
+        - low_fat
+        - fish
+        - legume
+      properties:
+        total:
+          type: integer
+          description: Planned dishes in the week.
+        fiber_high:
+          type: integer
+          description: Planned dishes with much fibre per portion.
+        low_fat:
+          type: integer
+          description: Planned low-fat dishes per portion.
+        fish:
+          type: integer
+          description: Planned dishes with fish as the main protein.
+        legume:
+          type: integer
+          description: Planned dishes with legumes as the main protein.
+
+    FoodPlan:
+      type: object
+      additionalProperties: false
+      description: Dishes of one week, Monday to Sunday.
+      required:
+        - week
+        - entries
+        - summary
+      properties:
+        week:
+          type: string
+          format: date
+          description: Monday of the week (`YYYY-MM-DD`).
+        entries:
+          type: array
+          items:
+            $ref: '#/components/schemas/FoodPlanEntry'
+          description: Entries of the seven days; empty slots are absent.
+        summary:
+          $ref: '#/components/schemas/FoodPlanSummary'
+          description: Balance of the week.
+
+    FoodPlanSet:
+      type: object
+      additionalProperties: false
+      description: Puts a recipe into a plan slot, or replaces the dish that is there.
+      required:
+        - recipe_id
+      properties:
+        recipe_id:
+          type: string
+          description: Id of a catalogue recipe or of a recipe of the space.
+        servings:
+          type: integer
+          minimum: 1
+          maximum: 24
+          description: Portions to plan; defaults to the servings of the space.
+        version:
+          type: integer
+          minimum: 1
+          description: Version the client read; required when the slot is occupied.
+        allow_allergen:
+          type: boolean
+          description: Place the dish even when it is unsafe for somebody ("всё равно поставить", people only).
+
+    FoodPlanCommentAuthor:
+      type: object
+      additionalProperties: false
+      description: Author of a plan comment.
+      required:
+        - user_id
+        - display_name
+      properties:
+        user_id:
+          type: string
+          description: Id of the author.
+        display_name:
+          type: string
+          description: Name of the author; empty when the user is gone.
+
+    FoodPlanComment:
+      type: object
+      additionalProperties: false
+      description: A comment on a plan day or slot.
+      required:
+        - id
+        - day
+        - text
+        - author
+        - created_at
+      properties:
+        id:
+          type: string
+          description: Id of the comment.
+        day:
+          type: string
+          format: date
+          description: Calendar day the comment is on (`YYYY-MM-DD`).
+        slot:
+          $ref: '#/components/schemas/FoodMeal'
+          description: Meal slot the comment is on; absent is the whole day.
+        text:
+          type: string
+          description: Text of the comment.
+        author:
+          $ref: '#/components/schemas/FoodPlanCommentAuthor'
+          description: Who wrote it.
+        created_at:
+          type: string
+          format: date-time
+          description: When it was written.
+
+    FoodPlanCommentList:
+      type: object
+      additionalProperties: false
+      description: Comments of a plan week.
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/FoodPlanComment'
+          description: Comments of the seven days, oldest first.
+
+    FoodPlanCommentCreate:
+      type: object
+      additionalProperties: false
+      description: A new comment on a plan day or slot.
+      required:
+        - day
+        - text
+      properties:
+        day:
+          type: string
+          format: date
+          description: Calendar day to comment on (`YYYY-MM-DD`).
+        slot:
+          $ref: '#/components/schemas/FoodMeal'
+          description: Meal slot to comment on; absent is the whole day.
+        text:
+          type: string
+          maxLength: 2000
+          description: Text of the comment, not empty.
+
     ConflictError:
       type: object
       additionalProperties: false
@@ -4603,7 +5079,8 @@ components:
         happened: `conflict` (a stale `version`), `op_conflict` (the `op_id`
         was already used by another operation), `pantry_changed`,
         `plan_changed` (`op_index` is the position of the failed step of a
-        batch) or `id_taken`.
+        batch), `unsafe_recipe` (the dish is unsafe for somebody and
+        `allow_allergen` is missing) or `id_taken`.
       required:
         - code
         - message
@@ -4619,6 +5096,10 @@ components:
         op_index:
           type: integer
           description: Zero-based index of the failed step of a batch.
+        current:
+          $ref: '#/components/schemas/FoodPlanEntry'
+          nullable: true
+          description: Fresh state the request conflicted with (the plan entry for `plan_changed`); `null` when there is none.
 
     ScheduleKind:
       type: string

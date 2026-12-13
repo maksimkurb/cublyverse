@@ -34,26 +34,26 @@ WHERE (food_cuisines.name, food_cuisines.familiar) IS DISTINCT FROM (excluded.na
 RETURNING (xmax = 0)::boolean AS inserted;
 
 -- name: SeedFoodIngredient :one
-INSERT INTO food_ingredients (name, synonyms, aisle, protein_kind, piece_grams, ml_grams, staple, spicy,
+INSERT INTO food_ingredients (name, synonyms, aisle, protein_kind, piece_grams, ml_grams, unit_grams, staple, spicy,
                               kcal, protein, fat, carbs, fiber, allergens, fdc_id, default_shelf_days, status)
 VALUES (sqlc.arg(name), sqlc.arg(synonyms)::text[], sqlc.arg(aisle), sqlc.arg(protein_kind),
-        sqlc.narg(piece_grams), sqlc.narg(ml_grams), sqlc.arg(staple), sqlc.arg(spicy),
+        sqlc.narg(piece_grams), sqlc.narg(ml_grams), sqlc.arg(unit_grams)::jsonb, sqlc.arg(staple), sqlc.arg(spicy),
         sqlc.narg(kcal), sqlc.narg(protein), sqlc.narg(fat), sqlc.narg(carbs), sqlc.narg(fiber),
         sqlc.arg(allergens)::text[], sqlc.narg(fdc_id), sqlc.narg(default_shelf_days), sqlc.arg(status))
 ON CONFLICT (name) DO UPDATE SET
     synonyms = excluded.synonyms, aisle = excluded.aisle, protein_kind = excluded.protein_kind,
-    piece_grams = excluded.piece_grams, ml_grams = excluded.ml_grams, staple = excluded.staple,
+    piece_grams = excluded.piece_grams, ml_grams = excluded.ml_grams, unit_grams = excluded.unit_grams, staple = excluded.staple,
     spicy = excluded.spicy, kcal = excluded.kcal, protein = excluded.protein, fat = excluded.fat,
     carbs = excluded.carbs, fiber = excluded.fiber, allergens = excluded.allergens,
     fdc_id = excluded.fdc_id, default_shelf_days = excluded.default_shelf_days, status = excluded.status
 WHERE (food_ingredients.synonyms, food_ingredients.aisle, food_ingredients.protein_kind,
-       food_ingredients.piece_grams, food_ingredients.ml_grams, food_ingredients.staple,
+       food_ingredients.piece_grams, food_ingredients.ml_grams, food_ingredients.unit_grams, food_ingredients.staple,
        food_ingredients.spicy, food_ingredients.kcal, food_ingredients.protein, food_ingredients.fat,
        food_ingredients.carbs, food_ingredients.fiber, food_ingredients.allergens,
        food_ingredients.fdc_id, food_ingredients.default_shelf_days, food_ingredients.status)
       IS DISTINCT FROM
       (excluded.synonyms, excluded.aisle, excluded.protein_kind, excluded.piece_grams, excluded.ml_grams,
-       excluded.staple, excluded.spicy, excluded.kcal, excluded.protein, excluded.fat, excluded.carbs,
+       excluded.unit_grams, excluded.staple, excluded.spicy, excluded.kcal, excluded.protein, excluded.fat, excluded.carbs,
        excluded.fiber, excluded.allergens, excluded.fdc_id, excluded.default_shelf_days, excluded.status)
 RETURNING (xmax = 0)::boolean AS inserted;
 

@@ -175,26 +175,26 @@ func (q *Queries) SeedFoodEquipment(ctx context.Context, arg SeedFoodEquipmentPa
 }
 
 const seedFoodIngredient = `-- name: SeedFoodIngredient :one
-INSERT INTO food_ingredients (name, synonyms, aisle, protein_kind, piece_grams, ml_grams, staple, spicy,
+INSERT INTO food_ingredients (name, synonyms, aisle, protein_kind, piece_grams, ml_grams, unit_grams, staple, spicy,
                               kcal, protein, fat, carbs, fiber, allergens, fdc_id, default_shelf_days, status)
 VALUES ($1, $2::text[], $3, $4,
-        $5, $6, $7, $8,
-        $9, $10, $11, $12, $13,
-        $14::text[], $15, $16, $17)
+        $5, $6, $7::jsonb, $8, $9,
+        $10, $11, $12, $13, $14,
+        $15::text[], $16, $17, $18)
 ON CONFLICT (name) DO UPDATE SET
     synonyms = excluded.synonyms, aisle = excluded.aisle, protein_kind = excluded.protein_kind,
-    piece_grams = excluded.piece_grams, ml_grams = excluded.ml_grams, staple = excluded.staple,
+    piece_grams = excluded.piece_grams, ml_grams = excluded.ml_grams, unit_grams = excluded.unit_grams, staple = excluded.staple,
     spicy = excluded.spicy, kcal = excluded.kcal, protein = excluded.protein, fat = excluded.fat,
     carbs = excluded.carbs, fiber = excluded.fiber, allergens = excluded.allergens,
     fdc_id = excluded.fdc_id, default_shelf_days = excluded.default_shelf_days, status = excluded.status
 WHERE (food_ingredients.synonyms, food_ingredients.aisle, food_ingredients.protein_kind,
-       food_ingredients.piece_grams, food_ingredients.ml_grams, food_ingredients.staple,
+       food_ingredients.piece_grams, food_ingredients.ml_grams, food_ingredients.unit_grams, food_ingredients.staple,
        food_ingredients.spicy, food_ingredients.kcal, food_ingredients.protein, food_ingredients.fat,
        food_ingredients.carbs, food_ingredients.fiber, food_ingredients.allergens,
        food_ingredients.fdc_id, food_ingredients.default_shelf_days, food_ingredients.status)
       IS DISTINCT FROM
       (excluded.synonyms, excluded.aisle, excluded.protein_kind, excluded.piece_grams, excluded.ml_grams,
-       excluded.staple, excluded.spicy, excluded.kcal, excluded.protein, excluded.fat, excluded.carbs,
+       excluded.unit_grams, excluded.staple, excluded.spicy, excluded.kcal, excluded.protein, excluded.fat, excluded.carbs,
        excluded.fiber, excluded.allergens, excluded.fdc_id, excluded.default_shelf_days, excluded.status)
 RETURNING (xmax = 0)::boolean AS inserted
 `
@@ -206,6 +206,7 @@ type SeedFoodIngredientParams struct {
 	ProteinKind      string   `json:"protein_kind"`
 	PieceGrams       *float64 `json:"piece_grams"`
 	MlGrams          *float64 `json:"ml_grams"`
+	UnitGrams        []byte   `json:"unit_grams"`
 	Staple           bool     `json:"staple"`
 	Spicy            bool     `json:"spicy"`
 	Kcal             *float64 `json:"kcal"`
@@ -227,6 +228,7 @@ func (q *Queries) SeedFoodIngredient(ctx context.Context, arg SeedFoodIngredient
 		arg.ProteinKind,
 		arg.PieceGrams,
 		arg.MlGrams,
+		arg.UnitGrams,
 		arg.Staple,
 		arg.Spicy,
 		arg.Kcal,

@@ -24,6 +24,9 @@ func testDictionary() []db.FoodIngredientDictionaryRow {
 		{ID: uid(6), Name: "помидор", Synonyms: []string{"томат", "помидоры", "томаты"}, PieceGrams: fptr(120)},
 		{ID: uid(7), Name: "перец черный", Synonyms: []string{"черный перец"}, MlGrams: fptr(0.5)},
 		{ID: uid(8), Name: "чеснок", Synonyms: []string{"зубчик чеснока"}, PieceGrams: fptr(5)},
+		{ID: uid(9), Name: "масло сливочное", Synonyms: []string{"масло"}, MlGrams: fptr(0.91),
+			UnitGrams: []byte(`{"box":180}`)},
+		{ID: uid(10), Name: "лист лавровый", Synonyms: []string{"лавровый лист"}, PieceGrams: fptr(0.5)},
 	}
 }
 
@@ -82,16 +85,19 @@ func TestMatchTable(t *testing.T) {
 		// Trigram: a form the dictionary does not list.
 		{"Свеклу", 1, MatchFuzzy},
 		{"Помидорчики", 6, MatchFuzzy},
-		{"Молоко цельное", 5, MatchFuzzy},
+		{"Молоко коровьего", 5, MatchFuzzy},
 		{"Чеснока", 8, MatchFuzzy},
 		// Brackets are dropped before the trigram search.
 		{"Молоко (теплое)", 5, MatchExact},
-		{"Молоко цельное (теплое)", 5, MatchFuzzy},
+		{"Молоко коровьего (теплое)", 5, MatchFuzzy},
 		{"Соль (по вкусу)", 3, MatchExact},
 		// Unknown.
 		{"Аспирин", 0, MatchNone},
 		{"Кора дуба", 0, MatchNone},
 		{"Ом", 0, MatchNone},
+		// Close in spelling, different in the kitchen (and for allergens): below the threshold.
+		{"Масло чесночное", 0, MatchNone},
+		{"Перец красный", 0, MatchNone},
 		{"", 0, MatchNone},
 		{"100 г", 0, MatchNone},
 	}
@@ -115,16 +121,16 @@ func TestFuzzyThreshold(t *testing.T) {
 	if s := similarity(a, b); math.Abs(s-0.7) > 1e-9 {
 		t.Errorf("similarity = %v, want 0.7", s)
 	}
-	// «огурцы» and «огурец» share 4 of 10 trigrams: exactly the threshold.
-	if s := similarity(newTrigrams("огурцы"), newTrigrams("огурец")); s < MatchThreshold-1e-9 || s > MatchThreshold+1e-9 {
-		t.Errorf("similarity(огурцы, огурец) = %v, want the threshold", s)
+	// «огурцы» and «огурец» share 4 of 10 trigrams: below the threshold.
+	if s := similarity(newTrigrams("огурцы"), newTrigrams("огурец")); math.Abs(s-0.4) > 1e-9 || s >= MatchThreshold {
+		t.Errorf("similarity(огурцы, огурец) = %v, want 0.4 and below the threshold", s)
 	}
 	d := []db.FoodIngredientDictionaryRow{
-		{ID: uid(1), Name: "огурец", Synonyms: []string{}},
-		{ID: uid(2), Name: "огурец", Synonyms: []string{"огурчик"}},
+		{ID: uid(1), Name: "помидор", Synonyms: []string{}},
+		{ID: uid(2), Name: "помидор", Synonyms: []string{"помидорчик"}},
 	}
 	m := NewMatcher(d, nil)
-	if idx, kind := m.Match("огурцы"); kind != MatchFuzzy || m.ID(idx) != uid(1) {
+	if idx, kind := m.Match("помидоры"); kind != MatchFuzzy || m.ID(idx) != uid(1) {
 		t.Errorf("tie: ingredient %v kind %d, want id 1 fuzzy", m.ID(idx), kind)
 	}
 	if _, kind := m.Match("кабачок"); kind != MatchNone {
@@ -204,4 +210,36 @@ func show(v *float64) any {
 		return nil
 	}
 	return *v
+}
+
+// TestUnitGrams pins the order of the weights of a count unit: the
+// ingredient's own unit_grams, then the unit's default (a piece weight says
+// nothing about a pack or a bunch), then the weight of a piece.
+func TestUnitGrams(t *testing.T) {
+	m := NewMatcher(testDictionary(), nil)
+	tests := []struct {
+		raw  string
+		want float64 // 0: no grams
+	}{
+		{"Масло сливочное — 1 пачка", 180},    // unit_grams
+		{"Масло сливочное — 1 упаковка", 200}, // default of the unit
+		{"Соль — 1 щепотка", 0.4},             // default of the unit
+		{"Чеснок — 2 зубчика", 10},            // piece weight
+		{"Чеснок — 1 пучок", 30},              // default beats the piece weight
+		{"Лист лавровый — 3 шт", 1.5},
+		{"Свекла — 1 банка", 350},
+		{"Свекла — 1 зубчик", 150},
+		{"Аспирин — 1 щепотка", 0}, // unmatched: nothing to weigh
+		{"Свекла — 1 горсть", 0},   // not a unit at all
+		{"Молоко — 1 вилок", 0},    // no weight for a head of milk
+	}
+	for _, tt := range tests {
+		l := m.Parse(tt.raw)
+		switch {
+		case tt.want == 0 && l.Grams != nil:
+			t.Errorf("%q: grams %v, want none", tt.raw, *l.Grams)
+		case tt.want != 0 && (l.Grams == nil || math.Abs(*l.Grams-tt.want) > 1e-9):
+			t.Errorf("%q: grams %v, want %v", tt.raw, l.Grams, tt.want)
+		}
+	}
 }

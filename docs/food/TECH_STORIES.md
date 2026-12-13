@@ -298,8 +298,8 @@ gastronom.ru, edimdoma.ru, iamcook.ru, eda.ru и food.ru, в `testdata`
 (та же нормализация, что SQL-функция `craft_search_text` из миграции
 `00020_search_text.sql` и её Go-зеркало `craft/search.go`; вызвать или
 вынести общую, не писать вторую) в `raw_norm`, разбор `units` и `grams` (через
-`piece_grams` и `ml_grams` после сопоставления), затем синонимы
-(точное совпадение), затем `pg_trgm` ≥ 0,4 (лучшее сходство, при равенстве —
+`piece_grams`, `ml_grams`, `unit_grams` продукта и типичный вес единицы из `units.DefaultGrams` после сопоставления), затем синонимы
+(точное совпадение), затем `pg_trgm` ≥ 0,5 (лучшее сходство, при равенстве —
 меньший `id`); неизвестные — в `food_ingredient_unmatched` с `seen_count`.
 Этап конвейера и `food recompute ingredients`. Команда
 `food ingredients drafts|approve <id>` для черновиков (черновики появляются

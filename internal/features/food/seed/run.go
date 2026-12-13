@@ -2,6 +2,7 @@ package seed
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -122,9 +123,13 @@ func Run(ctx context.Context, st *store.Store, set *Set) (*Report, error) {
 		}
 		if err := tally("food_ingredients", len(set.Ingredients), func(i int) (bool, error) {
 			in := set.Ingredients[i]
+			unitGrams, err := json.Marshal(in.UnitGrams) // map keys are sorted: stable
+			if err != nil {
+				return false, err
+			}
 			ok, err := q.SeedFoodIngredient(ctx, db.SeedFoodIngredientParams{
 				Name: in.Name, Synonyms: in.Synonyms, Aisle: in.Aisle, ProteinKind: in.ProteinKind,
-				PieceGrams: in.PieceGrams, MlGrams: in.MlGrams, Staple: in.Staple, Spicy: in.Spicy,
+				PieceGrams: in.PieceGrams, MlGrams: in.MlGrams, UnitGrams: unitGrams, Staple: in.Staple, Spicy: in.Spicy,
 				Kcal: in.Kcal, Protein: in.Protein, Fat: in.Fat, Carbs: in.Carbs, Fiber: in.Fiber,
 				Allergens: in.Allergens, FdcID: in.FdcID, DefaultShelfDays: in.DefaultShelfDays, Status: in.Status,
 			})

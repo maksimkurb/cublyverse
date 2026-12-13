@@ -57,6 +57,7 @@ cublyverse migrate status
 | 00027 | `00027_food_protein_kinds.sql` | «Покушать»: в `protein_kind` ингредиентов и рецептов добавлены `turkey`, `duck`, `goose`, `rabbit`, `game` (раньше птица шла как `chicken`, кролик и дичь — как `none`). Down возвращает старые значения. |
 | 00028 | `00028_food_snack_dish_type.sql` | «Покушать»: в `dish_type` рецептов добавлено `snack` (закуски и бутерброды; раньше — `other`). Down возвращает такие рецепты в `other`. |
 | 00029 | `00029_food_import.sql` | «Покушать», импорт povarenok (F2-1): `food_recipes.source_rubrics text[]` (цепочка рубрик источника для этапов признаков), `likes` и `servings` допускают `NULL` («источник не сказал»; читатель подставляет своё значение), без значений по умолчанию. Down возвращает `likes = 0`, `servings = 1` и ограничения `NOT NULL`. |
+| 00030 | `00030_food_ingredient_unit_grams.sql` | «Покушать», граммы строк рецептов (F2-4): `food_ingredients.unit_grams jsonb NOT NULL DEFAULT '{}'` — вес одной единицы без собственного веса (`{"can": 185}`), переопределяет типичный вес единицы. Down удаляет колонку. |
 
 Нумерация не переиспользуется: следующая миграция — `00030_<тема>.sql`.
 `make check` сверяет, что каждый файл из `internal/store/migrations/*.sql`

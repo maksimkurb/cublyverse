@@ -275,7 +275,7 @@ func (q *Queries) FoodFinishImportRun(ctx context.Context, arg FoodFinishImportR
 }
 
 const foodIngredientDictionary = `-- name: FoodIngredientDictionary :many
-SELECT id, name, synonyms, piece_grams, ml_grams
+SELECT id, name, synonyms, piece_grams, ml_grams, unit_grams
 FROM food_ingredients
 WHERE status = 'approved'
 ORDER BY id
@@ -287,6 +287,7 @@ type FoodIngredientDictionaryRow struct {
 	Synonyms   []string    `json:"synonyms"`
 	PieceGrams *float64    `json:"piece_grams"`
 	MlGrams    *float64    `json:"ml_grams"`
+	UnitGrams  []byte      `json:"unit_grams"`
 }
 
 // The approved reference ingredients the ingredient stage matches against,
@@ -306,6 +307,7 @@ func (q *Queries) FoodIngredientDictionary(ctx context.Context) ([]FoodIngredien
 			&i.Synonyms,
 			&i.PieceGrams,
 			&i.MlGrams,
+			&i.UnitGrams,
 		); err != nil {
 			return nil, err
 		}

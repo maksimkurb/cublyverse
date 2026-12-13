@@ -48,11 +48,13 @@ VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 ON CONFLICT (id) DO NOTHING;
 
 -- name: AdjustFoodPantryQty :one
--- Atomic relative change, never below zero; reaching zero marks the item out.
+-- Atomic relative change, never below zero; reaching zero marks the item out,
+-- and a positive quantity brings an out item back.
 UPDATE food_pantry_items
 SET qty        = greatest(0, coalesce(qty, 0) + sqlc.arg(delta)::double precision),
-    level      = CASE WHEN greatest(0, coalesce(qty, 0) + sqlc.arg(delta)::double precision) = 0
-                      THEN 'out' ELSE level END,
+    level      = CASE WHEN greatest(0, coalesce(qty, 0) + sqlc.arg(delta)::double precision) = 0 THEN 'out'
+                      WHEN level = 'out' THEN 'have'
+                      ELSE level END,
     updated_by = $3,
     updated_at = now()
 WHERE workspace_id = $1
@@ -72,6 +74,9 @@ RETURNING *;
 -- name: SetFoodPantryQty :one
 UPDATE food_pantry_items
 SET qty        = $3,
+    level      = CASE WHEN $3::double precision = 0 THEN 'out'
+                      WHEN $3::double precision > 0 AND level = 'out' THEN 'have'
+                      ELSE level END,
     updated_by = $4,
     updated_at = now()
 WHERE workspace_id = $1

@@ -1444,6 +1444,118 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{id}/food/pantry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        /**
+         * What is at home
+         * @description Every pantry row of the space, by place (fridge, freezer, pantry) and
+         *     name. A row whose text matched a reference ingredient carries its
+         *     `ingredient_id`; any other row has `ingredient_id = null` ("not
+         *     recognised") and never counts as "at home" for a recipe. `expiring_soon`
+         *     (0 to 3 days left) and `expired` (past the date) are computed in the
+         *     space time zone. Session only: a personal access token gets `403`.
+         */
+        get: operations["listFoodPantry"];
+        put?: never;
+        /**
+         * Add a product at home
+         * @description Adds a row typed as text. The name is matched against the reference
+         *     ingredients (or `ingredient_id` is taken when the client picked one).
+         *     Defaults: `level = have`; `location` by the aisle of the ingredient
+         *     (`frozen` goes to the freezer, `produce`, `dairy` and `meat_fish` to the
+         *     fridge, the rest and any unrecognised name to the pantry); `expires_on`
+         *     is today plus the ingredient's `default_shelf_days` when it has one. A
+         *     quantity of 0 sets level `out`. The client may choose the row `id`; a
+         *     retry with the same `id` returns the row it created, an `id` used in
+         *     another space is `409 id_taken`.
+         */
+        post: operations["createFoodPantryItem"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{id}/food/pantry/{pid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+                /** @description Id of a pantry row. */
+                pid: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove a pantry row
+         * @description Deletes the row. A row that is already gone is not an error.
+         */
+        delete: operations["deleteFoodPantryItem"];
+        options?: never;
+        head?: never;
+        /**
+         * Change a pantry row
+         * @description Changes the fields that are present; the last write wins. A new `name`
+         *     is matched again. `qty = 0` sets level `out`; a positive `qty` on an
+         *     `out` row sets `have` unless `level` is sent. `clear` lists nullable
+         *     fields to reset to null (`qty`, `unit`, `expires_on`). A row that no
+         *     longer exists answers `404` with code `row_deleted` and nothing is
+         *     created. A repeated `op_id` changes nothing and returns the current row.
+         */
+        patch: operations["updateFoodPantryItem"];
+        trace?: never;
+    };
+    "/workspaces/{id}/food/pantry/{pid}/adjust": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+                /** @description Id of a pantry row. */
+                pid: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Change a quantity by a delta
+         * @description Adds `delta` (negative to take away) to the quantity, never below 0;
+         *     reaching 0 sets level `out`, going above 0 from `out` sets `have`. Two
+         *     concurrent calls add up. A repeated `op_id` changes nothing and
+         *     returns the current row; the same `op_id` with another operation is
+         *     `409 op_conflict`. A row that no longer exists is `404 row_deleted`.
+         */
+        post: operations["adjustFoodPantryItem"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1933,6 +2045,129 @@ export interface components {
             notify?: components["schemas"]["FoodNotifyPatch"];
             /** @description `true` marks the personal questionnaire as done or skipped. */
             onboarded?: boolean;
+        };
+        /** @description One row of "at home". */
+        FoodPantryItem: {
+            /** @description Row id. */
+            id: string;
+            /** @description Reference ingredient the text was matched to; `null` means "not recognised". */
+            ingredient_id: string | null;
+            /** @description Name of that ingredient; `null` when not recognised. */
+            ingredient_name: string | null;
+            /** @description The text as typed. */
+            name: string;
+            /**
+             * Format: double
+             * @description Quantity, if known.
+             */
+            qty: number | null;
+            /** @description Unit code of `qty` (`g`, `kg`, `ml`, `l`, `pcs`, ...); `null` is a bare count. */
+            unit: string | null;
+            /**
+             * @description Have, running low, or out.
+             * @enum {string}
+             */
+            level: "have" | "low" | "out";
+            /**
+             * @description Where it is kept.
+             * @enum {string}
+             */
+            location: "fridge" | "freezer" | "pantry";
+            /**
+             * Format: date
+             * @description Best-before date, if known.
+             */
+            expires_on: string | null;
+            /** @description Expires in 0 to 3 days. */
+            expiring_soon: boolean;
+            /** @description The date has passed. */
+            expired: boolean;
+            /** @description Purchase that put the row here, if any. */
+            purchase_id: string | null;
+            /**
+             * Format: date-time
+             * @description Last change.
+             */
+            updated_at: string;
+        };
+        /** @description Every pantry row of the space. */
+        FoodPantryList: {
+            /** @description Rows by location and name. */
+            items: components["schemas"]["FoodPantryItem"][];
+        };
+        /** @description A new pantry row; only the name is required. */
+        FoodPantryCreate: {
+            /** @description Row id chosen by the client (UUID), so a retry finds the row it made. */
+            id?: string;
+            /** @description Free text. */
+            name: string;
+            /** @description A reference ingredient picked by the client; overrides matching the text. */
+            ingredient_id?: string;
+            /**
+             * Format: double
+             * @description Quantity, 0 or more.
+             */
+            qty?: number;
+            /** @description Unit code or a Russian unit word. */
+            unit?: string;
+            /**
+             * @description Default `have`.
+             * @enum {string}
+             */
+            level?: "have" | "low" | "out";
+            /**
+             * @description Default by the aisle of the ingredient.
+             * @enum {string}
+             */
+            location?: "fridge" | "freezer" | "pantry";
+            /**
+             * Format: date
+             * @description Default today plus `default_shelf_days`.
+             */
+            expires_on?: string;
+        };
+        /** @description Fields to change; an absent field stays as it is. */
+        FoodPantryPatch: {
+            /** @description Client operation id for safe retries. */
+            op_id?: string;
+            /** @description New text; matched against the reference ingredients again. */
+            name?: string;
+            /** @description Pins the reference ingredient instead of matching the new name. */
+            ingredient_id?: string;
+            /**
+             * Format: double
+             * @description New quantity; 0 sets level `out`.
+             */
+            qty?: number;
+            /** @description Unit code or a Russian unit word. */
+            unit?: string;
+            /**
+             * @description New level.
+             * @enum {string}
+             */
+            level?: "have" | "low" | "out";
+            /**
+             * @description New place.
+             * @enum {string}
+             */
+            location?: "fridge" | "freezer" | "pantry";
+            /**
+             * Format: date
+             * @description New best-before date.
+             */
+            expires_on?: string;
+            /** @description Fields to reset to null. */
+            clear?: ("qty" | "unit" | "expires_on")[];
+        };
+        /** @description A relative change of a quantity. */
+        FoodPantryAdjust: {
+            /** @description Client operation id; a repeat changes nothing. */
+            op_id: string;
+            /**
+             * Format: double
+             * @description Amount to add; negative takes away.
+             */
+            delta: number;
         };
         /**
          * @description Payload of a `409` answer of the food module. `code` says what
@@ -6117,6 +6352,197 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    listFoodPantry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The pantry. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoodPantryList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    createFoodPantryItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FoodPantryCreate"];
+            };
+        };
+        responses: {
+            /** @description The row. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoodPantryItem"];
+                };
+            };
+            /** @description A value is invalid (empty name, unknown unit, negative quantity, unknown ingredient). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    deleteFoodPantryItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+                /** @description Id of a pantry row. */
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The row is gone. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateFoodPantryItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+                /** @description Id of a pantry row. */
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FoodPantryPatch"];
+            };
+        };
+        responses: {
+            /** @description The row after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoodPantryItem"];
+                };
+            };
+            /** @description A value is invalid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    adjustFoodPantryItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+                /** @description Id of a pantry row. */
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FoodPantryAdjust"];
+            };
+        };
+        responses: {
+            /** @description The row after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoodPantryItem"];
+                };
+            };
+            /** @description A value is invalid (no `op_id`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
         };
     };
 }

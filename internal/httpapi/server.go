@@ -114,6 +114,12 @@ type FoodService interface {
 	MemberPrefs(ctx context.Context, userID, workspaceID string) (food.MemberPrefs, error)
 	UpdateMemberPrefs(ctx context.Context, userID, workspaceID string, patch food.MemberPrefsPatch) (food.MemberPrefs, error)
 	DeleteNote(ctx context.Context, userID, workspaceID, noteID string) error
+	// The "at home" rows (F6-1).
+	ListPantry(ctx context.Context, userID, workspaceID string) ([]food.PantryItem, error)
+	AddPantryItem(ctx context.Context, userID, workspaceID string, in food.PantryInput) (food.PantryItem, error)
+	UpdatePantryItem(ctx context.Context, userID, workspaceID, itemID string, up food.PantryUpdate) (food.PantryItem, error)
+	AdjustPantry(ctx context.Context, userID, workspaceID, itemID, opID string, delta float64) (food.PantryItem, error)
+	DeletePantryItem(ctx context.Context, userID, workspaceID, itemID string) error
 }
 
 // CraftService is the craft supplies business logic. The real implementation is

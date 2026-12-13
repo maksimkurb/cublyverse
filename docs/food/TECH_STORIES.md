@@ -189,7 +189,7 @@ foodru, url, manual), посуда и отделы (N-3), кухни с `familia
 - Поля N-9 (`piece_grams`, `staple`, `spicy`, `protein_kind`,
   `default_shelf_days`, аллергены) загружены (тест на выборке строк).
 
-### ⬜ F1-4 — Единицы и округление (Go и TypeScript) · M
+### ✅ F1-4 — Единицы и округление (Go и TypeScript) · M
 Что сделать: `internal/features/food/units` и
 `web/src/features/food/units.ts`: разбор количества («1,5», «1/2», «2–3»,
 «по вкусу»), единицы и синонимы, перевод в граммы через `piece_grams` и

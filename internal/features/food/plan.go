@@ -68,6 +68,8 @@ type PlanEntry struct {
 	RecipeID         *string
 	Title            string
 	Servings         int
+	CookMode         string
+	LeftoverOf       *string
 	Status           string
 	Version          int
 	OffSchedule      bool
@@ -407,11 +409,15 @@ func (s *Service) loadPlanContext(ctx context.Context, q *db.Queries, wid pgtype
 }
 
 // buildEntry renders one stored row for the screen.
-func buildEntry(day time.Time, slot string, rowID pgtype.UUID, title string, servings int32, status string, version int32, recipeID pgtype.UUID, dish *planDish, pc planContext) PlanEntry {
+func buildEntry(day time.Time, slot string, rowID pgtype.UUID, title string, servings int32, cookMode string, leftoverOf pgtype.UUID, status string, version int32, recipeID pgtype.UUID, dish *planDish, pc planContext) PlanEntry {
 	out := PlanEntry{
 		ID: workspace.FormatID(rowID), Day: formatPlanDay(day), Slot: slot,
 		Title: title, Servings: int(servings), Status: status, Version: int(version),
-		UnsafeFor: []UnsafeMember{}, MissingEquipment: []string{},
+		CookMode: cookMode, UnsafeFor: []UnsafeMember{}, MissingEquipment: []string{},
+	}
+	if leftoverOf.Valid {
+		id := workspace.FormatID(leftoverOf)
+		out.LeftoverOf = &id
 	}
 	if !slices.Contains(mealsOfDay(pc.prefs, day), slot) {
 		out.OffSchedule = true
@@ -497,7 +503,7 @@ func (s *Service) WeekPlan(ctx context.Context, userID, workspaceID, week string
 		if d, ok := pc.dishes[r.RecipeID]; ok {
 			dish = &d
 		}
-		entries = append(entries, buildEntry(r.Day.Time, r.Slot, r.ID, r.TitleSnapshot, r.Servings, r.Status, r.Version, r.RecipeID, dish, pc))
+		entries = append(entries, buildEntry(r.Day.Time, r.Slot, r.ID, r.TitleSnapshot, r.Servings, r.CookMode, r.LeftoverOf, r.Status, r.Version, r.RecipeID, dish, pc))
 		ids = append(ids, r.RecipeID)
 	}
 	return WeekPlan{Week: formatPlanDay(monday), Entries: entries, Summary: summarize(entries, pc.dishes, ids)}, nil
@@ -544,12 +550,18 @@ func (s *Service) freshEntry(ctx context.Context, wid pgtype.UUID, day time.Time
 	if d, ok := pc.dishes[row.RecipeID]; ok {
 		dish = &d
 	}
-	out := buildEntry(row.Day.Time, row.Slot, row.ID, row.TitleSnapshot, row.Servings, row.Status, row.Version, row.RecipeID, dish, pc)
+	out := buildEntry(row.Day.Time, row.Slot, row.ID, row.TitleSnapshot, row.Servings, row.CookMode, row.LeftoverOf, row.Status, row.Version, row.RecipeID, dish, pc)
 	return &out, nil
 }
 
-// SetPlanSlot puts a recipe into the slot or replaces the dish that is there.
-func (s *Service) SetPlanSlot(ctx context.Context, userID, workspaceID, day, slot, recipeID string, servings *int, version *int, allowAllergen bool) (PlanEntry, error) {
+// SetPlanSlot puts a recipe into the slot or replaces the dish that is
+// there. leftoverDays is the cook-ahead ("варим ещё на N дней"): on a new or
+// changed dish up to that many following empty slots of the same meal become
+// leftovers; the same recipe keeps its leftovers (their portions follow
+// servings, the set grows to leftoverDays when it was given and larger).
+// Replacing or deleting a cooked dish turns its leftovers into ordinary
+// dishes (PromoteLeftoversTx, shared with the skip of F6-4).
+func (s *Service) SetPlanSlot(ctx context.Context, userID, workspaceID, day, slot, recipeID string, servings *int, version *int, allowAllergen bool, leftoverDays *int) (PlanEntry, error) {
 	if _, err := s.Space(ctx, userID, workspaceID); err != nil {
 		return PlanEntry{}, err
 	}
@@ -564,6 +576,10 @@ func (s *Service) SetPlanSlot(ctx context.Context, userID, workspaceID, day, slo
 	if !validSlot(slot) {
 		return PlanEntry{}, invalid("Неизвестный приём пищи «%s».", slot)
 	}
+	wantAhead, err := checkLeftoverDays(leftoverDays)
+	if err != nil {
+		return PlanEntry{}, err
+	}
 	rid, err := workspace.ParseID(recipeID)
 	if err != nil {
 		return PlanEntry{}, workspace.ErrNotFound
@@ -577,7 +593,7 @@ func (s *Service) SetPlanSlot(ctx context.Context, userID, workspaceID, day, slo
 	if err != nil {
 		return PlanEntry{}, err
 	}
-	want, err := checkServings(servings, prefs.Servings)
+	daily, err := checkServings(servings, prefs.Servings)
 	if err != nil {
 		return PlanEntry{}, err
 	}
@@ -599,6 +615,7 @@ func (s *Service) SetPlanSlot(ctx context.Context, userID, workspaceID, day, slo
 	}
 	pc := planContext{prefs: prefs, diets: diets, never: never, names: names}
 
+	by := parseUser(userID)
 	dayDate := pgtype.Date{Time: dayTime, Valid: true}
 	var out PlanEntry
 	err = s.st.InTx(ctx, func(q *db.Queries) error {
@@ -606,7 +623,7 @@ func (s *Service) SetPlanSlot(ctx context.Context, userID, workspaceID, day, slo
 		if errors.Is(err, pgx.ErrNoRows) {
 			created, err := q.CreateFoodPlanEntry(ctx, db.CreateFoodPlanEntryParams{
 				WorkspaceID: wid, Day: dayDate, Slot: slot, RecipeID: rid,
-				TitleSnapshot: dish.title, Servings: int32(want), UpdatedBy: parseUser(userID),
+				TitleSnapshot: dish.title, Servings: int32(daily), UpdatedBy: by,
 			})
 			if err != nil {
 				if isUniqueViolation(err) {
@@ -614,7 +631,9 @@ func (s *Service) SetPlanSlot(ctx context.Context, userID, workspaceID, day, slo
 				}
 				return fmt.Errorf("create plan entry: %w", err)
 			}
-			out = buildEntry(created.Day.Time, created.Slot, created.ID, created.TitleSnapshot, created.Servings, created.Status, created.Version, created.RecipeID, &dish, pc)
+			if err := s.scaleCookTx(ctx, q, pc, created, &dish, int32(daily), wantAhead, by, &out); err != nil {
+				return err
+			}
 			return nil
 		}
 		if err != nil {
@@ -623,14 +642,27 @@ func (s *Service) SetPlanSlot(ctx context.Context, userID, workspaceID, day, slo
 		if version == nil || *version != int(row.Version) {
 			return errStaleSlot
 		}
+		if row.CookMode == CookModeCook && row.RecipeID.Valid && row.RecipeID == rid {
+			if err := s.rescaleCookTx(ctx, q, pc, row, &dish, int32(daily), wantAhead, leftoverDays != nil, by, &out); err != nil {
+				return err
+			}
+			return nil
+		}
+		if row.CookMode == CookModeCook {
+			if _, err := PromoteLeftoversTx(ctx, q, wid, row.ID); err != nil {
+				return err
+			}
+		}
 		updated, err := q.UpdateFoodPlanEntry(ctx, db.UpdateFoodPlanEntryParams{
 			ID: row.ID, RecipeID: rid, TitleSnapshot: dish.title,
-			Servings: int32(want), UpdatedBy: parseUser(userID),
+			Servings: int32(daily), UpdatedBy: by,
 		})
 		if err != nil {
 			return fmt.Errorf("update plan entry: %w", err)
 		}
-		out = buildEntry(updated.Day.Time, updated.Slot, updated.ID, updated.TitleSnapshot, updated.Servings, updated.Status, updated.Version, updated.RecipeID, &dish, pc)
+		if err := s.scaleCookTx(ctx, q, pc, updated, &dish, int32(daily), wantAhead, by, &out); err != nil {
+			return err
+		}
 		return nil
 	})
 	if errors.Is(err, errStaleSlot) || errors.Is(err, errConcurrentSlot) {
@@ -647,8 +679,76 @@ func (s *Service) SetPlanSlot(ctx context.Context, userID, workspaceID, day, slo
 	return out, nil
 }
 
+// scaleCookTx places the leftover set of a fresh or replaced cooked dish and
+// scales its portions to all its days. out receives the cooked entry.
+func (s *Service) scaleCookTx(ctx context.Context, q *db.Queries, pc planContext, cook db.FoodPlanEntry, dish *planDish, daily int32, wantAhead int, by pgtype.UUID, out *PlanEntry) error {
+	placed, err := placeLeftoversTx(ctx, q, cook.WorkspaceID, cook, daily, wantAhead, by)
+	if err != nil {
+		return err
+	}
+	if placed > 0 {
+		scaled, err := q.SetFoodPlanEntryServings(ctx, db.SetFoodPlanEntryServingsParams{
+			ID: cook.ID, Servings: daily * int32(1+placed),
+		})
+		if err != nil {
+			return fmt.Errorf("scale cook servings: %w", err)
+		}
+		cook = scaled
+	}
+	*out = buildEntry(cook.Day.Time, cook.Slot, cook.ID, cook.TitleSnapshot, cook.Servings, cook.CookMode, cook.LeftoverOf, cook.Status, cook.Version, cook.RecipeID, dish, pc)
+	return nil
+}
+
+// rescaleCookTx follows a portions change of a cooked dish: the leftovers
+// stay linked and take the portions of one day in the same transaction, while
+// the cooked dish keeps the portions of all its days. An explicit
+// leftover_days reconciles the set instead: leftovers past it become ordinary
+// dishes, missing ones are placed in the following empty slots.
+func (s *Service) rescaleCookTx(ctx context.Context, q *db.Queries, pc planContext, cook db.FoodPlanEntry, dish *planDish, daily int32, wantAhead int, rebuild bool, by pgtype.UUID, out *PlanEntry) error {
+	leftovers, err := q.ListFoodPlanLeftovers(ctx, db.ListFoodPlanLeftoversParams{
+		WorkspaceID: cook.WorkspaceID, LeftoverOf: cook.ID,
+	})
+	if err != nil {
+		return fmt.Errorf("list leftovers: %w", err)
+	}
+	kept := len(leftovers)
+	if rebuild {
+		kept = wantAhead
+		for _, extra := range leftovers[min(kept, len(leftovers)):] {
+			if err := q.PromoteFoodPlanLeftover(ctx, db.PromoteFoodPlanLeftoverParams{
+				WorkspaceID: cook.WorkspaceID, ID: extra.ID, LeftoverOf: cook.ID,
+			}); err != nil {
+				return fmt.Errorf("promote extra leftover: %w", err)
+			}
+		}
+		if extra := wantAhead - len(leftovers); extra > 0 {
+			grown, err := placeLeftoversTx(ctx, q, cook.WorkspaceID, cook, daily, extra, by)
+			if err != nil {
+				return err
+			}
+			kept = len(leftovers) + grown
+		}
+	}
+	updated, err := q.UpdateFoodPlanEntry(ctx, db.UpdateFoodPlanEntryParams{
+		ID: cook.ID, RecipeID: cook.RecipeID, TitleSnapshot: cook.TitleSnapshot,
+		Servings: daily * int32(1+kept), UpdatedBy: by,
+	})
+	if err != nil {
+		return fmt.Errorf("update plan entry: %w", err)
+	}
+	if _, err := q.SetFoodPlanLeftoverServings(ctx, db.SetFoodPlanLeftoverServingsParams{
+		WorkspaceID: cook.WorkspaceID, LeftoverOf: cook.ID, Servings: daily,
+	}); err != nil {
+		return fmt.Errorf("rescale leftovers: %w", err)
+	}
+	*out = buildEntry(updated.Day.Time, updated.Slot, updated.ID, updated.TitleSnapshot, updated.Servings, updated.CookMode, updated.LeftoverOf, updated.Status, updated.Version, updated.RecipeID, dish, pc)
+	return nil
+}
+
 // ClearPlanSlot removes the dish from the slot. A passed version must match;
-// clearing an empty slot changes nothing.
+// clearing an empty slot changes nothing. Deleting a cooked dish turns its
+// leftovers into ordinary dishes (their products then show up in "Купить");
+// deleting a leftover leaves the cooked dish as it is.
 func (s *Service) ClearPlanSlot(ctx context.Context, userID, workspaceID, day, slot string, version *int) error {
 	if _, err := s.Space(ctx, userID, workspaceID); err != nil {
 		return err
@@ -677,6 +777,11 @@ func (s *Service) ClearPlanSlot(ctx context.Context, userID, workspaceID, day, s
 		if version != nil && *version != int(row.Version) {
 			return errStaleSlot
 		}
+		if row.CookMode == CookModeCook {
+			if _, err := PromoteLeftoversTx(ctx, q, wid, row.ID); err != nil {
+				return err
+			}
+		}
 		n, err := q.DeleteFoodPlanEntry(ctx, db.DeleteFoodPlanEntryParams{WorkspaceID: wid, Day: dayDate, Slot: slot})
 		if err != nil {
 			return fmt.Errorf("delete plan entry: %w", err)
@@ -694,8 +799,6 @@ func (s *Service) ClearPlanSlot(ctx context.Context, userID, workspaceID, day, s
 	if err != nil {
 		return err
 	}
-	// F5-4 promotes the leftovers of a removed cook entry; until then their
-	// leftover_of is cleared by the foreign key.
 	if cleared {
 		s.notify(ctx, workspaceID, NotifyPlan)
 	}

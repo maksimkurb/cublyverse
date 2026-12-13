@@ -4285,6 +4285,267 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
 
+  /workspaces/{id}/food/proposals:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+    get:
+      operationId: listFoodProposals
+      tags:
+        - food
+      summary: Pending proposals of a food space
+      description: |
+        Pending agent suggestions of the space, oldest first. The author's own
+        proposals carry the transcript, memories and every operation; other
+        members see only the shared operations without the transcript and the
+        author's "remember" lines. Session only: a personal access token gets
+        `403`.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      parameters:
+        - name: status
+          in: query
+          required: false
+          description: Proposal status filter; only `pending` is supported.
+          schema:
+            type: string
+            default: pending
+      responses:
+        "200":
+          description: Pending proposals.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FoodProposalList"
+        "400":
+          description: The status filter is invalid.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /workspaces/{id}/food/proposals/{pid}:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+      - name: pid
+        in: path
+        required: true
+        description: Id of the proposal.
+        schema:
+          type: string
+    get:
+      operationId: getFoodProposal
+      tags:
+        - food
+      summary: One proposal of a food space
+      description: |
+        One proposal by id, redacted like the list: the author sees the
+        transcript, memories and every operation, other members see only the
+        shared operations. Session only: a personal access token gets `403`.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      responses:
+        "200":
+          description: The proposal.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FoodProposal"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /workspaces/{id}/food/proposals/{pid}/apply:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+      - name: pid
+        in: path
+        required: true
+        description: Id of the proposal.
+        schema:
+          type: string
+    post:
+      operationId: applyFoodProposal
+      tags:
+        - food
+      summary: Apply a proposal
+      description: |
+        Applies a pending proposal in one transaction through the service
+        methods: plan slots are checked against `expect_recipe_id` (`409
+        plan_changed`), shopping rows against the current "Купить" list (`409
+        shop_changed`), recipes against allergies of every member with no
+        bypass (`409 unsafe_recipe`). Any error rolls everything back and the
+        proposal stays `pending` with the failure in `error`. A double apply
+        applies once. Applying by another member leaves the personal part
+        (memories and feedback) to the author as `pending`. Session only: a
+        personal access token gets `403`.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FoodProposalApply"
+      responses:
+        "200":
+          description: The proposal after the apply.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FoodProposal"
+        "400":
+          description: The proposal is invalid or already handled.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /workspaces/{id}/food/proposals/{pid}/reject:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+      - name: pid
+        in: path
+        required: true
+        description: Id of the proposal.
+        schema:
+          type: string
+    post:
+      operationId: rejectFoodProposal
+      tags:
+        - food
+      summary: Reject a proposal
+      description: |
+        Marks a pending proposal rejected without changing data. Any member
+        may reject. Session only: a personal access token gets `403`.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      responses:
+        "200":
+          description: The proposal after the reject.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FoodProposal"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /workspaces/{id}/food/proposals/{pid}/apply-personal:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+      - name: pid
+        in: path
+        required: true
+        description: Id of the proposal.
+        schema:
+          type: string
+    post:
+      operationId: applyFoodProposalPersonal
+      tags:
+        - food
+      summary: Apply the personal part of a proposal
+      description: |
+        Applies only the personal part (memories and feedback) of a proposal.
+        Only the author may call it. When the proposal is still pending it
+        applies everything like the apply endpoint; when it is already applied
+        it applies the personal remainder left pending by another member.
+        Session only: a personal access token gets `403`.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FoodProposalApply"
+      responses:
+        "200":
+          description: The proposal after the personal apply.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FoodProposal"
+        "400":
+          description: The caller is not the author or the personal part is not pending.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /workspaces/{id}/food/proposals/{pid}/drop-personal:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+      - name: pid
+        in: path
+        required: true
+        description: Id of the proposal.
+        schema:
+          type: string
+    post:
+      operationId: dropFoodProposalPersonal
+      tags:
+        - food
+      summary: Drop the personal part of a proposal
+      description: |
+        Drops the personal part (memories and feedback) without changing data.
+        Only the author may call it. Session only: a personal access token gets
+        `403`.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      responses:
+        "200":
+          description: The proposal after the drop.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FoodProposal"
+        "400":
+          description: The caller is not the author.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
   /workspaces/{id}/food/stream:
     parameters:
       - $ref: "#/components/parameters/WorkspaceID"
@@ -7191,6 +7452,236 @@ components:
           maxLength: 2000
           description: Text of the comment, not empty.
 
+    FoodProposalOp:
+      type: object
+      additionalProperties: false
+      description: One step of a proposal (`op` says which one); only the fields of that operation are set.
+      required:
+        - op
+      properties:
+        op:
+          type: string
+          description: Operation code (`plan.set`, `plan.clear`, `shop.add`, `shop.set_qty`, `shop.hide`, `pantry.upsert`, `pantry.level` or `feedback.set`).
+          example: plan.set
+        day:
+          type: string
+          format: date
+          description: Calendar day of the plan slot (`plan.set`, `plan.clear`).
+        slot:
+          type: string
+          description: Meal slot of the plan entry (`plan.set`, `plan.clear`).
+        recipe_id:
+          type: string
+          description: Recipe to put into the slot (`plan.set`, `feedback.set`).
+        servings:
+          type: integer
+          description: Portions of the placed dish (`plan.set`).
+        expect_recipe_id:
+          type: string
+          nullable: true
+          description: Recipe the client saw in the slot (`null` is an empty slot); a different slot is `409 plan_changed`.
+        week:
+          type: string
+          format: date
+          description: Monday of the shopping week (`shop.add`, `shop.set_qty`, `shop.hide`).
+        name:
+          type: string
+          description: Free text of the row (`shop.add`, `pantry.upsert`).
+        ingredient_id:
+          type: string
+          nullable: true
+          description: Reference ingredient of the row, when known (`shop.add`, `pantry.upsert`).
+        qty:
+          type: number
+          format: double
+          nullable: true
+          description: Quantity of the row (`shop.add`, `shop.set_qty`, `pantry.upsert`).
+        unit:
+          type: string
+          nullable: true
+          description: Unit code of `qty` (`shop.add`, `shop.set_qty`, `pantry.upsert`).
+        product_key:
+          type: string
+          description: Product of the computed row (`ing:<id>` or `name:<text>`) for `shop.set_qty` and `shop.hide`.
+        hidden:
+          type: boolean
+          description: Hide the computed row (`shop.hide` is always hidden).
+        pantry_id:
+          type: string
+          description: Row of "Дома" for `pantry.level`.
+        level:
+          type: string
+          description: Level of the "Дома" row (`have`, `low` or `out`) for `pantry.upsert` and `pantry.level`.
+        location:
+          type: string
+          description: Place of the "Дома" row (`fridge`, `freezer` or `pantry`) for `pantry.upsert`.
+        expires_on:
+          type: string
+          format: date
+          nullable: true
+          description: Best-before date of the "Дома" row for `pantry.upsert`.
+        stars:
+          type: integer
+          minimum: 1
+          maximum: 5
+          nullable: true
+          description: Stars of the feedback (`feedback.set`).
+        never_suggest:
+          type: boolean
+          description: Never-suggest mark of the feedback (`feedback.set`).
+        reason:
+          type: string
+          nullable: true
+          description: Listed reason of the feedback (`fatty`, `long`, `spicy`, `dislike:<ingredient_id>`) for `feedback.set`.
+
+    FoodProposalMemory:
+      type: object
+      additionalProperties: false
+      description: One "remember this" note of the proposal author.
+      required:
+        - text
+        - tags
+      properties:
+        text:
+          type: string
+          description: Text of the remembered note.
+        tags:
+          type: array
+          items:
+            type: string
+            description: A tag.
+          description: Tags of the note.
+
+    FoodProposalError:
+      type: object
+      additionalProperties: false
+      description: Failure of the last apply attempt; the batch was rolled back and the proposal stays pending.
+      required:
+        - code
+        - reason
+      properties:
+        code:
+          type: string
+          description: Stable machine readable conflict code (`plan_changed`, `shop_changed`, `unsafe_recipe`, `pantry_changed` or `invalid`).
+        op_index:
+          type: integer
+          nullable: true
+          description: Zero-based index of the failed operation; `null` when the failure is not bound to one step.
+        reason:
+          type: string
+          description: Human readable explanation in Russian.
+
+    FoodProposal:
+      type: object
+      additionalProperties: false
+      description: Agent suggestion that a person confirms; the shared part changes the space, the personal part belongs to the author.
+      required:
+        - id
+        - workspace_id
+        - author_id
+        - author_name
+        - source
+        - screen
+        - transcript
+        - explanation
+        - ops
+        - memories
+        - status
+        - personal_status
+        - error
+        - created_at
+        - apply_until
+        - purge_at
+        - updated_at
+      properties:
+        id:
+          type: string
+          description: Id of the proposal.
+        workspace_id:
+          type: string
+          description: Food space the proposal belongs to.
+        author_id:
+          type: string
+          description: User who the proposal was made for.
+        author_name:
+          type: string
+          description: Display name of the author (empty when unknown).
+        source:
+          type: string
+          description: Where the proposal came from (`voice` or `mcp`).
+        screen:
+          type: string
+          nullable: true
+          description: Screen the voice request came from; `null` for MCP proposals.
+        transcript:
+          type: string
+          nullable: true
+          description: Transcript of the voice request; `null` after 30 days or for other members.
+        explanation:
+          type: string
+          description: Short reply of the agent shown on the confirmation screen.
+        ops:
+          type: array
+          items:
+            $ref: '#/components/schemas/FoodProposalOp'
+          description: Operations of the proposal in order; other members see only the shared ones.
+        memories:
+          type: array
+          items:
+            $ref: '#/components/schemas/FoodProposalMemory'
+          description: Notes to remember for the author; other members see an empty list.
+        status:
+          type: string
+          description: Shared status (`pending`, `applied`, `rejected` or `expired`).
+        personal_status:
+          type: string
+          description: Personal status (`none`, `pending`, `applied` or `dropped`).
+        error:
+          $ref: '#/components/schemas/FoodProposalError'
+          nullable: true
+          description: Failure of the last apply attempt; `null` when the last attempt worked or never ran.
+        created_at:
+          type: string
+          format: date-time
+          description: When the proposal was created.
+        apply_until:
+          type: string
+          format: date-time
+          description: The proposal waits for a person until then (48 hours); later it expires.
+        purge_at:
+          type: string
+          format: date-time
+          description: The transcript is deleted after then (30 days).
+        updated_at:
+          type: string
+          format: date-time
+          description: Last change of the proposal.
+
+    FoodProposalList:
+      type: object
+      additionalProperties: false
+      description: Pending proposals of the space, oldest first.
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/FoodProposal'
+          description: Pending proposals.
+
+    FoodProposalApply:
+      type: object
+      additionalProperties: false
+      description: Options of an apply; checked memories are skipped.
+      properties:
+        skip_memories:
+          type: array
+          items:
+            type: integer
+            description: An index.
+          description: Zero-based numbers of `memories` the person unchecked on the confirmation screen.
+
     ConflictError:
       type: object
       additionalProperties: false
@@ -7198,9 +7689,9 @@ components:
         Payload of a `409` answer of the food module. `code` says what
         happened: `conflict` (a stale `version`), `op_conflict` (the `op_id`
         was already used by another operation), `pantry_changed`,
-        `plan_changed` (`op_index` is the position of the failed step of a
-        batch), `unsafe_recipe` (the dish is unsafe for somebody and
-        `allow_allergen` is missing) or `id_taken`.
+        `plan_changed` or `shop_changed` (`op_index` is the position of the
+        failed step of a batch), `unsafe_recipe` (the dish is unsafe for
+        somebody and `allow_allergen` is missing) or `id_taken`.
       required:
         - code
         - message

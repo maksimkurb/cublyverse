@@ -2427,6 +2427,193 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{id}/food/proposals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Pending proposals of a food space
+         * @description Pending agent suggestions of the space, oldest first. The author's own
+         *     proposals carry the transcript, memories and every operation; other
+         *     members see only the shared operations without the transcript and the
+         *     author's "remember" lines. Session only: a personal access token gets
+         *     `403`.
+         */
+        get: operations["listFoodProposals"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{id}/food/proposals/{pid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+                /** @description Id of the proposal. */
+                pid: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * One proposal of a food space
+         * @description One proposal by id, redacted like the list: the author sees the
+         *     transcript, memories and every operation, other members see only the
+         *     shared operations. Session only: a personal access token gets `403`.
+         */
+        get: operations["getFoodProposal"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{id}/food/proposals/{pid}/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+                /** @description Id of the proposal. */
+                pid: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Apply a proposal
+         * @description Applies a pending proposal in one transaction through the service
+         *     methods: plan slots are checked against `expect_recipe_id` (`409
+         *     plan_changed`), shopping rows against the current "Купить" list (`409
+         *     shop_changed`), recipes against allergies of every member with no
+         *     bypass (`409 unsafe_recipe`). Any error rolls everything back and the
+         *     proposal stays `pending` with the failure in `error`. A double apply
+         *     applies once. Applying by another member leaves the personal part
+         *     (memories and feedback) to the author as `pending`. Session only: a
+         *     personal access token gets `403`.
+         */
+        post: operations["applyFoodProposal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{id}/food/proposals/{pid}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+                /** @description Id of the proposal. */
+                pid: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reject a proposal
+         * @description Marks a pending proposal rejected without changing data. Any member
+         *     may reject. Session only: a personal access token gets `403`.
+         */
+        post: operations["rejectFoodProposal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{id}/food/proposals/{pid}/apply-personal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+                /** @description Id of the proposal. */
+                pid: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Apply the personal part of a proposal
+         * @description Applies only the personal part (memories and feedback) of a proposal.
+         *     Only the author may call it. When the proposal is still pending it
+         *     applies everything like the apply endpoint; when it is already applied
+         *     it applies the personal remainder left pending by another member.
+         *     Session only: a personal access token gets `403`.
+         */
+        post: operations["applyFoodProposalPersonal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{id}/food/proposals/{pid}/drop-personal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+                /** @description Id of the proposal. */
+                pid: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Drop the personal part of a proposal
+         * @description Drops the personal part (memories and feedback) without changing data.
+         *     Only the author may call it. Session only: a personal access token gets
+         *     `403`.
+         */
+        post: operations["dropFoodProposalPersonal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspaces/{id}/food/stream": {
         parameters: {
             query?: never;
@@ -4016,13 +4203,146 @@ export interface components {
             /** @description Text of the comment, not empty. */
             text: string;
         };
+        /** @description One step of a proposal (`op` says which one); only the fields of that operation are set. */
+        FoodProposalOp: {
+            /**
+             * @description Operation code (`plan.set`, `plan.clear`, `shop.add`, `shop.set_qty`, `shop.hide`, `pantry.upsert`, `pantry.level` or `feedback.set`).
+             * @example plan.set
+             */
+            op: string;
+            /**
+             * Format: date
+             * @description Calendar day of the plan slot (`plan.set`, `plan.clear`).
+             */
+            day?: string;
+            /** @description Meal slot of the plan entry (`plan.set`, `plan.clear`). */
+            slot?: string;
+            /** @description Recipe to put into the slot (`plan.set`, `feedback.set`). */
+            recipe_id?: string;
+            /** @description Portions of the placed dish (`plan.set`). */
+            servings?: number;
+            /** @description Recipe the client saw in the slot (`null` is an empty slot); a different slot is `409 plan_changed`. */
+            expect_recipe_id?: string | null;
+            /**
+             * Format: date
+             * @description Monday of the shopping week (`shop.add`, `shop.set_qty`, `shop.hide`).
+             */
+            week?: string;
+            /** @description Free text of the row (`shop.add`, `pantry.upsert`). */
+            name?: string;
+            /** @description Reference ingredient of the row, when known (`shop.add`, `pantry.upsert`). */
+            ingredient_id?: string | null;
+            /**
+             * Format: double
+             * @description Quantity of the row (`shop.add`, `shop.set_qty`, `pantry.upsert`).
+             */
+            qty?: number | null;
+            /** @description Unit code of `qty` (`shop.add`, `shop.set_qty`, `pantry.upsert`). */
+            unit?: string | null;
+            /** @description Product of the computed row (`ing:<id>` or `name:<text>`) for `shop.set_qty` and `shop.hide`. */
+            product_key?: string;
+            /** @description Hide the computed row (`shop.hide` is always hidden). */
+            hidden?: boolean;
+            /** @description Row of "Дома" for `pantry.level`. */
+            pantry_id?: string;
+            /** @description Level of the "Дома" row (`have`, `low` or `out`) for `pantry.upsert` and `pantry.level`. */
+            level?: string;
+            /** @description Place of the "Дома" row (`fridge`, `freezer` or `pantry`) for `pantry.upsert`. */
+            location?: string;
+            /**
+             * Format: date
+             * @description Best-before date of the "Дома" row for `pantry.upsert`.
+             */
+            expires_on?: string | null;
+            /** @description Stars of the feedback (`feedback.set`). */
+            stars?: number | null;
+            /** @description Never-suggest mark of the feedback (`feedback.set`). */
+            never_suggest?: boolean;
+            /** @description Listed reason of the feedback (`fatty`, `long`, `spicy`, `dislike:<ingredient_id>`) for `feedback.set`. */
+            reason?: string | null;
+        };
+        /** @description One "remember this" note of the proposal author. */
+        FoodProposalMemory: {
+            /** @description Text of the remembered note. */
+            text: string;
+            /** @description Tags of the note. */
+            tags: string[];
+        };
+        /** @description Failure of the last apply attempt; the batch was rolled back and the proposal stays pending. */
+        FoodProposalError: {
+            /** @description Stable machine readable conflict code (`plan_changed`, `shop_changed`, `unsafe_recipe`, `pantry_changed` or `invalid`). */
+            code: string;
+            /** @description Zero-based index of the failed operation; `null` when the failure is not bound to one step. */
+            op_index?: number | null;
+            /** @description Human readable explanation in Russian. */
+            reason: string;
+        };
+        /** @description Agent suggestion that a person confirms; the shared part changes the space, the personal part belongs to the author. */
+        FoodProposal: {
+            /** @description Id of the proposal. */
+            id: string;
+            /** @description Food space the proposal belongs to. */
+            workspace_id: string;
+            /** @description User who the proposal was made for. */
+            author_id: string;
+            /** @description Display name of the author (empty when unknown). */
+            author_name: string;
+            /** @description Where the proposal came from (`voice` or `mcp`). */
+            source: string;
+            /** @description Screen the voice request came from; `null` for MCP proposals. */
+            screen: string | null;
+            /** @description Transcript of the voice request; `null` after 30 days or for other members. */
+            transcript: string | null;
+            /** @description Short reply of the agent shown on the confirmation screen. */
+            explanation: string;
+            /** @description Operations of the proposal in order; other members see only the shared ones. */
+            ops: components["schemas"]["FoodProposalOp"][];
+            /** @description Notes to remember for the author; other members see an empty list. */
+            memories: components["schemas"]["FoodProposalMemory"][];
+            /** @description Shared status (`pending`, `applied`, `rejected` or `expired`). */
+            status: string;
+            /** @description Personal status (`none`, `pending`, `applied` or `dropped`). */
+            personal_status: string;
+            /** @description Failure of the last apply attempt; `null` when the last attempt worked or never ran. */
+            error: components["schemas"]["FoodProposalError"];
+            /**
+             * Format: date-time
+             * @description When the proposal was created.
+             */
+            created_at: string;
+            /**
+             * Format: date-time
+             * @description The proposal waits for a person until then (48 hours); later it expires.
+             */
+            apply_until: string;
+            /**
+             * Format: date-time
+             * @description The transcript is deleted after then (30 days).
+             */
+            purge_at: string;
+            /**
+             * Format: date-time
+             * @description Last change of the proposal.
+             */
+            updated_at: string;
+        };
+        /** @description Pending proposals of the space, oldest first. */
+        FoodProposalList: {
+            /** @description Pending proposals. */
+            items: components["schemas"]["FoodProposal"][];
+        };
+        /** @description Options of an apply; checked memories are skipped. */
+        FoodProposalApply: {
+            /** @description Zero-based numbers of `memories` the person unchecked on the confirmation screen. */
+            skip_memories?: number[];
+        };
         /**
          * @description Payload of a `409` answer of the food module. `code` says what
          *     happened: `conflict` (a stale `version`), `op_conflict` (the `op_id`
          *     was already used by another operation), `pantry_changed`,
-         *     `plan_changed` (`op_index` is the position of the failed step of a
-         *     batch), `unsafe_recipe` (the dish is unsafe for somebody and
-         *     `allow_allergen` is missing) or `id_taken`.
+         *     `plan_changed` or `shop_changed` (`op_index` is the position of the
+         *     failed step of a batch), `unsafe_recipe` (the dish is unsafe for
+         *     somebody and `allow_allergen` is missing) or `id_taken`.
          */
         ConflictError: {
             /**
@@ -9617,6 +9937,239 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listFoodProposals: {
+        parameters: {
+            query?: {
+                /** @description Proposal status filter; only `pending` is supported. */
+                status?: string;
+            };
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Pending proposals. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoodProposalList"];
+                };
+            };
+            /** @description The status filter is invalid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getFoodProposal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+                /** @description Id of the proposal. */
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The proposal. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoodProposal"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    applyFoodProposal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+                /** @description Id of the proposal. */
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["FoodProposalApply"];
+            };
+        };
+        responses: {
+            /** @description The proposal after the apply. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoodProposal"];
+                };
+            };
+            /** @description The proposal is invalid or already handled. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    rejectFoodProposal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+                /** @description Id of the proposal. */
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The proposal after the reject. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoodProposal"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    applyFoodProposalPersonal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+                /** @description Id of the proposal. */
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["FoodProposalApply"];
+            };
+        };
+        responses: {
+            /** @description The proposal after the personal apply. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoodProposal"];
+                };
+            };
+            /** @description The caller is not the author or the personal part is not pending. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    dropFoodProposalPersonal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+                /** @description Id of the proposal. */
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The proposal after the drop. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoodProposal"];
+                };
+            };
+            /** @description The caller is not the author. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];

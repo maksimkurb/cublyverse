@@ -345,6 +345,25 @@ type FoodPresence struct {
 	LastSeen    time.Time   `json:"last_seen"`
 }
 
+type FoodProposal struct {
+	ID             pgtype.UUID `json:"id"`
+	WorkspaceID    pgtype.UUID `json:"workspace_id"`
+	UserID         pgtype.UUID `json:"user_id"`
+	Source         string      `json:"source"`
+	Screen         *string     `json:"screen"`
+	Transcript     *string     `json:"transcript"`
+	Explanation    string      `json:"explanation"`
+	Ops            []byte      `json:"ops"`
+	Memories       []byte      `json:"memories"`
+	Status         string      `json:"status"`
+	PersonalStatus string      `json:"personal_status"`
+	Error          []byte      `json:"error"`
+	CreatedAt      time.Time   `json:"created_at"`
+	ApplyUntil     time.Time   `json:"apply_until"`
+	PurgeAt        time.Time   `json:"purge_at"`
+	UpdatedAt      time.Time   `json:"updated_at"`
+}
+
 type FoodPurchase struct {
 	ID          pgtype.UUID `json:"id"`
 	WorkspaceID pgtype.UUID `json:"workspace_id"`

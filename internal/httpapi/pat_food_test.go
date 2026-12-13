@@ -43,6 +43,12 @@ func TestPatPermissionHasNoFoodEntry(t *testing.T) {
 		"/workspaces/6f1c0a3e-5b9d-4a1f-9c2b-7e8d0f1a2b3c/food/ingredients",
 		"/workspaces/6f1c0a3e-5b9d-4a1f-9c2b-7e8d0f1a2b3c/food/prefs",
 		"/workspaces/6f1c0a3e-5b9d-4a1f-9c2b-7e8d0f1a2b3c/food/prefs/me",
+		"/workspaces/6f1c0a3e-5b9d-4a1f-9c2b-7e8d0f1a2b3c/food/proposals",
+		"/workspaces/6f1c0a3e-5b9d-4a1f-9c2b-7e8d0f1a2b3c/food/proposals/6f1c0a3e-5b9d-4a1f-9c2b-7e8d0f1a2b3d",
+		"/workspaces/6f1c0a3e-5b9d-4a1f-9c2b-7e8d0f1a2b3c/food/proposals/6f1c0a3e-5b9d-4a1f-9c2b-7e8d0f1a2b3d/apply",
+		"/workspaces/6f1c0a3e-5b9d-4a1f-9c2b-7e8d0f1a2b3c/food/proposals/6f1c0a3e-5b9d-4a1f-9c2b-7e8d0f1a2b3d/reject",
+		"/workspaces/6f1c0a3e-5b9d-4a1f-9c2b-7e8d0f1a2b3c/food/proposals/6f1c0a3e-5b9d-4a1f-9c2b-7e8d0f1a2b3d/apply-personal",
+		"/workspaces/6f1c0a3e-5b9d-4a1f-9c2b-7e8d0f1a2b3c/food/proposals/6f1c0a3e-5b9d-4a1f-9c2b-7e8d0f1a2b3d/drop-personal",
 	}
 	methods := []string{http.MethodGet, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete}
 	for _, path := range paths {

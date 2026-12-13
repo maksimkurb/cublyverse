@@ -866,7 +866,7 @@ NFR-PERF-5)
   (тест).
 (NFR-REL-4, NFR-SEC-5, NFR-SEC-9)
 
-### ⬜ F9-2 — Предложения · M
+### ✅ F9-2 — Предложения · M
 Что сделать: `food_proposals`; операции и проверка (DESIGN §7);
 `GET /proposals?status=pending`, `GET /proposals/{pid}`,
 `POST /proposals/{pid}/apply`,

@@ -387,6 +387,30 @@ func TestStreamMethodEventTable(t *testing.T) {
 			}
 			return f.recSvc.DeleteOwnRecipe(ctx, f.user, f.space, ownID)
 		}},
+		{"create proposal", food.NotifyProposal, func() error {
+			_, err := f.recSvc.CreateProposal(ctx, f.user, f.space, food.ProposalInput{
+				Source: "mcp", Ops: []food.ProposalOp{{Op: food.OpPlanSet, Day: &f.monday, Slot: ptr("dinner"), RecipeID: &recipe}},
+			})
+			return err
+		}},
+		{"apply proposal", food.NotifyProposal, func() error {
+			list, err := f.recSvc.ListProposals(ctx, f.user, f.space, "pending")
+			if err != nil || len(list) == 0 {
+				return errors.New("no pending proposal")
+			}
+			_, err = f.recSvc.ApplyProposal(ctx, f.user, f.space, list[0].ID, nil)
+			return err
+		}},
+		{"reject proposal", food.NotifyProposal, func() error {
+			p, err := f.recSvc.CreateProposal(ctx, f.user2, f.space, food.ProposalInput{
+				Source: "mcp", Ops: []food.ProposalOp{{Op: food.OpPlanSet, Day: ptr("2026-12-15"), Slot: ptr("dinner"), RecipeID: &recipe}},
+			})
+			if err != nil {
+				return err
+			}
+			_, err = f.recSvc.RejectProposal(ctx, f.user, f.space, p.ID)
+			return err
+		}},
 	}
 	for _, tc := range steps {
 		before := f.rec.count()

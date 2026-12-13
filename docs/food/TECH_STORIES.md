@@ -991,7 +991,7 @@ NFR-PERF-7)
 - Интеграционный тест по образцу `internal/app/craft_mcp_integration_test.go`.
 (FR-AGENT-1, FR-AGENT-3)
 
-### ⬜ F10-2 — Скилл meal-planner · M
+### 🟡 F10-2 — Скилл meal-planner · M
 Что сделать: `skills/meal-planner/SKILL.md` по образцу
 `skills/warehouse-colors` (DESIGN §9).
 Зависит от: F10-1.

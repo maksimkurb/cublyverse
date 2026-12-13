@@ -6,6 +6,7 @@
 //	migrate   apply or inspect the embedded database migrations
 //	import-n8n import reminders from the old n8n export
 //	catalog   refresh the global craft catalogue from a manufacturer
+//	food      food module commands (sample: povarenok trial import)
 package main
 
 import (
@@ -44,6 +45,8 @@ commands:
                    refresh the global craft catalogue from an official source
                    (dmc, preciosa or all)
   catalog colors   approximate colours: shop table and new product photos
+  food sample -recipes <dir> -likes <dir> [-n 1000] [-out file]
+                   temporary: the most liked povarenok recipes as JSON
   docs mcp [--write] [--names]
                    print the MCP tool reference, rewrite docs/MCP.md between
                    the generated markers, or list the registered tool names
@@ -81,6 +84,8 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		return runImportN8N(ctx, args[1:], stdout, stderr)
 	case "catalog":
 		return runCatalog(ctx, args[1:], stdout, stderr)
+	case "food":
+		return runFood(ctx, args[1:], stdout, stderr)
 	case "docs":
 		return runDocs(ctx, args[1:], stdout, stderr)
 	case "help", "-h", "--help":

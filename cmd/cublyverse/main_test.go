@@ -88,3 +88,23 @@ func TestMigrateHelp(t *testing.T) {
 		t.Fatalf("err = %v, want flag.ErrHelp", err)
 	}
 }
+
+func TestRunFoodErrors(t *testing.T) {
+	tests := []struct {
+		name string
+		args []string
+	}{
+		{"no subcommand", []string{"food"}},
+		{"unknown subcommand", []string{"food", "nope"}},
+		{"sample without flags", []string{"food", "sample"}},
+		{"sample with empty directories", []string{"food", "sample", "-recipes", t.TempDir(), "-likes", t.TempDir()}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			var out, errOut bytes.Buffer
+			if err := run(context.Background(), tc.args, &out, &errOut); err == nil {
+				t.Fatal("expected an error")
+			}
+		})
+	}
+}

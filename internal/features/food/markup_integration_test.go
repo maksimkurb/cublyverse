@@ -362,3 +362,23 @@ func TestMarkupResetOnOwnRecipeEdit(t *testing.T) {
 		t.Fatalf("annotated = %q, want none after the edit", *card.Steps[0].Annotated)
 	}
 }
+
+// A dish placed by an applied proposal gets its markup too, not only one
+// placed by hand (DESIGN §3: any placement in the plan).
+func TestMarkupOnProposalApply(t *testing.T) {
+	f := newMarkupFixture(t)
+	ctx := context.Background()
+	f.body.Store(cannedMarkup())
+	svc := f.markupService(t, markupDay(2026, 12, 14), 500)
+	p, err := svc.CreateProposal(ctx, f.owner, f.space, food.ProposalInput{
+		Source: "mcp", Explanation: "каша на обед",
+		Ops: []food.ProposalOp{{Op: food.OpPlanSet, Day: pStr("2026-12-14"), Slot: pStr("lunch"), RecipeID: pStr(f.recipe)}},
+	})
+	if err != nil {
+		t.Fatalf("CreateProposal: %v", err)
+	}
+	if _, err := svc.ApplyProposal(ctx, f.owner, f.space, p.ID, nil); err != nil {
+		t.Fatalf("ApplyProposal: %v", err)
+	}
+	f.waitAnnotated(t, f.recipe, true)
+}

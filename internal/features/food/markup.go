@@ -20,6 +20,7 @@ import (
 
 	"github.com/maksimkurb/cublyverse/internal/features/food/agent"
 	"github.com/maksimkurb/cublyverse/internal/store/db"
+	"github.com/maksimkurb/cublyverse/internal/workspace"
 )
 
 // Step markup (F2-7, DESIGN §3 "Разметка шагов"): the LLM annotation of the
@@ -346,10 +347,42 @@ func (s *Service) triggerMarkup(recipeID pgtype.UUID) {
 	if !recipeID.Valid {
 		return
 	}
+	s.triggerMarkupMany([]pgtype.UUID{recipeID})
+}
+
+// triggerMarkupIDs starts the background markup of the recipes placed by a
+// batch write (week generation, an applied proposal). Duplicates and invalid
+// ids are skipped.
+func (s *Service) triggerMarkupIDs(ids []string) {
+	if s.markup == nil || !s.markup.Configured() {
+		return
+	}
+	seen := map[pgtype.UUID]bool{}
+	var out []pgtype.UUID
+	for _, id := range ids {
+		rid, err := workspace.ParseID(id)
+		if err != nil || !rid.Valid || seen[rid] {
+			continue
+		}
+		seen[rid] = true
+		out = append(out, rid)
+	}
+	s.triggerMarkupMany(out)
+}
+
+// triggerMarkupMany marks up the recipes one after another in a single
+// background goroutine, so a generated week does not fire a burst of
+// parallel LLM calls.
+func (s *Service) triggerMarkupMany(ids []pgtype.UUID) {
+	if len(ids) == 0 {
+		return
+	}
 	go func() {
 		ctx := context.Background()
-		if err := s.enrichRecipeSteps(ctx, recipeID); err != nil && !errors.Is(err, context.Canceled) {
-			slog.WarnContext(ctx, "food markup failed", slog.String("error", err.Error()))
+		for _, rid := range ids {
+			if err := s.enrichRecipeSteps(ctx, rid); err != nil && !errors.Is(err, context.Canceled) {
+				slog.WarnContext(ctx, "food markup failed", slog.String("error", err.Error()))
+			}
 		}
 	}()
 }

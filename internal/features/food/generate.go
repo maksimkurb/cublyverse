@@ -784,6 +784,15 @@ func (s *Service) GeneratePlan(ctx context.Context, userID, workspaceID string, 
 	}
 	if wrote {
 		s.notify(ctx, workspaceID, NotifyPlan)
+		// Placed dishes get their step markup in the background, as a
+		// hand-placed one does (DESIGN §3).
+		ids := make([]string, 0, len(out.Entries))
+		for _, e := range out.Entries {
+			if e.RecipeID != nil && e.LeftoverOf == nil {
+				ids = append(ids, *e.RecipeID)
+			}
+		}
+		s.triggerMarkupIDs(ids)
 	}
 	return out, nil
 }

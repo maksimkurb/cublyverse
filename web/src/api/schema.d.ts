@@ -1444,6 +1444,37 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{id}/food/ingredients": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Search the ingredient dictionary
+         * @description Prefix and stem search over the approved ingredient dictionary (name and
+         *     synonyms), folded the same way as the catalogue index (lower case, `ё`
+         *     as `е`), so `свек`, `свёкла` and `буряк` find свекла. Returns
+         *     `{id, name, aisle}` for the settings pickers of "never eat" and
+         *     "dislike". An empty query returns an empty list. Session only:
+         *     a personal access token gets `403`.
+         */
+        get: operations["searchFoodIngredients"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspaces/{id}/food/pantry": {
         parameters: {
             query?: never;
@@ -2775,6 +2806,24 @@ export interface components {
             /** @description Meals planned on weekends. */
             weekend?: components["schemas"]["FoodMeal"][];
         };
+        /** @description One approved ingredient of the dictionary with its shop aisle. */
+        FoodIngredientRef: {
+            /**
+             * @description Id of the ingredient.
+             * @example 5b1f9d9e-0000-4000-8000-000000000001
+             */
+            id: string;
+            /**
+             * @description Name of the ingredient in Russian.
+             * @example Свёкла
+             */
+            name: string;
+            /**
+             * @description Shop aisle code of the ingredient.
+             * @example produce
+             */
+            aisle: string;
+        };
         /**
          * @description What a member does not eat. Visible to every member; their notes and
          *     notifications are not part of it.
@@ -2790,6 +2839,10 @@ export interface components {
             never_ingredients: string[];
             /** @description Ids of ingredients the member does not like. */
             dislike_ingredients: string[];
+            /** @description Same entries as `never_ingredients` with names for display. */
+            never: components["schemas"]["FoodIngredientRef"][];
+            /** @description Same entries as `dislike_ingredients` with names for display. */
+            dislike: components["schemas"]["FoodIngredientRef"][];
         };
         /** @description Shared settings of a food space with defaults filled in. */
         FoodPrefs: {
@@ -2906,6 +2959,10 @@ export interface components {
             never_ingredients: string[];
             /** @description Ids of ingredients that are disliked. */
             dislike_ingredients: string[];
+            /** @description Same entries as `never_ingredients` with names for display. */
+            never: components["schemas"]["FoodIngredientRef"][];
+            /** @description Same entries as `dislike_ingredients` with names for display. */
+            dislike: components["schemas"]["FoodIngredientRef"][];
             /** @description Remembered notes, newest last. */
             notes: components["schemas"]["FoodNote"][];
             notify: components["schemas"]["FoodNotify"];
@@ -8116,6 +8173,49 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    searchFoodIngredients: {
+        parameters: {
+            query?: {
+                /** @description Prefix of the ingredient name or synonym. */
+                q?: string;
+                /** @description Page size, 1 to 50. */
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Matching ingredients, best match first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoodIngredientRef"][];
+                };
+            };
+            /** @description A filter value is invalid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];

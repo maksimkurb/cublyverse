@@ -54,6 +54,7 @@ export type FoodMealsPatch = components["schemas"]["FoodMealsPatch"];
 export type FoodMemberDiet = components["schemas"]["FoodMemberDiet"];
 export type FoodMemberPrefs = components["schemas"]["FoodMemberPrefs"];
 export type FoodMemberPrefsPatch = components["schemas"]["FoodMemberPrefsPatch"];
+export type FoodIngredientRef = components["schemas"]["FoodIngredientRef"];
 export type FoodNote = components["schemas"]["FoodNote"];
 export type FoodNotify = components["schemas"]["FoodNotify"];
 export type FoodNotifyPatch = components["schemas"]["FoodNotifyPatch"];

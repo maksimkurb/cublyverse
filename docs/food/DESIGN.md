@@ -1038,7 +1038,8 @@ feedback.set    { recipe_id, stars?, never_suggest?, reason? }
 | `POST /shopping/manual`, `POST /shopping/manual/{mid}/adjust`, `DELETE /shopping/manual/{mid}` | Ручные строки. |
 | `PUT /shopping/{product_key}/bought` `{week, bought, op_id}` | Куплено или снять. |
 | `PUT /shopping/{product_key}/override` `{week, qty?, unit?, hidden?}` | Правка вычисленной строки. |
-| `GET /prefs`, `PATCH /prefs`, `GET /prefs/me`, `PATCH /prefs/me`, `DELETE /prefs/me/notes/{nid}` | Настройки и запомненное. |
+| `GET /prefs`, `PATCH /prefs`, `GET /prefs/me`, `PATCH /prefs/me`, `DELETE /prefs/me/notes/{nid}` | Настройки и запомненное. `prefs/me` и `members` отдают «не ем»/«не люблю» дважды: `never_ingredients`/`dislike_ingredients` (id для записи) и `never`/`dislike` (`{id, name, aisle}` для показа). |
+| `GET /ingredients?q=&limit=` | Поиск по справочнику для выбора «не ем»/«не люблю»: префикс по имени и синонимам после той же нормализации (`ё` → `е`), триграммный запасной вариант; только `approved`; пустой запрос — пустой список. |
 | `GET /stream?week=` | Поток событий (§6). |
 | `POST /voice` | Голос (§7), ответ — поток событий. |
 | `GET /proposals?status=pending`, `GET /proposals/{pid}`, `POST /proposals/{pid}/apply`, `POST /proposals/{pid}/reject` | Предложения: список ожидающих пространства и одно. |

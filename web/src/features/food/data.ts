@@ -69,6 +69,17 @@ export function useUpdateMyFoodPrefs() {
   });
 }
 
+/** Ingredient dictionary lookup for the «не ем» / «не люблю» pickers. */
+export function useFoodIngredients(spaceId: string, q: string, enabled = true) {
+  const query = q.trim();
+  return $api.useQuery(
+    "get",
+    "/workspaces/{id}/food/ingredients",
+    { params: { path: { id: spaceId }, query: { q: query, limit: 20 } } },
+    { enabled: spaceId !== "" && enabled && query !== "" },
+  );
+}
+
 /** Forgets one remembered note of the caller. */
 export function useDeleteMyFoodNote() {
   const queryClient = useQueryClient();

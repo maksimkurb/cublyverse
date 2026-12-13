@@ -200,6 +200,8 @@ func foodPrefsToAPI(prefs food.Prefs, diets []food.MemberDiet) gen.FoodPrefs {
 			Allergens:          nonNil(diet.Allergens),
 			NeverIngredients:   nonNil(diet.NeverIngredients),
 			DislikeIngredients: nonNil(diet.DislikeIngredients),
+			Never:              ingredientRefsToAPI(diet.Never),
+			Dislike:            ingredientRefsToAPI(diet.Dislike),
 		})
 	}
 	return out
@@ -210,6 +212,8 @@ func memberPrefsToAPI(prefs food.MemberPrefs) gen.FoodMemberPrefs {
 		Allergens:          nonNil(prefs.Allergens),
 		NeverIngredients:   nonNil(prefs.NeverIngredients),
 		DislikeIngredients: nonNil(prefs.DislikeIngredients),
+		Never:              ingredientRefsToAPI(prefs.Never),
+		Dislike:            ingredientRefsToAPI(prefs.Dislike),
 		Notes:              make([]gen.FoodNote, 0, len(prefs.Notes)),
 		Notify: gen.FoodNotify{
 			Weekly: prefs.Notify.Weekly, WeeklyAt: prefs.Notify.WeeklyAt,
@@ -232,6 +236,15 @@ func mealsToAPI(meals []string) []gen.FoodMeal {
 	out := make([]gen.FoodMeal, 0, len(meals))
 	for _, meal := range meals {
 		out = append(out, gen.FoodMeal(meal))
+	}
+	return out
+}
+
+// ingredientRefsToAPI maps dictionary entries for display; nil becomes [].
+func ingredientRefsToAPI(refs []food.IngredientRef) []gen.FoodIngredientRef {
+	out := make([]gen.FoodIngredientRef, 0, len(refs))
+	for _, ref := range refs {
+		out = append(out, gen.FoodIngredientRef{Id: ref.ID, Name: ref.Name, Aisle: ref.Aisle})
 	}
 	return out
 }

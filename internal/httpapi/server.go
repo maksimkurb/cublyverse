@@ -114,6 +114,8 @@ type FoodService interface {
 	MemberPrefs(ctx context.Context, userID, workspaceID string) (food.MemberPrefs, error)
 	UpdateMemberPrefs(ctx context.Context, userID, workspaceID string, patch food.MemberPrefsPatch) (food.MemberPrefs, error)
 	DeleteNote(ctx context.Context, userID, workspaceID, noteID string) error
+	// Ingredient dictionary lookup for the settings pickers (F8-6).
+	SearchIngredients(ctx context.Context, userID, workspaceID, query string, limit int) ([]food.IngredientRef, error)
 	// The "at home" rows (F6-1).
 	ListPantry(ctx context.Context, userID, workspaceID string) ([]food.PantryItem, error)
 	AddPantryItem(ctx context.Context, userID, workspaceID string, in food.PantryInput) (food.PantryItem, error)

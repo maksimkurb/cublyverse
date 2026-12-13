@@ -1,0 +1,11 @@
+code,name,sort
+stove,Плита,1
+oven,Духовка,2
+microwave,Микроволновка,3
+multicooker,Мультиварка,4
+pressure_cooker,Скороварка,5
+airfryer,Аэрогриль,6
+grill,Гриль,7
+kazan,Казан,8
+blender,Блендер,9
+mixer,Миксер,10

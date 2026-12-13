@@ -22,6 +22,8 @@
 | [`SOURCES.md`](SOURCES.md) | Исследование источников рецептов: датасеты Hugging Face и сайты, цифры, качество, robots.txt, лицензии. |
 | [`checks/F0-1.md`](checks/F0-1.md) | Инструкция по проверке прототипа F0-1 (микрофон, удержание экрана, «Шеф», таймер) на устройствах. |
 | [`checks/N-9-review.md`](checks/N-9-review.md) | Черновик справочников N-3 и N-9 (ингредиенты, отделы, посуда, кухни): цифры, спорные склейки, что проверить владельцу. Данные — в `internal/features/food/seed/data`. |
+| [`checks/N-9-dictionaries-review.md`](checks/N-9-dictionaries-review.md) | Черновик на проверку: словари рубрик и слов (`seed/data`), 50 размеченных рецептов (`importer/testdata`), покрытие, спорные места и вопросы владельцу (N-9, часть); как пользоваться кандидатами для N-2. |
+| [`checks/N-2-candidates.csv`](checks/N-2-candidates.csv) | 273 кандидата в «знакомые» блюда для N-2 (`title,kind_suggestion,recipes_found,likes_sum`). |
 | [`mockup.html`](mockup.html) | Демка экранов: неделя, каталог, рецепт, готовка по шагам, продукты и покупки, голос. |
 
 Порядок чтения: README → REQUIREMENTS → USER_STORIES → DESIGN → TECH_STORIES.

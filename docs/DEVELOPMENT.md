@@ -204,6 +204,10 @@ bin/cublyverse import-n8n file.csv --dry-run
 bin/cublyverse catalog sync all   # глобальный каталог «Бусинок» из DMC и PRECIOSA
 bin/cublyverse catalog colors     # приблизительные цвета из новых фото PRECIOSA
 bin/cublyverse food seed          # справочники «Покушать» из CSV (идемпотентно, применяет миграции)
+bin/cublyverse food import run povarenok -file <parquet|каталог> -likes <parquet|каталог>
+                                  # каталог рецептов из датасета (возобновляемый)
+bin/cublyverse food import status # ход и итоги импорта по источникам
+bin/cublyverse food recompute all # этапы конвейера по уже загруженным рецептам
 bin/cublyverse docs mcp --names   # список MCP-инструментов
 bin/cublyverse docs api --check   # полнота OpenAPI-документации
 ```

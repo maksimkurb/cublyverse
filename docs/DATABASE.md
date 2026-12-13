@@ -56,8 +56,9 @@ cublyverse migrate status
 | 00026 | `00026_food_space.sql` | «Покушать», данные пространства (DESIGN §2): `food_prefs`, `food_member_prefs`, `food_recipe_feedback`, `food_favorites`, `food_plan_entries` (уникально `(workspace_id, day, slot)`, `recipe_id` обнуляется при удалении рецепта, запись живёт на `title_snapshot`), `food_plan_comments`, `food_pantry_items`, `food_purchases`, `food_shopping_manual`, `food_shopping_overrides`, `food_applied_ops`, `food_rate_events`. Всё пространственное каскадно удаляется с `workspaces`; личное (`food_member_prefs`, `food_recipe_feedback`, `food_rate_events`) — с пользователем, авторство общих строк — `SET NULL`. `week` обязан быть понедельником. Отсутствующая строка настроек читается как значения по умолчанию (`food.Service.Prefs`, `MemberPrefs`). |
 | 00027 | `00027_food_protein_kinds.sql` | «Покушать»: в `protein_kind` ингредиентов и рецептов добавлены `turkey`, `duck`, `goose`, `rabbit`, `game` (раньше птица шла как `chicken`, кролик и дичь — как `none`). Down возвращает старые значения. |
 | 00028 | `00028_food_snack_dish_type.sql` | «Покушать»: в `dish_type` рецептов добавлено `snack` (закуски и бутерброды; раньше — `other`). Down возвращает такие рецепты в `other`. |
+| 00029 | `00029_food_import.sql` | «Покушать», импорт povarenok (F2-1): `food_recipes.source_rubrics text[]` (цепочка рубрик источника для этапов признаков), `likes` и `servings` допускают `NULL` («источник не сказал»; читатель подставляет своё значение), без значений по умолчанию. Down возвращает `likes = 0`, `servings = 1` и ограничения `NOT NULL`. |
 
-Нумерация не переиспользуется: следующая миграция — `00029_<тема>.sql`.
+Нумерация не переиспользуется: следующая миграция — `00030_<тема>.sql`.
 `make check` сверяет, что каждый файл из `internal/store/migrations/*.sql`
 упомянут в этом документе.
 

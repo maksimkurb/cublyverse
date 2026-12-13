@@ -1,6 +1,7 @@
 package importer
 
 import (
+	"errors"
 	"path/filepath"
 	"reflect"
 	"testing"
@@ -57,32 +58,39 @@ func TestReadLikes(t *testing.T) {
 	}
 }
 
-func TestTopByLikes(t *testing.T) {
+func TestForEachRow(t *testing.T) {
 	dir := t.TempDir()
 	a, b := filepath.Join(dir, "a.parquet"), filepath.Join(dir, "b.parquet")
-	writeParquet(t, a, []PovarenokRecipe{recipe("u1", 10), recipe("u2", 5), recipe("nolikes", 99)})
-	writeParquet(t, b, []PovarenokRecipe{recipe("u3", 50), recipe("u4", 7), recipe("u5", 7)})
-	likes := map[string]int64{"u1": 10, "u2": 30, "u3": 10, "u4": 1, "u5": 1, "unused": 100}
+	writeParquet(t, a, []PovarenokRecipe{recipe("u0", 1), recipe("u1", 2), recipe("u2", 3)})
+	writeParquet(t, b, []PovarenokRecipe{recipe("u3", 4), recipe("u4", 5)})
 
+	counts, err := CountRows([]string{a, b})
+	if err != nil || !reflect.DeepEqual(counts, []int64{3, 2}) {
+		t.Fatalf("CountRows = %v, %v", counts, err)
+	}
 	tests := []struct {
 		name string
-		n    int
+		from int64
 		want []string
 	}{
-		{"all, ties by views then URL", 10, []string{"u2", "u3", "u1", "u4", "u5"}},
-		{"cut keeps best", 3, []string{"u2", "u3", "u1"}},
-		{"one", 1, []string{"u2"}},
-		{"zero", 0, nil},
+		{"from the start", 0, []string{"u0", "u1", "u2", "u3", "u4"}},
+		{"inside the first file", 2, []string{"u2", "u3", "u4"}},
+		{"first file skipped whole", 3, []string{"u3", "u4"}},
+		{"inside the second file", 4, []string{"u4"}},
+		{"past the end", 5, nil},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			got, err := TopByLikes([]string{a, b}, likes, tc.n)
+			var urls []string
+			err := ForEachRow([]string{a, b}, tc.from, func(row int64, r PovarenokRecipe) error {
+				urls = append(urls, *r.PageURL)
+				if want := "u" + string(rune('0'+row)); *r.PageURL != want {
+					t.Errorf("row %d is %s, want %s", row, *r.PageURL, want)
+				}
+				return nil
+			})
 			if err != nil {
 				t.Fatal(err)
-			}
-			var urls []string
-			for _, r := range got {
-				urls = append(urls, *r.PageURL)
 			}
 			if !reflect.DeepEqual(urls, tc.want) {
 				t.Fatalf("got %v, want %v", urls, tc.want)
@@ -91,18 +99,29 @@ func TestTopByLikes(t *testing.T) {
 	}
 }
 
-func TestTopByLikesRoundTrip(t *testing.T) {
+func TestForEachRowStopsOnError(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "r.parquet")
+	writeParquet(t, path, []PovarenokRecipe{recipe("u0", 1), recipe("u1", 2)})
+	stop := errors.New("stop")
+	n := 0
+	err := ForEachRow([]string{path}, 0, func(int64, PovarenokRecipe) error { n++; return stop })
+	if !errors.Is(err, stop) || n != 1 {
+		t.Fatalf("err = %v after %d rows, want stop after 1", err, n)
+	}
+}
+
+func TestRowRoundTrip(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "r.parquet")
 	in := recipe("u1", 10)
 	in.CookingSteps = []string{"Смешать.", "Запечь."}
 	writeParquet(t, path, []PovarenokRecipe{in})
 
-	got, err := TopByLikes([]string{path}, map[string]int64{"u1": 7}, 5)
-	if err != nil || len(got) != 1 {
+	var got []PovarenokRecipe
+	if err := ForEachRow([]string{path}, 0, func(_ int64, r PovarenokRecipe) error { got = append(got, r); return nil }); err != nil || len(got) != 1 {
 		t.Fatalf("got %v, %v", got, err)
 	}
 	r := got[0]
-	if r.Likes != 7 || len(r.Ingredients) != 2 || r.Ingredients[1].Count != nil ||
+	if len(r.Ingredients) != 2 || r.Ingredients[1].Count != nil ||
 		*r.Ingredients[0].Count != "2 шт" || *r.NAEValue.Per100g.Kcal != 120.5 ||
 		r.NAEValue.PerPortion != nil || !reflect.DeepEqual(r.CookingSteps, in.CookingSteps) {
 		t.Fatalf("unexpected row %+v", r)

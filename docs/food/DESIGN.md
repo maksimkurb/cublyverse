@@ -1,0 +1,1079 @@
+# «Покушать» — устройство
+
+Как модуль устроен внутри. Требования (FR-…, NFR-…) — в
+[`REQUIREMENTS.md`](REQUIREMENTS.md), стори реализации (F…) — в
+[`TECH_STORIES.md`](TECH_STORIES.md), нетехнические задачи (N-…) и
+пользовательские стори (U-…) — в [`USER_STORIES.md`](USER_STORIES.md),
+источники данных — в [`SOURCES.md`](SOURCES.md), термины — в словаре
+[`README.md`](README.md#словарь). Общие правила Cublyverse — в
+[`../ARCHITECTURE.md`](../ARCHITECTURE.md) и [`../../AGENTS.md`](../../AGENTS.md).
+
+Этот документ задаёт имена таблиц, ключи, операции, инструменты и правила.
+Точные схемы запросов и ответов, полный DDL, список файлов и тесты пишутся в
+каждой стори (`api/openapi.yaml` первым, как требует `AGENTS.md`). При
+расхождении действует этот документ, пока стори не изменит его явно.
+Числовые константы (веса, пороги, интервалы) здесь — начальные значения;
+их хозяин — названный рядом файл кода, и при изменении константы документ
+правится в том же PR.
+
+## 0. Задача и границы
+
+### Проблема
+
+Каждый день семье нужно решить, что приготовить, проверить, что есть дома, и
+купить недостающее. Это отнимает время и чаще всего заканчивается одними и
+теми же блюдами. Готовые приложения либо на английском и с чужой кухней, либо
+без общего плана на семью и без голоса.
+
+### Цели
+
+- За минуту получить неделю знакомых блюд (русская, казахская, европейская и
+  близкие кухни) с учётом посуды, времени, аллергий и вкусов каждого.
+- Из плана и «Дома» сразу получить список покупок, общий для семьи.
+- Готовить по шагам, видя количества в самом шаге, с не гаснущим экраном.
+- Голосом менять план и списки; изменения агента — только после
+  подтверждения человеком.
+- Масштаб: 2–4 участника в пространстве, один-два устройства на человека;
+  каталог в сотни тысяч рецептов, подбор — по нескольким тысячам лучших.
+
+### Не цели первого выпуска
+
+| Что | Почему |
+|---|---|
+| Голосовые сообщения боту | `unibot` получает только текст; нужна доработка адаптеров (§8). |
+| Прямые изменения через MCP (`food:write`) | Ни одному клиенту не нужны; обходят подтверждение (§7). |
+| Обучение подбора на оценках (F11) | Сначала нужны оценки реальной семьи. |
+| Пороги ярлыков в настройках | Фиксированных порогов достаточно (FR-SET-5). |
+| Превью и дисковый кэш фото | Нет в `imageproxy`; отдельная работа после выпуска (§12). |
+| Цели по калориям и нутриентам | Достаточно ярлыков (решение в README). |
+| Члены семьи без учётной записи (ребёнок) | Предпочтения и аллергии хранятся у участника пространства; профили без входа — после выпуска. |
+
+Полная постановка — в [`README.md`](README.md#цель-и-границы).
+
+## 1. Место в Cublyverse
+
+```text
+WebApp (экраны food)    бот (ссылки, кнопки)    MCP /mcp (food_*)        Hermes / LLM
+        │                       │                     │                         ▲
+  internal/httpapi        internal/bot          internal/mcpserver              │ OpenAI-совместимые
+        └───────────┬───────────┴─────────────────────┘                         │ /v1/chat/completions
+                    │                                                           │ /v1/audio/transcriptions
+          internal/features/food ───────────────────── agent/ (клиент) ─────────┘
+          ├── service.go        план, рецепты, продукты, покупки, предложения
+          ├── feature.go, mcp.go, bot.go, jobs.go, stream.go (хаб SSE, LISTEN)
+          ├── suggest/          подбор недели (чистые функции, weights.go)
+          ├── shopping/         расчёт «Купить» при чтении (чистые функции)
+          ├── units/            единицы, округление, масштабирование
+          ├── importer/         eda.ru, food.ru, povarenok parquet, URL
+          ├── nutrition/        справочник, аллергены, клетчатка, ярлыки
+          ├── agent/            клиент STT и LLM, проверка ops
+          ├── seed/data/        справочники и словари для `food seed` (N-2, N-3, N-9)
+          └── testdata/         страницы источников для тестов
+                    │
+             internal/store (sqlc) → PostgreSQL
+```
+
+Модуль следует «Складу» (`internal/features/craft`) там, где совпадают задачи:
+общий каталог — строки с `workspace_id IS NULL`, их пишут только импортёры;
+MCP-инструменты с аргументом `space`, свой `Service.ResolveSpace` поверх
+`workspace.Service.Resolve(ctx, user, AppFood, ref)` и проверка областей через
+`mcpserver.RequireScope`, как `access()` в `craft/mcp.go`. Прецеденты для
+импорта — команда `cublyverse catalog` (`cmd/cublyverse/catalog.go`) и журнал
+`craft_catalog_sync_runs`; нормализация текста для поиска — функция
+`craft_search_text` (`00020_search_text.sql`: нижний регистр, «ё» → «е»).
+
+### Изменения в существующем коде
+
+| Где | Что |
+|---|---|
+| `internal/workspace/workspace.go` | `AppFood = "food"` в `ValidApp`. Методы модуля вызывают `RequireApp(ctx, user, ws, AppFood)`, а не `Require`: иначе id склада прошёл бы как пространство еды. `OnCreate` для food ничего не обязан создавать: отсутствующие строки настроек читаются как значения по умолчанию (§2). Новый реестр рядом с `hooks`: `OnMemberRemoved(app string, fn func(ctx context.Context, q *db.Queries, ws, user pgtype.UUID) error)`. `RemoveMember` сохраняет `Workspace` из `Require`, чтобы знать `app`, и вызывает хук внутри своего `InTx`. `Delete` переписывается на `InTx`: читает пространство и участников, вызывает хук для каждого, затем удаляет. Food в хуке делает `pg_notify` (§6). |
+| новая миграция `00024_food_app.sql` | `ALTER TABLE workspaces DROP CONSTRAINT workspaces_app_check`, затем `ADD CONSTRAINT … CHECK (app IN ('warehouse','reminders','food'))`. Down сначала удаляет пространства `food`, затем возвращает прежнее ограничение (только для разработки, как остальные Down в `docs/DATABASE.md`). |
+| `api/openapi.yaml` | `food` в `SpaceApp`; `food:read`, `food:propose` в `APITokenScope`; новый необязательный объект `features` в `Me` с полем `food_voice`; общий ответ `Conflict` (409) со схемой `{code, message, current?}` рядом с существующими встроенными 409; операции модуля (§10). Операции `foodStream` и `foodVoice` исключены из strict-кодогенерации. |
+| `api/oapi-codegen.yaml` | `output-options.exclude-operation-ids: [foodStream, foodVoice]` рядом с существующим `skip-prune`. |
+| `internal/httpapi/server.go` | Интерфейс `FoodService` в `Deps`; адреса фото — через существующий `Deps.Images.URL()`; `food_stream.go` и `food_voice.go` регистрируются на `apiMux` до `gen.Handler`, то есть внутри `sessionMiddleware`. |
+| `internal/httpapi/session.go` | Без изменений: `patPermission` уже закрывает для PAT все незаписанные пути. Добавить тест, что маршруты food с PAT получают 403. |
+| `internal/auth/tokens.go` | `ScopeFoodRead`, `ScopeFoodPropose` с описаниями и текстом согласия. |
+| `internal/mcpserver/tools_spaces.go` | Все три строки, перечисляющие приложения (описание `spaces_list`, `jsonschema` поля `app`, текст ошибки), знают `food`. |
+| `internal/bot/router.go` | Цепочка текстовых обработчиков перед `Fallback`: фича регистрирует обработчик, который берёт сообщение, если может; иначе срабатывает обычный ответ. |
+| `internal/store/store.go` | `InTxOptions(ctx, pgx.TxOptions, fn)` для транзакции `REPEATABLE READ`. |
+| `internal/imageproxy/imageproxy.go` → новый `internal/netguard` | Из imageproxy выносятся: `netguard.WebURL(raw string) (*url.URL, error)` (бывший `webAddress`: схема, пустой хост, userinfo), `netguard.Control(ports ...int)` (бывшие `publicOnly`, `public`, `reserved`) и `netguard.CheckRedirect(max int)`. imageproxy оставляет свой лимит 5 редиректов, порты 80/443, `Transport` без прокси окружения и параметр `control` у `newProxy` для тестов; тест `publicOnly` переезжает в `netguard`. Импорт по ссылке: те же порты, 3 редиректа. |
+| `internal/config` | Переменные из §8. |
+| `internal/app/app.go` | Сборка сервиса food, регистрация задач, передача того же `messengerDelivery`. Food принимает интерфейс с тем же набором методов, что `reminders.Delivery` (`Send`, `Edit`, `Delete`), поэтому `internal/app/delivery.go` не меняется. |
+| `cmd/cublyverse` | Подкоманды `food import run <source>`, `food import status`, `food source disable|enable <code>`, `food seed`, `food ingredients drafts|approve <id>|resolve --limit N`, `food recompute ingredients|features|allergens|dedupe|all`. |
+| `web/src/features/workspaces/apps.ts`, `SpaceBar.tsx`, `WorkspaceDialogs.tsx` | Запись для `food`; у food нет шаблона пространства. |
+| `web/src/features/tokens/tokens.ts` (и фикстуры тестов) | Области `food:read`, `food:propose` в диалоге токена. |
+| `web/src/features/registry.ts` | Регистрация фичи `food`. |
+| `web/package.json`, `Makefile` | `size-limit` и цель `web-size` в `make check` (нового в проекте). |
+| `AGENTS.md` | «`workspace.Service.Require`» → «`RequireApp`». |
+| `.env.example` | Переменные `FOOD_*` без комментария (`check-docs` ищет `^VAR=`). |
+| документация | `docs/DATABASE.md` (и устаревшая строка «следующая миграция — 00018»), `docs/API.md`, `docs/DEPLOY.md`, `docs/DEVELOPMENT.md` (новая цель `web-size`: `check-docs` требует упоминания каждой цели), `.env.example`, `docs/FEATURES.md`, `docs/USER_GUIDE.md`, `docs/README.md`. `docs/MCP.md` не правится руками — перегенерируется `make gen-docs`. |
+
+Генерируются `make gen`, руками не правятся: `internal/httpapi/gen`,
+`internal/store/db`, `web/src/api/schema.d.ts`.
+
+Новые пакеты и файлы — `internal/features/food/**` (состав по §1),
+миграции `00024_food_app.sql` и далее, `internal/store/queries/food_*.sql`,
+`web/src/features/food/**`, `skills/meal-planner/SKILL.md`. Точный список
+файлов — в каждой стори.
+
+Новые зависимости:
+
+- Go: `github.com/parquet-go/parquet-go` (только команда импорта povarenok);
+  `golang.org/x/net/html` становится прямой зависимостью (разбор страниц);
+  sitemap — `encoding/xml`; robots.txt — `github.com/temoto/robotstxt`
+  (группы агентов, шаблоны, `Crawl-delay`).
+- PostgreSQL: `pg_trgm`. С PostgreSQL 13 расширение доверенное, его создаёт
+  роль с правом `CREATE` на базу; в `postgres:17` из compose и в
+  testcontainers оно есть. Это первая миграция с `CREATE EXTENSION`.
+- Web: `idb` (обёртка IndexedDB), `size-limit`; для тестов — `fake-indexeddb`. Библиотеки для «Шефа» — после
+  F0-1 (§7).
+
+## 2. Модель данных
+
+Префикс таблиц — `food_`. `id` — UUID, если не сказано иное. Каждая таблица
+пространства ссылается на `workspaces(id) ON DELETE CASCADE`; `user_id` —
+на `users(id)`: личные данные (`food_member_prefs`, `food_recipe_feedback`,
+`food_presence`, `food_proposals`, `food_notifications_sent`,
+`food_rate_events`) — `ON DELETE CASCADE`; поля авторства общих строк
+(`updated_by`, `added_by`, `bought_by`, `food_plan_comments.user_id`) —
+`NULL`-допустимые, `ON DELETE SET NULL`, как `created_by` в
+`00010_workspaces.sql`: удаление пользователя не стирает общий план семьи.
+Ссылки на рецепты: `food_plan_entries.recipe_id` — `NULL`-допустимый,
+`ON DELETE SET NULL` (запись плана живёт на `title_snapshot`, `DELETE
+/recipes/{rid}`); остальные (`food_recipe_feedback`, `food_favorites`,
+ингредиенты, шаги, посуда рецепта) — `ON DELETE CASCADE`. Каталожные рецепты
+физически не удаляются (у них есть `hidden_at`), рецепты пространства
+удаляются вместе с ним.
+
+### Каталог
+
+| Таблица | Поля | Ключи и ограничения |
+|---|---|---|
+| `food_sources` | `code` (`eda`, `foodru`, `povarenok`, `url`, `manual`), `name`, `enabled`, `attribution` | PK `code`. |
+| `food_recipes` | **источник:** `id`, `workspace_id NULL`, `source`, `source_id`, `source_url`, `source_lastmod`, `content_hash`, `imported_at`, `hidden_at` | Уникальный `(source, source_id, coalesce(workspace_id, '00000000-…'))`. `source_id`: id сайта; для `url` — sha256 нормализованного URL; для `manual` — UUID. |
+| | **дубли и рейтинг:** `canonical_id NULL`, `dedupe_key`, `rating_value`, `rating_count`, `views`, `likes`, `rating_bayes` | `canonical_id → food_recipes(id)`, у главной версии `NULL`. |
+| | **описание:** `title`, `description`, `cuisine`, `course[]`, `dish_type`, `protein_kind`, `servings`, `total_min`, `image_url NULL` | `cuisine` — код из `food_cuisines` (ниже). `dish_type` ∈ `soup`, `stew`, `main`, `side`, `salad`, `porridge`, `breakfast`, `bake`, `dessert`, `drink`, `other`. `protein_kind` — как у ингредиента, по основному ингредиенту. |
+| | **питание на порцию:** `kcal`, `protein`, `fat`, `carbs`, `fiber`, `fiber_partial`, `labels[]` | `labels` ⊂ {`fiber_high`, `low_fat`}. |
+| | **аллергены:** `allergens[]`, `all_matched` | Вычисляются (§4, «Аллергены»); GIN-индекс по `allergens`. |
+| | **поиск и разметка:** `search tsvector`, `steps_annotated_at` | `search` — generated из `title` (вес A) и `description` (вес B) после нормализации `craft_search_text`, конфигурация `russian`. |
+| `food_recipe_ingredients` | `recipe_id`, `pos`, `group_name`, `ingredient_id NULL`, `raw`, `qty NULL`, `qty_max NULL`, `unit NULL`, `grams NULL`, `optional`, `is_main` | PK `(recipe_id, pos)`. `is_main` — основной ингредиент (§3). |
+| `food_recipe_steps` | `recipe_id`, `pos`, `text`, `text_annotated NULL`, `refs jsonb`, `timers jsonb`, `image_url` | PK `(recipe_id, pos)`. |
+| `food_recipe_equipment` | `recipe_id`, `equipment_code` | PK, FK на `food_equipment`. |
+| `food_ingredients` | `id`, `name`, `synonyms[]`, `aisle`, `protein_kind`, `piece_grams NULL`, `ml_grams NULL`, `staple`, `spicy`, `kcal`, `protein`, `fat`, `carbs`, `fiber` (на 100 г), `allergens[]`, `fdc_id NULL`, `default_shelf_days NULL`, `status` | `status` ∈ `approved`, `draft`. `allergens` ⊂ коды аллергенов (ниже). `protein_kind` ∈ `chicken`, `beef`, `pork`, `lamb`, `fish`, `legume`, `dairy`, `egg`, `none`. Индекс `pg_trgm` по `name` и `synonyms`. |
+| `food_ingredient_unmatched` | `raw_norm`, `example_raw`, `seen_count`, `first_seen_at`, `resolved_ingredient_id NULL` | PK `raw_norm`. |
+| `food_aisles` | `code`, `name`, `sort` | Коды: `produce`, `dairy`, `meat_fish`, `grocery`, `bread`, `frozen`, `other`. |
+| `food_equipment` | `code`, `name`, `sort` | Коды: `stove`, `oven`, `microwave`, `multicooker`, `blender`, `mixer`, `kazan`, `grill`, `airfryer`, `pressure_cooker` (уточняет N-3). |
+| `food_cuisines` | `code`, `name`, `familiar` | Коды: `russian`, `kazakh`, `uzbek`, `ukrainian`, `belarusian`, `georgian`, `caucasian`, `european`, `italian`, `asian`, `other`. Рубрики источников сводятся к ним при импорте. |
+| `food_known_dishes` | `dedupe_key`, `title`, `kind` | `kind` ∈ `liked`, `avoid`. Загружается `cublyverse food seed` из `seed/data` (N-2: CSV `title,kind`). `dedupe_key` здесь — только лексемы названия; рецепт совпадает, если лексемы его названия содержат все лексемы ключа. |
+| `food_import_runs` | `source`, `started_at`, `cursor jsonb`, `stats jsonb`, `finished_at` | PK `(source, started_at)`. |
+
+**Аллергены** — закрытый список кодов (14 аллергенов ЕС): `gluten`,
+`crustaceans`, `eggs`, `fish`, `peanuts`, `soy`, `milk`, `nuts`, `celery`,
+`mustard`, `sesame`, `sulphites`, `lupin`, `molluscs`. Для каждого в
+`nutrition/allergens.go` — основы русских слов и составные продукты, которые
+его содержат («соевый соус», «майонез», «бульонный кубик», «панировочные
+сухари»…). Тестовые векторы — `nutrition/testdata/allergens.json`.
+
+Индексы каталога: GIN по `search`; `pg_trgm` по `title`; частичный
+`(rating_bayes DESC, id) WHERE canonical_id IS NULL AND hidden_at IS NULL AND workspace_id IS NULL`;
+`(workspace_id) WHERE workspace_id IS NOT NULL`;
+`food_recipe_ingredients(ingredient_id)`.
+
+### Пространство
+
+| Таблица | Поля | Ключи и ограничения |
+|---|---|---|
+| `food_prefs` | `workspace_id`, `timezone`, `equipment[]`, `meals jsonb`, `servings`, `weekday_max_min`, `weekend_max_min`, `cuisines_prefer[]`, `cuisines_avoid[]`, `aisle_order[]`, `onboarded_at NULL`, `updated_at` | PK `workspace_id`. Общая часть опроса показывается, пока `onboarded_at` пуст; пройденный или пропущенный опрос его ставит. |
+| `food_member_prefs` | `workspace_id`, `user_id`, `allergens[]`, `never_ingredients[]`, `dislike_ingredients[]`, `notes jsonb`, `notify jsonb`, `onboarded_at NULL`, `updated_at` | PK `(workspace_id, user_id)`. Личная часть опроса — пока `onboarded_at` пуст. |
+| `food_recipe_feedback` | `workspace_id`, `recipe_id`, `user_id`, `stars NULL`, `never_suggest`, `reason NULL`, `note NULL`, `updated_at` | PK `(workspace_id, recipe_id, user_id)`. `stars` и `never_suggest` видны всем участникам, `reason` и `note` — только автору (FR-COLLAB-5). |
+| `food_favorites` | `workspace_id`, `recipe_id`, `added_by`, `added_at` | PK `(workspace_id, recipe_id)`. |
+| `food_plan_entries` | `id`, `workspace_id`, `day date`, `slot`, `recipe_id NULL`, `title_snapshot`, `servings`, `cook_mode`, `leftover_of NULL`, `status`, `version`, `updated_by`, `updated_at` | Уникальный `(workspace_id, day, slot)`. `cook_mode` ∈ `cook`, `leftover`. `status` ∈ `planned`, `cooked`, `skipped`. `leftover_of → food_plan_entries(id) ON DELETE SET NULL`. |
+| `food_plan_comments` | `id`, `workspace_id`, `day`, `slot NULL`, `user_id`, `text`, `created_at` | Индекс `(workspace_id, day)`. |
+| `food_pantry_items` | `id`, `workspace_id`, `ingredient_id NULL`, `name`, `qty NULL`, `unit NULL`, `level`, `location`, `expires_on NULL`, `purchase_id NULL`, `updated_by`, `updated_at` | `level` ∈ `have`, `low`, `out`. `location` ∈ `fridge`, `freezer`, `pantry`. `qty ≥ 0`. `purchase_id → food_purchases ON DELETE SET NULL`. |
+| `food_shopping_manual` | `id`, `workspace_id`, `week`, `ingredient_id NULL`, `name`, `qty NULL`, `unit NULL`, `added_by`, `origin`, `created_at`, `updated_at` | `origin` ∈ `manual`, `voice`, `agent`. `qty ≥ 0`. |
+| `food_shopping_overrides` | `workspace_id`, `week`, `product_key`, `qty NULL`, `unit NULL`, `hidden`, `updated_at` | PK `(workspace_id, week, product_key)`. `qty` заменяет вычисленное количество. |
+| `food_purchases` | `id`, `workspace_id`, `week`, `product_key`, `qty NULL`, `unit NULL`, `bought_by`, `bought_at` | Уникальный `(workspace_id, week, product_key)`. |
+| `food_applied_ops` | `workspace_id`, `op_id`, `kind`, `applied_at` | PK `(workspace_id, op_id)`. `kind` — имя операции; тот же `op_id` с другой операцией → `409`. |
+| `food_presence` | `workspace_id`, `user_id`, `last_seen` | PK `(workspace_id, user_id)`. |
+| `food_proposals` | `id`, `workspace_id`, `user_id`, `source`, `screen NULL`, `transcript NULL`, `explanation`, `ops jsonb`, `memories jsonb`, `status`, `personal_status`, `error jsonb NULL`, `created_at`, `apply_until`, `purge_at`, `updated_at` | `source` ∈ `voice`, `mcp`. `screen` — `NULL` у MCP. `status` ∈ `pending`, `applied`, `rejected`, `expired`. `personal_status` ∈ `none`, `pending`, `applied`, `dropped` — личная часть (§7). |
+| `food_notifications_sent` | `workspace_id`, `user_id`, `kind`, `for_date` | PK все четыре поля. `kind` ∈ `weekly`, `morning`. `for_date` — местная дата отправки. |
+| `food_rate_events` | `user_id`, `kind`, `at` | Индекс `(user_id, kind, at)`. `kind` ∈ `voice`, `import`. Строка пишется до вызова внешнего сервиса; задача удаляет строки старше суток. |
+
+`product_key` — `ing:<ingredient_id>` или `name:<нормализованное название>`.
+`week` — дата понедельника в `food_prefs.timezone`. Сервер отвергает `week`,
+который не понедельник (`400`).
+
+### Значения по умолчанию
+
+**Первое пространство.** Пространство «Покушать» создаётся только в WebApp:
+вход в модуль без пространства открывает диалог создания (как у «Склада»,
+без шаблона), затем онбординг. MCP и бот пространство не создают: `Resolve`
+без него возвращает ошибку `workspace.Resolve` («Нет ни одного
+пространства…»); сервис food заменяет её текстом «Создайте пространство
+«Покушать» в приложении», бот отвечает им с кнопкой «Открыть». Автосоздание
+`DefaultTx` для food не используется.
+
+Строка `food_prefs` или `food_member_prefs` может отсутствовать (онбординг
+не пройден). Чтение подставляет
+значения по умолчанию, первая запись создаёт строку (`INSERT … ON CONFLICT DO UPDATE`).
+
+| Поле | По умолчанию |
+|---|---|
+| `timezone` | пояс браузера первого, кто открыл модуль; до этого `Europe/Moscow` |
+| `meals` | будни и выходные: `breakfast`, `lunch`, `dinner` |
+| `servings` | `NULL` — текущее число участников пространства; число — заданное вручную |
+| `weekday_max_min` / `weekend_max_min` | 45 / 90 |
+| `equipment` | `stove`, `oven` |
+| `aisle_order` | порядок `food_aisles.sort` |
+| `cuisines_prefer` | все с `familiar = true` |
+| `notify` | всё выключено |
+
+### Формы JSONB
+
+```text
+food_prefs.meals          пример: { weekday: ["breakfast","lunch","dinner"], weekend: ["breakfast","dinner"] }
+                          коды приёмов: breakfast, lunch, dinner, snack
+food_member_prefs.notes   [{ id, text, recipe_id?, tags: ["fatty"|"long"|"spicy"|"ing:<id>"], source: "voice"|"ui"|"mcp", at }]
+                          причина из списка в UI (FR-REC-6) пишется в feedback.reason и заметкой с тегом;
+                          свободный текст — заметка без тегов, на подбор не влияет
+food_member_prefs.notify  { weekly: bool, weekly_at: "sun 18:00", morning: bool, morning_at: "08:00" }
+food_recipe_steps.refs    [{ ingredient_pos, share (0..1], span: [start, end) }]
+food_recipe_steps.timers  [{ seconds, span: [start, end) }]
+                          span — позиции в text_annotated в кодовых точках Unicode
+                          (Go: []rune, JS: Array.from)
+food_proposals.ops        [Op]          см. §7
+food_proposals.memories   [{ text, tags }]
+food_proposals.error      { code, op_index?, reason }
+food_import_runs.cursor   sitemap: { file, pos }; parquet: { row }
+food_import_runs.stats    { seen, upserted, unchanged, failed, last_error? }
+```
+
+### Номер версии
+
+`version` есть только у `food_plan_entries`. Настройки меняются `PATCH` по
+полям (последняя запись побеждает для каждого поля). Остальное — операциями
+без версии (§6).
+
+## 3. Импорт каталога
+
+```text
+список URL ─► скачать ─► разобрать ─► нормализовать ─► посчитать ─► склеить ─► ранжировать
+ sitemap     1 запрос    JSON-LD      ингредиенты →    клетчатка,   dedupe_key  rating_bayes
+ parquet     в 2,5 с     Recipe       справочник,      ярлыки,
+                                      qty/unit/grams   посуда, тип
+```
+
+Цифры по источникам — в [`SOURCES.md`](SOURCES.md):
+
+- **povarenok** — parquet `d0rj/povarenok_recipes_detail` (154 158 рецептов) и
+  лайки из `dim/povarenok` по URL. Сайт отвечает 403 и на страницы, и на фото,
+  поэтому к нему не обращаемся: `image_url = NULL`, WebApp показывает
+  заглушку `food/placeholder.svg`.
+- **eda.ru** — sitemap `map_RecipePagesGroup_https_{0,1}` (57 819 URL),
+  страница → JSON-LD `Recipe`.
+- **food.ru** — sitemap `recipes-*.xml` (около 167 тыс. URL), JSON-LD.
+- **URL пользователя** — тот же разборщик, рецепт кладётся в пространство.
+
+**Как запускается.** Отличие от «Склада»: там `CatalogSyncJob` раз в неделю
+синхронизирует небольшие официальные каталоги, а здесь первичная загрузка идёт
+несколько суток. Поэтому:
+
+- первичная загрузка — разовая команда `cublyverse food import run <source>`
+  (по образцу `cublyverse catalog`); прогресс — `cublyverse food import status`.
+  Источники обходятся параллельно, по одному процессу на источник;
+- дальше — фоновая задача обновления, только при `FOOD_IMPORT_SYNC=1` (как
+  `CRAFT_CATALOG_SYNC`): раз в сутки проходит sitemap и скачивает страницы,
+  у которых `lastmod` новее `source_lastmod`;
+- команда и задача держат одно соединение из пула (`pool.Acquire`) на весь
+  обход и берут на нём `pg_try_advisory_lock(hashtext('food_import_' || source))`:
+  на нескольких репликах источник обходит только одна, а при падении
+  процесса соединение закрывается и блокировка снимается;
+- курсор — `food_import_runs.cursor`, рестарт продолжает с него;
+- `content_hash` от нормализованного JSON-LD: не изменился — запись не
+  трогаем; изменился — обновляем и сбрасываем `steps_annotated_at`;
+- после записи рецепта идут этапы: сопоставление ингредиентов, признаки,
+  аллергены, дубли. `cublyverse food recompute <этап>|all` прогоняет этапы
+  по уже загруженным рецептам без скачивания — после нового этапа или
+  новых словарей (`food seed`);
+- обход соблюдает robots.txt, задержку `FOOD_IMPORT_DELAY`, повторяет с
+  отступом на 429 и 5xx, останавливает источник на 403 или если из последних
+  100 страниц больше 20 не разобрались (поменялась разметка);
+- `cublyverse food source disable <code>` ставит `hidden_at` всем рецептам
+  источника и `enabled = false`, затем пересчитывает группы дублей: главной
+  становится лучшая версия из включённых источников. `food source enable
+  <code>` снимает `hidden_at` и тоже пересчитывает группы. Планы и оценки не
+  ломаются: записи плана хранят `title_snapshot`, скрытый рецепт открывается
+  со строкой «источник отключён»;
+- robots.txt недоступен (5xx, тайм-аут) — источник не обходится; 4xx —
+  разрешено всё; `FOOD_IMPORT_DELAY` меньше 2 с — ошибка конфигурации при
+  старте.
+
+**Импорт по ссылке** (`POST /recipes/import`, бот, U-2-7). Ссылку даёт
+пользователь, поэтому:
+
+- только `http` и `https`; адрес и каждый редирект (не больше 3) проверяются
+  той же проверкой публичного адреса, что в `internal/imageproxy`;
+- тайм-аут 10 с, не больше 2 МБ, только `text/html`;
+- 30 попыток в час на пользователя (`food_rate_events`, `kind = import`);
+- robots.txt не проверяется (один запрос по действию человека, как браузер);
+- нет JSON-LD `Recipe` → ошибка `no_recipe`, ничего не сохраняется;
+- повторный импорт того же URL обновляет рецепт пространства (тот же
+  `source_id`).
+
+**Разбор ингредиентов.** Сначала правила `units` (число, дробь, диапазон,
+единица из словаря, «по вкусу»), затем сопоставление с `food_ingredients` со
+статусом `approved`: синонимы, затем `pg_trgm` со сходством ≥ 0,4.
+Неопознанные строки копятся в `food_ingredient_unmatched`. Раз в сутки (под
+advisory lock, только при `FOOD_IMPORT_SYNC=1`) LLM получает 200 самых частых
+(`seen_count`) и предлагает сопоставление или новую запись справочника — со
+статусом `draft`. Первый большой проход после первичного импорта —
+командой `cublyverse food ingredients resolve --limit N` (запускает владелец
+после первичного импорта). Черновик не участвует в
+расчёте клетчатки и считается неопознанным для проверки аллергенов (§4), пока
+владелец инсталляции не подтвердит его командой
+`cublyverse food ingredients drafts` / `approve <id>` (отдельного экрана нет).
+
+**Основной ингредиент** (`is_main`) — ингредиент с наибольшими граммами среди
+небазовых (`staple = false`); при равенстве или без граммов — первый
+небазовый по порядку. По нему ставится `food_recipes.protein_kind`.
+
+**Разметка шагов.** Реализует требование показывать количества прямо в шаге
+(FR-COOK-2). Только в фоне: при постановке рецепта в план и при импорте по
+ссылке. При открытии рецепта LLM не вызывается: если разметки ещё нет, шаги
+показываются как есть, а кнопка «Ингредиенты» доступна (FR-COOK-3). Одна
+разметка на рецепт одновременно (single-flight по `recipe_id`), дневной лимит
+`FOOD_ENRICH_DAILY_LIMIT`. LLM получает шаги и пронумерованные ингредиенты и
+возвращает `refs`, `timers` и `text_annotated`. Проверка ответа:
+
+- ссылки на существующие позиции, сумма долей по ингредиенту ≤ 1;
+- в `text_annotated` есть все числа, единицы, времена и температуры исходного
+  текста;
+- длина `text_annotated` — от 0,7 до 1,5 длины исходного шага;
+- `span` в границах текста.
+
+Не прошёл проверку — разметка отбрасывается. WebApp показывает
+`text_annotated` только как текст (без HTML).
+
+**Дубли.** `dedupe_key` считается в SQL: лексемы `to_tsvector('russian', …)`
+нормализованного названия без слов «рецепт», «классический», «домашний»,
+отсортированные, + отсортированные `ingredient_id` всех небазовых
+ингредиентов. Рецепт, у которого не сопоставлено больше трети небазовых
+ингредиентов, в группы не входит. Совпавшие каталожные рецепты связываются через `canonical_id`;
+главная версия — среди `all_matched` (если такие есть в группе) с
+наибольшим `rating_bayes`, при равенстве — с большим числом заполненных
+полей: так безопасная версия не прячется за опасной. Рецепты пространств в группы не входят. Пересчёт —
+после каждого импорта, пачками по 5 000. Оценки и избранное ссылаются на
+конкретный рецепт, а группа собирается при чтении, поэтому пересчёт дублей
+ничего сохранённого не меняет.
+
+**Общий рейтинг.** Байесовское среднее
+`rating_bayes = (C·m + n·r) / (C + n)`: `r` — оценка рецепта, `n` — число
+голосов, `m` — средняя оценка источника (пересчитывается после импорта),
+`C = 50`.
+
+- eda.ru, food.ru: `r` и `n` из `aggregateRating`.
+- povarenok: `lp` — лайков на 1 000 просмотров, `r = 3,5 + 1,3 · min(1, lp / 30)`
+  (линейно от 3,5 при 0 до 4,8 при 30 и выше), `n = ⌊likes / 10⌋`; без
+  просмотров или лайков `n = 0`, рейтинг равен `m`.
+- Формулы и константы — в `importer/rating.go`, их проверяет N-4.
+
+**Клетчатка и ярлыки.** Клетчатка на порцию = Σ(граммы × клетчатка на 100 г) /
+порции по ингредиентам со статусом `approved`. Если у части ингредиентов нет
+граммов, они не учитываются и ставится `fiber_partial`. Ярлыки на порцию
+одинаковые для всех источников: `fiber_high` — клетчатка ≥ 5 г, `low_fat` — жиры ≤ 10 г (FR-SET-5).
+Для povarenok порция = КБЖУ «готового блюда» / порции, если порции указаны,
+иначе расчёт по ингредиентам; если ни то ни другое — ярлыка нет.
+
+**Тип блюда, кухня и посуда** — по рубрикам источника и словарю слов в
+названии и шагах («суп», «рагу», «каша»; «духовка», «мультиварка», «казан»).
+Кухня сводится к коду `food_cuisines`; неизвестная — `other`.
+
+## 4. Подбор недели
+
+Чистые функции в `suggest/`. Без LLM, детерминированно для одного `seed`.
+`seed` (по умолчанию — ISO-год недели × 100 + номер недели ISO) добавляет к
+очкам каждого кандидата сдвиг от −0,3 до +0,3 из хэша `(seed, recipe_id)`:
+другой `seed` даёт другую, но столь же разумную неделю («Собрать заново»).
+При равенстве очков выигрывает меньший `id`. «Сегодня» и все даты — в `food_prefs.timezone`.
+
+**Приём пищи → тип блюда:**
+
+| Приём | `dish_type` |
+|---|---|
+| `breakfast` | `breakfast`, `porridge`, `bake` |
+| `lunch` | `soup`, `stew`, `main`, `salad` |
+| `dinner` | `main`, `stew`, `salad` |
+| `snack` | `salad`, `bake`, `dessert`, `drink` |
+
+1. **Кандидаты** — SQL-предфильтр: главные версии каталога и рецепты
+   пространства, не скрытые, подходят приёму пищи, вся посуда есть в
+   пространстве. Исключены:
+   - рецепты, небезопасные для любого участника с аллергией («Аллергены»
+     ниже; в SQL — по сохранённым `allergens` и `all_matched`);
+   - `never_ingredients` участников и `never_suggest` (по группе дублей);
+   - блюда со статусом `planned` или `cooked` в пределах 14 дней до и после
+     дня слота (по группе дублей), кроме избранных.
+
+   Исключения действуют на всё объединение: из оставшихся для каждого
+   приёма пищи берутся 2 000 лучших по `rating_bayes`, все из
+   `food_known_dishes(liked)` и рецепты пространства.
+2. **Оценка** в памяти. Веса — константы в `suggest/weights.go`, не
+   настраиваются:
+
+   | Признак | Очки |
+   |---|---|
+   | `rating_bayes` | ×1 (0–5) |
+   | оценка семьи (среднее звёзд участников) | +(среднее − 3) |
+   | в `food_known_dishes(liked)` / `avoid` | +2 / −3 |
+   | кухня в `cuisines_prefer` / `cuisines_avoid` | +1 / −3 |
+   | ярлык `fiber_high`, `low_fat` | +0,5 каждый |
+   | доля ингредиентов, которые есть дома (`have`; базовые — есть, пока нет `out`) | +2 × доля |
+   | продукт дома со сроком от 0 до 3 дней от сегодня (просроченные — 0) | +2 |
+   | `dislike_ingredients` участника | −2 за каждый |
+   | совпадение с тегами причин отказа (`notes.tags`) | −1 за каждый |
+   | время сверх лимита дня | исключено |
+
+3. **Неделя** — жадный проход по дням, начиная с сегодняшнего (прошедшие
+   дни недели не заполняются), внутри дня — в порядке приёмов. Один
+   `protein_kind` (кроме `none`) не два раза подряд. Варка впрок: блюдо
+   `soup` или `stew` на обед становится `cook`, а следующие обеды этой же
+   недели (до двух), которые есть в `meals` и заполняются этим проходом, —
+   `leftover` с тем же `recipe_id`, `title_snapshot` и порциями слота;
+   порции записи `cook` = `servings` × (1 + число `leftover`).
+   **Рыба и бобовые:** после прохода, если в неделе нет `fish` (затем
+   `legume`), запись `cook` с наименьшими очками среди обедов и ужинов
+   (не `leftover`, без варки впрок) заменяется лучшим кандидатом этого слота
+   с нужным `protein_kind`; нет кандидата — правило пропускается.
+4. **Пустой пул** для слота: окно повтора сокращается до 7 дней, затем лимит
+   времени +50 %; если пусто и так — слот остаётся пустым с причиной.
+5. **Причины**: каждому выбору — 1–2 строки из признаков с наибольшим вкладом.
+6. **Замены** (`alternatives`): три лучших кандидата слота с разными
+   `protein_kind`, если возможно.
+
+`POST /plan/generate` записывает план: `mode = empty` заполняет только пустые
+слоты, `mode = all` заменяет записи `planned`; `cooked` и `skipped` не
+трогаются, комментарии остаются. Записи в слотах, которых больше нет в
+`meals`, остаются и показываются отдельно («вне расписания»).
+
+Hermes в этот процесс не встроен: он получает кандидатов из
+`food_plan_suggest` и составляет предложение под просьбу человека.
+
+### Аллергены
+
+Проверка одна для всех путей, где рецепт попадает в план: подбор, замены,
+`PUT /plan/{day}/{slot}`, применение предложения. Рецепт небезопасен для
+участника с аллергией, если хотя бы одно:
+
+- у ингредиента в `allergens` есть аллерген участника;
+- в нормализованном `raw` любой строки есть основа слова или составной
+  продукт из `nutrition/allergens.go` для его аллергена;
+- любой ингредиент рецепта не сопоставлен или сопоставлен с черновиком.
+
+Чтобы фильтр работал в SQL по всему каталогу, у рецепта хранятся
+`allergens[]` (объединение аллергенов ингредиентов и найденных по тексту) и
+`all_matched` (все ингредиенты сопоставлены с подтверждёнными; строки
+«по вкусу» без продукта, например «соль, перец по вкусу», сопоставляются с
+базовыми продуктами справочника). Пересчёт — при
+импорте и правке рецепта, при подтверждении черновика (рецепты с этим
+`raw_norm`) и при изменении `nutrition/allergens.go` (команда
+`cublyverse food recompute allergens`, запускается в миграции данных
+выпуска). Для участника с аллергией подбор берёт только `all_matched` и без
+пересечения `allergens`.
+
+**Стало небезопасным позже** (аллергия добавлена, пришёл участник): `GET /plan`
+считает `unsafe_for` для каждой записи по тем же правилам; запись остаётся,
+клиент показывает «небезопасно для X», «Приготовили» и `move` просят
+подтверждения. В «Купить» такая запись продолжает давать продукты.
+
+**Признаки причин** (`notes.tags`): `fatty` — жиры > 20 г на порцию; `long` —
+`total_min` > 60; `spicy` — ингредиент со `spicy = true` в справочнике (чили,
+хрен, аджика и т. п., сиды F1-3); `ing:<id>` — рецепт содержит продукт.
+«Не ем» (`never_ingredients`) проверяется по `ingredient_id` и по основе
+названия продукта в нормализованном `raw`; неопознанные строки нарушением не
+считаются.
+
+Подбор и поиск небезопасные рецепты не показывают. `GET /recipes/{rid}` отдаёт
+рецепт с предупреждением. Поставить его в план можно только человеку в
+WebApp, явно нажав «всё равно поставить» (`allow_allergen: true`); через
+предложение агента — нельзя.
+
+## 5. Список «Купить»
+
+«Купить» не хранится, а вычисляется при чтении чистой функцией
+`shopping.Build(week, plan, pantry, purchases, manual, overrides) → []Line`.
+Хранятся только факты: ручные строки, ручные правки и покупки.
+
+1. Каждая запись плана недели со статусом `planned` и `cook_mode = cook` даёт
+   ингредиенты × (порции записи / порции рецепта). `cooked` и `skipped` не
+   дают ничего: продукты уже потрачены или не нужны.
+2. Количества одного `product_key` складываются в граммах, если известны
+   `grams`, `piece_grams` или `ml_grams`; иначе — только в одинаковых
+   единицах, разные единицы остаются отдельными подстроками. Неточные строки
+   («по вкусу», «пучок», без числа) не суммируются и показываются рядом с
+   числовой.
+3. Вычитается «Дома», кроме строк с `purchase_id` этой же недели (их учитывает
+   шаг 6) и просроченных (`expires_on` < сегодня): `have` с количеством — вычитание в граммах или той же единице;
+   `have` без количества — позиция закрыта; `low` и `out` — не закрывают.
+   Строки одного продукта в разных местах (холодильник, морозилка)
+   суммируются.
+   Базовые продукты закрыты, если в «Дома» нет строки `out` для них.
+4. Применяются `food_shopping_overrides` этой недели: `qty` заменяет итог,
+   `hidden` скрывает строку.
+5. Добавляются `food_shopping_manual` этой недели. Ручная строка и строка
+   плана с одним `product_key` показываются одной строкой с суммой и обоими
+   происхождениями.
+6. Строка с записью в `food_purchases` показывается купленной с
+   количеством из покупки, в режиме «В магазине» — скрыта.
+
+**Есть ли дома** (FR-REC-3; та же функция для фильтра «есть дома», `have_min`
+и очков подбора). Для ингредиента рецепта с нужным количеством под порции:
+базовый (`staple`) — «есть», пока в «Дома» нет его строки `out`; не опознан
+или нет строк «Дома» с этим `ingredient_id` — «нет»; есть непросроченная строка `have` без
+количества или сумма непросроченных `have` (в граммах или той же единице) не меньше нужного —
+«есть»; меньше нужного, количество не переводится или есть только `low` —
+«мало»; только `out` — «нет». Доля «есть дома» = число «есть» / число строк
+ингредиентов рецепта.
+
+**«Добавить недостающее»** создаёт ручные строки для «мало» и «нет» с
+недостающим количеством. Если рецепт уже стоит записью `cook` в плане этой
+недели, его продукты уже в «Купить» (шаг 1), и клиент показывает «уже в
+покупках» вместо кнопки.
+
+**Покупка.** `PUT /shopping/{product_key}/bought {week, bought: true, op_id}`
+создаёт `food_purchases` с количеством строки и строку «Дома»: `name` —
+название строки списка, `level = have`, количество из покупки, `location` по
+отделу продукта (`frozen` → `freezer`; `produce`, `dairy`, `meat_fish` →
+`fridge`; остальное → `pantry`), `expires_on` = сегодня + `default_shelf_days`,
+если он есть, `purchase_id`. `bought: false` удаляет покупку; строку «Дома» —
+только если её не меняли после покупки, иначе лишь снимает `purchase_id`.
+Повтор с тем же `op_id` ничего не делает.
+
+## 6. Совместная работа
+
+### Права
+
+- Каждый метод сервиса начинается с `workspace.Service.RequireApp(..., AppFood)`.
+  Чужое пространство выглядит несуществующим.
+- Каталог только для чтения: запросы выбирают
+  `workspace_id = $ws OR workspace_id IS NULL`; `PATCH` каталожного рецепта —
+  `403 catalog_read_only` (копия в пространство — FR-CAT-12, позже).
+- Настройки пространства (`food_prefs`) меняет любой участник.
+- Свои предпочтения меняет только сам участник. `GET /prefs` отдаёт всем
+  участникам аллергии, «не ем» и «не люблю» каждого (без `notes` и `notify`):
+  они нужны подборщику и объясняют исключения. `notes` видит только владелец.
+- Участник вышел из пространства — его предпочтения перестают учитываться
+  (запросы предпочтений соединяются с `workspace_members`), его потоки
+  закрываются.
+
+### Обновления у второго участника
+
+Поток событий (SSE) `GET /api/v1/workspaces/{id}/food/stream?week=<понедельник>`.
+Защита от рассинхрона — первым сообщением всегда идёт снимок: любое
+подключение и переподключение начинается с полного состояния, догонять
+пропущенное не нужно.
+
+**События:**
+
+| Событие | Данные | Когда |
+|---|---|---|
+| `snapshot` | план недели, «Дома», «Купить» недели (вычисленный), ручные строки, настройки и предпочтения (как `GET /prefs`), предложения `pending`, присутствие, `server_time` | первым сообщением |
+| `change` | `{entity, key, week?, op: upsert\|delete, row?}` | после коммита изменения |
+| `shopping` | «Купить» недели целиком | после изменений, влияющих на список, не чаще раза в 300 мс |
+| `presence` | список участников в модуле | при подключении и отключении участника |
+| `keepalive` | — | раз в 15 с, даже если поток не простаивает |
+
+`entity` ∈ `plan`, `comment`, `pantry`, `manual`, `override`, `purchase`,
+`prefs`, `member_prefs`, `proposal`. `key` — `id` строки, а для `override` и
+`purchase` — `{week, product_key}`. События с `week`, отличной от недели
+потока, не отправляются.
+
+**Сервер.**
+
+- Каждая транзакция изменения вызывает
+  `pg_notify('food', '{"ws":…,"e":…,"key":…,"week":…,"op":…}')` в той же
+  транзакции: PostgreSQL доставляет уведомление только после коммита. Нагрузка
+  — только ключи (лимит NOTIFY — 8 КБ). Каскадные изменения (пересчёт
+  `leftover`) отправляют своё уведомление на каждую строку.
+- На каждой реплике хаб (`stream.go`) держит отдельное соединение
+  `pgx.Connect` (не из пула) с `LISTEN food` и сам переподключается: задачи
+  `app.Runner` не перезапускает.
+- `change` с `op = upsert` перечитывает текущую строку из базы. Повтор или
+  перестановка уведомлений безвредны: клиент получает последнее состояние.
+- **Порядок подключения без окна потерь:** подписчик регистрируется в хабе и
+  копит уведомления → снимок читается через `store.InTxOptions` с
+  `REPEATABLE READ` → `snapshot` → накопленные `change`. Повторы безвредны по
+  правилу выше.
+- `pgx.Connect` берёт параметры из `store.Pool().Config().ConnConfig`.
+- **Когда сервер не уверен, что ничего не потерял** — слушатель
+  переподключался к базе, или очередь потока превысила 256 событий, — он
+  закрывает поток. Клиент переподключается и получает новый снимок.
+- Права проверяются при подключении (`RequireApp`). Хук `OnMemberRemoved`
+  (§1) удаляет `food_member_prefs` и `food_recipe_feedback` ушедшего (его
+  оценки и «больше не предлагать» перестают действовать), отправляет
+  `pg_notify` с `e = member_removed`, и хаб закрывает потоки этого участника. Сессия проверяется на каждом `keepalive`: истекла или
+  отозвана — поток закрывается, клиент обновляет токен и переподключается.
+- Обработчик в пакете `httpapi` на `apiMux`, внутри `sessionMiddleware`;
+  сбрасывает буфер через `http.NewResponseController(w).Flush()`: обёртка
+  логирования не реализует `Flusher`, но отдаёт исходный writer через
+  `Unwrap`, поэтому `Flush` в неё добавлять не нужно; заголовки `Cache-Control: no-store`,
+  `X-Accel-Buffering: no`. У `http.Server` нет `WriteTimeout`, так что
+  поток не обрывается; в журнале запрос появится при отключении.
+
+**Присутствие.** Поток открыт — участник «в модуле». Хаб пишет
+`food_presence.last_seen = now()` (время базы) при подключении, затем раз в
+30 с, и отправляет `pg_notify` с `e = presence` при подключении и
+отключении, а также рассылает `presence` своим потокам каждые 30 с вместе с
+обновлением. «В модуле» — `last_seen` не старше 75 с: так участник с упавшей
+реплики пропадает из списка без отключения. Таблица нужна, потому что снимок на одной реплике
+должен знать о подписчиках других.
+
+**Клиент.** Поток читается через `fetch` и `ReadableStream`, а не
+`EventSource`: в Telegram сессия передаётся заголовком `Authorization`, его
+`EventSource` не умеет. Заголовок и обновление токена — через
+`getSessionToken` и `refreshSessionToken` из `web/src/auth/session` (не через
+middleware `openapi-fetch`, который не работает с потоком). Поток открыт,
+пока открыт экран модуля; при уходе в фон закрывается. Сторожевой таймер:
+если 45 с (три пропущенных `keepalive`) не пришло ни одного события, клиент
+сам обрывает поток и переподключается — так ловится «зависшее» соединение,
+которое прокси или мобильная сеть не закрыли. Обрыв — переподключение с
+отступом 1, 2, 5, 10 с. `snapshot` заменяет кэш
+react-query, `change` обновляет точечно. Мутации идут обычными запросами, их
+ответы обновляют кэш сразу.
+
+**Нагрузка.** Одно изменение — одно уведомление и по одному чтению строки на
+каждый открытый поток этого пространства (2–4). Соединения на реплику — §14.
+
+### Одновременные изменения
+
+| Вид операции | Где | Как |
+|---|---|---|
+| изменение количества | «Дома», ручные строки | `adjust {delta, op_id}`, атомарно `qty = greatest(0, qty + delta)`, при 0 у «Дома» `level = out`, — как запрос `AdjustCraftInventoryQty` за сервисным `Adjust` «Склада». Два «+1» дают +2. |
+| установка состояния | «куплено», уровень «Дома» | `set {value, op_id}`, без версии. |
+| правка записи плана | план | с `version`; устаревшая → `409 conflict` с текущей строкой. Клиент показывает свежую строку, человек повторяет действие сам. |
+| правка настроек | `food_prefs`, свои предпочтения | `PATCH` по полям, последняя запись побеждает. |
+
+`op_id` принимают: «куплено», уровень и количество «Дома», добавление и
+количество ручной строки. Создание строки («Дома», ручная строка) берёт `id`
+от клиента (UUID, созданный при постановке в очередь): повтор находит строку
+по нему. Повтор с тем же `op_id` ничего не меняет и
+отвечает текущим состоянием строки (`food_applied_ops`). Офлайн-очередь клиента копит только эти операции;
+записи старше 7 дней клиент отбрасывает с сообщением, а сервер раз в час
+удаляет `food_applied_ops` старше 8 дней.
+`adjust`, `set` и `PATCH` по несуществующему id отвечают `404 row_deleted` и
+ничего не создают; клиент показывает «строка удалена».
+
+**Замена и удаление записи `cook`.** Связанные `leftover` становятся
+записями `cook` со своими порциями (`servings` пространства). Смена порций
+записи `cook` пересчитывает связанные `leftover` в той же транзакции.
+
+## 7. Голос и агент
+
+### Доступ агента
+
+| Область | Что даёт |
+|---|---|
+| `food:read` | все `food_*` на чтение |
+| `food:propose` | `food_propose` — создать предложение |
+
+MCP принимает персональные токены и OAuth-токены (`cv_oat_…`, `internal/mcpserver/server.go`); `oauthserver` выдаёт любую область из `auth.Scopes`, поэтому новые области доступны обоим видам токенов без изменений кода.
+
+Прямых изменений через MCP в первом выпуске нет. Любой агент — Hermes,
+Claude Code и другие — меняет данные только через предложение, а применить
+или отклонить его может только человек: в WebApp или кнопкой в боте. Так
+правило «изменения агента — только после подтверждения» проверяется
+областями токена, а не текстом скилла.
+
+### Голосовая просьба (WebApp)
+
+```text
+WebApp ─ JSON {audio_base64+mime | text, screen, week, recipe_id?, step?} ─► POST /api/v1/workspaces/{id}/food/voice
+                    │
+                    ├─► STT: POST {FOOD_STT_BASE_URL}/v1/audio/transcriptions (language=ru) → текст
+                    │     ─► клиенту событие transcript
+                    │
+                    ├─► LLM: POST {FOOD_AGENT_BASE_URL}/v1/chat/completions
+                    │     system: роль, правила, словарь операций, запрет выходить за модуль
+                    │     user:   текст; кто говорит; экран; снимок контекста:
+                    │             неделя на экране, «Дома», «Купить», предпочтения говорящего,
+                    │             комментарии недели, по 3 кандидата подборщика на каждый слот недели;
+                    │             не больше 12 тыс. токенов: сверх — урезаются кандидаты, затем «Дома»
+                    │     ответ:  вызов инструмента submit_proposal { reply, ops[], memories[] }
+                    │
+                    ├─► проверка ops (ниже) ─► food_proposals(pending) от имени говорящего
+                    │     ─► клиенту событие proposal
+                    │
+Применить ─► POST /food/proposals/{pid}/apply ─► одна транзакция ─► второй участник получает change в потоке
+```
+
+- Запрос — JSON, а не multipart: `sessionMiddleware` отвергает изменяющие
+  запросы cookie-сессии не в `application/json`. Аудио до 60 с и 2 МБ до
+  кодирования; `webm/opus` из `MediaRecorder` уходит в STT как есть.
+- Вместо аудио можно прислать `text` (до 1 000 символов) — исправленную
+  расшифровку (FR-VOICE-8). STT тогда пропускается, событие `transcript`
+  повторяет текст; лимит и блокировка считаются так же.
+- Ответ `/voice` — `text/event-stream`, клиент читает его так же, как поток
+  §6. Обработчик — в пакете `httpapi` на `apiMux`. События: `transcript`,
+  `proposal`, `reply {text}`, `error {code}` (`voice_disabled`, `stt_failed`,
+  `agent_failed`, `agent_invalid`, `too_long`, `rate_limited`), `keepalive`.
+  Если в ответе агента пустые `ops` и `memories`, предложение не создаётся
+  (и не считается в лимит 20), клиент получает `reply` и показывает плашку
+  (FR-COOK-9); попытка в `food_rate_events` всё равно записана.
+- В голосовом потоке Hermes не ходит в MCP: контекст сервер кладёт в запрос.
+  Предложение создаёт сервер от имени говорящего.
+- Hermes в чате пользуется MCP с токеном пользователя (`food:read`,
+  `food:propose`) и создаёт предложения через `food_propose`.
+- Лимит считает попытки, а не предложения: до вызова STT пишется строка
+  `food_rate_events (kind = voice)`; больше 30 за час — `rate_limited`. Один
+  запрос пользователя одновременно: обработчик берёт
+  `pg_try_advisory_lock(<класс food_voice>, hashtext(user_id))` на
+  удерживаемом соединении; занято — `rate_limited`. Совпадение 32-битного
+  хэша у двух пользователей даст ложный `rate_limited` — риск принят. Тайм-ауты: STT 10 с, LLM 25 с.
+- Предложений в статусе `pending` — не больше 20 на автора; `food_propose`
+  сверх этого отвечает ошибкой.
+- Аудио не сохраняется. Расшифровка хранится в предложении до `purge_at`
+  (30 дней).
+
+### Операции предложения
+
+```text
+plan.set        { day, slot, recipe_id, servings?, cook_mode?, expect_recipe_id }   expect_recipe_id: что было в слоте (null — пусто)
+plan.clear      { day, slot, expect_recipe_id }
+shop.add        { week, name, ingredient_id?, qty?, unit? }                        новая ручная строка
+shop.set_qty    { week, product_key, qty, unit }                                    правка итога строки
+shop.hide       { week, product_key }
+pantry.upsert   { name, ingredient_id?, qty?, unit?, level, location, expires_on? }
+pantry.level    { pantry_id, level }
+feedback.set    { recipe_id, stars?, never_suggest?, reason? }
+```
+
+`pantry.upsert` ищет строку по `(ingredient_id, location)`, а без
+`ingredient_id` — по `(нормализованное name, location)`; несколько совпадений
+— берётся изменённая последней. Найдена — `qty`, `level`, `expires_on`
+заменяются; нет — создаётся.
+
+`memories` — заметки предпочтений говорящего для `food_member_prefs.notes`.
+`feedback.set` пишет оценку говорящего (автора предложения).
+
+**Проверка** при создании и повторно при применении: каждая операция — из
+списка выше; все id существуют и принадлежат пространству (или каталогу для
+`recipe_id`); рецепт проходит проверку аллергенов (§4) без возможности
+обхода; не больше 30 операций. Любое нарушение отклоняет всё предложение.
+Операции — тонкая обёртка над методами сервиса, своих правил доступа у них
+нет.
+
+**Экран подтверждения** показывает все операции списком «было → стало»,
+включая оценки и каждую заметку `memories` отдельной строкой с галочкой.
+
+**Применение.** Любой участник пространства в WebApp; в боте — только автор
+(§8).
+
+- Сначала атомарная смена статуса: строка обновляется, только если
+  предложение `pending` и `apply_until` не прошёл, — двойное нажатие или два
+  участника не применят дважды.
+- Затем в той же транзакции повторная проверка и операции через методы
+  сервиса. `plan.set` и `plan.clear` читают текущую запись слота в
+  транзакции, сравнивают её с `expect_recipe_id` и передают сервису её
+  текущий `version`; слот изменился — `409 {code: plan_changed, op_index}`.
+  `shop.set_qty` и `shop.hide` для `product_key`, которого нет в текущем
+  «Купить» недели, — `409 {code: shop_changed, op_index}`.
+- Любая ошибка откатывает всё, включая смену статуса: предложение остаётся
+  `pending`, в `error` записывается причина, клиент её показывает.
+- Тело запроса: `{skip_memories: [номера]}`. **Личная часть** —
+  `memories` и `feedback.set` — относится к говорящему. Применяет он сам —
+  выполняется вместе со всем (`personal_status = applied`, или `none`, если
+  её нет). Применяет другой — общая часть выполняется, `status = applied`,
+  `personal_status = pending`. Говорящий видит в WebApp «подтвердите заметки»
+  и вызывает `POST /proposals/{pid}/apply-personal {skip_memories}`: только
+  автор, атомарно `pending → applied` при `apply_until > now()`. Отклонить —
+  `dropped`. Просроченная личная часть и личная часть ушедшего из
+  пространства автора становятся `dropped`.
+- Авторство изменений (`updated_by`, `added_by`, `bought_by`) — тот, кто
+  применил.
+- `apply_until` — 48 часов. Задача под advisory lock раз в час переводит
+  просроченные `pending` в `expired`, просроченную личную часть — в
+  `dropped`, и удаляет расшифровки после `purge_at`. Предложение ушедшего
+  автора остальные участники применить могут, личная часть отбрасывается.
+
+### Приватность
+
+Аудио уходит в сервис распознавания, а расшифровка, предпочтения, аллергии и
+комментарии недели — в LLM. Адреса обоих задаёт владелец инсталляции; если
+это облачный сервис, данные семьи уходят ему. Аудио нигде не сохраняется;
+расшифровка хранится 30 дней. В журнал сервера пишутся только длительность,
+статус и число операций, без текста запросов и ответов.
+
+### «Шеф» в режиме готовки — договорённость до F0-1
+
+Решение по технологии принимается по результатам прототипа F0-1. Критерии:
+слово активации распознаётся в ≥ 90 % случаев при шуме кухни около 60 дБ,
+ложных срабатываний не больше одного за 10 минут, загрузка ≤ 50 МБ, микрофон
+доступен в WebView Telegram на iOS и Android. Не выполнено — в режиме готовки
+остаётся кнопка микрофона, которая работает как голосовая просьба выше.
+
+Если критерии выполнены, обязательно (запасной вариант с кнопкой этого не
+даёт: команды там идут через сервер):
+
+- микрофон включается только в режиме готовки и только с разрешения,
+  индикатор виден всегда;
+- слово «шеф» и команды («дальше», «назад», «повтори», «таймер на N минут»,
+  «<ингредиент> сколько») распознаются на устройстве и выполняются без сети;
+- аудио покидает устройство только после слова «шеф» и только для свободной
+  фразы: она уходит в `POST /food/voice` с `screen = cook`, id рецепта и шага;
+- модель грузится лениво при первом входе в готовку, вне JS-чанка модуля, и
+  не входит в его бюджет размера.
+
+Детали (захват, буфер, библиотеки) — в F0-1 и F9-6.
+
+## 8. Бот, уведомления, настройки
+
+- **Кнопки предложений** — действия `food.apply`, `food.reject` (payload — id
+  предложения), `food.open`; TTL 48 часов задаётся в `unibot.Action` явно
+  (по умолчанию 24 ч), и `PrincipalID` автора — без него `unibot` не
+  ограничит, кто нажимает. Кнопки получает только автор предложения: владелец
+  токена, от имени которого агент вызвал `food_propose`. Голосовые
+  предложения из WebApp в бот не дублируются — человек уже на экране
+  подтверждения. В Matrix действия — реакции и опросы `unibot`, в Telegram —
+  кнопки. Текст сообщения — `reply` агента и список «было → стало»:
+  первые 10 операций, дальше «и ещё N» с кнопкой «Открыть»; заметки —
+  числом («+2 заметки»). Остальные участники видят предложение в WebApp:
+  только операции «было → стало», без расшифровки и строк «Запомню» автора.
+- **Ссылки на рецепты**: фича регистрирует текстовый обработчик в цепочке
+  `bot.Router` перед обычным ответом. Сообщение ровно с одной ссылкой
+  `http(s)` импортирует рецепт (правила §3). Пространство выбирается через
+  `workspace.Service.List(ctx, user, AppFood)`: одно — оно; несколько —
+  личное, если оно есть, иначе бот спрашивает кнопками; ни одного — «Создайте
+  пространство «Покушать» в приложении». Ответ — название и кнопка «Открыть»; нет рецепта —
+  «не нашёл рецепт по ссылке». Остальные сообщения идут дальше по цепочке.
+- **Голосовые сообщения боту** — не в первом выпуске: нужна доработка
+  адаптеров Telegram и Matrix (медиа, расшифровка E2EE) — отдельная стори
+  после выпуска.
+- **Уведомления** (FR-NOTIFY-1, 2). Задача раз в 5 минут под advisory lock
+  находит участников, у которых в `food_prefs.timezone` наступило время из
+  `notify`, и для которых нет строки в `food_notifications_sent` за эту
+  дату (`for_date` — местная дата). День и время задаёт участник
+  (по умолчанию — воскресенье 18:00).
+  - Еженедельное — про следующую неделю (начинается со следующего
+    понедельника): «План на неделю готов, в покупках N позиций», где N —
+    строки «Купить» без покупки и не скрытые; кнопка «Открыть». В плане той
+    недели нет ни одной записи — не отправляется.
+  - Утреннее: на сегодня нет записей — не отправляется. Блюда на сегодня и строки «Дома» с `location = freezer`, у
+    которых `ingredient_id` совпадает с ингредиентами сегодняшних и завтрашних
+    записей `cook` («достаньте из морозилки»).
+
+  Время, прошедшее больше чем на 2 часа (простой сервера), пропускается с
+  записью в `food_notifications_sent`. Оба уведомления доставляет тот же `messengerDelivery`, что напоминания
+  (учитывает режим доставки пользователя).
+- **Онбординг** — экран WebApp, который пишет `food_prefs` (в том числе
+  пояс браузера) и `food_member_prefs`.
+
+### Конфигурация
+
+Обе внешние ручки OpenAI-совместимые; вместо Hermes можно подставить любой
+сервис с вызовом инструментов (tool calling).
+
+| Переменная | Тип и умолчание | Назначение |
+|---|---|---|
+| `FOOD_STT_BASE_URL`, `FOOD_STT_API_KEY`, `FOOD_STT_MODEL` | строки, пусто | Распознавание, адрес без `/v1`. |
+| `FOOD_AGENT_BASE_URL`, `FOOD_AGENT_API_KEY`, `FOOD_AGENT_MODEL` | строки, пусто | Агент для голосовых просьб. |
+| `FOOD_ENRICH_MODEL` | строка, = `FOOD_AGENT_MODEL` | Модель для разметки шагов и справочника (та же ручка). |
+| `FOOD_ENRICH_DAILY_LIMIT` | число, `500` | Сколько рецептов размечать в сутки. |
+| `FOOD_IMPORT_SYNC` | `0`/`1`, `0` | Фоновое обновление каталога и разбор неопознанных ингредиентов. |
+| `FOOD_IMPORT_DELAY` | длительность, `2.5s` | Пауза между запросами к сайту. |
+| `FOOD_IMPORT_USER_AGENT` | строка, `CublyverseBot/1.0 (+<PUBLIC_BASE_URL>)` | User-Agent обхода; владелец может заменить. |
+
+Голос доступен, если заданы обе ручки; это отражает `GET /me` →
+`features.food_voice`, и WebApp скрывает микрофон без него.
+
+## 9. MCP-инструменты
+
+Аргумент `space` — как у `craft_*`. Даты — строки `YYYY-MM-DD`, пояс берётся
+из `food_prefs.timezone`.
+
+| Инструмент | Область | Что делает |
+|---|---|---|
+| `food_recipe_search` | read | Поиск по названию и продуктам, фильтры кухни, времени, посуды, ярлыков, «есть дома». |
+| `food_recipe_get` | read | Рецепт целиком под заданные порции; небезопасный для кого-то из участников — с полем `unsafe_for`. |
+| `food_plan_get` | read | План недели с ярлыками, комментариями и статусами. |
+| `food_plan_suggest` | read | Кандидаты на слот или неделю с причинами; небезопасные не возвращаются (как и `food_recipe_search`). |
+| `food_pantry_list` | read | «Дома». |
+| `food_shopping_list` | read | «Купить» на неделю. |
+| `food_prefs_get` | read | Настройки пространства и предпочтения участников; чужие `notes` и `notify` не отдаются. |
+| `food_propose` | propose | Создать предложение из операций §7. Ничего не применяет. |
+
+Структуры аргументов и результатов — Go-типы с тегами `jsonschema`, как в
+`internal/features/craft/mcp.go`. Каждый инструмент попадает в `docs/MCP.md`
+(проверяется `make check`).
+
+Скилл `skills/meal-planner/SKILL.md` (по образцу
+`skills/warehouse-colors/SKILL.md`): нужны `food:read` и `food:propose`;
+собирать неделю через `food_plan_suggest`, а не придумывать блюда; любые
+изменения — одним `food_propose`; причины отказов — в `memories`; не трогать
+то, о чём не просили.
+
+## 10. HTTP API
+
+Префикс `/api/v1/workspaces/{id}/food`. Только сессия пользователя (не PAT).
+Схемы — в `api/openapi.yaml` в каждой стори.
+
+| Метод и путь | Что |
+|---|---|
+| `GET /recipes?q=&cuisine=&max_min=&labels=&meal=&all_equipment=&have_min=&cursor=` | Поиск (§13, «Поиск»); по умолчанию скрыты рецепты без нужной посуды (FR-CAT-6). |
+| `GET /recipes/{rid}?servings=` | Карточка под порции, с долей «есть дома». |
+| `POST /recipes/import` `{url}` | Импорт по ссылке (§3). |
+| `POST /recipes`, `PATCH /recipes/{rid}` | Свои рецепты; каталожный — `403`. Правка пересчитывает ингредиенты, `content_hash` и сбрасывает разметку. |
+| `PUT /recipes/{rid}/feedback` | Своя оценка и причина. |
+| `PUT /favorites/{rid}`, `DELETE /favorites/{rid}` | Избранное. |
+| `GET /plan?week=` | План недели. |
+| `PUT /plan/{day}/{slot}` `{recipe_id, servings?, cook_mode?, leftover_days?, version?, allow_allergen?}` | Поставить или заменить (с `version` при замене). Слот занят, а `version` не передан, — `409` с текущей записью. `leftover_days` (0–3, в UI «варим ещё на N дней») ставит столько `leftover` в следующие пустые слоты того же приёма в пределах недели; занятые пропускаются. |
+| `DELETE /recipes/{rid}` | Удалить рецепт пространства; записи плана остаются с `recipe_id = NULL` и `title_snapshot`. Каталожный — `403`. |
+| `DELETE /plan/{day}/{slot}?version=` | Очистить слот. |
+| `POST /plan/{day}/{slot}/skip` `{version}` | Пропущено: `status = skipped`; связанные `leftover` становятся `cook` (как при замене, §6). |
+| `POST /plan/{day}/{slot}/reopen` `{version}` | Снять «приготовлено» или «пропущено»: `status = planned`. Списание не возвращается; `leftover`, ставшие `cook`, не возвращаются. |
+| `POST /plan/{day}/{slot}/move` `{to_day, to_slot, version, confirm_unsafe?}` | Перенести пропущенную запись в пустой слот этой или следующей недели: запись получает новый слот и `status = planned`. Слот занят — `409`. |
+| `POST /plan/{day}/{slot}/cooked` `{writeoff: [{pantry_id, action, qty?}], version, confirm_unsafe?}` | Приготовлено: `status = cooked`; `action` ∈ `subtract` (по умолчанию количество из рецепта в единице «Дома»; не переводится — ставится `low`), `low`, `out`, `remove`. Запись уже `cooked` или устаревший `version` — `409`, списание не повторяется. `pantry_id` не из «Дома» пространства — `409 pantry_changed`, ничего не меняется; пустой `writeoff` — без списания. У `leftover` списания нет. |
+| `POST /plan/{day}/{slot}/alternatives` | Три замены с причинами. |
+| `POST /plan/generate` `{week, mode: empty\|all, seed?}` | Собрать неделю (§4). «Собрать заново» — `mode = all` с новым случайным `seed` после предупреждения в клиенте. |
+| `GET /plan/comments?week=`, `POST /plan/comments`, `DELETE /plan/comments/{cid}` | Комментарии. |
+| `GET /pantry`, `POST /pantry`, `PATCH /pantry/{pid}`, `POST /pantry/{pid}/adjust`, `DELETE /pantry/{pid}` | «Дома». |
+| `GET /shopping?week=` | «Купить» (вычисляется). |
+| `GET /shopping/export?week=` | Текст списка по отделам: «Купить, неделя с ДД.ММ», затем название отдела и строки «— продукт количество единица»; «по вкусу» — без количества; купленное и скрытое не выводится. |
+| `POST /shopping/manual`, `POST /shopping/manual/{mid}/adjust`, `DELETE /shopping/manual/{mid}` | Ручные строки. |
+| `PUT /shopping/{product_key}/bought` `{week, bought, op_id}` | Куплено или снять. |
+| `PUT /shopping/{product_key}/override` `{week, qty?, unit?, hidden?}` | Правка вычисленной строки. |
+| `GET /prefs`, `PATCH /prefs`, `GET /prefs/me`, `PATCH /prefs/me`, `DELETE /prefs/me/notes/{nid}` | Настройки и запомненное. |
+| `GET /stream?week=` | Поток событий (§6). |
+| `POST /voice` | Голос (§7), ответ — поток событий. |
+| `GET /proposals?status=pending`, `GET /proposals/{pid}`, `POST /proposals/{pid}/apply`, `POST /proposals/{pid}/reject` | Предложения: список ожидающих пространства и одно. |
+| `POST /proposals/{pid}/apply-personal`, `POST /proposals/{pid}/drop-personal` | Личная часть (заметки, оценки) — только автор (§7). |
+
+## 11. Альтернативы
+
+| Решение | Выбрано | Отвергнуто и почему |
+|---|---|---|
+| Новый мини-апп | Отдельное приложение `food` пространства | Расширить «Склад»: другие данные, другие участники (семья, а не мастерская), смешались бы права и онбординг. |
+| Поиск | PostgreSQL: `tsvector` + `pg_trgm` + поиск по `ingredient_id` | Meilisearch или OpenSearch: ещё один сервис и синхронизация индекса. Если бенчмарк F3-1 не уложится в 200 мс — сначала таблица заранее посчитанных лучших рецептов, внешний движок — последним. |
+| Где хранить каталог | Те же таблицы с `workspace_id IS NULL`, как у «Склада» | Отдельная схема или база: проще исключить из бэкапа, но ссылки из планов на рецепты пересекли бы границу, а рецепты пространств пришлось бы держать отдельно. |
+| Обновления у второго участника | SSE со снимком первым сообщением, LISTEN/NOTIFY между репликами | Опрос раз в 2 с: задержка до 2 с и постоянные запросы. Журнал событий с `Last-Event-ID`: таблица, очистка и логика догрузки; снимок закрывает рассинхрон без журнала. Хаб в памяти одной реплики: не работает при двух репликах. WebSocket: двусторонний канал не нужен. |
+| Подбор недели | Детерминированный подборщик на сервере | LLM для всей недели: дольше 10 с, дороже, непредсказуемо, ограничения (аллергены, время) не проверить. |
+| Изменения от агента | Только предложения, подтверждает человек | Прямые изменения (`food:write`): ошибка распознавания или prompt injection меняют план без ведома людей. |
+| Контекст для агента в голосе | Снимок контекста в запросе | Hermes читает MCP своим токеном: нужен токен на каждого говорящего. |
+| Каталог | Локальная копия текста | Ссылки на сайты с поиском по их API: у сайтов нет открытого API, без локальной копии нельзя искать по продуктам, считать клетчатку и масштабировать порции. |
+| Разметка шагов | В фоне при постановке в план | При открытии: ожидание LLM на главном экране. Сразу для всего каталога: сотни тысяч вызовов ради рецептов, которые никто не откроет. |
+| «Купить» | Вычисление при чтении | Хранить вычисленные строки: гонки пересчётов, ручные правки нужно защищать флагами. |
+| Блокировка импорта | Advisory lock на удерживаемом соединении | Аренда строки (`SKIP LOCKED`, как у напоминаний): для многосуточного процесса нужно продлевать аренду; блокировка сессии снимается сама при падении. |
+| «Шеф» | На устройстве (после F0-1) | Web Speech API: в WebView Telegram недоступен или шлёт звук сторонним сервисам. Поток на сервер: микрофон всё время передаёт звук наружу. |
+
+## 12. Риски и безопасность
+
+| Риск | Чем грозит | Что делаем |
+|---|---|---|
+| Пропуск аллергена | Блюдо с аллергеном в плане | Одна проверка для всех путей (§4): закрытый список, второй барьер по тексту, любой неопознанный или черновой ингредиент — небезопасно; агент обойти не может; тестовые векторы. |
+| Строгое правило аллергенов оставит мало рецептов | Семье с аллергией почти нечего предложить | Доля `all_matched` среди 10 тыс. лучших проверяется отчётом F2-9 (сначала на povarenok). Условие выпуска — ≥ 60 %; ниже — до выпуска расширяется справочник (частые неопознанные строки, базовые продукты вроде соли и перца), а не ослабляется правило. |
+| Prompt injection из текста рецепта или речи | Агент предлагает лишние изменения, в рецепте появляется чужой текст | Только предложения, проверка операций, экран «было → стало» со всеми операциями и заметками, у агентов нет прямой записи; проверка разметки шагов и вывод только текстом. |
+| Запрос на внутренний адрес через импорт по ссылке (SSRF) | Доступ к сервисам кластера | Проверка публичного адреса на каждом редиректе, лимиты размера и времени (§3). |
+| Утечка токена агента | Чужие предложения в пространстве | Токен даёт только чтение и предложения; применить может только человек; токен отзывается в профиле. |
+| Данные семьи у облачного LLM | Аллергии и комментарии у третьей стороны | Адреса выбирает владелец; в журнал текст не пишется; раздел «Приватность» в USER_GUIDE. |
+| STT или LLM недоступны | Голос не работает | Остальной модуль работает, событие `error`, «Повторить» (NFR-REL-4). |
+| Права на контент | Требование удалить данные | Только внутри сервиса, ссылка на оригинал, `food source disable`, проверка соглашений (N-1) до обхода. Если N-1 против — каталог из датасета povarenok и импорта по ссылкам; обход запускает только владелец командой, User-Agent настраивается. |
+| Сайт поменял разметку или блокирует | Импорт ломается | Остановка при 403 и при > 20 ошибках из 100, `food import status`. |
+| Ложные дубли | Разные блюда склеились | Ключ включает состав; выборочная проверка N-4; оценки привязаны к рецепту, а не к группе. |
+| Потерянное уведомление или обрыв потока | У второго участника устаревшие данные | Снимок при каждом подключении; закрытие потока при сомнении; изменения перечитывают строку. |
+| Размер базы (оценочно 2–4 ГБ) | Долгий бэкап | Всё в бэкапе; если станет мешать — отдельный дамп таблиц каталога с другим расписанием. |
+| Стоимость LLM | Счёт за вызовы | Разметка в фоне с дневным лимитом и single-flight, лимит голосовых запросов. |
+| Фото — оригиналы через `imageproxy` (до 8 МБ, 6 параллельно) | Медленная лента на мобильной сети | `Cache-Control` и service worker на клиенте; превью — отдельная работа после выпуска. |
+| `sqlc` не знает `pg_trgm` (`similarity`, `gin_trgm_ops`) | Генерация запросов падает в первой стори | В F1-1 проверить; при отказе — объявить функции заглушкой в схеме для `sqlc` или вынести эти запросы в ручной pgx-код. |
+| Микрофон и удержание экрана в WebView Telegram | «Шеф» и «экран не гаснет» не работают | F0-1 до основной разработки; без Wake Lock — баннер. |
+
+## 13. WebApp
+
+- Фича `web/src/features/food`, ленивый чанк, регистрация в
+  `web/src/features/registry.ts`. Вкладки: «Неделя», «Рецепты», «Продукты».
+  Карточка рецепта и готовка — вложенные экраны. Макет — [`mockup.html`](mockup.html).
+- Данные — react-query, мутации оптимистичные, обновление кэша по потоку
+  (§6).
+- Офлайн: очередь операций с `op_id` в IndexedDB (`idb`); рецепт для готовки —
+  в IndexedDB; фото — Cache API через небольшой service worker для
+  `/api/v1/images` (нового в проекте). Без service worker рецепт открывается
+  без фото.
+- Компоненты `cv-*` и Base UI, без новых UI-библиотек. Бюджет чанка ≤ 60 КБ
+  gzip проверяет `size-limit` в `make check`.
+- **Удержание экрана** в режиме готовки: Screen Wake Lock API, повторный
+  запрос при `visibilitychange`. Нет API или отказ — баннер «экран может
+  погаснуть».
+
+### Поиск
+
+- `q` нормализуется так же, как `craft_search_text` («ё» → «е»), слова
+  сопоставляются: с `search` (`websearch_to_tsquery('russian')`) и с
+  продуктами справочника (синонимы, затем `pg_trgm` ≥ 0,4) через
+  `food_recipe_ingredients`.
+- Без `q` порядок — `(rating_bayes, id)`; с `q` — `(score, id)`, где
+  `score = ts_rank × 2 + доля найденных продуктов + rating_bayes / 5`; доля —
+  сколько слов запроса, распознанных как продукты, есть в рецепте, к числу
+  таких слов.
+  Курсор — последняя пара.
+- Доля «есть дома» считается для возвращённой страницы.
+- Рецепты с продуктом из «не ем» любого участника в поиске не показываются
+  (как небезопасные), по id открываются с пометкой.
+
+### Единицы и округление
+
+Одинаковые правила в Go (`units/`) и TypeScript; общий файл векторов
+`internal/features/food/units/testdata/vectors.json` проверяется в обоих.
+
+- Граммы и миллилитры, до ближайшего, половина — вверх: < 5 — до целого (не
+  меньше 1 г); 5–50 — шаг 5; ≥ 50 — шаг 10; если после округления ≥ 1 000 — кг или л с
+  одним знаком, «,0» не пишется («1 кг», «1,2 кг»).
+- Штучные единицы (шт, ложки, зубчики, стаканы, щепотки) — до ближайшей ½
+  («2½ ст. л.»), не меньше ½.
+- Таймер без разметки: клиент ищет в тексте шага «N мин(ут)», «N–M минут»
+  (берётся M), «полчаса», «N ч(аса)»; найденное время становится кнопкой
+  таймера. Таймер хранит время окончания и сверяется с часами.
+- Падежи — три формы из словаря; дробные значения берут форму родительного
+  падежа единственного числа («1½ зубчика», «2,5 стакана»).
+- Для показа главнее `qty`/`unit`, для сложения — `grams`.
+- Диапазон `qty`–`qty_max` масштабируется с обеих сторон.
+- Числа внутри исходного текста шага не пересчитываются; если порции не равны
+  базовым, рядом с шагом виден множитель «×1,5» (принятое ограничение,
+  FR-REC-1).
+
+## 14. Объём и производительность
+
+- **Объём:** около 380 тыс. исходных рецептов, по 7–10 КБ с ингредиентами,
+  шагами и индексами — 2,5–4 ГБ. Индексы GIN и триграмм могут оказаться
+  больше оценки — проверяется на пробном импорте F0-2.
+- **Поиск** ≤ 200 мс p95 — цель, проверяется бенчмарком в F3-1 на 300 тыс.
+  записей; запасной путь — §11.
+- **Подбор** ≤ 1 с p95: SQL-предфильтр и 2 000 кандидатов в памяти.
+- **Первый обход** eda.ru (58 тыс.) и food.ru (167 тыс.) при паузе 2,5 с,
+  параллельно по источникам — около 5 суток (food.ru), eda.ru — около 2 суток.
+- **Соединения на реплику:** пул `pgxpool` + 1 слушатель + 1 на каждый
+  идущий импорт или задачу под блокировкой + 1 на каждый идущий голосовой
+  запрос (на время до 35 с; при 2–4 участниках — не больше 4). Размер пула
+  и `max_connections` должны это вмещать (`docs/DEPLOY.md`).
+- **Поток:** одно изменение — 2–4 чтения строки.
+- **LLM-разметка** — не больше `FOOD_ENRICH_DAILY_LIMIT` рецептов в сутки.
+
+### Ключевые проверки
+
+Тесты пишутся в стори; сквозные, которые нельзя потерять:
+
+- аллергены: векторы `nutrition/testdata/allergens.json`, неопознанный и
+  черновой ингредиент, все пути в план;
+- единицы: общие векторы Go и TypeScript;
+- `shopping.Build`: табличные тесты, включая покупки и «Дома» из покупок;
+- поток: изменение между подпиской и снимком не теряется; две реплики
+  (интеграционный тест с testcontainers);
+- предложения: двойное применение, `plan_changed`, повторная проверка.
+
+## 15. Открытые вопросы и результаты прототипов
+
+- **F0-1 (микрофон, удержание экрана, распознавание в WebView):** таблица
+  «платформа × wake lock × микрофон × распознавание × задержка × размер» и
+  выбор технологии для «Шефа» — сюда. Там же: звук и вибрация таймера при
+  открытом и свёрнутом приложении (FR-COOK-5, FR-COOK-11). Пока не заполнено.
+- **F0-2 (пробный импорт):** доли заполненности, доля неопознанных
+  ингредиентов, маппинг полей povarenok; доля `all_matched` (условие выпуска ≥ 60 % среди 10 тыс. лучших) — по отчёту F2-9 (§12),
+  размер индексов — в [`SOURCES.md`](SOURCES.md).
+- **N-1 (права на контент):** итог определяет, какие источники обходятся
+  (§12).

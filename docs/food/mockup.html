@@ -1,0 +1,823 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Модуль «Покушать»</title>
+<meta name="claude:search" content="Интерактивный макет мобильного модуля планирования еды: план блюд на неделю, каталог рецептов с порциями и КБЖУ, пошаговая готовка с количествами прямо в шагах, список покупок и продукты дома с голосовым вводом. Рядом с демкой собраны требования, разбор аналогов, источники рецептов, схема базы данных и совместная работа в общем пространстве. Похоже на Paprika, Mealime и AnyList в одном приложении.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700&family=Unbounded:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--ink:#15171c;--lime:#c9f23d;--violet:#5546e8;--amber:#ffb25c;--red:#e5484d;--green:#2f9e44;
+--bg:light-dark(#f3f4ef,#101216);--surface:light-dark(#fff,#1b1e25);--text:light-dark(#15171c,#f3f4ef);
+--muted:light-dark(#5a5f6b,#a4a9b4);--line:light-dark(#15171c,#3d424d);--soft:light-dark(#c9ccc2,#2e323b);
+--track:light-dark(#e4e6dd,#262a33);--vsoft:light-dark(#e9e6ff,#2a2660);--vink:light-dark(#3b2fb8,#cfcaff);
+--asoft:light-dark(#fff0dc,#3a2a14);--lift:3px 3px 0 light-dark(#15171c,#000);
+--fd:"Unbounded","Onest",system-ui,sans-serif;--ft:"Onest",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.55 var(--ft);overflow-x:clip;-webkit-tap-highlight-color:transparent}
+h1,h2,h3,p{margin:0}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--violet);outline-offset:2px}
+.band{padding-block:clamp(24px,4vw,56px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.top{background:var(--ink);color:#f3f4ef}
+.top h1{font:700 clamp(30px,5vw,50px)/1.05 var(--fd);letter-spacing:-.01em}
+.top p{max-width:68ch;color:#c8ccd4;margin-top:12px}
+.top b{color:var(--lime);font-weight:600}
+.nav{display:flex;gap:8px;overflow-x:auto;margin-top:20px;padding-bottom:4px}
+.nav a{flex:none;color:#f3f4ef;text-decoration:none;border:1.5px solid #3d424d;border-radius:999px;padding:6px 12px;font-size:14px}
+.nav a:hover{border-color:var(--lime)}
+.stage{display:grid;grid-template-columns:minmax(0,400px) minmax(0,1fr);gap:clamp(20px,4vw,48px);align-items:start}
+.side{position:sticky;top:16px}
+.side h2{font:700 22px/1.15 var(--fd);margin-bottom:6px}
+.side .lead{color:var(--muted)}
+.notes{margin-top:16px;display:grid;gap:10px}
+.note{background:var(--surface);border:1.5px solid var(--line);border-radius:12px;padding:12px 14px}
+.note b{display:block;font-weight:600}
+.note span{color:var(--muted);font-size:15px}
+.jump{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+.jump button{border:1.5px solid var(--line);background:var(--surface);border-radius:10px;min-height:44px;padding:0 12px;font-weight:600;font-size:14px}
+.jump button[aria-pressed=true]{background:var(--lime);color:var(--ink);box-shadow:var(--lift)}
+.mark{font-size:13px;color:var(--muted);margin-top:12px}
+
+/* phone */
+.phone{width:100%;max-width:400px;height:min(820px,calc(100vh - 40px));min-height:640px;border:10px solid #15171c;border-radius:44px;overflow:hidden;position:relative;background:var(--bg);box-shadow:8px 8px 0 var(--violet)}
+.scr{position:absolute;inset:0;display:flex;flex-direction:column}
+.bar{display:flex;align-items:center;gap:10px;padding:14px 16px 10px;border-bottom:1.5px solid var(--soft);background:var(--bg)}
+.bar h3{font:700 18px/1.1 var(--fd);flex:1}
+.ws{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--muted)}
+.av{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:700;border:1.5px solid var(--line);position:relative}
+.av.m{background:var(--lime);color:var(--ink)}.av.a{background:var(--amber);color:var(--ink);margin-left:-8px}
+.av.on::after{content:"";position:absolute;right:-2px;bottom:-2px;width:9px;height:9px;border-radius:50%;background:var(--green);border:2px solid var(--bg)}
+.body{flex:1;overflow-y:auto;overscroll-behavior:contain;padding:12px 14px 90px}
+.tabs{position:absolute;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(3,1fr);background:var(--surface);border-top:1.5px solid var(--line);padding:6px 6px 10px}
+.tabs button{border:0;background:none;min-height:52px;display:grid;justify-items:center;gap:2px;font-size:12px;font-weight:600;color:var(--muted);border-radius:12px}
+.tabs button[aria-current=page]{color:var(--text);background:var(--track)}
+.tabs svg{width:22px;height:22px}
+.ico{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.ib{border:1.5px solid var(--line);background:var(--surface);border-radius:10px;width:44px;height:44px;display:grid;place-items:center;flex:none}
+.btn{border:1.5px solid var(--line);background:var(--surface);border-radius:10px;min-height:46px;padding:0 14px;font-weight:600;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+.btn.p{background:var(--lime);color:var(--ink);box-shadow:var(--lift)}
+.btn.p:active{transform:translate(3px,3px);box-shadow:none}
+.btn.s{background:var(--text);color:var(--bg);border-color:var(--text)}
+.btn.w{width:100%}
+.row{display:flex;gap:8px;align-items:center}
+.chips{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;margin:8px -14px 6px;padding-inline:14px;scrollbar-width:none}
+.chip{flex:none;border:1.5px solid var(--line);border-radius:999px;padding:0 12px;min-height:36px;background:var(--surface);font-size:14px;font-weight:500}
+.chip[aria-pressed=true]{background:var(--text);color:var(--bg)}
+.muted{color:var(--muted)}
+.sm{font-size:13px}
+.card{background:var(--surface);border:1.5px solid var(--line);border-radius:12px}
+.pill{display:inline-flex;align-items:center;gap:4px;font-size:13px;padding:1px 8px;border-radius:999px;background:var(--track)}
+.pill.g{background:light-dark(#dff5e3,#16331d);color:light-dark(#1b6b2c,#9be3ab)}
+.pill.a{background:var(--asoft);color:light-dark(#8a4b00,#ffcf94)}
+.pill.v{background:var(--vsoft);color:var(--vink)}
+
+/* week */
+.days{display:flex;gap:6px;overflow-x:auto;margin:0 -14px 10px;padding:2px 14px 6px;scrollbar-width:none}
+.day{flex:none;width:46px;min-height:60px;border:1.5px solid var(--line);border-radius:12px;background:var(--surface);display:grid;place-items:center;padding:4px 0;font-size:12px}
+.day b{font:700 17px/1 var(--fd)}
+.day[aria-pressed=true]{background:var(--lime);color:var(--ink);box-shadow:var(--lift)}
+.day i{width:6px;height:6px;border-radius:50%;background:var(--violet);display:block}
+.goal{display:grid;gap:6px;padding:12px;margin-bottom:12px}
+.meter{height:8px;border-radius:99px;background:var(--track);overflow:hidden}
+.meter i{display:block;height:100%;background:var(--green);border-radius:99px}
+.meter.f i{background:var(--amber)}
+.slot{display:flex;gap:10px;align-items:center;padding:10px;margin-bottom:8px}
+.slot .t{flex:1;display:grid;gap:1px}
+.slot .k{font-size:12px;font-weight:600;color:var(--muted)}
+.slot .n{font-weight:600;line-height:1.25}
+.slot svg.pl{width:54px;height:54px;flex:none}
+.cmt{display:flex;gap:8px;align-items:flex-start;font-size:14px;background:var(--track);border-radius:10px;padding:8px 10px;margin:-2px 0 10px 64px}
+
+/* recipes */
+.search{display:flex;gap:8px;align-items:center;border:1.5px solid var(--line);border-radius:12px;background:var(--surface);padding:0 12px;min-height:46px}
+.search input{border:0;background:none;outline:0;flex:1;font-size:16px;min-height:44px}
+.rc{display:flex;gap:12px;padding:10px;margin-bottom:10px;text-align:left;width:100%}
+.rc svg{width:78px;height:78px;flex:none}
+.rc .t{display:grid;gap:4px;flex:1}
+.rc .n{font-weight:600;line-height:1.25}
+.meta{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:13px;color:var(--muted)}
+.star{color:light-dark(#b76e00,#ffcf94);font-weight:600}
+
+/* recipe detail */
+.hero{margin:-12px -14px 0;background:var(--track);display:grid;place-items:center;height:190px;position:relative}
+.hero svg{width:170px;height:170px}
+.hero .back{position:absolute;left:12px;top:12px}
+.hero .fav{position:absolute;right:12px;top:12px}
+.rt h2{font:700 21px/1.15 var(--fd);margin:14px 0 6px}
+.srv{display:flex;align-items:center;justify-content:space-between;padding:10px 12px;margin:12px 0}
+.step{display:flex;align-items:center;border:1.5px solid var(--line);border-radius:10px;overflow:hidden}
+.step button{width:44px;height:44px;border:0;background:var(--surface);font-size:22px;font-weight:600}
+.step output{min-width:44px;text-align:center;font:700 18px var(--fd)}
+.nut{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin:10px 0}
+.nut div{background:var(--surface);border:1.5px solid var(--soft);border-radius:10px;padding:6px 4px;text-align:center}
+.nut b{display:block;font:700 15px var(--fd)}
+.nut span{font-size:12px;color:var(--muted)}
+.nut .hi{border-color:var(--green)}
+.sec{font:700 15px/1.2 var(--fd);margin:18px 0 8px;display:flex;justify-content:space-between;align-items:center}
+.ing{display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid var(--soft)}
+.ing .nm{flex:1}
+.ing .q{font-weight:600;white-space:nowrap}
+.dot{width:10px;height:10px;border-radius:50%;flex:none;background:var(--green)}
+.dot.no{background:transparent;border:2px solid var(--red)}
+.dot.part{background:linear-gradient(90deg,var(--green) 50%,transparent 50%);border:2px solid var(--green)}
+.eq{display:flex;flex-wrap:wrap;gap:6px}
+.sp{display:flex;gap:10px;padding:8px 0}
+.sp b{font:700 14px var(--fd);width:22px;flex:none;color:var(--muted)}
+.dock{position:absolute;left:0;right:0;bottom:0;padding:10px 14px 14px;background:linear-gradient(transparent,var(--bg) 30%);display:flex;gap:8px}
+
+/* cook */
+.cook{background:#101216;color:#f3f4ef}
+.cook .bar{background:#101216;border-color:#2e323b}
+.cook .ib{background:#1b1e25;border-color:#3d424d;color:#f3f4ef}
+.prog{display:flex;gap:4px;padding:8px 16px}
+.prog i{flex:1;height:5px;border-radius:9px;background:#2e323b}
+.prog i.d{background:var(--lime)}
+.cbody{flex:1;overflow-y:auto;padding:12px 18px 150px}
+.cbody .no{font:700 14px var(--fd);color:var(--lime)}
+.ctext{font-size:var(--cfs,22px);line-height:1.45;margin-top:8px}
+.q2{display:inline-block;background:var(--lime);color:var(--ink);border-radius:8px;padding:0 7px;font-weight:600;white-space:nowrap;line-height:1.35}
+.wake{display:flex;gap:8px;align-items:center;font-size:13px;color:#a4a9b4}
+.wake i{width:8px;height:8px;border-radius:50%;background:var(--lime)}
+.timer{margin-top:18px;display:flex;align-items:center;gap:12px;border:1.5px solid #3d424d;border-radius:14px;padding:12px}
+.timer b{font:700 30px var(--fd);flex:1;font-variant-numeric:tabular-nums}
+.used{margin-top:18px;font-size:15px;color:#a4a9b4}
+.cdock{position:absolute;left:0;right:0;bottom:0;padding:10px 14px 16px;display:grid;grid-template-columns:auto 1fr auto;gap:8px;background:linear-gradient(transparent,#101216 25%)}
+.cdock .btn{background:#1b1e25;border-color:#3d424d;color:#f3f4ef}
+.cdock .btn.p{background:var(--lime);color:var(--ink);border-color:var(--lime);box-shadow:none}
+
+/* sheet */
+.veil{position:absolute;inset:0;background:rgb(0 0 0/.45);display:none;z-index:5}
+.sheet{position:absolute;left:0;right:0;bottom:0;max-height:78%;overflow-y:auto;background:var(--surface);color:var(--text);border-top:1.5px solid var(--line);border-radius:20px 20px 0 0;padding:8px 16px 20px;z-index:6;transform:translateY(105%);transition:transform .22s ease}
+.sheet.open{transform:none}
+.veil.open{display:block}
+.grab{width:40px;height:5px;border-radius:9px;background:var(--soft);margin:2px auto 10px}
+.sheet h4{font:700 17px/1.2 var(--fd);margin:0 0 8px}
+.alt{display:flex;gap:10px;align-items:center;padding:10px;margin-bottom:8px;width:100%;text-align:left}
+.alt svg{width:48px;height:48px;flex:none}
+.why{font-size:13px;color:var(--muted)}
+
+/* shopping */
+.seg{display:grid;grid-template-columns:1fr 1fr;border:1.5px solid var(--line);border-radius:12px;overflow:hidden;margin-bottom:10px}
+.seg button{border:0;min-height:44px;background:var(--surface);font-weight:600}
+.seg button[aria-pressed=true]{background:var(--text);color:var(--bg)}
+.add{display:flex;gap:8px;margin-bottom:10px}
+.add .search{flex:1}
+.grp{font:600 13px/1 var(--ft);color:var(--muted);margin:14px 0 4px;display:flex;justify-content:space-between}
+.it{display:flex;align-items:center;gap:10px;min-height:52px;padding:6px 0;border-bottom:1px solid var(--soft);width:100%;background:none;border-inline:0;border-top:0;text-align:left}
+.box{width:24px;height:24px;border:2px solid var(--line);border-radius:7px;flex:none;display:grid;place-items:center}
+.it.ck .box{background:var(--green);border-color:var(--green);color:#fff}
+.it.ck .nm{text-decoration:line-through;color:var(--muted)}
+.it .nm{flex:1;display:grid;line-height:1.25}
+.it .nm small{color:var(--muted);font-size:12px}
+.it .q{font-weight:600;white-space:nowrap}
+.it .av{width:22px;height:22px;font-size:10px;margin:0}
+.store .it{min-height:60px;font-size:18px}
+.flash{animation:fl 1.4s ease}
+@keyframes fl{0%,40%{background:var(--vsoft)}100%{background:transparent}}
+.exp{font-size:12px}
+.qs{display:flex;align-items:center;gap:4px}
+.qs button{width:32px;height:32px;border:1.5px solid var(--soft);border-radius:8px;background:var(--surface)}
+.toast{position:absolute;left:14px;right:14px;top:70px;z-index:8;background:var(--text);color:var(--bg);border-radius:12px;padding:10px 12px;font-size:14px;display:flex;gap:8px;align-items:center;transform:translateY(-140%);opacity:0;transition:.25s}
+.toast.on{transform:none;opacity:1}
+.fab{position:absolute;right:14px;bottom:84px;z-index:4;width:58px;height:58px;border-radius:18px;border:1.5px solid var(--line);background:var(--violet);color:#fff;display:grid;place-items:center;box-shadow:var(--lift)}
+.fab svg{width:26px;height:26px}
+.diff{border:1.5px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:8px;display:grid;gap:3px}
+.diff .k{font-size:12px;font-weight:600;color:var(--muted)}
+.diff s{color:var(--muted)}
+.diff .to{font-weight:600}
+.diff.mem{border-style:dashed;background:var(--vsoft);color:var(--vink)}
+.hm{display:flex;gap:8px;align-items:flex-start;font-size:15px;margin-bottom:10px}
+.hm .av{background:var(--violet);color:#fff;flex:none}
+.vh{display:flex;align-items:center;gap:8px;margin:4px 16px 0;padding:6px 6px 6px 12px;border:1.5px solid #3d424d;border-radius:12px;font-size:14px;color:#c8ccd4}
+.vh i{width:10px;height:10px;border-radius:50%;background:var(--violet);box-shadow:0 0 0 4px rgb(85 70 232/.35);flex:none}
+.vh.off i{background:#5a5f6b;box-shadow:none}
+.vh span{flex:1}
+.vh button{min-height:38px;border:1.5px solid #3d424d;background:#1b1e25;color:#f3f4ef;border-radius:9px;padding:0 10px;font-size:13px;font-weight:600}
+.bub{margin-top:16px;border-radius:14px;padding:10px 12px;background:#2a2660;color:#cfcaff;font-size:16px}
+.bub small{display:block;color:#a4a9b4;font-size:13px;margin-bottom:2px}
+.mic{width:46px;height:46px;border-radius:12px;border:1.5px solid var(--line);background:var(--violet);color:#fff;display:grid;place-items:center;flex:none}
+.wave{display:flex;gap:4px;justify-content:center;align-items:center;height:56px;margin:8px 0}
+.wave i{width:5px;border-radius:5px;background:var(--violet);animation:wv 1s ease-in-out infinite}
+@keyframes wv{0%,100%{height:10px}50%{height:44px}}
+.tr{background:var(--track);border-radius:12px;padding:10px 12px;font-size:15px;margin-bottom:10px;font-style:italic}
+.pr{display:flex;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--soft);font-size:15px}
+.pr .nm{flex:1}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* doc */
+.doc h2{font:700 clamp(24px,3vw,32px)/1.1 var(--fd);margin-bottom:10px}
+.doc .lead{color:var(--muted);max-width:72ch;margin-bottom:20px}
+.alt2{background:var(--surface);border-block:1.5px solid var(--line)}
+.grid3{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:14px}
+.box2{background:var(--surface);border:1.5px solid var(--line);border-radius:12px;padding:16px}
+.alt2 .box2{background:var(--bg)}
+.box2 h3{font:700 16px/1.2 var(--fd);margin-bottom:8px}
+.box2 ul{margin:0;padding-left:18px}
+.box2 li{margin:4px 0}
+.box2 .muted{font-size:15px}
+.tbl{overflow-x:auto;border:1.5px solid var(--line);border-radius:12px;background:var(--surface)}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--soft);vertical-align:top}
+th{font-weight:600;background:var(--track)}
+tr:last-child td{border-bottom:0}
+.v1{background:var(--lime);color:var(--ink);border-radius:6px;padding:0 6px;font-weight:600;white-space:nowrap}
+.v2{background:var(--track);border-radius:6px;padding:0 6px;white-space:nowrap}
+.v3{background:light-dark(#fde2e2,#3a1717);color:light-dark(#9b1c1c,#ffb4b4);border-radius:6px;padding:0 6px;white-space:nowrap}
+.flow{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr));gap:10px;margin:8px 0 20px}
+.flow div{border:1.5px solid var(--line);border-radius:12px;padding:12px;background:var(--surface);position:relative}
+.flow b{display:block;font:700 14px/1.2 var(--fd);margin-bottom:4px}
+.flow span{font-size:14px;color:var(--muted)}
+.schema{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:12px}
+.ent{border:1.5px solid var(--line);border-radius:12px;background:var(--surface);overflow:hidden}
+.ent h4{margin:0;padding:8px 12px;background:var(--ink);color:#f3f4ef;font:600 14px/1.3 ui-monospace,"SF Mono",Menlo,monospace}
+.ent.g h4{background:var(--violet)}
+.ent.p h4{background:#2f6d3a}
+.ent ul{margin:0;padding:8px 12px;list-style:none;font:13px/1.6 ui-monospace,"SF Mono",Menlo,monospace}
+.ent li span{color:var(--muted)}
+.legend{display:flex;flex-wrap:wrap;gap:12px;font-size:14px;margin-bottom:12px}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.tools{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:8px}
+.tools div{border:1.5px solid var(--soft);border-radius:10px;padding:8px 12px;background:var(--surface)}
+.tools code{font-weight:600;color:var(--vink)}
+.tools span{display:block;font-size:14px;color:var(--muted)}
+.q{counter-reset:q}
+.q li{margin:8px 0}
+footer{color:var(--muted);font-size:14px}
+
+@media (max-width:860px){.stage{grid-template-columns:minmax(0,1fr)}.side{position:static;order:-1}.phone{margin:0 auto}}
+@media (max-width:480px){.phone{border:0;border-radius:0;box-shadow:none;max-width:none;height:calc(100dvh - 20px);min-height:600px;margin:0 -16px;width:calc(100% + 32px);border-block:1.5px solid var(--line)}}
+</style>
+</head>
+<body>
+
+<header class="top band">
+<div class="wrap">
+<h1>«Покушать»: модуль меню, рецептов и покупок</h1>
+<p>Модуль Cublyverse для пространства «Дом». Вдвоём собираете план на неделю из знакомых блюд СНГ и Европы, готовите по шагам, в которых сразу видно, <b>сколько чего класть</b>, и ведёте один общий список: что есть дома и что купить. Ниже интерактивная демка на моках (без бэкенда), а под ней требования, аналоги, источники рецептов, схема БД и интеграция с Hermes.</p>
+<nav class="nav" aria-label="Разделы">
+<a href="#demo">Демка</a><a href="#req">Требования</a><a href="#analogs">Аналоги</a><a href="#sources">Источники</a><a href="#storage">Хранение</a><a href="#collab">Совместная работа</a><a href="#pantry">Продукты и покупки</a><a href="#agent">Голос и Hermes</a><a href="#perf">Лёгкость</a><a href="#open">Открытые вопросы</a>
+</nav>
+</div>
+</header>
+
+<section class="band" id="demo">
+<div class="wrap stage">
+<div class="phone" id="phone">
+  <div class="scr" id="scr"></div>
+  <div class="toast" id="toast" role="status"></div>
+  <div class="veil" id="veil"></div>
+  <div class="sheet" id="sheet" role="dialog" aria-modal="true"></div>
+</div>
+<aside class="side">
+  <h2 id="sideT">План на неделю</h2>
+  <p class="lead" id="sideL"></p>
+  <div class="notes" id="sideN"></div>
+  <div class="jump" id="jump" aria-label="Перейти к экрану"></div>
+  <p class="mark">Все данные в демке — примеры: рецепты, рейтинги и участники выдуманы. Голос и совместная работа симулируются.</p>
+</aside>
+</div>
+</section>
+
+<section class="band alt2 doc" id="req">
+<div class="wrap">
+<h2>Требования</h2>
+<p class="lead">Главная цель: не придумывать каждый день, что есть. Неделя собирается за минуту, в магазин идёшь с готовым списком, у плиты не листаешь рецепт туда-сюда. Основное устройство — смартфон, вход — WebApp в Telegram или Matrix и обычный браузер.</p>
+<div class="grid3">
+<div class="box2"><h3>План на неделю</h3><ul>
+<li>Сетка «день × приём пищи» (завтрак, обед, ужин, перекус), приёмы настраиваются.</li>
+<li>Приёмы пищи настраиваются для пространства (по умолчанию завтрак, обед и ужин), можно отдельно для будней и выходных.</li>
+<li>Кнопка «Собрать неделю»: подбор с учётом посуды, аллергий, «не ем», времени на готовку в будни и выходные. Блюда с ярлыками «много клетчатки» и «нежирное» идут в приоритете.</li>
+<li>Одно блюдо на несколько дней: суп варим в понедельник, во вторник и среду он идёт как «остатки», а в покупки попадает один раз.</li>
+<li>Замена слота в один тап: три альтернативы с причиной («есть кабачок, срок до пт»).</li>
+<li>Без повторов за 14 дней, ротация белка (курица, говядина, рыба, бобовые).</li>
+<li>Комментарии и пожелания к дню или слоту от второго участника.</li>
+</ul></div>
+<div class="box2"><h3>Рецепты</h3><ul>
+<li>Каталог: фото, рейтинг источника и число оценок, время, КБЖУ и клетчатка на порцию, «есть дома N из M».</li>
+<li>Весь каталог сразу (около 380 тыс. исходных рецептов, после склейки дублей меньше). Поиск по названию и продуктам, сортировка по рейтингу с учётом числа голосов.</li>
+<li>Фильтры: кухня, время, посуда (скрывать то, для чего её нет), «много клетчатки», «нежирное», «из того, что есть».</li>
+<li>Порции 1–12: все количества пересчитываются в списке, в шагах и в покупках. Граммы и штуки показываются вместе: «чеснок 2 зубч. (10 г)».</li>
+<li>Своя оценка семьи и «больше не предлагать», заметки «в следующий раз меньше соли».</li>
+<li>Импорт по ссылке (JSON-LD Recipe) и ручной ввод; ссылку можно просто отправить боту.</li>
+</ul></div>
+<div class="box2"><h3>Готовка</h3><ul>
+<li>Режим по шагам: один шаг на экран, крупный шрифт (A−/A+), свайп или кнопки.</li>
+<li>Количество стоит прямо в тексте шага: «добавьте <b>морковь 150 г</b>», с учётом выбранных порций.</li>
+<li>Если в источнике не размечено, что используется в шаге, кнопка «Ингредиенты» всегда внизу и открывает шторку поверх шага, без прокрутки.</li>
+<li>Экран не гаснет (Screen Wake Lock), статус виден в шапке.</li>
+<li>Таймеры из текста («варить 20 минут»), несколько одновременно, звук и вибрация.</li>
+<li>Голос с активацией по слову «Шеф»: «дальше», «назад», «повтори», «таймер на 10 минут» и «сколько соли?» выполняются на устройстве. Свободные вопросы («чем заменить сметану?», «можно заранее?») уходят в Hermes.</li>
+<li>В конце: «Приготовили». Списываем продукты из «Дома» и просим оценку.</li>
+</ul></div>
+<div class="box2"><h3>Продукты и покупки</h3><ul>
+<li>Два списка одного пространства: «Дома» (холодильник, морозилка, шкаф) и «Купить».</li>
+<li>«Купить» собирается из плана минус то, что дома, плюс ручные позиции; одинаковые продукты сливаются с пересчётом единиц.</li>
+<li>Группы по отделам магазина, кто добавил, для какого блюда.</li>
+<li>Режим «В магазине»: крупные строки, отмеченное уходит вниз, работает при плохой связи.</li>
+<li>Отметили купленное — позиция переходит в «Дома» с количеством.</li>
+<li>Сроки годности: «до пт» подсвечивается, такие продукты подборщик ставит в план раньше.</li>
+</ul></div>
+<div class="box2"><h3>Голос</h3><ul>
+<li>Микрофон на трёх экранах: неделя, «Купить», «Дома». Можно и голосовое сообщение боту.</li>
+<li>Неделя: «замени пятницу на что-то быстрое», «плов мне не нравится — жирно». Агент предлагает изменения списком, причину сохраняет как предпочтение.</li>
+<li>Покупки: «добавь хлеб, фарш убери — тефтели не будем». Правится и список, и план.</li>
+<li>Дома: «два кабачка, творог, молоко кончилось». «Кончилось» уходит в «Купить».</li>
+<li>Ничего не меняется без «Применить», второй участник видит изменения сразу.</li>
+</ul></div>
+<div class="box2"><h3>Нефункциональные</h3><ul>
+<li>Открытие экрана меньше чем за 300 мс на среднем Android, действия оптимистичные, без спиннеров.</li>
+<li>Фото через существующий imageproxy, превью WebP 160–480 px.</li>
+<li>Офлайн-очередь изменений списка покупок (IndexedDB).</li>
+<li>Тексты на русском, данные доступны только участникам пространства.</li>
+<li>Все действия доступны через MCP для агента.</li>
+</ul></div>
+</div>
+</div>
+</section>
+
+<section class="band doc" id="analogs">
+<div class="wrap">
+<h2>Аналоги: что берём, что нет</h2>
+<p class="lead">Ни один продукт не закрывает связку «знакомая кухня + посуда + общий список на двоих + русский язык». Берём лучшие механики по отдельности.</p>
+<div class="tbl"><table class="stack">
+<thead><tr><th>Продукт</th><th>Берём</th><th>Не берём</th></tr></thead>
+<tbody id="anTb"></tbody>
+</table></div>
+</div>
+</section>
+
+<section class="band alt2 doc" id="sources">
+<div class="wrap">
+<h2>Источники рецептов: берём всё сразу — eda.ru, food.ru и датасет povarenok</h2>
+<p class="lead">Я проверил живые страницы (schema.org JSON-LD) и скачал датасеты с Hugging Face. Рейтинг с числом голосов, КБЖУ, время и кухню отдают в разметке только сайты. В датасетах вместо рейтинга есть просмотры и лайки, зато сотни тысяч рецептов без парсинга. <b>Клетчатки нет нигде</b>: считаем её сами по ингредиентам.</p>
+<div class="tbl"><table class="stack">
+<thead><tr><th>Источник</th><th>Объём</th><th>Рейтинг</th><th>КБЖУ</th><th>Фото</th><th>Граммы</th><th>Вывод</th></tr></thead>
+<tbody id="srcTb"></tbody>
+</table></div>
+<div class="grid3" style="margin-top:16px">
+<div class="box2"><h3>Цифры из датасетов</h3><ul>
+<li><b>d0rj/povarenok_recipes_detail</b>: 154 158 рецептов (2007–2024). Фото у всех, шаги у 119 539, фото шагов у 120 049, КБЖУ у 153 059, время у 103 369, порции у 87 922. 12 280 рецептов с 50k+ просмотров.</li>
+<li><b>dim/povarenok</b>: 46 500 строк, 25 114 уникальных, с лайками (у «Ласточкиного гнезда» 33 991). Почти все совпадают с d0rj по ссылке (46 279).</li>
+<li><b>RuRecipes-93k</b> (russianfood.com): ингредиенты без количеств, нет рейтинга и КБЖУ, лицензия CC BY-NC.</li>
+<li>Если отобрать d0rj по условиям «≥20k просмотров, есть шаги, жиры ≤7 г/100 г, горячее, супы, салаты или каши», остаётся 6 666 рецептов. Это не отсев, а то, что подборщик недели берёт в первую очередь.</li>
+</ul></div>
+<div class="box2"><h3>Что важно знать</h3><ul>
+<li>povarenok.ru отвечает 403 на обычные запросы (и страницы, и фото), поэтому обходить защиту не будем. Берём текст из датасета, а фото подтягиваем по мере надобности, если оно откроется, иначе показываем заглушку.</li>
+<li>robots.txt eda.ru разрешает рецепты для всех ботов, кроме GPTBot и Shodan. Ходим медленно (1 запрос в 2–3 с), с честным User-Agent, только по выбранным рецептам.</li>
+<li>Тексты и фото принадлежат сайтам. Используем только для семьи, внутри пространства, с ссылкой на оригинал, наружу не публикуем.</li>
+<li>Лицензия apache-2.0 у датасета povarenok указана автором выгрузки, а не сайтом: прав на контент она не даёт.</li>
+</ul></div>
+<div class="box2"><h3>Весь каталог сразу: что это значит</h3><ul>
+<li>Около 58 тыс. (eda.ru) + до 167 тыс. (food.ru) + 154 тыс. (povarenok) = около 380 тыс. исходных записей. После склейки дублей останется меньше; сколько — станет понятно после первого прогона.</li>
+<li>Тексты в PostgreSQL, оценочно 2–4 ГБ с индексами. Фото не храним заранее: imageproxy забирает их при первом показе и кэширует.</li>
+<li>Первый обход eda.ru и food.ru при 1 запросе в 2–3 с займёт несколько суток. Это фоновая задача с возобновлением, как синхронизация каталогов «Склада». povarenok грузится из parquet за минуты.</li>
+<li>Разметку шагов LLM делаем лениво: при первом открытии рецепта или при попадании в план, а не для всех 380 тыс. сразу.</li>
+</ul></div>
+<div class="box2"><h3>Клетчатка и «здоровость»</h3><ul>
+<li>Справочник ингредиентов с нутриентами на 100 г: USDA FoodData Central (общественное достояние, есть клетчатка) с привязкой русских названий через LLM один раз, около 3–5 тыс. уникальных ингредиентов.</li>
+<li>Граммы есть у food.ru («2 зубчик = 10 г») и eda.ru. Для «1 шт», «по вкусу» нужны средние веса в справочнике.</li>
+<li>Только ярлыки, без целей в цифрах: «много клетчатки» (от 5 г на порцию) и «нежирное» (до 10 г жира на порцию, а у povarenok — до 7 г на 100 г). Пороги в настройках.</li>
+</ul></div>
+</div>
+<h3 class="sec" style="font-size:18px;margin-top:28px">Конвейер импорта</h3>
+<div class="flow" id="flow"></div>
+</div>
+</section>
+
+<section class="band doc" id="storage">
+<div class="wrap">
+<h2>Хранение: общий каталог и данные пространства</h2>
+<p class="lead">Модель повторяет «Склад». Глобальный каталог — это строки с <code>workspace_id IS NULL</code>, которые наполняют только импортёры. Свои рецепты и правки пространства живут отдельно. Всё в PostgreSQL через sqlc и goose, бизнес-логика в <code>internal/features/food</code>.</p>
+<div class="legend"><span><i style="background:var(--ink)"></i>каталог (общий)</span><span><i style="background:var(--violet)"></i>пространство</span><span><i style="background:#2f6d3a"></i>продукты и покупки</span></div>
+<div class="schema" id="schema"></div>
+<div class="grid3" style="margin-top:16px">
+<div class="box2"><h3>Почему шаги ссылаются на ингредиенты</h3><p class="muted">В <code>food_recipe_steps.refs</code> хранится список <code>{ingredient_pos, share}</code>. Тогда «добавьте морковь» превращается в «морковь 150 г» при любом числе порций, а если морковь кладут в два шага, указываем долю. Разметку делает LLM при импорте: она же переписывает фразу так, чтобы плашка с количеством читалась без ломаных падежей («Натрите на тёрке: свёкла 300 г, морковь 150 г»). Разметку можно поправить руками. Шаги без разметки показываются как есть, а ингредиенты открываются шторкой.</p></div>
+<div class="box2"><h3>Единицы и пересчёт</h3><p class="muted">Каждая позиция хранит исходный текст (<code>raw</code>), разобранные <code>qty</code> и <code>unit</code> и, если удалось, <code>grams</code>. Масштабирование работает по <code>qty</code>, складывание в покупки — по <code>grams</code> или по совпадающей единице. Шт и г связываются через <code>food_ingredients.piece_grams</code>.</p></div>
+<div class="box2"><h3>Фото</h3><p class="muted">Храним URL источника и при первом показе кладём копию в объектное хранилище (или на диск) через imageproxy с подписанными ссылками, как у фото позиций «Склада». Превью 160/480 px WebP. Если источник не отдаёт фото, рисуем заглушку цвета блюда.</p></div>
+</div>
+</div>
+</section>
+
+<section class="band alt2 doc" id="collab">
+<div class="wrap">
+<h2>Совместная работа в пространстве</h2>
+<p class="lead">Пространства, членство и <code>workspace.Service.Require</code> уже есть. Модуль добавляет к ним живые обновления и предпочтения каждого участника.</p>
+<div class="grid3">
+<div class="box2"><h3>Кто что видит</h3><ul>
+<li>План, «Дома», «Купить», свои рецепты и оценки общие для пространства.</li>
+<li>Предпочтения личные, но подборщик учитывает их объединение: аллергия жены исключает блюдо для всех, «не люблю» одного снижает вес блюда, но не запрещает его.</li>
+<li>Посуда — свойство пространства (кухни), а не человека.</li>
+</ul></div>
+<div class="box2"><h3>Живые обновления</h3><ul>
+<li><code>GET /workspaces/{id}/food/events</code> — SSE-поток. Сервер шлёт изменения через Postgres LISTEN/NOTIFY, поэтому работает на нескольких репликах.</li>
+<li>Клиент обновляет кэш react-query точечно по событию, без перезагрузки списка.</li>
+<li>В шапке видно, кто сейчас в модуле, а в магазине — «Аня отметила сметану».</li>
+</ul></div>
+<div class="box2"><h3>Конфликты</h3><ul>
+<li>Каждая строка плана и списка имеет <code>version</code>. Изменение с устаревшей версией получает 409 и свежую строку, клиент накладывает своё изменение и повторяет.</li>
+<li>Отметка «куплено» идемпотентна: двое отметили одно и то же — ничего страшного.</li>
+<li>Количества складываются, а не перезаписываются: «+1 молоко» от двоих даёт 2.</li>
+</ul></div>
+<div class="box2"><h3>Уведомления в боте</h3><ul>
+<li>В воскресенье вечером: «План на неделю готов, в покупках 14 позиций» с кнопкой «Открыть».</li>
+<li>По желанию: «Аня добавила в покупки: творог». Отключается в профиле.</li>
+<li>Утром: «Сегодня ужин — тефтели, достаньте фарш из морозилки». Использует существующую доставку напоминаний.</li>
+</ul></div>
+</div>
+</div>
+</section>
+
+<section class="band doc" id="pantry">
+<div class="wrap">
+<h2>Продукты и покупки: как считается список</h2>
+<p class="lead">Список «Купить» = нужно по плану − есть дома + добавлено руками. Пересчитывается на сервере при каждом изменении плана или «Дома», но ручные правки сохраняются.</p>
+<div class="flow" id="flow2"></div>
+<div class="grid3">
+<div class="box2"><h3>Правила</h3><ul>
+<li>Строка, созданная планом, помнит, для каких блюд нужна (<code>needed_for</code>). Блюдо убрали из плана — строка уменьшается или исчезает, если её не правили руками.</li>
+<li>Соль, масло и специи — «базовые продукты»: в покупки попадают, только когда отмечены как «кончилось».</li>
+<li>Неточные количества («по вкусу», «пучок») не считаются, позиция просто добавляется без числа.</li>
+</ul></div>
+<div class="box2"><h3>«Дома» без бухгалтерии</h3><ul>
+<li>Точное количество необязательно, достаточно «есть / мало / нет».</li>
+<li>Приготовили блюдо — списываем ингредиенты с подтверждением одной кнопкой.</li>
+<li>Срок годности ставится по желанию. Для мяса, рыбы и молочки при добавлении предлагается «до …» по умолчанию.</li>
+</ul></div>
+<div class="box2"><h3>Отделы магазина</h3><ul>
+<li>Отдел берётся из справочника ингредиентов: овощи и фрукты, молочка, мясо и рыба, бакалея, хлеб, заморозка, прочее.</li>
+<li>Порядок отделов настраивается под свой магазин (перетаскиванием).</li>
+<li>Позже: выгрузка в корзину доставки, если у сервиса есть API.</li>
+</ul></div>
+</div>
+</div>
+</section>
+
+<section class="band alt2 doc" id="agent">
+<div class="wrap">
+<h2>Голос и агент Hermes через MCP</h2>
+<p class="lead">Модуль добавляет инструменты <code>food_*</code> на существующий <code>/mcp</code> (PAT с областями <code>food:read</code> и <code>food:write</code>, аргумент <code>space</code>, как у «Склада»). Hermes подключается к нему как к MCP-серверу, а скилл <code>skills/meal-planner/SKILL.md</code> описывает, как собирать неделю, менять блюда и запоминать причины. Сервер обращается к двум OpenAI-совместимым ручкам: STT (<code>/v1/audio/transcriptions</code>) и Hermes (<code>/v1/chat/completions</code>). Адреса и ключи задаются в env, поэтому вместо Hermes можно подставить OpenAI или любой другой совместимый сервис.</p>
+<div class="flow" id="flow3"></div>
+<div class="tools" id="tools"></div>
+<div class="grid3" style="margin-top:16px">
+<div class="box2"><h3>Кто подбирает блюда</h3><p class="muted">Жёсткие ограничения (посуда, аллергии, «не ем», время) и ранжирование (рейтинг, клетчатка, продукты со сроком, разнообразие) работают на сервере детерминированно и быстро: это кнопка «Собрать неделю» без LLM. Hermes нужен для разговора: «на этой неделе без мяса», «что-нибудь как у мамы», «замени пятничный ужин на что-то быстрое». Он вызывает <code>food_plan_suggest</code> и <code>food_plan_set</code>.</p></div>
+<div class="box2"><h3>Голосовой ввод</h3><p class="muted">Веб: <code>MediaRecorder</code> → <code>POST /workspaces/{id}/food/voice</code> с полем <code>screen</code> (week, buy, home) → STT → Hermes с подсказкой по экрану. Бот: голосовое сообщение в Telegram или Matrix идёт тем же путём, а ответ приходит с кнопками «Применить» и «Отклонить». Ответ стримится: сначала текст расшифровки, потом изменения.</p></div>
+<div class="box2"><h3>Голос у плиты: «Шеф, …»</h3><p class="muted">Микрофон включается только в режиме готовки и только с разрешения. Слово активации и короткие команды распознаются на устройстве: <a href="https://github.com/alphacep/vosk-api">Vosk</a> (малая русская модель, около 45 МБ) с грамматикой из нескольких десятков фраз, плюс Silero VAD для обнаружения речи. Всё грузится лениво при первом входе в готовку и кэшируется, в основной бандл не попадает. Аудио покидает телефон только после «Шеф» и только если фраза не команда: тогда кусок записи идёт в STT, а оттуда в Hermes. Ответ показывается плашкой над шагом и, по желанию, озвучивается. Что проверить: доступ к микрофону в WebView Telegram на iOS и Android. Если его нет, остаётся обычная кнопка микрофона.</p></div>
+<div class="box2"><h3>Почему через предложение</h3><p class="muted">Голос ошибается, а агент может понять просьбу шире, чем нужно. Поэтому Hermes пишет не сразу в план, а в <code>food_proposals</code>: список изменений и что запомнить. Изменения применяются одной транзакцией по нажатию. Если за это время кто-то поменял те же строки, проверка <code>version</code> вернёт конфликт, и агент пересоберёт предложение.</p></div>
+<div class="box2"><h3>Причины становятся предпочтениями</h3><p class="muted">«Не нравится — жирно», «долго», «не люблю нут» сохраняются в <code>food_recipe_feedback.reason</code> и в <code>food_member_prefs.notes</code>. Подборщик читает их как мягкие веса, а Hermes видит при следующих просьбах. Всё запомненное видно и удаляется в профиле.</p></div>
+</div>
+</div>
+</section>
+
+<section class="band doc" id="perf">
+<div class="wrap">
+<h2>Лёгкость и отзывчивость</h2>
+<div class="grid3">
+<div class="box2"><h3>Бюджет</h3><ul>
+<li>Модуль — ленивый чанк WebApp, до 60 КБ gzip поверх текущего бандла. Без новых UI-библиотек: компоненты <code>cv-*</code> и Base UI.</li>
+<li>Первый экран (неделя) — один запрос, план вместе с карточками блюд.</li>
+<li>Каталог: курсорная пагинация, поиск по <code>pg_trgm</code> и синонимам (уже есть у «Склада»).</li>
+</ul></div>
+<div class="box2"><h3>Мгновенный отклик</h3><ul>
+<li>Оптимистичные мутации react-query: галочка ставится сразу, откат с тостом при ошибке.</li>
+<li>Офлайн-очередь списка покупок в IndexedDB, синхронизация при появлении сети.</li>
+<li>Рецепт, открытый на готовку, кэшируется целиком вместе с фото.</li>
+</ul></div>
+<div class="box2"><h3>У плиты</h3><ul>
+<li>Wake Lock API: Chrome и Android WebView, Safari 16.4+. В WKWebView (Telegram на iOS) нужно проверить; запасной вариант — беззвучное зацикленное видео.</li>
+<li>Кнопки 52+ px, работают мокрым пальцем. Вперёд и назад — тап по правой и левой половине.</li>
+<li>Тёмная тема в режиме готовки всегда, чтобы не слепило.</li>
+</ul></div>
+</div>
+</div>
+</section>
+
+<section class="band alt2 doc" id="open">
+<div class="wrap">
+<h2>Решения и оставшиеся вопросы</h2>
+<div class="grid3" style="margin-bottom:18px">
+<div class="box2"><h3>Решено 13.12</h3><ul>
+<li>STT и LLM — OpenAI-совместимые ручки, по умолчанию Hermes.</li>
+<li>Каталог — все источники сразу, с дедупликацией.</li>
+<li>Завтрак, обед и ужин по умолчанию, приёмы настраиваются.</li>
+<li>Здоровье — только ярлыки, без целей в цифрах.</li>
+<li>Голос на неделе, в покупках и в продуктах: изменения и причины.</li>
+<li>Логику просьб целиком ведёт Hermes. Сервер передаёт расшифровку и экран, проверяет предложение и применяет его.</li>
+<li>В готовке голос с активацией «Шеф», команды распознаются на устройстве.</li>
+</ul></div>
+</div>
+<ol class="q">
+<li>Работает ли микрофон в WebView Telegram на iOS и Android? Проверим прототипом до основной разработки.</li>
+<li>Озвучивать ли ответы «Шефа» вслух (TTS) или хватит плашки на экране?</li>
+<li>Нужны ли цены и бюджет недели? Без интеграции с магазином они будут примерными.</li>
+<li>Название модуля в навигации: «Покушать» или «Еда»?</li>
+</ol>
+</div>
+</section>
+
+<footer class="band"><div class="wrap">Проверено 12.12.2026, обновлено 13.12.2026: разметка страниц eda.ru, food.ru, gastronom.ru, edimdoma.ru, iamcook.ru, 1000.menu; datasets-server Hugging Face. Счётчики рецептов взяты из sitemap.</div></footer>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const I={
+week:'<path d="M4 6h16v14H4z"/><path d="M4 10h16M9 3v5M15 3v5"/>',
+book:'<path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h11"/>',
+cart:'<path d="M3 4h2l2.4 11h10.2L20 7H6.2"/><circle cx="9" cy="19" r="1.5"/><circle cx="17" cy="19" r="1.5"/>',
+back:'<path d="M15 5l-7 7 7 7"/>',heart:'<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/>',
+swap:'<path d="M7 7h11l-3-3M17 17H6l3 3"/>',mic:'<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
+plus:'<path d="M12 5v14M5 12h14"/>',x:'<path d="M6 6l12 12M18 6L6 18"/>',list:'<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/>',
+clock:'<circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/>',search:'<circle cx="11" cy="11" r="6"/><path d="M20 20l-4-4"/>',
+spark:'<path d="M12 3l2 5 5 2-5 2-2 5-2-5-5-2 5-2z"/>',check:'<path d="M5 12l4 4 10-10"/>',sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2"/>',
+store:'<path d="M4 9l1-5h14l1 5M4 9h16v11H4zM9 20v-6h6v6"/>'};
+const ic=(n,c='ico')=>`<svg class="${c}" viewBox="0 0 24 24" aria-hidden="true">${I[n]}</svg>`;
+
+function plate(c){const [a,b,d]=c;return `<svg class="pl" viewBox="0 0 100 100" aria-hidden="true"><ellipse cx="52" cy="56" rx="44" ry="40" fill="rgb(0 0 0/.12)"/><circle cx="50" cy="50" r="44" fill="#fbfbf7" stroke="#15171c" stroke-width="2"/><circle cx="50" cy="50" r="33" fill="#f0f0ea"/><path d="M24 52c4-16 20-24 32-20 12 3 20 14 18 24-3 12-18 18-30 15-13-3-22-9-20-19z" fill="${a}"/><circle cx="40" cy="46" r="8" fill="${b}"/><circle cx="58" cy="58" r="7" fill="${b}"/><circle cx="62" cy="42" r="5" fill="${d}"/><circle cx="44" cy="62" r="4" fill="${d}"/><path d="M30 40c6-8 16-10 22-8" stroke="#fff" stroke-opacity=".6" stroke-width="3" fill="none" stroke-linecap="round"/></svg>`}
+
+// ---------- mock data ----------
+const R={
+borsch:{n:'Борщ с фасолью',cz:'Русская',src:'eda.ru',r:4.8,rc:2140,t:90,base:6,col:['#b3263a','#e8a23a','#3f8f3f'],k:[118,6,3,17],fib:7.2,eq:['Кастрюля 4 л','Тёрка','Сковорода'],
+ ing:[['Говядина на кости',500,'г',1],['Свёкла',300,'г',1],['Капуста',300,'г',1],['Картофель',400,'г',1],['Морковь',150,'г',1],['Лук',100,'г',1],['Фасоль консерв.',400,'г',0],['Томатная паста',2,'ст. л.',2],['Чеснок',2,'зубч.',1,10]],
+ st:[['Положите в кастрюлю мясо: {0}. Залейте 3 л холодной воды. Доведите до кипения, снимите пену и варите на слабом огне 1,5 часа.',5400],['Нарежьте кубиками: {3}. Нашинкуйте: {2}.'],['Натрите на тёрке: {1}, {4}. Мелко нарежьте: {5}.'],['Обжарьте на сковороде 5 минут: {5}, {4}. Добавьте {1} и {7}, тушите 10 минут.',600],['Выньте мясо. Положите в бульон: {3}, {2}. Варите 15 минут.',900],['Добавьте зажарку, мясо и {6}. Варите ещё 10 минут.',600],['Выключите огонь, выдавите {8}. Дайте настояться 15 минут.',900]]},
+grecha:{n:'Гречка с курицей и брокколи',cz:'Русская',src:'food.ru',r:4.7,rc:312,t:30,base:2,col:['#8a5a2b','#f0d7a0','#3f8f3f'],k:[410,32,9,48],fib:8.4,eq:['Сотейник','Кастрюля'],
+ ing:[['Гречка',160,'г',1],['Куриное филе',300,'г',1],['Брокколи',250,'г',0],['Лук',80,'г',1],['Сметана 15%',60,'г',0],['Растительное масло',1,'ст. л.',1]],
+ st:[['Промойте {0} и сварите в двойном объёме воды, 15 минут под крышкой.',900],['Нарежьте полосками: {1}. Полукольцами: {3}.'],['Разогрейте {5}, обжарьте лук 3 минуты, добавьте курицу и жарьте 7 минут.',420],['Разберите на соцветия: {2}. Добавьте, накройте и тушите 5 минут.',300],['Вмешайте {4} и подавайте с гречкой.']]},
+plov:{n:'Плов с курицей и нутом',cz:'Узбекская',src:'eda.ru',r:4.6,rc:1488,t:70,base:4,col:['#e2b04a','#f7f0d8','#c2472f'],k:[480,28,13,62],fib:7.9,eq:['Казан или толстостенная кастрюля'],
+ ing:[['Рис длиннозёрный',300,'г',1],['Куриные бёдра',500,'г',1],['Морковь',300,'г',1],['Лук',150,'г',1],['Нут консерв.',240,'г',0],['Чеснок',1,'головка',1],['Зира',1,'ч. л.',1]],
+ st:[['Нарежьте крупно: {1}. Соломкой: {2}. Полукольцами: {3}.'],['Обжарьте курицу до корочки, добавьте лук, затем морковь. Жарьте 10 минут.',600],['Добавьте {4}, {6} и 600 мл кипятка, тушите 15 минут.',900],['Выложите ровным слоем промытый рис: {0}. Воткните в центр {5}.'],['Варите без крышки, пока вода не уйдёт, затем под крышкой 20 минут.',1200]]},
+tefteli:{n:'Тефтели из индейки в томате',cz:'Европейская',src:'food.ru',r:4.9,rc:204,t:40,base:4,col:['#c0442d','#d9a06b','#6ea84f'],k:[290,27,10,20],fib:4.1,eq:['Сковорода с крышкой'],
+ ing:[['Фарш индейки',600,'г',0],['Рис',60,'г',1],['Лук',100,'г',1],['Томаты в с/с',400,'г',1],['Кабачок',300,'г',1],['Яйцо',1,'шт',1]],
+ st:[['Отварите до полуготовности, 8 минут: {1}.',480],['Смешайте {0}, рис, половину натёртого лука ({2}) и {5}. Слепите 16 тефтелей.'],['Натрите {4} и обжарьте с остатком лука 5 минут.',300],['Добавьте {3}, выложите тефтели и тушите под крышкой 20 минут.',1200]]},
+syrniki:{n:'Сырники в духовке',cz:'Русская',src:'eda.ru',r:4.8,rc:3910,t:30,base:2,col:['#e9b867','#f6e7c1','#c93b4c'],k:[260,22,7,26],fib:1.8,eq:['Духовка','Противень'],
+ ing:[['Творог 5%',400,'г',1],['Яйцо',1,'шт',1],['Рисовая мука',40,'г',0],['Ягоды',100,'г',0]],
+ st:[['Разомните вилкой {0}, добавьте {1} и {2}.'],['Сформуйте 8 сырников, выложите на противень с бумагой.'],['Запекайте при 190° 20 минут.',1200],['Подавайте, сверху {3}.']]},
+lagman:{n:'Лагман домашний',cz:'Казахская',src:'eda.ru',r:4.7,rc:860,t:60,base:4,col:['#d2602e','#f3d28a','#4c8a3c'],k:[430,26,12,52],fib:5.6,eq:['Сковорода','Кастрюля'],ing:[['Говядина',400,'г',1],['Лапша',300,'г',1],['Перец болгарский',200,'г',0],['Морковь',150,'г',1]],st:[['Нарежьте и обжарьте 10 минут: {0}.',600],['Добавьте {3} и {2}, тушите 15 минут.',900],['Отварите {1} и подавайте с соусом.']]},
+ovsyanka:{n:'Овсянка с яблоком и корицей',cz:'Европейская',src:'food.ru',r:4.6,rc:520,t:10,base:2,col:['#d8c39a','#f2ead4','#c0392b'],k:[280,9,6,46],fib:6.5,eq:['Ковшик'],ing:[['Овсяные хлопья',100,'г',1],['Молоко',400,'мл',2],['Яблоко',1,'шт',1]],st:[['Доведите до кипения {1}, всыпьте {0}.'],['Варите 5 минут, добавьте натёртое {2}.',300]]},
+salat:{n:'Салат с фасолью и сухариками',cz:'Русская',src:'povarenok',r:null,rc:null,v:412000,t:15,base:3,col:['#7a3b2a','#e8dcb5','#5aa04a'],k:[210,9,8,24],fib:9.1,eq:[],ing:[['Фасоль консерв.',400,'г',0],['Огурец',200,'г',1],['Зелень',1,'пучок',1]],st:[['Смешайте {0}, нарезанный {1} и {2}, заправьте по вкусу.']]},
+kabachki:{n:'Рагу из кабачков с курицей',cz:'Европейская',src:'eda.ru',r:4.7,rc:640,t:35,base:3,col:['#9cbf4a','#f0e3a8','#d0573b'],k:[240,24,8,16],fib:5.2,eq:['Сотейник'],ing:[['Кабачок',600,'г',1],['Куриное филе',400,'г',1],['Томаты',300,'г',0]],st:[['Нарежьте кубиками {0}, {1}, {2} и тушите под крышкой 25 минут.',1500]]},
+};
+const DAYS=['Пн','Вт','Ср','Чт','Пт','Сб','Вс'];const DN=[14,15,16,17,18,19,20];
+let plan={0:{b:['ovsyanka'],l:['borsch','cook'],d:['grecha']},1:{b:['syrniki'],l:['borsch','left'],d:['tefteli']},2:{b:['ovsyanka'],l:['borsch','left'],d:['kabachki']},3:{b:['syrniki'],l:['salat'],d:['plov']},4:{b:['ovsyanka'],l:['plov','left'],d:['lagman']},5:{b:['syrniki'],l:['lagman','left'],d:['tefteli']},6:{b:['ovsyanka'],l:['borsch'],d:['grecha']}};
+const SLOT={b:'Завтрак',l:'Обед',d:'Ужин'};
+let shop=[
+ {id:1,n:'Свёкла',q:'300 г',g:'Овощи и фрукты',f:'Борщ',w:'m'},{id:2,n:'Капуста',q:'½ кочана',g:'Овощи и фрукты',f:'Борщ',w:'m'},{id:3,n:'Брокколи',q:'250 г',g:'Овощи и фрукты',f:'Гречка с курицей',w:'m'},{id:4,n:'Перец болгарский',q:'2 шт',g:'Овощи и фрукты',f:'Лагман',w:'m'},
+ {id:5,n:'Сметана 15%',q:'1 банка',g:'Молочное',f:'Гречка, борщ',w:'a'},{id:6,n:'Творог 5%',q:'800 г',g:'Молочное',f:'Сырники ×2',w:'m'},{id:7,n:'Молоко',q:'1 л',g:'Молочное',f:'кончилось',w:'a',v:1},
+ {id:8,n:'Фарш индейки',q:'1,2 кг',g:'Мясо и рыба',f:'Тефтели ×2',w:'m'},{id:9,n:'Говядина на кости',q:'500 г',g:'Мясо и рыба',f:'Борщ',w:'m'},
+ {id:10,n:'Нут консерв.',q:'1 банка',g:'Бакалея',f:'Плов',w:'m'},{id:11,n:'Рисовая мука',q:'1 пачка',g:'Бакалея',f:'Сырники',w:'a'},{id:12,n:'Фасоль консерв.',q:'2 банки',g:'Бакалея',f:'Борщ, салат',w:'m',ck:1}];
+let home=[
+ {id:1,n:'Кабачок',q:2,u:'шт',loc:'Холодильник',e:'до пт'},{id:2,n:'Куриное филе',q:700,u:'г',loc:'Холодильник',e:'до вт',hot:1},{id:3,n:'Яйца',q:8,u:'шт',loc:'Холодильник'},{id:4,n:'Морковь',q:1,u:'кг',loc:'Холодильник'},{id:5,n:'Томаты в с/с',q:2,u:'банки',loc:'Шкаф'},
+ {id:6,n:'Гречка',q:900,u:'г',loc:'Шкаф'},{id:7,n:'Рис длиннозёрный',q:1,u:'кг',loc:'Шкаф'},{id:8,n:'Овсяные хлопья',q:500,u:'г',loc:'Шкаф'},{id:9,n:'Куриные бёдра',q:1,u:'кг',loc:'Морозилка'},{id:10,n:'Ягоды',q:300,u:'г',loc:'Морозилка'}];
+
+let S={vOn:true,bub:null,vi:0,tab:'week',day:0,view:null,rid:'borsch',srv:4,step:0,list:'buy',storeMode:false,fs:22,filt:new Set(['fib']),q:'',timers:{},sim:false};
+
+// ---------- helpers ----------
+const fmt=x=>{if(x>=1000&&Number.isInteger(Math.round(x)))return (Math.round(x/10)/100).toString().replace('.',',')+' кг';return (Math.round(x*10)/10).toString().replace('.',',')};
+function qty(r,i){const [n,q,u,,g]=r.ing[i];const k=S.srv/r.base;let v=q*k;let txt;
+ if(u==='г'&&v>=1000)txt=fmt(v);else if(u==='шт'||u==='зубч.'||u==='головка'||u==='пучок')txt=(Math.round(v*2)/2).toString().replace('.5','½').replace(/^0½/,'½')+' '+u;else if(u==='г'||u==='мл')txt=(v<100?Math.round(v/5)*5:Math.round(v/10)*10)+' '+u;else txt=(Math.round(v*2)/2).toString().replace('.5','½').replace(/^0½/,'½')+' '+u;
+ if(g)txt+=` (${Math.round(g*k)} г)`;return txt}
+const stat=s=>s===1?'':s===2?'part':'no';
+function rate(r){return r.r?`<span class="star">★ ${r.r.toString().replace('.',',')}</span><span>${r.rc.toLocaleString('ru')} оценок</span>`:`<span>${(r.v/1000).toFixed(0)} тыс. просмотров</span>`}
+function have(r){const h=r.ing.filter(x=>x[3]===1).length;return `${h} из ${r.ing.length}`}
+
+// ---------- screens ----------
+function header(t,extra=''){return `<div class="bar"><h3>${t}</h3>${extra}<div class="ws" title="Пространство «Дом»: Максим и Аня онлайн"><span class="av m on">М</span><span class="av a on">А</span></div></div>`}
+function tabs(){const T=[['week','Неделя','week'],['recipes','Рецепты','book'],['shop','Продукты','cart']];
+ return `<nav class="tabs">${T.map(([k,l,i])=>`<button data-tab="${k}" ${S.tab===k&&!S.view?'aria-current="page"':''}>${ic(i)}${l}</button>`).join('')}</nav>`}
+
+function weekScr(){
+ const d=plan[S.day];
+ const slots=['b','l','d'].map(k=>{const [id,mode]=d[k];const r=R[id];
+  const tag=mode==='cook'?'<span class="pill v">варим на 3 дня</span>':mode==='left'?'<span class="pill">остатки</span>':'';
+  const c=(S.day===4&&k==='d')?`<div class="cmt"><span class="av a">А</span><span>Давай в пятницу что-нибудь побыстрее, я поздно</span></div>`:'';
+  return `<div class="card slot" data-open="${id}" role="button" tabindex="0">${plate(r.col)}<div class="t"><span class="k">${SLOT[k]} · ${r.t} мин</span><span class="n">${r.n}</span><span class="row" style="flex-wrap:wrap;gap:4px">${tag}${r.fib>=5?'<span class="pill g">много клетчатки</span>':''}${r.k[2]<=10?'<span class="pill g">нежирное</span>':''}</span></div><button class="ib" data-swap="${k}" aria-label="Заменить">${ic('swap')}</button></div>${c}`}).join('');
+ return header('Неделя 14–20 дек')+`<div class="body">
+ <div class="days">${DAYS.map((x,i)=>`<button class="day" data-day="${i}" aria-pressed="${S.day===i}"><span>${x}</span><b>${DN[i]}</b>${i===4?'<i></i>':'<span></span>'}</button>`).join('')}</div>
+ <div class="card goal"><div class="row sm"><b style="flex:1">Неделя в целом</b><button class="chip" style="min-height:30px;font-size:13px" data-act="meals">Приёмы пищи</button></div><div class="row" style="flex-wrap:wrap;gap:6px"><span class="pill g">много клетчатки · 15 из 21</span><span class="pill g">нежирное · 18 из 21</span><span class="pill">рыба 0 раз</span></div></div>
+ ${slots}
+ <button class="btn w" data-act="regen" style="margin-top:6px">${ic('spark')}Собрать неделю заново</button>
+ <p class="sm muted" style="margin-top:8px">Учтено: нет мультиварки и пароварки, у Ани нет аллергий, Максим не ест том ям и печень. В будни до 45 минут.</p>
+ </div><button class="fab" data-act="voice" aria-label="Сказать, что поменять">${ic('mic')}</button>`+tabs()}
+
+function recipesScr(){
+ const F=[['fib','Много клетчатки'],['fast','До 30 мин'],['have','Есть дома'],['ru','Русская'],['kz','Казахская'],['eu','Европейская']];
+ let list=Object.entries(R);
+ if(S.filt.has('fib'))list=list.filter(([,r])=>r.fib>=5);
+ if(S.filt.has('fast'))list=list.filter(([,r])=>r.t<=30);
+ if(S.filt.has('ru'))list=list.filter(([,r])=>r.cz==='Русская');
+ if(S.filt.has('kz'))list=list.filter(([,r])=>r.cz==='Казахская'||r.cz==='Узбекская');
+ if(S.filt.has('eu'))list=list.filter(([,r])=>r.cz==='Европейская');
+ if(S.filt.has('have'))list=list.filter(([,r])=>r.ing.filter(x=>x[3]===1).length/r.ing.length>=.6);
+ if(S.q)list=list.filter(([,r])=>r.n.toLowerCase().includes(S.q.toLowerCase()));
+ return header('Рецепты')+`<div class="body">
+ <label class="search">${ic('search')}<input id="q" type="search" placeholder="Блюдо или продукт" value="${esc(S.q)}" autocomplete="off"></label>
+ <div class="chips">${F.map(([k,l])=>`<button class="chip" data-f="${k}" aria-pressed="${S.filt.has(k)}">${l}</button>`).join('')}</div>
+ <p class="sm muted" style="margin:2px 0 8px">Весь каталог: 312 480 рецептов из 3 источников, дубли склеены. Скрыты рецепты для мультиварки и пароварки.</p>
+ ${list.length?list.map(([id,r])=>`<button class="card rc" data-open="${id}">${plate(r.col)}<span class="t"><span class="n">${r.n}</span><span class="meta">${rate(r)}</span><span class="meta"><span>${r.t} мин</span><span>${r.k[0]} ккал</span>${r.fib>=5?'<span class="pill g">много клетчатки</span>':''}${r.k[2]<=10?'<span class="pill g">нежирное</span>':''}</span><span class="meta"><span>${r.cz} · ${r.src}</span><span>дома ${have(r)}</span></span></span></button>`).join(''):'<p class="muted" style="padding:30px 0;text-align:center">Ничего не нашлось. Снимите фильтр.</p>'}
+ </div>`+tabs()}
+
+function recipeScr(){const r=R[S.rid];
+ const miss=r.ing.filter(x=>x[3]!==1).length;
+ return `<div class="body" style="padding-bottom:110px"><div class="hero">${plate(r.col)}<button class="ib back" data-act="back" aria-label="Назад">${ic('back')}</button><button class="ib fav" aria-label="В избранное">${ic('heart')}</button></div>
+ <div class="rt"><h2>${r.n}</h2><div class="meta">${rate(r)}<span>${r.src}</span><span>${r.cz}</span></div>
+ <div class="meta" style="margin-top:4px"><span>${ic('clock','ico')} ${r.t} мин</span><span>Наша оценка: <b class="star">★★★★★</b> ×3</span></div></div>
+ <div class="card srv"><div><b>Порции</b><div class="sm muted">базово ${r.base}, пересчитано везде</div></div><div class="step"><button data-srv="-1" aria-label="Меньше">−</button><output>${S.srv}</output><button data-srv="1" aria-label="Больше">+</button></div></div>
+ <div class="nut"><div><b>${r.k[0]}</b><span>ккал</span></div><div><b>${r.k[1]}</b><span>белки</span></div><div><b>${r.k[2]}</b><span>жиры</span></div><div><b>${r.k[3]}</b><span>углев.</span></div><div class="hi"><b>${fmt(r.fib)}</b><span>клетч.</span></div></div>
+ <p class="sm muted">На порцию. Клетчатка рассчитана по ингредиентам. ${r.fib>=5?'<span class="pill g">много клетчатки</span> ':''}${r.k[2]<=10?'<span class="pill g">нежирное</span>':''}</p>
+ <div class="sec"><span>Ингредиенты</span><span class="sm muted" style="font-family:var(--ft);font-weight:500">${miss?`не хватает ${miss}`:'всё есть'}</span></div>
+ ${r.ing.map((x,i)=>`<div class="ing"><span class="dot ${stat(x[3])}" title="${x[3]===1?'есть дома':x[3]===2?'мало':'нет дома'}"></span><span class="nm">${x[0]}</span><span class="q">${qty(r,i)}</span></div>`).join('')}
+ ${miss?`<button class="btn w" data-act="tobuy" style="margin-top:10px">${ic('cart')}Добавить недостающее в покупки (${miss})</button>`:''}
+ ${r.eq.length?`<div class="sec">Посуда</div><div class="eq">${r.eq.map(e=>`<span class="pill">${e}</span>`).join('')}</div>`:''}
+ <div class="sec">Шаги</div>
+ ${r.st.map((s,i)=>`<div class="sp"><b>${i+1}</b><span>${stepText(r,s[0],false)}</span></div>`).join('')}
+ <p class="sm muted" style="margin-top:8px">Источник: ${r.src}, оригинал по ссылке. Только для семьи.</p>
+ </div>
+ <div class="dock"><button class="btn" data-act="toplan">${ic('week')}В план</button><button class="btn p" style="flex:1" data-act="cook">Готовить</button></div>`}
+
+function stepText(r,t,big){return t.replace(/\{(\d+)\}/g,(m,i)=>{const x=r.ing[+i];return big?`<span class="q2">${x[0].toLowerCase()} ${qty(r,+i)}</span>`:`<b>${x[0].toLowerCase()} ${qty(r,+i)}</b>`})}
+
+function cookScr(){const r=R[S.rid];const s=r.st[S.step];const n=r.st.length;
+ const used=[...new Set((s[0].match(/\{(\d+)\}/g)||[]).map(x=>+x.slice(1,-1)))];
+ const tm=s[1]?S.timers[S.step]:null;
+ const tv=tm?tm.left:s[1];
+ const mm=v=>`${String(Math.floor(v/60)).padStart(2,'0')}:${String(v%60).padStart(2,'0')}`;
+ return `<div class="scr cook"><div class="bar"><button class="ib" data-act="back" aria-label="Выйти из готовки">${ic('x')}</button><h3 style="font-size:15px">${r.n}</h3><span class="wake" id="wake"><i></i>экран не гаснет</span></div>
+ <div class="prog">${r.st.map((_,i)=>`<i class="${i<=S.step?'d':''}"></i>`).join('')}</div>
+ <div class="vh ${S.vOn?'':'off'}"><i></i><span>${S.vOn?'Слушаю «Шеф…»':'Голос выключен'}</span>${S.vOn?'<button data-act="vsim">Сказать</button>':''}<button data-act="vtog" aria-pressed="${S.vOn}">${S.vOn?'Выкл.':'Вкл.'}</button></div>
+ <div class="cbody" style="--cfs:${S.fs}px"><div class="row"><span class="no" style="flex:1">Шаг ${S.step+1} из ${n} · ${S.srv} порц.</span><button class="ib" data-fs="-2" aria-label="Мельче">A−</button><button class="ib" data-fs="2" aria-label="Крупнее">A+</button></div>
+ <p class="ctext">${stepText(r,s[0],true)}</p>
+ ${s[1]?`<div class="timer"><b id="tm">${mm(tv)}</b><button class="btn p" data-act="timer">${tm&&tm.on?'Пауза':'Старт'}</button></div>`:''}
+ ${S.bub?`<div class="bub"><small>${S.bub[0]}</small>${S.bub[1]}</div>`:''}
+ ${used.length?`<p class="used">В этом шаге: ${used.map(i=>r.ing[i][0].toLowerCase()).join(', ')}</p>`:''}
+ </div>
+ <div class="cdock"><button class="btn" data-act="prev" ${S.step===0?'disabled':''} aria-label="Назад">${ic('back')}</button><button class="btn" data-act="ings">${ic('list')}Ингредиенты</button><button class="btn p" data-act="next">${S.step===n-1?'Готово':'Дальше'}</button></div></div>`}
+
+function shopScr(){
+ const buy=S.list==='buy';
+ let body='';
+ if(buy){const groups=[...new Set(shop.map(x=>x.g))];
+  const open=shop.filter(x=>!x.ck).length;
+  body=`<div class="row" style="margin-bottom:6px"><span class="sm muted" style="flex:1">${open} к покупке · из плана и вручную</span><button class="chip" data-act="store" aria-pressed="${S.storeMode}">${ic('store')} В магазине</button></div><div class="${S.storeMode?'store':''}">`+
+  groups.map(g=>{let it=shop.filter(x=>x.g===g);if(S.storeMode)it=it.filter(x=>!x.ck);if(!it.length)return '';it=[...it.filter(x=>!x.ck),...it.filter(x=>x.ck)];
+   return `<div class="grp"><span>${g}</span><span>${it.length}</span></div>`+it.map(x=>`<button class="it ${x.ck?'ck':''}" data-ck="${x.id}" id="it${x.id}"><span class="box">${x.ck?ic('check','ico'):''}</span><span class="nm">${x.n}<small>${x.f==='кончилось'?'кончилось дома':'для: '+x.f}</small></span><span class="q">${x.q}</span><span class="av ${x.w}">${x.w==='m'?'М':'А'}</span></button>`).join('')}).join('')+'</div>';
+ }else{const locs=['Холодильник','Морозилка','Шкаф'];
+  body=`<p class="sm muted" style="margin-bottom:4px">Сначала то, что скоро испортится. Подборщик ставит это в план раньше.</p>`+
+  locs.map(l=>{const it=home.filter(x=>x.loc===l);return `<div class="grp"><span>${l}</span><span>${it.length}</span></div>`+it.map(x=>`<div class="it"><span class="nm">${x.n}${x.e?`<small><span class="pill ${x.hot?'a':''} exp">${x.e}</span></small>`:''}</span><span class="qs"><button data-hq="${x.id}" data-d="-1" aria-label="Меньше">−</button><span class="q" style="min-width:56px;text-align:center">${x.q} ${x.u}</span><button data-hq="${x.id}" data-d="1" aria-label="Больше">+</button></span></div>`).join('')}).join('');
+ }
+ return header('Продукты')+`<div class="body">
+ <div class="seg"><button data-list="buy" aria-pressed="${buy}">Купить · ${shop.filter(x=>!x.ck).length}</button><button data-list="home" aria-pressed="${!buy}">Дома · ${home.length}</button></div>
+ <form class="add" id="addf"><label class="search">${ic('plus')}<input id="addi" placeholder="${buy?'Добавить в покупки':'Добавить домой'}" autocomplete="off"></label><button type="button" class="mic" data-act="voice" aria-label="Надиктовать">${ic('mic')}</button></form>
+ ${body}</div>${S.list==='buy'?`<button class="fab" data-act="voice" aria-label="Надиктовать покупки">${ic('mic')}</button>`:''}`+tabs()}
+
+// ---------- sheets ----------
+function openSheet(h){$('#sheet').innerHTML='<div class="grab"></div>'+h;$('#sheet').classList.add('open');$('#veil').classList.add('open')}
+function closeSheet(){$('#sheet').classList.remove('open');$('#veil').classList.remove('open')}
+function swapSheet(k){const cur=plan[S.day][k][0];const alts=[['kabachki','Есть кабачок (срок до пт) и куриное филе'],['tefteli','Рейтинг 4,9, 40 минут'],['salat','15 минут, клетчатки 9 г']].filter(a=>a[0]!==cur);
+ openSheet(`<h4>Заменить: ${SLOT[k].toLowerCase()}, ${DAYS[S.day]}</h4><p class="why" style="margin-bottom:10px">Подобрано по продуктам дома, оценкам семьи и тому, что не было на этой неделе</p>`+alts.map(([id,w])=>`<button class="card alt" data-pick="${id}" data-slot="${k}">${plate(R[id].col)}<span><b>${R[id].n}</b><span class="why" style="display:block">${w}</span></span></button>`).join('')+`<button class="btn w" data-act="close">Оставить как есть</button>`)}
+function ingsSheet(){const r=R[S.rid];openSheet(`<h4>Ингредиенты · ${S.srv} порц.</h4>`+r.ing.map((x,i)=>`<div class="ing"><span class="dot ${stat(x[3])}"></span><span class="nm">${x[0]}</span><span class="q">${qty(r,i)}</span></div>`).join('')+`<button class="btn w p" style="margin-top:12px" data-act="close">К шагу ${S.step+1}</button>`)}
+const VC={
+week:{say:'«Пятничный ужин замени на что-нибудь быстрое, Аня поздно придёт. И плов мне не нравится на бёдрах, слишком жирно — давай с грудкой»',
+ hm:'Поменял пятницу на блюдо за 30 минут и переделал плов на грудке. Запомнил, что тебе не нравится плов на бёдрах.',
+ ops:[['Пт · ужин','Лагман домашний, 60 мин','Гречка с курицей и брокколи, 30 мин'],['Чт · ужин','Плов с курицей и нутом (бёдра)','Плов с курицей и нутом: куриное филе вместо бёдер'],['Покупки','Перец болгарский 2 шт','убрано, а филе +500 г']],
+ mem:'Максим: плов — на грудке, не на бёдрах. Причина: «слишком жирно»',btn:'Применить 3 изменения'},
+buy:{say:'«Добавь хлеб и сметану побольше, а фарш убери — тефтели в субботу не будем»',
+ hm:'Субботние тефтели убрал из плана, поэтому фарш нужен только на вторник.',
+ ops:[['Покупки','—','Хлеб цельнозерновой, 1 шт'],['Покупки','Сметана 15%, 1 банка','Сметана 15%, 2 банки'],['Покупки','Фарш индейки 1,2 кг','Фарш индейки 600 г'],['Сб · ужин','Тефтели из индейки в томате','пусто — подобрать?']],
+ mem:null,btn:'Применить 4 изменения'}};
+function voiceSheet(){const ctx=S.view?null:S.tab==='week'?'week':(S.tab==='shop'&&S.list==='buy')?'buy':null;
+ if(ctx){openSheet(`<h4>Слушаю…</h4><div class="wave">${Array.from({length:9},(_,i)=>`<i style="animation-delay:${i*.09}s"></i>`).join('')}</div><p class="why" style="text-align:center">Можно просить изменения и объяснять, почему не подходит. Отвечает агент Hermes.</p>`);
+  setTimeout(()=>{if(!$('#sheet').classList.contains('open'))return;const v=VC[ctx];
+   openSheet(`<h4>Предлагаю изменения</h4><div class="tr">${v.say}</div><div class="hm"><span class="av">H</span><span>${v.hm}</span></div>`+v.ops.map(o=>`<div class="diff"><span class="k">${o[0]}</span>${o[1]!=='—'?`<s>${o[1]}</s>`:''}<span class="to">→ ${o[2]}</span></div>`).join('')+(v.mem?`<div class="diff mem"><span class="k">Запомню</span><span>${v.mem}</span></div>`:'')+`<div class="row" style="margin-top:12px"><button class="btn" data-act="close" style="flex:1">Отклонить</button><button class="btn p" data-act="apply-${ctx}" style="flex:1.4">${v.btn}</button></div><p class="why" style="margin-top:8px">Ничего не меняется, пока вы не нажмёте «Применить». Аня увидит изменения сразу.</p>`)},2000);return}
+ openSheet(`<h4>Слушаю…</h4><div class="wave">${Array.from({length:9},(_,i)=>`<i style="animation-delay:${i*.09}s"></i>`).join('')}</div><p class="why" style="text-align:center">В демке запись симулируется. В приложении — микрофон, затем STT кластера.</p>`);
+ setTimeout(()=>{if(!$('#sheet').classList.contains('open'))return;
+  const P=[['Кабачок','2 шт','Дома · холодильник'],['Творог','1 пачка','Дома · холодильник'],['Куриная грудка','1 кг','Дома · холодильник'],['Яйца','10 шт','Дома · холодильник'],['Молоко','—','Купить: кончилось']];
+  openSheet(`<h4>Понял так</h4><div class="tr">«В холодильнике два кабачка, пачка творога, куриная грудка килограмм и десяток яиц. Молоко кончилось»</div>`+P.map(p=>`<div class="pr"><span class="dot ${p[2].startsWith('Купить')?'no':''}"></span><span class="nm"><b>${p[0]}</b> ${p[1]}<div class="sm muted">${p[2]}</div></span><button class="ib" aria-label="Убрать">${ic('x')}</button></div>`).join('')+`<div class="row" style="margin-top:12px"><button class="btn" data-act="close" style="flex:1">Поправить</button><button class="btn p" data-act="savevoice" style="flex:1">Сохранить 5</button></div>`)},1900)}
+
+// ---------- side panel ----------
+const SIDE={
+week:['План на неделю','Главный экран. Открывается на текущем дне, неделя собирается одной кнопкой, любой слот меняется в один тап.',[['Варим один раз — едим три дня','Борщ в понедельник помечен «варим на 3 дня», во вторник и среду стоит «остатки». В покупки он попадает один раз.'],['Ярлыки вместо цифр','«Много клетчатки», «нежирное» на блюдах и сводка по неделе. Подборщик их учитывает, но любимое не запрещает.'],['Голосом — фиолетовая кнопка','«Пятницу замени на быстрое, и плов мне не нравится на бёдрах». Hermes предлагает изменения списком и запоминает причину. Применяются они только после подтверждения.'],['Комментарий жены прямо в слоте','Откройте пятницу: пожелание видно в контексте, а не в чате.'],['Замена — кнопка ⇄','Три варианта с причиной: продукты со сроком, рейтинг, время.']]],
+recipes:['Каталог рецептов','Фильтры — чипсы в одну строку. Посуда, которой нет, отсекается молча, с одной строкой пояснения.',[['Весь каталог сразу','Все три источника, дубли склеены: из одинаковых рецептов показываем тот, у которого лучше рейтинг и полнее данные.'],['Рейтинг с числом оценок','«★ 4,8 · 3 910 оценок» с eda.ru и food.ru. У рецептов из датасета povarenok вместо оценок просмотры.'],['«Дома 4 из 6»','Сколько ингредиентов уже есть. Фильтр «Есть дома» оставляет блюда, где есть хотя бы 60 %.'],['Клетчатка на виду','Считается по справочнику ингредиентов, потому что сайты её не дают.']]],
+recipe:['Карточка рецепта','Порции меняют все количества: в списке, в шагах, в покупках. Поменяйте порции и откройте готовку.',[['Есть дома или нет — точкой','Зелёная — есть, половинка — мало, красная обводка — нет. Недостающее уходит в покупки одной кнопкой.'],['Граммы рядом со штуками','«Чеснок 2 зубч. (10 г)»: и удобно, и можно взвесить.'],['Посуда до начала готовки','Видно сразу, что понадобятся кастрюля на 4 л и тёрка.']]],
+cook:['Готовка по шагам','Тёмный экран, один шаг, крупный текст. Сколько класть — прямо в предложении, лаймовой плашкой.',[['Экран не гаснет','Wake Lock включается при входе в режим. В демке запрос идёт по-настоящему, если браузер разрешит.'],['Ингредиенты без листания','Кнопка внизу открывает шторку поверх шага с количествами под текущие порции.'],['Таймер из текста','«Варить 15 минут» превращается в таймер. Можно запустить и уйти на следующий шаг.'],['Голос с активацией «Шеф»','Нажмите «Сказать»: по очереди «Шеф, сколько …?» (ответ из рецепта, без сети), вопрос к Hermes и «Шеф, дальше».'],['Размер шрифта','A− и A+ запоминаются на устройстве.']]],
+shop:['Продукты и покупки','Один экран, два списка. «Купить» сгруппирован по отделам, у каждой позиции видно, для чего она и кто добавил.',[['Живые обновления','Через пару секунд «Аня» отметит сметану: так выглядит SSE-событие от второго участника.'],['Голосом в покупках','Фиолетовая кнопка: «добавь хлеб, фарш убери — тефтели не будем». Агент правит и список, и план.'],['Режим «В магазине»','Крупные строки, купленное исчезает. Отметка переносит продукт в «Дома».'],['Голосом','Микрофон рядом с полем ввода: продиктовали, проверили разбор, сохранили.'],['«Дома» без бухгалтерии','Плюс и минус, сроки подсвечены. Филе «до вт» подборщик поставил на понедельник.']]]};
+function side(){const k=S.view||S.tab;const [t,l,n]=SIDE[k];$('#sideT').textContent=t;$('#sideL').textContent=l;$('#sideN').innerHTML=n.map(([a,b])=>`<div class="note"><b>${a}</b><span>${b}</span></div>`).join('');
+ const J=[['week','Неделя'],['recipes','Рецепты'],['recipe','Рецепт'],['cook','Готовка'],['shop','Продукты']];
+ $('#jump').innerHTML=J.map(([a,b])=>`<button data-jump="${a}" aria-pressed="${k===a}">${b}</button>`).join('')}
+
+// ---------- render & events ----------
+let wl=null;
+async function wake(on){try{if(on&&!wl&&navigator.wakeLock){wl=await navigator.wakeLock.request('screen');wl.addEventListener('release',()=>{wl=null})}if(!on&&wl){await wl.release();wl=null}}catch(e){const w=$('#wake');if(w)w.innerHTML='<i style="background:#ffb25c"></i>в приложении экран не гаснет'}}
+function render(){const scr=$('#scr');
+ if(S.view==='recipe')scr.innerHTML=recipeScr();else if(S.view==='cook')scr.innerHTML=cookScr();else scr.innerHTML={week:weekScr,recipes:recipesScr,shop:shopScr}[S.tab]();
+ wake(S.view==='cook');side();
+ if(S.tab==='shop'&&!S.view&&S.list==='buy'&&!S.sim){S.sim=true;setTimeout(()=>{const x=shop.find(i=>i.id===5);if(x&&!x.ck){x.ck=1;if(S.tab==='shop'&&!S.view){render();const el=$('#it5');if(el)el.classList.add('flash')}toast('<span class="av a">А</span>Аня отметила «Сметана 15%» — куплено')}},2600)}
+}
+function toast(h){const t=$('#toast');t.innerHTML=h;t.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>t.classList.remove('on'),2600)}
+function go(v){if(v==='recipe'){S.view='recipe'}else if(v==='cook'){S.view='cook';S.step=0}else{S.view=null;S.tab=v}closeSheet();render();{const el=$('#scr .body, #scr .cbody');if(el)el.scrollTop=0}}
+
+let tick=null;
+function runTimers(){clearInterval(tick);tick=setInterval(()=>{let any=false;for(const k in S.timers){const t=S.timers[k];if(t.on&&t.left>0){t.left--;any=true;if(t.left===0){t.on=false;toast('Таймер шага '+(+k+1)+' готов')}}}
+ if(S.view==='cook'){const t=S.timers[S.step];const el=$('#tm');if(t&&el)el.textContent=`${String(Math.floor(t.left/60)).padStart(2,'0')}:${String(t.left%60).padStart(2,'0')}`}
+ if(!any){clearInterval(tick)}},1000)}
+
+document.addEventListener('click',e=>{
+ const b=e.target.closest('button,[data-open]');
+ if(e.target.id==='veil'){closeSheet();return}
+ if(!b)return;const d=b.dataset;
+ if(d.jump){if(d.jump==='recipe'){S.rid=S.rid||'borsch'}go(d.jump);return}
+ if(d.tab){go(d.tab);return}
+ if(d.day){S.day=+d.day;render();return}
+ if(d.swap){e.stopPropagation();swapSheet(d.swap);return}
+ if(d.pick){plan[S.day][d.slot]=[d.pick];closeSheet();render();toast('Заменено. Покупки пересчитаны');return}
+ if(d.open){S.rid=d.open;S.srv=R[d.open].base;go('recipe');return}
+ if(d.f){S.filt.has(d.f)?S.filt.delete(d.f):S.filt.add(d.f);render();return}
+ if(d.srv){S.srv=Math.max(1,Math.min(12,S.srv+ +d.srv));render();return}
+ if(d.fs){S.fs=Math.max(16,Math.min(32,S.fs+ +d.fs));try{localStorage.setItem('pk-fs',S.fs)}catch(_){}render();return}
+ if(d.list){S.list=d.list;render();return}
+ if(d.ck){const x=shop.find(i=>i.id===+d.ck);x.ck=x.ck?0:1;if(x.ck)toast(`«${x.n}» — куплено, перенесено в «Дома»`);render();return}
+ if(d.hq){const x=home.find(i=>i.id===+d.hq);const st=x.u==='г'?100:1;x.q=Math.max(0,x.q+ +d.d*st);render();return}
+ switch(d.act){
+  case 'back':if(S.view==='cook'){S.view='recipe'}else{S.view=null}closeSheet();render();break;
+  case 'cook':go('cook');break;
+  case 'vtog':S.vOn=!S.vOn;S.bub=null;render();break;
+  case 'vsim':{const r=R[S.rid];const ph=[0,1,2][S.vi%3];S.vi++;
+   if(ph===0){const i=r.ing.findIndex((x,j)=>r.st[S.step][0].includes('{'+j+'}'))>=0?r.ing.findIndex((x,j)=>r.st[S.step][0].includes('{'+j+'}')):0;S.bub=[`«Шеф, ${r.ing[i][0].toLowerCase()} — сколько?»`,`${r.ing[i][0]}: ${qty(r,i)} на ${S.srv} порц. Ответ взят из рецепта, без сети.`];render()}
+   else if(ph===1){S.bub=['«Шеф, можно приготовить заранее?»','Hermes: да. Готовое блюдо храните в холодильнике до 2–3 дней и разогревайте порциями. В плане отмечу остатки на завтра.'];render()}
+   else{S.bub=null;if(S.step<r.st.length-1){S.step++;render();toast('«Шеф, дальше» → шаг '+(S.step+1))}}}break;
+  case 'next':S.bub=null;{const r=R[S.rid];if(S.step<r.st.length-1){S.step++;render()}else{S.view='recipe';render();toast('Приготовлено! Списать продукты из «Дома»?')}}break;
+  case 'prev':S.bub=null;if(S.step>0){S.step--;render()}break;
+  case 'ings':ingsSheet();break;
+  case 'timer':{const s=R[S.rid].st[S.step];const t=S.timers[S.step]||(S.timers[S.step]={left:s[1],on:false});t.on=!t.on;render();runTimers()}break;
+  case 'close':closeSheet();break;
+  case 'swap':break;
+  case 'regen':{const ids=Object.keys(R);for(let i=0;i<7;i++){const p=plan[i];if(p.d)p.d=[ids[(i*3+Date.now()%5)%ids.length]]}render();toast('Неделя собрана: 21 приём пищи, покупки пересчитаны')}break;
+  case 'tobuy':{const r=R[S.rid];r.ing.forEach((x,i)=>{if(x[3]!==1&&!shop.some(s=>s.n===x[0]))shop.push({id:Date.now()+i,n:x[0],q:qty(r,i),g:'Бакалея',f:r.n,w:'m'});if(x[3]!==1)x[3]=3});render();toast('Добавлено в покупки')}break;
+  case 'toplan':toast('Добавлено в план: '+DAYS[S.day]+', ужин');break;
+  case 'store':S.storeMode=!S.storeMode;render();break;
+  case 'voice':voiceSheet();break;
+  case 'apply-week':plan[4].d=['grecha'];closeSheet();render();toast('Применено. Аня получила уведомление');break;
+  case 'apply-buy':{const s=shop.find(x=>x.id===5);if(s){s.q='2 банки';s.ck=0}const f=shop.find(x=>x.id===8);if(f)f.q='600 г';if(!shop.some(x=>x.n.startsWith('Хлеб')))shop.unshift({id:97,n:'Хлеб цельнозерновой',q:'1 шт',g:'Хлеб',f:'голосом',w:'m'});plan[5].d=['salat'];closeSheet();render();toast('Применено: 3 позиции в покупках, план на субботу')}break;
+  case 'meals':openSheet(`<h4>Приёмы пищи</h4>${[['Завтрак',1],['Обед',1],['Ужин',1],['Перекус',0]].map(([n,on])=>`<label class="pr"><span class="nm">${n}</span><input type="checkbox" ${on?'checked':''} style="width:22px;height:22px"></label>`).join('')}<p class="why" style="margin:8px 0">Настраивается для пространства. В выходные можно убрать обед: будет поздний завтрак.</p><button class="btn w p" data-act="close">Готово</button>`);break;
+  case 'savevoice':closeSheet();home.unshift({id:99,n:'Творог',q:1,u:'пачка',loc:'Холодильник',e:'до чт'});if(!shop.some(s=>s.n==='Молоко'))shop.push({id:98,n:'Молоко',q:'1 л',g:'Молочное',f:'кончилось',w:'m'});render();toast('Сохранено: 4 домой, 1 в покупки');break;
+ }
+});
+document.addEventListener('input',e=>{if(e.target.id==='q'){S.q=e.target.value;const pos=e.target.selectionStart;render();const i=$('#q');i.focus();i.setSelectionRange(pos,pos)}});
+document.addEventListener('submit',e=>{if(e.target.id==='addf'){e.preventDefault();const v=$('#addi').value.trim();if(!v)return;if(S.list==='buy')shop.unshift({id:Date.now(),n:v,q:'',g:'Прочее',f:'вручную',w:'m'});else home.unshift({id:Date.now(),n:v,q:1,u:'шт',loc:'Холодильник'});render();toast('Добавлено: '+esc(v))}});
+document.addEventListener('keydown',e=>{if(S.view==='cook'){if(e.key==='ArrowRight')document.querySelector('[data-act=next]')?.click();if(e.key==='ArrowLeft')document.querySelector('[data-act=prev]')?.click()}if(e.key==='Escape')closeSheet()});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&S.view==='cook')wake(true)});
+try{const f=+localStorage.getItem('pk-fs');if(f)S.fs=f}catch(_){}
+
+// ---------- doc tables ----------
+const AN=[['Paprika','Режим готовки без гашения экрана, тап по ингредиенту, масштабирование порций, импорт по ссылке','Платные приложения под каждую платформу, нет совместной работы'],
+['Crouton','Шаги по одному экрану, количества в тексте шага, таймеры из текста','Только iOS'],
+['Mealime','План в пару тапов, список покупок, сгруппированный по отделам, простые рецепты','Только ужины, американская кухня'],
+['Ollie','Подбор недели под семью, обучение на оценках, использование того, что в холодильнике','Подписка ~$10/мес, только iOS, нет русского'],
+['Samsung Food (Whisk)','Сохранение рецептов с любых сайтов, КБЖУ, общие коллекции','Автоплан только в платном Food+, тяжёлый интерфейс'],
+['Mealie / Tandoor','Self-hosted, парсер JSON-LD, планы и покупки — образец модели данных','Нет умного подбора, интерфейс не для телефона у плиты'],
+['AnyList, Bring!, «Купи батон»','Общий список в реальном времени, отделы, «кто добавил», режим магазина','Не связаны с планом и тем, что есть дома'],
+['Grocy','Учёт продуктов со сроками и списанием при готовке','Слишком подробная складская бухгалтерия для семьи'],
+['Leaf-Menu, Готовька, Eaty','Меню из того, что дома, на русском','Нет учёта посуды, нет совместной работы, маленькие базы']];
+$('#anTb').innerHTML=AN.map(a=>`<tr><td><b>${a[0]}</b></td><td>${a[1]}</td><td class="muted">${a[2]}</td></tr>`).join('');
+const SRC=[['eda.ru','57 819 (sitemap)','да, число голосов (у брауни 3 435)','на порцию','да, и у шагов','да','<span class="v1">основной</span>'],
+['food.ru','~167 тыс. URL в sitemap','да, число голосов','на порцию','да','да, «2 зубчик = 10 г»','<span class="v1">основной</span>'],
+['povarenok (датасет d0rj)','154 158','нет, только просмотры','на 100 г и на блюдо','URL, сайт отдаёт 403','частично','<span class="v1">объём</span>'],
+['povarenok (датасет dim)','25 114 уникальных','лайки','нет','нет','нет','<span class="v2">для ранжирования</span>'],
+['gastronom.ru','не считал','да, но мало голосов','да','да','нет','<span class="v2">дополнительно</span>'],
+['edimdoma.ru','не считал','нет в разметке','да','да','да','<span class="v2">дополнительно</span>'],
+['1000.menu','не считал','microdata, отзывы','частично','да','да','<span class="v2">разбор HTML</span>'],
+['iamcook.ru','не считал','да','только ккал','да','ингредиентов нет в JSON-LD','<span class="v3">слабый</span>'],
+['RuRecipes-93k (russianfood)','92 144','нет','нет','URL','нет количеств','<span class="v3">не берём</span>']];
+$('#srcTb').innerHTML=SRC.map(r=>`<tr>${r.map((c,i)=>`<td>${i===0?'<b>'+c+'</b>':c}</td>`).join('')}</tr>`).join('');
+const FL=[['Список URL','sitemap eda.ru и food.ru, разделы кухонь: русская, казахская, узбекская, европейская'],['Скачать и разобрать','JSON-LD Recipe: шаги, ингредиенты, рейтинг, КБЖУ, время, кухня; 1 запрос в 2–3 с'],['Нормализовать','ингредиенты → справочник (синонимы, отдел, граммы), qty/unit/grams'],['Разметить шаги','LLM ставит ссылки на ингредиенты и таймеры, человек правит'],['Оценить','клетчатка, доля жира, сложность, посуда, «экзотичность»'],['Склеить дубли','одинаковое название и состав → одна карточка, лучший источник показывается первым, остальные — «ещё 3 варианта»'],['Ранжировать','байесовский рейтинг: голоса eda/food, лайки и просмотры povarenok приводятся к одной шкале']];
+$('#flow').innerHTML=FL.map(([a,b])=>`<div><b>${a}</b><span>${b}</span></div>`).join('');
+const FL2=[['План недели','блюда × порции → ингредиенты в граммах'],['Минус «Дома»','что есть, с учётом «мало»'],['Слить','одинаковые продукты, шт ↔ г'],['Плюс ручное','позиции, добавленные людьми, не трогаем'],['По отделам','порядок под свой магазин']];
+$('#flow2').innerHTML=FL2.map(([a,b])=>`<div><b>${a}</b><span>${b}</span></div>`).join('');
+const FL3=[['Голос','кнопка на неделе, в «Купить», в «Дома» или голосовое боту'],['STT','OpenAI-совместимый /v1/audio/transcriptions → текст'],['Hermes','текст + экран + пространство; читает через food_* MCP'],['Предложение','food_propose: изменения и «запомню», ничего не применено'],['Подтверждение','шторка или кнопки в боте → food_proposal_apply, SSE второму участнику']];
+$('#flow3').innerHTML=FL3.map(([a,b])=>`<div><b>${a}</b><span>${b}</span></div>`).join('');
+const TL=[['food_recipe_search','поиск по названию и продуктам с фильтрами кухни, времени, посуды и «есть дома»'],['food_recipe_get','рецепт целиком под заданные порции'],['food_recipe_import','импорт по ссылке (JSON-LD)'],['food_plan_get','план недели с КБЖУ и клетчаткой по дням'],['food_plan_suggest','кандидаты на слот с причинами (серверный ранжировщик)'],['food_plan_set','поставить, заменить или убрать блюдо в слоте'],['food_pantry_list / _upsert','что есть дома, изменения количеств и сроков'],['food_shopping_list / _add / _check','список покупок'],['food_prefs_get / _set','посуда пространства, аллергии и «не ем» участников'],['food_feedback','оценка блюда, «больше не предлагать» и причина'],['food_propose','собрать изменения в одно предложение для подтверждения (ничего не применяет)'],['food_proposal_apply / _reject','применить или отклонить предложение'],['food_prefs_remember','записать причину как предпочтение участника: «плов — на грудке»']];
+$('#tools').innerHTML=TL.map(([a,b])=>`<div><code>${a}</code><span>${b}</span></div>`).join('');
+const SC=[['food_recipes','',['id, workspace_id <span>NULL = каталог</span>','source, source_url, source_id','title, description, cuisine, course','servings, total_min, difficulty','rating_value, rating_count, views','kcal, protein, fat, carbs, fiber <span>на порцию</span>','health_flags[] <span>fiber_high, low_fat</span>','image_url, image_key, imported_at']],
+['food_recipe_ingredients','',['recipe_id, pos, group_name','ingredient_id → food_ingredients','raw <span>«Чеснок 2 зубчик»</span>','qty, unit, grams, optional']],
+['food_recipe_steps','',['recipe_id, pos, text','refs jsonb <span>[{ingredient_pos, share}]</span>','timer_sec, image_url']],
+['food_ingredients','',['id, name, synonyms[]','aisle <span>отдел магазина</span>','piece_grams, staple <span>соль, масло</span>','per100: kcal, p, f, c, fiber','allergens[], fdc_id <span>USDA</span>']],
+['food_equipment','',['code, name <span>oven, multicooker, kazan…</span>','food_recipe_equipment(recipe_id, code)']],
+['food_prefs','g',['workspace_id, equipment[]','weekday_max_min, weekend_max_min','meals jsonb <span>приёмы: будни/выходные</span>','food_member_prefs(user_id, allergens[], dislikes[], notes[])']],
+['food_recipe_feedback','g',['workspace_id, recipe_id, user_id','stars, note, never_suggest','reason <span>«жирно», «долго», «не люблю нут»</span>','cooked_at']],
+['food_proposals','g',['id, workspace_id, user_id','source <span>voice | chat | mcp</span>','transcript, explanation','ops jsonb <span>изменения плана и списков</span>','memories jsonb <span>что запомнить</span>','status <span>pending | applied | rejected</span>, expires_at']],
+['food_recipes (дубли)','',['canonical_id → food_recipes','dedupe_key <span>норм. название + состав</span>','rating_bayes <span>общая шкала</span>']],
+['food_plan_entries','g',['workspace_id, day, slot','recipe_id, servings','cook_mode <span>cook | leftover</span>','leftover_of → entry, note, version','updated_by, updated_at']],
+['food_pantry_items','p',['workspace_id, ingredient_id?, name','qty, unit, level <span>есть/мало/нет</span>','location, expires_on','version, updated_by']],
+['food_shopping_items','p',['workspace_id, ingredient_id?, name','qty, unit, aisle','needed_for jsonb <span>[entry_id]</span>','origin <span>plan | manual | voice</span>','checked_by, checked_at, version']]];
+$('#schema').innerHTML=SC.map(([n,c,f])=>`<div class="ent ${c}"><h4>${n}</h4><ul>${f.map(x=>`<li>${x}</li>`).join('')}</ul></div>`).join('');
+
+render();
+}
+</script>
+</body>
+</html>

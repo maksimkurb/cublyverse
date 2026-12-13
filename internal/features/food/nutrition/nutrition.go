@@ -17,6 +17,11 @@ const (
 	LowFatGrams = 10.0
 )
 
+// MaxPortionKcal is the most a serving can plausibly hold; the importer drops
+// source values above it too. A calculation above it comes from a typo in an
+// amount («1500 кг» of onion) and is thrown away whole.
+const MaxPortionKcal = 2500
+
 // Per100 is the nutrition of 100 g of an ingredient; a nil value is unknown.
 type Per100 struct {
 	Kcal, Protein, Fat, Carbs, Fiber *float64
@@ -49,7 +54,8 @@ type Result struct {
 // Portion adds up the lines and divides by servings. A line counts when it has
 // an approved ingredient and grams; a non-optional line that cannot count is a
 // gap (it makes the fibre partial and the macros incomplete). servings of nil
-// or below 1 give an empty Result: the per-serving amount is unknown.
+// or below 1, and a serving above MaxPortionKcal, give an empty Result: the
+// per-serving amount is unknown or not believable.
 func Portion(lines []Line, servings *int32) Result {
 	if servings == nil || *servings < 1 {
 		return Result{}
@@ -81,6 +87,9 @@ func Portion(lines []Line, servings *int32) Result {
 			sums[i].v += *l.Grams * *v / 100
 			sums[i].any = true
 		}
+	}
+	if sums[0].any && sums[0].v/float64(*servings) > MaxPortionKcal {
+		return Result{}
 	}
 	per := func(i int) *float64 {
 		if !sums[i].any {

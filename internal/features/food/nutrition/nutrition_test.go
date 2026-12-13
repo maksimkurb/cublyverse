@@ -36,6 +36,7 @@ func TestPortion(t *testing.T) {
 		{"servings zero", []Line{{Per100: veg, Grams: f(100)}}, n(0), nil, false, false, nil},
 		{"nothing counts", []Line{{Per100: veg}, {Grams: f(10)}}, n(2), nil, false, false, nil},
 		{"no lines", nil, n(2), nil, false, false, nil},
+		{"an absurd amount is thrown away", []Line{{Per100: veg, Grams: f(1500000)}, {Per100: veg, Grams: f(100)}}, n(6), nil, false, false, nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

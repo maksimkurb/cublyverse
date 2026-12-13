@@ -636,7 +636,7 @@ NFR-PERF-5)
   `purchase_id`.
 (FR-SHOP-6, FR-PANTRY-3)
 
-### ⬜ F6-4 — Отметки слота и списание · M
+### ✅ F6-4 — Отметки слота и списание · M
 Что сделать: `POST /plan/{day}/{slot}/cooked|skip|reopen|move` (DESIGN §10).
 Списание: `pantry_id` должен быть строкой «Дома» пространства, иначе
 `409 pantry_changed` и ничего не меняется; пустой `writeoff` — без списания;

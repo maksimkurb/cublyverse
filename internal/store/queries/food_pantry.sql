@@ -55,3 +55,11 @@ LEFT JOIN food_ingredients i ON i.id = ri.ingredient_id
 WHERE ri.recipe_id = ANY(sqlc.arg(ids)::uuid[])
   AND (r.workspace_id = sqlc.arg(workspace_id) OR r.workspace_id IS NULL)
 ORDER BY ri.recipe_id, ri.pos;
+
+-- name: ListFoodPantryItemsForUpdate :many
+-- The write-off rows of F6-4, locking them: a concurrent "Дома" change waits
+-- for the cooked transaction, so the check and the deduction are atomic.
+SELECT * FROM food_pantry_items
+WHERE workspace_id = $1
+  AND id = ANY(sqlc.arg(ids)::uuid[])
+FOR UPDATE;

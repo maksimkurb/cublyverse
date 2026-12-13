@@ -40,9 +40,11 @@ const MaxCommentRunes = 2000
 
 // PlanConflictError is a 409 on a plan slot: the slot holds something else
 // than the client saw. Entry is the fresh state (nil when the slot is empty).
+// Message overrides the default screen text for Code when set.
 type PlanConflictError struct {
-	Code  string
-	Entry *PlanEntry
+	Code    string
+	Entry   *PlanEntry
+	Message string
 }
 
 func (e *PlanConflictError) Error() string { return "food: conflict " + e.Code }

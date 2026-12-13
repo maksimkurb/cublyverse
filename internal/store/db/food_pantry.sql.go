@@ -221,6 +221,53 @@ func (q *Queries) ListFoodPantryItems(ctx context.Context, workspaceID pgtype.UU
 	return items, nil
 }
 
+const listFoodPantryItemsForUpdate = `-- name: ListFoodPantryItemsForUpdate :many
+SELECT id, workspace_id, ingredient_id, name, qty, unit, level, location, expires_on, purchase_id, updated_by, updated_at FROM food_pantry_items
+WHERE workspace_id = $1
+  AND id = ANY($2::uuid[])
+FOR UPDATE
+`
+
+type ListFoodPantryItemsForUpdateParams struct {
+	WorkspaceID pgtype.UUID   `json:"workspace_id"`
+	Ids         []pgtype.UUID `json:"ids"`
+}
+
+// The write-off rows of F6-4, locking them: a concurrent "Дома" change waits
+// for the cooked transaction, so the check and the deduction are atomic.
+func (q *Queries) ListFoodPantryItemsForUpdate(ctx context.Context, arg ListFoodPantryItemsForUpdateParams) ([]FoodPantryItem, error) {
+	rows, err := q.db.Query(ctx, listFoodPantryItemsForUpdate, arg.WorkspaceID, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []FoodPantryItem{}
+	for rows.Next() {
+		var i FoodPantryItem
+		if err := rows.Scan(
+			&i.ID,
+			&i.WorkspaceID,
+			&i.IngredientID,
+			&i.Name,
+			&i.Qty,
+			&i.Unit,
+			&i.Level,
+			&i.Location,
+			&i.ExpiresOn,
+			&i.PurchaseID,
+			&i.UpdatedBy,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const updateFoodPantryItem = `-- name: UpdateFoodPantryItem :one
 UPDATE food_pantry_items
 SET name          = coalesce($1::text, name),

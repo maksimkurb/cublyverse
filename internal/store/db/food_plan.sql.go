@@ -498,6 +498,48 @@ func (q *Queries) ListFoodPlanSlotDays(ctx context.Context, arg ListFoodPlanSlot
 	return items, nil
 }
 
+const moveFoodPlanEntry = `-- name: MoveFoodPlanEntry :one
+UPDATE food_plan_entries
+SET day        = $2,
+    slot       = $3,
+    status     = 'planned',
+    version    = version + 1,
+    updated_at = now()
+WHERE id = $1
+RETURNING id, workspace_id, day, slot, recipe_id, title_snapshot, servings, cook_mode, leftover_of, status, version, updated_by, updated_at
+`
+
+type MoveFoodPlanEntryParams struct {
+	ID   pgtype.UUID `json:"id"`
+	Day  pgtype.Date `json:"day"`
+	Slot string      `json:"slot"`
+}
+
+// A move of a skipped entry of F6-4: the slot and the status (back to
+// planned) change and the version grows. A concurrent move into the same
+// slot waits for the first transaction on the unique key; the caller treats
+// the violation as "slot taken".
+func (q *Queries) MoveFoodPlanEntry(ctx context.Context, arg MoveFoodPlanEntryParams) (FoodPlanEntry, error) {
+	row := q.db.QueryRow(ctx, moveFoodPlanEntry, arg.ID, arg.Day, arg.Slot)
+	var i FoodPlanEntry
+	err := row.Scan(
+		&i.ID,
+		&i.WorkspaceID,
+		&i.Day,
+		&i.Slot,
+		&i.RecipeID,
+		&i.TitleSnapshot,
+		&i.Servings,
+		&i.CookMode,
+		&i.LeftoverOf,
+		&i.Status,
+		&i.Version,
+		&i.UpdatedBy,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const promoteFoodPlanLeftover = `-- name: PromoteFoodPlanLeftover :exec
 UPDATE food_plan_entries
 SET cook_mode   = 'cook',
@@ -566,6 +608,44 @@ type SetFoodPlanEntryServingsParams struct {
 // sees a single change (F5-4).
 func (q *Queries) SetFoodPlanEntryServings(ctx context.Context, arg SetFoodPlanEntryServingsParams) (FoodPlanEntry, error) {
 	row := q.db.QueryRow(ctx, setFoodPlanEntryServings, arg.ID, arg.Servings)
+	var i FoodPlanEntry
+	err := row.Scan(
+		&i.ID,
+		&i.WorkspaceID,
+		&i.Day,
+		&i.Slot,
+		&i.RecipeID,
+		&i.TitleSnapshot,
+		&i.Servings,
+		&i.CookMode,
+		&i.LeftoverOf,
+		&i.Status,
+		&i.Version,
+		&i.UpdatedBy,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const setFoodPlanEntryStatus = `-- name: SetFoodPlanEntryStatus :one
+UPDATE food_plan_entries
+SET status     = $2,
+    version    = version + 1,
+    updated_at = now()
+WHERE id = $1
+RETURNING id, workspace_id, day, slot, recipe_id, title_snapshot, servings, cook_mode, leftover_of, status, version, updated_by, updated_at
+`
+
+type SetFoodPlanEntryStatusParams struct {
+	ID     pgtype.UUID `json:"id"`
+	Status string      `json:"status"`
+}
+
+// A slot mark of F6-4 (cooked, skipped, back to planned): the status changes
+// and the version grows, so clients holding the entry see 409 plan_changed on
+// their next write. The caller holds the row lock from GetFoodPlanEntry.
+func (q *Queries) SetFoodPlanEntryStatus(ctx context.Context, arg SetFoodPlanEntryStatusParams) (FoodPlanEntry, error) {
+	row := q.db.QueryRow(ctx, setFoodPlanEntryStatus, arg.ID, arg.Status)
 	var i FoodPlanEntry
 	err := row.Scan(
 		&i.ID,

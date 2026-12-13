@@ -220,6 +220,9 @@ type Deps struct {
 	// Craft backs the catalogue, stock and reference operations. It is always
 	// wired by internal/app.
 	Craft CraftService
+	// FoodVoice is reported as features.food_voice in GET /me: true when the
+	// speech-to-text and agent endpoints are configured.
+	FoodVoice bool
 	// Images proxies product photos. Without it items carry no proxied address.
 	Images ImageProxy
 }

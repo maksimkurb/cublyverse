@@ -246,3 +246,55 @@ func TestNewLoggerFormats(t *testing.T) {
 		})
 	}
 }
+
+func TestFoodConfig(t *testing.T) {
+	base := map[string]string{"DATABASE_URL": "postgres://u:p@localhost/db", "PUBLIC_BASE_URL": "https://cv.example"}
+	with := func(extra map[string]string) func(string) string {
+		m := map[string]string{}
+		for k, v := range base {
+			m[k] = v
+		}
+		for k, v := range extra {
+			m[k] = v
+		}
+		return env(m)
+	}
+
+	cfg, err := LoadFrom(with(nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := cfg.Food
+	if f.VoiceEnabled() || f.EnrichDailyLimit != 500 || f.ImportDelay != 2500*time.Millisecond || f.ImportSync ||
+		f.ImportUserAgent != "CublyverseBot/1.0 (+https://cv.example)" || f.STTTimeout != 10*time.Second || f.AgentTimeout != 25*time.Second {
+		t.Errorf("defaults = %+v", f)
+	}
+
+	cfg, err = LoadFrom(with(map[string]string{
+		"FOOD_STT_BASE_URL": "http://stt:8000/", "FOOD_STT_MODEL": "w",
+		"FOOD_AGENT_BASE_URL": "http://hermes:9", "FOOD_AGENT_MODEL": "h", "FOOD_AGENT_API_KEY": "k",
+		"FOOD_ENRICH_DAILY_LIMIT": "7", "FOOD_IMPORT_SYNC": "1", "FOOD_IMPORT_DELAY": "3s",
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	f = cfg.Food
+	if !f.VoiceEnabled() || f.STT.BaseURL != "http://stt:8000" || f.EnrichModel != "h" || f.EnrichDailyLimit != 7 || !f.ImportSync || f.ImportDelay != 3*time.Second {
+		t.Errorf("values = %+v", f)
+	}
+
+	cfg, _ = LoadFrom(with(map[string]string{"FOOD_STT_BASE_URL": "http://stt", "FOOD_STT_MODEL": "w", "FOOD_AGENT_BASE_URL": "http://a"}))
+	if cfg.Food.VoiceEnabled() {
+		t.Error("voice enabled without agent model")
+	}
+
+	for name, extra := range map[string]map[string]string{
+		"delay":  {"FOOD_IMPORT_DELAY": "1s"},
+		"limit":  {"FOOD_ENRICH_DAILY_LIMIT": "x"},
+		"urlbad": {"FOOD_AGENT_BASE_URL": "not-a-url"},
+	} {
+		if _, err := LoadFrom(with(extra)); err == nil {
+			t.Errorf("%s: want error", name)
+		}
+	}
+}

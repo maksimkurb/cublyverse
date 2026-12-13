@@ -46,7 +46,7 @@ func (h *handlers) GetMe(ctx context.Context, _ gen.GetMeRequestObject) (gen.Get
 	if err != nil {
 		return nil, err
 	}
-	return gen.GetMe200JSONResponse(meFromProfile(profile)), nil
+	return gen.GetMe200JSONResponse(h.meFromProfile(profile)), nil
 }
 
 // UpdateMe implements PATCH /api/v1/me.
@@ -67,7 +67,7 @@ func (h *handlers) UpdateMe(ctx context.Context, request gen.UpdateMeRequestObje
 	if err != nil {
 		return nil, err
 	}
-	return gen.UpdateMe200JSONResponse(meFromProfile(profile)), nil
+	return gen.UpdateMe200JSONResponse(h.meFromProfile(profile)), nil
 }
 
 // Logout implements POST /api/v1/auth/logout. Revoking is idempotent: a client
@@ -115,7 +115,7 @@ func (h *handlers) AuthTelegram(ctx context.Context, request gen.AuthTelegramReq
 	case auth.TelegramStatusOK:
 		token := result.Session.Token
 		expiresAt := result.Session.ExpiresAt
-		user := meFromProfile(result.Profile)
+		user := h.meFromProfile(result.Profile)
 		return gen.AuthTelegram200JSONResponse(gen.TelegramAuthResponse{
 			Status:    gen.Ok,
 			Token:     &token,
@@ -146,7 +146,7 @@ func (h *handlers) currentProfile(ctx context.Context) (auth.Profile, error) {
 }
 
 // meFromProfile maps the service profile to the API schema.
-func meFromProfile(profile auth.Profile) gen.Me {
+func (h *handlers) meFromProfile(profile auth.Profile) gen.Me {
 	me := gen.Me{
 		Id:           profile.User.ID,
 		Email:        profile.User.Email,
@@ -154,10 +154,10 @@ func meFromProfile(profile auth.Profile) gen.Me {
 		DeliveryMode: gen.DeliveryMode(profile.User.DeliveryMode),
 		CreatedAt:    profile.User.CreatedAt,
 		Bindings:     make([]gen.Binding, 0, len(profile.Bindings)),
-		// Voice requests arrive with their own story; until then the flag is off.
+		// Only the flag is exposed, never the endpoint addresses or keys.
 		Features: &struct {
 			FoodVoice bool `json:"food_voice"`
-		}{FoodVoice: false},
+		}{FoodVoice: h.deps.FoodVoice},
 	}
 	for _, binding := range profile.Bindings {
 		me.Bindings = append(me.Bindings, gen.Binding{

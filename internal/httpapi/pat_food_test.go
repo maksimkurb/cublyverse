@@ -17,6 +17,8 @@ func TestPatPermissionHasNoFoodEntry(t *testing.T) {
 		"/workspaces/6f1c0a3e-5b9d-4a1f-9c2b-7e8d0f1a2b3c/food/recipes/1",
 		"/workspaces/6f1c0a3e-5b9d-4a1f-9c2b-7e8d0f1a2b3c/food/pantry",
 		"/workspaces/6f1c0a3e-5b9d-4a1f-9c2b-7e8d0f1a2b3c/food/pantry/6f1c0a3e-5b9d-4a1f-9c2b-7e8d0f1a2b3d/adjust",
+		"/workspaces/6f1c0a3e-5b9d-4a1f-9c2b-7e8d0f1a2b3c/food/recipes",
+		"/workspaces/6f1c0a3e-5b9d-4a1f-9c2b-7e8d0f1a2b3c/food/recipes/6f1c0a3e-5b9d-4a1f-9c2b-7e8d0f1a2b3d",
 		"/workspaces/6f1c0a3e-5b9d-4a1f-9c2b-7e8d0f1a2b3c/food/stream",
 	}
 	methods := []string{http.MethodGet, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete}

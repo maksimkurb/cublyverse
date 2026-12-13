@@ -325,3 +325,29 @@ func TestDedupeStage(t *testing.T) {
 		}
 	})
 }
+
+// TestDedupeViewsTieBreak checks that an equal rating_bayes leaves the main
+// version to the recipe with more views (DESIGN §3).
+func TestDedupeViewsTieBreak(t *testing.T) {
+	ctx := context.Background()
+	st := newStore(t)
+	pipe := importer.NewPipeline(importer.DefaultStages()...)
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := st.Pool().Exec(ctx, sql, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec(`INSERT INTO food_ingredients (name, synonyms, status) VALUES
+		('ксилофон', '{}', 'approved') ON CONFLICT DO NOTHING`)
+	x := line("Ксилофон", "100 г")
+	importTitled(t, st, pipe, 40, "Вью тест", x)
+	importTitled(t, st, pipe, 41, "Вью тест", x)
+	// Same rating, different views; the election must not depend on the id.
+	exec(`UPDATE food_recipes SET rating_bayes = 4.2, rating_count = 0, views = 500 WHERE source_id = '40'`)
+	exec(`UPDATE food_recipes SET rating_bayes = 4.2, rating_count = 0, views = 9000 WHERE source_id = '41'`)
+	if _, err := pipe.Recompute(ctx, st, food.LockClassFood, quiet(), importer.DedupeStageName); err != nil {
+		t.Fatal(err)
+	}
+	wantGroup(t, st, 41, 40)
+}

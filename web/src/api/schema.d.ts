@@ -1556,6 +1556,83 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{id}/food/recipes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Search recipes of the catalogue and the space
+         * @description Searches the shared catalogue (main versions of duplicate groups only)
+         *     and the recipes of the space. A query word is folded the same way as
+         *     the catalogue search index (lower case, `ё` as `е`) and matched against
+         *     the title and description with full-text search and trigrams, and
+         *     against the reference ingredients (synonyms first, then trigrams): a
+         *     query of several products finds recipes containing all of them, so
+         *     `свекла`, `свёкла` and `буряк` find the same recipes. Without `q` the
+         *     order is `rating_bayes` first; with `q` the score mixes the full-text
+         *     rank, the share of recognised products and `rating_bayes`. One card per
+         *     dish group, with `variants_count` ("ещё N варианта"). Recipes without
+         *     the equipment of the space are hidden by default and counted in
+         *     `hidden_by_equipment`; `all_equipment=false` shows them with
+         *     `missing_equipment`. Recipes unsafe for any member (an allergen, a
+         *     "never eat" product, or an unrecognised ingredient while somebody has
+         *     an allergy) never appear here, and a group whose main version is unsafe
+         *     is hidden as a whole. Only the page carries the `have` share. Session
+         *     only: a personal access token gets `403`.
+         */
+        get: operations["searchFoodRecipes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{id}/food/recipes/{rid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+                /** @description Id of the recipe. */
+                rid: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * Recipe card for chosen servings
+         * @description The full card: ingredients scaled to `servings` (quantities in the
+         *     list; nutrition stays per portion), each line marked `have`, `low` or
+         *     `none` from what is at home, steps, equipment, labels, nutrition per
+         *     portion, the source link for catalogue recipes, and the other versions
+         *     of the dish group. A recipe unsafe for somebody opens anyway, with
+         *     `unsafe_for` and a `warning`; a recipe of a switched-off source opens
+         *     with `source_disabled` and a note. Session only: a personal access
+         *     token gets `403`.
+         */
+        get: operations["getFoodRecipe"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2168,6 +2245,284 @@ export interface components {
              * @description Amount to add; negative takes away.
              */
             delta: number;
+        };
+        /** @description One dish group in the search results (its main version). */
+        FoodRecipeSummary: {
+            /** @description Id of the recipe (the main version of the group). */
+            id: string;
+            /** @description Title of the recipe. */
+            title: string;
+            /** @description Photo address; `null` for catalogue recipes without a photo (the client shows a placeholder). */
+            image_url: string | null;
+            /** @description Cooking time in minutes; `null` when the source did not say. */
+            total_min: number | null;
+            /** @description Portions the recipe is written for. */
+            servings: number;
+            /** @description Cuisine code from the reference table. */
+            cuisine: string | null;
+            /** @description Course tags of the source. */
+            course: string[];
+            /** @description Dish type code (`soup`, `stew`, `main`, `side`, `salad`, `porridge`, `breakfast`, `bake`, `dessert`, `drink`, `snack`, `other`). */
+            dish_type: string;
+            /** @description Main protein code (`chicken`, `turkey`, `duck`, `goose`, `beef`, `pork`, `lamb`, `rabbit`, `game`, `fish`, `legume`, `dairy`, `egg`, `none`). */
+            protein_kind: string;
+            /**
+             * Format: double
+             * @description Mean rating of the source; `null` when the source gave none.
+             */
+            rating_value: number | null;
+            /** @description Number of votes the source counted. */
+            rating_count: number;
+            /** @description Views counted by the source. */
+            views: number;
+            /** @description Likes counted by the source; `null` when the source did not say. */
+            likes: number | null;
+            /**
+             * Format: double
+             * @description Bayesian mean on the common scale; the default order.
+             */
+            rating_bayes: number;
+            /**
+             * Format: double
+             * @description Energy per portion; `null` when unknown.
+             */
+            kcal: number | null;
+            /**
+             * Format: double
+             * @description Protein per portion in grams; `null` when unknown.
+             */
+            protein: number | null;
+            /**
+             * Format: double
+             * @description Fat per portion in grams; `null` when unknown.
+             */
+            fat: number | null;
+            /**
+             * Format: double
+             * @description Carbohydrates per portion in grams; `null` when unknown.
+             */
+            carbs: number | null;
+            /**
+             * Format: double
+             * @description Fibre per portion in grams; `null` when unknown.
+             */
+            fiber: number | null;
+            /** @description True when some ingredients had no grams and the fibre is understated. */
+            fiber_partial: boolean;
+            /** @description Labels per portion (`fiber_high`, `low_fat`). */
+            labels: string[];
+            /** @description Source code (`povarenok`, `eda`, `foodru`, `url`, `manual`). */
+            source_code: string;
+            /** @description Human readable source name. */
+            source_name: string;
+            /** @description Link to the original; `null` for space recipes without one. */
+            source_url: string | null;
+            /** @description Equipment the recipe needs. */
+            equipment: string[];
+            /** @description Equipment the recipe needs that the space has not got; empty when it all fits. */
+            missing_equipment: string[];
+            /** @description Ingredient lines already at home. */
+            have_have: number;
+            /** @description Ingredient lines in total. */
+            have_total: number;
+            /**
+             * Format: double
+             * @description Share at home (`have_have / have_total`); `null` for a recipe without lines.
+             */
+            have_share: number | null;
+            /** @description Other versions of the dish group ("ещё N варианта"). */
+            variants_count: number;
+        };
+        /** @description One page of the recipe search. */
+        FoodRecipeList: {
+            /** @description Main versions of the dish groups, best first. */
+            items: components["schemas"]["FoodRecipeSummary"][];
+            /** @description Cursor for the next page; `null` when this page is last. */
+            next_cursor: string | null;
+            /** @description Matches hidden for missing equipment (shown with `all_equipment=false`). */
+            hidden_by_equipment: number;
+        };
+        /** @description One ingredient line scaled to the chosen servings. */
+        FoodRecipeIngredient: {
+            /** @description Position of the line in the recipe. */
+            pos: number;
+            /** @description Group of the line (dough, filling); `null` when flat. */
+            group_name: string | null;
+            /** @description Reference ingredient; `null` means "not recognised". */
+            ingredient_id: string | null;
+            /** @description Name of the reference ingredient; `null` when not recognised. */
+            ingredient_name: string | null;
+            /** @description The line as written by the source. */
+            raw: string;
+            /**
+             * Format: double
+             * @description Quantity scaled to the chosen servings; `null` means "to taste".
+             */
+            qty: number | null;
+            /**
+             * Format: double
+             * @description End of a scaled range; `null` when not a range.
+             */
+            qty_max: number | null;
+            /** @description Unit code of `qty`; `null` is a bare count. */
+            unit: string | null;
+            /**
+             * Format: double
+             * @description Weight scaled to the chosen servings in grams; `null` when unknown.
+             */
+            grams: number | null;
+            /** @description True for "to taste" and garnish lines. */
+            optional: boolean;
+            /** @description True for the main ingredient of the recipe. */
+            is_main: boolean;
+            /**
+             * @description How the line is covered by what is at home.
+             * @enum {string}
+             */
+            have: "have" | "low" | "none";
+            /** @description Scaled quantity for the screen ("470 г", "2½ ст. л.", "по вкусу"). */
+            display: string;
+        };
+        /** @description One cooking step. */
+        FoodRecipeStep: {
+            /** @description Position of the step. */
+            pos: number;
+            /** @description Text of the step. */
+            text: string;
+            /** @description Photo of the step; `null` when the source gave none. */
+            image_url: string | null;
+        };
+        /** @description Another version of the same dish group. */
+        FoodRecipeVariant: {
+            /** @description Id of the version. */
+            id: string;
+            /** @description Title of the version. */
+            title: string;
+            /**
+             * Format: double
+             * @description Bayesian mean of the version.
+             */
+            rating_bayes: number;
+            /** @description Number of votes the source counted. */
+            rating_count: number;
+            /** @description Human readable source name. */
+            source_name: string;
+        };
+        /** @description A member the recipe is unsafe for. */
+        FoodRecipeUnsafeMember: {
+            /** @description Id of the member. */
+            user_id: string;
+            /** @description Name of the member. */
+            display_name: string;
+        };
+        /** @description The full recipe for chosen servings. */
+        FoodRecipeCard: {
+            /** @description Id of the recipe. */
+            id: string;
+            /** @description Title of the recipe. */
+            title: string;
+            /** @description Description of the source; empty when the source gave none. */
+            description: string;
+            /** @description Photo address; `null` for catalogue recipes without a photo (the client shows a placeholder). */
+            image_url: string | null;
+            /** @description Cooking time in minutes; `null` when the source did not say. */
+            total_min: number | null;
+            /** @description Portions the quantities are scaled to. */
+            servings: number;
+            /** @description Portions the recipe is written for. */
+            base_servings: number;
+            /** @description Cuisine code from the reference table. */
+            cuisine: string | null;
+            /** @description Course tags of the source. */
+            course: string[];
+            /** @description Dish type code of the recipe. */
+            dish_type: string;
+            /** @description Main protein code of the recipe. */
+            protein_kind: string;
+            /**
+             * Format: double
+             * @description Mean rating of the source; `null` when the source gave none.
+             */
+            rating_value: number | null;
+            /** @description Number of votes the source counted. */
+            rating_count: number;
+            /** @description Views counted by the source. */
+            views: number;
+            /** @description Likes counted by the source; `null` when the source did not say. */
+            likes: number | null;
+            /**
+             * Format: double
+             * @description Bayesian mean on the common scale.
+             */
+            rating_bayes: number;
+            /**
+             * Format: double
+             * @description Energy per portion; `null` when unknown.
+             */
+            kcal: number | null;
+            /**
+             * Format: double
+             * @description Protein per portion in grams; `null` when unknown.
+             */
+            protein: number | null;
+            /**
+             * Format: double
+             * @description Fat per portion in grams; `null` when unknown.
+             */
+            fat: number | null;
+            /**
+             * Format: double
+             * @description Carbohydrates per portion in grams; `null` when unknown.
+             */
+            carbs: number | null;
+            /**
+             * Format: double
+             * @description Fibre per portion in grams; `null` when unknown.
+             */
+            fiber: number | null;
+            /** @description True when some ingredients had no grams and the fibre is understated. */
+            fiber_partial: boolean;
+            /** @description Labels per portion (`fiber_high`, `low_fat`). */
+            labels: string[];
+            /** @description Allergen codes found in the recipe. */
+            allergens: string[];
+            /** @description False when some ingredient is unrecognised; such a recipe is unsafe for anybody with an allergy. */
+            all_matched: boolean;
+            /** @description Source code (`povarenok`, `eda`, `foodru`, `url`, `manual`). */
+            source_code: string;
+            /** @description Human readable source name. */
+            source_name: string;
+            /** @description Link to the original; `null` for space recipes without one. */
+            source_url: string | null;
+            /** @description True when the source is switched off; the card opens anyway with a note. */
+            source_disabled: boolean;
+            /** @description Note about the source ("источник отключён"); `null` when the source is on. */
+            source_note: string | null;
+            /** @description Equipment the recipe needs. */
+            equipment: string[];
+            /** @description Equipment the recipe needs that the space has not got. */
+            missing_equipment: string[];
+            /** @description Ingredient lines scaled to `servings`. */
+            ingredients: components["schemas"]["FoodRecipeIngredient"][];
+            /** @description Cooking steps in order. */
+            steps: components["schemas"]["FoodRecipeStep"][];
+            /** @description Other versions of the dish group, best first (without this recipe). */
+            variants: components["schemas"]["FoodRecipeVariant"][];
+            /** @description Other versions of the dish group ("ещё N варианта"). */
+            variants_count: number;
+            /** @description Ingredient lines already at home. */
+            have_have: number;
+            /** @description Ingredient lines in total. */
+            have_total: number;
+            /**
+             * Format: double
+             * @description Share at home; `null` for a recipe without lines.
+             */
+            have_share: number | null;
+            /** @description Members the recipe is unsafe for; empty when safe for everybody. */
+            unsafe_for: components["schemas"]["FoodRecipeUnsafeMember"][];
+            /** @description Warning for the screen (`null` when safe and the source is on). */
+            warning: string | null;
         };
         /**
          * @description Payload of a `409` answer of the food module. `code` says what
@@ -6543,6 +6898,106 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+        };
+    };
+    searchFoodRecipes: {
+        parameters: {
+            query?: {
+                /** @description Free text; product words must all be in the recipe. */
+                q?: string;
+                /** @description Cuisine code from the reference table. */
+                cuisine?: string;
+                /** @description Cooking time limit in minutes; recipes without a time do not pass. */
+                max_min?: number;
+                /** @description Required labels, comma-separated (`fiber_high`, `low_fat`). */
+                labels?: string;
+                /** @description Meal slot the dish must fit (maps to dish types). */
+                meal?: "breakfast" | "lunch" | "dinner" | "snack";
+                /** @description `true` (default) hides recipes missing the equipment of the space; `false` shows them with `missing_equipment`. */
+                all_equipment?: boolean;
+                /** @description Minimum share of ingredients at home, 0 to 1. */
+                have_min?: number;
+                /** @description Opaque cursor from the previous page; absent for the first page. */
+                cursor?: string;
+                /** @description Page size, 1 to 50. */
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The page. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoodRecipeList"];
+                };
+            };
+            /** @description A filter value is invalid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getFoodRecipe: {
+        parameters: {
+            query?: {
+                /** @description Portions to scale the quantities to; defaults to the servings of the space. */
+                servings?: number;
+            };
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+                /** @description Id of the recipe. */
+                rid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The card. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoodRecipeCard"];
+                };
+            };
+            /** @description The servings value is invalid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
         };
     };
 }

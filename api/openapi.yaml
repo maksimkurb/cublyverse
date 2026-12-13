@@ -2811,6 +2811,175 @@ paths:
         "409":
           $ref: "#/components/responses/Conflict"
 
+  /workspaces/{id}/food/recipes:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+    get:
+      operationId: searchFoodRecipes
+      tags:
+        - food
+      summary: Search recipes of the catalogue and the space
+      description: |
+        Searches the shared catalogue (main versions of duplicate groups only)
+        and the recipes of the space. A query word is folded the same way as
+        the catalogue search index (lower case, `ё` as `е`) and matched against
+        the title and description with full-text search and trigrams, and
+        against the reference ingredients (synonyms first, then trigrams): a
+        query of several products finds recipes containing all of them, so
+        `свекла`, `свёкла` and `буряк` find the same recipes. Without `q` the
+        order is `rating_bayes` first; with `q` the score mixes the full-text
+        rank, the share of recognised products and `rating_bayes`. One card per
+        dish group, with `variants_count` ("ещё N варианта"). Recipes without
+        the equipment of the space are hidden by default and counted in
+        `hidden_by_equipment`; `all_equipment=false` shows them with
+        `missing_equipment`. Recipes unsafe for any member (an allergen, a
+        "never eat" product, or an unrecognised ingredient while somebody has
+        an allergy) never appear here, and a group whose main version is unsafe
+        is hidden as a whole. Only the page carries the `have` share. Session
+        only: a personal access token gets `403`.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      parameters:
+        - name: q
+          in: query
+          required: false
+          description: Free text; product words must all be in the recipe.
+          schema:
+            type: string
+        - name: cuisine
+          in: query
+          required: false
+          description: Cuisine code from the reference table.
+          schema:
+            type: string
+        - name: max_min
+          in: query
+          required: false
+          description: Cooking time limit in minutes; recipes without a time do not pass.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 1440
+        - name: labels
+          in: query
+          required: false
+          description: Required labels, comma-separated (`fiber_high`, `low_fat`).
+          schema:
+            type: string
+        - name: meal
+          in: query
+          required: false
+          description: Meal slot the dish must fit (maps to dish types).
+          schema:
+            type: string
+            enum: [breakfast, lunch, dinner, snack]
+        - name: all_equipment
+          in: query
+          required: false
+          description: "`true` (default) hides recipes missing the equipment of the space; `false` shows them with `missing_equipment`."
+          schema:
+            type: boolean
+            default: true
+        - name: have_min
+          in: query
+          required: false
+          description: Minimum share of ingredients at home, 0 to 1.
+          schema:
+            type: number
+            format: double
+            minimum: 0
+            maximum: 1
+        - name: cursor
+          in: query
+          required: false
+          description: Opaque cursor from the previous page; absent for the first page.
+          schema:
+            type: string
+        - name: limit
+          in: query
+          required: false
+          description: Page size, 1 to 50.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 20
+      responses:
+        "200":
+          description: The page.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FoodRecipeList"
+        "400":
+          description: A filter value is invalid.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /workspaces/{id}/food/recipes/{rid}:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+      - name: rid
+        in: path
+        required: true
+        description: Id of the recipe.
+        schema:
+          type: string
+    get:
+      operationId: getFoodRecipe
+      tags:
+        - food
+      summary: Recipe card for chosen servings
+      description: |
+        The full card: ingredients scaled to `servings` (quantities in the
+        list; nutrition stays per portion), each line marked `have`, `low` or
+        `none` from what is at home, steps, equipment, labels, nutrition per
+        portion, the source link for catalogue recipes, and the other versions
+        of the dish group. A recipe unsafe for somebody opens anyway, with
+        `unsafe_for` and a `warning`; a recipe of a switched-off source opens
+        with `source_disabled` and a note. Session only: a personal access
+        token gets `403`.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      parameters:
+        - name: servings
+          in: query
+          required: false
+          description: Portions to scale the quantities to; defaults to the servings of the space.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 24
+      responses:
+        "200":
+          description: The card.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FoodRecipeCard"
+        "400":
+          description: The servings value is invalid.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
 components:
   securitySchemes:
     bearerAuth:
@@ -3865,6 +4034,536 @@ components:
           type: number
           format: double
           description: Amount to add; negative takes away.
+
+    FoodRecipeSummary:
+      type: object
+      additionalProperties: false
+      description: One dish group in the search results (its main version).
+      required:
+        - id
+        - title
+        - image_url
+        - total_min
+        - servings
+        - cuisine
+        - course
+        - dish_type
+        - protein_kind
+        - rating_value
+        - rating_count
+        - views
+        - likes
+        - rating_bayes
+        - kcal
+        - protein
+        - fat
+        - carbs
+        - fiber
+        - fiber_partial
+        - labels
+        - source_code
+        - source_name
+        - source_url
+        - equipment
+        - missing_equipment
+        - have_have
+        - have_total
+        - have_share
+        - variants_count
+      properties:
+        id:
+          type: string
+          description: Id of the recipe (the main version of the group).
+        title:
+          type: string
+          description: Title of the recipe.
+        image_url:
+          type: string
+          nullable: true
+          description: Photo address; `null` for catalogue recipes without a photo (the client shows a placeholder).
+        total_min:
+          type: integer
+          nullable: true
+          description: Cooking time in minutes; `null` when the source did not say.
+        servings:
+          type: integer
+          description: Portions the recipe is written for.
+        cuisine:
+          type: string
+          nullable: true
+          description: Cuisine code from the reference table.
+        course:
+          type: array
+          items:
+            type: string
+            description: A course tag of the source.
+          description: Course tags of the source.
+        dish_type:
+          type: string
+          description: Dish type code (`soup`, `stew`, `main`, `side`, `salad`, `porridge`, `breakfast`, `bake`, `dessert`, `drink`, `snack`, `other`).
+        protein_kind:
+          type: string
+          description: Main protein code (`chicken`, `turkey`, `duck`, `goose`, `beef`, `pork`, `lamb`, `rabbit`, `game`, `fish`, `legume`, `dairy`, `egg`, `none`).
+        rating_value:
+          type: number
+          format: double
+          nullable: true
+          description: Mean rating of the source; `null` when the source gave none.
+        rating_count:
+          type: integer
+          description: Number of votes the source counted.
+        views:
+          type: integer
+          description: Views counted by the source.
+        likes:
+          type: integer
+          nullable: true
+          description: Likes counted by the source; `null` when the source did not say.
+        rating_bayes:
+          type: number
+          format: double
+          description: Bayesian mean on the common scale; the default order.
+        kcal:
+          type: number
+          format: double
+          nullable: true
+          description: Energy per portion; `null` when unknown.
+        protein:
+          type: number
+          format: double
+          nullable: true
+          description: Protein per portion in grams; `null` when unknown.
+        fat:
+          type: number
+          format: double
+          nullable: true
+          description: Fat per portion in grams; `null` when unknown.
+        carbs:
+          type: number
+          format: double
+          nullable: true
+          description: Carbohydrates per portion in grams; `null` when unknown.
+        fiber:
+          type: number
+          format: double
+          nullable: true
+          description: Fibre per portion in grams; `null` when unknown.
+        fiber_partial:
+          type: boolean
+          description: True when some ingredients had no grams and the fibre is understated.
+        labels:
+          type: array
+          items:
+            type: string
+            description: A label.
+          description: Labels per portion (`fiber_high`, `low_fat`).
+        source_code:
+          type: string
+          description: Source code (`povarenok`, `eda`, `foodru`, `url`, `manual`).
+        source_name:
+          type: string
+          description: Human readable source name.
+        source_url:
+          type: string
+          nullable: true
+          description: Link to the original; `null` for space recipes without one.
+        equipment:
+          type: array
+          items:
+            type: string
+            description: An equipment code.
+          description: Equipment the recipe needs.
+        missing_equipment:
+          type: array
+          items:
+            type: string
+            description: An equipment code.
+          description: Equipment the recipe needs that the space has not got; empty when it all fits.
+        have_have:
+          type: integer
+          description: Ingredient lines already at home.
+        have_total:
+          type: integer
+          description: Ingredient lines in total.
+        have_share:
+          type: number
+          format: double
+          nullable: true
+          description: Share at home (`have_have / have_total`); `null` for a recipe without lines.
+        variants_count:
+          type: integer
+          description: Other versions of the dish group ("ещё N варианта").
+
+    FoodRecipeList:
+      type: object
+      additionalProperties: false
+      description: One page of the recipe search.
+      required:
+        - items
+        - next_cursor
+        - hidden_by_equipment
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/FoodRecipeSummary'
+          description: Main versions of the dish groups, best first.
+        next_cursor:
+          type: string
+          nullable: true
+          description: Cursor for the next page; `null` when this page is last.
+        hidden_by_equipment:
+          type: integer
+          description: Matches hidden for missing equipment (shown with `all_equipment=false`).
+
+    FoodRecipeIngredient:
+      type: object
+      additionalProperties: false
+      description: One ingredient line scaled to the chosen servings.
+      required:
+        - pos
+        - group_name
+        - ingredient_id
+        - ingredient_name
+        - raw
+        - qty
+        - qty_max
+        - unit
+        - grams
+        - optional
+        - is_main
+        - have
+        - display
+      properties:
+        pos:
+          type: integer
+          description: Position of the line in the recipe.
+        group_name:
+          type: string
+          nullable: true
+          description: Group of the line (dough, filling); `null` when flat.
+        ingredient_id:
+          type: string
+          nullable: true
+          description: Reference ingredient; `null` means "not recognised".
+        ingredient_name:
+          type: string
+          nullable: true
+          description: Name of the reference ingredient; `null` when not recognised.
+        raw:
+          type: string
+          description: The line as written by the source.
+        qty:
+          type: number
+          format: double
+          nullable: true
+          description: Quantity scaled to the chosen servings; `null` means "to taste".
+        qty_max:
+          type: number
+          format: double
+          nullable: true
+          description: End of a scaled range; `null` when not a range.
+        unit:
+          type: string
+          nullable: true
+          description: Unit code of `qty`; `null` is a bare count.
+        grams:
+          type: number
+          format: double
+          nullable: true
+          description: Weight scaled to the chosen servings in grams; `null` when unknown.
+        optional:
+          type: boolean
+          description: True for "to taste" and garnish lines.
+        is_main:
+          type: boolean
+          description: True for the main ingredient of the recipe.
+        have:
+          type: string
+          enum: [have, low, none]
+          description: How the line is covered by what is at home.
+        display:
+          type: string
+          description: Scaled quantity for the screen ("470 г", "2½ ст. л.", "по вкусу").
+
+    FoodRecipeStep:
+      type: object
+      additionalProperties: false
+      description: One cooking step.
+      required:
+        - pos
+        - text
+        - image_url
+      properties:
+        pos:
+          type: integer
+          description: Position of the step.
+        text:
+          type: string
+          description: Text of the step.
+        image_url:
+          type: string
+          nullable: true
+          description: Photo of the step; `null` when the source gave none.
+
+    FoodRecipeVariant:
+      type: object
+      additionalProperties: false
+      description: Another version of the same dish group.
+      required:
+        - id
+        - title
+        - rating_bayes
+        - rating_count
+        - source_name
+      properties:
+        id:
+          type: string
+          description: Id of the version.
+        title:
+          type: string
+          description: Title of the version.
+        rating_bayes:
+          type: number
+          format: double
+          description: Bayesian mean of the version.
+        rating_count:
+          type: integer
+          description: Number of votes the source counted.
+        source_name:
+          type: string
+          description: Human readable source name.
+
+    FoodRecipeUnsafeMember:
+      type: object
+      additionalProperties: false
+      description: A member the recipe is unsafe for.
+      required:
+        - user_id
+        - display_name
+      properties:
+        user_id:
+          type: string
+          description: Id of the member.
+        display_name:
+          type: string
+          description: Name of the member.
+
+    FoodRecipeCard:
+      type: object
+      additionalProperties: false
+      description: The full recipe for chosen servings.
+      required:
+        - id
+        - title
+        - description
+        - image_url
+        - total_min
+        - servings
+        - base_servings
+        - cuisine
+        - course
+        - dish_type
+        - protein_kind
+        - rating_value
+        - rating_count
+        - views
+        - likes
+        - rating_bayes
+        - kcal
+        - protein
+        - fat
+        - carbs
+        - fiber
+        - fiber_partial
+        - labels
+        - allergens
+        - all_matched
+        - source_code
+        - source_name
+        - source_url
+        - source_disabled
+        - source_note
+        - equipment
+        - missing_equipment
+        - ingredients
+        - steps
+        - variants
+        - variants_count
+        - have_have
+        - have_total
+        - have_share
+        - unsafe_for
+        - warning
+      properties:
+        id:
+          type: string
+          description: Id of the recipe.
+        title:
+          type: string
+          description: Title of the recipe.
+        description:
+          type: string
+          description: Description of the source; empty when the source gave none.
+        image_url:
+          type: string
+          nullable: true
+          description: Photo address; `null` for catalogue recipes without a photo (the client shows a placeholder).
+        total_min:
+          type: integer
+          nullable: true
+          description: Cooking time in minutes; `null` when the source did not say.
+        servings:
+          type: integer
+          description: Portions the quantities are scaled to.
+        base_servings:
+          type: integer
+          description: Portions the recipe is written for.
+        cuisine:
+          type: string
+          nullable: true
+          description: Cuisine code from the reference table.
+        course:
+          type: array
+          items:
+            type: string
+            description: A course tag.
+          description: Course tags of the source.
+        dish_type:
+          type: string
+          description: Dish type code of the recipe.
+        protein_kind:
+          type: string
+          description: Main protein code of the recipe.
+        rating_value:
+          type: number
+          format: double
+          nullable: true
+          description: Mean rating of the source; `null` when the source gave none.
+        rating_count:
+          type: integer
+          description: Number of votes the source counted.
+        views:
+          type: integer
+          description: Views counted by the source.
+        likes:
+          type: integer
+          nullable: true
+          description: Likes counted by the source; `null` when the source did not say.
+        rating_bayes:
+          type: number
+          format: double
+          description: Bayesian mean on the common scale.
+        kcal:
+          type: number
+          format: double
+          nullable: true
+          description: Energy per portion; `null` when unknown.
+        protein:
+          type: number
+          format: double
+          nullable: true
+          description: Protein per portion in grams; `null` when unknown.
+        fat:
+          type: number
+          format: double
+          nullable: true
+          description: Fat per portion in grams; `null` when unknown.
+        carbs:
+          type: number
+          format: double
+          nullable: true
+          description: Carbohydrates per portion in grams; `null` when unknown.
+        fiber:
+          type: number
+          format: double
+          nullable: true
+          description: Fibre per portion in grams; `null` when unknown.
+        fiber_partial:
+          type: boolean
+          description: True when some ingredients had no grams and the fibre is understated.
+        labels:
+          type: array
+          items:
+            type: string
+            description: A label.
+          description: Labels per portion (`fiber_high`, `low_fat`).
+        allergens:
+          type: array
+          items:
+            type: string
+            description: An allergen code.
+          description: Allergen codes found in the recipe.
+        all_matched:
+          type: boolean
+          description: False when some ingredient is unrecognised; such a recipe is unsafe for anybody with an allergy.
+        source_code:
+          type: string
+          description: Source code (`povarenok`, `eda`, `foodru`, `url`, `manual`).
+        source_name:
+          type: string
+          description: Human readable source name.
+        source_url:
+          type: string
+          nullable: true
+          description: Link to the original; `null` for space recipes without one.
+        source_disabled:
+          type: boolean
+          description: True when the source is switched off; the card opens anyway with a note.
+        source_note:
+          type: string
+          nullable: true
+          description: Note about the source ("источник отключён"); `null` when the source is on.
+        equipment:
+          type: array
+          items:
+            type: string
+            description: An equipment code.
+          description: Equipment the recipe needs.
+        missing_equipment:
+          type: array
+          items:
+            type: string
+            description: An equipment code.
+          description: Equipment the recipe needs that the space has not got.
+        ingredients:
+          type: array
+          items:
+            $ref: '#/components/schemas/FoodRecipeIngredient'
+          description: Ingredient lines scaled to `servings`.
+        steps:
+          type: array
+          items:
+            $ref: '#/components/schemas/FoodRecipeStep'
+          description: Cooking steps in order.
+        variants:
+          type: array
+          items:
+            $ref: '#/components/schemas/FoodRecipeVariant'
+          description: Other versions of the dish group, best first (without this recipe).
+        variants_count:
+          type: integer
+          description: Other versions of the dish group ("ещё N варианта").
+        have_have:
+          type: integer
+          description: Ingredient lines already at home.
+        have_total:
+          type: integer
+          description: Ingredient lines in total.
+        have_share:
+          type: number
+          format: double
+          nullable: true
+          description: Share at home; `null` for a recipe without lines.
+        unsafe_for:
+          type: array
+          items:
+            $ref: '#/components/schemas/FoodRecipeUnsafeMember'
+          description: Members the recipe is unsafe for; empty when safe for everybody.
+        warning:
+          type: string
+          nullable: true
+          description: Warning for the screen (`null` when safe and the source is on).
 
     ConflictError:
       type: object

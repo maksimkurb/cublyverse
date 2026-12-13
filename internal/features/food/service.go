@@ -36,6 +36,12 @@ type Service struct {
 	delivery   Delivery
 	now        func() time.Time
 	names      nameRecognizer
+	// markup is the LLM client for step markup (F2-7); nil means the module
+	// works without markup. markupLimit is the daily cap
+	// (FOOD_ENRICH_DAILY_LIMIT).
+	markup       markupClient
+	markupLimit  int
+	markupFlight markupState
 }
 
 // Option customises the service.

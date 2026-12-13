@@ -172,8 +172,8 @@ function makeCard(overrides: Partial<FoodRecipeCard> = {}): FoodRecipeCard {
       makeIngredient({ pos: 2, ingredient_id: null, ingredient_name: null, raw: "соль по вкусу", qty: null, grams: null, optional: true, have: "none" }),
     ],
     steps: [
-      { pos: 0, text: "Сварите бульон.", image_url: null, image_proxy_url: null },
-      { pos: 1, text: "Добавьте овощи.", image_url: null, image_proxy_url: null },
+      { pos: 0, text: "Сварите бульон.", text_annotated: null, refs: [], timers: [], image_url: null, image_proxy_url: null },
+      { pos: 1, text: "Добавьте овощи.", text_annotated: null, refs: [], timers: [], image_url: null, image_proxy_url: null },
     ],
     variants: [{ id: "recipe-2", title: "Борщ классический", rating_bayes: 4.6, rating_count: 100, source_name: "Поварёнок" }],
     variants_count: 1,

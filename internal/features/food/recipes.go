@@ -566,6 +566,11 @@ func (s *Service) UpdateOwnRecipe(ctx context.Context, userID, workspaceID, reci
 		}); err != nil {
 			return fmt.Errorf("update recipe: %w", err)
 		}
+		// The edit resets the markup stamp (the steps may have changed):
+		// drop the stale badges next to it.
+		if err := clearStepMarkup(ctx, q, rid); err != nil {
+			return err
+		}
 		if changedScalars || in.Ingredients != nil || in.Steps != nil || in.Equipment != nil {
 			lines := ingredients
 			if in.Ingredients == nil {

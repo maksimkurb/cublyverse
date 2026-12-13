@@ -236,7 +236,23 @@ func (h *handlers) recipeCardToAPI(card food.RecipeCard) gen.FoodRecipeCard {
 	}
 	steps := make([]gen.FoodRecipeStep, 0, len(card.Steps))
 	for _, st := range card.Steps {
-		steps = append(steps, gen.FoodRecipeStep{Pos: st.Pos, Text: st.Text, ImageUrl: st.ImageURL, ImageProxyUrl: food.DisplayStepPhoto(st.ImageURL, h.proxied)})
+		refs := make([]gen.FoodRecipeStepRef, 0, len(st.Refs))
+		for _, r := range st.Refs {
+			refs = append(refs, gen.FoodRecipeStepRef{
+				IngredientPos: r.IngredientPos, Share: r.Share, Span: []int{r.Span[0], r.Span[1]},
+			})
+		}
+		timers := make([]gen.FoodRecipeStepTimer, 0, len(st.Timers))
+		for _, t := range st.Timers {
+			timers = append(timers, gen.FoodRecipeStepTimer{
+				Seconds: t.Seconds, Span: []int{t.Span[0], t.Span[1]},
+			})
+		}
+		steps = append(steps, gen.FoodRecipeStep{
+			Pos: st.Pos, Text: st.Text, TextAnnotated: st.Annotated,
+			Refs: refs, Timers: timers,
+			ImageUrl: st.ImageURL, ImageProxyUrl: food.DisplayStepPhoto(st.ImageURL, h.proxied),
+		})
 	}
 	variants := make([]gen.FoodRecipeVariant, 0, len(card.Variants))
 	for _, v := range card.Variants {

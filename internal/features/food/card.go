@@ -41,11 +41,17 @@ type RecipeCardIngredient struct {
 	Display        string
 }
 
-// RecipeCardStep is one cooking step of the card.
+// RecipeCardStep is one cooking step of the card. Annotated, Refs and Timers
+// are the LLM markup (F2-7); they are empty until the recipe is marked up,
+// and the step shows as written meanwhile (FR-COOK-3). The cooking mode
+// shows Annotated as plain text, never as HTML.
 type RecipeCardStep struct {
-	Pos      int
-	Text     string
-	ImageURL *string
+	Pos       int
+	Text      string
+	Annotated *string
+	Refs      []StepRef
+	Timers    []StepTimer
+	ImageURL  *string
 }
 
 // RecipeCardVariant is another version of the dish group.
@@ -296,7 +302,12 @@ func (s *Service) RecipeCard(ctx context.Context, userID, workspaceID, recipeID 
 
 	cardSteps := make([]RecipeCardStep, 0, len(steps))
 	for _, st := range steps {
-		cardSteps = append(cardSteps, RecipeCardStep{Pos: int(st.Pos), Text: st.Text, ImageURL: st.ImageUrl})
+		cardSteps = append(cardSteps, RecipeCardStep{
+			Pos: int(st.Pos), Text: st.Text, ImageURL: st.ImageUrl,
+			Annotated: st.TextAnnotated,
+			Refs:      decodeStepRefs(st.Refs),
+			Timers:    decodeStepTimers(st.Timers),
+		})
 	}
 	return RecipeCard{
 		ID: workspace.FormatID(row.ID), Title: row.Title, Description: row.Description,

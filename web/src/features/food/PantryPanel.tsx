@@ -25,7 +25,8 @@ import {
   LOCATION_NAMES,
 } from "./lists";
 import { enqueueFoodOp, flushFoodQueue, isRowDeletedError, listFoodOps, type StoredFoodOp } from "./offline";
-import { browserTimeZone, formatNeed, zonedToday } from "./week";
+import { VoiceMic } from "./VoiceSheet";
+import { browserTimeZone, currentMonday, formatNeed, zonedToday } from "./week";
 
 /** True while the browser reports a network connection. */
 export function useOnline(): boolean {
@@ -477,6 +478,9 @@ export function PantryPanel({ workspaceId }: { workspaceId: string }) {
 
   return (
     <div className="food-pantry">
+      <div className="food-week__generate">
+        <VoiceMic workspaceId={workspaceId} screen="home" week={currentMonday(timeZone)} />
+      </div>
       {!online && <p className="page__state">Без сети: отметки сохраняются и отправятся, когда появится связь.</p>}
       {queued > 0 && (
         <Notice title={`В очереди: ${queued}`}>

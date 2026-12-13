@@ -18,6 +18,7 @@ import type {
   FoodPlanMove,
   FoodPlanSet,
   FoodPrefsPatch,
+  FoodProposalApply,
   FoodRecipeCard,
   FoodRecipeList,
   FoodShoppingBoughtPut,
@@ -400,6 +401,48 @@ export function useDeleteFoodComment() {
   });
 }
 
+/** Pending agent suggestions of the space, oldest first (story F9-4). */
+export function useFoodProposals(spaceId: string) {
+  return $api.useQuery(
+    "get",
+    "/workspaces/{id}/food/proposals",
+    { params: { path: { id: spaceId }, query: { status: "pending" } } },
+    { enabled: spaceId !== "" },
+  );
+}
+
+/** Applies a pending proposal; a 409 keeps it pending with the reason. */
+export function useApplyFoodProposal() {
+  const queryClient = useQueryClient();
+  return $api.useMutation("post", "/workspaces/{id}/food/proposals/{pid}/apply", {
+    onSuccess: () => invalidateFood(queryClient),
+  });
+}
+
+/** Rejects a pending proposal without changing data; any member may reject. */
+export function useRejectFoodProposal() {
+  const queryClient = useQueryClient();
+  return $api.useMutation("post", "/workspaces/{id}/food/proposals/{pid}/reject", {
+    onSuccess: () => invalidateFood(queryClient),
+  });
+}
+
+/** Confirms the personal part (memories, feedback) of a proposal; author only. */
+export function useApplyFoodProposalPersonal() {
+  const queryClient = useQueryClient();
+  return $api.useMutation("post", "/workspaces/{id}/food/proposals/{pid}/apply-personal", {
+    onSuccess: () => invalidateFood(queryClient),
+  });
+}
+
+/** Drops the personal part of a proposal without changing data; author only. */
+export function useDropFoodProposalPersonal() {
+  const queryClient = useQueryClient();
+  return $api.useMutation("post", "/workspaces/{id}/food/proposals/{pid}/drop-personal", {
+    onSuccess: () => invalidateFood(queryClient),
+  });
+}
+
 /** Request bodies the screens build; the server owns the rest. */
 export type FoodGenerateBody = FoodPlanGenerate;
 export type FoodSetBody = FoodPlanSet;
@@ -418,4 +461,5 @@ export type FoodPantryAdjustBody = FoodPantryAdjust;
 export type FoodShoppingManualAdjustBody = FoodShoppingManualAdjust;
 export type FoodShoppingOverrideBody = FoodShoppingOverridePut;
 export type FoodShoppingBoughtBody = FoodShoppingBoughtPut;
+export type FoodProposalApplyBody = FoodProposalApply;
 export type { FoodRecipeCard, FoodRecipeList };

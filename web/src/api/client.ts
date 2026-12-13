@@ -100,6 +100,11 @@ export type FoodShoppingManualAdjust = components["schemas"]["FoodShoppingManual
 export type FoodShoppingOverridePut = components["schemas"]["FoodShoppingOverridePut"];
 export type FoodShoppingBoughtPut = components["schemas"]["FoodShoppingBoughtPut"];
 export type FoodConflict = components["schemas"]["ConflictError"];
+export type FoodProposal = components["schemas"]["FoodProposal"];
+export type FoodProposalList = components["schemas"]["FoodProposalList"];
+export type FoodProposalOp = components["schemas"]["FoodProposalOp"];
+export type FoodProposalMemory = components["schemas"]["FoodProposalMemory"];
+export type FoodProposalApply = components["schemas"]["FoodProposalApply"];
 export type ApiError = components["schemas"]["Error"];
 
 /** Fetch implementation accepted by the client factory (injectable in tests). */

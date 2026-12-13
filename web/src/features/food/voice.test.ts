@@ -1,0 +1,231 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { resetSessionState, setSessionToken } from "../../auth/session";
+import type { FoodProposalOp } from "../../api/client";
+import {
+  blobToBase64,
+  describeProposalOp,
+  MAX_VOICE_SECONDS,
+  parseVoiceEvent,
+  parseVoiceStreamBuffer,
+  pickVoiceMime,
+  sendFoodVoiceRequest,
+  voiceErrorText,
+  voiceHttpError,
+} from "./voice";
+import { streamProposal } from "./stream.test";
+
+const SPACE = "space-1";
+
+function op(partial: Partial<FoodProposalOp> & { op: string }): FoodProposalOp {
+  return partial as FoodProposalOp;
+}
+
+describe("voice MIME probing", () => {
+  it("caps recordings at 60 seconds", () => {
+    expect(MAX_VOICE_SECONDS).toBe(60);
+  });
+
+  it("prefers opus in webm, then webm, then mp4", () => {
+    expect(pickVoiceMime({ isTypeSupported: (mime) => mime === "audio/webm;codecs=opus" })).toBe("audio/webm;codecs=opus");
+    expect(pickVoiceMime({ isTypeSupported: (mime) => mime === "audio/webm" })).toBe("audio/webm");
+    expect(pickVoiceMime({ isTypeSupported: (mime) => mime === "audio/mp4" })).toBe("audio/mp4");
+    expect(pickVoiceMime({ isTypeSupported: () => false })).toBe(null);
+  });
+
+  it("uses the global MediaRecorder when no override is given", () => {
+    const holder = globalThis as { MediaRecorder?: unknown };
+    const real = holder.MediaRecorder;
+    holder.MediaRecorder = { isTypeSupported: (mime: string) => mime === "audio/webm" };
+    try {
+      expect(pickVoiceMime()).toBe("audio/webm");
+    } finally {
+      holder.MediaRecorder = real;
+    }
+  });
+
+  it("reads text only when recording is unavailable", () => {
+    const holder = globalThis as { MediaRecorder?: unknown };
+    const real = holder.MediaRecorder;
+    delete holder.MediaRecorder;
+    try {
+      expect(pickVoiceMime()).toBe(null);
+    } finally {
+      holder.MediaRecorder = real;
+    }
+  });
+});
+
+describe("voice error texts", () => {
+  it("maps every server code to concise Russian", () => {
+    expect(voiceErrorText("voice_disabled")).toMatch("не настроен");
+    expect(voiceErrorText("stt_failed")).toMatch("распознать");
+    expect(voiceErrorText("agent_failed")).toMatch("недоступен");
+    expect(voiceErrorText("agent_invalid")).toMatch("непонятно");
+    expect(voiceErrorText("too_long")).toMatch("60 секунд");
+    expect(voiceErrorText("rate_limited")).toMatch("Слишком много");
+    expect(voiceErrorText("plan_changed")).toMatch("План изменился");
+    expect(voiceErrorText("shop_changed")).toMatch("«Купить» изменился");
+    expect(voiceErrorText("unsafe_recipe")).toMatch("аллергия");
+    expect(voiceErrorText("pantry_changed")).toMatch("«Дома»");
+    expect(voiceErrorText("invalid")).toMatch("устарело");
+  });
+
+  it("prefers the server reason for unknown codes and never returns empty", () => {
+    expect(voiceErrorText("mystery", "Сервер чихнул")).toBe("Сервер чихнул");
+    expect(voiceErrorText("mystery", "  ")).toMatch("ещё раз");
+    expect(voiceErrorText(null)).toMatch("ещё раз");
+    expect(voiceErrorText(undefined, undefined)).not.toBe("");
+  });
+
+  it("maps transport failures to Russian", () => {
+    expect(voiceHttpError(401)).toMatch("Сессия");
+    expect(voiceHttpError(404)).toMatch("не найдено");
+    expect(voiceHttpError(400)).toMatch("Некорректный");
+    expect(voiceHttpError(500)).toMatch("связи");
+  });
+});
+
+describe("voice SSE parsing", () => {
+  it("parses transcript, reply and error frames", () => {
+    expect(parseVoiceEvent("transcript", JSON.stringify({ text: "привет" }))).toEqual({ kind: "transcript", text: "привет" });
+    expect(parseVoiceEvent("reply", JSON.stringify({ text: "понял" }))).toEqual({ kind: "reply", text: "понял" });
+    expect(parseVoiceEvent("error", JSON.stringify({ code: "stt_failed" }))).toEqual({ kind: "error", code: "stt_failed" });
+  });
+
+  it("parses the proposal frame in full", () => {
+    const proposal = streamProposal();
+    expect(parseVoiceEvent("proposal", JSON.stringify(proposal))).toEqual({ kind: "proposal", proposal });
+  });
+
+  it("drops malformed and unknown frames without breaking", () => {
+    expect(parseVoiceEvent("transcript", "no json")).toBe(null);
+    expect(parseVoiceEvent("transcript", JSON.stringify({ text: 5 }))).toBe(null);
+    expect(parseVoiceEvent("proposal", JSON.stringify({ id: "p-1" }))).toBe(null);
+    expect(parseVoiceEvent("keepalive", JSON.stringify({}))).toBe(null);
+    expect(parseVoiceEvent("", JSON.stringify({ text: "x" }))).toBe(null);
+  });
+
+  it("splits named frames and keeps the tail for the next chunk", () => {
+    const proposal = streamProposal();
+    const first = `event: transcript\ndata: ${JSON.stringify({ text: "замени" })}\n\nevent: proposal\ndata: ${JSON.stringify(proposal).slice(0, 40)}`;
+    const tail = `${JSON.stringify(proposal).slice(40)}\n\n`;
+    const head = parseVoiceStreamBuffer(first);
+    expect(head.events).toEqual([{ kind: "transcript", text: "замени" }]);
+    expect(head.rest).not.toBe("");
+    const joined = parseVoiceStreamBuffer(`${head.rest}${tail}`);
+    expect(joined.events).toEqual([{ kind: "proposal", proposal }]);
+    expect(joined.rest).toBe("");
+  });
+
+  it("joins multi-line data payloads", () => {
+    const { events } = parseVoiceStreamBuffer('event: error\ndata: {"code":\ndata: "rate_limited"}\n\n');
+    expect(events).toEqual([{ kind: "error", code: "rate_limited" }]);
+  });
+});
+
+describe("«было → стало» lines", () => {
+  const titles = { "recipe-1": "Борщ", "recipe-2": "Плов" };
+
+  it("describes plan slots with the old and new dish", () => {
+    expect(describeProposalOp(op({ op: "plan.set", day: "2026-12-18", slot: "dinner", recipe_id: "recipe-2", expect_recipe_id: "recipe-1", servings: 4 }), titles)).toBe(
+      "План, 18 дек. Ужин: Борщ → Плов, 4 порции",
+    );
+    expect(describeProposalOp(op({ op: "plan.set", day: "2026-12-18", slot: "lunch", recipe_id: "recipe-2", expect_recipe_id: null }), titles)).toBe(
+      "План, 18 дек. Обед: пусто → Плов",
+    );
+    expect(describeProposalOp(op({ op: "plan.clear", day: "2026-12-18", slot: "dinner", expect_recipe_id: "recipe-1" }), titles)).toBe(
+      "План, 18 дек. Ужин: Борщ → убрать",
+    );
+  });
+
+  it("never leaves an empty line for unknown ids", () => {
+    expect(describeProposalOp(op({ op: "plan.set", recipe_id: "nope", expect_recipe_id: null }), {})).toMatch("другое блюдо");
+    expect(describeProposalOp(op({ op: "mystery" }), {})).toBe("mystery");
+    expect(describeProposalOp(op({ op: "" }), {})).toBe("изменение");
+  });
+
+  it("describes shopping rows", () => {
+    expect(describeProposalOp(op({ op: "shop.add", name: "хлеб", qty: 1, unit: "шт" }), titles)).toBe("Купить: + хлеб 1 шт");
+    expect(describeProposalOp(op({ op: "shop.set_qty", product_key: "ing:7", qty: 450, unit: "г" }), titles)).toBe("Купить, ing:7: 450 г");
+    expect(describeProposalOp(op({ op: "shop.hide", product_key: "name:соль" }), titles)).toBe("Купить: скрыть name:соль");
+  });
+
+  it("describes «Дома» marks", () => {
+    expect(describeProposalOp(op({ op: "pantry.upsert", name: "молоко", qty: 1, unit: "л", level: "have" }), titles)).toBe("Дома: молоко 1 л — Есть");
+    expect(describeProposalOp(op({ op: "pantry.level", level: "out" }), titles)).toBe("Дома: поставить «Нет»");
+  });
+
+  it("describes feedback with stars, marks and reasons", () => {
+    expect(
+      describeProposalOp(op({ op: "feedback.set", recipe_id: "recipe-1", stars: 2, reason: "fatty" }), titles),
+    ).toBe("Борщ: 2 ★, жирно");
+    expect(describeProposalOp(op({ op: "feedback.set", recipe_id: "recipe-1", never_suggest: true }), titles)).toBe(
+      "Борщ: больше не предлагать",
+    );
+    expect(describeProposalOp(op({ op: "feedback.set", reason: "ing:капуста" }), titles)).toBe("блюдо: не люблю капуста");
+  });
+});
+
+describe("voice request transport", () => {
+  afterEach(() => {
+    resetSessionState();
+    vi.unstubAllGlobals();
+  });
+
+  function sseResponse(frames: string[]): Response {
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        const encoder = new TextEncoder();
+        for (const frame of frames) {
+          controller.enqueue(encoder.encode(frame));
+        }
+        controller.close();
+      },
+    });
+    return new Response(body, { status: 200, headers: { "Content-Type": "text/event-stream" } });
+  }
+
+  it("posts JSON with the Bearer token and streams transcript then proposal", async () => {
+    setSessionToken("token-1");
+    const proposal = streamProposal();
+    const seen: string[] = [];
+    const fetchMock = vi.fn(async (url: string, init: RequestInit) => {
+      seen.push(`${url}|${(init.headers as Record<string, string>).Authorization}`);
+      return sseResponse([
+        `event: transcript\ndata: ${JSON.stringify({ text: "замени" })}\n\n`,
+        `event: proposal\ndata: ${JSON.stringify(proposal)}\n\n`,
+      ]);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const kinds: string[] = [];
+    await sendFoodVoiceRequest({
+      spaceId: SPACE,
+      body: { text: "замени", screen: "week", week: "2026-12-14" },
+      signal: new AbortController().signal,
+      onEvent: (event) => kinds.push(event.kind),
+    });
+    expect(seen[0]).toContain(`/api/v1/workspaces/${SPACE}/food/voice`);
+    expect(seen[0]).toContain("Bearer token-1");
+    expect(kinds).toEqual(["transcript", "proposal"]);
+    const sent = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body ?? "{}")) as Record<string, unknown>;
+    expect(sent.text).toBe("замени");
+  });
+
+  it("throws Russian on transport failures", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("no", { status: 500 })));
+    await expect(
+      sendFoodVoiceRequest({
+        spaceId: SPACE,
+        body: { text: "x", screen: "shop", week: "2026-12-14" },
+        signal: new AbortController().signal,
+        onEvent: () => undefined,
+      }),
+    ).rejects.toThrow("связи");
+  });
+
+  it("reads blobs as base64 without the data-URL prefix", async () => {
+    const text = await blobToBase64(new Blob(["abc"], { type: "audio/webm" }));
+    expect(text).toBe(btoa("abc"));
+  });
+});

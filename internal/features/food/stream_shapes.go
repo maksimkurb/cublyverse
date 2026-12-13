@@ -1,0 +1,261 @@
+package food
+
+import (
+	"time"
+
+	openapi_types "github.com/oapi-codegen/runtime/types"
+
+	"github.com/maksimkurb/cublyverse/internal/httpapi/gen"
+	"github.com/maksimkurb/cublyverse/internal/workspace"
+)
+
+// REST shapes of the live-update stream (DESIGN §6).
+//
+// The snapshot and the throttled shopping message must match the REST
+// responses byte for byte, so the WebApp drops them straight into the
+// react-query cache. The converters below are the single source of truth:
+// the HTTP handlers delegate to them too.
+
+// NonNilStrings makes a nil list an empty one so it encodes as [] and not null.
+func NonNilStrings(list []string) []string {
+	if list == nil {
+		return []string{}
+	}
+	return list
+}
+
+// PlanEntryToAPI renders one plan slot in the GET /plan shape.
+func PlanEntryToAPI(e PlanEntry) gen.FoodPlanEntry {
+	day, _ := time.Parse("2006-01-02", e.Day)
+	unsafeFor := make([]gen.FoodRecipeUnsafeMember, 0, len(e.UnsafeFor))
+	for _, m := range e.UnsafeFor {
+		unsafeFor = append(unsafeFor, gen.FoodRecipeUnsafeMember{UserId: m.UserID, DisplayName: m.DisplayName})
+	}
+	return gen.FoodPlanEntry{
+		Id: e.ID, Day: openapi_types.Date{Time: day}, Slot: gen.FoodMeal(e.Slot),
+		RecipeId: e.RecipeID, Title: e.Title, Servings: e.Servings,
+		CookMode: gen.FoodCookMode(e.CookMode), LeftoverOf: e.LeftoverOf,
+		Status: gen.FoodPlanEntryStatus(e.Status), Version: e.Version,
+		OffSchedule: e.OffSchedule, UnsafeFor: unsafeFor,
+		MissingEquipment: append([]string{}, e.MissingEquipment...), Warning: e.Warning,
+	}
+}
+
+// WeekPlanToAPI renders the dishes of one week in the GET /plan shape.
+func WeekPlanToAPI(w WeekPlan) gen.FoodPlan {
+	monday, _ := time.Parse("2006-01-02", w.Week)
+	out := gen.FoodPlan{
+		Week:    openapi_types.Date{Time: monday},
+		Entries: make([]gen.FoodPlanEntry, 0, len(w.Entries)),
+		Summary: gen.FoodPlanSummary{
+			Total: w.Summary.Total, FiberHigh: w.Summary.FiberHigh, LowFat: w.Summary.LowFat,
+			Fish: w.Summary.Fish, Legume: w.Summary.Legume,
+		},
+	}
+	for _, e := range w.Entries {
+		out.Entries = append(out.Entries, PlanEntryToAPI(e))
+	}
+	return out
+}
+
+// PlanCommentToAPI renders one comment in the GET /plan/comments shape.
+func PlanCommentToAPI(c PlanComment) gen.FoodPlanComment {
+	day, _ := time.Parse("2006-01-02", c.Day)
+	var slot *gen.FoodMeal
+	if c.Slot != nil {
+		v := gen.FoodMeal(*c.Slot)
+		slot = &v
+	}
+	return gen.FoodPlanComment{
+		Id: c.ID, Day: openapi_types.Date{Time: day}, Slot: slot, Text: c.Text,
+		Author:    gen.FoodPlanCommentAuthor{UserId: c.Author.UserID, DisplayName: c.Author.DisplayName},
+		CreatedAt: c.CreatedAt,
+	}
+}
+
+// PlanCommentsToAPI wraps the comments of one week like GET /plan/comments.
+func PlanCommentsToAPI(comments []PlanComment) gen.FoodPlanCommentList {
+	out := gen.FoodPlanCommentList{Items: make([]gen.FoodPlanComment, 0, len(comments))}
+	for _, c := range comments {
+		out.Items = append(out.Items, PlanCommentToAPI(c))
+	}
+	return out
+}
+
+// PantryItemToAPI renders one «Дома» row in the GET /pantry shape.
+func PantryItemToAPI(it PantryItem) gen.FoodPantryItem {
+	out := gen.FoodPantryItem{
+		Id:             workspace.FormatID(it.ID),
+		IngredientName: it.IngredientName,
+		Name:           it.Name,
+		Qty:            it.Qty,
+		Unit:           it.Unit,
+		Level:          gen.FoodPantryItemLevel(it.Level),
+		Location:       gen.FoodPantryItemLocation(it.Location),
+		ExpiringSoon:   it.ExpiringSoon,
+		Expired:        it.Expired,
+		UpdatedAt:      it.UpdatedAt,
+	}
+	if it.IngredientID.Valid {
+		id := workspace.FormatID(it.IngredientID)
+		out.IngredientId = &id
+	}
+	if it.PurchaseID.Valid {
+		id := workspace.FormatID(it.PurchaseID)
+		out.PurchaseId = &id
+	}
+	if it.ExpiresOn.Valid {
+		out.ExpiresOn = &openapi_types.Date{Time: it.ExpiresOn.Time}
+	}
+	return out
+}
+
+// PantryListToAPI wraps every row like GET /pantry.
+func PantryListToAPI(items []PantryItem) gen.FoodPantryList {
+	out := gen.FoodPantryList{Items: make([]gen.FoodPantryItem, len(items))}
+	for i, it := range items {
+		out.Items[i] = PantryItemToAPI(it)
+	}
+	return out
+}
+
+// ShoppingLineToAPI renders one computed row in the GET /shopping shape.
+func ShoppingLineToAPI(l ShoppingLine) gen.FoodShoppingLine {
+	sources := make([]gen.FoodShoppingSource, 0, len(l.Sources))
+	for _, s := range l.Sources {
+		sources = append(sources, gen.FoodShoppingSource{RecipeId: s.RecipeID, Title: s.Title})
+	}
+	parts := make([]gen.FoodShoppingManualPart, 0, len(l.Manual))
+	for _, m := range l.Manual {
+		p := gen.FoodShoppingManualPart{
+			Id: m.ID, Name: m.Name, Qty: m.Qty, AddedBy: m.AddedBy,
+			AddedByName: m.AddedByName, Origin: m.Origin,
+		}
+		if m.Unit != "" {
+			unit := m.Unit
+			p.Unit = &unit
+		}
+		parts = append(parts, p)
+	}
+	out := gen.FoodShoppingLine{
+		ProductKey: l.ProductKey, Name: l.Name, Aisle: l.Aisle, AisleName: l.AisleName,
+		Qty: l.Qty, Unit: nil, NoQty: l.NoQty, Sources: sources, Manual: parts,
+		Bought: l.Bought, BoughtQty: l.BoughtQty, Hidden: l.Hidden, Edited: l.Edited,
+	}
+	if l.Unit != "" {
+		unit := l.Unit
+		out.Unit = &unit
+	}
+	if l.BoughtUnit != "" {
+		unit := l.BoughtUnit
+		out.BoughtUnit = &unit
+	}
+	return out
+}
+
+// ShoppingListToAPI renders the computed list like GET /shopping.
+func ShoppingListToAPI(list ShoppingList) gen.FoodShoppingList {
+	day, _ := time.Parse("2006-01-02", list.Week)
+	out := gen.FoodShoppingList{Week: openapi_types.Date{Time: day}, Lines: make([]gen.FoodShoppingLine, 0, len(list.Lines))}
+	for _, l := range list.Lines {
+		out.Lines = append(out.Lines, ShoppingLineToAPI(l))
+	}
+	return out
+}
+
+// ShoppingManualToAPI renders one hand-added line in the POST /shopping/manual shape.
+func ShoppingManualToAPI(m ShoppingManualLine) gen.FoodShoppingManual {
+	out := gen.FoodShoppingManual{
+		Id: m.ID, Name: m.Name, Qty: m.Qty,
+		AddedBy: m.AddedBy, AddedByName: m.AddedByName, Origin: m.Origin,
+	}
+	day, _ := time.Parse("2006-01-02", m.Week)
+	out.Week = openapi_types.Date{Time: day}
+	if m.Ingredient != nil {
+		out.IngredientId = m.Ingredient
+	}
+	if m.Unit != "" {
+		unit := m.Unit
+		out.Unit = &unit
+	}
+	return out
+}
+
+// MealsToAPI renders the weekday/weekend meal grids.
+func MealsToAPI(meals []string) []gen.FoodMeal {
+	out := make([]gen.FoodMeal, 0, len(meals))
+	for _, meal := range meals {
+		out = append(out, gen.FoodMeal(meal))
+	}
+	return out
+}
+
+// MemberDietToAPI renders one member diet (no notes, no notify).
+func MemberDietToAPI(diet MemberDiet) gen.FoodMemberDiet {
+	return gen.FoodMemberDiet{
+		UserId:             diet.UserID,
+		DisplayName:        diet.DisplayName,
+		Allergens:          NonNilStrings(diet.Allergens),
+		NeverIngredients:   NonNilStrings(diet.NeverIngredients),
+		DislikeIngredients: NonNilStrings(diet.DislikeIngredients),
+		Never:              IngredientRefsToAPI(diet.Never),
+		Dislike:            IngredientRefsToAPI(diet.Dislike),
+	}
+}
+
+// IngredientRefsToAPI maps dictionary entries for display; nil becomes [].
+func IngredientRefsToAPI(refs []IngredientRef) []gen.FoodIngredientRef {
+	out := make([]gen.FoodIngredientRef, 0, len(refs))
+	for _, ref := range refs {
+		out = append(out, gen.FoodIngredientRef{Id: ref.ID, Name: ref.Name, Aisle: ref.Aisle})
+	}
+	return out
+}
+
+// FoodPrefsToAPI renders the shared settings like GET /prefs (diets included).
+func FoodPrefsToAPI(prefs Prefs, diets []MemberDiet) gen.FoodPrefs {
+	out := gen.FoodPrefs{
+		Timezone:       prefs.Timezone,
+		Equipment:      NonNilStrings(prefs.Equipment),
+		Meals:          gen.FoodMeals{Weekday: MealsToAPI(prefs.Meals.Weekday), Weekend: MealsToAPI(prefs.Meals.Weekend)},
+		Servings:       prefs.Servings,
+		ServingsAuto:   prefs.ServingsAuto,
+		WeekdayMaxMin:  prefs.WeekdayMaxMin,
+		WeekendMaxMin:  prefs.WeekendMaxMin,
+		CuisinesPrefer: NonNilStrings(prefs.CuisinesPrefer),
+		CuisinesAvoid:  NonNilStrings(prefs.CuisinesAvoid),
+		AisleOrder:     NonNilStrings(prefs.AisleOrder),
+		OnboardedAt:    prefs.OnboardedAt,
+		Members:        make([]gen.FoodMemberDiet, 0, len(diets)),
+	}
+	for _, diet := range diets {
+		out.Members = append(out.Members, MemberDietToAPI(diet))
+	}
+	return out
+}
+
+// MemberPrefsToAPI renders the caller's own settings like GET /prefs/me.
+func MemberPrefsToAPI(prefs MemberPrefs) gen.FoodMemberPrefs {
+	out := gen.FoodMemberPrefs{
+		Allergens:          NonNilStrings(prefs.Allergens),
+		NeverIngredients:   NonNilStrings(prefs.NeverIngredients),
+		DislikeIngredients: NonNilStrings(prefs.DislikeIngredients),
+		Never:              IngredientRefsToAPI(prefs.Never),
+		Dislike:            IngredientRefsToAPI(prefs.Dislike),
+		Notes:              make([]gen.FoodNote, 0, len(prefs.Notes)),
+		Notify: gen.FoodNotify{
+			Weekly: prefs.Notify.Weekly, WeeklyAt: prefs.Notify.WeeklyAt,
+			Morning: prefs.Notify.Morning, MorningAt: prefs.Notify.MorningAt,
+		},
+		OnboardedAt: prefs.OnboardedAt,
+	}
+	for _, note := range prefs.Notes {
+		item := gen.FoodNote{Id: note.ID, Text: note.Text, Tags: NonNilStrings(note.Tags), Source: note.Source, At: note.At}
+		if note.RecipeID != "" {
+			recipe := note.RecipeID
+			item.RecipeId = &recipe
+		}
+		out.Notes = append(out.Notes, item)
+	}
+	return out
+}

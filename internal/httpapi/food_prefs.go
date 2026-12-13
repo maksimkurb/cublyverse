@@ -179,80 +179,17 @@ func memberPrefsPatch(body gen.FoodMemberPrefsPatch) food.MemberPrefsPatch {
 }
 
 func foodPrefsToAPI(prefs food.Prefs, diets []food.MemberDiet) gen.FoodPrefs {
-	out := gen.FoodPrefs{
-		Timezone:       prefs.Timezone,
-		Equipment:      nonNil(prefs.Equipment),
-		Meals:          gen.FoodMeals{Weekday: mealsToAPI(prefs.Meals.Weekday), Weekend: mealsToAPI(prefs.Meals.Weekend)},
-		Servings:       prefs.Servings,
-		ServingsAuto:   prefs.ServingsAuto,
-		WeekdayMaxMin:  prefs.WeekdayMaxMin,
-		WeekendMaxMin:  prefs.WeekendMaxMin,
-		CuisinesPrefer: nonNil(prefs.CuisinesPrefer),
-		CuisinesAvoid:  nonNil(prefs.CuisinesAvoid),
-		AisleOrder:     nonNil(prefs.AisleOrder),
-		OnboardedAt:    prefs.OnboardedAt,
-		Members:        make([]gen.FoodMemberDiet, 0, len(diets)),
-	}
-	for _, diet := range diets {
-		out.Members = append(out.Members, gen.FoodMemberDiet{
-			UserId:             diet.UserID,
-			DisplayName:        diet.DisplayName,
-			Allergens:          nonNil(diet.Allergens),
-			NeverIngredients:   nonNil(diet.NeverIngredients),
-			DislikeIngredients: nonNil(diet.DislikeIngredients),
-			Never:              ingredientRefsToAPI(diet.Never),
-			Dislike:            ingredientRefsToAPI(diet.Dislike),
-		})
-	}
-	return out
+	return food.FoodPrefsToAPI(prefs, diets)
 }
 
-func memberPrefsToAPI(prefs food.MemberPrefs) gen.FoodMemberPrefs {
-	out := gen.FoodMemberPrefs{
-		Allergens:          nonNil(prefs.Allergens),
-		NeverIngredients:   nonNil(prefs.NeverIngredients),
-		DislikeIngredients: nonNil(prefs.DislikeIngredients),
-		Never:              ingredientRefsToAPI(prefs.Never),
-		Dislike:            ingredientRefsToAPI(prefs.Dislike),
-		Notes:              make([]gen.FoodNote, 0, len(prefs.Notes)),
-		Notify: gen.FoodNotify{
-			Weekly: prefs.Notify.Weekly, WeeklyAt: prefs.Notify.WeeklyAt,
-			Morning: prefs.Notify.Morning, MorningAt: prefs.Notify.MorningAt,
-		},
-		OnboardedAt: prefs.OnboardedAt,
-	}
-	for _, note := range prefs.Notes {
-		item := gen.FoodNote{Id: note.ID, Text: note.Text, Tags: nonNil(note.Tags), Source: note.Source, At: note.At}
-		if note.RecipeID != "" {
-			recipe := note.RecipeID
-			item.RecipeId = &recipe
-		}
-		out.Notes = append(out.Notes, item)
-	}
-	return out
-}
+func memberPrefsToAPI(prefs food.MemberPrefs) gen.FoodMemberPrefs { return food.MemberPrefsToAPI(prefs) }
 
-func mealsToAPI(meals []string) []gen.FoodMeal {
-	out := make([]gen.FoodMeal, 0, len(meals))
-	for _, meal := range meals {
-		out = append(out, gen.FoodMeal(meal))
-	}
-	return out
-}
+func mealsToAPI(meals []string) []gen.FoodMeal { return food.MealsToAPI(meals) }
 
 // ingredientRefsToAPI maps dictionary entries for display; nil becomes [].
 func ingredientRefsToAPI(refs []food.IngredientRef) []gen.FoodIngredientRef {
-	out := make([]gen.FoodIngredientRef, 0, len(refs))
-	for _, ref := range refs {
-		out = append(out, gen.FoodIngredientRef{Id: ref.ID, Name: ref.Name, Aisle: ref.Aisle})
-	}
-	return out
+	return food.IngredientRefsToAPI(refs)
 }
 
 // nonNil makes a nil list an empty one so it encodes as [] and not null.
-func nonNil(list []string) []string {
-	if list == nil {
-		return []string{}
-	}
-	return list
-}
+func nonNil(list []string) []string { return food.NonNilStrings(list) }

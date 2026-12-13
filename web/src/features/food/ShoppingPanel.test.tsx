@@ -19,6 +19,13 @@ import { clearFoodQueueForTests, listFoodOps } from "./offline";
 import { ShoppingPanel } from "./ShoppingPanel";
 import { currentMonday } from "./week";
 
+vi.mock("./stream", () => ({
+  useFoodStream: () => undefined,
+  useFoodPresence: () => [],
+  useFoodToasts: () => [],
+  isFoodStreamConnected: () => false,
+}));
+
 const WEEK = currentMonday("Europe/Moscow");
 
 vi.mock("./data", async (importOriginal) => {

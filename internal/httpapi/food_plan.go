@@ -5,7 +5,6 @@ import (
 	"errors"
 	"net/http"
 	"strings"
-	"time"
 
 	openapi_types "github.com/oapi-codegen/runtime/types"
 
@@ -59,51 +58,11 @@ func unsafeMessage(members []food.UnsafeMember) string {
 	return "Небезопасно для " + strings.Join(names, ", ") + "."
 }
 
-func planEntryToAPI(e food.PlanEntry) gen.FoodPlanEntry {
-	day, _ := time.Parse("2006-01-02", e.Day)
-	unsafeFor := make([]gen.FoodRecipeUnsafeMember, 0, len(e.UnsafeFor))
-	for _, m := range e.UnsafeFor {
-		unsafeFor = append(unsafeFor, gen.FoodRecipeUnsafeMember{UserId: m.UserID, DisplayName: m.DisplayName})
-	}
-	return gen.FoodPlanEntry{
-		Id: e.ID, Day: openapi_types.Date{Time: day}, Slot: gen.FoodMeal(e.Slot),
-		RecipeId: e.RecipeID, Title: e.Title, Servings: e.Servings,
-		CookMode: gen.FoodCookMode(e.CookMode), LeftoverOf: e.LeftoverOf,
-		Status: gen.FoodPlanEntryStatus(e.Status), Version: e.Version,
-		OffSchedule: e.OffSchedule, UnsafeFor: unsafeFor,
-		MissingEquipment: append([]string{}, e.MissingEquipment...), Warning: e.Warning,
-	}
-}
+func planEntryToAPI(e food.PlanEntry) gen.FoodPlanEntry { return food.PlanEntryToAPI(e) }
 
-func weekPlanToAPI(w food.WeekPlan) gen.FoodPlan {
-	monday, _ := time.Parse("2006-01-02", w.Week)
-	out := gen.FoodPlan{
-		Week:    openapi_types.Date{Time: monday},
-		Entries: make([]gen.FoodPlanEntry, 0, len(w.Entries)),
-		Summary: gen.FoodPlanSummary{
-			Total: w.Summary.Total, FiberHigh: w.Summary.FiberHigh, LowFat: w.Summary.LowFat,
-			Fish: w.Summary.Fish, Legume: w.Summary.Legume,
-		},
-	}
-	for _, e := range w.Entries {
-		out.Entries = append(out.Entries, planEntryToAPI(e))
-	}
-	return out
-}
+func weekPlanToAPI(w food.WeekPlan) gen.FoodPlan { return food.WeekPlanToAPI(w) }
 
-func planCommentToAPI(c food.PlanComment) gen.FoodPlanComment {
-	day, _ := time.Parse("2006-01-02", c.Day)
-	var slot *gen.FoodMeal
-	if c.Slot != nil {
-		v := gen.FoodMeal(*c.Slot)
-		slot = &v
-	}
-	return gen.FoodPlanComment{
-		Id: c.ID, Day: openapi_types.Date{Time: day}, Slot: slot, Text: c.Text,
-		Author:    gen.FoodPlanCommentAuthor{UserId: c.Author.UserID, DisplayName: c.Author.DisplayName},
-		CreatedAt: c.CreatedAt,
-	}
-}
+func planCommentToAPI(c food.PlanComment) gen.FoodPlanComment { return food.PlanCommentToAPI(c) }
 
 func planWeekParam(week *openapi_types.Date) string {
 	if week == nil {

@@ -17,6 +17,7 @@ import {
   useReopenFoodPlanSlot,
   useSkipFoodPlanSlot,
 } from "./data";
+import { isFoodStreamConnected, useFoodStream } from "./stream";
 import { CookedDialog, MoveDialog, RatingDialog, ReplaceDialog } from "./WeekDialogs";
 import {
   addWeeksISO,
@@ -157,6 +158,7 @@ export function WeekPanel({ workspaceId }: { workspaceId: string }) {
 
   const plan = useFoodPlan(workspaceId, shownWeek);
   const comments = useFoodComments(workspaceId, shownWeek);
+  useFoodStream(workspaceId, shownWeek);
   const entries = useMemo(() => plan.data?.entries ?? [], [plan.data]);
   const entryBySlot = useMemo(() => new Map(entries.map((entry) => [`${entry.day}|${entry.slot}`, entry])), [entries]);
 
@@ -182,9 +184,13 @@ export function WeekPanel({ workspaceId }: { workspaceId: string }) {
   const [rating, setRating] = useState<FoodPlanEntry | null>(null);
   const [moving, setMoving] = useState<FoodPlanEntry | null>(null);
 
-  // No live stream yet (F7-1, F8-5): the screen catches up on window focus.
+  // Live updates replace the focus refresh while the stream of the shown
+  // week is connected; when it is down, focus refetches as before.
   useEffect(() => {
     function onFocus() {
+      if (isFoodStreamConnected(workspaceId, shownWeek)) {
+        return;
+      }
       void plan.refetch();
       void comments.refetch();
       void prefs.refetch();

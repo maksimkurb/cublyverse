@@ -10,6 +10,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/maksimkurb/cublyverse/internal/httpapi/gen"
 	"github.com/maksimkurb/cublyverse/internal/store"
 	"github.com/maksimkurb/cublyverse/internal/store/db"
 	"github.com/maksimkurb/cublyverse/internal/workspace"
@@ -103,18 +104,22 @@ type PresenceMember struct {
 }
 
 // StreamSnapshot is the first message of every stream: the full state the
-// client replaces its cache with. Diets carry no notes or notify by
-// construction (MemberDiet has neither); Me is the caller's own personal
-// settings only.
+// client replaces its cache with. Every section matches the same-named REST
+// response byte for byte (see stream_shapes.go), so the WebApp drops the
+// sections straight into the react-query cache. Diets ride inside Prefs
+// members and carry no notes or notify by construction (MemberDiet has
+// neither); Me is the caller's own personal settings only.
 type StreamSnapshot struct {
-	Week       string           `json:"week"`
-	Plan       WeekPlan         `json:"plan"`
-	Pantry     []PantryItem     `json:"pantry"`
-	Shopping   ShoppingList     `json:"shopping"`
-	Comments   []PlanComment    `json:"comments"`
-	Prefs      Prefs            `json:"prefs"`
-	Diets      []MemberDiet     `json:"diets"`
-	Me         MemberPrefs      `json:"me"`
+	Week     string                 `json:"week"`
+	Plan     gen.FoodPlan           `json:"plan"`
+	Pantry   gen.FoodPantryList     `json:"pantry"`
+	Shopping gen.FoodShoppingList   `json:"shopping"`
+	Comments gen.FoodPlanCommentList `json:"comments"`
+	Prefs    gen.FoodPrefs          `json:"prefs"`
+	Me       gen.FoodMemberPrefs     `json:"me"`
+	// Proposals is the hook point for F9-2/F9-4: pending suggestions ride
+	// here once proposals exist; until then it stays empty.
+	Proposals  []any            `json:"proposals"`
 	Presence   []PresenceMember `json:"presence"`
 	ServerTime time.Time        `json:"server_time"`
 }
@@ -122,14 +127,14 @@ type StreamSnapshot struct {
 // wireMessage is the SSE payload envelope. Tests decode it; the HTTP handler
 // forwards the bytes as one SSE data frame.
 type wireMessage struct {
-	Type       string           `json:"type"`
-	Snapshot   *StreamSnapshot  `json:"snapshot,omitempty"`
-	Entity     string           `json:"entity,omitempty"`
-	Key        string           `json:"key,omitempty"`
-	Op         string           `json:"op,omitempty"`
-	Shopping   *ShoppingList    `json:"shopping,omitempty"`
-	Presence   []PresenceMember `json:"presence,omitempty"`
-	ServerTime *time.Time       `json:"server_time,omitempty"`
+	Type       string                   `json:"type"`
+	Snapshot   *StreamSnapshot          `json:"snapshot,omitempty"`
+	Entity     string                   `json:"entity,omitempty"`
+	Key        string                   `json:"key,omitempty"`
+	Op         string                   `json:"op,omitempty"`
+	Shopping   *gen.FoodShoppingList    `json:"shopping,omitempty"`
+	Presence   []PresenceMember         `json:"presence,omitempty"`
+	ServerTime *time.Time               `json:"server_time,omitempty"`
 }
 
 func encodeWire(m wireMessage) []byte {
@@ -515,9 +520,10 @@ func (h *Hub) touchPresence(workspaceID, userID string) {
 	_ = h.st.Queries().UpsertFoodPresence(ctx, db.UpsertFoodPresenceParams{WorkspaceID: wid, UserID: uid})
 }
 
-// buildSnapshot reads the full state for one stream. Diets never carry notes
-// or notify (MemberDiet has neither field); Me is the caller's own personal
-// settings. Pending proposals do not exist yet (F9-2) and read as empty.
+// buildSnapshot reads the full state for one stream. Diets ride inside Prefs
+// members and never carry notes or notify (MemberDiet has neither field);
+// Me is the caller's own personal settings. Pending proposals do not exist
+// yet (F9-2) and read as empty.
 func (h *Hub) buildSnapshot(ctx context.Context, userID, workspaceID, week string) (*StreamSnapshot, error) {
 	plan, err := h.svc.WeekPlan(ctx, userID, workspaceID, week)
 	if err != nil {
@@ -547,19 +553,11 @@ func (h *Hub) buildSnapshot(ctx context.Context, userID, workspaceID, week strin
 	if err != nil {
 		return nil, err
 	}
-	if pantry == nil {
-		pantry = []PantryItem{}
-	}
-	if comments == nil {
-		comments = []PlanComment{}
-	}
-	if diets == nil {
-		diets = []MemberDiet{}
-	}
 	return &StreamSnapshot{
-		Week: week, Plan: plan, Pantry: pantry, Shopping: shopping,
-		Comments: comments, Prefs: prefs, Diets: diets, Me: me,
-		Presence: h.presence(workspaceID), ServerTime: time.Now().UTC(),
+		Week: week, Plan: WeekPlanToAPI(plan), Pantry: PantryListToAPI(pantry),
+		Shopping: ShoppingListToAPI(shopping), Comments: PlanCommentsToAPI(comments),
+		Prefs: FoodPrefsToAPI(prefs, diets), Me: MemberPrefsToAPI(me),
+		Proposals: []any{}, Presence: h.presence(workspaceID), ServerTime: time.Now().UTC(),
 	}, nil
 }
 
@@ -773,5 +771,6 @@ func (s *Subscription) sendShopping() {
 	if err != nil {
 		return
 	}
-	s.send(wireMessage{Type: "shopping", Shopping: &list})
+	out := ShoppingListToAPI(list)
+	s.send(wireMessage{Type: "shopping", Shopping: &out})
 }

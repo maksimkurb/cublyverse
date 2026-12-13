@@ -58,6 +58,12 @@ vi.mock("./data", async (importOriginal) => {
 vi.mock("../workspaces/selection", () => ({
   useCurrentWorkspace: () => ({ current: { id: "space-1", name: "Семья" } }),
 }));
+vi.mock("./stream", () => ({
+  useFoodStream: () => undefined,
+  useFoodPresence: () => [],
+  useFoodToasts: () => [],
+  isFoodStreamConnected: () => false,
+}));
 vi.mock("../workspaces/SpaceBar", () => ({ SpaceButton: () => null, SpaceState: () => null }));
 vi.mock("../../api/query", () => ({
   $api: {

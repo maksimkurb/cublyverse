@@ -35,8 +35,12 @@ type Service struct {
 	workspaces *workspace.Service
 	notifier   Notifier
 	delivery   Delivery
-	now        func() time.Time
-	names      nameRecognizer
+	// webAppURL is the absolute WebApp root ("https://host/app/") used by the
+	// «Открыть» button of proposal bot messages. Empty means no link button:
+	// the message still lists the changes.
+	webAppURL string
+	now       func() time.Time
+	names     nameRecognizer
 	// markup is the LLM client for step markup (F2-7); nil means the module
 	// works without markup. markupLimit is the daily cap
 	// (FOOD_ENRICH_DAILY_LIMIT).
@@ -63,6 +67,14 @@ func WithClock(now func() time.Time) Option {
 		if now != nil {
 			s.now = now
 		}
+	}
+}
+
+// WithWebAppURL sets the absolute WebApp root for the «Открыть» button of
+// proposal bot messages. Without it the message still lists the changes.
+func WithWebAppURL(url string) Option {
+	return func(s *Service) {
+		s.webAppURL = url
 	}
 }
 

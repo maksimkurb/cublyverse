@@ -527,7 +527,18 @@ func (s *Service) CreateProposal(ctx context.Context, userID, workspaceID string
 		return Proposal{}, fmt.Errorf("create proposal: %w", err)
 	}
 	s.notify(ctx, workspaceID, NotifyProposal)
-	return proposalRowToAPI(row, s.proposalAuthorName(ctx, wid, uid))
+	proposal, err := proposalRowToAPI(row, s.proposalAuthorName(ctx, wid, uid))
+	if err != nil {
+		return Proposal{}, err
+	}
+	if in.Source == "mcp" {
+		// The author confirms an MCP proposal with the bot buttons (DESIGN
+		// §8). Voice proposals from the WebApp are never duplicated to the
+		// bot: the person is already on the confirmation screen. The send runs
+		// after the commit and never fails the creation.
+		s.sendProposalBotMessage(ctx, userID, workspaceID, proposal)
+	}
+	return proposal, nil
 }
 
 // ListProposals returns the pending proposals of the space, redacted for the

@@ -120,6 +120,8 @@ func TestVoiceAudioTranscribes(t *testing.T) {
 	ctx := context.Background()
 
 	audio := []byte("fake-audio-bytes-voice-f9-3")
+	chat.Configure(voiceAnswer(t, "Записала.",
+		[]food.ProposalOp{{Op: food.OpShopAdd, Week: pStr(f.monday), Name: pStr("молоко")}}, nil))
 	out, err := f.food.Voice(ctx, f.owner, f.space, food.VoiceInput{Audio: audio, Mime: "audio/webm", Screen: "home", Week: f.monday})
 	if err != nil {
 		t.Fatalf("Voice: %v", err)
@@ -127,23 +129,20 @@ func TestVoiceAudioTranscribes(t *testing.T) {
 	if stt.Calls() != 1 {
 		t.Fatalf("STT calls = %d, want 1", stt.Calls())
 	}
-	if out.Transcript != "кончилось молоко" || out.Reply != "Поняла." || out.Proposal != nil {
-		t.Errorf("outcome = %+v, want transcript, bare reply, no proposal", out)
+	if out.Transcript != "кончилось молоко" || out.Proposal == nil {
+		t.Errorf("outcome = %+v, want transcript and a proposal", out)
 	}
-	var transcript *string
-	var ops json.RawMessage
-	if err := f.st.Pool().QueryRow(ctx, `SELECT transcript, ops FROM food_proposals WHERE workspace_id = $1`, f.space).Scan(&transcript, &ops); err != nil {
-		// Reply-only answers store no proposal: that is the point.
-		if !strings.Contains(err.Error(), "no rows") {
-			t.Fatalf("read proposals: %v", err)
-		}
+	// The transcript is stored, the audio itself nowhere: no column of the
+	// stored row may contain the recorded bytes.
+	var stored string
+	if err := f.st.Pool().QueryRow(ctx, `SELECT transcript || '|' || ops::text || '|' || memories::text FROM food_proposals WHERE workspace_id = $1`, f.space).Scan(&stored); err != nil {
+		t.Fatalf("read proposal: %v", err)
 	}
-	var n int
-	if err := f.st.Pool().QueryRow(ctx, `SELECT count(*) FROM food_proposals`).Scan(&n); err != nil {
-		t.Fatal(err)
+	if strings.Contains(stored, "fake-audio-bytes") {
+		t.Error("recorded audio reached the database")
 	}
-	if n != 0 {
-		t.Errorf("proposals = %d, want 0 for a bare reply", n)
+	if !strings.Contains(stored, "кончилось молоко") {
+		t.Errorf("stored = %q, want the transcript", stored)
 	}
 }
 

@@ -36,6 +36,7 @@ import {
   useSetFoodPlanSlot,
 } from "./data";
 import { browserTimeZone, currentMonday, dayHeading, DEFAULT_MEALS, formatNum, isWeekendDay, mealLabel, unsafeLabel, weekDays } from "./week";
+import { CookScreen } from "./CookScreen";
 import { OwnRecipeForm } from "./OwnRecipeForm";
 
 /** Photo of the card: the proxy image or a placeholder block. */
@@ -405,11 +406,13 @@ export function RecipeCard({
   workspaceId,
   recipeId,
   planEntry = null,
+  planEntryFull = null,
   onClose,
 }: {
   workspaceId: string;
   recipeId: string;
   planEntry?: CardPlanEntry | null;
+  planEntryFull?: FoodPlanEntry | null;
   onClose: () => void;
 }) {
   const host = useHost();
@@ -421,6 +424,7 @@ export function RecipeCard({
   const card = useFoodRecipe(workspaceId, currentId);
   const [servings, setServings] = useState<number | null>(null);
   const [planning, setPlanning] = useState(false);
+  const [cooking, setCooking] = useState(false);
   const [editing, setEditing] = useState(false);
   const [addedMsg, setAddedMsg] = useState<string | null>(null);
   const [portionsMsg, setPortionsMsg] = useState<string | null>(null);
@@ -749,6 +753,9 @@ export function RecipeCard({
               <Button variant="primary" block onClick={() => setPlanning(true)}>
                 В план
               </Button>
+              <Button block onClick={() => setCooking(true)}>
+                Готовить
+              </Button>
             </div>
           </>
         )}
@@ -770,6 +777,14 @@ export function RecipeCard({
           recipe={data}
           onClose={() => setEditing(false)}
           onSaved={() => setEditing(false)}
+        />
+      )}
+      {cooking && (
+        <CookScreen
+          workspaceId={workspaceId}
+          recipeId={currentId}
+          entry={isInitial ? planEntryFull : null}
+          onClose={() => setCooking(false)}
         />
       )}
     </Sheet>
@@ -794,6 +809,7 @@ export function PlanRecipeCard({
       workspaceId={workspaceId}
       recipeId={entry.recipe_id}
       planEntry={{ day: entry.day, slot: entry.slot, version: entry.version, servings: entry.servings }}
+      planEntryFull={entry}
       onClose={onClose}
     />
   );

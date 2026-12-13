@@ -21,6 +21,7 @@ import { isFoodStreamConnected, useFoodStream } from "./stream";
 import { ProposalsSection } from "./Proposals";
 import { VoiceMic } from "./VoiceSheet";
 import { CookedDialog, MoveDialog, RatingDialog, ReplaceDialog } from "./WeekDialogs";
+import { CookScreen } from "./CookScreen";
 import {
   addWeeksISO,
   browserTimeZone,
@@ -183,6 +184,7 @@ export function WeekPanel({ workspaceId }: { workspaceId: string }) {
   const [result, setResult] = useState<string | null>(null);
   const [replacing, setReplacing] = useState<SlotTarget | null>(null);
   const [cooking, setCooking] = useState<FoodPlanEntry | null>(null);
+  const [cookMode, setCookMode] = useState<FoodPlanEntry | null>(null);
   const [rating, setRating] = useState<FoodPlanEntry | null>(null);
   const [moving, setMoving] = useState<FoodPlanEntry | null>(null);
 
@@ -204,6 +206,7 @@ export function WeekPanel({ workspaceId }: { workspaceId: string }) {
   function closeDialogs() {
     setReplacing(null);
     setCooking(null);
+    setCookMode(null);
     setRating(null);
     setMoving(null);
     void plan.refetch();
@@ -297,6 +300,11 @@ export function WeekPanel({ workspaceId }: { workspaceId: string }) {
         <Button size="s" disabled={markDisabled} onClick={() => setCooking(entry)}>
           Приготовили
         </Button>
+        {entry.recipe_id && (
+          <Button size="s" onClick={() => setCookMode(entry)}>
+            Готовить
+          </Button>
+        )}
         <Button size="s" onClick={() => setReplacing({ day: entry.day, slot: entry.slot })}>
           Заменить
         </Button>
@@ -522,6 +530,9 @@ export function WeekPanel({ workspaceId }: { workspaceId: string }) {
         <RatingDialog workspaceId={workspaceId} recipeId={rating.recipe_id} title={rating.title} onClose={closeDialogs} />
       )}
       {moving && <MoveDialog workspaceId={workspaceId} entry={moving} week={shownWeek} onClose={closeDialogs} />}
+      {cookMode?.recipe_id && (
+        <CookScreen workspaceId={workspaceId} recipeId={cookMode.recipe_id} entry={cookMode} onClose={() => setCookMode(null)} />
+      )}
     </div>
   );
 }

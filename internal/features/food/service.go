@@ -37,6 +37,13 @@ type Service struct {
 	delivery   Delivery
 	now        func() time.Time
 	names      nameRecognizer
+	// voiceSTT and voiceChat serve voice requests (F9-3). Nil (or
+	// unconfigured) means voice is off and every request answers
+	// voice_disabled. voiceLock serialises the requests of one user; nil
+	// reads as a session-level advisory lock on the hash of the user id.
+	voiceSTT  voiceTranscriber
+	voiceChat voiceAgent
+	voiceLock func(ctx context.Context, userID string) (release func(), ok bool, err error)
 	// markup is the LLM client for step markup (F2-7); nil means the module
 	// works without markup. markupLimit is the daily cap
 	// (FOOD_ENRICH_DAILY_LIMIT).

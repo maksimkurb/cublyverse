@@ -126,9 +126,9 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 	// Food notifications use the same messenger delivery as reminders: it sends
 	// every message the way the recipient chose in their delivery mode. The
 	// step markup (F2-7) uses the shared agent endpoint with its own model.
-	_, _, enrich := agent.FromConfig(cfg.Food, logger)
+	voiceSTT, voiceChat, enrich := agent.FromConfig(cfg.Food, logger)
 	foodService := food.New(st, workspaces, food.WithDelivery(delivery), food.WithNotifier(food.NewPgNotifier(st)),
-		food.WithMarkupEnricher(enrich, cfg.Food.EnrichDailyLimit))
+		food.WithMarkupEnricher(enrich, cfg.Food.EnrichDailyLimit), food.WithVoice(voiceSTT, voiceChat))
 	foodHub := food.NewHub(st, workspaces, food.DefaultStreamConfig())
 	foodHub.AttachService(foodService)
 	foodHub.Start(context.Background())

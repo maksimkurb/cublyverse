@@ -890,7 +890,7 @@ NFR-PERF-5)
   предложения входят в `snapshot`, их изменения — в `change` (тест F7-1).
 (FR-VOICE-7, FR-AGENT-3, FR-AGENT-4, NFR-REL-2, NFR-SEC-7)
 
-### ⬜ F9-3 — Голосовая ручка · M
+### ✅ F9-3 — Голосовая ручка · M
 Что сделать: `POST /voice` (DESIGN §7) на `apiMux`, исключён из
 strict-кодогенерации; схема `submit_proposal` — JSON Schema в
 `internal/features/food/agent`; снимок контекста ≤ 12 тыс. токенов (оценка

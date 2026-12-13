@@ -53,8 +53,9 @@ cublyverse migrate status
 
 | 00024 | `00024_food_app.sql` | «Покушать»: `workspaces_app_check` пересоздан и допускает `app = 'food'`. Down удаляет пространства `food` и возвращает прежнее ограничение (только для разработки). |
 | 00025 | `00025_food_catalog.sql` | «Покушать», каталог (DESIGN §2): расширение `pg_trgm` (первая миграция с `CREATE EXTENSION`; Down его удаляет), функция `food_synonyms_text`, справочники `food_sources`, `food_aisles`, `food_equipment`, `food_cuisines`, `food_known_dishes`, ингредиенты `food_ingredients` и `food_ingredient_unmatched`, рецепты `food_recipes` (общий каталог — `workspace_id IS NULL`; `search tsvector` генерируется из названия и описания) с `food_recipe_ingredients`, `food_recipe_steps`, `food_recipe_equipment`, журнал `food_import_runs`. Индексы: GIN по `search` и `allergens`, `pg_trgm` по названию рецепта, имени и синонимам ингредиента, частичный по рейтингу каталога. |
+| 00026 | `00026_food_space.sql` | «Покушать», данные пространства (DESIGN §2): `food_prefs`, `food_member_prefs`, `food_recipe_feedback`, `food_favorites`, `food_plan_entries` (уникально `(workspace_id, day, slot)`, `recipe_id` обнуляется при удалении рецепта, запись живёт на `title_snapshot`), `food_plan_comments`, `food_pantry_items`, `food_purchases`, `food_shopping_manual`, `food_shopping_overrides`, `food_applied_ops`, `food_rate_events`. Всё пространственное каскадно удаляется с `workspaces`; личное (`food_member_prefs`, `food_recipe_feedback`, `food_rate_events`) — с пользователем, авторство общих строк — `SET NULL`. `week` обязан быть понедельником. Отсутствующая строка настроек читается как значения по умолчанию (`food.Service.Prefs`, `MemberPrefs`). |
 
-Нумерация не переиспользуется: следующая миграция — `00026_<тема>.sql`.
+Нумерация не переиспользуется: следующая миграция — `00027_<тема>.sql`.
 `make check` сверяет, что каждый файл из `internal/store/migrations/*.sql`
 упомянут в этом документе.
 

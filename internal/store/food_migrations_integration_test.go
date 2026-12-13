@@ -24,6 +24,9 @@ var foodTables = []string{
 	"food_sources", "food_recipes", "food_recipe_ingredients", "food_recipe_steps",
 	"food_recipe_equipment", "food_ingredients", "food_ingredient_unmatched", "food_aisles",
 	"food_equipment", "food_cuisines", "food_known_dishes", "food_import_runs",
+	"food_prefs", "food_member_prefs", "food_recipe_feedback", "food_favorites", "food_plan_entries",
+	"food_plan_comments", "food_pantry_items", "food_shopping_manual", "food_shopping_overrides",
+	"food_purchases", "food_applied_ops", "food_rate_events",
 }
 
 func tableExists(t *testing.T, sqlDB *sql.DB, name string) bool {

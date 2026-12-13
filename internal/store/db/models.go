@@ -193,6 +193,13 @@ type FoodAisle struct {
 	Sort int32  `json:"sort"`
 }
 
+type FoodAppliedOp struct {
+	WorkspaceID pgtype.UUID `json:"workspace_id"`
+	OpID        string      `json:"op_id"`
+	Kind        string      `json:"kind"`
+	AppliedAt   time.Time   `json:"applied_at"`
+}
+
 type FoodCuisine struct {
 	Code     string `json:"code"`
 	Name     string `json:"name"`
@@ -203,6 +210,13 @@ type FoodEquipment struct {
 	Code string `json:"code"`
 	Name string `json:"name"`
 	Sort int32  `json:"sort"`
+}
+
+type FoodFavorite struct {
+	WorkspaceID pgtype.UUID `json:"workspace_id"`
+	RecipeID    pgtype.UUID `json:"recipe_id"`
+	AddedBy     pgtype.UUID `json:"added_by"`
+	AddedAt     time.Time   `json:"added_at"`
 }
 
 type FoodImportRun struct {
@@ -246,6 +260,91 @@ type FoodKnownDish struct {
 	DedupeKey string `json:"dedupe_key"`
 	Title     string `json:"title"`
 	Kind      string `json:"kind"`
+}
+
+type FoodMemberPref struct {
+	WorkspaceID        pgtype.UUID        `json:"workspace_id"`
+	UserID             pgtype.UUID        `json:"user_id"`
+	Allergens          []string           `json:"allergens"`
+	NeverIngredients   []pgtype.UUID      `json:"never_ingredients"`
+	DislikeIngredients []pgtype.UUID      `json:"dislike_ingredients"`
+	Notes              []byte             `json:"notes"`
+	Notify             []byte             `json:"notify"`
+	OnboardedAt        pgtype.Timestamptz `json:"onboarded_at"`
+	UpdatedAt          time.Time          `json:"updated_at"`
+}
+
+type FoodPantryItem struct {
+	ID           pgtype.UUID `json:"id"`
+	WorkspaceID  pgtype.UUID `json:"workspace_id"`
+	IngredientID pgtype.UUID `json:"ingredient_id"`
+	Name         string      `json:"name"`
+	Qty          *float64    `json:"qty"`
+	Unit         *string     `json:"unit"`
+	Level        string      `json:"level"`
+	Location     string      `json:"location"`
+	ExpiresOn    pgtype.Date `json:"expires_on"`
+	PurchaseID   pgtype.UUID `json:"purchase_id"`
+	UpdatedBy    pgtype.UUID `json:"updated_by"`
+	UpdatedAt    time.Time   `json:"updated_at"`
+}
+
+type FoodPlanComment struct {
+	ID          pgtype.UUID `json:"id"`
+	WorkspaceID pgtype.UUID `json:"workspace_id"`
+	Day         pgtype.Date `json:"day"`
+	Slot        *string     `json:"slot"`
+	UserID      pgtype.UUID `json:"user_id"`
+	Text        string      `json:"text"`
+	CreatedAt   time.Time   `json:"created_at"`
+}
+
+type FoodPlanEntry struct {
+	ID            pgtype.UUID `json:"id"`
+	WorkspaceID   pgtype.UUID `json:"workspace_id"`
+	Day           pgtype.Date `json:"day"`
+	Slot          string      `json:"slot"`
+	RecipeID      pgtype.UUID `json:"recipe_id"`
+	TitleSnapshot string      `json:"title_snapshot"`
+	Servings      int32       `json:"servings"`
+	CookMode      string      `json:"cook_mode"`
+	LeftoverOf    pgtype.UUID `json:"leftover_of"`
+	Status        string      `json:"status"`
+	Version       int32       `json:"version"`
+	UpdatedBy     pgtype.UUID `json:"updated_by"`
+	UpdatedAt     time.Time   `json:"updated_at"`
+}
+
+type FoodPref struct {
+	WorkspaceID    pgtype.UUID        `json:"workspace_id"`
+	Timezone       string             `json:"timezone"`
+	Equipment      []string           `json:"equipment"`
+	Meals          []byte             `json:"meals"`
+	Servings       *int32             `json:"servings"`
+	WeekdayMaxMin  int32              `json:"weekday_max_min"`
+	WeekendMaxMin  int32              `json:"weekend_max_min"`
+	CuisinesPrefer []string           `json:"cuisines_prefer"`
+	CuisinesAvoid  []string           `json:"cuisines_avoid"`
+	AisleOrder     []string           `json:"aisle_order"`
+	OnboardedAt    pgtype.Timestamptz `json:"onboarded_at"`
+	UpdatedAt      time.Time          `json:"updated_at"`
+}
+
+type FoodPurchase struct {
+	ID          pgtype.UUID `json:"id"`
+	WorkspaceID pgtype.UUID `json:"workspace_id"`
+	Week        pgtype.Date `json:"week"`
+	ProductKey  string      `json:"product_key"`
+	Qty         *float64    `json:"qty"`
+	Unit        *string     `json:"unit"`
+	BoughtBy    pgtype.UUID `json:"bought_by"`
+	BoughtAt    time.Time   `json:"bought_at"`
+}
+
+type FoodRateEvent struct {
+	UserID pgtype.UUID `json:"user_id"`
+	Kind   string      `json:"kind"`
+	At     time.Time   `json:"at"`
 }
 
 type FoodRecipe struct {
@@ -292,6 +391,17 @@ type FoodRecipeEquipment struct {
 	EquipmentCode string      `json:"equipment_code"`
 }
 
+type FoodRecipeFeedback struct {
+	WorkspaceID  pgtype.UUID `json:"workspace_id"`
+	RecipeID     pgtype.UUID `json:"recipe_id"`
+	UserID       pgtype.UUID `json:"user_id"`
+	Stars        *int16      `json:"stars"`
+	NeverSuggest bool        `json:"never_suggest"`
+	Reason       *string     `json:"reason"`
+	Note         *string     `json:"note"`
+	UpdatedAt    time.Time   `json:"updated_at"`
+}
+
 type FoodRecipeIngredient struct {
 	RecipeID     pgtype.UUID `json:"recipe_id"`
 	Pos          int32       `json:"pos"`
@@ -314,6 +424,30 @@ type FoodRecipeStep struct {
 	Refs          []byte      `json:"refs"`
 	Timers        []byte      `json:"timers"`
 	ImageUrl      *string     `json:"image_url"`
+}
+
+type FoodShoppingManual struct {
+	ID           pgtype.UUID `json:"id"`
+	WorkspaceID  pgtype.UUID `json:"workspace_id"`
+	Week         pgtype.Date `json:"week"`
+	IngredientID pgtype.UUID `json:"ingredient_id"`
+	Name         string      `json:"name"`
+	Qty          *float64    `json:"qty"`
+	Unit         *string     `json:"unit"`
+	AddedBy      pgtype.UUID `json:"added_by"`
+	Origin       string      `json:"origin"`
+	CreatedAt    time.Time   `json:"created_at"`
+	UpdatedAt    time.Time   `json:"updated_at"`
+}
+
+type FoodShoppingOverride struct {
+	WorkspaceID pgtype.UUID `json:"workspace_id"`
+	Week        pgtype.Date `json:"week"`
+	ProductKey  string      `json:"product_key"`
+	Qty         *float64    `json:"qty"`
+	Unit        *string     `json:"unit"`
+	Hidden      bool        `json:"hidden"`
+	UpdatedAt   time.Time   `json:"updated_at"`
 }
 
 type FoodSource struct {

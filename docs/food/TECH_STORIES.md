@@ -154,7 +154,7 @@ N-1).
 - `sqlc` генерирует запросы с операторами `pg_trgm` (`%`, `similarity`) —
   проверка из DESIGN §12.
 
-### ⬜ F1-2 — Миграции пространства · M
+### ✅ F1-2 — Миграции пространства · M
 Что сделать: `food_prefs`, `food_member_prefs`, `food_recipe_feedback`,
 `food_favorites`, `food_plan_entries`, `food_plan_comments`,
 `food_pantry_items`, `food_shopping_manual`, `food_shopping_overrides`,

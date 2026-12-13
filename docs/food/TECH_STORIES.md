@@ -315,7 +315,7 @@ gastronom.ru, edimdoma.ru, iamcook.ru, eda.ru и food.ru, в `testdata`
 - `grams` заполнен у ≥ 95 % сопоставленных строк с количеством (отчёт).
 (FR-CAT-14)
 
-### ⬜ F2-5 — Признаки рецепта · M
+### ✅ F2-5 — Признаки рецепта · M
 Что сделать: пакет `nutrition`: КБЖУ и клетчатка на порцию, `fiber_partial`,
 ярлыки `fiber_high` и `low_fat` по фиксированным порогам. Пакет
 `importer`: `is_main` и `protein_kind`, `dish_type`, кухня → `food_cuisines`,

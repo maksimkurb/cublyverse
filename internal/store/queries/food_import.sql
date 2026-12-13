@@ -26,6 +26,7 @@ UPDATE food_recipes SET
     course = sqlc.arg(course), source_rubrics = sqlc.arg(source_rubrics),
     servings = sqlc.arg(servings), total_min = sqlc.arg(total_min),
     kcal = sqlc.arg(kcal), protein = sqlc.arg(protein), fat = sqlc.arg(fat), carbs = sqlc.arg(carbs),
+    nutrition_computed = false,
     steps_annotated_at = NULL
 WHERE id = sqlc.arg(id);
 

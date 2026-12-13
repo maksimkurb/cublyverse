@@ -37,7 +37,7 @@ func NewPipeline(stages ...Stage) *Pipeline { return &Pipeline{stages: stages} }
 
 // DefaultStages is the list of the stages the module has, in order. Each of
 // F2-5, F2-8 and F2-6 appends its own.
-func DefaultStages() []Stage { return []Stage{IngredientsStage()} }
+func DefaultStages() []Stage { return []Stage{IngredientsStage(), FeaturesStage()} }
 
 // Names returns the stage names in order.
 func (p *Pipeline) Names() []string {

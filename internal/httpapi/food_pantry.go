@@ -5,8 +5,6 @@ import (
 	"errors"
 	"net/http"
 
-	openapi_types "github.com/oapi-codegen/runtime/types"
-
 	"github.com/maksimkurb/cublyverse/internal/features/food"
 	"github.com/maksimkurb/cublyverse/internal/httpapi/gen"
 	"github.com/maksimkurb/cublyverse/internal/workspace"
@@ -53,32 +51,7 @@ func notFoundFoodCode(code, message string) gen.NotFoundJSONResponse {
 	return gen.NotFoundJSONResponse(errorPayload(code, message))
 }
 
-func pantryItemToAPI(it food.PantryItem) gen.FoodPantryItem {
-	out := gen.FoodPantryItem{
-		Id:             workspace.FormatID(it.ID),
-		IngredientName: it.IngredientName,
-		Name:           it.Name,
-		Qty:            it.Qty,
-		Unit:           it.Unit,
-		Level:          gen.FoodPantryItemLevel(it.Level),
-		Location:       gen.FoodPantryItemLocation(it.Location),
-		ExpiringSoon:   it.ExpiringSoon,
-		Expired:        it.Expired,
-		UpdatedAt:      it.UpdatedAt,
-	}
-	if it.IngredientID.Valid {
-		id := workspace.FormatID(it.IngredientID)
-		out.IngredientId = &id
-	}
-	if it.PurchaseID.Valid {
-		id := workspace.FormatID(it.PurchaseID)
-		out.PurchaseId = &id
-	}
-	if it.ExpiresOn.Valid {
-		out.ExpiresOn = &openapi_types.Date{Time: it.ExpiresOn.Time}
-	}
-	return out
-}
+func pantryItemToAPI(it food.PantryItem) gen.FoodPantryItem { return food.PantryItemToAPI(it) }
 
 // ListFoodPantry implements GET /api/v1/workspaces/{id}/food/pantry.
 func (h *handlers) ListFoodPantry(ctx context.Context, request gen.ListFoodPantryRequestObject) (gen.ListFoodPantryResponseObject, error) {

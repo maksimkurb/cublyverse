@@ -385,6 +385,17 @@ export function PantryPanel({ workspaceId }: { workspaceId: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [online]);
 
+  useEffect(() => {
+    // A fresh snapshot just replaced the cache: queued ops are newer than
+    // it, so send them now; the flush refetches and the screen converges.
+    const resync = () => {
+      void flushNow();
+    };
+    window.addEventListener("food:stream-resync", resync);
+    return () => window.removeEventListener("food:stream-resync", resync);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const items = useMemo(() => pantry.data?.items ?? [], [pantry.data]);
 
   async function mark(item: FoodPantryItem, level: Level) {

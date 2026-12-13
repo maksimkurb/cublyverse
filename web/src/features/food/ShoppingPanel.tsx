@@ -20,6 +20,7 @@ import {
 import { buildShoppingExport, groupShopping, shoppingLineQty, storeLines } from "./lists";
 import { enqueueFoodOp, flushFoodQueue, isRowDeletedError, listFoodOps, type StoredFoodOp } from "./offline";
 import { useOnline } from "./PantryPanel";
+import { useFoodStream } from "./stream";
 import { addWeeksISO, browserTimeZone, currentMonday, formatNeed, weekRangeLabel, zonedToday } from "./week";
 
 /** One computed row: bought mark, sources, hand-added parts, edits. */
@@ -300,6 +301,7 @@ export function ShoppingPanel({ workspaceId }: { workspaceId: string }) {
   const [week, setWeek] = useState<string | null>(null);
   const shownWeek = week ?? currentMonday(timeZone);
   const shopping = useFoodShopping(workspaceId, shownWeek);
+  useFoodStream(workspaceId, shownWeek);
   const bought = useSetFoodShoppingBought();
   const override = useSetFoodShoppingOverride();
   const addManual = useAddFoodShoppingManual();
@@ -353,6 +355,17 @@ export function ShoppingPanel({ workspaceId }: { workspaceId: string }) {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [online]);
+
+  useEffect(() => {
+    // A fresh snapshot just replaced the cache: queued ops are newer than
+    // it, so send them now; the flush refetches and the screen converges.
+    const resync = () => {
+      void flushNow();
+    };
+    window.addEventListener("food:stream-resync", resync);
+    return () => window.removeEventListener("food:stream-resync", resync);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   async function toggleBought(line: FoodShoppingLine, next: boolean) {
     const body = { week: shownWeek, bought: next, op_id: newOpId() };

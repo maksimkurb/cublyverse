@@ -1,6 +1,7 @@
 package food_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -678,7 +679,9 @@ func TestStreamPresenceExpires(t *testing.T) {
 }
 
 // TestStreamSnapshotRedactsAlienNotes checks that the snapshot and the prefs
-// events never carry somebody else's notes and notify settings.
+// events never carry somebody else's notes and notify settings: diets ride
+// inside prefs members with no notes/notify keys, and me holds only the
+// caller's own notes.
 func TestStreamSnapshotRedactsAlienNotes(t *testing.T) {
 	f := newStreamFixture(t, testStreamConfig())
 	ctx := context.Background()
@@ -701,8 +704,30 @@ func TestStreamSnapshotRedactsAlienNotes(t *testing.T) {
 	if strings.Contains(string(raw), secret) {
 		t.Fatalf("snapshot carries somebody else's note")
 	}
-	if strings.Contains(string(raw), `"notify"`) && strings.Contains(string(raw), f.user2) {
-		t.Fatalf("snapshot carries somebody else's notify: %s", raw)
+	var envelope struct {
+		Snapshot *struct {
+			Prefs struct {
+				Members []map[string]json.RawMessage `json:"members"`
+			} `json:"prefs"`
+			Me map[string]json.RawMessage `json:"me"`
+		} `json:"snapshot"`
+	}
+	if err := json.Unmarshal(bytes.TrimSpace(bytes.TrimPrefix(raw, []byte("data: "))), &envelope); err != nil {
+		t.Fatalf("decode snapshot: %v", err)
+	}
+	if envelope.Snapshot == nil {
+		t.Fatal("snapshot frame has no snapshot payload")
+	}
+	for _, member := range envelope.Snapshot.Prefs.Members {
+		if _, ok := member["notes"]; ok {
+			t.Fatalf("snapshot diet carries notes: %v", member)
+		}
+		if _, ok := member["notify"]; ok {
+			t.Fatalf("snapshot diet carries notify: %v", member)
+		}
+	}
+	if _, ok := envelope.Snapshot.Me["notify"]; !ok {
+		t.Fatal("snapshot me has no own notify settings")
 	}
 	if _, err := f.liveSvc.UpdateMemberPrefs(ctx, f.user2, f.space, food.MemberPrefsPatch{Allergens: &[]string{"soy"}}); err != nil {
 		t.Fatal(err)

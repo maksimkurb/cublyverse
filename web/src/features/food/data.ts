@@ -1,5 +1,7 @@
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 
+import { markFoodMutation } from "./stream";
+
 import type {
   FoodFeedbackPut,
   FoodMeal,
@@ -27,6 +29,8 @@ import { $api } from "../../api/query";
 
 /** Refreshes every food query of every space; weeks and dialogs share the cache. */
 function invalidateFood(queryClient: QueryClient): Promise<void> {
+  // Our own mutation: its stream echo must not toast (F8-5).
+  markFoodMutation();
   return queryClient.invalidateQueries({
     predicate: (query) =>
       typeof query.queryKey[1] === "string" && (query.queryKey[1] as string).includes("/food/"),

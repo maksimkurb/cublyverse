@@ -11,50 +11,10 @@ import (
 	"github.com/maksimkurb/cublyverse/internal/httpapi/gen"
 )
 
-func shoppingLineToAPI(l food.ShoppingLine) gen.FoodShoppingLine {
-	sources := make([]gen.FoodShoppingSource, 0, len(l.Sources))
-	for _, s := range l.Sources {
-		sources = append(sources, gen.FoodShoppingSource{RecipeId: s.RecipeID, Title: s.Title})
-	}
-	parts := make([]gen.FoodShoppingManualPart, 0, len(l.Manual))
-	for _, m := range l.Manual {
-		p := gen.FoodShoppingManualPart{
-			Id: m.ID, Name: m.Name, Qty: m.Qty, AddedBy: m.AddedBy,
-			AddedByName: m.AddedByName, Origin: m.Origin,
-		}
-		if m.Unit != "" {
-			p.Unit = &m.Unit
-		}
-		parts = append(parts, p)
-	}
-	out := gen.FoodShoppingLine{
-		ProductKey: l.ProductKey, Name: l.Name, Aisle: l.Aisle, AisleName: l.AisleName,
-		Qty: l.Qty, NoQty: l.NoQty, Sources: sources, Manual: parts,
-		Bought: l.Bought, BoughtQty: l.BoughtQty, Hidden: l.Hidden, Edited: l.Edited,
-	}
-	if l.Unit != "" {
-		out.Unit = &l.Unit
-	}
-	if l.BoughtUnit != "" {
-		out.BoughtUnit = &l.BoughtUnit
-	}
-	return out
-}
+func shoppingLineToAPI(l food.ShoppingLine) gen.FoodShoppingLine { return food.ShoppingLineToAPI(l) }
 
 func shoppingManualToAPI(m food.ShoppingManualLine) gen.FoodShoppingManual {
-	out := gen.FoodShoppingManual{
-		Id: m.ID, Name: m.Name, Qty: m.Qty,
-		AddedBy: m.AddedBy, AddedByName: m.AddedByName, Origin: m.Origin,
-	}
-	day, _ := time.Parse("2006-01-02", m.Week)
-	out.Week = openapi_types.Date{Time: day}
-	if m.Ingredient != nil {
-		out.IngredientId = m.Ingredient
-	}
-	if m.Unit != "" {
-		out.Unit = &m.Unit
-	}
-	return out
+	return food.ShoppingManualToAPI(m)
 }
 
 // GetFoodShopping implements GET /api/v1/workspaces/{id}/food/shopping.

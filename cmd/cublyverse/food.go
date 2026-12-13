@@ -25,13 +25,15 @@ import (
 // runFood dispatches the food module commands.
 func runFood(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	if len(args) == 0 {
-		return fmt.Errorf("food needs a subcommand: seed, import, recompute or ingredients")
+		return fmt.Errorf("food needs a subcommand: seed, import, recompute, source or ingredients")
 	}
 	switch args[0] {
 	case "import":
 		return runFoodImport(ctx, args[1:], stdout, stderr)
 	case "recompute":
 		return runFoodRecompute(ctx, args[1:], stdout, stderr)
+	case "source":
+		return runFoodSource(ctx, args[1:], stdout, stderr)
 	case "ingredients":
 		return runFoodIngredients(ctx, args[1:], stdout, stderr)
 	case "seed":
@@ -163,6 +165,43 @@ func runFoodImportStatus(ctx context.Context, args []string, stdout, stderr io.W
 		return err
 	}
 	importer.WriteIngredientStatus(stdout, ing)
+	dd, err := importer.ReadDedupeStatus(ctx, st.Queries())
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(stdout, "duplicates: %d groups, %d recipes in them\n", dd.Groups, dd.Recipes)
+	return nil
+}
+
+// runFoodSource switches a source off or on: `food source disable|enable <code>`.
+func runFoodSource(ctx context.Context, args []string, stdout, stderr io.Writer) error {
+	if len(args) == 0 || (args[0] != "disable" && args[0] != "enable") {
+		return errors.New("food source needs disable or enable and a source code")
+	}
+	enabled := args[0] == "enable"
+	flags := flag.NewFlagSet("food source "+args[0], flag.ContinueOnError)
+	flags.SetOutput(stderr)
+	databaseURL := flags.String("database-url", "", "PostgreSQL URL; defaults to DATABASE_URL")
+	if err := flags.Parse(args[1:]); err != nil {
+		return err
+	}
+	if flags.NArg() != 1 {
+		return fmt.Errorf("food source %s needs one source code", args[0])
+	}
+	st, _, err := openCatalogStore(ctx, *databaseURL, stderr)
+	if err != nil {
+		return err
+	}
+	defer st.Close()
+	changed, err := importer.SetSourceEnabled(ctx, st, food.LockClassFood, flags.Arg(0), enabled)
+	if err != nil {
+		return err
+	}
+	verb := "hidden"
+	if enabled {
+		verb = "shown"
+	}
+	fmt.Fprintf(stdout, "source %s %sd: %d recipes %s, duplicate groups re-elected\n", flags.Arg(0), args[0], changed, verb)
 	return nil
 }
 

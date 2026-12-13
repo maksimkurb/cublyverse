@@ -1633,6 +1633,149 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{id}/food/plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Week plan of a food space
+         * @description The dishes of one week (Monday to Sunday): every entry with its
+         *     `version`, the members it is unsafe for (`unsafe_for`), the equipment
+         *     the space has not got (`missing_equipment`, with a `warning`), and
+         *     whether the slot is no longer in the schedule (`off_schedule`, see
+         *     U-3-5). Entries of a removed recipe stay with `recipe_id: null` and
+         *     the old title. `summary` counts the dishes with `status = planned`:
+         *     total, with much fibre, low fat, fish and legumes. Session only: a
+         *     personal access token gets `403`.
+         */
+        get: operations["getFoodPlan"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{id}/food/plan/{day}/{slot}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+                /** @description Calendar day of the slot (`YYYY-MM-DD`). */
+                day: string;
+                /** @description Meal slot of the day. */
+                slot: components["schemas"]["FoodMeal"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Put a recipe into a plan slot
+         * @description Puts a catalogue recipe or a recipe of the space into the slot, or
+         *     replaces the dish that is there. Portions default to the servings of
+         *     the space. A dish the space has no equipment for is still placed, with
+         *     the missing codes in `missing_equipment` and a warning. A dish that is
+         *     unsafe for somebody (an allergen, a "never eat" product, or an
+         *     unrecognised ingredient while somebody has an allergy) is refused with
+         *     `409 unsafe_recipe`, unless `allow_allergen: true` ("всё равно
+         *     поставить", people only). Replacing passes the `version` the client
+         *     read: a stale `version`, or no `version` for an occupied slot,
+         *     is `409 plan_changed` with the fresh entry in `current`.
+         *     Session only: a personal access token gets `403`.
+         */
+        put: operations["setFoodPlanSlot"];
+        post?: never;
+        /**
+         * Remove the dish from a plan slot
+         * @description Clears the slot. When `version` is passed it must match the stored
+         *     one, otherwise the answer is `409 plan_changed` with the fresh entry
+         *     in `current`. Clearing an empty slot is `204`. Session only:
+         *     a personal access token gets `403`.
+         */
+        delete: operations["clearFoodPlanSlot"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{id}/food/plan/comments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Comments of a plan week
+         * @description Comments on the days and slots of one week (Monday to Sunday), each
+         *     with its author. Session only: a personal access token gets `403`.
+         */
+        get: operations["listFoodPlanComments"];
+        put?: never;
+        /**
+         * Comment on a plan day or slot
+         * @description Leaves a comment on a day (`slot` empty) or on one slot, visible to
+         *     every member with the author. Session only: a personal access token
+         *     gets `403`.
+         */
+        post: operations["createFoodPlanComment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{id}/food/plan/comments/{cid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+                /** @description Comment id (UUID). A malformed id is reported as `404`, exactly like a comment that does not exist. */
+                cid: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete a plan comment
+         * @description Deletes the comment; any member may delete any comment. A comment that
+         *     is already gone is `404`. Session only: a personal access token
+         *     gets `403`.
+         */
+        delete: operations["deleteFoodPlanComment"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2524,12 +2667,127 @@ export interface components {
             /** @description Warning for the screen (`null` when safe and the source is on). */
             warning: string | null;
         };
+        /** @description One dish in a day slot of the week plan. */
+        FoodPlanEntry: {
+            /** @description Id of the plan entry. */
+            id: string;
+            /**
+             * Format: date
+             * @description Calendar day of the slot (`YYYY-MM-DD`).
+             */
+            day: string;
+            /** @description Meal slot of the day. */
+            slot: components["schemas"]["FoodMeal"];
+            /** @description Id of the recipe; `null` when its recipe was deleted (the entry keeps the title). */
+            recipe_id: string | null;
+            /** @description Dish title as it was when placed; stays after the recipe is deleted. */
+            title: string;
+            /** @description Portions planned for the slot. */
+            servings: number;
+            /**
+             * @description State of the slot; cooked and skipped are set by F6-4 (F5-1 only reads them).
+             * @enum {string}
+             */
+            status: "planned" | "cooked" | "skipped";
+            /** @description Optimistic version; a change passes the version it read. */
+            version: number;
+            /** @description True when the slot is no longer in the meals of its day (U-3-5); the dish stays visible. */
+            off_schedule: boolean;
+            /** @description Members the standing dish is unsafe for (added allergies included); empty when safe for everybody. */
+            unsafe_for: components["schemas"]["FoodRecipeUnsafeMember"][];
+            /** @description Equipment the recipe needs that the space has not got; the dish is still placed. */
+            missing_equipment: string[];
+            /** @description Warning for the screen (`null` when safe, equipped and the source on). */
+            warning: string | null;
+        };
+        /** @description Balance of the week over the dishes with `status = planned`. */
+        FoodPlanSummary: {
+            /** @description Planned dishes in the week. */
+            total: number;
+            /** @description Planned dishes with much fibre per portion. */
+            fiber_high: number;
+            /** @description Planned low-fat dishes per portion. */
+            low_fat: number;
+            /** @description Planned dishes with fish as the main protein. */
+            fish: number;
+            /** @description Planned dishes with legumes as the main protein. */
+            legume: number;
+        };
+        /** @description Dishes of one week, Monday to Sunday. */
+        FoodPlan: {
+            /**
+             * Format: date
+             * @description Monday of the week (`YYYY-MM-DD`).
+             */
+            week: string;
+            /** @description Entries of the seven days; empty slots are absent. */
+            entries: components["schemas"]["FoodPlanEntry"][];
+            /** @description Balance of the week. */
+            summary: components["schemas"]["FoodPlanSummary"];
+        };
+        /** @description Puts a recipe into a plan slot, or replaces the dish that is there. */
+        FoodPlanSet: {
+            /** @description Id of a catalogue recipe or of a recipe of the space. */
+            recipe_id: string;
+            /** @description Portions to plan; defaults to the servings of the space. */
+            servings?: number;
+            /** @description Version the client read; required when the slot is occupied. */
+            version?: number;
+            /** @description Place the dish even when it is unsafe for somebody ("всё равно поставить", people only). */
+            allow_allergen?: boolean;
+        };
+        /** @description Author of a plan comment. */
+        FoodPlanCommentAuthor: {
+            /** @description Id of the author. */
+            user_id: string;
+            /** @description Name of the author; empty when the user is gone. */
+            display_name: string;
+        };
+        /** @description A comment on a plan day or slot. */
+        FoodPlanComment: {
+            /** @description Id of the comment. */
+            id: string;
+            /**
+             * Format: date
+             * @description Calendar day the comment is on (`YYYY-MM-DD`).
+             */
+            day: string;
+            /** @description Meal slot the comment is on; absent is the whole day. */
+            slot?: components["schemas"]["FoodMeal"];
+            /** @description Text of the comment. */
+            text: string;
+            /** @description Who wrote it. */
+            author: components["schemas"]["FoodPlanCommentAuthor"];
+            /**
+             * Format: date-time
+             * @description When it was written.
+             */
+            created_at: string;
+        };
+        /** @description Comments of a plan week. */
+        FoodPlanCommentList: {
+            /** @description Comments of the seven days, oldest first. */
+            items: components["schemas"]["FoodPlanComment"][];
+        };
+        /** @description A new comment on a plan day or slot. */
+        FoodPlanCommentCreate: {
+            /**
+             * Format: date
+             * @description Calendar day to comment on (`YYYY-MM-DD`).
+             */
+            day: string;
+            /** @description Meal slot to comment on; absent is the whole day. */
+            slot?: components["schemas"]["FoodMeal"];
+            /** @description Text of the comment, not empty. */
+            text: string;
+        };
         /**
          * @description Payload of a `409` answer of the food module. `code` says what
          *     happened: `conflict` (a stale `version`), `op_conflict` (the `op_id`
          *     was already used by another operation), `pantry_changed`,
          *     `plan_changed` (`op_index` is the position of the failed step of a
-         *     batch) or `id_taken`.
+         *     batch), `unsafe_recipe` (the dish is unsafe for somebody and
+         *     `allow_allergen` is missing) or `id_taken`.
          */
         ConflictError: {
             /**
@@ -2544,6 +2802,8 @@ export interface components {
             message: string;
             /** @description Zero-based index of the failed step of a batch. */
             op_index?: number;
+            /** @description Fresh state the request conflicted with (the plan entry for `plan_changed`); `null` when there is none. */
+            current?: components["schemas"]["FoodPlanEntry"];
         };
         /**
          * @description Shape of the recurrence.
@@ -6994,6 +7254,250 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Error"];
                 };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getFoodPlan: {
+        parameters: {
+            query?: {
+                /** @description Monday of the week (`YYYY-MM-DD`) in the time zone of the space; defaults to the current week. A day that is not a Monday is `400`. */
+                week?: string;
+            };
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The week plan. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoodPlan"];
+                };
+            };
+            /** @description The week is not a Monday. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    setFoodPlanSlot: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+                /** @description Calendar day of the slot (`YYYY-MM-DD`). */
+                day: string;
+                /** @description Meal slot of the day. */
+                slot: components["schemas"]["FoodMeal"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FoodPlanSet"];
+            };
+        };
+        responses: {
+            /** @description The entry after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoodPlanEntry"];
+                };
+            };
+            /** @description The day, slot, servings or recipe are invalid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    clearFoodPlanSlot: {
+        parameters: {
+            query?: {
+                /** @description Version the client read; when present it must match the stored entry. */
+                version?: number;
+            };
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+                /** @description Calendar day of the slot (`YYYY-MM-DD`). */
+                day: string;
+                /** @description Meal slot of the day. */
+                slot: components["schemas"]["FoodMeal"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The slot is empty. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The day or slot is invalid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    listFoodPlanComments: {
+        parameters: {
+            query?: {
+                /** @description Monday of the week (`YYYY-MM-DD`) in the time zone of the space; defaults to the current week. A day that is not a Monday is `400`. */
+                week?: string;
+            };
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The comments of the week. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoodPlanCommentList"];
+                };
+            };
+            /** @description The week is not a Monday. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    createFoodPlanComment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FoodPlanCommentCreate"];
+            };
+        };
+        responses: {
+            /** @description The comment. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoodPlanComment"];
+                };
+            };
+            /** @description The day, slot or text is invalid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    deleteFoodPlanComment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+                /** @description Comment id (UUID). A malformed id is reported as `404`, exactly like a comment that does not exist. */
+                cid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The comment is gone. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];

@@ -244,7 +244,7 @@ func (s *Service) RecipeCard(ctx context.Context, userID, workspaceID, recipeID 
 		}
 	}
 
-	unsafeFor, err := s.cardUnsafeFor(ctx, wid, row.Allergens, row.AllMatched, lines)
+	unsafeFor, err := s.cardUnsafeFor(ctx, wid, row.Title, row.Allergens, row.AllMatched, lines)
 	if err != nil {
 		return RecipeCard{}, err
 	}
@@ -439,7 +439,7 @@ func pieceWeight(w weights, unit string) (float64, bool) {
 // cardUnsafeFor lists the members the recipe is unsafe for: an allergen of
 // theirs, a "never eat" ingredient by id or by the raw text of a matched
 // line, or an unrecognised line while they have an allergy (DESIGN §4).
-func (s *Service) cardUnsafeFor(ctx context.Context, wid pgtype.UUID, allergens []string, allMatched bool, lines []db.FoodRecipeCardLinesRow) ([]UnsafeMember, error) {
+func (s *Service) cardUnsafeFor(ctx context.Context, wid pgtype.UUID, title string, allergens []string, allMatched bool, lines []db.FoodRecipeCardLinesRow) ([]UnsafeMember, error) {
 	rows, err := s.st.Queries().ListFoodMemberDiets(ctx, wid)
 	if err != nil {
 		return nil, fmt.Errorf("list member diets: %w", err)
@@ -472,7 +472,7 @@ func (s *Service) cardUnsafeFor(ctx context.Context, wid pgtype.UUID, allergens 
 				names = append(names, n.Name)
 			}
 		}
-		if violatesCardNever(lines, never, names) {
+		if violatesCardNever(lines, title, never, names) {
 			out = append(out, UnsafeMember{UserID: workspace.FormatID(m.UserID), DisplayName: displayNameOf(m.DisplayName)})
 		}
 	}
@@ -497,9 +497,12 @@ func needsNames(lines []db.FoodRecipeCardLinesRow, never map[pgtype.UUID]bool) b
 	return true
 }
 
-// violatesCardNever reports a "never eat" hit by id or by the raw text of a
-// matched line. Unmatched lines never count (DESIGN §4).
-func violatesCardNever(lines []db.FoodRecipeCardLinesRow, never map[pgtype.UUID]bool, names []string) bool {
+// violatesCardNever reports a "never eat" hit by id or by the title/raw text
+// of a matched line. Unmatched lines never count (DESIGN §4).
+func violatesCardNever(lines []db.FoodRecipeCardLinesRow, title string, never map[pgtype.UUID]bool, names []string) bool {
+	if title != "" && len(names) > 0 && neverInText(title, names) {
+		return true
+	}
 	for _, l := range lines {
 		if l.IngredientID.Valid && never[l.IngredientID] {
 			return true

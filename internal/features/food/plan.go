@@ -200,6 +200,7 @@ func mealsOfDay(prefs Prefs, day time.Time) []string {
 
 // recipeSafety is what the unsafe check needs per recipe.
 type recipeSafety struct {
+	title      string
 	allergens  []string
 	allMatched bool
 	lines      []db.FoodRecipeCardLinesRow
@@ -230,6 +231,9 @@ func unsafeForMembers(diets []db.ListFoodMemberDietsRow, r recipeSafety, neverNa
 			}
 		}
 		hit := false
+		if r.title != "" && len(names) > 0 && neverInText(r.title, names) {
+			hit = true
+		}
 		for _, l := range r.lines {
 			if l.IngredientID.Valid && never[l.IngredientID] {
 				hit = true
@@ -357,7 +361,7 @@ func loadPlanDish(ctx context.Context, q *db.Queries, wid, rid pgtype.UUID) (pla
 	}
 	return planDish{
 		title:     row.Title,
-		safety:    recipeSafety{allergens: row.Allergens, allMatched: row.AllMatched, lines: lines},
+		safety:    recipeSafety{title: row.Title, allergens: row.Allergens, allMatched: row.AllMatched, lines: lines},
 		equipment: equip,
 		labels:    row.Labels,
 		protein:   row.ProteinKind,

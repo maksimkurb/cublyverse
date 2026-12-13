@@ -33,13 +33,14 @@ const MaxNameRunes = 80
 const (
 	AppWarehouse = "warehouse"
 	AppReminders = "reminders"
+	AppFood      = "food"
 )
 
 // PersonalName is the name of the space created for a user who has none.
 const PersonalName = "Личное"
 
 // ValidApp reports whether app names a mini-app with spaces.
-func ValidApp(app string) bool { return app == AppWarehouse || app == AppReminders }
+func ValidApp(app string) bool { return app == AppWarehouse || app == AppReminders || app == AppFood }
 
 var (
 	// ErrNotFound means the workspace does not exist or the user is not a

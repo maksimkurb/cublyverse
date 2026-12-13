@@ -154,6 +154,10 @@ func meFromProfile(profile auth.Profile) gen.Me {
 		DeliveryMode: gen.DeliveryMode(profile.User.DeliveryMode),
 		CreatedAt:    profile.User.CreatedAt,
 		Bindings:     make([]gen.Binding, 0, len(profile.Bindings)),
+		// Voice requests arrive with their own story; until then the flag is off.
+		Features: &struct {
+			FoodVoice bool `json:"food_voice"`
+		}{FoodVoice: false},
 	}
 	for _, binding := range profile.Bindings {
 		me.Bindings = append(me.Bindings, gen.Binding{

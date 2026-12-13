@@ -18,6 +18,7 @@ import (
 	"github.com/maksimkurb/cublyverse/internal/config"
 	"github.com/maksimkurb/cublyverse/internal/features/craft"
 	"github.com/maksimkurb/cublyverse/internal/features/craft/catalog"
+	"github.com/maksimkurb/cublyverse/internal/features/food"
 	"github.com/maksimkurb/cublyverse/internal/features/reminders"
 	"github.com/maksimkurb/cublyverse/internal/httpapi"
 	"github.com/maksimkurb/cublyverse/internal/imageproxy"
@@ -120,7 +121,9 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 		logger.Info("craft catalogue sync enabled: official sources refresh weekly")
 	}
 
-	registry := NewRegistry(craft.NewFeature(craftService, craftOpts...), reminders.NewFeature(reminderService, logger,
+	foodService := food.New(st, workspaces)
+
+	registry := NewRegistry(craft.NewFeature(craftService, craftOpts...), food.NewFeature(foodService), reminders.NewFeature(reminderService, logger,
 		reminders.WithTickInterval(cfg.RemindersTickIntervalOr()),
 	))
 	logger.Info("features registered", slog.Any("features", registry.Names()))
@@ -187,6 +190,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 		Reminders:   reminderService,
 		Workspaces:  workspaces,
 		Craft:       craftService,
+		Food:        foodService,
 		MCP:         mcpServer.Handler(),
 	})
 

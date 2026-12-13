@@ -112,7 +112,7 @@ N-1).
 
 ## F1 — Основа
 
-### ⬜ F1-0 — Мини-апп `food` · M
+### ✅ F1-0 — Мини-апп `food` · M
 Что сделать (DESIGN §1, только регистрация приложения):
 - `AppFood` в `ValidApp` (`internal/workspace/workspace.go`); миграция
   `NNNNN_food_app.sql` (пересоздать `workspaces_app_check`, Down — как в

@@ -1,0 +1,64 @@
+// Package food is the «Покушать» mini-app: meal plan, recipe catalogue,
+// pantry and shopping list shared by the members of a food space. Its design
+// is docs/food/DESIGN.md.
+package food
+
+import (
+	"context"
+
+	"github.com/maksimkurb/cublyverse/internal/store"
+	"github.com/maksimkurb/cublyverse/internal/workspace"
+)
+
+// Notifier tells the other members of a space that its data changed. Every
+// method of the service that changes data calls it after the change is
+// committed (DESIGN §6). The real implementation, built on pg_notify, arrives
+// with F7-1; until then NopNotifier is used.
+type Notifier interface {
+	// Notify reports a change of kind (for example "plan" or "shopping") in the
+	// space. A failure must not undo the change, so callers only log it.
+	Notify(ctx context.Context, workspaceID, kind string) error
+}
+
+// NopNotifier is a Notifier that does nothing.
+type NopNotifier struct{}
+
+// Notify implements Notifier.
+func (NopNotifier) Notify(context.Context, string, string) error { return nil }
+
+// Service is the food business logic. The HTTP API, the bot and the MCP tools
+// are thin adapters over it.
+type Service struct {
+	st         *store.Store
+	workspaces *workspace.Service
+	notifier   Notifier
+}
+
+// Option customises the service.
+type Option func(*Service)
+
+// WithNotifier replaces the default no-op notifier.
+func WithNotifier(n Notifier) Option {
+	return func(s *Service) {
+		if n != nil {
+			s.notifier = n
+		}
+	}
+}
+
+// New returns the service. Food spaces need no template: missing settings rows
+// read as defaults, so nothing is registered with workspaces.OnCreate.
+func New(st *store.Store, workspaces *workspace.Service, opts ...Option) *Service {
+	s := &Service{st: st, workspaces: workspaces, notifier: NopNotifier{}}
+	for _, opt := range opts {
+		opt(s)
+	}
+	return s
+}
+
+// Space returns the food space the user is a member of. A foreign space, an
+// unknown id and a space of another mini-app (a warehouse) are all
+// workspace.ErrNotFound, so the id of a warehouse never opens food data.
+func (s *Service) Space(ctx context.Context, userID, workspaceID string) (workspace.Workspace, error) {
+	return s.workspaces.RequireApp(ctx, userID, workspaceID, workspace.AppFood)
+}

@@ -3,10 +3,13 @@ package food_test
 import (
 	"context"
 	"errors"
+	"io"
+	"log/slog"
+	"path/filepath"
 	"strings"
 	"testing"
 
-	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/parquet-go/parquet-go"
 
 	"github.com/maksimkurb/cublyverse/internal/features/food"
 	"github.com/maksimkurb/cublyverse/internal/features/food/importer"
@@ -103,6 +106,10 @@ func (f *ownFixture) createGrandma(t *testing.T, user string) food.RecipeCard {
 }
 
 func ptrInt(n int) *int { return &n }
+
+func ptrInt64(n int64) *int64 { return &n }
+
+func quietLog() *slog.Logger { return slog.New(slog.NewTextHandler(io.Discard, nil)) }
 
 func findLine(card food.RecipeCard, raw string) *food.RecipeCardIngredient {
 	for i, l := range card.Ingredients {
@@ -211,30 +218,38 @@ func TestCreateOwnRecipeComputesLikeCatalogue(t *testing.T) {
 }
 
 // TestOwnRecipeParityWithCatalogue runs the same raw lines through the
-// catalogue pipeline and through CreateOwnRecipe and compares the computed
-// values: matching, grams, nutrition, features and allergens.
+// catalogue import and through CreateOwnRecipe and compares the computed
+// values: matching, grams, nutrition, features and allergens. Both paths
+// share the in-memory normalization, so the stored values must agree.
 func TestOwnRecipeParityWithCatalogue(t *testing.T) {
 	f := newOwnFixture(t)
 	ctx := context.Background()
 	// The twin carries the same lines in the stored catalogue form.
-	raw := []string{"свекла — 300 г", "соль — по вкусу", "молоко — 500 мл"}
 
-	var twinID string
-	if err := f.st.Pool().QueryRow(ctx,
-		`INSERT INTO food_recipes (source, source_id, title, servings) VALUES ('povarenok', 'twin', 'Близнец', 4) RETURNING id`).Scan(&twinID); err != nil {
-		t.Fatalf("insert twin: %v", err)
+	twin := importer.PovarenokRecipe{
+		Title:         ptrStr("Близнец"),
+		PageURL:       ptrStr("https://www.povarenok.ru/recipes/show/999/"),
+		Views:         ptrInt64(100),
+		PortionsCount: ptrStr("4"),
+		Ingredients: []importer.Ingredient{
+			{Name: ptrStr("свекла"), Count: ptrStr("300 г")},
+			{Name: ptrStr("соль"), Count: ptrStr("по вкусу")},
+			{Name: ptrStr("молоко"), Count: ptrStr("500 мл")},
+		},
+		CookingSteps: []string{"Сварить свеклу.", "Влить молоко и посолить."},
 	}
-	var twin pgtype.UUID
-	if err := twin.Scan(twinID); err != nil {
+	dir := t.TempDir()
+	parquetFile := filepath.Join(dir, "twin.parquet")
+	if err := parquet.WriteFile(parquetFile, []importer.PovarenokRecipe{twin}); err != nil {
 		t.Fatal(err)
 	}
-	for i, r := range raw {
-		f.exec(t, `INSERT INTO food_recipe_ingredients (recipe_id, pos, raw) VALUES ($1, $2, $3)`, twinID, i, r)
+	r := &importer.Runner{Store: f.st, Log: quietLog(), LockClass: food.LockClassFood}
+	if _, err := r.RunPovarenok(ctx, importer.PovarenokConfig{Recipes: []string{parquetFile}}); err != nil {
+		t.Fatalf("import twin: %v", err)
 	}
-	f.exec(t, `INSERT INTO food_recipe_steps (recipe_id, pos, text) VALUES ($1, 0, 'Сварить свеклу.'), ($1, 1, 'Влить молоко и посолить.')`, twinID)
-	q := f.st.Queries()
-	if err := importer.NewPipeline(importer.IngredientsStage(), importer.FeaturesStage(), importer.AllergensStage()).Process(ctx, q, []pgtype.UUID{twin}); err != nil {
-		t.Fatalf("catalogue stages: %v", err)
+	var twinID string
+	if err := f.st.Pool().QueryRow(ctx, `SELECT id FROM food_recipes WHERE source = 'povarenok' AND source_id = '999'`).Scan(&twinID); err != nil {
+		t.Fatalf("twin id: %v", err)
 	}
 
 	own, err := f.food.CreateOwnRecipe(ctx, f.owner, f.space, food.OwnRecipeInput{

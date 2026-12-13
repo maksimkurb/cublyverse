@@ -2,9 +2,9 @@ package importer_test
 
 import (
 	"context"
+	"fmt"
 	"math"
 	"path/filepath"
-	"slices"
 	"strconv"
 	"testing"
 
@@ -17,17 +17,62 @@ import (
 	"github.com/maksimkurb/cublyverse/internal/store"
 )
 
-// importTitled imports recipes with the given source ids, titles and lines.
-func importTitled(t *testing.T, st *store.Store, p *importer.Pipeline, id int, title string, lines ...importer.Ingredient) {
+// importTitled writes one recipe with the given source id, title and lines to
+// a file and returns its path; likes maps recipe URLs to likes and is written
+// to a sibling likes file when non-nil.
+func importTitled(t *testing.T, dir string, id int, title string, likes map[string]int64, lines ...importer.Ingredient) (recipe, likesFile string) {
 	t.Helper()
 	r := rec(id, "v1")
 	r.Title = &title
 	r.Ingredients = lines
-	f := filepath.Join(t.TempDir(), "0.parquet")
-	if err := parquet.WriteFile(f, []importer.PovarenokRecipe{r}); err != nil {
+	recipe = filepath.Join(dir, fmt.Sprintf("%d.parquet", id))
+	if err := parquet.WriteFile(recipe, []importer.PovarenokRecipe{r}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := runner(st, p).RunPovarenok(context.Background(), importer.PovarenokConfig{Recipes: []string{f}, Restart: true}); err != nil {
+	if likes != nil {
+		likesFile = filepath.Join(dir, fmt.Sprintf("%d.likes.parquet", id))
+		rows := make([]likeRow, 0, len(likes))
+		for u, n := range likes {
+			u, n := u, n
+			rows = append(rows, likeRow{Link: &u, Likes: &n})
+		}
+		if err := parquet.WriteFile(likesFile, rows); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return recipe, likesFile
+}
+
+// recipeSet tracks one recipe file per source id (a changed recipe replaces
+// its file) plus the additive likes files, and re-imports everything: a full
+// idempotent import over the whole set.
+type recipeSet struct {
+	dir   string
+	byID  map[int]string
+	likes []string
+}
+
+func newRecipeSet(t *testing.T) *recipeSet {
+	t.Helper()
+	return &recipeSet{dir: t.TempDir(), byID: map[int]string{}}
+}
+
+func (s *recipeSet) add(t *testing.T, id int, title string, likes map[string]int64, lines ...importer.Ingredient) {
+	t.Helper()
+	f, l := importTitled(t, s.dir, id, title, likes, lines...)
+	s.byID[id] = f // a changed recipe replaces its file: repeats keep the first record of the set
+	if l != "" {
+		s.likes = append(s.likes, l)
+	}
+}
+
+func (s *recipeSet) reimport(t *testing.T, st *store.Store) {
+	t.Helper()
+	recipes := make([]string, 0, len(s.byID))
+	for _, f := range s.byID {
+		recipes = append(recipes, f)
+	}
+	if _, err := runner(st).RunPovarenok(context.Background(), importer.PovarenokConfig{Recipes: recipes, Likes: s.likes}); err != nil {
 		t.Fatalf("import: %v", err)
 	}
 }
@@ -115,14 +160,9 @@ func canonicalSnapshot(t *testing.T, st *store.Store) string {
 	return s
 }
 
-func TestDedupeStage(t *testing.T) {
+func TestDedupeNormalization(t *testing.T) {
 	ctx := context.Background()
 	st := newStore(t)
-	pipe := importer.NewPipeline(importer.DefaultStages()...)
-	names := pipe.Names()
-	if slices.Index(names, importer.RatingStageName) < 0 || slices.Index(names, importer.RatingStageName) > slices.Index(names, importer.DedupeStageName) {
-		t.Fatalf("stages = %v: rating must run before dedupe", names)
-	}
 	exec := func(sql string, args ...any) {
 		t.Helper()
 		if _, err := st.Pool().Exec(ctx, sql, args...); err != nil {
@@ -135,23 +175,18 @@ func TestDedupeStage(t *testing.T) {
 	a, b, c, d := line("Ксилофон", "100 г"), line("Тромбон", "2 шт"), line("Цитра", "50 г"), line("Окарина", "1 шт")
 	salt := line("Соль", "по вкусу")
 
+	set := newRecipeSet(t)
 	t.Run("a title with the noise words and the same composition merges, another title does not", func(t *testing.T) {
-		importTitled(t, st, pipe, 1, "Борщ", a, b, c)
-		importTitled(t, st, pipe, 2, "Борщ классический", a, b, c, salt)
-		importTitled(t, st, pipe, 3, "Рецепт борща домашнего", c, b, a)
-		importTitled(t, st, pipe, 4, "Борщ зелёный", a, b, c)
-		importTitled(t, st, pipe, 5, "Борщ", a, b, d)
+		set.add(t, 1, "Борщ", map[string]int64{url(1): 30000}, a, b, c)
+		set.add(t, 2, "Борщ классический", map[string]int64{url(2): 3000}, a, b, c, salt)
+		set.add(t, 3, "Рецепт борща домашнего", nil, c, b, a)
+		set.add(t, 4, "Борщ зелёный", nil, a, b, c)
+		set.add(t, 5, "Борщ", nil, a, b, d)
+		set.reimport(t, st)
 		for _, id := range []int{1, 2, 3, 4, 5} {
 			if dedupeOf(t, st, id).Key == nil {
 				t.Fatalf("recipe %d has no dedupe_key", id)
 			}
-		}
-		// Equal ratings leave the choice to the id, so rank them first.
-		exec(`UPDATE food_recipes SET likes = 30000, views = 100000 WHERE source_id = '1'`)
-		exec(`UPDATE food_recipes SET likes = 3000, views = 100000 WHERE source_id = '2'`)
-		exec(`UPDATE food_recipes SET likes = 0, views = 100000 WHERE source_id = '3'`)
-		if _, err := pipe.Recompute(ctx, st, food.LockClassFood, quiet(), importer.RatingStageName, importer.DedupeStageName); err != nil {
-			t.Fatal(err)
 		}
 		groupMain(t, st, 1, 2, 3)
 		wantAlone(t, st, 4, 5)
@@ -163,50 +198,47 @@ func TestDedupeStage(t *testing.T) {
 
 	t.Run("a recipe with too many unmatched lines stays a card of its own", func(t *testing.T) {
 		// Three of the four non-staple lines are not matched: more than a third.
-		importTitled(t, st, pipe, 10, "Суп странный", a, line("Кора дуба", "50 г"), line("Пыль веков", "5 г"), line("Хвост дракона", "1 шт"))
-		importTitled(t, st, pipe, 11, "Суп странный", a)
+		set.add(t, 10, "Суп странный", nil, a, line("Кора дуба", "50 г"), line("Пыль веков", "5 г"), line("Хвост дракона", "1 шт"))
+		set.add(t, 11, "Суп странный", nil, a)
+		set.reimport(t, st)
 		if dedupeOf(t, st, 10).Key != nil {
 			t.Error("a recipe with most lines unmatched must not get a key")
 		}
 		wantAlone(t, st, 10, 11)
 		// One of four unmatched is fine and keeps the key of the matched ones.
-		importTitled(t, st, pipe, 12, "Суп простой", a, b, c, line("Кора дуба", "50 г"))
-		importTitled(t, st, pipe, 13, "Суп простой", a, b, c)
+		set.add(t, 12, "Суп простой", nil, a, b, c, line("Кора дуба", "50 г"))
+		set.add(t, 13, "Суп простой", nil, a, b, c)
+		set.reimport(t, st)
 		if dedupeOf(t, st, 12).Key == nil {
 			t.Error("one unmatched line in four is allowed")
 		}
 	})
 
 	t.Run("the safe version is the main one even with a lower rating", func(t *testing.T) {
-		unsafe, safe := dedupeOf(t, st, 12), dedupeOf(t, st, 13)
+		// Same titles and composition as 12/13 would merge the groups, so the
+		// pair gets its own title.
+		set.add(t, 14, "Суп честный", map[string]int64{url(14): 5000}, a, b, c, line("Кора дуба", "50 г"))
+		set.add(t, 15, "Суп честный", map[string]int64{url(15): 10}, a, b, c)
+		set.reimport(t, st)
+		unsafe, safe := dedupeOf(t, st, 14), dedupeOf(t, st, 15)
 		if unsafe.Matched || !safe.Matched {
 			t.Fatalf("all_matched = %v, %v; the fixture needs an unknown and a safe recipe", unsafe.Matched, safe.Matched)
 		}
-		exec(`UPDATE food_recipes SET likes = 5000, views = 10000 WHERE source_id = '12'`)
-		exec(`UPDATE food_recipes SET likes = 100, views = 100000 WHERE source_id = '13'`)
-		if _, err := pipe.Recompute(ctx, st, food.LockClassFood, quiet(), importer.RatingStageName, importer.DedupeStageName); err != nil {
-			t.Fatal(err)
+		if unsafe.Bayes <= safe.Bayes {
+			t.Fatalf("the unknown recipe should rate higher in this test: %v vs %v", unsafe.Bayes, safe.Bayes)
 		}
-		if dedupeOf(t, st, 12).Bayes <= dedupeOf(t, st, 13).Bayes {
-			t.Fatal("the unknown recipe should rate higher in this test")
-		}
-		wantGroup(t, st, 13, 12)
+		wantGroup(t, st, 15, 14)
 	})
 
 	t.Run("rating: few votes do not beat many", func(t *testing.T) {
-		importTitled(t, st, pipe, 20, "Рейтинг один", a)
-		importTitled(t, st, pipe, 21, "Рейтинг два", a)
-		importTitled(t, st, pipe, 22, "Рейтинг три", a)
-		// 20: perfect ratio but only 30 likes; 21: same ratio, 30000 likes; 22: no likes known.
-		exec(`UPDATE food_recipes SET likes = 30, views = 1000 WHERE source_id = '20'`)
-		exec(`UPDATE food_recipes SET likes = 30000, views = 1000000 WHERE source_id = '21'`)
-		exec(`UPDATE food_recipes SET likes = NULL WHERE source_id = '22'`)
-		if _, err := pipe.Recompute(ctx, st, food.LockClassFood, quiet(), importer.RatingStageName, importer.DedupeStageName); err != nil {
-			t.Fatal(err)
-		}
+		// 20: full ratio (r = 4.8) but only 60 likes; 21: same ratio, 30000 likes; 22: no likes known.
+		set.add(t, 20, "Рейтинг один", map[string]int64{url(20): 60}, a)
+		set.add(t, 21, "Рейтинг два", map[string]int64{url(21): 30000}, a)
+		set.add(t, 22, "Рейтинг три", nil, a)
+		set.reimport(t, st)
 		r20, r21, r22 := dedupeOf(t, st, 20).Bayes, dedupeOf(t, st, 21).Bayes, dedupeOf(t, st, 22).Bayes
 		if !(r21 > r20 && r20 > r22) {
-			t.Errorf("rating_bayes = %v (30 likes), %v (30000 likes), %v (unknown); want 21 > 20 > 22", r20, r21, r22)
+			t.Errorf("rating_bayes = %v (60 likes), %v (30000 likes), %v (unknown); want 21 > 20 > 22", r20, r21, r22)
 		}
 		var mean float64
 		if err := st.Pool().QueryRow(ctx, `SELECT avg(rating_value) FROM food_recipes WHERE rating_count > 0`).Scan(&mean); err != nil {
@@ -215,14 +247,14 @@ func TestDedupeStage(t *testing.T) {
 		if math.Abs(r22-mean) > 1e-9 {
 			t.Errorf("unknown recipe rating = %v, want the source mean %v", r22, mean)
 		}
-		// The SQL agrees with the reference implementation.
+		// The stored values agree with the reference implementation.
 		var value float64
 		var votes int
 		if err := st.Pool().QueryRow(ctx, `SELECT rating_value, rating_count FROM food_recipes WHERE source_id = '21'`).Scan(&value, &votes); err != nil {
 			t.Fatal(err)
 		}
 		likes := 30000
-		wantR, wantN, _ := importer.PovarenokRating(&likes, 1_000_000)
+		wantR, wantN, _ := importer.PovarenokRating(&likes, 100*21)
 		if math.Abs(value-wantR) > 1e-9 || votes != wantN {
 			t.Errorf("stored %v/%d, reference %v/%d", value, votes, wantR, wantN)
 		}
@@ -231,43 +263,34 @@ func TestDedupeStage(t *testing.T) {
 		}
 	})
 
-	t.Run("recompute is idempotent", func(t *testing.T) {
+	t.Run("a re-import is idempotent", func(t *testing.T) {
 		before := canonicalSnapshot(t, st)
-		// A rating recompute alone leaves the groups as they were; dedupe follows it.
 		for range 2 {
-			if _, err := pipe.Recompute(ctx, st, food.LockClassFood, quiet(), importer.DedupeStageName); err != nil {
-				t.Fatal(err)
-			}
+			set.reimport(t, st)
 		}
 		if after := canonicalSnapshot(t, st); after != before {
-			t.Errorf("recompute changed the groups:\n%s\n%s", before, after)
-		}
-		if _, err := pipe.Recompute(ctx, st, food.LockClassFood, quiet(), importer.AllStages); err != nil {
-			t.Fatal(err)
-		}
-		if after := canonicalSnapshot(t, st); after != before {
-			t.Errorf("recompute all changed the groups:\n%s\n%s", before, after)
+			t.Errorf("re-import changed the groups:\n%s\n%s", before, after)
 		}
 	})
 
 	t.Run("a changed recipe leaves its group and the group elects again", func(t *testing.T) {
 		groupMain(t, st, 1, 2, 3)
-		importTitled(t, st, pipe, 1, "Борщ необычный", a, b, c)
+		set.add(t, 1, "Борщ необычный", nil, a, b, c)
+		set.reimport(t, st)
 		wantAlone(t, st, 1)
 		groupMain(t, st, 2, 3)
 	})
 
 	t.Run("disabling a source hides its recipes and the copy of another source takes over", func(t *testing.T) {
+		set.reimport(t, st)
 		exec(`INSERT INTO food_recipes (source, source_id, title, dedupe_key, rating_value, rating_count, all_matched)
 			SELECT 'eda', 'copy-' || source_id, title, dedupe_key, 1.0, 50, true FROM food_recipes WHERE source_id = '2'`)
 		exec(`INSERT INTO food_recipe_ingredients (recipe_id, pos, ingredient_id, raw, optional, is_main)
 			SELECT c.id, ri.pos, ri.ingredient_id, ri.raw, ri.optional, ri.is_main
 			FROM food_recipes c JOIN food_recipes o ON o.source_id = '2' AND o.source = 'povarenok'
 			JOIN food_recipe_ingredients ri ON ri.recipe_id = o.id WHERE c.source = 'eda'`)
-		if _, err := pipe.Recompute(ctx, st, food.LockClassFood, quiet(), importer.RatingStageName, importer.DedupeStageName); err != nil {
-			t.Fatal(err)
-		}
-		main := groupMain(t, st, 2, 3) // the povarenok copy rates higher
+		set.reimport(t, st)
+		main := groupMain(t, st, 2, 3) // one of the povarenok copies rates higher
 		var copyID pgtype.UUID
 		if err := st.Pool().QueryRow(ctx, `SELECT id FROM food_recipes WHERE source = 'eda'`).Scan(&copyID); err != nil {
 			t.Fatal(err)
@@ -329,25 +352,15 @@ func TestDedupeStage(t *testing.T) {
 // TestDedupeViewsTieBreak checks that an equal rating_bayes leaves the main
 // version to the recipe with more views (DESIGN §3).
 func TestDedupeViewsTieBreak(t *testing.T) {
-	ctx := context.Background()
 	st := newStore(t)
-	pipe := importer.NewPipeline(importer.DefaultStages()...)
-	exec := func(sql string, args ...any) {
-		t.Helper()
-		if _, err := st.Pool().Exec(ctx, sql, args...); err != nil {
-			t.Fatal(err)
-		}
-	}
-	exec(`INSERT INTO food_ingredients (name, synonyms, status) VALUES
-		('ксилофон', '{}', 'approved') ON CONFLICT DO NOTHING`)
-	x := line("Ксилофон", "100 г")
-	importTitled(t, st, pipe, 40, "Вью тест", x)
-	importTitled(t, st, pipe, 41, "Вью тест", x)
-	// Same rating, different views; the election must not depend on the id.
-	exec(`UPDATE food_recipes SET rating_bayes = 4.2, rating_count = 0, views = 500 WHERE source_id = '40'`)
-	exec(`UPDATE food_recipes SET rating_bayes = 4.2, rating_count = 0, views = 9000 WHERE source_id = '41'`)
-	if _, err := pipe.Recompute(ctx, st, food.LockClassFood, quiet(), importer.DedupeStageName); err != nil {
+	if _, err := st.Pool().Exec(context.Background(), `INSERT INTO food_ingredients (name, synonyms, status) VALUES
+		('ксилофон', '{}', 'approved') ON CONFLICT DO NOTHING`); err != nil {
 		t.Fatal(err)
 	}
+	set := newRecipeSet(t)
+	// No likes anywhere: every recipe rates the source mean, views decide.
+	set.add(t, 40, "Вью тест", nil, line("Ксилофон", "100 г"))
+	set.add(t, 41, "Вью тест", nil, line("Ксилофон", "100 г"))
+	set.reimport(t, st)
 	wantGroup(t, st, 41, 40)
 }

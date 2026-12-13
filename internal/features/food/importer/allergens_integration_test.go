@@ -8,7 +8,6 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
-	"github.com/maksimkurb/cublyverse/internal/features/food"
 	"github.com/maksimkurb/cublyverse/internal/features/food/importer"
 	"github.com/maksimkurb/cublyverse/internal/store"
 )
@@ -32,15 +31,11 @@ func wantAllergens(t *testing.T, st *store.Store, sourceID int, wantA []string, 
 	}
 }
 
-// TestAllergensStage uses one database for all of it: the steps build on the
-// state the previous ones left.
-func TestAllergensStage(t *testing.T) {
+// TestAllergensNormalization uses one database for all of it: the steps build
+// on the state the previous ones left.
+func TestAllergensNormalization(t *testing.T) {
 	ctx := context.Background()
 	st := newStore(t)
-	pipe := importer.NewPipeline(importer.DefaultStages()...)
-	if !slices.Contains(pipe.Names(), importer.AllergensStageName) || slices.Index(pipe.Names(), importer.AllergensStageName) < slices.Index(pipe.Names(), importer.IngredientsStageName) {
-		t.Fatalf("stages = %v: allergens must run after ingredients", pipe.Names())
-	}
 	exec := func(sql string, args ...any) {
 		t.Helper()
 		if _, err := st.Pool().Exec(ctx, sql, args...); err != nil {
@@ -57,11 +52,12 @@ func TestAllergensStage(t *testing.T) {
 		ON CONFLICT DO NOTHING`)
 
 	t.Run("allergens come from the dictionary and from the text", func(t *testing.T) {
-		importLines(t, st, pipe, 1,
+		f := importLines(t, st, 1,
 			[]importer.Ingredient{line("Аллергенный тест один", "100 г"), line("Простой тест три", "1 шт")},
 			[]importer.Ingredient{line("Простой тест три", "1 шт"), line("Майонез", "2 ст. л.")},
 			[]importer.Ingredient{line("Простой тест три", "1 шт"), line("Соевый соус", "3 ст. л.")},
 		)
+		reimport(t, st, f)
 		wantAllergens(t, st, 1, []string{"nuts", "sesame"}, true)
 		// The text barrier fires on the line whether or not it matched.
 		got, _ := allergenRow(t, st, 2)
@@ -75,12 +71,14 @@ func TestAllergensStage(t *testing.T) {
 	})
 
 	t.Run("salt and pepper to taste are known and carry nothing", func(t *testing.T) {
-		importLines(t, st, pipe, 10, []importer.Ingredient{line("Простой тест три", "1 шт"), line("Соль", "по вкусу"), line("Перец черный", "по вкусу")})
+		f := importLines(t, st, 10, []importer.Ingredient{line("Простой тест три", "1 шт"), line("Соль", "по вкусу"), line("Перец черный", "по вкусу")})
+		reimport(t, st, f)
 		wantAllergens(t, st, 10, []string{}, true)
 	})
 
 	t.Run("an unrecognised line makes the recipe unknown", func(t *testing.T) {
-		importLines(t, st, pipe, 11, []importer.Ingredient{line("Простой тест три", "1 шт"), line("Кора дуба", "50 г")})
+		f := importLines(t, st, 11, []importer.Ingredient{line("Простой тест три", "1 шт"), line("Кора дуба", "50 г")})
+		reimport(t, st, f)
 		wantAllergens(t, st, 11, []string{}, false)
 	})
 
@@ -90,25 +88,26 @@ func TestAllergensStage(t *testing.T) {
 		if err := st.Pool().QueryRow(ctx, `SELECT id FROM food_ingredients WHERE name = 'черновой тест два'`).Scan(&id); err != nil {
 			t.Fatal(err)
 		}
-		importLines(t, st, pipe, 20, []importer.Ingredient{line("Простой тест три", "1 шт"), line("Черновая штука", "10 г")})
+		f := importLines(t, st, 20, []importer.Ingredient{line("Простой тест три", "1 шт"), line("Черновая штука", "10 г")})
+		reimport(t, st, f)
 		wantAllergens(t, st, 20, []string{}, false)
 
 		if _, err := st.Queries().FoodApproveIngredient(ctx, id); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := pipe.Recompute(ctx, st, food.LockClassFood, quiet(), importer.IngredientsStageName, importer.AllergensStageName); err != nil {
-			t.Fatal(err)
-		}
+		reimport(t, st, f)
 		wantAllergens(t, st, 20, []string{"peanuts"}, true)
 	})
 
-	t.Run("recompute allergens follows a changed dictionary", func(t *testing.T) {
+	t.Run("a re-import follows a changed dictionary", func(t *testing.T) {
 		exec(`UPDATE food_ingredients SET allergens = '{lupin}' WHERE name = 'аллергенный тест один'`)
-		wantAllergens(t, st, 1, []string{"nuts", "sesame"}, true) // stored values stay until recompute
-		ran, err := pipe.Recompute(ctx, st, food.LockClassFood, quiet(), importer.AllergensStageName)
-		if err != nil || !slices.Equal(ran, []string{importer.AllergensStageName}) {
-			t.Fatalf("recompute = %v, %v", ran, err)
-		}
+		wantAllergens(t, st, 1, []string{"nuts", "sesame"}, true) // stored values stay until the next import
+		f := importLines(t, st, 1,
+			[]importer.Ingredient{line("Аллергенный тест один", "100 г"), line("Простой тест три", "1 шт")},
+			[]importer.Ingredient{line("Простой тест три", "1 шт"), line("Майонез", "2 ст. л.")},
+			[]importer.Ingredient{line("Простой тест три", "1 шт"), line("Соевый соус", "3 ст. л.")},
+		)
+		reimport(t, st, f)
 		wantAllergens(t, st, 1, []string{"lupin"}, true)
 		wantAllergens(t, st, 11, []string{}, false)
 	})

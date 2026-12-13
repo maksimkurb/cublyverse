@@ -692,6 +692,9 @@ func (s *Service) SetPlanSlot(ctx context.Context, userID, workspaceID, day, slo
 		return PlanEntry{}, err
 	}
 	s.notify(ctx, workspaceID, NotifyPlan)
+	// The recipe may have no step markup yet: mark it up in the background.
+	// The request never waits for the LLM.
+	s.triggerMarkup(rid)
 	return out, nil
 }
 

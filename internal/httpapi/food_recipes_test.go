@@ -188,3 +188,37 @@ func TestRecipePhotosToAPI(t *testing.T) {
 		t.Fatalf("photo-less step = %+v, want nils", gotCard.Steps[1])
 	}
 }
+
+func TestRecipeStepMarkupToAPI(t *testing.T) {
+	annotated := "Всыпьте 200 г муки (всю)."
+	card := food.RecipeCard{
+		ID: "id", Title: "Каша", Servings: 2, BaseServings: 2,
+		DishType: "main", SourceCode: "manual", SourceName: "Свои рецепты",
+		Steps: []food.RecipeCardStep{
+			{Pos: 0, Text: "Всыпьте 200 г муки.", Annotated: &annotated,
+				Refs:   []food.StepRef{{IngredientPos: 0, Share: 1, Span: [2]int{8, 13}}},
+				Timers: []food.StepTimer{{Seconds: 900, Span: [2]int{0, 5}}}},
+			{Pos: 1, Text: "Подать."},
+		},
+	}
+	got := (&handlers{}).recipeCardToAPI(card)
+	if len(got.Steps) != 2 {
+		t.Fatalf("steps = %+v", got.Steps)
+	}
+	marked, plain := got.Steps[0], got.Steps[1]
+	if marked.TextAnnotated == nil || *marked.TextAnnotated != annotated {
+		t.Fatalf("annotated = %+v", marked.TextAnnotated)
+	}
+	if len(marked.Refs) != 1 || marked.Refs[0].IngredientPos != 0 || marked.Refs[0].Share != 1 ||
+		len(marked.Refs[0].Span) != 2 || marked.Refs[0].Span[0] != 8 || marked.Refs[0].Span[1] != 13 {
+		t.Fatalf("refs = %+v", marked.Refs)
+	}
+	if len(marked.Timers) != 1 || marked.Timers[0].Seconds != 900 ||
+		len(marked.Timers[0].Span) != 2 || marked.Timers[0].Span[0] != 0 || marked.Timers[0].Span[1] != 5 {
+		t.Fatalf("timers = %+v", marked.Timers)
+	}
+	// A step without markup carries nils and empty lists.
+	if plain.TextAnnotated != nil || len(plain.Refs) != 0 || len(plain.Timers) != 0 {
+		t.Fatalf("plain step = %+v, want no markup", plain)
+	}
+}

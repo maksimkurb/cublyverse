@@ -111,6 +111,8 @@ POST /oauth/revoke    (RFC 7009)
 | `reminders:write` | `reminders_create`, `reminders_update`, `reminders_delete`, `reminders_complete` |
 | `craft:read` | чтение каталога, запасов, закупок и проектов складов (инструменты `craft_*`) |
 | `craft:write` | изменение каталога, запасов, закупок и проектов складов |
+| `food:read` | чтение «Покушать»: план, рецепты, продукты дома и список покупок (инструменты `food_recipe_search`, `food_recipe_get`, `food_plan_get`, `food_plan_suggest`, `food_pantry_list`, `food_shopping_list`, `food_prefs_get`) |
+| `food:propose` | предложения в «Покушать» (`food_propose`): изменения применяются после подтверждения человеком |
 
 Неизвестный, просроченный или отозванный токен → `401` (тот же ответ для всех
 трёх случаев, чтобы нельзя было перебором отличить причину). Недостаточная
@@ -168,6 +170,14 @@ reverse proxy (в бэклоге — `docs/PLAN.md` §7).
 | `craft_wishlist_mark_bought` | Mark a wish as bought | изменяет |
 | `craft_wishlist_remove` | Remove a wish | изменяет и удаляет |
 | `craft_wishlist_update` | Update a wish | изменяет |
+| `food_pantry_list` | Продукты дома | только чтение |
+| `food_plan_get` | План недели | только чтение |
+| `food_plan_suggest` | Кандидаты в план | только чтение |
+| `food_prefs_get` | Настройки | только чтение |
+| `food_propose` | Предложить изменения | изменяет |
+| `food_recipe_get` | Рецепт | только чтение |
+| `food_recipe_search` | Поиск рецептов | только чтение |
+| `food_shopping_list` | Список покупок | только чтение |
 | `reminders_complete` | Complete a reminder occurrence | изменяет |
 | `reminders_create` | Create a reminder | изменяет |
 | `reminders_delete` | Delete a reminder | изменяет и удаляет |
@@ -4986,6 +4996,2195 @@ Change the quantity, priority, note or status of a wish list entry. Omitted fiel
     "links",
     "created_at",
     "updated_at"
+  ],
+  "type": "object"
+}
+```
+
+### `food_pantry_list`
+
+Продукты дома
+
+Что есть дома: строки «Дома» с количеством, местом и сроком годности. Ничего не меняет.
+
+**Доступ:** только чтение. Инструмент ничего не меняет, его можно вызывать свободно.
+
+**Входная схема**
+
+```json
+{
+  "additionalProperties": false,
+  "properties": {
+    "limit": {
+      "description": "строк не больше 1..200, по умолчанию 100",
+      "type": "integer"
+    },
+    "space": {
+      "description": "id или название пространства «Покушать» (см. spaces_list); можно не указывать, если оно одно",
+      "type": "string"
+    }
+  },
+  "type": "object"
+}
+```
+
+**Выходная схема**
+
+```json
+{
+  "additionalProperties": false,
+  "properties": {
+    "items": {
+      "description": "строки «Дома»",
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "expired": {
+            "description": "просрочено",
+            "type": "boolean"
+          },
+          "expiring_soon": {
+            "description": "скоро испортится",
+            "type": "boolean"
+          },
+          "id": {
+            "description": "id строки",
+            "type": "string"
+          },
+          "ingredient_id": {
+            "description": "id продукта справочника",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "ingredient_name": {
+            "description": "название продукта",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "level": {
+            "description": "have, low или out",
+            "type": "string"
+          },
+          "location": {
+            "description": "fridge, freezer или pantry",
+            "type": "string"
+          },
+          "name": {
+            "description": "название",
+            "type": "string"
+          },
+          "qty": {
+            "description": "количество",
+            "type": [
+              "null",
+              "number"
+            ]
+          },
+          "unit": {
+            "description": "единица",
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "level",
+          "location",
+          "expiring_soon",
+          "expired"
+        ],
+        "type": "object"
+      },
+      "type": [
+        "null",
+        "array"
+      ]
+    },
+    "total": {
+      "description": "всего строк",
+      "type": "integer"
+    },
+    "truncated": {
+      "description": "список обрезан лимитом",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "items",
+    "total",
+    "truncated"
+  ],
+  "type": "object"
+}
+```
+
+### `food_plan_get`
+
+План недели
+
+План недели: блюда по дням и приёмам пищи со статусами, небезопасными пометками, итогом недели и комментариями. Даты — YYYY-MM-DD, неделя начинается с понедельника. Ничего не меняет.
+
+**Доступ:** только чтение. Инструмент ничего не меняет, его можно вызывать свободно.
+
+**Входная схема**
+
+```json
+{
+  "additionalProperties": false,
+  "properties": {
+    "space": {
+      "description": "id или название пространства «Покушать» (см. spaces_list); можно не указывать, если оно одно",
+      "type": "string"
+    },
+    "week": {
+      "description": "понедельник недели YYYY-MM-DD; пусто — текущая неделя",
+      "type": "string"
+    }
+  },
+  "type": "object"
+}
+```
+
+**Выходная схема**
+
+```json
+{
+  "additionalProperties": false,
+  "properties": {
+    "comments": {
+      "description": "комментарии недели",
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "author_id": {
+            "description": "id автора",
+            "type": "string"
+          },
+          "author_name": {
+            "description": "имя автора",
+            "type": "string"
+          },
+          "day": {
+            "description": "день YYYY-MM-DD",
+            "type": "string"
+          },
+          "id": {
+            "description": "id комментария",
+            "type": "string"
+          },
+          "slot": {
+            "description": "приём пищи",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "text": {
+            "description": "текст",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "day",
+          "text",
+          "author_id",
+          "author_name"
+        ],
+        "type": "object"
+      },
+      "type": [
+        "null",
+        "array"
+      ]
+    },
+    "entries": {
+      "description": "блюда недели",
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "cook_mode": {
+            "description": "cook или leftover",
+            "type": "string"
+          },
+          "day": {
+            "description": "день YYYY-MM-DD",
+            "type": "string"
+          },
+          "off_schedule": {
+            "description": "слот вне расписания",
+            "type": "boolean"
+          },
+          "recipe_id": {
+            "description": "id рецепта",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "servings": {
+            "description": "порций",
+            "type": "integer"
+          },
+          "slot": {
+            "description": "приём пищи",
+            "type": "string"
+          },
+          "status": {
+            "description": "planned, cooked или skipped",
+            "type": "string"
+          },
+          "title": {
+            "description": "название блюда",
+            "type": "string"
+          },
+          "unsafe_for": {
+            "description": "участники, для которых запись небезопасна",
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "display_name": {
+                  "description": "имя участника",
+                  "type": "string"
+                },
+                "user_id": {
+                  "description": "id участника",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "user_id",
+                "display_name"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "version": {
+            "description": "версия записи",
+            "type": "integer"
+          },
+          "warning": {
+            "description": "предупреждение для экрана",
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "required": [
+          "day",
+          "slot",
+          "title",
+          "servings",
+          "cook_mode",
+          "status",
+          "version",
+          "off_schedule",
+          "unsafe_for"
+        ],
+        "type": "object"
+      },
+      "type": [
+        "null",
+        "array"
+      ]
+    },
+    "summary": {
+      "additionalProperties": false,
+      "description": "итог недели",
+      "properties": {
+        "fiber_high": {
+          "description": "блюд с клетчаткой",
+          "type": "integer"
+        },
+        "fish": {
+          "description": "блюд с рыбой",
+          "type": "integer"
+        },
+        "legume": {
+          "description": "блюд с бобовыми",
+          "type": "integer"
+        },
+        "low_fat": {
+          "description": "блюд с малым жиром",
+          "type": "integer"
+        },
+        "total": {
+          "description": "всего записей",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "total",
+        "fiber_high",
+        "low_fat",
+        "fish",
+        "legume"
+      ],
+      "type": "object"
+    },
+    "week": {
+      "description": "понедельник недели YYYY-MM-DD",
+      "type": "string"
+    }
+  },
+  "required": [
+    "week",
+    "entries",
+    "summary",
+    "comments"
+  ],
+  "type": "object"
+}
+```
+
+### `food_plan_suggest`
+
+Кандидаты в план
+
+Кандидаты подборщика с причинами: на один слот (day и slot) или на пустые слоты недели. Небезопасные для участников рецепты не возвращаются. Ничего не меняет и ничего не записывает; выбранное внесите через food_propose.
+
+**Доступ:** только чтение. Инструмент ничего не меняет, его можно вызывать свободно.
+
+**Входная схема**
+
+```json
+{
+  "additionalProperties": false,
+  "properties": {
+    "day": {
+      "description": "день YYYY-MM-DD; вместе со slot — кандидаты на слот, без них — на пустые слоты недели",
+      "type": "string"
+    },
+    "limit": {
+      "description": "кандидатов на слот 1..10, по умолчанию 3",
+      "type": "integer"
+    },
+    "seed": {
+      "description": "зерно для воспроизводимости; пусто — случайно",
+      "type": [
+        "null",
+        "integer"
+      ]
+    },
+    "slot": {
+      "description": "приём пищи: breakfast, lunch, dinner, snack; только вместе с day",
+      "type": "string"
+    },
+    "space": {
+      "description": "id или название пространства «Покушать» (см. spaces_list); можно не указывать, если оно одно",
+      "type": "string"
+    },
+    "week": {
+      "description": "понедельник недели YYYY-MM-DD для подсчёта повторов; пусто — неделя дня или текущая",
+      "type": "string"
+    }
+  },
+  "type": "object"
+}
+```
+
+**Выходная схема**
+
+```json
+{
+  "additionalProperties": false,
+  "properties": {
+    "day": {
+      "description": "день слота; только в режиме слота",
+      "type": "string"
+    },
+    "entry": {
+      "additionalProperties": false,
+      "description": "что сейчас в слоте; только в режиме слота",
+      "properties": {
+        "cook_mode": {
+          "description": "cook или leftover",
+          "type": "string"
+        },
+        "day": {
+          "description": "день YYYY-MM-DD",
+          "type": "string"
+        },
+        "off_schedule": {
+          "description": "слот вне расписания",
+          "type": "boolean"
+        },
+        "recipe_id": {
+          "description": "id рецепта",
+          "type": [
+            "null",
+            "string"
+          ]
+        },
+        "servings": {
+          "description": "порций",
+          "type": "integer"
+        },
+        "slot": {
+          "description": "приём пищи",
+          "type": "string"
+        },
+        "status": {
+          "description": "planned, cooked или skipped",
+          "type": "string"
+        },
+        "title": {
+          "description": "название блюда",
+          "type": "string"
+        },
+        "unsafe_for": {
+          "description": "участники, для которых запись небезопасна",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "display_name": {
+                "description": "имя участника",
+                "type": "string"
+              },
+              "user_id": {
+                "description": "id участника",
+                "type": "string"
+              }
+            },
+            "required": [
+              "user_id",
+              "display_name"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "version": {
+          "description": "версия записи",
+          "type": "integer"
+        },
+        "warning": {
+          "description": "предупреждение для экрана",
+          "type": [
+            "null",
+            "string"
+          ]
+        }
+      },
+      "required": [
+        "day",
+        "slot",
+        "title",
+        "servings",
+        "cook_mode",
+        "status",
+        "version",
+        "off_schedule",
+        "unsafe_for"
+      ],
+      "type": [
+        "null",
+        "object"
+      ]
+    },
+    "items": {
+      "description": "кандидаты слота",
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "cuisine": {
+            "description": "код кухни",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "dish_type": {
+            "description": "тип блюда",
+            "type": "string"
+          },
+          "labels": {
+            "description": "ярлыки",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "protein_kind": {
+            "description": "вид белка",
+            "type": "string"
+          },
+          "rating_bayes": {
+            "description": "байесовский рейтинг",
+            "type": "number"
+          },
+          "reasons": {
+            "description": "почему подходит, 1–2 строки",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "recipe_id": {
+            "description": "id рецепта",
+            "type": "string"
+          },
+          "servings": {
+            "description": "порций в рецепте",
+            "type": "integer"
+          },
+          "title": {
+            "description": "название",
+            "type": "string"
+          },
+          "total_min": {
+            "description": "минут на приготовление",
+            "type": [
+              "null",
+              "integer"
+            ]
+          },
+          "views": {
+            "description": "число просмотров",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "recipe_id",
+          "title",
+          "servings",
+          "dish_type",
+          "protein_kind",
+          "labels",
+          "rating_bayes",
+          "views",
+          "reasons"
+        ],
+        "type": "object"
+      },
+      "type": [
+        "null",
+        "array"
+      ]
+    },
+    "slot": {
+      "description": "приём пищи; только в режиме слота",
+      "type": "string"
+    },
+    "slots": {
+      "description": "кандидаты пустых слотов недели",
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "day": {
+            "description": "день YYYY-MM-DD",
+            "type": "string"
+          },
+          "items": {
+            "description": "лучшие кандидаты слота",
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "cuisine": {
+                  "description": "код кухни",
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "dish_type": {
+                  "description": "тип блюда",
+                  "type": "string"
+                },
+                "labels": {
+                  "description": "ярлыки",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": [
+                    "null",
+                    "array"
+                  ]
+                },
+                "protein_kind": {
+                  "description": "вид белка",
+                  "type": "string"
+                },
+                "rating_bayes": {
+                  "description": "байесовский рейтинг",
+                  "type": "number"
+                },
+                "reasons": {
+                  "description": "почему подходит, 1–2 строки",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": [
+                    "null",
+                    "array"
+                  ]
+                },
+                "recipe_id": {
+                  "description": "id рецепта",
+                  "type": "string"
+                },
+                "servings": {
+                  "description": "порций в рецепте",
+                  "type": "integer"
+                },
+                "title": {
+                  "description": "название",
+                  "type": "string"
+                },
+                "total_min": {
+                  "description": "минут на приготовление",
+                  "type": [
+                    "null",
+                    "integer"
+                  ]
+                },
+                "views": {
+                  "description": "число просмотров",
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "recipe_id",
+                "title",
+                "servings",
+                "dish_type",
+                "protein_kind",
+                "labels",
+                "rating_bayes",
+                "views",
+                "reasons"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "slot": {
+            "description": "приём пищи",
+            "type": "string"
+          }
+        },
+        "required": [
+          "day",
+          "slot",
+          "items"
+        ],
+        "type": "object"
+      },
+      "type": [
+        "null",
+        "array"
+      ]
+    },
+    "week": {
+      "description": "понедельник недели YYYY-MM-DD",
+      "type": "string"
+    }
+  },
+  "required": [
+    "week"
+  ],
+  "type": "object"
+}
+```
+
+### `food_prefs_get`
+
+Настройки
+
+Настройки пространства и предпочтения участников: аллергии, «не ем» и «не люблю» всех участников и личные заметки и уведомления только вызывающего. Чужие заметки и уведомления не отдаются. Ничего не меняет.
+
+**Доступ:** только чтение. Инструмент ничего не меняет, его можно вызывать свободно.
+
+**Входная схема**
+
+```json
+{
+  "additionalProperties": false,
+  "properties": {
+    "space": {
+      "description": "id или название пространства «Покушать» (см. spaces_list); можно не указывать, если оно одно",
+      "type": "string"
+    }
+  },
+  "type": "object"
+}
+```
+
+**Выходная схема**
+
+```json
+{
+  "additionalProperties": false,
+  "properties": {
+    "aisle_order": {
+      "description": "порядок отделов",
+      "items": {
+        "type": "string"
+      },
+      "type": [
+        "null",
+        "array"
+      ]
+    },
+    "cuisines_avoid": {
+      "description": "нежелательные кухни",
+      "items": {
+        "type": "string"
+      },
+      "type": [
+        "null",
+        "array"
+      ]
+    },
+    "cuisines_prefer": {
+      "description": "предпочитаемые кухни",
+      "items": {
+        "type": "string"
+      },
+      "type": [
+        "null",
+        "array"
+      ]
+    },
+    "equipment": {
+      "description": "посуда пространства",
+      "items": {
+        "type": "string"
+      },
+      "type": [
+        "null",
+        "array"
+      ]
+    },
+    "members": {
+      "description": "предпочтения участников без чужих заметок и уведомлений",
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "allergens": {
+            "description": "аллергены",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "dislike": {
+            "description": "продукты «не люблю» с названиями",
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "aisle": {
+                  "description": "код отдела",
+                  "type": "string"
+                },
+                "id": {
+                  "description": "id продукта",
+                  "type": "string"
+                },
+                "name": {
+                  "description": "название",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "aisle"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "dislike_ingredients": {
+            "description": "id продуктов «не люблю»",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "display_name": {
+            "description": "имя участника",
+            "type": "string"
+          },
+          "never": {
+            "description": "продукты «не ем» с названиями",
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "aisle": {
+                  "description": "код отдела",
+                  "type": "string"
+                },
+                "id": {
+                  "description": "id продукта",
+                  "type": "string"
+                },
+                "name": {
+                  "description": "название",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "aisle"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "never_ingredients": {
+            "description": "id продуктов «не ем»",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "user_id": {
+            "description": "id участника",
+            "type": "string"
+          }
+        },
+        "required": [
+          "user_id",
+          "display_name",
+          "allergens",
+          "never_ingredients",
+          "dislike_ingredients",
+          "never",
+          "dislike"
+        ],
+        "type": "object"
+      },
+      "type": [
+        "null",
+        "array"
+      ]
+    },
+    "mine": {
+      "additionalProperties": false,
+      "description": "личные настройки вызывающего",
+      "properties": {
+        "allergens": {
+          "description": "аллергены вызывающего",
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "dislike": {
+          "description": "продукты «не люблю» с названиями",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "aisle": {
+                "description": "код отдела",
+                "type": "string"
+              },
+              "id": {
+                "description": "id продукта",
+                "type": "string"
+              },
+              "name": {
+                "description": "название",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "aisle"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "dislike_ingredients": {
+          "description": "id продуктов «не люблю»",
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "never": {
+          "description": "продукты «не ем» с названиями",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "aisle": {
+                "description": "код отдела",
+                "type": "string"
+              },
+              "id": {
+                "description": "id продукта",
+                "type": "string"
+              },
+              "name": {
+                "description": "название",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "aisle"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "never_ingredients": {
+          "description": "id продуктов «не ем»",
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "notes": {
+          "description": "запомненные заметки вызывающего",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "at": {
+                "description": "когда запомнили",
+                "type": "string"
+              },
+              "id": {
+                "description": "id заметки",
+                "type": "string"
+              },
+              "source": {
+                "description": "источник: voice, ui или mcp",
+                "type": "string"
+              },
+              "tags": {
+                "description": "теги",
+                "items": {
+                  "type": "string"
+                },
+                "type": [
+                  "null",
+                  "array"
+                ]
+              },
+              "text": {
+                "description": "текст",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "text",
+              "tags",
+              "source",
+              "at"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "notify": {
+          "additionalProperties": false,
+          "description": "уведомления вызывающего",
+          "properties": {
+            "morning": {
+              "description": "утреннее включено",
+              "type": "boolean"
+            },
+            "morning_at": {
+              "description": "время утреннего",
+              "type": "string"
+            },
+            "weekly": {
+              "description": "еженедельное включено",
+              "type": "boolean"
+            },
+            "weekly_at": {
+              "description": "день и время еженедельного",
+              "type": "string"
+            }
+          },
+          "required": [
+            "weekly",
+            "weekly_at",
+            "morning",
+            "morning_at"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "allergens",
+        "never_ingredients",
+        "dislike_ingredients",
+        "never",
+        "dislike",
+        "notes",
+        "notify"
+      ],
+      "type": "object"
+    },
+    "servings": {
+      "description": "порций планируется",
+      "type": "integer"
+    },
+    "servings_auto": {
+      "description": "порции равны числу участников",
+      "type": "boolean"
+    },
+    "timezone": {
+      "description": "пояс пространства",
+      "type": "string"
+    },
+    "weekday_max_min": {
+      "description": "лимит минут в будни",
+      "type": "integer"
+    },
+    "weekday_meals": {
+      "description": "приёмы будней",
+      "items": {
+        "type": "string"
+      },
+      "type": [
+        "null",
+        "array"
+      ]
+    },
+    "weekend_max_min": {
+      "description": "лимит минут в выходные",
+      "type": "integer"
+    },
+    "weekend_meals": {
+      "description": "приёмы выходных",
+      "items": {
+        "type": "string"
+      },
+      "type": [
+        "null",
+        "array"
+      ]
+    }
+  },
+  "required": [
+    "timezone",
+    "equipment",
+    "weekday_meals",
+    "weekend_meals",
+    "servings",
+    "servings_auto",
+    "weekday_max_min",
+    "weekend_max_min",
+    "cuisines_prefer",
+    "cuisines_avoid",
+    "aisle_order",
+    "members",
+    "mine"
+  ],
+  "type": "object"
+}
+```
+
+### `food_propose`
+
+Предложить изменения
+
+Создать предложение из операций (план, покупки, «Дома», оценки и заметки). Ничего не применяет: предложение ждёт подтверждения человеком в приложении. Операция над чужим пространством, несуществующей строкой или небезопасный рецепт отклоняют всё предложение.
+
+**Доступ:** изменяет. Каждый вызов создаёт новое состояние.
+
+**Входная схема**
+
+```json
+{
+  "additionalProperties": false,
+  "properties": {
+    "explanation": {
+      "description": "что и зачем меняется, для экрана подтверждения",
+      "type": "string"
+    },
+    "memories": {
+      "description": "заметки предпочтений говорящего, не больше 20",
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "tags": {
+            "description": "теги (fatty, long, spicy, ing:\u003cid\u003e)",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "text": {
+            "description": "что запомнить, до 1000 символов",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "type": "object"
+      },
+      "type": [
+        "null",
+        "array"
+      ]
+    },
+    "ops": {
+      "description": "операции, не больше 30; пусто только вместе с заметками",
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "day": {
+            "description": "день YYYY-MM-DD для plan.set и plan.clear",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "expect_recipe_id": {
+            "description": "что было в слоте (id или null); пусто — не проверять",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "expires_on": {
+            "description": "срок годности YYYY-MM-DD",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "hidden": {
+            "description": "скрыть строку (только чтение операции, всегда true)",
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
+          "ingredient_id": {
+            "description": "id продукта справочника",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "level": {
+            "description": "have, low или out",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "location": {
+            "description": "fridge, freezer или pantry",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "name": {
+            "description": "название для shop.add и pantry.upsert",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "never_suggest": {
+            "description": "больше не предлагать",
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
+          "op": {
+            "description": "операция: plan.set, plan.clear, shop.add, shop.set_qty, shop.hide, pantry.upsert, pantry.level, feedback.set",
+            "type": "string"
+          },
+          "pantry_id": {
+            "description": "id строки «Дома» для pantry.level",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "product_key": {
+            "description": "ключ продукта для shop.set_qty и shop.hide",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "qty": {
+            "description": "количество, 0 или больше",
+            "type": [
+              "null",
+              "number"
+            ]
+          },
+          "reason": {
+            "description": "причина: fatty, long, spicy или dislike:\u003cingredient_id\u003e",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "recipe_id": {
+            "description": "id рецепта для plan.set и feedback.set",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "servings": {
+            "description": "порций для plan.set (1..24)",
+            "type": [
+              "null",
+              "integer"
+            ]
+          },
+          "slot": {
+            "description": "приём пищи для plan.set и plan.clear",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "stars": {
+            "description": "оценка 1..5",
+            "type": [
+              "null",
+              "integer"
+            ]
+          },
+          "unit": {
+            "description": "единица (g, kg, ml, l, pcs, tbsp, tsp, glass, pinch, clove, bunch, can, pack, packet, box, head, bottle, drop, slice, sprig)",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "week": {
+            "description": "понедельник недели YYYY-MM-DD для shop.*",
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "required": [
+          "op"
+        ],
+        "type": "object"
+      },
+      "type": [
+        "null",
+        "array"
+      ]
+    },
+    "space": {
+      "description": "id или название пространства «Покушать» (см. spaces_list); можно не указывать, если оно одно",
+      "type": "string"
+    }
+  },
+  "required": [
+    "explanation",
+    "ops"
+  ],
+  "type": "object"
+}
+```
+
+**Выходная схема**
+
+```json
+{
+  "additionalProperties": false,
+  "properties": {
+    "apply_until": {
+      "description": "подтвердить до (RFC 3339)",
+      "type": "string"
+    },
+    "id": {
+      "description": "id предложения",
+      "type": "string"
+    },
+    "memories_count": {
+      "description": "число заметок",
+      "type": "integer"
+    },
+    "ops_count": {
+      "description": "число операций",
+      "type": "integer"
+    },
+    "personal_status": {
+      "description": "личная часть: none, pending, applied или dropped",
+      "type": "string"
+    },
+    "status": {
+      "description": "статус: pending",
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "status",
+    "personal_status",
+    "apply_until",
+    "ops_count",
+    "memories_count"
+  ],
+  "type": "object"
+}
+```
+
+### `food_recipe_get`
+
+Рецепт
+
+Рецепт целиком под заданные порции: ингредиенты с количеством, шаги, посуда, КБЖУ, ярлыки и варианты. Рецепт, небезопасный для кого-то из участников, возвращается с полем unsafe_for и предупреждением. Ничего не меняет.
+
+**Доступ:** только чтение. Инструмент ничего не меняет, его можно вызывать свободно.
+
+**Входная схема**
+
+```json
+{
+  "additionalProperties": false,
+  "properties": {
+    "recipe_id": {
+      "description": "id рецепта (UUID) из поиска или плана",
+      "type": "string"
+    },
+    "servings": {
+      "description": "порций 1..24; по умолчанию порции пространства",
+      "type": [
+        "null",
+        "integer"
+      ]
+    },
+    "space": {
+      "description": "id или название пространства «Покушать» (см. spaces_list); можно не указывать, если оно одно",
+      "type": "string"
+    }
+  },
+  "required": [
+    "recipe_id"
+  ],
+  "type": "object"
+}
+```
+
+**Выходная схема**
+
+```json
+{
+  "additionalProperties": false,
+  "properties": {
+    "allergens": {
+      "description": "аллергены",
+      "items": {
+        "type": "string"
+      },
+      "type": [
+        "null",
+        "array"
+      ]
+    },
+    "base_servings": {
+      "description": "порций в рецепте",
+      "type": "integer"
+    },
+    "carbs": {
+      "description": "углеводы на порцию, г",
+      "type": [
+        "null",
+        "number"
+      ]
+    },
+    "cuisine": {
+      "description": "код кухни",
+      "type": [
+        "null",
+        "string"
+      ]
+    },
+    "description": {
+      "description": "описание",
+      "type": "string"
+    },
+    "dish_type": {
+      "description": "тип блюда",
+      "type": "string"
+    },
+    "equipment": {
+      "description": "нужная посуда",
+      "items": {
+        "type": "string"
+      },
+      "type": [
+        "null",
+        "array"
+      ]
+    },
+    "fat": {
+      "description": "жиры на порцию, г",
+      "type": [
+        "null",
+        "number"
+      ]
+    },
+    "favorite": {
+      "description": "в избранном пространства",
+      "type": "boolean"
+    },
+    "fiber": {
+      "description": "клетчатка на порцию, г",
+      "type": [
+        "null",
+        "number"
+      ]
+    },
+    "fiber_partial": {
+      "description": "клетчатка посчитана частично",
+      "type": "boolean"
+    },
+    "have": {
+      "description": "продуктов есть дома",
+      "type": "integer"
+    },
+    "have_share": {
+      "description": "доля продуктов дома",
+      "type": [
+        "null",
+        "number"
+      ]
+    },
+    "have_total": {
+      "description": "всего продуктов",
+      "type": "integer"
+    },
+    "id": {
+      "description": "id рецепта",
+      "type": "string"
+    },
+    "ingredients": {
+      "description": "продукты под порции",
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "display": {
+            "description": "строка для экрана",
+            "type": "string"
+          },
+          "grams": {
+            "description": "вес, г",
+            "type": [
+              "null",
+              "number"
+            ]
+          },
+          "have": {
+            "description": "have, low или none",
+            "type": "string"
+          },
+          "ingredient_id": {
+            "description": "id продукта справочника",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "ingredient_name": {
+            "description": "название продукта",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "is_main": {
+            "description": "основной продукт",
+            "type": "boolean"
+          },
+          "optional": {
+            "description": "по вкусу",
+            "type": "boolean"
+          },
+          "pos": {
+            "description": "порядок строки",
+            "type": "integer"
+          },
+          "qty": {
+            "description": "количество",
+            "type": [
+              "null",
+              "number"
+            ]
+          },
+          "qty_max": {
+            "description": "верх диапазона",
+            "type": [
+              "null",
+              "number"
+            ]
+          },
+          "raw": {
+            "description": "строка как в рецепте",
+            "type": "string"
+          },
+          "unit": {
+            "description": "единица",
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "required": [
+          "pos",
+          "raw",
+          "optional",
+          "is_main",
+          "display",
+          "have"
+        ],
+        "type": "object"
+      },
+      "type": [
+        "null",
+        "array"
+      ]
+    },
+    "kcal": {
+      "description": "ккал на порцию",
+      "type": [
+        "null",
+        "number"
+      ]
+    },
+    "labels": {
+      "description": "ярлыки",
+      "items": {
+        "type": "string"
+      },
+      "type": [
+        "null",
+        "array"
+      ]
+    },
+    "missing_equipment": {
+      "description": "посуда, которой нет",
+      "items": {
+        "type": "string"
+      },
+      "type": [
+        "null",
+        "array"
+      ]
+    },
+    "protein": {
+      "description": "белки на порцию, г",
+      "type": [
+        "null",
+        "number"
+      ]
+    },
+    "protein_kind": {
+      "description": "вид белка",
+      "type": "string"
+    },
+    "rating_bayes": {
+      "description": "байесовский рейтинг",
+      "type": "number"
+    },
+    "rating_count": {
+      "description": "число голосов",
+      "type": "integer"
+    },
+    "servings": {
+      "description": "порций в ответе",
+      "type": "integer"
+    },
+    "source_disabled": {
+      "description": "источник отключён",
+      "type": "boolean"
+    },
+    "source_name": {
+      "description": "название источника",
+      "type": "string"
+    },
+    "source_note": {
+      "description": "заметка об отключённом источнике",
+      "type": [
+        "null",
+        "string"
+      ]
+    },
+    "source_url": {
+      "description": "ссылка на оригинал",
+      "type": [
+        "null",
+        "string"
+      ]
+    },
+    "steps": {
+      "description": "шаги",
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "pos": {
+            "description": "порядок шага",
+            "type": "integer"
+          },
+          "text": {
+            "description": "текст шага",
+            "type": "string"
+          }
+        },
+        "required": [
+          "pos",
+          "text"
+        ],
+        "type": "object"
+      },
+      "type": [
+        "null",
+        "array"
+      ]
+    },
+    "title": {
+      "description": "название",
+      "type": "string"
+    },
+    "total_min": {
+      "description": "минут на приготовление",
+      "type": [
+        "null",
+        "integer"
+      ]
+    },
+    "unsafe_for": {
+      "description": "участники, для которых рецепт небезопасен",
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "display_name": {
+            "description": "имя участника",
+            "type": "string"
+          },
+          "user_id": {
+            "description": "id участника",
+            "type": "string"
+          }
+        },
+        "required": [
+          "user_id",
+          "display_name"
+        ],
+        "type": "object"
+      },
+      "type": [
+        "null",
+        "array"
+      ]
+    },
+    "variants_count": {
+      "description": "число версий блюда",
+      "type": "integer"
+    },
+    "warning": {
+      "description": "предупреждение для экрана",
+      "type": [
+        "null",
+        "string"
+      ]
+    }
+  },
+  "required": [
+    "id",
+    "title",
+    "description",
+    "servings",
+    "base_servings",
+    "dish_type",
+    "protein_kind",
+    "rating_bayes",
+    "rating_count",
+    "fiber_partial",
+    "labels",
+    "allergens",
+    "source_name",
+    "source_disabled",
+    "equipment",
+    "missing_equipment",
+    "ingredients",
+    "steps",
+    "have",
+    "have_total",
+    "unsafe_for",
+    "variants_count",
+    "favorite"
+  ],
+  "type": "object"
+}
+```
+
+### `food_recipe_search`
+
+Поиск рецептов
+
+Поиск рецептов по названию и продуктам с фильтрами кухни, времени, посуды, ярлыков и «есть дома». Небезопасные для участников рецепты не возвращаются. Ничего не меняет. Перед применением предложения прочитайте кандидатов здесь, а изменения внесите только через food_propose.
+
+**Доступ:** только чтение. Инструмент ничего не меняет, его можно вызывать свободно.
+
+**Входная схема**
+
+```json
+{
+  "additionalProperties": false,
+  "properties": {
+    "all_equipment": {
+      "description": "показать рецепты без нужной посуды с пометкой; по умолчанию скрыты",
+      "type": "boolean"
+    },
+    "cuisine": {
+      "description": "код кухни (russian, georgian, italian, asian, other); пусто — любая",
+      "type": "string"
+    },
+    "cursor": {
+      "description": "курсор следующей страницы из прошлого ответа; пусто — первая страница",
+      "type": "string"
+    },
+    "have_min": {
+      "description": "доля продуктов «есть дома» от 0 до 1; пусто — без фильтра",
+      "type": [
+        "null",
+        "number"
+      ]
+    },
+    "labels": {
+      "description": "ярлыки: fiber_high, low_fat; нужны все сразу",
+      "items": {
+        "type": "string"
+      },
+      "type": [
+        "null",
+        "array"
+      ]
+    },
+    "limit": {
+      "description": "размер страницы 1..50, по умолчанию 20",
+      "type": "integer"
+    },
+    "max_min": {
+      "description": "готовить не дольше стольких минут; пусто — без ограничения",
+      "type": [
+        "null",
+        "integer"
+      ]
+    },
+    "meal": {
+      "description": "приём пищи: breakfast, lunch, dinner, snack; пусто — любой",
+      "type": "string"
+    },
+    "query": {
+      "description": "слова поиска по названию и продуктам; пусто — лучшие по рейтингу",
+      "type": "string"
+    },
+    "space": {
+      "description": "id или название пространства «Покушать» (см. spaces_list); можно не указывать, если оно одно",
+      "type": "string"
+    }
+  },
+  "type": "object"
+}
+```
+
+**Выходная схема**
+
+```json
+{
+  "additionalProperties": false,
+  "properties": {
+    "has_hidden_equipment": {
+      "description": "есть скрытые из-за посуды",
+      "type": "boolean"
+    },
+    "hidden_by_equipment": {
+      "description": "сколько скрыто из-за посуды",
+      "type": "integer"
+    },
+    "items": {
+      "description": "найденные рецепты, лучшие первые",
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "carbs": {
+            "description": "углеводы на порцию, г",
+            "type": [
+              "null",
+              "number"
+            ]
+          },
+          "cuisine": {
+            "description": "код кухни",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "dish_type": {
+            "description": "тип блюда",
+            "type": "string"
+          },
+          "fat": {
+            "description": "жиры на порцию, г",
+            "type": [
+              "null",
+              "number"
+            ]
+          },
+          "fiber": {
+            "description": "клетчатка на порцию, г",
+            "type": [
+              "null",
+              "number"
+            ]
+          },
+          "fiber_partial": {
+            "description": "клетчатка посчитана частично",
+            "type": "boolean"
+          },
+          "have": {
+            "description": "продуктов есть дома",
+            "type": "integer"
+          },
+          "have_share": {
+            "description": "доля продуктов дома",
+            "type": [
+              "null",
+              "number"
+            ]
+          },
+          "have_total": {
+            "description": "всего продуктов в рецепте",
+            "type": "integer"
+          },
+          "id": {
+            "description": "id рецепта (UUID)",
+            "type": "string"
+          },
+          "kcal": {
+            "description": "ккал на порцию",
+            "type": [
+              "null",
+              "number"
+            ]
+          },
+          "labels": {
+            "description": "ярлыки",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "missing_equipment": {
+            "description": "посуда, которой нет в пространстве",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "protein": {
+            "description": "белки на порцию, г",
+            "type": [
+              "null",
+              "number"
+            ]
+          },
+          "protein_kind": {
+            "description": "вид белка",
+            "type": "string"
+          },
+          "rating_bayes": {
+            "description": "байесовский рейтинг",
+            "type": "number"
+          },
+          "rating_count": {
+            "description": "число голосов",
+            "type": "integer"
+          },
+          "servings": {
+            "description": "порций в рецепте",
+            "type": "integer"
+          },
+          "source_name": {
+            "description": "название источника",
+            "type": "string"
+          },
+          "source_url": {
+            "description": "ссылка на оригинал",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "title": {
+            "description": "название",
+            "type": "string"
+          },
+          "total_min": {
+            "description": "минут на приготовление",
+            "type": [
+              "null",
+              "integer"
+            ]
+          },
+          "variants_count": {
+            "description": "число версий блюда",
+            "type": "integer"
+          },
+          "views": {
+            "description": "число просмотров",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "servings",
+          "dish_type",
+          "protein_kind",
+          "rating_bayes",
+          "rating_count",
+          "views",
+          "fiber_partial",
+          "labels",
+          "source_name",
+          "have",
+          "have_total",
+          "variants_count"
+        ],
+        "type": "object"
+      },
+      "type": [
+        "null",
+        "array"
+      ]
+    },
+    "next_cursor": {
+      "description": "курсор следующей страницы; пусто — страниц больше нет",
+      "type": "string"
+    }
+  },
+  "required": [
+    "items",
+    "hidden_by_equipment",
+    "has_hidden_equipment"
+  ],
+  "type": "object"
+}
+```
+
+### `food_shopping_list`
+
+Список покупок
+
+Вычисленный список «Купить» на неделю: строки с количеством, отделом, блюдами-источниками и отметками о покупке. Ничего не меняет.
+
+**Доступ:** только чтение. Инструмент ничего не меняет, его можно вызывать свободно.
+
+**Входная схема**
+
+```json
+{
+  "additionalProperties": false,
+  "properties": {
+    "limit": {
+      "description": "строк не больше 1..200, по умолчанию 100",
+      "type": "integer"
+    },
+    "space": {
+      "description": "id или название пространства «Покушать» (см. spaces_list); можно не указывать, если оно одно",
+      "type": "string"
+    },
+    "week": {
+      "description": "понедельник недели YYYY-MM-DD; пусто — текущая неделя",
+      "type": "string"
+    }
+  },
+  "type": "object"
+}
+```
+
+**Выходная схема**
+
+```json
+{
+  "additionalProperties": false,
+  "properties": {
+    "lines": {
+      "description": "строки «Купить»",
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "aisle": {
+            "description": "код отдела",
+            "type": "string"
+          },
+          "aisle_name": {
+            "description": "название отдела",
+            "type": "string"
+          },
+          "bought": {
+            "description": "куплено",
+            "type": "boolean"
+          },
+          "edited": {
+            "description": "есть ручная правка",
+            "type": "boolean"
+          },
+          "hidden": {
+            "description": "скрыто правкой",
+            "type": "boolean"
+          },
+          "name": {
+            "description": "название строки",
+            "type": "string"
+          },
+          "no_qty": {
+            "description": "без количества (по вкусу)",
+            "type": "boolean"
+          },
+          "product_key": {
+            "description": "ключ продукта ing:\u003cid\u003e или name:\u003cназвание\u003e",
+            "type": "string"
+          },
+          "qty": {
+            "description": "количество",
+            "type": [
+              "null",
+              "number"
+            ]
+          },
+          "sources": {
+            "description": "блюда-источники",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "unit": {
+            "description": "единица",
+            "type": "string"
+          }
+        },
+        "required": [
+          "product_key",
+          "name",
+          "aisle",
+          "aisle_name",
+          "unit",
+          "no_qty",
+          "bought",
+          "hidden",
+          "edited",
+          "sources"
+        ],
+        "type": "object"
+      },
+      "type": [
+        "null",
+        "array"
+      ]
+    },
+    "total": {
+      "description": "всего строк",
+      "type": "integer"
+    },
+    "truncated": {
+      "description": "список обрезан лимитом",
+      "type": "boolean"
+    },
+    "week": {
+      "description": "понедельник недели YYYY-MM-DD",
+      "type": "string"
+    }
+  },
+  "required": [
+    "week",
+    "lines",
+    "total",
+    "truncated"
   ],
   "type": "object"
 }

@@ -5,6 +5,7 @@ package food
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/maksimkurb/cublyverse/internal/store"
@@ -43,6 +44,12 @@ type Service struct {
 	voiceSTT  voiceTranscriber
 	voiceChat voiceAgent
 	voiceLock func(ctx context.Context, userID string) (release func(), ok bool, err error)
+	// markup is the LLM client for step markup (F2-7); nil means the module
+	// works without markup. markupLimit is the daily cap
+	// (FOOD_ENRICH_DAILY_LIMIT).
+	markup       markupClient
+	markupLimit  int
+	markupFlight markupState
 }
 
 // Option customises the service.
@@ -85,4 +92,19 @@ func New(st *store.Store, workspaces *workspace.Service, opts ...Option) *Servic
 // workspace.ErrNotFound, so the id of a warehouse never opens food data.
 func (s *Service) Space(ctx context.Context, userID, workspaceID string) (workspace.Workspace, error) {
 	return s.workspaces.RequireApp(ctx, userID, workspaceID, workspace.AppFood)
+}
+
+// ResolveSpace finds the food space a client named by id or name and returns
+// its id. An empty reference works when the user has exactly one food space,
+// like the warehouse ResolveSpace.
+func (s *Service) ResolveSpace(ctx context.Context, userID, ref string) (string, error) {
+	space, err := s.workspaces.Resolve(ctx, userID, workspace.AppFood, ref)
+	var invalidSpace *workspace.ValidationError
+	if errors.As(err, &invalidSpace) {
+		return "", invalid("%s", invalidSpace.Message)
+	}
+	if err != nil {
+		return "", err
+	}
+	return space.ID, nil
 }

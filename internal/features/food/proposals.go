@@ -1217,6 +1217,17 @@ func (s *Service) ApplyProposal(ctx context.Context, userID, workspaceID, propos
 	for k := range kinds {
 		s.notify(ctx, workspaceID, k)
 	}
+	if kinds[NotifyPlan] {
+		// Dishes placed by the proposal get their step markup in the
+		// background, as a hand-placed one does (DESIGN §3).
+		var ids []string
+		for _, op := range proposal.Ops {
+			if op.Op == OpPlanSet && op.RecipeID != nil {
+				ids = append(ids, *op.RecipeID)
+			}
+		}
+		s.triggerMarkupIDs(ids)
+	}
 	p, err := proposalRowToAPI(out, s.proposalAuthorName(ctx, wid, out.UserID))
 	if err != nil {
 		return Proposal{}, err

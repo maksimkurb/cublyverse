@@ -3733,6 +3733,12 @@ export interface components {
             pos: number;
             /** @description Text of the step. */
             text: string;
+            /** @description Step text with quantities kept inline for badges (LLM markup, F2-7); `null` when the recipe is not marked up yet. The client shows it as plain text. */
+            text_annotated: string | null;
+            /** @description Ingredient quantities named by the step; empty when the recipe is not marked up yet. */
+            refs: components["schemas"]["FoodRecipeStepRef"][];
+            /** @description Timers named by the step text; empty when the recipe is not marked up yet. */
+            timers: components["schemas"]["FoodRecipeStepTimer"][];
             /** @description Stored photo address as given by the source; `null` when the step has none. The client shows `image_proxy_url`. */
             image_url: string | null;
             /**
@@ -3741,6 +3747,25 @@ export interface components {
              *     photo.
              */
             image_proxy_url: string | null;
+        };
+        /** @description One ingredient quantity named by a marked up step. */
+        FoodRecipeStepRef: {
+            /** @description Position of the ingredient line the quantity is taken from. */
+            ingredient_pos: number;
+            /**
+             * Format: double
+             * @description Share of the ingredient line used by the step (0..1].
+             */
+            share: number;
+            /** @description Start (inclusive) and end (exclusive) of the badge text in `text_annotated`, in Unicode code points. */
+            span: number[];
+        };
+        /** @description One timer named by a marked up step. */
+        FoodRecipeStepTimer: {
+            /** @description Timer length in seconds. */
+            seconds: number;
+            /** @description Start (inclusive) and end (exclusive) of the timer text in `text_annotated`, in Unicode code points. */
+            span: number[];
         };
         /** @description Another version of the same dish group. */
         FoodRecipeVariant: {

@@ -28,8 +28,8 @@ func (f *Feature) Service() *Service { return f.service }
 // RegisterBot registers nothing yet.
 func (f *Feature) RegisterBot(*bot.Router) {}
 
-// RegisterMCP registers no tools yet.
-func (f *Feature) RegisterMCP(*mcpserver.Server) {}
+// RegisterMCP registers the food tools (DESIGN §9).
+func (f *Feature) RegisterMCP(server *mcpserver.Server) { f.registerMCP(server) }
 
 // Jobs returns the applied-operations cleanup (F7-2), the notification
 // sender (F12-1), the proposal expiry (F9-2) and the rate-events cleanup

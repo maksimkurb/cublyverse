@@ -2614,6 +2614,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{id}/food/voice": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Handle a voice request of a food space
+         * @description Accepts either recorded audio (`audio_base64` with its `mime`, webm/opus
+         *     from `MediaRecorder` as is, up to 60 seconds and 2 MB before encoding)
+         *     or a corrected transcript (`text`, up to 1000 characters). The server
+         *     recognises the audio (STT), asks the agent with a snapshot of the
+         *     space (the week on the screen, "at home" rows, the shopping list,
+         *     the speaker's preferences, week comments and up to three planner
+         *     candidates per slot of the week, no more than 12000 tokens) and stores
+         *     the validated answer as a pending proposal of the speaker that a person
+         *     then confirms. Audio is never stored; the transcript is kept in the
+         *     proposal for 30 days. No more than 30 attempts per hour and one request
+         *     of the user at a time. Answers with a `text/event-stream` of
+         *     `transcript`, `proposal`, `reply {text}` and `error {code}`
+         *     (`voice_disabled`, `stt_failed`, `agent_failed`, `agent_invalid`,
+         *     `too_long`, `rate_limited`) events. When the agent returns empty
+         *     operations and memories there is no proposal, only `reply`. Session
+         *     only: a personal access token gets `403`.
+         *     This operation is excluded from the strict code generation
+         *     (`api/oapi-codegen.yaml`); the handler lives in
+         *     `internal/httpapi/food_voice.go`.
+         */
+        post: operations["foodVoice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspaces/{id}/food/stream": {
         parameters: {
             query?: never;
@@ -10163,6 +10207,73 @@ export interface operations {
                 };
             };
             /** @description The caller is not the author. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    foodVoice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Recorded audio, base64 of up to 2 MB of audio bytes. */
+                    audio_base64?: string;
+                    /**
+                     * @description MIME type of the audio, for example `audio/webm`.
+                     * @example audio/webm
+                     */
+                    mime?: string;
+                    /** @description Corrected transcript instead of audio, up to 1000 characters. Skips recognition. */
+                    text?: string;
+                    /**
+                     * @description Screen the request came from.
+                     * @example week
+                     * @enum {string}
+                     */
+                    screen?: "home" | "week" | "shop" | "cook";
+                    /**
+                     * @description Monday of the week on the screen, `YYYY-MM-DD`; defaults to the current week.
+                     * @example 2026-12-14
+                     */
+                    week?: string;
+                    /** @description Recipe open on the screen (cook mode). */
+                    recipe_id?: string;
+                    /** @description Step open on the screen (cook mode). */
+                    step?: number;
+                };
+            };
+        };
+        responses: {
+            /** @description The event stream. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": string;
+                };
+            };
+            /** @description Neither audio nor text, or the body is not JSON. */
             400: {
                 headers: {
                     [name: string]: unknown;

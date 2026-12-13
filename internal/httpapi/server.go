@@ -172,6 +172,11 @@ type FoodService interface {
 	RejectProposal(ctx context.Context, userID, workspaceID, proposalID string) (food.Proposal, error)
 	ApplyPersonalProposal(ctx context.Context, userID, workspaceID, proposalID string, skipMemories []int) (food.Proposal, error)
 	DropPersonalProposal(ctx context.Context, userID, workspaceID, proposalID string) (food.Proposal, error)
+	// Voice request (F9-3): audio or a corrected transcript becomes a
+	// pending proposal of the speaker (or a bare reply when the agent
+	// changes nothing). Failures that the client shows arrive as
+	// *food.VoiceError; anything else is an internal failure.
+	Voice(ctx context.Context, userID, workspaceID string, in food.VoiceInput) (food.VoiceOutcome, error)
 }
 
 // CraftService is the craft supplies business logic. The real implementation is
@@ -344,6 +349,8 @@ func New(deps Deps) http.Handler {
 	if deps.FoodHub != nil {
 		apiMux.HandleFunc("GET /workspaces/{id}/food/stream", h.foodStream)
 	}
+	// The voice request speaks SSE too: same registration, same exclusion.
+	apiMux.HandleFunc("POST /workspaces/{id}/food/voice", h.foodVoice)
 	strict := gen.NewStrictHandlerWithOptions(h, nil, gen.StrictHTTPServerOptions{
 		RequestErrorHandlerFunc:  rejectRequest,
 		ResponseErrorHandlerFunc: failRequest,

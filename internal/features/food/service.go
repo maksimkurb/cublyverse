@@ -5,6 +5,7 @@ package food
 
 import (
 	"context"
+	"time"
 
 	"github.com/maksimkurb/cublyverse/internal/store"
 	"github.com/maksimkurb/cublyverse/internal/workspace"
@@ -32,6 +33,8 @@ type Service struct {
 	st         *store.Store
 	workspaces *workspace.Service
 	notifier   Notifier
+	now        func() time.Time
+	names      nameRecognizer
 }
 
 // Option customises the service.
@@ -46,11 +49,20 @@ func WithNotifier(n Notifier) Option {
 	}
 }
 
+// WithClock replaces the wall clock; tests use it to pin "today".
+func WithClock(now func() time.Time) Option {
+	return func(s *Service) {
+		if now != nil {
+			s.now = now
+		}
+	}
+}
+
 // New returns the service. Food spaces need no template: missing settings rows
 // read as defaults, so nothing is registered with workspaces.OnCreate. It
 // registers the cleanup for members who leave (workspaces.OnMemberRemoved).
 func New(st *store.Store, workspaces *workspace.Service, opts ...Option) *Service {
-	s := &Service{st: st, workspaces: workspaces, notifier: NopNotifier{}}
+	s := &Service{st: st, workspaces: workspaces, notifier: NopNotifier{}, now: time.Now}
 	for _, opt := range opts {
 		opt(s)
 	}

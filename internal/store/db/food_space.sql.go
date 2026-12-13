@@ -15,8 +15,9 @@ import (
 const adjustFoodPantryQty = `-- name: AdjustFoodPantryQty :one
 UPDATE food_pantry_items
 SET qty        = greatest(0, coalesce(qty, 0) + $4::double precision),
-    level      = CASE WHEN greatest(0, coalesce(qty, 0) + $4::double precision) = 0
-                      THEN 'out' ELSE level END,
+    level      = CASE WHEN greatest(0, coalesce(qty, 0) + $4::double precision) = 0 THEN 'out'
+                      WHEN level = 'out' THEN 'have'
+                      ELSE level END,
     updated_by = $3,
     updated_at = now()
 WHERE workspace_id = $1
@@ -31,7 +32,8 @@ type AdjustFoodPantryQtyParams struct {
 	Delta       float64     `json:"delta"`
 }
 
-// Atomic relative change, never below zero; reaching zero marks the item out.
+// Atomic relative change, never below zero; reaching zero marks the item out,
+// and a positive quantity brings an out item back.
 func (q *Queries) AdjustFoodPantryQty(ctx context.Context, arg AdjustFoodPantryQtyParams) (FoodPantryItem, error) {
 	row := q.db.QueryRow(ctx, adjustFoodPantryQty,
 		arg.WorkspaceID,
@@ -730,6 +732,9 @@ func (q *Queries) SetFoodPantryLevel(ctx context.Context, arg SetFoodPantryLevel
 const setFoodPantryQty = `-- name: SetFoodPantryQty :one
 UPDATE food_pantry_items
 SET qty        = $3,
+    level      = CASE WHEN $3::double precision = 0 THEN 'out'
+                      WHEN $3::double precision > 0 AND level = 'out' THEN 'have'
+                      ELSE level END,
     updated_by = $4,
     updated_at = now()
 WHERE workspace_id = $1

@@ -132,7 +132,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 		webAppURL = cfg.PublicBaseURL + "/app/"
 	}
 	foodService := food.New(st, workspaces, food.WithDelivery(delivery), food.WithNotifier(food.NewPgNotifier(st)),
-		food.WithMarkupEnricher(enrich, cfg.Food.EnrichDailyLimit), food.WithVoice(voiceSTT, voiceChat), food.WithWebAppURL(webAppURL))
+		food.WithMarkupEnricher(enrich, cfg.Food.EnrichDailyLimit), food.WithResolver(enrich, cfg.Food.ImportSync), food.WithVoice(voiceSTT, voiceChat), food.WithWebAppURL(webAppURL))
 	foodHub := food.NewHub(st, workspaces, food.DefaultStreamConfig())
 	foodHub.AttachService(foodService)
 	foodHub.Start(context.Background())

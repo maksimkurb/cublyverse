@@ -89,6 +89,28 @@ func TestMigrateHelp(t *testing.T) {
 	}
 }
 
+func TestRunFoodIngredientsResolveRejectsBadArguments(t *testing.T) {
+	testcases := []struct {
+		name string
+		args []string
+		want string
+	}{
+		{"no subcommand", []string{"food", "ingredients"}, "needs drafts"},
+		{"unknown subcommand", []string{"food", "ingredients", "nope"}, "needs drafts"},
+		{"resolve takes no arguments", []string{"food", "ingredients", "resolve", "extra"}, "takes no arguments"},
+		{"resolve rejects a non-positive limit", []string{"food", "ingredients", "resolve", "--limit", "0"}, "positive --limit"},
+		{"resolve rejects a bad limit", []string{"food", "ingredients", "resolve", "--limit", "many"}, "invalid value"},
+	}
+	for _, tc := range testcases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("DATABASE_URL", "")
+			if _, _, err := execute(t, tc.args...); err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("err = %v, want an error containing %q", err, tc.want)
+			}
+		})
+	}
+}
+
 func TestRunFoodErrors(t *testing.T) {
 	tests := []struct {
 		name string

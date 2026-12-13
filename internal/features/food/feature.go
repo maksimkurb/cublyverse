@@ -32,16 +32,22 @@ func (f *Feature) RegisterBot(router *bot.Router) { f.registerProposalBot(router
 func (f *Feature) RegisterMCP(server *mcpserver.Server) { f.registerMCP(server) }
 
 // Jobs returns the applied-operations cleanup (F7-2), the notification
-// sender (F12-1), the proposal expiry (F9-2) and the rate-events cleanup
-// (F9-3, shared with the import story F3-5).
+// sender (F12-1), the proposal expiry (F9-2), the rate-events cleanup
+// (F9-3, shared with the import story F3-5) and the dictionary resolver
+// (F2-10, only when background catalogue work is enabled and the enrich
+// endpoint is configured).
 func (f *Feature) Jobs() []feature.Job {
 	if f.service == nil {
 		return nil
 	}
-	return []feature.Job{
+	jobs := []feature.Job{
 		&opsCleanupJob{st: f.service.st, logger: slog.Default()},
 		&notifyJob{service: f.service, logger: slog.Default()},
 		&proposalsJob{st: f.service.st, logger: slog.Default()},
 		&rateEventsJob{st: f.service.st, logger: slog.Default()},
 	}
+	if f.service.resolveSync && f.service.resolve != nil && f.service.resolve.Configured() {
+		jobs = append(jobs, &resolveJob{service: f.service, logger: slog.Default()})
+	}
+	return jobs
 }

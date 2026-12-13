@@ -54,6 +54,11 @@ type Service struct {
 	markup       markupClient
 	markupLimit  int
 	markupFlight markupState
+	// resolve is the LLM client of the dictionary resolver (F2-10): the same
+	// enrich endpoint. resolveSync mirrors FOOD_IMPORT_SYNC: without it the
+	// daily job stays idle and only `food ingredients resolve` works.
+	resolve     markupClient
+	resolveSync bool
 }
 
 // Option customises the service.

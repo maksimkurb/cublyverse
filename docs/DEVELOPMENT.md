@@ -227,6 +227,8 @@ bin/cublyverse food import status # ход и итоги импорта по и�
 bin/cublyverse food import status --quality # плюс приёмка F2-9 по топ-10 тыс. главных версий
 bin/cublyverse food source disable|enable <code>  # скрыть или вернуть рецепты источника, пересчитать группы дублей
 bin/cublyverse food ingredients drafts   # черновики справочника ингредиентов; approve <id> подтверждает
+bin/cublyverse food ingredients resolve --limit 200  # до 200 самых частых неопознанных названий — в LLM,
+                                   # ответ строго по схеме: сопоставление или черновик (не больше 200 в сутки)
 bin/cublyverse docs mcp --names   # список MCP-инструментов
 bin/cublyverse docs api --check   # полнота OpenAPI-документации
 ```

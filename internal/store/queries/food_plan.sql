@@ -167,6 +167,31 @@ DELETE FROM food_plan_comments
 WHERE workspace_id = $1
   AND id = $2;
 
+-- name: SetFoodPlanEntryStatus :one
+-- A slot mark of F6-4 (cooked, skipped, back to planned): the status changes
+-- and the version grows, so clients holding the entry see 409 plan_changed on
+-- their next write. The caller holds the row lock from GetFoodPlanEntry.
+UPDATE food_plan_entries
+SET status     = $2,
+    version    = version + 1,
+    updated_at = now()
+WHERE id = $1
+RETURNING *;
+
+-- name: MoveFoodPlanEntry :one
+-- A move of a skipped entry of F6-4: the slot and the status (back to
+-- planned) change and the version grows. A concurrent move into the same
+-- slot waits for the first transaction on the unique key; the caller treats
+-- the violation as "slot taken".
+UPDATE food_plan_entries
+SET day        = $2,
+    slot       = $3,
+    status     = 'planned',
+    version    = version + 1,
+    updated_at = now()
+WHERE id = $1
+RETURNING *;
+
 -- name: FoodEquipmentNames :many
 -- Human readable names of equipment codes for the "no equipment" warning.
 SELECT code, name FROM food_equipment

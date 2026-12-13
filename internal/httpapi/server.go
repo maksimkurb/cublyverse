@@ -134,6 +134,12 @@ type FoodService interface {
 	PlanComments(ctx context.Context, userID, workspaceID, week string) ([]food.PlanComment, error)
 	AddPlanComment(ctx context.Context, userID, workspaceID, day string, slot *string, text string) (food.PlanComment, error)
 	DeletePlanComment(ctx context.Context, userID, workspaceID, commentID string) error
+	// Slot marks and the write-off (F6-4).
+	WriteoffPreview(ctx context.Context, userID, workspaceID, day, slot string) (food.PlanEntry, []food.WriteoffProposal, error)
+	CookPlanSlot(ctx context.Context, userID, workspaceID, day, slot string, in food.CookInput) (food.PlanEntry, error)
+	SkipPlanSlot(ctx context.Context, userID, workspaceID, day, slot string, version *int) (food.PlanEntry, error)
+	ReopenPlanSlot(ctx context.Context, userID, workspaceID, day, slot string, version *int) (food.PlanEntry, error)
+	MovePlanSlot(ctx context.Context, userID, workspaceID, day, slot, toDay, toSlot string, version *int, confirmUnsafe bool) (food.PlanEntry, error)
 	// Ratings, reasons and favourites (F3-3). SetFeedback replaces the
 	// caller's whole feedback row; favorites are shared by the space.
 	SetFeedback(ctx context.Context, userID, workspaceID, recipeID string, in food.FeedbackInput) (food.MyFeedback, error)

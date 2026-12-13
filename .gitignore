@@ -11,3 +11,4 @@ node_modules/
 !/web/dist/.gitkeep
 /coverage/
 deploy/backups/
+/web/.lab-models/

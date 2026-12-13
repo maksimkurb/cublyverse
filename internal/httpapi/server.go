@@ -13,6 +13,7 @@ import (
 
 	"github.com/maksimkurb/cublyverse/internal/auth"
 	"github.com/maksimkurb/cublyverse/internal/features/craft"
+	"github.com/maksimkurb/cublyverse/internal/features/food"
 	"github.com/maksimkurb/cublyverse/internal/features/reminders"
 	"github.com/maksimkurb/cublyverse/internal/httpapi/gen"
 	"github.com/maksimkurb/cublyverse/internal/imageproxy"
@@ -103,6 +104,16 @@ type FoodService interface {
 	// Space returns the food space of the user, or workspace.ErrNotFound for
 	// a foreign space or a space of another mini-app.
 	Space(ctx context.Context, userID, workspaceID string) (workspace.Workspace, error)
+	// Prefs and UpdatePrefs read and change the shared settings; MemberDiets
+	// lists what every member does not eat (never notes or notify).
+	Prefs(ctx context.Context, userID, workspaceID string) (food.Prefs, error)
+	UpdatePrefs(ctx context.Context, userID, workspaceID string, patch food.PrefsPatch) (food.Prefs, error)
+	MemberDiets(ctx context.Context, userID, workspaceID string) ([]food.MemberDiet, error)
+	// MemberPrefs, UpdateMemberPrefs and DeleteNote act only on the caller's
+	// own personal settings.
+	MemberPrefs(ctx context.Context, userID, workspaceID string) (food.MemberPrefs, error)
+	UpdateMemberPrefs(ctx context.Context, userID, workspaceID string, patch food.MemberPrefsPatch) (food.MemberPrefs, error)
+	DeleteNote(ctx context.Context, userID, workspaceID, noteID string) error
 }
 
 // CraftService is the craft supplies business logic. The real implementation is

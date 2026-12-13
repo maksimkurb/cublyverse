@@ -166,6 +166,44 @@ func (q *Queries) CreateFoodShoppingManual(ctx context.Context, arg CreateFoodSh
 	return result.RowsAffected(), nil
 }
 
+const deleteFoodMemberFeedback = `-- name: DeleteFoodMemberFeedback :execrows
+DELETE FROM food_recipe_feedback
+WHERE workspace_id = $1
+  AND user_id = $2
+`
+
+type DeleteFoodMemberFeedbackParams struct {
+	WorkspaceID pgtype.UUID `json:"workspace_id"`
+	UserID      pgtype.UUID `json:"user_id"`
+}
+
+func (q *Queries) DeleteFoodMemberFeedback(ctx context.Context, arg DeleteFoodMemberFeedbackParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteFoodMemberFeedback, arg.WorkspaceID, arg.UserID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const deleteFoodMemberPrefs = `-- name: DeleteFoodMemberPrefs :execrows
+DELETE FROM food_member_prefs
+WHERE workspace_id = $1
+  AND user_id = $2
+`
+
+type DeleteFoodMemberPrefsParams struct {
+	WorkspaceID pgtype.UUID `json:"workspace_id"`
+	UserID      pgtype.UUID `json:"user_id"`
+}
+
+func (q *Queries) DeleteFoodMemberPrefs(ctx context.Context, arg DeleteFoodMemberPrefsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteFoodMemberPrefs, arg.WorkspaceID, arg.UserID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const deleteFoodOpsBefore = `-- name: DeleteFoodOpsBefore :execrows
 DELETE FROM food_applied_ops
 WHERE applied_at < $1
@@ -177,6 +215,35 @@ func (q *Queries) DeleteFoodOpsBefore(ctx context.Context, appliedAt time.Time) 
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const ensureFoodMemberPrefs = `-- name: EnsureFoodMemberPrefs :exec
+INSERT INTO food_member_prefs (workspace_id, user_id)
+VALUES ($1, $2)
+ON CONFLICT (workspace_id, user_id) DO NOTHING
+`
+
+type EnsureFoodMemberPrefsParams struct {
+	WorkspaceID pgtype.UUID `json:"workspace_id"`
+	UserID      pgtype.UUID `json:"user_id"`
+}
+
+func (q *Queries) EnsureFoodMemberPrefs(ctx context.Context, arg EnsureFoodMemberPrefsParams) error {
+	_, err := q.db.Exec(ctx, ensureFoodMemberPrefs, arg.WorkspaceID, arg.UserID)
+	return err
+}
+
+const ensureFoodPrefs = `-- name: EnsureFoodPrefs :exec
+INSERT INTO food_prefs (workspace_id, equipment)
+VALUES ($1, '{stove,oven,blender,mixer}')
+ON CONFLICT (workspace_id) DO NOTHING
+`
+
+// Creates the settings row with the defaults of DESIGN §2 when it is missing,
+// so that a following SELECT ... FOR UPDATE has a row to lock.
+func (q *Queries) EnsureFoodPrefs(ctx context.Context, workspaceID pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, ensureFoodPrefs, workspaceID)
+	return err
 }
 
 const getFoodMemberPrefs = `-- name: GetFoodMemberPrefs :one
@@ -313,6 +380,33 @@ func (q *Queries) GetFoodShoppingManual(ctx context.Context, arg GetFoodShopping
 	return i, err
 }
 
+const listExistingFoodIngredients = `-- name: ListExistingFoodIngredients :many
+SELECT id FROM food_ingredients
+WHERE id = ANY($1::uuid[])
+  AND status = 'approved'
+`
+
+// Which of the ids are confirmed ingredients of the reference table.
+func (q *Queries) ListExistingFoodIngredients(ctx context.Context, ids []pgtype.UUID) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, listExistingFoodIngredients, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []pgtype.UUID{}
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listFamiliarFoodCuisines = `-- name: ListFamiliarFoodCuisines :many
 SELECT code FROM food_cuisines
 WHERE familiar
@@ -364,6 +458,163 @@ func (q *Queries) ListFoodAisleCodes(ctx context.Context) ([]string, error) {
 		return nil, err
 	}
 	return items, nil
+}
+
+const listFoodCuisineCodes = `-- name: ListFoodCuisineCodes :many
+SELECT code FROM food_cuisines
+ORDER BY code
+`
+
+func (q *Queries) ListFoodCuisineCodes(ctx context.Context) ([]string, error) {
+	rows, err := q.db.Query(ctx, listFoodCuisineCodes)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var code string
+		if err := rows.Scan(&code); err != nil {
+			return nil, err
+		}
+		items = append(items, code)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listFoodEquipmentCodes = `-- name: ListFoodEquipmentCodes :many
+SELECT code FROM food_equipment
+ORDER BY sort, code
+`
+
+func (q *Queries) ListFoodEquipmentCodes(ctx context.Context) ([]string, error) {
+	rows, err := q.db.Query(ctx, listFoodEquipmentCodes)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var code string
+		if err := rows.Scan(&code); err != nil {
+			return nil, err
+		}
+		items = append(items, code)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listFoodMemberDiets = `-- name: ListFoodMemberDiets :many
+SELECT m.user_id,
+       u.display_name,
+       coalesce(p.allergens, '{}')::text[]            AS allergens,
+       coalesce(p.never_ingredients, '{}')::uuid[]    AS never_ingredients,
+       coalesce(p.dislike_ingredients, '{}')::uuid[]  AS dislike_ingredients
+FROM workspace_members m
+JOIN users u ON u.id = m.user_id
+LEFT JOIN food_member_prefs p
+       ON p.workspace_id = m.workspace_id
+      AND p.user_id = m.user_id
+WHERE m.workspace_id = $1
+ORDER BY m.created_at, u.id
+`
+
+type ListFoodMemberDietsRow struct {
+	UserID             pgtype.UUID   `json:"user_id"`
+	DisplayName        *string       `json:"display_name"`
+	Allergens          []string      `json:"allergens"`
+	NeverIngredients   []pgtype.UUID `json:"never_ingredients"`
+	DislikeIngredients []pgtype.UUID `json:"dislike_ingredients"`
+}
+
+// Allergies, "never eat" and "dislike" of every current member (the join with
+// workspace_members drops whoever left). notes and notify are not selected:
+// they belong to their owner.
+func (q *Queries) ListFoodMemberDiets(ctx context.Context, workspaceID pgtype.UUID) ([]ListFoodMemberDietsRow, error) {
+	rows, err := q.db.Query(ctx, listFoodMemberDiets, workspaceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListFoodMemberDietsRow{}
+	for rows.Next() {
+		var i ListFoodMemberDietsRow
+		if err := rows.Scan(
+			&i.UserID,
+			&i.DisplayName,
+			&i.Allergens,
+			&i.NeverIngredients,
+			&i.DislikeIngredients,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockFoodMemberPrefs = `-- name: LockFoodMemberPrefs :one
+SELECT workspace_id, user_id, allergens, never_ingredients, dislike_ingredients, notes, notify, onboarded_at, updated_at FROM food_member_prefs
+WHERE workspace_id = $1
+  AND user_id = $2
+FOR UPDATE
+`
+
+type LockFoodMemberPrefsParams struct {
+	WorkspaceID pgtype.UUID `json:"workspace_id"`
+	UserID      pgtype.UUID `json:"user_id"`
+}
+
+func (q *Queries) LockFoodMemberPrefs(ctx context.Context, arg LockFoodMemberPrefsParams) (FoodMemberPref, error) {
+	row := q.db.QueryRow(ctx, lockFoodMemberPrefs, arg.WorkspaceID, arg.UserID)
+	var i FoodMemberPref
+	err := row.Scan(
+		&i.WorkspaceID,
+		&i.UserID,
+		&i.Allergens,
+		&i.NeverIngredients,
+		&i.DislikeIngredients,
+		&i.Notes,
+		&i.Notify,
+		&i.OnboardedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const lockFoodPrefs = `-- name: LockFoodPrefs :one
+SELECT workspace_id, timezone, equipment, meals, servings, weekday_max_min, weekend_max_min, cuisines_prefer, cuisines_avoid, aisle_order, onboarded_at, updated_at FROM food_prefs
+WHERE workspace_id = $1
+FOR UPDATE
+`
+
+func (q *Queries) LockFoodPrefs(ctx context.Context, workspaceID pgtype.UUID) (FoodPref, error) {
+	row := q.db.QueryRow(ctx, lockFoodPrefs, workspaceID)
+	var i FoodPref
+	err := row.Scan(
+		&i.WorkspaceID,
+		&i.Timezone,
+		&i.Equipment,
+		&i.Meals,
+		&i.Servings,
+		&i.WeekdayMaxMin,
+		&i.WeekendMaxMin,
+		&i.CuisinesPrefer,
+		&i.CuisinesAvoid,
+		&i.AisleOrder,
+		&i.OnboardedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
 }
 
 const patchFoodPantryItem = `-- name: PatchFoodPantryItem :one
@@ -550,4 +801,89 @@ func (q *Queries) SetFoodShoppingManualQty(ctx context.Context, arg SetFoodShopp
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const updateFoodMemberPrefs = `-- name: UpdateFoodMemberPrefs :exec
+UPDATE food_member_prefs
+SET allergens           = $3,
+    never_ingredients   = $4,
+    dislike_ingredients = $5,
+    notes               = $6,
+    notify              = $7,
+    onboarded_at        = $8,
+    updated_at          = now()
+WHERE workspace_id = $1
+  AND user_id = $2
+`
+
+type UpdateFoodMemberPrefsParams struct {
+	WorkspaceID        pgtype.UUID        `json:"workspace_id"`
+	UserID             pgtype.UUID        `json:"user_id"`
+	Allergens          []string           `json:"allergens"`
+	NeverIngredients   []pgtype.UUID      `json:"never_ingredients"`
+	DislikeIngredients []pgtype.UUID      `json:"dislike_ingredients"`
+	Notes              []byte             `json:"notes"`
+	Notify             []byte             `json:"notify"`
+	OnboardedAt        pgtype.Timestamptz `json:"onboarded_at"`
+}
+
+func (q *Queries) UpdateFoodMemberPrefs(ctx context.Context, arg UpdateFoodMemberPrefsParams) error {
+	_, err := q.db.Exec(ctx, updateFoodMemberPrefs,
+		arg.WorkspaceID,
+		arg.UserID,
+		arg.Allergens,
+		arg.NeverIngredients,
+		arg.DislikeIngredients,
+		arg.Notes,
+		arg.Notify,
+		arg.OnboardedAt,
+	)
+	return err
+}
+
+const updateFoodPrefs = `-- name: UpdateFoodPrefs :exec
+UPDATE food_prefs
+SET timezone        = $2,
+    equipment       = $3,
+    meals           = $4,
+    servings        = $5,
+    weekday_max_min = $6,
+    weekend_max_min = $7,
+    cuisines_prefer = $8,
+    cuisines_avoid  = $9,
+    aisle_order     = $10,
+    onboarded_at    = $11,
+    updated_at      = now()
+WHERE workspace_id = $1
+`
+
+type UpdateFoodPrefsParams struct {
+	WorkspaceID    pgtype.UUID        `json:"workspace_id"`
+	Timezone       string             `json:"timezone"`
+	Equipment      []string           `json:"equipment"`
+	Meals          []byte             `json:"meals"`
+	Servings       *int32             `json:"servings"`
+	WeekdayMaxMin  int32              `json:"weekday_max_min"`
+	WeekendMaxMin  int32              `json:"weekend_max_min"`
+	CuisinesPrefer []string           `json:"cuisines_prefer"`
+	CuisinesAvoid  []string           `json:"cuisines_avoid"`
+	AisleOrder     []string           `json:"aisle_order"`
+	OnboardedAt    pgtype.Timestamptz `json:"onboarded_at"`
+}
+
+func (q *Queries) UpdateFoodPrefs(ctx context.Context, arg UpdateFoodPrefsParams) error {
+	_, err := q.db.Exec(ctx, updateFoodPrefs,
+		arg.WorkspaceID,
+		arg.Timezone,
+		arg.Equipment,
+		arg.Meals,
+		arg.Servings,
+		arg.WeekdayMaxMin,
+		arg.WeekendMaxMin,
+		arg.CuisinesPrefer,
+		arg.CuisinesAvoid,
+		arg.AisleOrder,
+		arg.OnboardedAt,
+	)
+	return err
 }

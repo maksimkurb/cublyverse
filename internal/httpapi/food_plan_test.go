@@ -69,6 +69,32 @@ func TestPlanEntryToAPIKeepsNulls(t *testing.T) {
 	}
 }
 
+func TestPlanEntryToAPICookAhead(t *testing.T) {
+	link := "cook-id"
+	got := planEntryToAPI(food.PlanEntry{
+		ID: "e1", Day: "2026-12-15", Slot: "dinner", Title: "Борщ",
+		Servings: 2, Status: food.PlanPlanned, Version: 1,
+		CookMode: food.CookModeLeftover, LeftoverOf: &link,
+		UnsafeFor: []food.UnsafeMember{}, MissingEquipment: []string{},
+	})
+	if string(got.CookMode) != "leftover" {
+		t.Errorf("cook_mode = %s, want leftover", got.CookMode)
+	}
+	if got.LeftoverOf == nil || *got.LeftoverOf != "cook-id" {
+		t.Errorf("leftover_of = %v, want the cook id", got.LeftoverOf)
+	}
+
+	plain := planEntryToAPI(food.PlanEntry{
+		ID: "e2", Day: "2026-12-14", Slot: "dinner", Title: "Борщ",
+		Servings: 6, Status: food.PlanPlanned, Version: 1,
+		CookMode:  food.CookModeCook,
+		UnsafeFor: []food.UnsafeMember{}, MissingEquipment: []string{},
+	})
+	if string(plain.CookMode) != "cook" || plain.LeftoverOf != nil {
+		t.Errorf("cook = %+v, want cook mode without a link", plain)
+	}
+}
+
 func TestPlanCommentToAPISlot(t *testing.T) {
 	slot := "dinner"
 	withSlot := planCommentToAPI(food.PlanComment{

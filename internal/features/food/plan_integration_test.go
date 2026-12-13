@@ -202,7 +202,7 @@ func (f *planFixture) never(t *testing.T, user, ing string) {
 
 func (f *planFixture) put(t *testing.T, day, slot, recipe string) food.PlanEntry {
 	t.Helper()
-	e, err := f.svc.SetPlanSlot(context.Background(), f.owner, f.space, day, slot, f.recipes[recipe], nil, nil, false)
+	e, err := f.svc.SetPlanSlot(context.Background(), f.owner, f.space, day, slot, f.recipes[recipe], nil, nil, false, nil)
 	if err != nil {
 		t.Fatalf("put %s %s %s: %v", day, slot, recipe, err)
 	}
@@ -262,14 +262,14 @@ func TestPlanOccupiedSlotNeedsVersion(t *testing.T) {
 	ctx := context.Background()
 	f.put(t, "2026-12-14", "dinner", "borsch")
 
-	_, err := f.svc.SetPlanSlot(ctx, f.owner, f.space, "2026-12-14", "dinner", f.recipes["fish"], nil, nil, false)
+	_, err := f.svc.SetPlanSlot(ctx, f.owner, f.space, "2026-12-14", "dinner", f.recipes["fish"], nil, nil, false, nil)
 	conflict := planConflict(t, err)
 	if conflict.Entry == nil || conflict.Entry.Title != "Борщ" || conflict.Entry.Version != 1 {
 		t.Fatalf("fresh entry = %+v, want the standing Борщ v1", conflict.Entry)
 	}
 
 	v := 1
-	e, err := f.svc.SetPlanSlot(ctx, f.owner, f.space, "2026-12-14", "dinner", f.recipes["fish"], nil, &v, false)
+	e, err := f.svc.SetPlanSlot(ctx, f.owner, f.space, "2026-12-14", "dinner", f.recipes["fish"], nil, &v, false, nil)
 	if err != nil {
 		t.Fatalf("replace with version: %v", err)
 	}
@@ -278,7 +278,7 @@ func TestPlanOccupiedSlotNeedsVersion(t *testing.T) {
 	}
 
 	stale := 1
-	_, err = f.svc.SetPlanSlot(ctx, f.owner, f.space, "2026-12-14", "dinner", f.recipes["lentil"], nil, &stale, false)
+	_, err = f.svc.SetPlanSlot(ctx, f.owner, f.space, "2026-12-14", "dinner", f.recipes["lentil"], nil, &stale, false, nil)
 	conflict = planConflict(t, err)
 	if conflict.Entry == nil || conflict.Entry.Title != "Треска запечённая" || conflict.Entry.Version != 2 {
 		t.Fatalf("fresh entry = %+v, want Треска v2", conflict.Entry)
@@ -305,7 +305,7 @@ func TestPlanConcurrentEditConflicts(t *testing.T) {
 			defer wg.Done()
 			<-start
 			v := 1
-			e, err := f.svc.SetPlanSlot(ctx, f.owner, f.space, "2026-12-14", "dinner", f.recipes[recipes[i]], nil, &v, false)
+			e, err := f.svc.SetPlanSlot(ctx, f.owner, f.space, "2026-12-14", "dinner", f.recipes[recipes[i]], nil, &v, false, nil)
 			results[i] = result{entry: e, err: err}
 		}(i)
 	}
@@ -365,7 +365,7 @@ func TestPlanUnsafeRequiresAllow(t *testing.T) {
 	ctx := context.Background()
 	f.allergy(t, f.anna, "milk")
 
-	_, err := f.svc.SetPlanSlot(ctx, f.owner, f.space, "2026-12-14", "dinner", f.recipes["porridge"], nil, nil, false)
+	_, err := f.svc.SetPlanSlot(ctx, f.owner, f.space, "2026-12-14", "dinner", f.recipes["porridge"], nil, nil, false, nil)
 	var unsafe *food.UnsafeRecipeError
 	if !errors.As(err, &unsafe) {
 		t.Fatalf("err = %v, want an unsafe refusal", err)
@@ -380,7 +380,7 @@ func TestPlanUnsafeRequiresAllow(t *testing.T) {
 		t.Fatalf("plan = %+v (%v), want no entries after a refused put", plan, err)
 	}
 
-	e, err := f.svc.SetPlanSlot(ctx, f.owner, f.space, "2026-12-14", "dinner", f.recipes["porridge"], nil, nil, true)
+	e, err := f.svc.SetPlanSlot(ctx, f.owner, f.space, "2026-12-14", "dinner", f.recipes["porridge"], nil, nil, true, nil)
 	if err != nil {
 		t.Fatalf("put with allow_allergen: %v", err)
 	}
@@ -392,7 +392,7 @@ func TestPlanUnsafeRequiresAllow(t *testing.T) {
 	}
 
 	// An unrecognised ingredient is unsafe while somebody has an allergy.
-	_, err = f.svc.SetPlanSlot(ctx, f.owner, f.space, "2026-12-15", "dinner", f.recipes["mystery"], nil, nil, false)
+	_, err = f.svc.SetPlanSlot(ctx, f.owner, f.space, "2026-12-15", "dinner", f.recipes["mystery"], nil, nil, false, nil)
 	if !errors.As(err, &unsafe) {
 		t.Errorf("mystery err = %v, want an unsafe refusal", err)
 	}
@@ -432,7 +432,7 @@ func TestPlanNeverEatMarksUnsafe(t *testing.T) {
 	f.never(t, f.anna, "треска")
 
 	// By id: треска is the matched ingredient.
-	_, err := f.svc.SetPlanSlot(ctx, f.owner, f.space, "2026-12-14", "dinner", f.recipes["fish"], nil, nil, false)
+	_, err := f.svc.SetPlanSlot(ctx, f.owner, f.space, "2026-12-14", "dinner", f.recipes["fish"], nil, nil, false, nil)
 	var unsafe *food.UnsafeRecipeError
 	if !errors.As(err, &unsafe) {
 		t.Fatalf("fish err = %v, want an unsafe refusal", err)
@@ -440,14 +440,14 @@ func TestPlanNeverEatMarksUnsafe(t *testing.T) {
 
 	// By raw text: the line is matched to треска but names курица.
 	f.never(t, f.anna, "курица")
-	_, err = f.svc.SetPlanSlot(ctx, f.owner, f.space, "2026-12-14", "dinner", f.recipes["fish-chicken"], nil, nil, false)
+	_, err = f.svc.SetPlanSlot(ctx, f.owner, f.space, "2026-12-14", "dinner", f.recipes["fish-chicken"], nil, nil, false, nil)
 	if !errors.As(err, &unsafe) {
 		t.Fatalf("fish-chicken err = %v, want an unsafe refusal by text", err)
 	}
 
 	// A dish without the product stays safe.
 	f.never(t, f.anna, "мука")
-	if _, err := f.svc.SetPlanSlot(ctx, f.owner, f.space, "2026-12-14", "dinner", f.recipes["lentil"], nil, nil, false); err != nil {
+	if _, err := f.svc.SetPlanSlot(ctx, f.owner, f.space, "2026-12-14", "dinner", f.recipes["lentil"], nil, nil, false, nil); err != nil {
 		t.Fatalf("lentil without the product: %v", err)
 	}
 }
@@ -579,14 +579,14 @@ func TestPlanValidation(t *testing.T) {
 	}
 
 	servings := 0
-	_, err := f.svc.SetPlanSlot(ctx, f.owner, f.space, "2026-12-14", "dinner", f.recipes["borsch"], &servings, nil, false)
+	_, err := f.svc.SetPlanSlot(ctx, f.owner, f.space, "2026-12-14", "dinner", f.recipes["borsch"], &servings, nil, false, nil)
 	bad(err)
 	many := 25
-	_, err = f.svc.SetPlanSlot(ctx, f.owner, f.space, "2026-12-14", "dinner", f.recipes["borsch"], &many, nil, false)
+	_, err = f.svc.SetPlanSlot(ctx, f.owner, f.space, "2026-12-14", "dinner", f.recipes["borsch"], &many, nil, false, nil)
 	bad(err)
-	_, err = f.svc.SetPlanSlot(ctx, f.owner, f.space, "2026-13-40", "dinner", f.recipes["borsch"], nil, nil, false)
+	_, err = f.svc.SetPlanSlot(ctx, f.owner, f.space, "2026-13-40", "dinner", f.recipes["borsch"], nil, nil, false, nil)
 	bad(err)
-	_, err = f.svc.SetPlanSlot(ctx, f.owner, f.space, "2026-12-14", "brunch", f.recipes["borsch"], nil, nil, false)
+	_, err = f.svc.SetPlanSlot(ctx, f.owner, f.space, "2026-12-14", "brunch", f.recipes["borsch"], nil, nil, false, nil)
 	bad(err)
 	if err := f.svc.ClearPlanSlot(ctx, f.owner, f.space, "2026-12-14", "brunch", nil); err == nil {
 		t.Error("an unknown slot was accepted")
@@ -595,11 +595,11 @@ func TestPlanValidation(t *testing.T) {
 	}
 
 	unknown := "00000000-0000-4000-8000-000000000000"
-	_, err = f.svc.SetPlanSlot(ctx, f.owner, f.space, "2026-12-14", "dinner", unknown, nil, nil, false)
+	_, err = f.svc.SetPlanSlot(ctx, f.owner, f.space, "2026-12-14", "dinner", unknown, nil, nil, false, nil)
 	if !errors.Is(err, workspace.ErrNotFound) {
 		t.Errorf("unknown recipe err = %v, want ErrNotFound", err)
 	}
-	_, err = f.svc.SetPlanSlot(ctx, f.owner, f.space, "2026-12-14", "dinner", "not-a-uuid", nil, nil, false)
+	_, err = f.svc.SetPlanSlot(ctx, f.owner, f.space, "2026-12-14", "dinner", "not-a-uuid", nil, nil, false, nil)
 	if !errors.Is(err, workspace.ErrNotFound) {
 		t.Errorf("malformed recipe err = %v, want ErrNotFound", err)
 	}
@@ -740,7 +740,7 @@ func TestPlanReplaceResetsStatus(t *testing.T) {
 	f.exec(t, `UPDATE food_plan_entries SET status = 'cooked' WHERE workspace_id = $1`, f.space)
 
 	v := 1
-	got, err := f.svc.SetPlanSlot(ctx, f.owner, f.space, "2026-12-14", "dinner", f.recipes["fish"], nil, &v, false)
+	got, err := f.svc.SetPlanSlot(ctx, f.owner, f.space, "2026-12-14", "dinner", f.recipes["fish"], nil, &v, false, nil)
 	if err != nil {
 		t.Fatalf("replace: %v", err)
 	}

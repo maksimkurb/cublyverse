@@ -9,16 +9,19 @@ ORDER BY code;
 -- name: FindFoodIngredients :many
 -- Ingredients whose name or a synonym is close to the folded word (ё as е,
 -- lower case; callers fold with the same rules as craft_search_text). The
--- % operator uses the trigram indexes, similarity() orders the matches.
+-- % and <% operators use the trigram indexes. The synonyms are one long
+-- string, so they are matched with word_similarity (the word against the
+-- best-fitting part of the text) - plain similarity would drown a one-word
+-- synonym such as "буряк" in its neighbours.
 SELECT i.id, i.name, i.aisle,
        greatest(
            similarity(craft_search_text(i.name), sqlc.arg(word)::text),
-           similarity(food_synonyms_text(i.synonyms), sqlc.arg(word)::text)
+           word_similarity(sqlc.arg(word)::text, food_synonyms_text(i.synonyms))
        )::float8 AS score
 FROM food_ingredients i
 WHERE i.status = 'approved'
   AND (craft_search_text(i.name) % sqlc.arg(word)::text
-       OR food_synonyms_text(i.synonyms) % sqlc.arg(word)::text)
+       OR sqlc.arg(word)::text <% food_synonyms_text(i.synonyms))
 ORDER BY score DESC, i.name
 LIMIT sqlc.arg(row_limit);
 

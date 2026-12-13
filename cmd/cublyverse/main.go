@@ -6,7 +6,7 @@
 //	migrate   apply or inspect the embedded database migrations
 //	import-n8n import reminders from the old n8n export
 //	catalog   refresh the global craft catalogue from a manufacturer
-//	food      food module commands (sample: povarenok trial import)
+//	food      food module commands (seed: reference data; sample: povarenok trial import)
 package main
 
 import (
@@ -46,6 +46,8 @@ commands:
                    refresh the global craft catalogue from an official source
                    (dmc, preciosa or all)
   catalog colors   approximate colours: shop table and new product photos
+  food seed [-database-url url]
+                   load the food reference data (idempotent upsert)
   food sample -recipes <dir> -likes <dir> [-n 1000] [-out file]
                    temporary: the most liked povarenok recipes as JSON
   docs mcp [--write] [--names]

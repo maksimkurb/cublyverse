@@ -15,12 +15,12 @@ const findFoodIngredients = `-- name: FindFoodIngredients :many
 SELECT i.id, i.name, i.aisle,
        greatest(
            similarity(craft_search_text(i.name), $1::text),
-           similarity(food_synonyms_text(i.synonyms), $1::text)
+           word_similarity($1::text, food_synonyms_text(i.synonyms))
        )::float8 AS score
 FROM food_ingredients i
 WHERE i.status = 'approved'
   AND (craft_search_text(i.name) % $1::text
-       OR food_synonyms_text(i.synonyms) % $1::text)
+       OR $1::text <% food_synonyms_text(i.synonyms))
 ORDER BY score DESC, i.name
 LIMIT $2
 `
@@ -39,7 +39,10 @@ type FindFoodIngredientsRow struct {
 
 // Ingredients whose name or a synonym is close to the folded word (ё as е,
 // lower case; callers fold with the same rules as craft_search_text). The
-// % operator uses the trigram indexes, similarity() orders the matches.
+// % and <% operators use the trigram indexes. The synonyms are one long
+// string, so they are matched with word_similarity (the word against the
+// best-fitting part of the text) - plain similarity would drown a one-word
+// synonym such as "буряк" in its neighbours.
 func (q *Queries) FindFoodIngredients(ctx context.Context, arg FindFoodIngredientsParams) ([]FindFoodIngredientsRow, error) {
 	rows, err := q.db.Query(ctx, findFoodIngredients, arg.Word, arg.RowLimit)
 	if err != nil {

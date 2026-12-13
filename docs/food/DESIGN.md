@@ -67,7 +67,7 @@ WebApp (экраны food)    бот (ссылки, кнопки)    MCP /mcp (f
           ├── importer/         eda.ru, food.ru, povarenok parquet, URL
           ├── nutrition/        справочник, аллергены, клетчатка, ярлыки
           ├── agent/            клиент STT и LLM, проверка ops
-          ├── seed/data/        справочники и словари для `food seed` (N-2, N-3, N-9)
+          ├── seed/data/        справочники и словари для `food seed` (N-2, N-3, N-9); пакет `seed` читает CSV, проверяет коды и вставляет строки
           └── testdata/         страницы источников для тестов
                     │
              internal/store (sqlc) → PostgreSQL
@@ -164,7 +164,7 @@ MCP-инструменты с аргументом `space`, свой `Service.Re
 | `food_aisles` | `code`, `name`, `sort` | Коды: `produce`, `dairy`, `meat_fish`, `grocery`, `bread`, `frozen`, `other`. |
 | `food_equipment` | `code`, `name`, `sort` | Коды: `stove`, `oven`, `microwave`, `multicooker`, `blender`, `mixer`, `kazan`, `grill`, `airfryer`, `pressure_cooker` (уточняет N-3). |
 | `food_cuisines` | `code`, `name`, `familiar` | Коды: `russian`, `kazakh`, `uzbek`, `ukrainian`, `belarusian`, `georgian`, `caucasian`, `european`, `italian`, `asian`, `other`. Рубрики источников сводятся к ним при импорте. `other` (нет национального признака, около 80 % povarenok) нейтральна: не предлагается в опросе, не входит в `cuisines_prefer` и `cuisines_avoid`, подбор её не штрафует. |
-| `food_known_dishes` | `dedupe_key`, `title`, `kind` | `kind` ∈ `liked`, `avoid`. Загружается `cublyverse food seed` из `seed/data` (N-2: CSV `title,kind`). `dedupe_key` здесь — только лексемы названия; рецепт совпадает, если лексемы его названия содержат все лексемы ключа. |
+| `food_known_dishes` | `dedupe_key`, `title`, `kind` | `kind` ∈ `liked`, `avoid`. Загружается `cublyverse food seed` из `seed/data/food_known_dishes.csv` (N-2: `title,kind`; пока пуст — данные владелец добавит позже). `dedupe_key` здесь — только лексемы названия; рецепт совпадает, если лексемы его названия содержат все лексемы ключа. |
 | `food_import_runs` | `source`, `started_at`, `cursor jsonb`, `stats jsonb`, `finished_at` | PK `(source, started_at)`. |
 
 **Аллергены** — закрытый список кодов (14 аллергенов ЕС): `gluten`,

@@ -121,7 +121,9 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 		logger.Info("craft catalogue sync enabled: official sources refresh weekly")
 	}
 
-	foodService := food.New(st, workspaces)
+	// Food notifications use the same messenger delivery as reminders: it sends
+	// every message the way the recipient chose in their delivery mode.
+	foodService := food.New(st, workspaces, food.WithDelivery(delivery))
 
 	registry := NewRegistry(craft.NewFeature(craftService, craftOpts...), food.NewFeature(foodService), reminders.NewFeature(reminderService, logger,
 		reminders.WithTickInterval(cfg.RemindersTickIntervalOr()),

@@ -553,7 +553,7 @@ func TestGenerateDislikeAndTags(t *testing.T) {
 	ctx := context.Background()
 	// "Fatty" about one dish downranks every fatty dish (DESIGN §4).
 	if _, err := f.svc.SetFeedback(ctx, f.owner, f.space, f.recipes["fatty-beef"],
-		food.FeedbackInput{Reason: strp("fatty")}); err != nil {
+		food.FeedbackInput{Reason: genStrp("fatty")}); err != nil {
 		t.Fatalf("feedback: %v", err)
 	}
 	alts, err := f.svc.SlotAlternatives(ctx, f.owner, f.space, "2026-12-14", "dinner", seed64(51))
@@ -580,7 +580,7 @@ func TestGenerateDislikeAndTags(t *testing.T) {
 	}
 }
 
-func strp(s string) *string { return &s }
+func genStrp(s string) *string { return &s }
 
 func TestGenerateCuisine(t *testing.T) {
 	f := newGenFixture(t, time.Date(2026, 12, 14, 9, 0, 0, 0, time.UTC))

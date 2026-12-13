@@ -25,13 +25,11 @@ import (
 // runFood dispatches the food module commands.
 func runFood(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	if len(args) == 0 {
-		return fmt.Errorf("food needs a subcommand: seed, import, recompute, source or ingredients")
+		return fmt.Errorf("food needs a subcommand: seed, import, source or ingredients")
 	}
 	switch args[0] {
 	case "import":
 		return runFoodImport(ctx, args[1:], stdout, stderr)
-	case "recompute":
-		return runFoodRecompute(ctx, args[1:], stdout, stderr)
 	case "source":
 		return runFoodSource(ctx, args[1:], stdout, stderr)
 	case "ingredients":
@@ -99,8 +97,7 @@ func runFoodImportRun(ctx context.Context, args []string, stdout, stderr io.Writ
 	var files, likes pathList
 	flags.Var(&files, "file", "recipe parquet file or directory (d0rj/povarenok_recipes_detail); repeatable")
 	flags.Var(&likes, "likes", "likes parquet file or directory (dim/povarenok); repeatable, optional")
-	restart := flags.Bool("restart", false, "ignore the cursor of an interrupted run and start from the first row")
-	batch := flags.Int("batch", importer.DefaultBatchSize, "dataset rows written per transaction")
+	batch := flags.Int("batch", importer.DefaultBatchSize, "normalized recipes written per transaction")
 	databaseURL := flags.String("database-url", "", "PostgreSQL URL; defaults to DATABASE_URL")
 	if err := flags.Parse(args[1:]); err != nil {
 		return err
@@ -129,14 +126,14 @@ func runFoodImportRun(ctx context.Context, args []string, stdout, stderr io.Writ
 	defer st.Close()
 	logger := slog.New(slog.NewTextHandler(stderr, &slog.HandlerOptions{Level: slog.LevelInfo}))
 	runner := &importer.Runner{
-		Store: st, Log: logger, Pipeline: importer.NewPipeline(importer.DefaultStages()...),
+		Store: st, Log: logger,
 		LockClass: food.LockClassFood, BatchSize: *batch,
 	}
-	rep, err := runner.RunPovarenok(ctx, importer.PovarenokConfig{Recipes: recipeFiles, Likes: likeFiles, Restart: *restart})
+	rep, err := runner.RunPovarenok(ctx, importer.PovarenokConfig{Recipes: recipeFiles, Likes: likeFiles})
 	if err != nil {
 		return err
 	}
-	fmt.Fprintf(stdout, "%s: %d rows in %s (resumed: %v)\n", rep.Source, rep.Cursor.Total, rep.Elapsed.Round(time.Second), rep.Resumed)
+	fmt.Fprintf(stdout, "%s: %d rows in %s\n", rep.Source, rep.Cursor.Total, rep.Elapsed.Round(time.Second))
 	fmt.Fprintf(stdout, "  new %d, updated %d, unchanged %d, not imported %d %v\n",
 		rep.Stats.Inserted, rep.Stats.Updated, rep.Stats.Unchanged, rep.Stats.Failed, rep.Stats.Unparsed)
 	return nil
@@ -213,36 +210,6 @@ func runFoodSource(ctx context.Context, args []string, stdout, stderr io.Writer)
 	return nil
 }
 
-// runFoodRecompute runs pipeline stages over the recipes already loaded.
-func runFoodRecompute(ctx context.Context, args []string, stdout, stderr io.Writer) error {
-	flags := flag.NewFlagSet("food recompute", flag.ContinueOnError)
-	flags.SetOutput(stderr)
-	databaseURL := flags.String("database-url", "", "PostgreSQL URL; defaults to DATABASE_URL")
-	if err := flags.Parse(args); err != nil {
-		return err
-	}
-	pipe := importer.NewPipeline(importer.DefaultStages()...)
-	if flags.NArg() != 1 {
-		return fmt.Errorf("food recompute needs one stage name or %q (stages: %s)", importer.AllStages, strings.Join(pipe.Names(), ", "))
-	}
-	st, _, err := openCatalogStore(ctx, *databaseURL, stderr)
-	if err != nil {
-		return err
-	}
-	defer st.Close()
-	logger := slog.New(slog.NewTextHandler(stderr, &slog.HandlerOptions{Level: slog.LevelInfo}))
-	ran, err := pipe.Recompute(ctx, st, food.LockClassFood, logger, flags.Arg(0))
-	if err != nil {
-		return err
-	}
-	if len(ran) == 0 {
-		fmt.Fprintln(stdout, "no pipeline stages exist yet")
-		return nil
-	}
-	fmt.Fprintf(stdout, "recomputed: %s\n", strings.Join(ran, ", "))
-	return nil
-}
-
 // runFoodSeed upserts the embedded reference data (sources, aisles, equipment,
 // cuisines, ingredients, known dishes). It is safe to run any number of times;
 // rows that left the CSV files stay in the database and are only counted.
@@ -315,14 +282,12 @@ func runFoodIngredients(ctx context.Context, args []string, stdout, stderr io.Wr
 			return err
 		}
 		fmt.Fprintf(stdout, "approved: %s\n", name)
-		// The approved name now matches lines it did not before, and the
-		// allergens of those recipes change with them (F2-8).
-		logger := slog.New(slog.NewTextHandler(stderr, &slog.HandlerOptions{Level: slog.LevelInfo}))
-		ran, err := importer.NewPipeline(importer.DefaultStages()...).Recompute(ctx, st, food.LockClassFood, logger, importer.IngredientsStageName, importer.AllergensStageName)
-		if err != nil {
-			return fmt.Errorf("recompute after approve: %w", err)
-		}
-		fmt.Fprintf(stdout, "recomputed: %s\n", strings.Join(ran, ", "))
+		// The approved name matches lines it did not before. The catalogue
+		// is normalized at import time, so re-run
+		// `food import run <source> -file …` to apply the new dictionary:
+		// every recipe whose normalized values changed is rewritten in final
+		// form.
+		fmt.Fprintln(stdout, "re-run the import to apply the new dictionary")
 		return nil
 	}
 	drafts, err := st.Queries().FoodDraftIngredients(ctx)

@@ -39,8 +39,12 @@ type Candidate struct {
 	Favorite bool
 	// HaveShare is the share of the ingredients at home (0–1).
 	HaveShare float64
-	// Fresh reports a product at home expiring in 0–3 days in the dish.
-	Fresh bool
+	// FreshUntil is the earliest best-before day (in the time zone of the
+	// space) of a product at home the dish uses that expires in 0–3 days;
+	// zero when there is none. Dishes score only on days up to it, so a
+	// product "до вт" lands in the plan before Wednesday; an expired one
+	// never boosts.
+	FreshUntil time.Time
 	// DislikeHits counts disliked ingredients of the members in the dish.
 	DislikeHits int
 	// TagHits counts matches with the reason tags of the members' notes.
@@ -161,8 +165,9 @@ type contrib struct {
 
 // scoreOne scores a candidate for a slot and reports the breakdown, best
 // first. Time and repeat exclusions are applied by the caller per stage;
-// the protein chain is a filter, not points.
-func scoreOne(c Candidate, prefer, avoid map[string]bool, seed int64) (float64, []contrib) {
+// the protein chain is a filter, not points. The fresh-product boost applies
+// only up to its best-before day.
+func scoreOne(c Candidate, day time.Time, prefer, avoid map[string]bool, seed int64) (float64, []contrib) {
 	var out []contrib
 	total := WeightRating * c.RatingBayes
 	out = append(out, contrib{points: WeightRating * c.RatingBayes, reason: fmt.Sprintf("рейтинг ★%.1f", c.RatingBayes)})
@@ -206,7 +211,7 @@ func scoreOne(c Candidate, prefer, avoid map[string]bool, seed int64) (float64, 
 			out = append(out, contrib{points: d, reason: "продукты есть дома"})
 		}
 	}
-	if c.Fresh {
+	if !c.FreshUntil.IsZero() && !day.After(c.FreshUntil) {
 		total += FreshBonus
 		out = append(out, contrib{points: FreshBonus, reason: "пора использовать скоропортящиеся продукты"})
 	}
@@ -296,7 +301,7 @@ func rankStage(cands []Candidate, day time.Time, meal string, limit, window int,
 				continue
 			}
 		}
-		score, breakdown := scoreOne(c, prefer, avoid, seed)
+		score, breakdown := scoreOne(c, day, prefer, avoid, seed)
 		out = append(out, ranked{cand: c, score: score, breakdown: breakdown})
 	}
 	sort.Slice(out, func(i, j int) bool {

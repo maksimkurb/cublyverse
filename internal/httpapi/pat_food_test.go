@@ -33,6 +33,13 @@ func TestPatPermissionHasNoFoodEntry(t *testing.T) {
 		"/workspaces/6f1c0a3e-5b9d-4a1f-9c2b-7e8d0f1a2b3c/food/recipes/6f1c0a3e-5b9d-4a1f-9c2b-7e8d0f1a2b3d/feedback",
 		"/workspaces/6f1c0a3e-5b9d-4a1f-9c2b-7e8d0f1a2b3c/food/favorites/6f1c0a3e-5b9d-4a1f-9c2b-7e8d0f1a2b3d",
 		"/workspaces/6f1c0a3e-5b9d-4a1f-9c2b-7e8d0f1a2b3c/food/stream",
+		"/workspaces/6f1c0a3e-5b9d-4a1f-9c2b-7e8d0f1a2b3c/food/shopping",
+		"/workspaces/6f1c0a3e-5b9d-4a1f-9c2b-7e8d0f1a2b3c/food/shopping/manual",
+		"/workspaces/6f1c0a3e-5b9d-4a1f-9c2b-7e8d0f1a2b3c/food/shopping/manual/6f1c0a3e-5b9d-4a1f-9c2b-7e8d0f1a2b3d",
+		"/workspaces/6f1c0a3e-5b9d-4a1f-9c2b-7e8d0f1a2b3c/food/shopping/manual/6f1c0a3e-5b9d-4a1f-9c2b-7e8d0f1a2b3d/adjust",
+		"/workspaces/6f1c0a3e-5b9d-4a1f-9c2b-7e8d0f1a2b3c/food/shopping/ing:6f1c0a3e-5b9d-4a1f-9c2b-7e8d0f1a2b3d/override",
+		"/workspaces/6f1c0a3e-5b9d-4a1f-9c2b-7e8d0f1a2b3c/food/shopping/ing:6f1c0a3e-5b9d-4a1f-9c2b-7e8d0f1a2b3d/bought",
+		"/workspaces/6f1c0a3e-5b9d-4a1f-9c2b-7e8d0f1a2b3c/food/shopping/export",
 	}
 	methods := []string{http.MethodGet, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete}
 	for _, path := range paths {

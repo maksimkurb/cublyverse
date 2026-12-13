@@ -406,7 +406,7 @@ func (s *Service) scoreCandidates(ctx context.Context, userID, workspaceID strin
 			return nil, err
 		}
 	}
-	fresh := map[pgtype.UUID]bool{}
+	freshUntil := map[pgtype.UUID]time.Time{}
 	ws, today, err := s.spaceToday(ctx, userID, workspaceID)
 	if err != nil {
 		return nil, err
@@ -421,8 +421,13 @@ func (s *Service) scoreCandidates(ctx context.Context, userID, workspaceID strin
 			continue
 		}
 		soon, expired := Expiry(it.ExpiresOn, today)
-		if soon && !expired {
-			fresh[it.IngredientID] = true
+		if !soon || expired || !it.ExpiresOn.Valid {
+			continue
+		}
+		// The earliest best-before day of a soon-expiring product: the dish
+		// scores only on days up to it.
+		if cur, ok := freshUntil[it.IngredientID]; !ok || it.ExpiresOn.Time.Before(cur) {
+			freshUntil[it.IngredientID] = it.ExpiresOn.Time
 		}
 	}
 	out := make([]suggest.Candidate, 0, len(p.recipes))
@@ -450,12 +455,13 @@ func (s *Service) scoreCandidates(ctx context.Context, userID, workspaceID strin
 			c.HaveShare = h.Share
 		}
 		ings := ingredients[r.id]
+		var until time.Time
 		for _, id := range ings {
-			if fresh[id] {
-				c.Fresh = true
-				break
+			if d, ok := freshUntil[id]; ok && (until.IsZero() || d.Before(until)) {
+				until = d
 			}
 		}
+		c.FreshUntil = until
 		idStrs := make([]string, 0, len(ings))
 		for _, id := range ings {
 			idStrs = append(idStrs, workspace.FormatID(id))

@@ -9,10 +9,8 @@ import (
 	"log/slog"
 	"path/filepath"
 	"strings"
-	"sync"
 	"testing"
 
-	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/parquet-go/parquet-go"
 
 	"github.com/maksimkurb/cublyverse/internal/features/food"
@@ -102,8 +100,8 @@ func newStore(t *testing.T) *store.Store {
 
 func quiet() *slog.Logger { return slog.New(slog.NewTextHandler(io.Discard, nil)) }
 
-func runner(st *store.Store, p *importer.Pipeline) *importer.Runner {
-	return &importer.Runner{Store: st, Log: quiet(), Pipeline: p, LockClass: food.LockClassFood, BatchSize: 3}
+func runner(st *store.Store) *importer.Runner {
+	return &importer.Runner{Store: st, Log: quiet(), LockClass: food.LockClassFood, BatchSize: 3}
 }
 
 func count(t *testing.T, st *store.Store, query string, args ...any) int {
@@ -119,7 +117,7 @@ func TestImportPovarenok(t *testing.T) {
 	ctx := context.Background()
 	st := newStore(t)
 	recipes, likes := fixture(t, "v1", true)
-	r := runner(st, nil)
+	r := runner(st)
 
 	rep, err := r.RunPovarenok(ctx, importer.PovarenokConfig{Recipes: recipes, Likes: likes})
 	if err != nil {
@@ -134,8 +132,8 @@ func TestImportPovarenok(t *testing.T) {
 	if s.Inserted != 5 || s.Unchanged != 0 || s.Updated != 0 || s.Upserted != 5 {
 		t.Errorf("stats = %+v, want 5 new", s)
 	}
-	if rep.Cursor.Row != 8 || rep.Cursor.Total != 8 || rep.Resumed {
-		t.Errorf("cursor = %+v resumed %v", rep.Cursor, rep.Resumed)
+	if rep.Cursor.Row != 8 || rep.Cursor.Total != 8 {
+		t.Errorf("cursor = %+v", rep.Cursor)
 	}
 	if n := count(t, st, `SELECT count(*) FROM food_recipes WHERE source = 'povarenok' AND workspace_id IS NULL`); n != 5 {
 		t.Errorf("recipes = %d, want 5", n)
@@ -184,8 +182,19 @@ func TestImportPovarenok(t *testing.T) {
 	if n := count(t, st, `SELECT count(*) FROM food_recipe_steps s JOIN food_recipes r ON r.id = s.recipe_id WHERE r.source_id = '1'`); n != 2 {
 		t.Errorf("steps of recipe 1 = %d, want 2 (the farewell is dropped)", n)
 	}
-	if n := count(t, st, `SELECT count(*) FROM food_recipes WHERE image_url IS NOT NULL OR canonical_id IS NOT NULL OR hidden_at IS NOT NULL`); n != 0 {
+	if n := count(t, st, `SELECT count(*) FROM food_recipes WHERE image_url IS NOT NULL OR hidden_at IS NOT NULL`); n != 0 {
 		t.Errorf("%d recipes carry fields the import must not set", n)
+	}
+	// The import normalizes in memory: the stored rows already carry the
+	// match, the features and the rating.
+	if n := count(t, st, `SELECT count(*) FROM food_recipe_ingredients WHERE ingredient_id IS NULL AND qty IS NULL AND NOT optional`); n != 0 {
+		t.Errorf("%d lines carry no normalization", n)
+	}
+	if n := count(t, st, `SELECT count(*) FROM food_recipes WHERE source = 'povarenok' AND dish_type = 'other' AND kcal IS NULL`); n != 0 {
+		t.Errorf("%d recipes carry no features", n)
+	}
+	if n := count(t, st, `SELECT count(*) FROM food_recipes WHERE source_id = '1' AND rating_bayes <= 0`); n != 0 {
+		t.Error("recipe 1 has no rating")
 	}
 
 	// A second run reads everything again and changes nothing.
@@ -193,8 +202,8 @@ func TestImportPovarenok(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if rep.Resumed || rep.Stats.Inserted != 0 || rep.Stats.Updated != 0 || rep.Stats.Unchanged != 5 || rep.Stats.Failed != 3 {
-		t.Errorf("second run stats = %+v resumed %v", rep.Stats, rep.Resumed)
+	if rep.Stats.Inserted != 0 || rep.Stats.Updated != 0 || rep.Stats.Unchanged != 5 || rep.Stats.Failed != 3 {
+		t.Errorf("second run stats = %+v", rep.Stats)
 	}
 	if n := count(t, st, `SELECT count(*) FROM food_import_runs WHERE source = 'povarenok' AND finished_at IS NOT NULL`); n != 2 {
 		t.Errorf("finished runs = %d, want 2", n)
@@ -223,67 +232,37 @@ func TestImportPovarenok(t *testing.T) {
 	}
 }
 
-func TestImportResumesFromTheCursor(t *testing.T) {
+func TestImportSupersedesInterruptedRun(t *testing.T) {
 	ctx := context.Background()
 	st := newStore(t)
 	recipes, likes := fixture(t, "v1", false)
 
-	// The stage fails on the third batch (rows 6-7): the first two commit.
-	boom := errors.New("boom")
-	calls := 0
-	p := importer.NewPipeline(importer.Stage{Name: "fail-third", Run: func(context.Context, *db.Queries, []pgtype.UUID) error {
-		if calls++; calls == 3 {
-			return boom
-		}
-		return nil
-	}})
-	if _, err := runner(st, p).RunPovarenok(ctx, importer.PovarenokConfig{Recipes: recipes, Likes: likes}); !errors.Is(err, boom) {
-		t.Fatalf("err = %v, want boom", err)
-	}
-	if n := count(t, st, `SELECT count(*) FROM food_recipes`); n != 4 {
-		t.Fatalf("recipes after the failure = %d, want 4 from the committed batches", n)
-	}
-	var cursor string
-	if err := st.Pool().QueryRow(ctx, `SELECT cursor::text FROM food_import_runs WHERE finished_at IS NULL`).Scan(&cursor); err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(cursor, `"row": 6`) {
-		t.Errorf("cursor = %s, want row 6", cursor)
-	}
-
-	rep, err := runner(st, nil).RunPovarenok(ctx, importer.PovarenokConfig{Recipes: recipes, Likes: likes})
+	// An open run left behind (a killed process) is closed by the next run.
+	started, err := st.Queries().FoodStartImportRun(ctx, db.FoodStartImportRunParams{
+		Source: importer.SourcePovarenok, Cursor: []byte(`{"row":6,"total":7}`), Stats: []byte(`{"seen":6}`),
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !rep.Resumed {
-		t.Error("the second run must continue the interrupted one")
+	rep, err := runner(st).RunPovarenok(ctx, importer.PovarenokConfig{Recipes: recipes, Likes: likes})
+	if err != nil {
+		t.Fatal(err)
 	}
 	if n := count(t, st, `SELECT count(*) FROM food_recipes`); n != 5 {
 		t.Errorf("recipes = %d, want 5", n)
 	}
 	if rep.Stats.Inserted != 5 || rep.Stats.Seen != 7 || rep.Stats.Failed != 2 {
-		t.Errorf("stats = %+v, want the totals of both runs", rep.Stats)
+		t.Errorf("stats = %+v, want one full run", rep.Stats)
 	}
-	if n := count(t, st, `SELECT count(*) FROM food_import_runs`); n != 1 {
-		t.Errorf("runs = %d, want the one run continued", n)
+	if n := count(t, st, `SELECT count(*) FROM food_import_runs`); n != 2 {
+		t.Errorf("runs = %d, want the interrupted one and the new one", n)
 	}
-}
-
-func TestImportRefusesOtherFilesOnResume(t *testing.T) {
-	ctx := context.Background()
-	st := newStore(t)
-	recipes, likes := fixture(t, "v1", true)
-	boom := errors.New("boom")
-	p := importer.NewPipeline(importer.Stage{Name: "fail", Run: func(context.Context, *db.Queries, []pgtype.UUID) error { return boom }})
-	if _, err := runner(st, p).RunPovarenok(ctx, importer.PovarenokConfig{Recipes: recipes, Likes: likes}); !errors.Is(err, boom) {
+	var stats string
+	if err := st.Pool().QueryRow(ctx, `SELECT stats::text FROM food_import_runs WHERE started_at = $1`, started).Scan(&stats); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := runner(st, nil).RunPovarenok(ctx, importer.PovarenokConfig{Recipes: recipes[:1]}); err == nil || !strings.Contains(err.Error(), "restart") {
-		t.Fatalf("err = %v, want a refusal that mentions restart", err)
-	}
-	rep, err := runner(st, nil).RunPovarenok(ctx, importer.PovarenokConfig{Recipes: recipes[:1], Restart: true})
-	if err != nil || rep.Resumed || rep.Stats.Seen != 4 {
-		t.Fatalf("restart: %+v, %v", rep, err)
+	if !strings.Contains(stats, "superseded") {
+		t.Errorf("interrupted run stats = %s, want a superseded note", stats)
 	}
 }
 
@@ -292,75 +271,13 @@ func TestImportLocksTheSource(t *testing.T) {
 	st := newStore(t)
 	recipes, likes := fixture(t, "v1", true)
 
-	entered, release := make(chan struct{}), make(chan struct{})
-	var once sync.Once
-	block := importer.NewPipeline(importer.Stage{Name: "block", Run: func(context.Context, *db.Queries, []pgtype.UUID) error {
-		once.Do(func() {
-			close(entered)
-			<-release
-		})
-		return nil
-	}})
-	done := make(chan error, 1)
-	go func() {
-		_, err := runner(st, block).RunPovarenok(ctx, importer.PovarenokConfig{Recipes: recipes, Likes: likes})
-		done <- err
-	}()
-	<-entered
-	if _, err := runner(st, nil).RunPovarenok(ctx, importer.PovarenokConfig{Recipes: recipes, Likes: likes}); !errors.Is(err, importer.ErrLocked) {
-		t.Errorf("second import: err = %v, want ErrLocked", err)
+	release, ok, err := st.TryAdvisoryLock(ctx, food.LockClassFood, importer.SourceLockKey(importer.SourcePovarenok))
+	if err != nil || !ok {
+		t.Fatalf("lock = %v, %v", ok, err)
 	}
-	close(release)
-	if err := <-done; err != nil {
-		t.Fatalf("first import: %v", err)
-	}
-	if _, err := runner(st, nil).RunPovarenok(ctx, importer.PovarenokConfig{Recipes: recipes, Likes: likes}); err != nil {
-		t.Errorf("import after the first finished: %v", err)
-	}
-}
-
-func TestPipelineStages(t *testing.T) {
-	ctx := context.Background()
-	st := newStore(t)
-	recipes, likes := fixture(t, "v1", true)
-	var seen [][]pgtype.UUID
-	var order []string
-	stage := func(name string) importer.Stage {
-		return importer.Stage{Name: name, Run: func(_ context.Context, _ *db.Queries, ids []pgtype.UUID) error {
-			order = append(order, name)
-			seen = append(seen, ids)
-			return nil
-		}}
-	}
-	p := importer.NewPipeline(stage("a"), stage("b"))
-	if _, err := runner(st, p).RunPovarenok(ctx, importer.PovarenokConfig{Recipes: recipes, Likes: likes}); err != nil {
-		t.Fatal(err)
-	}
-	total := 0
-	for i, ids := range seen {
-		if ids == nil {
-			t.Errorf("stage call %d got nil ids during an import", i)
-		}
-		total += len(ids)
-	}
-	if total != 10 { // 5 recipes x 2 stages
-		t.Errorf("stages saw %d ids, want 10", total)
-	}
-
-	order, seen = nil, nil
-	ran, err := p.Recompute(ctx, st, food.LockClassFood, quiet(), "b")
-	if err != nil || strings.Join(ran, ",") != "b" || len(seen) != 1 || seen[0] != nil {
-		t.Errorf("recompute b: ran %v, err %v, ids %v", ran, err, seen)
-	}
-	order = nil
-	if ran, err = p.Recompute(ctx, st, food.LockClassFood, quiet(), importer.AllStages); err != nil || strings.Join(order, ",") != "a,b" {
-		t.Errorf("recompute all: ran %v order %v err %v", ran, order, err)
-	}
-	if _, err := p.Recompute(ctx, st, food.LockClassFood, quiet(), "nope"); !errors.Is(err, importer.ErrUnknownStage) {
-		t.Errorf("unknown stage: err = %v", err)
-	}
-	if ran, err := importer.NewPipeline().Recompute(ctx, st, food.LockClassFood, quiet(), importer.AllStages); err != nil || len(ran) != 0 {
-		t.Errorf("empty pipeline: %v %v", ran, err)
+	defer release()
+	if _, err := runner(st).RunPovarenok(ctx, importer.PovarenokConfig{Recipes: recipes, Likes: likes}); !errors.Is(err, importer.ErrLocked) {
+		t.Errorf("locked import: err = %v, want ErrLocked", err)
 	}
 }
 
@@ -377,7 +294,7 @@ func TestStatus(t *testing.T) {
 	if !strings.Contains(out.String(), "no recipes") {
 		t.Errorf("empty output = %q", out.String())
 	}
-	if _, err := runner(st, nil).RunPovarenok(ctx, importer.PovarenokConfig{Recipes: recipes, Likes: likes}); err != nil {
+	if _, err := runner(st).RunPovarenok(ctx, importer.PovarenokConfig{Recipes: recipes, Likes: likes}); err != nil {
 		t.Fatal(err)
 	}
 	all, err = importer.Status(ctx, st)

@@ -28,8 +28,7 @@ func TestQualityStatus(t *testing.T) {
 	}
 
 	recipes, likes := fixture(t, "v1", false)
-	p := importer.NewPipeline(importer.DefaultStages()...)
-	if _, err := runner(st, p).RunPovarenok(ctx, importer.PovarenokConfig{Recipes: recipes, Likes: likes}); err != nil {
+	if _, err := runner(st).RunPovarenok(ctx, importer.PovarenokConfig{Recipes: recipes, Likes: likes}); err != nil {
 		t.Fatal(err)
 	}
 	q, err = importer.ReadQualityStatus(ctx, st, 30)

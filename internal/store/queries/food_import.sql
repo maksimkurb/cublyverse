@@ -7,37 +7,11 @@ WHERE source = sqlc.arg(source)::text
   AND workspace_id IS NULL
   AND source_id = ANY(sqlc.arg(source_ids)::text[]);
 
--- name: FoodCopyRecipes :copyfrom
-INSERT INTO food_recipes (
-    id, source, source_id, source_url, source_lastmod, content_hash,
-    views, likes, title, description, course, source_rubrics,
-    servings, total_min, kcal, protein, fat, carbs
-) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18);
-
--- name: FoodUpdateImportedRecipe :exec
--- A changed source record: every imported field is replaced, the annotation of
--- the steps is dropped (the steps may have changed). Fields later stages own
--- (dish type, cuisine, allergens, rating, duplicates) are left alone.
-UPDATE food_recipes SET
-    source_url = sqlc.arg(source_url), source_lastmod = sqlc.arg(source_lastmod),
-    content_hash = sqlc.arg(content_hash), imported_at = now(),
-    views = sqlc.arg(views), likes = sqlc.arg(likes),
-    title = sqlc.arg(title), description = sqlc.arg(description),
-    course = sqlc.arg(course), source_rubrics = sqlc.arg(source_rubrics),
-    servings = sqlc.arg(servings), total_min = sqlc.arg(total_min),
-    kcal = sqlc.arg(kcal), protein = sqlc.arg(protein), fat = sqlc.arg(fat), carbs = sqlc.arg(carbs),
-    nutrition_computed = false,
-    steps_annotated_at = NULL
-WHERE id = sqlc.arg(id);
-
 -- name: FoodDeleteRecipeIngredients :exec
 DELETE FROM food_recipe_ingredients WHERE recipe_id = ANY(sqlc.arg(recipe_ids)::uuid[]);
 
 -- name: FoodDeleteRecipeSteps :exec
 DELETE FROM food_recipe_steps WHERE recipe_id = ANY(sqlc.arg(recipe_ids)::uuid[]);
-
--- name: FoodCopyRecipeIngredients :copyfrom
-INSERT INTO food_recipe_ingredients (recipe_id, pos, raw) VALUES ($1, $2, $3);
 
 -- name: FoodCopyRecipeSteps :copyfrom
 INSERT INTO food_recipe_steps (recipe_id, pos, text) VALUES ($1, $2, $3);
@@ -92,55 +66,20 @@ FROM food_ingredient_unmatched u
 JOIN food_ingredients i ON i.id = u.resolved_ingredient_id
 WHERE i.status = 'approved';
 
--- name: FoodCatalogueRecipeIDsAfter :many
--- One page of catalogue recipe ids in id order, after the given id.
-SELECT id FROM food_recipes
-WHERE workspace_id IS NULL AND id > sqlc.arg(after)::uuid
-ORDER BY id
-LIMIT sqlc.arg(page_size)::int;
-
--- name: FoodRecipeIngredientLines :many
-SELECT recipe_id, pos, raw FROM food_recipe_ingredients
-WHERE recipe_id = ANY(sqlc.arg(recipe_ids)::uuid[]);
-
--- name: FoodApplyIngredientMatches :exec
--- Writes the result of the ingredient stage for many lines at once: lines is a
--- JSON array of {recipe_id, pos, ingredient_id, qty, qty_max, unit, grams,
--- optional} (null where unknown). Lines that already hold the same values are
--- left untouched.
-UPDATE food_recipe_ingredients t SET
-    ingredient_id = u.ingredient_id,
-    qty = u.qty,
-    qty_max = u.qty_max,
-    unit = u.unit,
-    grams = u.grams,
-    optional = u.optional
-FROM jsonb_to_recordset(sqlc.arg(lines)::jsonb) AS u(
-    recipe_id uuid, pos integer, ingredient_id uuid, qty double precision,
-    qty_max double precision, unit text, grams double precision, optional boolean
-)
-WHERE t.recipe_id = u.recipe_id AND t.pos = u.pos
-  AND (t.ingredient_id IS DISTINCT FROM u.ingredient_id
-       OR t.qty IS DISTINCT FROM u.qty
-       OR t.qty_max IS DISTINCT FROM u.qty_max
-       OR t.unit IS DISTINCT FROM u.unit
-       OR t.grams IS DISTINCT FROM u.grams
-       OR t.optional IS DISTINCT FROM u.optional);
+-- name: FoodSetUnmatched :exec
+-- Counts lines the matcher did not know (an import states the totals).
+INSERT INTO food_ingredient_unmatched (raw_norm, example_raw, seen_count)
+SELECT raw_norm, example_raw, seen_count
+FROM jsonb_to_recordset(sqlc.arg(lines)::jsonb) AS u(raw_norm text, example_raw text, seen_count integer)
+ON CONFLICT (raw_norm) DO UPDATE SET seen_count = excluded.seen_count;
 
 -- name: FoodAddUnmatched :exec
--- Counts lines the matcher did not know (an import adds to the counts).
+-- Counts lines the matcher did not know (a space recipe adds to the counts).
 INSERT INTO food_ingredient_unmatched (raw_norm, example_raw, seen_count)
 SELECT raw_norm, example_raw, seen_count
 FROM jsonb_to_recordset(sqlc.arg(lines)::jsonb) AS u(raw_norm text, example_raw text, seen_count integer)
 ON CONFLICT (raw_norm) DO UPDATE
 SET seen_count = food_ingredient_unmatched.seen_count + excluded.seen_count;
-
--- name: FoodSetUnmatched :exec
--- Counts lines the matcher did not know (a recompute states the totals).
-INSERT INTO food_ingredient_unmatched (raw_norm, example_raw, seen_count)
-SELECT raw_norm, example_raw, seen_count
-FROM jsonb_to_recordset(sqlc.arg(lines)::jsonb) AS u(raw_norm text, example_raw text, seen_count integer)
-ON CONFLICT (raw_norm) DO UPDATE SET seen_count = excluded.seen_count;
 
 -- name: FoodPruneUnmatched :exec
 -- After a recompute: the names that no line has any more. Resolved ones stay
@@ -196,28 +135,6 @@ UPDATE food_ingredients SET status = 'approved'
 WHERE id = $1 AND status = 'draft'
 RETURNING name;
 
--- name: FoodRecipeAllergenLines :many
--- The lines of the given recipes as the allergen stage reads them: the raw
--- text and the allergens of the matched reference ingredient. A line counts
--- as known only when its ingredient is approved.
-SELECT ri.recipe_id, ri.raw,
-       coalesce(i.status = 'approved', false)::boolean AS known,
-       coalesce(i.allergens, '{}')::text[] AS allergens
-FROM food_recipe_ingredients ri
-LEFT JOIN food_ingredients i ON i.id = ri.ingredient_id
-WHERE ri.recipe_id = ANY(sqlc.arg(recipe_ids)::uuid[]);
-
--- name: FoodApplyAllergens :exec
--- Writes the result of the allergen stage for many recipes at once: results
--- is a JSON array of {recipe_id, allergens, all_matched}. Recipes that already
--- hold the same values are left untouched.
-UPDATE food_recipes r SET
-    allergens = u.allergens,
-    all_matched = u.all_matched
-FROM jsonb_to_recordset(sqlc.arg(results)::jsonb) AS u(recipe_id uuid, allergens text[], all_matched boolean)
-WHERE r.id = u.recipe_id
-  AND (r.allergens IS DISTINCT FROM u.allergens OR r.all_matched IS DISTINCT FROM u.all_matched);
-
 -- name: FoodAllergenTotals :many
 -- The allergen stage report: catalogue recipes per allergen, plus the totals.
 SELECT 'total'::text AS allergen, count(*)::bigint AS recipes
@@ -227,3 +144,90 @@ SELECT 'unknown', count(*) FROM food_recipes WHERE workspace_id IS NULL AND NOT 
 UNION ALL
 SELECT a, count(*) FROM food_recipes r, unnest(r.allergens) AS a
 WHERE r.workspace_id IS NULL GROUP BY a;
+
+-- name: FoodIngredientCatalog :many
+-- The approved reference ingredients with everything the in-memory
+-- normalization needs: the matcher input plus the per-100-g nutrition, the
+-- staple and protein flags and the allergens. One query loads the whole
+-- reference set before an import; the import itself never reads back what it
+-- wrote. In id order, which breaks similarity ties.
+SELECT id, name, synonyms, piece_grams, ml_grams, unit_grams,
+       staple, protein_kind, kcal, protein, fat, carbs, fiber, allergens
+FROM food_ingredients
+WHERE status = 'approved'
+ORDER BY id;
+
+-- name: FoodTitleKeys :many
+-- The sorted title lexemes of the dedupe key (DESIGN §3) for free-text
+-- titles, computed read-only by PostgreSQL: the same expression the old
+-- dedupe stage used, without touching any stored recipe. Empty when the title
+-- has no lexemes outside the noise words.
+SELECT t.title::text AS title,
+       coalesce((SELECT string_agg(l.lexeme, ' ' ORDER BY l.lexeme)
+        FROM unnest(to_tsvector('russian', craft_search_text(t.title))) l
+        WHERE l.lexeme <> ALL (SELECT lexeme FROM unnest(to_tsvector('russian', 'рецепт классический домашний')))), '')::text AS title_key
+FROM unnest(sqlc.arg(titles)::text[]) AS t(title);
+
+-- name: FoodCopyFullRecipes :copyfrom
+-- Inserts catalogue recipes with every column the import computes in memory:
+-- the source fields, the normalized features, nutrition, allergens, rating
+-- and duplicates. A re-run updates changed rows with FoodUpdateFullRecipe.
+INSERT INTO food_recipes (
+    id, source, source_id, source_url, source_lastmod, content_hash,
+    views, likes, title, description, course, source_rubrics, servings, total_min,
+    kcal, protein, fat, carbs, fiber, fiber_partial, labels, nutrition_computed,
+    dish_type, cuisine, protein_kind, allergens, all_matched,
+    rating_value, rating_count, rating_bayes, dedupe_key, canonical_id
+) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32);
+
+-- name: FoodUpdateFullRecipe :exec
+-- Replaces every imported and computed column of a catalogue recipe whose
+-- content hash changed. The annotation of the steps is dropped (the steps may
+-- have changed).
+UPDATE food_recipes SET
+    source_url = sqlc.arg(source_url), source_lastmod = sqlc.arg(source_lastmod),
+    content_hash = sqlc.arg(content_hash), imported_at = now(),
+    views = sqlc.arg(views), likes = sqlc.arg(likes),
+    title = sqlc.arg(title), description = sqlc.arg(description),
+    course = sqlc.arg(course), source_rubrics = sqlc.arg(source_rubrics),
+    servings = sqlc.arg(servings), total_min = sqlc.arg(total_min),
+    kcal = sqlc.arg(kcal), protein = sqlc.arg(protein), fat = sqlc.arg(fat), carbs = sqlc.arg(carbs),
+    fiber = sqlc.arg(fiber), fiber_partial = sqlc.arg(fiber_partial),
+    labels = sqlc.arg(labels), nutrition_computed = sqlc.arg(nutrition_computed),
+    dish_type = sqlc.arg(dish_type), cuisine = sqlc.arg(cuisine), protein_kind = sqlc.arg(protein_kind),
+    allergens = sqlc.arg(allergens), all_matched = sqlc.arg(all_matched),
+    rating_value = sqlc.arg(rating_value), rating_count = sqlc.arg(rating_count), rating_bayes = sqlc.arg(rating_bayes),
+    dedupe_key = sqlc.arg(dedupe_key), canonical_id = sqlc.arg(canonical_id),
+    steps_annotated_at = NULL
+WHERE id = sqlc.arg(id);
+
+-- name: FoodCopyFullLines :copyfrom
+-- Inserts the ingredient lines of normalized recipes with the match the
+-- in-memory normalization computed (ingredient, quantity, grams, main flag).
+INSERT INTO food_recipe_ingredients
+    (recipe_id, pos, raw, ingredient_id, qty, qty_max, unit, grams, optional, is_main)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10);
+
+-- name: FoodElectionRows :many
+-- The minimal catalogue rows the in-memory duplicate election merges with the
+-- normalized import set: the key, the election inputs and the current main
+-- version. Recipes of other sources keep their groups without a re-read.
+SELECT r.id, r.source, r.source_id, r.dedupe_key, r.canonical_id,
+       r.all_matched, r.rating_bayes, r.views,
+       r.description, r.image_url, r.total_min, r.kcal, r.cuisine, r.source_url,
+       (r.hidden_at IS NOT NULL)::boolean AS hidden, s.enabled AS source_enabled
+FROM food_recipes r
+JOIN food_sources s ON s.code = r.source
+WHERE r.workspace_id IS NULL;
+
+-- name: FoodApplyCanonical :exec
+-- Points recipes at the main versions the in-memory election chose. ids and
+-- canonicals pair up by position; a NULL canonical makes the recipe a main
+-- version of its own.
+UPDATE food_recipes r SET canonical_id = u.canonical
+FROM (SELECT unnest(sqlc.arg(ids)::uuid[]) AS id, unnest(sqlc.arg(canonicals)::uuid[]) AS canonical) u
+WHERE r.id = u.id AND r.canonical_id IS DISTINCT FROM u.canonical;
+
+-- name: FoodSourceEnabled :one
+-- Whether the source takes part in the duplicate election.
+SELECT enabled FROM food_sources WHERE code = $1;

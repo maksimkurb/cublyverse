@@ -42,13 +42,13 @@ func (q *Queries) CopyFoodOwnRecipeEquipment(ctx context.Context, arg []CopyFood
 	return q.db.CopyFrom(ctx, []string{"food_recipe_equipment"}, []string{"recipe_id", "equipment_code"}, &iteratorForCopyFoodOwnRecipeEquipment{rows: arg})
 }
 
-// iteratorForFoodCopyRecipeIngredients implements pgx.CopyFromSource.
-type iteratorForFoodCopyRecipeIngredients struct {
-	rows                 []FoodCopyRecipeIngredientsParams
+// iteratorForFoodCopyFullLines implements pgx.CopyFromSource.
+type iteratorForFoodCopyFullLines struct {
+	rows                 []FoodCopyFullLinesParams
 	skippedFirstNextCall bool
 }
 
-func (r *iteratorForFoodCopyRecipeIngredients) Next() bool {
+func (r *iteratorForFoodCopyFullLines) Next() bool {
 	if len(r.rows) == 0 {
 		return false
 	}
@@ -60,20 +60,95 @@ func (r *iteratorForFoodCopyRecipeIngredients) Next() bool {
 	return len(r.rows) > 0
 }
 
-func (r iteratorForFoodCopyRecipeIngredients) Values() ([]interface{}, error) {
+func (r iteratorForFoodCopyFullLines) Values() ([]interface{}, error) {
 	return []interface{}{
 		r.rows[0].RecipeID,
 		r.rows[0].Pos,
 		r.rows[0].Raw,
+		r.rows[0].IngredientID,
+		r.rows[0].Qty,
+		r.rows[0].QtyMax,
+		r.rows[0].Unit,
+		r.rows[0].Grams,
+		r.rows[0].Optional,
+		r.rows[0].IsMain,
 	}, nil
 }
 
-func (r iteratorForFoodCopyRecipeIngredients) Err() error {
+func (r iteratorForFoodCopyFullLines) Err() error {
 	return nil
 }
 
-func (q *Queries) FoodCopyRecipeIngredients(ctx context.Context, arg []FoodCopyRecipeIngredientsParams) (int64, error) {
-	return q.db.CopyFrom(ctx, []string{"food_recipe_ingredients"}, []string{"recipe_id", "pos", "raw"}, &iteratorForFoodCopyRecipeIngredients{rows: arg})
+// Inserts the ingredient lines of normalized recipes with the match the
+// in-memory normalization computed (ingredient, quantity, grams, main flag).
+func (q *Queries) FoodCopyFullLines(ctx context.Context, arg []FoodCopyFullLinesParams) (int64, error) {
+	return q.db.CopyFrom(ctx, []string{"food_recipe_ingredients"}, []string{"recipe_id", "pos", "raw", "ingredient_id", "qty", "qty_max", "unit", "grams", "optional", "is_main"}, &iteratorForFoodCopyFullLines{rows: arg})
+}
+
+// iteratorForFoodCopyFullRecipes implements pgx.CopyFromSource.
+type iteratorForFoodCopyFullRecipes struct {
+	rows                 []FoodCopyFullRecipesParams
+	skippedFirstNextCall bool
+}
+
+func (r *iteratorForFoodCopyFullRecipes) Next() bool {
+	if len(r.rows) == 0 {
+		return false
+	}
+	if !r.skippedFirstNextCall {
+		r.skippedFirstNextCall = true
+		return true
+	}
+	r.rows = r.rows[1:]
+	return len(r.rows) > 0
+}
+
+func (r iteratorForFoodCopyFullRecipes) Values() ([]interface{}, error) {
+	return []interface{}{
+		r.rows[0].ID,
+		r.rows[0].Source,
+		r.rows[0].SourceID,
+		r.rows[0].SourceUrl,
+		r.rows[0].SourceLastmod,
+		r.rows[0].ContentHash,
+		r.rows[0].Views,
+		r.rows[0].Likes,
+		r.rows[0].Title,
+		r.rows[0].Description,
+		r.rows[0].Course,
+		r.rows[0].SourceRubrics,
+		r.rows[0].Servings,
+		r.rows[0].TotalMin,
+		r.rows[0].Kcal,
+		r.rows[0].Protein,
+		r.rows[0].Fat,
+		r.rows[0].Carbs,
+		r.rows[0].Fiber,
+		r.rows[0].FiberPartial,
+		r.rows[0].Labels,
+		r.rows[0].NutritionComputed,
+		r.rows[0].DishType,
+		r.rows[0].Cuisine,
+		r.rows[0].ProteinKind,
+		r.rows[0].Allergens,
+		r.rows[0].AllMatched,
+		r.rows[0].RatingValue,
+		r.rows[0].RatingCount,
+		r.rows[0].RatingBayes,
+		r.rows[0].DedupeKey,
+		r.rows[0].CanonicalID,
+	}, nil
+}
+
+func (r iteratorForFoodCopyFullRecipes) Err() error {
+	return nil
+}
+
+// Inserts catalogue recipes with every column the import computes in memory:
+// the source fields, the normalized features, nutrition, allergens, rating
+// and duplicates. A re-run updates changed rows with FoodUpdateFullRecipe.
+func (q *Queries) FoodCopyFullRecipes(ctx context.Context, arg []FoodCopyFullRecipesParams) (int64, error) {
+	return q.db.CopyFrom(ctx, []string{"food_recipes"}, []string{"id", "source", "source_id", "source_url", "source_lastmod", "content_hash", "views", "likes", "title", "description", "course", "source_rubrics", "servings", "total_min", "kcal", "protein", "fat", "carbs", "fiber", "fiber_partial", "labels", "nutrition_computed", "dish_type", "cuisine", "protein_kind", "allergens", "all_matched", "rating_value", "rating_count", "rating_bayes", "dedupe_key", "canonical_id"}, &iteratorForFoodCopyFullRecipes{rows: arg})
 }
 
 // iteratorForFoodCopyRecipeSteps implements pgx.CopyFromSource.
@@ -108,53 +183,4 @@ func (r iteratorForFoodCopyRecipeSteps) Err() error {
 
 func (q *Queries) FoodCopyRecipeSteps(ctx context.Context, arg []FoodCopyRecipeStepsParams) (int64, error) {
 	return q.db.CopyFrom(ctx, []string{"food_recipe_steps"}, []string{"recipe_id", "pos", "text"}, &iteratorForFoodCopyRecipeSteps{rows: arg})
-}
-
-// iteratorForFoodCopyRecipes implements pgx.CopyFromSource.
-type iteratorForFoodCopyRecipes struct {
-	rows                 []FoodCopyRecipesParams
-	skippedFirstNextCall bool
-}
-
-func (r *iteratorForFoodCopyRecipes) Next() bool {
-	if len(r.rows) == 0 {
-		return false
-	}
-	if !r.skippedFirstNextCall {
-		r.skippedFirstNextCall = true
-		return true
-	}
-	r.rows = r.rows[1:]
-	return len(r.rows) > 0
-}
-
-func (r iteratorForFoodCopyRecipes) Values() ([]interface{}, error) {
-	return []interface{}{
-		r.rows[0].ID,
-		r.rows[0].Source,
-		r.rows[0].SourceID,
-		r.rows[0].SourceUrl,
-		r.rows[0].SourceLastmod,
-		r.rows[0].ContentHash,
-		r.rows[0].Views,
-		r.rows[0].Likes,
-		r.rows[0].Title,
-		r.rows[0].Description,
-		r.rows[0].Course,
-		r.rows[0].SourceRubrics,
-		r.rows[0].Servings,
-		r.rows[0].TotalMin,
-		r.rows[0].Kcal,
-		r.rows[0].Protein,
-		r.rows[0].Fat,
-		r.rows[0].Carbs,
-	}, nil
-}
-
-func (r iteratorForFoodCopyRecipes) Err() error {
-	return nil
-}
-
-func (q *Queries) FoodCopyRecipes(ctx context.Context, arg []FoodCopyRecipesParams) (int64, error) {
-	return q.db.CopyFrom(ctx, []string{"food_recipes"}, []string{"id", "source", "source_id", "source_url", "source_lastmod", "content_hash", "views", "likes", "title", "description", "course", "source_rubrics", "servings", "total_min", "kcal", "protein", "fat", "carbs"}, &iteratorForFoodCopyRecipes{rows: arg})
 }

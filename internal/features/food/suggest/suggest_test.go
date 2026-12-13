@@ -396,8 +396,34 @@ func TestPlanKnownAndPantryScoring(t *testing.T) {
 	}
 }
 
-func TestAlternativesDifferentProteins(t *testing.T) {
+func TestPlanFreshUntilExpiry(t *testing.T) {
+	tue := monday().AddDate(0, 0, 1)
+	fresh := cand("fresh", "main", "pork")
+	fresh.RatingBayes = 3.0
+	fresh.FreshUntil = tue
+	plain := cand("plain", "main", "beef")
+	plain.RatingBayes = 4.5
 	in := baseInput()
+	in.Days = []suggest.MealDay{
+		{Day: monday(), Meals: []string{"dinner"}},
+		{Day: monday().AddDate(0, 0, 2), Meals: []string{"dinner"}},
+	}
+	in.Candidates = []suggest.Candidate{fresh, plain}
+	out := suggest.Plan(in)
+	if len(out.Slots) != 2 {
+		t.Fatalf("slots = %+v", out.Slots)
+	}
+	// Monday is up to the best-before day: the fresh dish wins despite the
+	// rating. Wednesday is past it: the rating wins.
+	if out.Slots[0].RecipeID != "fresh" {
+		t.Errorf("Monday = %q, want the fresh dish", out.Slots[0].RecipeID)
+	}
+	if out.Slots[1].RecipeID != "plain" {
+		t.Errorf("Wednesday = %q, want the rated dish", out.Slots[1].RecipeID)
+	}
+}
+
+func TestAlternativesDifferentProteins(t *testing.T) {	in := baseInput()
 	alts := suggest.Alternatives(
 		in.Candidates, monday(), "dinner", in.WeekdayMaxMin,
 		nil, map[string]bool{}, "",

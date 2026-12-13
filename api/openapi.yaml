@@ -2811,6 +2811,344 @@ paths:
         "409":
           $ref: "#/components/responses/Conflict"
 
+  /workspaces/{id}/food/shopping:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+    get:
+      operationId: getFoodShopping
+      tags:
+        - food
+      summary: Shopping list of the week
+      description: |
+        The computed "Купить" list of one week (Monday to Sunday): what the
+        planned cook entries need minus what is at home, with hand edits and
+        hand-added lines merged in. The list is computed on read from the plan,
+        the pantry, the manual lines, the overrides and the purchases; nothing
+        else is stored. One product may give several rows (grams total, one row
+        per unit that cannot be converted, one row without a quantity for
+        "по вкусу"). Hidden and bought rows are returned so the client can
+        restore and unbought them; the text export (F6-5) skips them. Every row
+        carries the dishes that need it and the hand-added parts with their
+        authors. Rows follow the aisle order of the space. Session only: a
+        personal access token gets `403`.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      parameters:
+        - name: week
+          in: query
+          required: false
+          description: Monday of the week (`YYYY-MM-DD`) in the time zone of the space; defaults to the current week. A day that is not a Monday is `400`.
+          schema:
+            type: string
+            format: date
+      responses:
+        "200":
+          description: The computed list.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FoodShoppingList"
+        "400":
+          description: The week is not a Monday.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /workspaces/{id}/food/shopping/manual:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+    post:
+      operationId: createFoodShoppingManual
+      tags:
+        - food
+      summary: Add hand-written lines to the shopping list
+      description: |
+        Adds one or many hand-written lines to the week's list (a batch of one
+        is how the client implements "добавить недостающее" for a recipe: it
+        posts the missing products with their quantities at once). Every name
+        is matched against the reference ingredients like a pantry row, so a
+        manual line of the same product merges with the plan line into one row
+        with the sum. The `id` of each line may be chosen by the client: a
+        retry with the same `id` returns the row it made, an `id` used in
+        another space is `409 id_taken`. Session only: a personal access token
+        gets `403`.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FoodShoppingManualBatch"
+      responses:
+        "201":
+          description: The created lines.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FoodShoppingManualList"
+        "400":
+          description: A value is invalid (empty name, unknown unit, negative quantity, unknown ingredient, bad week).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /workspaces/{id}/food/shopping/manual/{mid}:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+      - name: mid
+        in: path
+        required: true
+        description: Id of a hand-added shopping line.
+        schema:
+          type: string
+    delete:
+      operationId: deleteFoodShoppingManual
+      tags:
+        - food
+      summary: Remove a hand-added shopping line
+      description: |
+        Deletes the line. A line that is already gone is not an error. The
+        computed plan part of the product stays. Session only: a personal
+        access token gets `403`.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      responses:
+        "204":
+          description: The line is gone.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /workspaces/{id}/food/shopping/manual/{mid}/adjust:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+      - name: mid
+        in: path
+        required: true
+        description: Id of a hand-added shopping line.
+        schema:
+          type: string
+    post:
+      operationId: adjustFoodShoppingManual
+      tags:
+        - food
+      summary: Change a hand-added line by a delta
+      description: |
+        Adds `delta` (negative to take away) to the quantity, never below 0.
+        Two concurrent calls add up. A repeated `op_id` changes nothing and
+        returns the current line; the same `op_id` with another operation is
+        `409 op_conflict`. A line that no longer exists is `404 row_deleted`.
+        Session only: a personal access token gets `403`.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FoodShoppingManualAdjust"
+      responses:
+        "200":
+          description: The line after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FoodShoppingManual"
+        "400":
+          description: A value is invalid (no `op_id`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /workspaces/{id}/food/shopping/{key}/override:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+      - name: key
+        in: path
+        required: true
+        description: Product key of the computed row (`ing:<ingredient id>` or `name:<normalized name>`, URL-encoded).
+        schema:
+          type: string
+    put:
+      operationId: setFoodShoppingOverride
+      tags:
+        - food
+      summary: Edit or hide a computed shopping row
+      description: |
+        Replaces the computed quantity of the product (`qty` with its `unit`)
+        or hides the row (`hidden: true`); `hidden: false` shows it again. The
+        override is keyed by the product, so it survives recomputation when the
+        plan changes, and hand-added lines are added on top of it. Clearing (no
+        `qty`, `hidden: false`) removes the override and restores the computed
+        row. A `unit` without a `qty` is `400`. Session only: a personal access
+        token gets `403`.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FoodShoppingOverridePut"
+      responses:
+        "200":
+          description: The override after the change (empty when cleared).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FoodShoppingOverride"
+        "400":
+          description: A value is invalid (bad product key, negative quantity, unit without quantity, bad week).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /workspaces/{id}/food/shopping/export:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+    get:
+      operationId: getFoodShoppingExport
+      tags:
+        - food
+      summary: Shopping list as plain text
+      description: |
+        The "Купить" list of one week as plain text for sharing: one line per
+        row grouped under its aisle in the aisle order of the space. Bought and
+        hidden rows are skipped. The first line is the week ("Купить, неделя с
+        15.12"), then each aisle gives its name and lines like "— морковь
+        450 г"; rows without a quantity ("по вкусу") give the name only.
+        Session only: a personal access token gets `403`.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      parameters:
+        - name: week
+          in: query
+          required: false
+          description: Monday of the week (`YYYY-MM-DD`) in the time zone of the space; defaults to the current week. A day that is not a Monday is `400`.
+          schema:
+            type: string
+            format: date
+      responses:
+        "200":
+          description: The list as plain text.
+          content:
+            text/plain:
+              schema:
+                type: string
+        "400":
+          description: The week is not a Monday.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /workspaces/{id}/food/shopping/{key}/bought:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+      - name: key
+        in: path
+        required: true
+        description: Product key of the computed row (`ing:<ingredient id>` or `name:<normalized name>`, URL-encoded).
+        schema:
+          type: string
+    put:
+      operationId: setFoodShoppingBought
+      tags:
+        - food
+      summary: Mark a shopping row bought or not
+      description: |
+        Marks the product bought (`bought: true`) or takes the mark back
+        (`bought: false`). Marking stores the purchase with the quantity of the
+        row and adds the product to "Дома": `level` is `have`, the quantity is
+        the bought one, the place follows the aisle of the product (frozen goes
+        to the freezer; produce, dairy and meat with fish to the fridge; the
+        rest to the cupboard), and the best-before date is today plus the
+        default shelf life of the ingredient (none when unknown). Marking twice
+        from two devices still makes a single "Дома" row. Unmarking removes the
+        purchase; the "Дома" row is removed too unless it was changed after the
+        purchase, in which case only its link to the purchase is cleared. A
+        repeated `op_id` changes nothing; the same `op_id` with another
+        operation is `409 op_conflict`. Session only: a personal access token
+        gets `403`.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FoodShoppingBoughtPut"
+      responses:
+        "200":
+          description: The purchase after the change (not bought when the mark was taken back).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FoodShoppingBought"
+        "400":
+          description: A value is invalid (bad product key, bad week, no `op_id`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
   /workspaces/{id}/food/recipes:
     parameters:
       - $ref: "#/components/parameters/WorkspaceID"
@@ -4952,6 +5290,378 @@ components:
           type: number
           format: double
           description: Amount to add; negative takes away.
+
+    FoodShoppingSource:
+      type: object
+      additionalProperties: false
+      description: A dish that needs the shopping row.
+      required:
+        - recipe_id
+        - title
+      properties:
+        recipe_id:
+          type: string
+          description: Id of the recipe standing in the plan.
+        title:
+          type: string
+          description: Title of the dish as it stands in the plan.
+
+    FoodShoppingManualPart:
+      type: object
+      additionalProperties: false
+      description: A hand-added part of the shopping row with its author.
+      required:
+        - id
+        - name
+        - qty
+        - unit
+        - added_by
+        - added_by_name
+        - origin
+      properties:
+        id:
+          type: string
+          description: Id of the hand-added line.
+        name:
+          type: string
+          description: The text as typed.
+        qty:
+          type: number
+          format: double
+          nullable: true
+          description: Quantity, if known.
+        unit:
+          type: string
+          nullable: true
+          description: Unit code of `qty`; `null` is a bare count.
+        added_by:
+          type: string
+          description: Id of the member who added the line (empty when the user is gone).
+        added_by_name:
+          type: string
+          description: Display name of that member (empty when unknown).
+        origin:
+          type: string
+          description: Where the line came from (`manual`, `voice` or `agent`).
+
+    FoodShoppingLine:
+      type: object
+      additionalProperties: false
+      description: One row of the computed shopping list.
+      required:
+        - product_key
+        - name
+        - aisle
+        - aisle_name
+        - qty
+        - unit
+        - no_qty
+        - sources
+        - manual
+        - bought
+        - bought_qty
+        - bought_unit
+        - hidden
+        - edited
+      properties:
+        product_key:
+          type: string
+          description: Product the row is for (`ing:<ingredient id>` or `name:<normalized name>`).
+        name:
+          type: string
+          description: Display name (the ingredient or the hand-written text).
+        aisle:
+          type: string
+          description: Aisle code for grouping (`other` when unknown).
+        aisle_name:
+          type: string
+          description: Display name of the aisle (empty when unknown).
+        qty:
+          type: number
+          format: double
+          nullable: true
+          description: Computed quantity after the pantry and the hand edits; `null` for "по вкусу" rows.
+        unit:
+          type: string
+          nullable: true
+          description: Unit code of `qty` (`g` for weighed totals); `null` is a bare count.
+        no_qty:
+          type: boolean
+          description: True for rows without a number ("по вкусу").
+        sources:
+          type: array
+          items:
+            $ref: '#/components/schemas/FoodShoppingSource'
+          description: Dishes that need the row.
+        manual:
+          type: array
+          items:
+            $ref: '#/components/schemas/FoodShoppingManualPart'
+          description: Hand-added parts merged into the row, with their authors.
+        bought:
+          type: boolean
+          description: True when the product is marked bought this week.
+        bought_qty:
+          type: number
+          format: double
+          nullable: true
+          description: Quantity of the purchase, if known.
+        bought_unit:
+          type: string
+          nullable: true
+          description: Unit code of the purchase.
+        hidden:
+          type: boolean
+          description: True when the row is hidden by an override.
+        edited:
+          type: boolean
+          description: True when an override replaced the computed quantity.
+
+    FoodShoppingList:
+      type: object
+      additionalProperties: false
+      description: The computed shopping list of one week.
+      required:
+        - week
+        - lines
+      properties:
+        week:
+          type: string
+          format: date
+          description: Monday of the week.
+        lines:
+          type: array
+          items:
+            $ref: '#/components/schemas/FoodShoppingLine'
+          description: Rows ordered by the aisle order of the space, then by name.
+
+    FoodShoppingManualCreate:
+      type: object
+      additionalProperties: false
+      description: One hand-written line to add.
+      required:
+        - week
+        - name
+      properties:
+        id:
+          type: string
+          description: Line id chosen by the client (UUID), so a retry finds the row it made.
+        week:
+          type: string
+          format: date
+          description: Monday of the week the line belongs to.
+        ingredient_id:
+          type: string
+          description: A reference ingredient picked by the client; overrides matching the text.
+        name:
+          type: string
+          description: Free text.
+        qty:
+          type: number
+          format: double
+          description: Quantity, 0 or more.
+        unit:
+          type: string
+          description: Unit code or a Russian unit word.
+        origin:
+          type: string
+          description: Where the line comes from; default `manual`.
+
+    FoodShoppingManualBatch:
+      type: object
+      additionalProperties: false
+      description: One or many hand-written lines to add.
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/FoodShoppingManualCreate'
+          description: Lines to add; one batch is how the client posts "добавить недостающее".
+
+    FoodShoppingManual:
+      type: object
+      additionalProperties: false
+      description: A stored hand-added shopping line.
+      required:
+        - id
+        - week
+        - ingredient_id
+        - name
+        - qty
+        - unit
+        - added_by
+        - added_by_name
+        - origin
+      properties:
+        id:
+          type: string
+          description: Line id.
+        week:
+          type: string
+          format: date
+          description: Monday of the week the line belongs to.
+        ingredient_id:
+          type: string
+          nullable: true
+          description: Reference ingredient the text was matched to; `null` means not recognised.
+        name:
+          type: string
+          description: The text as typed.
+        qty:
+          type: number
+          format: double
+          nullable: true
+          description: Quantity, if known.
+        unit:
+          type: string
+          nullable: true
+          description: Unit code of `qty`; `null` is a bare count.
+        added_by:
+          type: string
+          description: Id of the member who added the line (empty when the user is gone).
+        added_by_name:
+          type: string
+          description: Display name of that member (empty when unknown).
+        origin:
+          type: string
+          description: Where the line came from (`manual`, `voice` or `agent`).
+
+    FoodShoppingManualList:
+      type: object
+      additionalProperties: false
+      description: Hand-added lines that were created.
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/FoodShoppingManual'
+          description: Created lines in the order they were sent.
+
+    FoodShoppingManualAdjust:
+      type: object
+      additionalProperties: false
+      description: A relative change of a hand-added line.
+      required:
+        - op_id
+        - delta
+      properties:
+        op_id:
+          type: string
+          description: Client operation id; a repeat changes nothing.
+        delta:
+          type: number
+          format: double
+          description: Amount to add; negative takes away.
+
+    FoodShoppingOverridePut:
+      type: object
+      additionalProperties: false
+      description: A hand edit of a computed row.
+      required:
+        - week
+      properties:
+        week:
+          type: string
+          format: date
+          description: Monday of the week the row belongs to.
+        qty:
+          type: number
+          format: double
+          description: Replacement quantity; absent keeps the computed one, and clearing sends no qty with hidden false.
+        unit:
+          type: string
+          description: Unit code of `qty`; a unit without a quantity is `400`.
+        hidden:
+          type: boolean
+          description: True hides the row, false shows it again.
+
+    FoodShoppingOverride:
+      type: object
+      additionalProperties: false
+      description: The stored hand edit of a computed row (empty when cleared).
+      required:
+        - product_key
+        - week
+        - qty
+        - unit
+        - hidden
+      properties:
+        product_key:
+          type: string
+          description: Product the override is for.
+        week:
+          type: string
+          format: date
+          description: Monday of the week the override belongs to.
+        qty:
+          type: number
+          format: double
+          nullable: true
+          description: Replacement quantity; `null` keeps the computed one.
+        unit:
+          type: string
+          nullable: true
+          description: Unit code of `qty`.
+        hidden:
+          type: boolean
+          description: True hides the row.
+
+    FoodShoppingBoughtPut:
+      type: object
+      additionalProperties: false
+      description: Mark a shopping row bought or take the mark back.
+      required:
+        - week
+        - bought
+        - op_id
+      properties:
+        week:
+          type: string
+          format: date
+          description: Monday of the week the row belongs to.
+        bought:
+          type: boolean
+          description: True marks the product bought, false takes the mark back.
+        op_id:
+          type: string
+          description: Client operation id; a repeat changes nothing, another operation with the same id is `409 op_conflict`.
+
+    FoodShoppingBought:
+      type: object
+      additionalProperties: false
+      description: The purchase of one shopping row (not bought once the mark is taken back).
+      required:
+        - product_key
+        - week
+        - bought
+        - qty
+        - unit
+      properties:
+        product_key:
+          type: string
+          description: Product the purchase is for.
+        week:
+          type: string
+          format: date
+          description: Monday of the week the purchase belongs to.
+        bought:
+          type: boolean
+          description: True when the product is marked bought this week.
+        qty:
+          type: number
+          format: double
+          nullable: true
+          description: Bought quantity; `null` when the row has no number ("по вкусу").
+        unit:
+          type: string
+          nullable: true
+          description: Unit code of `qty`.
 
     FoodRecipeSummary:
       type: object

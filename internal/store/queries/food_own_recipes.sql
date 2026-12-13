@@ -1,8 +1,9 @@
 -- name: CreateFoodOwnRecipe :one
--- A hand-written recipe of a space (source manual). The ingredient, feature
--- and allergen pipeline stages fill in the computed columns after the insert;
--- the rating and duplicate columns stay at their defaults (a space recipe
--- never joins a duplicate group).
+-- A hand-written recipe of the space (source manual). The caller writes the
+-- computed columns (features, nutrition, allergens) with
+-- FoodUpdateOwnComputed right after the insert; the rating and duplicate
+-- columns stay at their defaults (a space recipe never joins a duplicate
+-- group).
 INSERT INTO food_recipes (workspace_id, source, source_id, title, description, servings, total_min, content_hash)
 VALUES ($1, 'manual', $2, $3, $4, $5, $6, $7)
 RETURNING *;
@@ -46,5 +47,26 @@ ORDER BY equipment_code;
 DELETE FROM food_recipe_equipment
 WHERE recipe_id = $1;
 
+-- name: FoodDeleteManyRecipeEquipment :exec
+-- Clears the equipment of many recipes at once (the import rewrites the
+-- detected set of every changed recipe).
+DELETE FROM food_recipe_equipment
+WHERE recipe_id = ANY(sqlc.arg(recipe_ids)::uuid[]);
+
 -- name: CopyFoodOwnRecipeEquipment :copyfrom
 INSERT INTO food_recipe_equipment (recipe_id, equipment_code) VALUES ($1, $2);
+
+-- name: FoodUpdateOwnComputed :exec
+-- Writes the columns the in-memory normalization computed for a space
+-- recipe: dish type, cuisine, protein, nutrition, labels, allergens and the
+-- match flag. Rating and duplicates stay at their defaults.
+UPDATE food_recipes SET
+    dish_type = sqlc.arg(dish_type),
+    cuisine = sqlc.arg(cuisine),
+    protein_kind = sqlc.arg(protein_kind),
+    kcal = sqlc.arg(kcal), protein = sqlc.arg(protein),
+    fat = sqlc.arg(fat), carbs = sqlc.arg(carbs),
+    fiber = sqlc.arg(fiber), fiber_partial = sqlc.arg(fiber_partial),
+    labels = sqlc.arg(labels), nutrition_computed = sqlc.arg(nutrition_computed),
+    allergens = sqlc.arg(allergens), all_matched = sqlc.arg(all_matched)
+WHERE id = sqlc.arg(id);

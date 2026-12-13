@@ -164,6 +164,14 @@ type FoodService interface {
 	// Shopping list as plain text (F6-5): aisles in the order of the space,
 	// without bought and hidden rows.
 	ExportShoppingList(ctx context.Context, userID, workspaceID, week string) (string, error)
+	// Proposals (F9-2): agent suggestions that a person confirms.
+	CreateProposal(ctx context.Context, userID, workspaceID string, in food.ProposalInput) (food.Proposal, error)
+	ListProposals(ctx context.Context, userID, workspaceID, status string) ([]food.Proposal, error)
+	GetProposal(ctx context.Context, userID, workspaceID, proposalID string) (food.Proposal, error)
+	ApplyProposal(ctx context.Context, userID, workspaceID, proposalID string, skipMemories []int) (food.Proposal, error)
+	RejectProposal(ctx context.Context, userID, workspaceID, proposalID string) (food.Proposal, error)
+	ApplyPersonalProposal(ctx context.Context, userID, workspaceID, proposalID string, skipMemories []int) (food.Proposal, error)
+	DropPersonalProposal(ctx context.Context, userID, workspaceID, proposalID string) (food.Proposal, error)
 }
 
 // CraftService is the craft supplies business logic. The real implementation is

@@ -259,3 +259,107 @@ func MemberPrefsToAPI(prefs MemberPrefs) gen.FoodMemberPrefs {
 	}
 	return out
 }
+
+// ProposalOpToAPI renders one operation in the GET /proposals shape.
+func ProposalOpToAPI(op ProposalOp) gen.FoodProposalOp {
+	out := gen.FoodProposalOp{Op: op.Op}
+	if op.Day != nil {
+		if t, err := time.Parse("2006-01-02", *op.Day); err == nil {
+			out.Day = &openapi_types.Date{Time: t}
+		}
+	}
+	if op.Slot != nil {
+		out.Slot = op.Slot
+	}
+	if op.RecipeID != nil {
+		out.RecipeId = op.RecipeID
+	}
+	if op.Servings != nil {
+		out.Servings = op.Servings
+	}
+	if op.ExpectRecipeID != nil {
+		out.ExpectRecipeId = op.ExpectRecipeID
+	}
+	if op.Week != nil {
+		if t, err := time.Parse("2006-01-02", *op.Week); err == nil {
+			out.Week = &openapi_types.Date{Time: t}
+		}
+	}
+	if op.Name != nil {
+		out.Name = op.Name
+	}
+	if op.IngredientID != nil {
+		out.IngredientId = op.IngredientID
+	}
+	if op.Qty != nil {
+		out.Qty = op.Qty
+	}
+	if op.Unit != nil {
+		out.Unit = op.Unit
+	}
+	if op.ProductKey != nil {
+		out.ProductKey = op.ProductKey
+	}
+	if op.Hidden != nil {
+		out.Hidden = op.Hidden
+	}
+	if op.PantryID != nil {
+		out.PantryId = op.PantryID
+	}
+	if op.Level != nil {
+		out.Level = op.Level
+	}
+	if op.Location != nil {
+		out.Location = op.Location
+	}
+	if op.ExpiresOn != nil {
+		if t, err := time.Parse("2006-01-02", *op.ExpiresOn); err == nil {
+			out.ExpiresOn = &openapi_types.Date{Time: t}
+		}
+	}
+	if op.Stars != nil {
+		out.Stars = op.Stars
+	}
+	if op.NeverSuggest != nil {
+		out.NeverSuggest = op.NeverSuggest
+	}
+	if op.Reason != nil {
+		out.Reason = op.Reason
+	}
+	return out
+}
+
+// ProposalToAPI renders one proposal in the GET /proposals shape.
+func ProposalToAPI(p Proposal) gen.FoodProposal {
+	ops := make([]gen.FoodProposalOp, 0, len(p.Ops))
+	for _, op := range p.Ops {
+		ops = append(ops, ProposalOpToAPI(op))
+	}
+	memories := make([]gen.FoodProposalMemory, 0, len(p.Memories))
+	for _, m := range p.Memories {
+		memories = append(memories, gen.FoodProposalMemory{Text: m.Text, Tags: append([]string{}, m.Tags...)})
+	}
+	var perr gen.FoodProposalError
+	if p.Error != nil {
+		perr = gen.FoodProposalError{Code: p.Error.Code, Reason: p.Error.Reason}
+		if p.Error.OpIndex != nil && *p.Error.OpIndex >= 0 {
+			v := *p.Error.OpIndex
+			perr.OpIndex = &v
+		}
+	}
+	return gen.FoodProposal{
+		Id: p.ID, WorkspaceId: p.WorkspaceID, AuthorId: p.AuthorID, AuthorName: p.AuthorName,
+		Source: p.Source, Screen: p.Screen, Transcript: p.Transcript, Explanation: p.Explanation,
+		Ops: ops, Memories: memories, Status: p.Status, PersonalStatus: p.PersonalStatus,
+		Error: perr, CreatedAt: p.CreatedAt, ApplyUntil: p.ApplyUntil, PurgeAt: p.PurgeAt, UpdatedAt: p.UpdatedAt,
+	}
+}
+
+// ProposalsToAPI wraps pending proposals like GET /proposals; nil reads as empty.
+func ProposalsToAPI(list []Proposal) []gen.FoodProposal {
+	out := make([]gen.FoodProposal, 0, len(list))
+	for _, p := range list {
+		out = append(out, ProposalToAPI(p))
+	}
+	return out
+}

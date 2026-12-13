@@ -117,11 +117,11 @@ type StreamSnapshot struct {
 	Comments gen.FoodPlanCommentList `json:"comments"`
 	Prefs    gen.FoodPrefs           `json:"prefs"`
 	Me       gen.FoodMemberPrefs     `json:"me"`
-	// Proposals is the hook point for F9-2/F9-4: pending suggestions ride
-	// here once proposals exist; until then it stays empty.
-	Proposals  []any            `json:"proposals"`
-	Presence   []PresenceMember `json:"presence"`
-	ServerTime time.Time        `json:"server_time"`
+	// Proposals are the pending suggestions (F9-2); other members see them
+	// redacted (no transcript, memories or feedback ops).
+	Proposals  []gen.FoodProposal `json:"proposals"`
+	Presence   []PresenceMember   `json:"presence"`
+	ServerTime time.Time          `json:"server_time"`
 }
 
 // wireMessage is the SSE payload envelope. Tests decode it; the HTTP handler
@@ -522,8 +522,8 @@ func (h *Hub) touchPresence(workspaceID, userID string) {
 
 // buildSnapshot reads the full state for one stream. Diets ride inside Prefs
 // members and never carry notes or notify (MemberDiet has neither field);
-// Me is the caller's own personal settings. Pending proposals do not exist
-// yet (F9-2) and read as empty.
+// Me is the caller's own personal settings. Pending proposals ride redacted
+// for the subscriber.
 func (h *Hub) buildSnapshot(ctx context.Context, userID, workspaceID, week string) (*StreamSnapshot, error) {
 	plan, err := h.svc.WeekPlan(ctx, userID, workspaceID, week)
 	if err != nil {
@@ -553,11 +553,15 @@ func (h *Hub) buildSnapshot(ctx context.Context, userID, workspaceID, week strin
 	if err != nil {
 		return nil, err
 	}
+	proposals, err := h.svc.ListProposals(ctx, userID, workspaceID, "pending")
+	if err != nil {
+		return nil, err
+	}
 	return &StreamSnapshot{
 		Week: week, Plan: WeekPlanToAPI(plan), Pantry: PantryListToAPI(pantry),
 		Shopping: ShoppingListToAPI(shopping), Comments: PlanCommentsToAPI(comments),
 		Prefs: FoodPrefsToAPI(prefs, diets), Me: MemberPrefsToAPI(me),
-		Proposals: []any{}, Presence: h.presence(workspaceID), ServerTime: time.Now().UTC(),
+		Proposals: ProposalsToAPI(proposals), Presence: h.presence(workspaceID), ServerTime: time.Now().UTC(),
 	}, nil
 }
 

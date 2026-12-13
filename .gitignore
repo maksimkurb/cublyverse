@@ -6,6 +6,7 @@
 .DS_Store
 /data/
 /bin/
+/cublyverse
 node_modules/
 /web/dist/*
 !/web/dist/.gitkeep

@@ -191,6 +191,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 		Workspaces:  workspaces,
 		Craft:       craftService,
 		Food:        foodService,
+		FoodVoice:   cfg.Food.VoiceEnabled(),
 		MCP:         mcpServer.Handler(),
 	})
 

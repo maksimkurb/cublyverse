@@ -1,43 +1,56 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
-import { usePageTitle } from "../../router/router";
-import { Button, Segmented } from "../../ui/controls";
+import { useOptionalUser } from "../../auth/AuthProvider";
+import { useHost } from "../../host/HostContext";
+import { navigate, usePageTitle, useRoute } from "../../router/router";
+import { Segmented } from "../../ui/controls";
+import { IconSettings } from "../../ui/icons";
 import { useCurrentWorkspace } from "../workspaces/selection";
 import { SpaceButton, SpaceState } from "../workspaces/SpaceBar";
 import { CatalogPanel } from "./CatalogPanel";
-import { useFoodPrefs, useMyFoodPrefs } from "./data";
+import { useFoodPlan, useFoodPrefs, useMyFoodPrefs, useUpdateFoodPrefs } from "./data";
 import { ListsPanel } from "./ListsPanel";
 import { Onboarding } from "./Onboarding";
 import { needsOnboarding } from "./prefs";
+import { RecipeView, recipeRoute } from "./RecipeView";
 import { SettingsPanel } from "./SettingsPanel";
-import { dismissFoodToast, useFoodPresence, useFoodStream, useFoodToasts, type FoodPresenceMember } from "./stream";
+import { useFoodPresence, useFoodStream } from "./stream";
+import type { FoodPresenceMember } from "./stream";
 import { browserTimeZone, currentMonday } from "./week";
 import { WeekPanel } from "./WeekPanel";
 
-type FoodTab = "week" | "recipes" | "shopping" | "settings";
+export type FoodTab = "week" | "recipes" | "shopping";
 
 const TABS: ReadonlyArray<{ value: FoodTab; label: string }> = [
   { value: "week", label: "Неделя" },
   { value: "recipes", label: "Рецепты" },
   { value: "shopping", label: "Купить" },
-  { value: "settings", label: "Настройки" },
 ];
 
-/** First letter for the presence avatar; falls back to a dot. */
+/** Route of the full-screen recipe view, with the plan slot when opened from the week. */
+export function openRecipe(recipeId: string, day?: string, slot?: string): void {
+  navigate(recipeRoute(recipeId, day, slot));
+}
+
+/** First letter for a presence avatar of another member; falls back to a dot. */
 function presenceInitial(member: FoodPresenceMember): string {
   const name = member.display_name.trim();
   return name === "" ? "·" : Array.from(name)[0] ?? "·";
 }
 
-/** Members with the module open, from the live stream. */
-function PresenceBar({ members }: { members: FoodPresenceMember[] }) {
-  if (members.length === 0) {
+/**
+ * Members with the module open, from the live stream. The current user is
+ * never shown: a grey avatar alone in the header was the complaint.
+ */
+function PresenceBar({ members, selfId }: { members: FoodPresenceMember[]; selfId: string | null }) {
+  const others = members.filter((member) => selfId === null || member.user_id !== selfId);
+  if (others.length === 0) {
     return null;
   }
-  const names = members.map((member) => member.display_name.trim() || "Участник").join(", ");
+  const names = others.map((member) => member.display_name.trim() || "Участник").join(", ");
   return (
     <div className="food-presence" role="group" aria-label={`Сейчас в разделе: ${names}`}>
-      {members.map((member) => (
+      {others.map((member) => (
         <span key={member.user_id} className="food-presence__avatar" title={member.display_name.trim() || "Участник"}>
           {presenceInitial(member)}
         </span>
@@ -47,22 +60,38 @@ function PresenceBar({ members }: { members: FoodPresenceMember[] }) {
 }
 
 /**
- * «Покушать»: week plan, catalogue, «Дома» and «Купить», onboarding and settings.
- * The live stream of the current week feeds presence and toasts; panels join
- * the stream of the week they show.
+ * «Покушать»: week plan, catalogue, «Дома» and «Купить», onboarding and
+ * settings. The week tab is the home; a dish opens the full-screen recipe
+ * view (`/food/recipe/…`); the gear opens the settings root
+ * (`/food/settings/…`). The live stream of the current week feeds presence
+ * and toasts; panels join the stream of the week they show.
  */
 export default function FoodScreen() {
   const [tab, setTab] = useState<FoodTab>("week");
+  const route = useRoute();
   usePageTitle("Покушать");
 
+  const host = useHost();
+  const self = useOptionalUser();
   const space = useCurrentWorkspace("food");
   const current = space.current;
   const prefs = useFoodPrefs(current?.id ?? "");
   const myPrefs = useMyFoodPrefs(current?.id ?? "");
-  const week = currentMonday(prefs.data?.timezone ?? browserTimeZone());
+  const timeZone = prefs.data?.timezone ?? browserTimeZone();
+  const week = currentMonday(timeZone);
   useFoodStream(current?.id ?? "", current ? week : null);
   const presence = useFoodPresence(current?.id ?? "", current ? week : null);
-  const toasts = useFoodToasts();
+  const updatePrefs = useUpdateFoodPrefs();
+
+  // The client never asks for a time zone: the browser one wins silently.
+  useEffect(() => {
+    if (current && prefs.data && prefs.data.timezone !== browserTimeZone()) {
+      updatePrefs.mutate({ params: { path: { id: current.id } }, body: { timezone: browserTimeZone() } });
+    }
+    // Runs when the prefs first load.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [current?.id, prefs.data?.timezone]);
+
   const showOnboarding =
     current !== undefined &&
     current !== null &&
@@ -72,34 +101,58 @@ export default function FoodScreen() {
     prefs.data !== null &&
     needsOnboarding(prefs.data, myPrefs.data ?? null);
 
+  const sub = route === "/food" || route === "/" ? "" : route.startsWith("/food/") ? route.slice("/food".length) : "";
+  const recipeMatch = sub.startsWith("/recipe/") ? decodeURIComponent(sub.slice("/recipe/".length).split("?")[0]) : null;
+  const settingsMatch = sub === "/settings" || sub.startsWith("/settings/") ? sub.slice("/settings".length) || "/" : null;
+
+  const query = new URLSearchParams(typeof window === "undefined" ? "" : window.location.search);
+  const recipeDay = query.get("day");
+  const recipeSlot = query.get("slot");
+  const plan = useFoodPlan(current?.id ?? "", current && recipeMatch ? week : null);
+  const recipeEntry =
+    recipeMatch && recipeDay && recipeSlot
+      ? (plan.data?.entries ?? []).find((entry) => entry.day === recipeDay && entry.slot === recipeSlot) ?? null
+      : null;
+
+  function closeSubpage() {
+    host.haptic("selection");
+    navigate("/food");
+  }
+
   return (
     <div className="page">
       <header className="page__head page__head--bar">
         <h1 className="page__title">Покушать</h1>
         <SpaceButton app="food" space={space} />
-        <PresenceBar members={presence} />
+        <PresenceBar members={presence} selfId={self?.id ?? null} />
+        {settingsMatch === null && (
+          <button type="button" className="cv-iconbtn" aria-label="Настройки" onClick={() => navigate("/food/settings")}>
+            <IconSettings />
+          </button>
+        )}
       </header>
 
       <SpaceState app="food" space={space} />
-
-      {toasts.length > 0 && (
-        <ul className="food-toasts" aria-live="polite">
-          {toasts.map((toast) => (
-            <li key={toast.id} className="food-toast" role="status">
-              <span>{toast.text}</span>
-              <Button size="s" variant="ghost" aria-label={`Скрыть: ${toast.text}`} onClick={() => dismissFoodToast(toast.id)}>
-                Скрыть
-              </Button>
-            </li>
-          ))}
-        </ul>
-      )}
 
       {current && showOnboarding && prefs.data && (
         <Onboarding workspaceId={current.id} prefs={prefs.data} myPrefs={myPrefs.data ?? null} onDone={() => setTab("week")} />
       )}
 
-      {current && !showOnboarding && (
+      {current && !showOnboarding && recipeMatch !== null && (
+        <RecipeView
+          key={recipeMatch}
+          workspaceId={current.id}
+          recipeId={recipeMatch}
+          entry={recipeEntry}
+          onClose={closeSubpage}
+        />
+      )}
+
+      {current && !showOnboarding && recipeMatch === null && settingsMatch !== null && (
+        <SettingsPanel key={current.id} workspaceId={current.id} />
+      )}
+
+      {current && !showOnboarding && recipeMatch === null && settingsMatch === null && (
         <>
           <div className="food-tabs">
             <Segmented label="Раздел" value={tab} options={TABS} onChange={setTab} />
@@ -107,7 +160,6 @@ export default function FoodScreen() {
           {tab === "week" && <WeekPanel key={current.id} workspaceId={current.id} />}
           {tab === "recipes" && <CatalogPanel key={current.id} workspaceId={current.id} />}
           {tab === "shopping" && <ListsPanel key={current.id} workspaceId={current.id} />}
-          {tab === "settings" && <SettingsPanel key={current.id} workspaceId={current.id} />}
         </>
       )}
     </div>

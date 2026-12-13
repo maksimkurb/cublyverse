@@ -3,11 +3,12 @@ import { useEffect, useState } from "react";
 import type { FoodMeal, FoodRecipeSummary } from "../../api/client";
 import { describeApiError } from "../../api/errors";
 import { Button, Checkbox, EmptyState, Notice, SelectField, TextField } from "../../ui/controls";
+import { Photo } from "../../ui/photo";
 import { cuisineLabel, equipmentLabel, haveLine, labelName, ratingLine, variantsLine } from "./catalog";
 import { useFoodSearch } from "./data";
-import { formatNum } from "./week";
-import { RecipeCard } from "./RecipeCard";
+import { openRecipe } from "./FoodScreen";
 import { OwnRecipeForm } from "./OwnRecipeForm";
+import { formatNum } from "./week";
 
 /** Search filters of the catalogue; empty means "no filter". */
 interface Filters {
@@ -71,32 +72,37 @@ function mergePages(current: FoodRecipeSummary[], next: FoodRecipeSummary[]): Fo
   return fresh.length === 0 ? current : [...current, ...fresh];
 }
 
-/** One dish group in the search results. */
+/** One dish group in the search results, with a thumbnail. */
 function RecipeRow({ item, onOpen }: { item: FoodRecipeSummary; onOpen: () => void }) {
   return (
     <li className="card food-recipe">
       <button type="button" className="food-recipe__main" aria-label={`Открыть рецепт: ${item.title}`} onClick={onOpen}>
-        <span className="food-recipe__title">{item.title}</span>
-        <span className="food-recipe__rating">{ratingLine(item)}</span>
-        <span className="food-recipe__meta">
-          {item.total_min !== null && item.total_min !== undefined ? `${formatNum(item.total_min)} мин · ` : ""}
-          {haveLine(item.have_have, item.have_total)}
+        <span className="food-recipe__thumb">
+          <Photo url={item.image_proxy_url} alt={item.title} />
         </span>
-        {item.labels.length > 0 && (
-          <span className="food-recipe__labels">
-            {item.labels.map((label) => (
-              <span key={label} className="pill g">
-                {labelName(label)}
-              </span>
-            ))}
+        <span className="food-recipe__body">
+          <span className="food-recipe__title">{item.title}</span>
+          <span className="food-recipe__rating">{ratingLine(item)}</span>
+          <span className="food-recipe__meta">
+            {item.total_min !== null && item.total_min !== undefined ? `${formatNum(item.total_min)} мин · ` : ""}
+            {haveLine(item.have_have, item.have_total)}
           </span>
-        )}
-        {item.variants_count > 0 && <span className="food-recipe__variants">{variantsLine(item.variants_count)}</span>}
-        {item.missing_equipment.length > 0 && (
-          <span className="food-recipe__warn">
-            Нет посуды: {item.missing_equipment.map(equipmentLabel).join(", ")}
-          </span>
-        )}
+          {item.labels.length > 0 && (
+            <span className="food-recipe__labels">
+              {item.labels.map((label) => (
+                <span key={label} className="pill g">
+                  {labelName(label)}
+                </span>
+              ))}
+            </span>
+          )}
+          {item.variants_count > 0 && <span className="food-recipe__variants">{variantsLine(item.variants_count)}</span>}
+          {item.missing_equipment.length > 0 && (
+            <span className="food-recipe__warn">
+              Нет посуды: {item.missing_equipment.map(equipmentLabel).join(", ")}
+            </span>
+          )}
+        </span>
       </button>
     </li>
   );
@@ -112,7 +118,6 @@ export function CatalogPanel({ workspaceId }: { workspaceId: string }) {
   const [filters, setFilters] = useState<Filters>(EMPTY_FILTERS);
   const [cursor, setCursor] = useState<string | undefined>(undefined);
   const [items, setItems] = useState<FoodRecipeSummary[]>([]);
-  const [openedId, setOpenedId] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
 
   // The list updates while typing; the request waits 300 ms after a keystroke.
@@ -260,7 +265,7 @@ export function CatalogPanel({ workspaceId }: { workspaceId: string }) {
       {items.length > 0 && (
         <ul className="card-list" aria-label="Найденные рецепты">
           {items.map((item) => (
-            <RecipeRow key={item.id} item={item} onOpen={() => setOpenedId(item.id)} />
+            <RecipeRow key={item.id} item={item} onOpen={() => openRecipe(item.id)} />
           ))}
         </ul>
       )}
@@ -277,14 +282,13 @@ export function CatalogPanel({ workspaceId }: { workspaceId: string }) {
         </Button>
       </div>
 
-      {openedId !== null && <RecipeCard workspaceId={workspaceId} recipeId={openedId} onClose={() => setOpenedId(null)} />}
       {creating && (
         <OwnRecipeForm
           workspaceId={workspaceId}
           onClose={() => setCreating(false)}
           onSaved={(recipeId) => {
             setCreating(false);
-            setOpenedId(recipeId);
+            openRecipe(recipeId);
           }}
         />
       )}

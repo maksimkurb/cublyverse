@@ -19,6 +19,7 @@ import {
 } from "./data";
 import { currentMonday, weekDays } from "./week";
 import { CatalogPanel } from "./CatalogPanel";
+import { RecipeView } from "./RecipeView";
 
 vi.mock("./data", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./data")>();
@@ -213,13 +214,14 @@ function mockPrefs() {
 
 function renderPanel() {
   const host = makeFakeHost();
-  renderWithHost(<CatalogPanel workspaceId="space-1" />, host);
-  return host;
+  const rendered = renderWithHost(<CatalogPanel workspaceId="space-1" />, host);
+  return { host, ...rendered };
 }
 
 beforeEach(() => {
   vi.clearAllMocks();
   vi.useRealTimers();
+  window.history.pushState(null, "", "/app/food");
   mockPrefs();
   planMock.mockReturnValue(
     castQuery({ week: currentMonday(TZ), entries: [], summary: { total: 0, fiber_high: 0, low_fat: 0, fish: 0, legume: 0 } }),
@@ -293,19 +295,25 @@ describe("catalog search", () => {
   });
 });
 
+async function openRecipeView(card: FoodRecipeCard) {
+  recipeMock.mockReturnValue(castQuery(card));
+  searchMock.mockReturnValue(castQuery({ items: [makeSummary()], next_cursor: null, hidden_by_equipment: 0 }));
+  const panel = renderPanel();
+  await screen.findByText("Борщ");
+  fireEvent.click(screen.getByRole("button", { name: "Открыть рецепт: Борщ" }));
+  expect(window.location.pathname).toBe("/app/food/recipe/recipe-1");
+  panel.unmount();
+  const host = makeFakeHost();
+  renderWithHost(<RecipeView workspaceId="space-1" recipeId="recipe-1" onClose={() => {}} />, host);
+  await screen.findByText("Борщ");
+  return host;
+}
+
 describe("recipe card from the catalog", () => {
-  function openCard(card: FoodRecipeCard) {
-    recipeMock.mockReturnValue(castQuery(card));
-    searchMock.mockReturnValue(castQuery({ items: [makeSummary()], next_cursor: null, hidden_by_equipment: 0 }));
-    renderPanel();
-    return screen.findByText("Борщ");
-  }
 
   it("opens the card in one tap and scales portions without a new request", async () => {
     const card = makeCard();
-    await openCard(card);
-    fireEvent.click(screen.getByRole("button", { name: "Открыть рецепт: Борщ" }));
-    expect(await screen.findByRole("dialog")).toBeInTheDocument();
+    await openRecipeView(card);
     expect(screen.getByText("350 г · есть")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Больше порций" }));
@@ -325,9 +333,7 @@ describe("recipe card from the catalog", () => {
   it("adds the missing lines to the open week with the chosen portions", async () => {
     const mutateAsync = vi.fn().mockResolvedValue({ items: [] });
     vi.mocked(useAddFoodShoppingManual).mockReturnValue(castMutation(mutateAsync));
-    await openCard(makeCard());
-    fireEvent.click(screen.getByRole("button", { name: "Открыть рецепт: Борщ" }));
-    await screen.findByRole("dialog");
+    await openRecipeView(makeCard());
 
     fireEvent.click(screen.getByRole("button", { name: "Больше порций" }));
     fireEvent.click(screen.getByRole("button", { name: "Больше порций" }));
@@ -368,9 +374,7 @@ describe("recipe card from the catalog", () => {
         summary: { total: 1, fiber_high: 1, low_fat: 0, fish: 0, legume: 0 },
       }),
     );
-    await openCard(makeCard());
-    fireEvent.click(screen.getByRole("button", { name: "Открыть рецепт: Борщ" }));
-    await screen.findByRole("dialog");
+    await openRecipeView(makeCard());
 
     expect(await screen.findByText(/Уже в покупках/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Добавить недостающее/ })).toBeNull();
@@ -379,9 +383,7 @@ describe("recipe card from the catalog", () => {
   it("asks «всё равно поставить» only for an unsafe recipe", async () => {
     const setSlot = vi.fn().mockResolvedValue({});
     vi.mocked(useSetFoodPlanSlot).mockReturnValue(castMutation(setSlot));
-    await openCard(makeCard({ unsafe_for: [{ user_id: "user-2", display_name: "Аня" }] }));
-    fireEvent.click(screen.getByRole("button", { name: "Открыть рецепт: Борщ" }));
-    await screen.findByRole("dialog");
+    await openRecipeView(makeCard({ unsafe_for: [{ user_id: "user-2", display_name: "Аня" }] }));
 
     fireEvent.click(screen.getByRole("button", { name: "В план" }));
     const planDialog = await screen.findByRole("dialog", { name: "В план: Борщ" });
@@ -398,9 +400,7 @@ describe("recipe card from the catalog", () => {
   it("places a safe recipe with a plain «В план»", async () => {
     const setSlot = vi.fn().mockResolvedValue({});
     vi.mocked(useSetFoodPlanSlot).mockReturnValue(castMutation(setSlot));
-    await openCard(makeCard());
-    fireEvent.click(screen.getByRole("button", { name: "Открыть рецепт: Борщ" }));
-    await screen.findByRole("dialog");
+    await openRecipeView(makeCard());
 
     fireEvent.click(screen.getByRole("button", { name: "В план" }));
     const planDialog = await screen.findByRole("dialog", { name: "В план: Борщ" });
@@ -410,18 +410,14 @@ describe("recipe card from the catalog", () => {
   });
 
   it("keeps a single lime button on the card", async () => {
-    await openCard(makeCard());
-    fireEvent.click(screen.getByRole("button", { name: "Открыть рецепт: Борщ" }));
-    await screen.findByRole("dialog");
+    await openRecipeView(makeCard());
     expect(document.querySelectorAll(".cv-btn--primary")).toHaveLength(1);
   });
 
   it("saves the rating with a listed reason", async () => {
     const save = vi.fn().mockResolvedValue({});
     vi.mocked(useSetFoodFeedback).mockReturnValue(castMutation(save));
-    await openCard(makeCard());
-    fireEvent.click(screen.getByRole("button", { name: "Открыть рецепт: Борщ" }));
-    await screen.findByRole("dialog");
+    await openRecipeView(makeCard());
 
     fireEvent.click(screen.getByRole("button", { name: "Оценить на 5" }));
     fireEvent.click(screen.getByRole("checkbox", { name: "Больше не предлагать" }));
@@ -438,9 +434,7 @@ describe("recipe card from the catalog", () => {
   it("toggles the favourite mark", async () => {
     const add = vi.fn().mockResolvedValue(undefined);
     vi.mocked(useAddFoodFavorite).mockReturnValue(castMutation(add));
-    await openCard(makeCard());
-    fireEvent.click(screen.getByRole("button", { name: "Открыть рецепт: Борщ" }));
-    await screen.findByRole("dialog");
+    await openRecipeView(makeCard());
 
     fireEvent.click(screen.getByRole("button", { name: "В избранное" }));
     await waitFor(() =>
@@ -483,9 +477,7 @@ describe("own recipes", () => {
     vi.mocked(useUpdateFoodRecipe).mockReturnValue(castMutation(save));
     const remove = vi.fn().mockResolvedValue(undefined);
     vi.mocked(useDeleteFoodRecipe).mockReturnValue(castMutation(remove));
-    await openCard(makeCard({ source_code: "manual", source_name: "Свои", source_url: null, equipment: ["stove"] }));
-    fireEvent.click(screen.getByRole("button", { name: "Открыть рецепт: Борщ" }));
-    await screen.findByRole("dialog", { name: "Борщ" });
+    await openRecipeView(makeCard({ source_code: "manual", source_name: "Свои", source_url: null, equipment: ["stove"] }));
 
     fireEvent.click(screen.getByRole("button", { name: "Изменить" }));
     const form = await screen.findByRole("dialog", { name: "Изменить свой рецепт" });
@@ -508,11 +500,7 @@ describe("own recipes", () => {
       have_have: 3,
       have_total: 3,
     });
-    recipeMock.mockReturnValue(castQuery(full));
-    searchMock.mockReturnValue(castQuery({ items: [makeSummary()], next_cursor: null, hidden_by_equipment: 0 }));
-    renderPanel();
-    fireEvent.click(screen.getByRole("button", { name: "Открыть рецепт: Борщ" }));
-    await screen.findByRole("dialog");
+    await openRecipeView(full);
 
     expect(await screen.findByText(/Всё нужное уже есть дома/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Добавить недостающее/ })).toBeNull();
@@ -535,9 +523,7 @@ describe("own recipes", () => {
         members: [],
       }),
     );
-    await openCard(makeCard());
-    fireEvent.click(screen.getByRole("button", { name: "Открыть рецепт: Борщ" }));
-    await screen.findByRole("dialog");
+    await openRecipeView(makeCard());
 
     fireEvent.click(screen.getByRole("button", { name: "В план" }));
     const planDialog = await screen.findByRole("dialog", { name: "В план: Борщ" });

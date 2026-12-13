@@ -38,18 +38,18 @@ import {
 import { browserTimeZone, currentMonday, dayHeading, DEFAULT_MEALS, formatNum, isWeekendDay, mealLabel, unsafeLabel, weekDays } from "./week";
 import { CookScreen } from "./CookScreen";
 import { OwnRecipeForm } from "./OwnRecipeForm";
+import { isPhotoPlaceholder, Lightbox, Photo } from "../../ui/photo";
 
-/** Photo of the card: the proxy image or a placeholder block. */
-function RecipePhoto({ url }: { url: string | null }) {
-  const [broken, setBroken] = useState(false);
-  if (url === null || url === "food/placeholder.svg" || broken) {
-    return (
-      <div className="food-photo food-photo--empty" role="img" aria-label="Фото нет">
-        <span aria-hidden="true">🍲</span>
-      </div>
-    );
-  }
-  return <img className="food-photo" src={url} alt="" loading="lazy" onError={() => setBroken(true)} />;
+/** Photo of the card: the proxy image or a placeholder block; tap zooms. */
+function RecipePhoto({ url, title }: { url: string | null; title: string }) {
+  const [zoom, setZoom] = useState(false);
+  const zoomable = url !== null && !isPhotoPlaceholder(url);
+  return (
+    <>
+      <Photo url={url} alt={title} ratio="16 / 9" eager onOpen={zoomable ? () => setZoom(true) : undefined} />
+      {zoom && zoomable && <Lightbox url={url as string} alt={title} onClose={() => setZoom(false)} />}
+    </>
+  );
 }
 
 /** «КБЖУ и клетчатка на порцию» grid; values never change with portions. */
@@ -398,22 +398,33 @@ export interface CardPlanEntry {
 }
 
 /**
- * Recipe card: photo, rating, portions scaled locally, «есть дома», КБЖУ,
- * labels, source, «ещё N вариантов», «добавить недостающее», «В план»,
- * rating with reasons, favorites and the own-recipe form.
+ * Recipe card content: photo, rating, portions scaled locally, «есть дома»,
+ * КБЖУ, labels, source, «ещё N вариантов», «добавить недостающее», dock with
+ * the plan/cook actions, rating and the own-recipe form. Rendered in a sheet
+ * (`RecipeCard`) or as a full-screen subpage (`RecipeView`).
  */
-export function RecipeCard({
+export function RecipeCardContent({
   workspaceId,
   recipeId,
   planEntry = null,
   planEntryFull = null,
   onClose,
+  primaryCook = false,
+  chooseLabel = null,
+  onChoose = null,
+  onTitle = null,
 }: {
   workspaceId: string;
   recipeId: string;
   planEntry?: CardPlanEntry | null;
   planEntryFull?: FoodPlanEntry | null;
   onClose: () => void;
+  /** Full-screen view: «Готовить» is the primary action. */
+  primaryCook?: boolean;
+  /** Replacement flow: the primary button applies the dish instead of «В план». */
+  chooseLabel?: string | null;
+  onChoose?: (() => void) | null;
+  onTitle?: ((title: string) => void) | null;
 }) {
   const host = useHost();
   const prefs = useFoodPrefs(workspaceId);
@@ -436,6 +447,12 @@ export function RecipeCard({
 
   const data = card.data;
   const isInitial = currentId === recipeId;
+
+  useEffect(() => {
+    if (data && onTitle) {
+      onTitle(data.title);
+    }
+  }, [data, onTitle]);
 
   // A new variant starts from the entry or space portions again.
   useEffect(() => {
@@ -545,7 +562,7 @@ export function RecipeCard({
   }
 
   return (
-    <Sheet title={data?.title ?? "Рецепт"} onClose={onClose}>
+    <>
       <div className="cv-form food-card">
         {card.isPending && (
           <p className="page__state" role="status">
@@ -562,7 +579,7 @@ export function RecipeCard({
         )}
         {data && (
           <>
-            <RecipePhoto url={data.image_proxy_url} />
+            <RecipePhoto url={data.image_proxy_url} title={data.title} />
             <p className="food-card__rating">{ratingLine(data)}</p>
             <p className="food-card__meta">
               {data.total_min !== null && data.total_min !== undefined ? `${formatNum(data.total_min)} мин · ` : ""}
@@ -750,12 +767,29 @@ export function RecipeCard({
             <FeedbackSection key={data.id} workspaceId={workspaceId} card={data} />
 
             <div className="food-dock">
-              <Button variant="primary" block onClick={() => setPlanning(true)}>
-                В план
-              </Button>
-              <Button block onClick={() => setCooking(true)}>
-                Готовить
-              </Button>
+              {onChoose && chooseLabel ? (
+                <Button variant="primary" block loading={setSlot.isPending} onClick={onChoose}>
+                  {chooseLabel}
+                </Button>
+              ) : primaryCook ? (
+                <>
+                  <Button variant="primary" block onClick={() => setCooking(true)}>
+                    Готовить
+                  </Button>
+                  <Button block onClick={() => setPlanning(true)}>
+                    В план
+                  </Button>
+                </>
+              ) : (
+                <>
+                  <Button variant="primary" block onClick={() => setPlanning(true)}>
+                    В план
+                  </Button>
+                  <Button block onClick={() => setCooking(true)}>
+                    Готовить
+                  </Button>
+                </>
+              )}
             </div>
           </>
         )}
@@ -787,6 +821,35 @@ export function RecipeCard({
           onClose={() => setCooking(false)}
         />
       )}
+    </>
+  );
+}
+
+/** Recipe card in a bottom sheet (catalogue search, older entry points). */
+export function RecipeCard({
+  workspaceId,
+  recipeId,
+  planEntry = null,
+  planEntryFull = null,
+  onClose,
+}: {
+  workspaceId: string;
+  recipeId: string;
+  planEntry?: CardPlanEntry | null;
+  planEntryFull?: FoodPlanEntry | null;
+  onClose: () => void;
+}) {
+  const [title, setTitle] = useState("Рецепт");
+  return (
+    <Sheet title={title} onClose={onClose}>
+      <RecipeCardContent
+        workspaceId={workspaceId}
+        recipeId={recipeId}
+        planEntry={planEntry}
+        planEntryFull={planEntryFull}
+        onClose={onClose}
+        onTitle={setTitle}
+      />
     </Sheet>
   );
 }

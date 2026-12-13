@@ -264,17 +264,30 @@ func ownRecipeRow(ctx context.Context, q *db.Queries, wid, rid pgtype.UUID) (db.
 }
 
 // writeOwnLines replaces the ingredient lines and steps of a recipe inside
-// the write transaction.
-func writeOwnLines(ctx context.Context, q *db.Queries, rid pgtype.UUID, ingredients, steps []string) error {
+// the write transaction, storing the match the in-memory normalization
+// computed.
+func writeOwnLines(ctx context.Context, q *db.Queries, rid pgtype.UUID, norm *importer.Normalized, steps []string) error {
 	if err := q.FoodDeleteRecipeIngredients(ctx, []pgtype.UUID{rid}); err != nil {
 		return fmt.Errorf("clear ingredients: %w", err)
 	}
-	if len(ingredients) > 0 {
-		rows := make([]db.FoodCopyRecipeIngredientsParams, len(ingredients))
-		for i, raw := range ingredients {
-			rows[i] = db.FoodCopyRecipeIngredientsParams{RecipeID: rid, Pos: int32(i), Raw: raw}
+	if len(norm.Lines) > 0 {
+		rows := make([]db.FoodCopyFullLinesParams, len(norm.Lines))
+		for i, l := range norm.Lines {
+			var ing pgtype.UUID
+			if l.Known {
+				ing = l.Line.Ingredient
+			}
+			var unit *string
+			if l.Line.Unit != "" {
+				unit = &l.Line.Unit
+			}
+			rows[i] = db.FoodCopyFullLinesParams{
+				RecipeID: rid, Pos: l.Pos, Raw: l.Raw, IngredientID: ing,
+				Qty: l.Line.Qty, QtyMax: l.Line.QtyMax, Unit: unit,
+				Grams: l.Line.Grams, Optional: l.Line.Optional, IsMain: l.IsMain,
+			}
 		}
-		if _, err := q.FoodCopyRecipeIngredients(ctx, rows); err != nil {
+		if _, err := q.FoodCopyFullLines(ctx, rows); err != nil {
 			return fmt.Errorf("write ingredients: %w", err)
 		}
 	}
@@ -311,22 +324,62 @@ func writeOwnEquipment(ctx context.Context, q *db.Queries, rid pgtype.UUID, equi
 	return nil
 }
 
-// runOwnStages runs the catalogue pipeline over a single space recipe, in the
-// order the importer uses (DESIGN §3): matching, then features, then
-// allergens. Rating and duplicates are catalogue-only: a space recipe keeps
-// rating_bayes 0 and never joins a duplicate group.
-func runOwnStages(ctx context.Context, q *db.Queries, rid pgtype.UUID, match bool) error {
-	stages := []importer.Stage{}
-	if match {
-		stages = append(stages, importer.IngredientsStage())
+// normalizeOwn stores the result of the in-memory normalization of a space
+// recipe: the matched lines (when lines is true), the equipment set and the
+// computed columns. The stored row is final at write time; rating and
+// duplicates are catalogue-only, so a space recipe keeps rating_bayes 0 and
+// never joins a duplicate group. Unknown ingredient names are added to the
+// unmatched counts.
+func normalizeOwn(ctx context.Context, q *db.Queries, rid pgtype.UUID, n *importer.Normalized, steps []string, lines bool) error {
+	if lines {
+		if err := writeOwnLines(ctx, q, rid, n, steps); err != nil {
+			return err
+		}
 	}
-	stages = append(stages, importer.FeaturesStage(), importer.AllergensStage())
-	return importer.NewPipeline(stages...).Process(ctx, q, []pgtype.UUID{rid})
+	if err := writeOwnEquipment(ctx, q, rid, n.Equipment); err != nil {
+		return err
+	}
+	if err := normalizeOwnComputed(ctx, q, rid, n); err != nil {
+		return err
+	}
+	return addOwnUnmatched(ctx, q, n)
+}
+
+// normalizeOwnComputed writes the computed columns of a space recipe.
+func normalizeOwnComputed(ctx context.Context, q *db.Queries, rid pgtype.UUID, norm *importer.Normalized) error {
+	cuisine := norm.Cuisine
+	return q.FoodUpdateOwnComputed(ctx, db.FoodUpdateOwnComputedParams{
+		DishType: norm.DishType, Cuisine: &cuisine, ProteinKind: norm.Protein,
+		Kcal: norm.Kcal, Protein: norm.ProteinG, Fat: norm.Fat, Carbs: norm.Carbs,
+		Fiber: norm.Fiber, FiberPartial: norm.FiberPartial,
+		Labels: norm.Labels, NutritionComputed: norm.NutritionComputed,
+		Allergens: norm.Allergens, AllMatched: norm.AllMatched, ID: rid,
+	})
+}
+
+// addOwnUnmatched adds the unknown ingredient names of a space recipe to the
+// unmatched counts, as the ingredient stage did.
+func addOwnUnmatched(ctx context.Context, q *db.Queries, n *importer.Normalized) error {
+	counts, example := importer.UnmatchedTotals([]*importer.Normalized{n})
+	if len(counts) == 0 {
+		return nil
+	}
+	body, err := importer.MarshalUnmatched(counts, example)
+	if err != nil {
+		return err
+	}
+	return q.FoodAddUnmatched(ctx, body)
+}
+
+// loadNormalizer reads the reference data for the in-memory normalization.
+func loadNormalizer(ctx context.Context, q *db.Queries) (*importer.Normalizer, error) {
+	return importer.LoadNormalizer(ctx, q)
 }
 
 // CreateOwnRecipe adds a hand-written recipe to the space and returns its
 // card. The ingredient lines are recognised like the catalogue: the same
-// pipeline runs over the single recipe inside the write transaction.
+// in-memory normalization computes the stored values before anything is
+// written.
 func (s *Service) CreateOwnRecipe(ctx context.Context, userID, workspaceID string, in OwnRecipeInput) (RecipeCard, error) {
 	if _, err := s.Space(ctx, userID, workspaceID); err != nil {
 		return RecipeCard{}, err
@@ -385,16 +438,12 @@ func (s *Service) CreateOwnRecipe(ctx context.Context, userID, workspaceID strin
 			return fmt.Errorf("create recipe: %w", err)
 		}
 		rid = row.ID
-		if err := writeOwnLines(ctx, q, rid, stored, steps); err != nil {
+		norm, err := loadNormalizer(ctx, q)
+		if err != nil {
 			return err
 		}
-		if err := runOwnStages(ctx, q, rid, true); err != nil {
+		if err := normalizeOwn(ctx, q, rid, norm.NormalizeOwn(title, servings32, totalMin, stored, steps, equipment, in.HasEquipment), steps, true); err != nil {
 			return err
-		}
-		if in.HasEquipment {
-			if err := writeOwnEquipment(ctx, q, rid, equipment); err != nil {
-				return err
-			}
 		}
 		return nil
 	})
@@ -517,7 +566,7 @@ func (s *Service) UpdateOwnRecipe(ctx context.Context, userID, workspaceID, reci
 		}); err != nil {
 			return fmt.Errorf("update recipe: %w", err)
 		}
-		if in.Ingredients != nil || in.Steps != nil {
+		if changedScalars || in.Ingredients != nil || in.Steps != nil || in.Equipment != nil {
 			lines := ingredients
 			if in.Ingredients == nil {
 				kept, err := q.FoodRecipeCardLines(ctx, rid)
@@ -540,17 +589,19 @@ func (s *Service) UpdateOwnRecipe(ctx context.Context, userID, workspaceID, reci
 					texts[i] = st.Text
 				}
 			}
-			if err := writeOwnLines(ctx, q, rid, lines, texts); err != nil {
+			// Without an explicit equipment the stored set wins over the
+			// detected one when the text changed (as the stages did), and
+			// the detected one wins when only scalars changed.
+			equip, useEquip := equipment, in.Equipment != nil
+			if in.Equipment == nil && (in.Ingredients != nil || in.Steps != nil) {
+				useEquip = true
+			}
+			norm, err := loadNormalizer(ctx, q)
+			if err != nil {
 				return err
 			}
-		}
-		if changedScalars || in.Ingredients != nil || in.Steps != nil {
-			if err := runOwnStages(ctx, q, rid, in.Ingredients != nil); err != nil {
-				return err
-			}
-		}
-		if in.Equipment != nil || in.Ingredients != nil || in.Steps != nil {
-			if err := writeOwnEquipment(ctx, q, rid, equipment); err != nil {
+			n := norm.NormalizeOwn(title, servings32, totalMin, lines, texts, equip, useEquip)
+			if err := normalizeOwn(ctx, q, rid, n, texts, in.Ingredients != nil || in.Steps != nil); err != nil {
 				return err
 			}
 		}

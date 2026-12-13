@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/maksimkurb/cublyverse/internal/store"
+	"github.com/maksimkurb/cublyverse/internal/store/db"
 )
 
 // SourceStatus is the latest run of a source and its recipes in the catalogue.
@@ -108,4 +109,33 @@ func WriteStatus(w io.Writer, all []SourceStatus) {
 			fmt.Fprintf(w, "  last error: %s\n", r.Stats.LastError)
 		}
 	}
+}
+
+// AllergenStatus is the report of the allergen normalization over the
+// catalogue.
+type AllergenStatus struct {
+	// Recipes is the number of catalogue recipes, Unknown those that are not
+	// all_matched. ByAllergen counts recipes per allergen code.
+	Recipes, Unknown int64
+	ByAllergen       map[string]int64
+}
+
+// ReadAllergenStatus reads the report.
+func ReadAllergenStatus(ctx context.Context, q *db.Queries) (AllergenStatus, error) {
+	rows, err := q.FoodAllergenTotals(ctx)
+	if err != nil {
+		return AllergenStatus{}, fmt.Errorf("count allergens: %w", err)
+	}
+	s := AllergenStatus{ByAllergen: map[string]int64{}}
+	for _, r := range rows {
+		switch r.Allergen {
+		case "total":
+			s.Recipes = r.Recipes
+		case "unknown":
+			s.Unknown = r.Recipes
+		default:
+			s.ByAllergen[r.Allergen] = r.Recipes
+		}
+	}
+	return s, nil
 }

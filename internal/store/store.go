@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/maksimkurb/cublyverse/internal/store/db"
@@ -56,7 +57,14 @@ func (s *Store) Pool() *pgxpool.Pool { return s.pool }
 // returns nil and rolls back otherwise, so a multi-statement state change is
 // all-or-nothing.
 func (s *Store) InTx(ctx context.Context, fn func(*db.Queries) error) error {
-	tx, err := s.pool.Begin(ctx)
+	return s.InTxOptions(ctx, pgx.TxOptions{}, fn)
+}
+
+// InTxOptions is InTx with explicit transaction options (for example a
+// REPEATABLE READ snapshot shared by the food stream). The food hub reads its
+// snapshot through it (DESIGN §6).
+func (s *Store) InTxOptions(ctx context.Context, opts pgx.TxOptions, fn func(*db.Queries) error) error {
+	tx, err := s.pool.BeginTx(ctx, opts)
 	if err != nil {
 		return fmt.Errorf("begin transaction: %w", err)
 	}

@@ -677,7 +677,7 @@ NFR-PERF-5)
 
 ## F7 — Совместная работа
 
-### ⬜ F7-1 — Поток событий и присутствие · M
+### ✅ F7-1 — Поток событий и присутствие · M
 Что сделать (DESIGN §6): `store.InTxOptions`; `exclude-operation-ids` для
 `foodStream`; `GET /stream?week=` на `apiMux`; `pg_notify` вместо пустого
 нотификатора; хаб с `LISTEN` на отдельном соединении; `food_presence`;

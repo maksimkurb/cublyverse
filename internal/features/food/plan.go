@@ -179,6 +179,16 @@ func (s *Service) planWeekRange(ctx context.Context, userID, workspaceID, week s
 	return wid, monday, nil
 }
 
+// DefaultWeek returns the Monday of the current week in the time zone of the
+// space. The stream uses it when ?week= is missing.
+func (s *Service) DefaultWeek(ctx context.Context, userID, workspaceID string) (string, error) {
+	_, monday, err := s.planWeekRange(ctx, userID, workspaceID, "")
+	if err != nil {
+		return "", err
+	}
+	return formatPlanDay(monday), nil
+}
+
 // mealsOfDay returns the scheduled meals for the day: weekends use the weekend
 // list, other days the weekday one.
 func mealsOfDay(prefs Prefs, day time.Time) []string {

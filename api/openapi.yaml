@@ -4229,6 +4229,57 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
 
+  /workspaces/{id}/food/stream:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+    get:
+      operationId: foodStream
+      tags:
+        - food
+      summary: Live update stream of a food space
+      description: |
+        Server-sent events of the space: the first message is always the full
+        `snapshot`, then `change` events for plan, comments, pantry, manual
+        lines, overrides, purchases, settings and recipes, a throttled
+        `shopping` list, `presence` of members with the module open and a
+        `keepalive` every 15 seconds. A change between the subscribe and the
+        snapshot is never lost; when the server is not sure nothing was lost
+        it closes the stream and the client reconnects for a new snapshot.
+        Read it with `fetch` and `ReadableStream` (the `Authorization` header
+        cannot go through `EventSource`); close the stream when the module
+        screen goes to the background. Session only: a personal access token
+        gets `403`.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      parameters:
+        - name: week
+          in: query
+          required: false
+          description: Monday of the week the stream follows, `YYYY-MM-DD`; defaults to the current week.
+          schema:
+            type: string
+            example: 2026-12-14
+      responses:
+        "200":
+          description: The event stream.
+          content:
+            text/event-stream:
+              schema:
+                type: string
+        "400":
+          description: The week is not a Monday.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
 components:
   securitySchemes:
     bearerAuth:

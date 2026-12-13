@@ -2396,6 +2396,42 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{id}/food/stream": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Live update stream of a food space
+         * @description Server-sent events of the space: the first message is always the full
+         *     `snapshot`, then `change` events for plan, comments, pantry, manual
+         *     lines, overrides, purchases, settings and recipes, a throttled
+         *     `shopping` list, `presence` of members with the module open and a
+         *     `keepalive` every 15 seconds. A change between the subscribe and the
+         *     snapshot is never lost; when the server is not sure nothing was lost
+         *     it closes the stream and the client reconnects for a new snapshot.
+         *     Read it with `fetch` and `ReadableStream` (the `Authorization` header
+         *     cannot go through `EventSource`); close the stream when the module
+         *     screen goes to the background. Session only: a personal access token
+         *     gets `403`.
+         */
+        get: operations["foodStream"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -9456,6 +9492,47 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    foodStream: {
+        parameters: {
+            query?: {
+                /** @description Monday of the week the stream follows, `YYYY-MM-DD`; defaults to the current week. */
+                week?: string;
+            };
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The event stream. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": string;
+                };
+            };
+            /** @description The week is not a Monday. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];

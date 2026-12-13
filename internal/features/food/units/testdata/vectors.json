@@ -1,0 +1,3362 @@
+{
+  "parse": [
+    {
+      "name": "Масло растительное",
+      "input": " по вкусу",
+      "piece_grams": 0,
+      "ml_grams": 0,
+      "factor": 1,
+      "expect": {
+        "kind": "to_taste",
+        "qty": 0,
+        "qty_max": 0,
+        "unit": "",
+        "full": "по вкусу",
+        "short": "по вкусу",
+        "with_grams": "по вкусу",
+        "grams": null,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Приправа",
+      "input": "по вкусу ",
+      "piece_grams": 0,
+      "ml_grams": 0,
+      "factor": 1.5,
+      "expect": {
+        "kind": "to_taste",
+        "qty": 0,
+        "qty_max": 0,
+        "unit": "",
+        "full": "по вкусу",
+        "short": "по вкусу",
+        "with_grams": "по вкусу",
+        "grams": null,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Соль",
+      "input": "По вкусу ч. л.",
+      "piece_grams": 0,
+      "ml_grams": 1.2,
+      "factor": 2,
+      "expect": {
+        "kind": "to_taste",
+        "qty": 0,
+        "qty_max": 0,
+        "unit": "",
+        "full": "по вкусу",
+        "short": "по вкусу",
+        "with_grams": "по вкусу",
+        "grams": null,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Сахарная пудра",
+      "input": "По вкусу г",
+      "piece_grams": 0,
+      "ml_grams": 0,
+      "factor": 0.5,
+      "expect": {
+        "kind": "to_taste",
+        "qty": 0,
+        "qty_max": 0,
+        "unit": "",
+        "full": "по вкусу",
+        "short": "по вкусу",
+        "with_grams": "по вкусу",
+        "grams": null,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Зелень",
+      "input": "по-вкусу ",
+      "piece_grams": 30,
+      "ml_grams": 0,
+      "factor": 3,
+      "expect": {
+        "kind": "to_taste",
+        "qty": 0,
+        "qty_max": 0,
+        "unit": "",
+        "full": "по вкусу",
+        "short": "по вкусу",
+        "with_grams": "по вкусу",
+        "grams": null,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Соль",
+      "input": "По вкусу ",
+      "piece_grams": 0,
+      "ml_grams": 1.2,
+      "factor": 1,
+      "expect": {
+        "kind": "to_taste",
+        "qty": 0,
+        "qty_max": 0,
+        "unit": "",
+        "full": "по вкусу",
+        "short": "по вкусу",
+        "with_grams": "по вкусу",
+        "grams": null,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Бульон",
+      "input": "200 по вкусу",
+      "piece_grams": 0,
+      "ml_grams": 0,
+      "factor": 1.5,
+      "expect": {
+        "kind": "to_taste",
+        "qty": 0,
+        "qty_max": 0,
+        "unit": "",
+        "full": "по вкусу",
+        "short": "по вкусу",
+        "with_grams": "по вкусу",
+        "grams": null,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Соль",
+      "input": "повкусу ",
+      "piece_grams": 0,
+      "ml_grams": 1.2,
+      "factor": 2,
+      "expect": {
+        "kind": "to_taste",
+        "qty": 0,
+        "qty_max": 0,
+        "unit": "",
+        "full": "по вкусу",
+        "short": "по вкусу",
+        "with_grams": "по вкусу",
+        "grams": null,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Ванилин",
+      "input": "½ ч. л.",
+      "piece_grams": 0,
+      "ml_grams": 0,
+      "factor": 0.5,
+      "expect": {
+        "kind": "qty",
+        "qty": 0.5,
+        "qty_max": 0,
+        "unit": "tsp",
+        "full": "½ ч. л.",
+        "short": "½ ч. л.",
+        "with_grams": "½ ч. л.",
+        "grams": null,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Сахар",
+      "input": "\u0026#189; ч. л.",
+      "piece_grams": 0,
+      "ml_grams": 0.85,
+      "factor": 3,
+      "expect": {
+        "kind": "qty",
+        "qty": 0.5,
+        "qty_max": 0,
+        "unit": "tsp",
+        "full": "1½ ч. л.",
+        "short": "1½ ч. л.",
+        "with_grams": "1½ ч. л. (5 г)",
+        "grams": 6.375,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Сахар",
+      "input": "½ стак.",
+      "piece_grams": 0,
+      "ml_grams": 0.85,
+      "factor": 1,
+      "expect": {
+        "kind": "qty",
+        "qty": 0.5,
+        "qty_max": 0,
+        "unit": "glass",
+        "full": "½ стакана",
+        "short": "½ стак.",
+        "with_grams": "½ стак. (110 г)",
+        "grams": 106.25,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Кориандр",
+      "input": "½  ч. л.",
+      "piece_grams": 0,
+      "ml_grams": 0,
+      "factor": 1.5,
+      "expect": {
+        "kind": "qty",
+        "qty": 0.5,
+        "qty_max": 0,
+        "unit": "tsp",
+        "full": "1 ч. л.",
+        "short": "1 ч. л.",
+        "with_grams": "1 ч. л.",
+        "grams": null,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Молоко",
+      "input": "¾ стак.",
+      "piece_grams": 0,
+      "ml_grams": 1.03,
+      "factor": 2,
+      "expect": {
+        "kind": "qty",
+        "qty": 0.75,
+        "qty_max": 0,
+        "unit": "glass",
+        "full": "1½ стакана",
+        "short": "1½ стак.",
+        "with_grams": "1½ стак. (390 г)",
+        "grams": 386.25,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Сахар",
+      "input": "2 ½ стак.",
+      "piece_grams": 0,
+      "ml_grams": 0.85,
+      "factor": 0.5,
+      "expect": {
+        "kind": "qty",
+        "qty": 2.5,
+        "qty_max": 0,
+        "unit": "glass",
+        "full": "1½ стакана",
+        "short": "1½ стак.",
+        "with_grams": "1½ стак. (270 г)",
+        "grams": 265.625,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Кориандр",
+      "input": " ½  ч. л.",
+      "piece_grams": 0,
+      "ml_grams": 0,
+      "factor": 3,
+      "expect": {
+        "kind": "qty",
+        "qty": 0.5,
+        "qty_max": 0,
+        "unit": "tsp",
+        "full": "1½ ч. л.",
+        "short": "1½ ч. л.",
+        "with_grams": "1½ ч. л.",
+        "grams": null,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Разрыхлитель теста",
+      "input": "2 ½ ч. л.",
+      "piece_grams": 0,
+      "ml_grams": 0,
+      "factor": 1,
+      "expect": {
+        "kind": "qty",
+        "qty": 2.5,
+        "qty_max": 0,
+        "unit": "tsp",
+        "full": "2½ ч. л.",
+        "short": "2½ ч. л.",
+        "with_grams": "2½ ч. л.",
+        "grams": null,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Вода",
+      "input": "\u0026#8776;130 мл",
+      "piece_grams": 0,
+      "ml_grams": 1,
+      "factor": 1.5,
+      "expect": {
+        "kind": "qty",
+        "qty": 130,
+        "qty_max": 0,
+        "unit": "ml",
+        "full": "200 мл",
+        "short": "200 мл",
+        "with_grams": "200 мл",
+        "grams": 195,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Масло сливочное",
+      "input": "¼  стак.",
+      "piece_grams": 0,
+      "ml_grams": 0.95,
+      "factor": 2,
+      "expect": {
+        "kind": "qty",
+        "qty": 0.25,
+        "qty_max": 0,
+        "unit": "glass",
+        "full": "½ стакана",
+        "short": "½ стак.",
+        "with_grams": "½ стак. (120 г)",
+        "grams": 118.75,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Масло растительное",
+      "input": "1...2 ст. л.",
+      "piece_grams": 0,
+      "ml_grams": 0,
+      "factor": 0.5,
+      "expect": {
+        "kind": "qty",
+        "qty": 1,
+        "qty_max": 2,
+        "unit": "tbsp",
+        "full": "½–1 ст. л.",
+        "short": "½–1 ст. л.",
+        "with_grams": "½–1 ст. л.",
+        "grams": null,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Картофель",
+      "input": "2...3 шт",
+      "piece_grams": 0,
+      "ml_grams": 0,
+      "factor": 3,
+      "expect": {
+        "kind": "qty",
+        "qty": 2,
+        "qty_max": 3,
+        "unit": "pcs",
+        "full": "6–9 шт",
+        "short": "6–9 шт",
+        "with_grams": "6–9 шт",
+        "grams": null,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Вода",
+      "input": "2...3 ст. л.",
+      "piece_grams": 0,
+      "ml_grams": 1,
+      "factor": 1,
+      "expect": {
+        "kind": "qty",
+        "qty": 2,
+        "qty_max": 3,
+        "unit": "tbsp",
+        "full": "2–3 ст. л.",
+        "short": "2–3 ст. л.",
+        "with_grams": "2–3 ст. л. (30–45 г)",
+        "grams": 30,
+        "grams_max": 45
+      }
+    },
+    {
+      "name": "Молоко сгущенное",
+      "input": "300...400 мл",
+      "piece_grams": 0,
+      "ml_grams": 0,
+      "factor": 1.5,
+      "expect": {
+        "kind": "qty",
+        "qty": 300,
+        "qty_max": 400,
+        "unit": "ml",
+        "full": "450–600 мл",
+        "short": "450–600 мл",
+        "with_grams": "450–600 мл",
+        "grams": null,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Креветки",
+      "input": "300...400 г",
+      "piece_grams": 0,
+      "ml_grams": 0,
+      "factor": 2,
+      "expect": {
+        "kind": "qty",
+        "qty": 300,
+        "qty_max": 400,
+        "unit": "g",
+        "full": "600–800 г",
+        "short": "600–800 г",
+        "with_grams": "600–800 г",
+        "grams": 600,
+        "grams_max": 800
+      }
+    },
+    {
+      "name": "Ликер",
+      "input": "2...6 ст. л.",
+      "piece_grams": 0,
+      "ml_grams": 0,
+      "factor": 0.5,
+      "expect": {
+        "kind": "qty",
+        "qty": 2,
+        "qty_max": 6,
+        "unit": "tbsp",
+        "full": "1–3 ст. л.",
+        "short": "1–3 ст. л.",
+        "with_grams": "1–3 ст. л.",
+        "grams": null,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Сыр твердый",
+      "input": "100-150 г",
+      "piece_grams": 0,
+      "ml_grams": 0,
+      "factor": 3,
+      "expect": {
+        "kind": "qty",
+        "qty": 100,
+        "qty_max": 150,
+        "unit": "g",
+        "full": "300–450 г",
+        "short": "300–450 г",
+        "with_grams": "300–450 г",
+        "grams": 300,
+        "grams_max": 450
+      }
+    },
+    {
+      "name": "Сыр твердый",
+      "input": "150-200 г",
+      "piece_grams": 0,
+      "ml_grams": 0,
+      "factor": 1,
+      "expect": {
+        "kind": "qty",
+        "qty": 150,
+        "qty_max": 200,
+        "unit": "g",
+        "full": "150–200 г",
+        "short": "150–200 г",
+        "with_grams": "150–200 г",
+        "grams": 150,
+        "grams_max": 200
+      }
+    },
+    {
+      "name": "Форель",
+      "input": "300-400 г",
+      "piece_grams": 0,
+      "ml_grams": 0,
+      "factor": 1.5,
+      "expect": {
+        "kind": "qty",
+        "qty": 300,
+        "qty_max": 400,
+        "unit": "g",
+        "full": "450–600 г",
+        "short": "450–600 г",
+        "with_grams": "450–600 г",
+        "grams": 450,
+        "grams_max": 600
+      }
+    },
+    {
+      "name": "Сметана",
+      "input": "200-300 г",
+      "piece_grams": 0,
+      "ml_grams": 1,
+      "factor": 2,
+      "expect": {
+        "kind": "qty",
+        "qty": 200,
+        "qty_max": 300,
+        "unit": "g",
+        "full": "400–600 г",
+        "short": "400–600 г",
+        "with_grams": "400–600 г",
+        "grams": 400,
+        "grams_max": 600
+      }
+    },
+    {
+      "name": "Шампиньоны",
+      "input": "250-300 г",
+      "piece_grams": 0,
+      "ml_grams": 0,
+      "factor": 0.5,
+      "expect": {
+        "kind": "qty",
+        "qty": 250,
+        "qty_max": 300,
+        "unit": "g",
+        "full": "130–150 г",
+        "short": "130–150 г",
+        "with_grams": "130–150 г",
+        "grams": 125,
+        "grams_max": 150
+      }
+    },
+    {
+      "name": "Томатная паста",
+      "input": "50-70 г",
+      "piece_grams": 0,
+      "ml_grams": 0,
+      "factor": 3,
+      "expect": {
+        "kind": "qty",
+        "qty": 50,
+        "qty_max": 70,
+        "unit": "g",
+        "full": "150–210 г",
+        "short": "150–210 г",
+        "with_grams": "150–210 г",
+        "grams": 150,
+        "grams_max": 210
+      }
+    },
+    {
+      "name": "Крабовое мясо",
+      "input": "200-250 г",
+      "piece_grams": 0,
+      "ml_grams": 0,
+      "factor": 1,
+      "expect": {
+        "kind": "qty",
+        "qty": 200,
+        "qty_max": 250,
+        "unit": "g",
+        "full": "200–250 г",
+        "short": "200–250 г",
+        "with_grams": "200–250 г",
+        "grams": 200,
+        "grams_max": 250
+      }
+    },
+    {
+      "name": "Молоко",
+      "input": "50-70 мл",
+      "piece_grams": 0,
+      "ml_grams": 1.03,
+      "factor": 1.5,
+      "expect": {
+        "kind": "qty",
+        "qty": 50,
+        "qty_max": 70,
+        "unit": "ml",
+        "full": "80–110 мл",
+        "short": "80–110 мл",
+        "with_grams": "80–110 мл",
+        "grams": 77.25,
+        "grams_max": 108.15
+      }
+    },
+    {
+      "name": "Вода",
+      "input": "300-310 мл",
+      "piece_grams": 0,
+      "ml_grams": 1,
+      "factor": 2,
+      "expect": {
+        "kind": "qty",
+        "qty": 300,
+        "qty_max": 310,
+        "unit": "ml",
+        "full": "600–620 мл",
+        "short": "600–620 мл",
+        "with_grams": "600–620 мл",
+        "grams": 600,
+        "grams_max": 620
+      }
+    },
+    {
+      "name": "Майонез",
+      "input": "200 - 250 г",
+      "piece_grams": 0,
+      "ml_grams": 0,
+      "factor": 0.5,
+      "expect": {
+        "kind": "qty",
+        "qty": 200,
+        "qty_max": 250,
+        "unit": "g",
+        "full": "100–130 г",
+        "short": "100–130 г",
+        "with_grams": "100–130 г",
+        "grams": 100,
+        "grams_max": 125
+      }
+    },
+    {
+      "name": "Орехи грецкие",
+      "input": "0,2 - 0,5 стак.",
+      "piece_grams": 5,
+      "ml_grams": 0.5,
+      "factor": 3,
+      "expect": {
+        "kind": "qty",
+        "qty": 0.2,
+        "qty_max": 0.5,
+        "unit": "glass",
+        "full": "½–1½ стакана",
+        "short": "½–1½ стак.",
+        "with_grams": "½–1½ стак. (80–190 г)",
+        "grams": 75.00000000000001,
+        "grams_max": 187.5
+      }
+    },
+    {
+      "name": "Перец душистый",
+      "input": "8-10 шт",
+      "piece_grams": 0,
+      "ml_grams": 0,
+      "factor": 1,
+      "expect": {
+        "kind": "qty",
+        "qty": 8,
+        "qty_max": 10,
+        "unit": "pcs",
+        "full": "8–10 шт",
+        "short": "8–10 шт",
+        "with_grams": "8–10 шт",
+        "grams": null,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Утка",
+      "input": "2-2,3 кг",
+      "piece_grams": 0,
+      "ml_grams": 0,
+      "factor": 1.5,
+      "expect": {
+        "kind": "qty",
+        "qty": 2,
+        "qty_max": 2.3,
+        "unit": "kg",
+        "full": "3–3,5 кг",
+        "short": "3–3,5 кг",
+        "with_grams": "3–3,5 кг",
+        "grams": 3000,
+        "grams_max": 3449.9999999999995
+      }
+    },
+    {
+      "name": "Сахарная пудра",
+      "input": "90-120 г",
+      "piece_grams": 0,
+      "ml_grams": 0,
+      "factor": 2,
+      "expect": {
+        "kind": "qty",
+        "qty": 90,
+        "qty_max": 120,
+        "unit": "g",
+        "full": "180–240 г",
+        "short": "180–240 г",
+        "with_grams": "180–240 г",
+        "grams": 180,
+        "grams_max": 240
+      }
+    },
+    {
+      "name": "Сода",
+      "input": "1/2 ч. л.",
+      "piece_grams": 0,
+      "ml_grams": 0.9,
+      "factor": 0.5,
+      "expect": {
+        "kind": "qty",
+        "qty": 0.5,
+        "qty_max": 0,
+        "unit": "tsp",
+        "full": "½ ч. л.",
+        "short": "½ ч. л.",
+        "with_grams": "½ ч. л. (1 г)",
+        "grams": 1.125,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Лимон",
+      "input": "1/2 шт",
+      "piece_grams": 100,
+      "ml_grams": 0,
+      "factor": 3,
+      "expect": {
+        "kind": "qty",
+        "qty": 0.5,
+        "qty_max": 0,
+        "unit": "pcs",
+        "full": "1½ шт",
+        "short": "1½ шт",
+        "with_grams": "1½ шт (150 г)",
+        "grams": 150,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Сода",
+      "input": "1/4 ч. л.",
+      "piece_grams": 0,
+      "ml_grams": 0.9,
+      "factor": 1,
+      "expect": {
+        "kind": "qty",
+        "qty": 0.25,
+        "qty_max": 0,
+        "unit": "tsp",
+        "full": "½ ч. л.",
+        "short": "½ ч. л.",
+        "with_grams": "½ ч. л. (1 г)",
+        "grams": 1.125,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Орехи грецкие",
+      "input": "1/2 стак.",
+      "piece_grams": 5,
+      "ml_grams": 0.5,
+      "factor": 1.5,
+      "expect": {
+        "kind": "qty",
+        "qty": 0.5,
+        "qty_max": 0,
+        "unit": "glass",
+        "full": "1 стакан",
+        "short": "1 стак.",
+        "with_grams": "1 стак. (90 г)",
+        "grams": 93.75,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Сода гашеная уксусом",
+      "input": "1/3 ч. л.",
+      "piece_grams": 0,
+      "ml_grams": 0,
+      "factor": 2,
+      "expect": {
+        "kind": "qty",
+        "qty": 0.3333333333333333,
+        "qty_max": 0,
+        "unit": "tsp",
+        "full": "½ ч. л.",
+        "short": "½ ч. л.",
+        "with_grams": "½ ч. л.",
+        "grams": null,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Молоко",
+      "input": "1/4 стак.",
+      "piece_grams": 0,
+      "ml_grams": 1.03,
+      "factor": 0.5,
+      "expect": {
+        "kind": "qty",
+        "qty": 0.25,
+        "qty_max": 0,
+        "unit": "glass",
+        "full": "½ стакана",
+        "short": "½ стак.",
+        "with_grams": "½ стак. (30 г)",
+        "grams": 32.1875,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Петрушка",
+      "input": "1/2 пуч.",
+      "piece_grams": 30,
+      "ml_grams": 0,
+      "factor": 3,
+      "expect": {
+        "kind": "qty",
+        "qty": 0.5,
+        "qty_max": 0,
+        "unit": "bunch",
+        "full": "1½ пучка",
+        "short": "1½ пуч.",
+        "with_grams": "1½ пуч. (45 г)",
+        "grams": 45,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Сода",
+      "input": "1 1/3 ч. л.",
+      "piece_grams": 0,
+      "ml_grams": 0.9,
+      "factor": 1,
+      "expect": {
+        "kind": "qty",
+        "qty": 1.3333333333333333,
+        "qty_max": 0,
+        "unit": "tsp",
+        "full": "1½ ч. л.",
+        "short": "1½ ч. л.",
+        "with_grams": "1½ ч. л. (5 г)",
+        "grams": 6,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Свинина",
+      "input": "1 1/2 кг",
+      "piece_grams": 0,
+      "ml_grams": 0,
+      "factor": 1.5,
+      "expect": {
+        "kind": "qty",
+        "qty": 1.5,
+        "qty_max": 0,
+        "unit": "kg",
+        "full": "2,3 кг",
+        "short": "2,3 кг",
+        "with_grams": "2,3 кг",
+        "grams": 2250,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Лимон",
+      "input": "1/3-1 шт",
+      "piece_grams": 100,
+      "ml_grams": 0,
+      "factor": 2,
+      "expect": {
+        "kind": "qty",
+        "qty": 0.3333333333333333,
+        "qty_max": 1,
+        "unit": "pcs",
+        "full": "½–2 шт",
+        "short": "½–2 шт",
+        "with_grams": "½–2 шт (70–200 г)",
+        "grams": 66.66666666666666,
+        "grams_max": 200
+      }
+    },
+    {
+      "name": "Капуста краснокочанная",
+      "input": "1/4 вилок",
+      "piece_grams": 1000,
+      "ml_grams": 0,
+      "factor": 0.5,
+      "expect": {
+        "kind": "qty",
+        "qty": 0.25,
+        "qty_max": 0,
+        "unit": "head",
+        "full": "½ вилка",
+        "short": "½ вилок",
+        "with_grams": "½ вилок (130 г)",
+        "grams": 125,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Шоколад темный",
+      "input": "1/8 упак.",
+      "piece_grams": 0,
+      "ml_grams": 0,
+      "factor": 3,
+      "expect": {
+        "kind": "qty",
+        "qty": 0.125,
+        "qty_max": 0,
+        "unit": "pack",
+        "full": "½ упаковки",
+        "short": "½ упак.",
+        "with_grams": "½ упак.",
+        "grams": null,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Соль",
+      "input": "1/6 ч. л.",
+      "piece_grams": 0,
+      "ml_grams": 1.2,
+      "factor": 1,
+      "expect": {
+        "kind": "qty",
+        "qty": 0.16666666666666666,
+        "qty_max": 0,
+        "unit": "tsp",
+        "full": "½ ч. л.",
+        "short": "½ ч. л.",
+        "with_grams": "½ ч. л. (1 г)",
+        "grams": 0.9999999999999999,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Ванильный сахар",
+      "input": "1/5 ч. л.",
+      "piece_grams": 0,
+      "ml_grams": 0,
+      "factor": 1.5,
+      "expect": {
+        "kind": "qty",
+        "qty": 0.2,
+        "qty_max": 0,
+        "unit": "tsp",
+        "full": "½ ч. л.",
+        "short": "½ ч. л.",
+        "with_grams": "½ ч. л.",
+        "grams": null,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Сода",
+      "input": "0,5 ч. л.",
+      "piece_grams": 0,
+      "ml_grams": 0.9,
+      "factor": 2,
+      "expect": {
+        "kind": "qty",
+        "qty": 0.5,
+        "qty_max": 0,
+        "unit": "tsp",
+        "full": "1 ч. л.",
+        "short": "1 ч. л.",
+        "with_grams": "1 ч. л. (5 г)",
+        "grams": 4.5,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Молоко",
+      "input": "0,5 стак.",
+      "piece_grams": 0,
+      "ml_grams": 1.03,
+      "factor": 0.5,
+      "expect": {
+        "kind": "qty",
+        "qty": 0.5,
+        "qty_max": 0,
+        "unit": "glass",
+        "full": "½ стакана",
+        "short": "½ стак.",
+        "with_grams": "½ стак. (60 г)",
+        "grams": 64.375,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Апельсин",
+      "input": "0,5 шт",
+      "piece_grams": 200,
+      "ml_grams": 0,
+      "factor": 3,
+      "expect": {
+        "kind": "qty",
+        "qty": 0.5,
+        "qty_max": 0,
+        "unit": "pcs",
+        "full": "1½ шт",
+        "short": "1½ шт",
+        "with_grams": "1½ шт (300 г)",
+        "grams": 300,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Сода гашеная уксусом",
+      "input": "1,5 ч. л.",
+      "piece_grams": 0,
+      "ml_grams": 0,
+      "factor": 1,
+      "expect": {
+        "kind": "qty",
+        "qty": 1.5,
+        "qty_max": 0,
+        "unit": "tsp",
+        "full": "1½ ч. л.",
+        "short": "1½ ч. л.",
+        "with_grams": "1½ ч. л.",
+        "grams": null,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Соль",
+      "input": "3,5 ст. л.",
+      "piece_grams": 0,
+      "ml_grams": 1.2,
+      "factor": 1.5,
+      "expect": {
+        "kind": "qty",
+        "qty": 3.5,
+        "qty_max": 0,
+        "unit": "tbsp",
+        "full": "5½ ст. л.",
+        "short": "5½ ст. л.",
+        "with_grams": "5½ ст. л. (90 г)",
+        "grams": 94.5,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Перец чили",
+      "input": "0,03 кг",
+      "piece_grams": 0,
+      "ml_grams": 0,
+      "factor": 2,
+      "expect": {
+        "kind": "qty",
+        "qty": 0.03,
+        "qty_max": 0,
+        "unit": "kg",
+        "full": "60 г",
+        "short": "60 г",
+        "with_grams": "60 г",
+        "grams": 60,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Оливки зеленые",
+      "input": "0,5 бан.",
+      "piece_grams": 0,
+      "ml_grams": 0,
+      "factor": 0.5,
+      "expect": {
+        "kind": "qty",
+        "qty": 0.5,
+        "qty_max": 0,
+        "unit": "can",
+        "full": "½ банки",
+        "short": "½ бан.",
+        "with_grams": "½ бан.",
+        "grams": null,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Бульон",
+      "input": "2,0 л",
+      "piece_grams": 0,
+      "ml_grams": 0,
+      "factor": 3,
+      "expect": {
+        "kind": "qty",
+        "qty": 2,
+        "qty_max": 0,
+        "unit": "l",
+        "full": "6 л",
+        "short": "6 л",
+        "with_grams": "6 л",
+        "grams": null,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Соль",
+      "input": "0.5 ч. л.",
+      "piece_grams": 0,
+      "ml_grams": 1.2,
+      "factor": 1,
+      "expect": {
+        "kind": "qty",
+        "qty": 0.5,
+        "qty_max": 0,
+        "unit": "tsp",
+        "full": "½ ч. л.",
+        "short": "½ ч. л.",
+        "with_grams": "½ ч. л. (3 г)",
+        "grams": 3,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Крахмал",
+      "input": "0.5 стак.",
+      "piece_grams": 0,
+      "ml_grams": 0.6,
+      "factor": 1.5,
+      "expect": {
+        "kind": "qty",
+        "qty": 0.5,
+        "qty_max": 0,
+        "unit": "glass",
+        "full": "1 стакан",
+        "short": "1 стак.",
+        "with_grams": "1 стак. (110 г)",
+        "grams": 112.5,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Творог",
+      "input": "0.5 шт",
+      "piece_grams": 0,
+      "ml_grams": 0,
+      "factor": 2,
+      "expect": {
+        "kind": "qty",
+        "qty": 0.5,
+        "qty_max": 0,
+        "unit": "pcs",
+        "full": "1 шт",
+        "short": "1 шт",
+        "with_grams": "1 шт",
+        "grams": null,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Разрыхлитель теста",
+      "input": "1.5 ч. л.",
+      "piece_grams": 0,
+      "ml_grams": 0,
+      "factor": 0.5,
+      "expect": {
+        "kind": "qty",
+        "qty": 1.5,
+        "qty_max": 0,
+        "unit": "tsp",
+        "full": "1 ч. л.",
+        "short": "1 ч. л.",
+        "with_grams": "1 ч. л.",
+        "grams": null,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Лук зеленый",
+      "input": "0.1 пуч.",
+      "piece_grams": 30,
+      "ml_grams": 0,
+      "factor": 3,
+      "expect": {
+        "kind": "qty",
+        "qty": 0.1,
+        "qty_max": 0,
+        "unit": "bunch",
+        "full": "½ пучка",
+        "short": "½ пуч.",
+        "with_grams": "½ пуч. (10 г)",
+        "grams": 9.000000000000002,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Соль",
+      "input": "0.1 г",
+      "piece_grams": 0,
+      "ml_grams": 1.2,
+      "factor": 1,
+      "expect": {
+        "kind": "qty",
+        "qty": 0.1,
+        "qty_max": 0,
+        "unit": "g",
+        "full": "1 г",
+        "short": "1 г",
+        "with_grams": "1 г",
+        "grams": 0.1,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Тыква",
+      "input": "5.400 кг",
+      "piece_grams": 0,
+      "ml_grams": 0,
+      "factor": 1.5,
+      "expect": {
+        "kind": "qty",
+        "qty": 5.4,
+        "qty_max": 0,
+        "unit": "kg",
+        "full": "8,1 кг",
+        "short": "8,1 кг",
+        "with_grams": "8,1 кг",
+        "grams": 8100.000000000002,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Молоко",
+      "input": "2.5 стак.",
+      "piece_grams": 0,
+      "ml_grams": 1.03,
+      "factor": 2,
+      "expect": {
+        "kind": "qty",
+        "qty": 2.5,
+        "qty_max": 0,
+        "unit": "glass",
+        "full": "5 стаканов",
+        "short": "5 стак.",
+        "with_grams": "5 стак. (1,3 кг)",
+        "grams": 1287.5,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Чеснок",
+      "input": "2 зуб.",
+      "piece_grams": 5,
+      "ml_grams": 0,
+      "factor": 0.5,
+      "expect": {
+        "kind": "qty",
+        "qty": 2,
+        "qty_max": 0,
+        "unit": "clove",
+        "full": "1 зубчик",
+        "short": "1 зубч.",
+        "with_grams": "1 зубч. (5 г)",
+        "grams": 5,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Чеснок",
+      "input": "1 зуб.",
+      "piece_grams": 5,
+      "ml_grams": 0,
+      "factor": 3,
+      "expect": {
+        "kind": "qty",
+        "qty": 1,
+        "qty_max": 0,
+        "unit": "clove",
+        "full": "3 зубчика",
+        "short": "3 зубч.",
+        "with_grams": "3 зубч. (15 г)",
+        "grams": 15,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Чеснок",
+      "input": "3 зуб.",
+      "piece_grams": 5,
+      "ml_grams": 0,
+      "factor": 1,
+      "expect": {
+        "kind": "qty",
+        "qty": 3,
+        "qty_max": 0,
+        "unit": "clove",
+        "full": "3 зубчика",
+        "short": "3 зубч.",
+        "with_grams": "3 зубч. (15 г)",
+        "grams": 15,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Чеснок",
+      "input": "2 зуб. ",
+      "piece_grams": 5,
+      "ml_grams": 0,
+      "factor": 1.5,
+      "expect": {
+        "kind": "qty",
+        "qty": 2,
+        "qty_max": 0,
+        "unit": "clove",
+        "full": "3 зубчика",
+        "short": "3 зубч.",
+        "with_grams": "3 зубч. (15 г)",
+        "grams": 15,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Чеснок",
+      "input": "2-3  зуб.",
+      "piece_grams": 5,
+      "ml_grams": 0,
+      "factor": 2,
+      "expect": {
+        "kind": "qty",
+        "qty": 2,
+        "qty_max": 3,
+        "unit": "clove",
+        "full": "4–6 зубчиков",
+        "short": "4–6 зубч.",
+        "with_grams": "4–6 зубч. (20–30 г)",
+        "grams": 20,
+        "grams_max": 30
+      }
+    },
+    {
+      "name": "Чеснок",
+      "input": "36 зуб.",
+      "piece_grams": 5,
+      "ml_grams": 0,
+      "factor": 0.5,
+      "expect": {
+        "kind": "qty",
+        "qty": 36,
+        "qty_max": 0,
+        "unit": "clove",
+        "full": "18 зубчиков",
+        "short": "18 зубч.",
+        "with_grams": "18 зубч. (90 г)",
+        "grams": 90,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Соль",
+      "input": "2 ст. л.",
+      "piece_grams": 0,
+      "ml_grams": 1.2,
+      "factor": 3,
+      "expect": {
+        "kind": "qty",
+        "qty": 2,
+        "qty_max": 0,
+        "unit": "tbsp",
+        "full": "6 ст. л.",
+        "short": "6 ст. л.",
+        "with_grams": "6 ст. л. (110 г)",
+        "grams": 108,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Сахар",
+      "input": "1 ст. л.",
+      "piece_grams": 0,
+      "ml_grams": 0.85,
+      "factor": 1,
+      "expect": {
+        "kind": "qty",
+        "qty": 1,
+        "qty_max": 0,
+        "unit": "tbsp",
+        "full": "1 ст. л.",
+        "short": "1 ст. л.",
+        "with_grams": "1 ст. л. (15 г)",
+        "grams": 12.75,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Вода",
+      "input": "3 ст. л.",
+      "piece_grams": 0,
+      "ml_grams": 1,
+      "factor": 1.5,
+      "expect": {
+        "kind": "qty",
+        "qty": 3,
+        "qty_max": 0,
+        "unit": "tbsp",
+        "full": "4½ ст. л.",
+        "short": "4½ ст. л.",
+        "with_grams": "4½ ст. л. (70 г)",
+        "grams": 67.5,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Масло сливочное",
+      "input": "4 ст. л.",
+      "piece_grams": 0,
+      "ml_grams": 0.95,
+      "factor": 2,
+      "expect": {
+        "kind": "qty",
+        "qty": 4,
+        "qty_max": 0,
+        "unit": "tbsp",
+        "full": "8 ст. л.",
+        "short": "8 ст. л.",
+        "with_grams": "8 ст. л. (110 г)",
+        "grams": 114,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Сахар",
+      "input": "1-5 ст. л.",
+      "piece_grams": 0,
+      "ml_grams": 0.85,
+      "factor": 0.5,
+      "expect": {
+        "kind": "qty",
+        "qty": 1,
+        "qty_max": 5,
+        "unit": "tbsp",
+        "full": "½–2½ ст. л.",
+        "short": "½–2½ ст. л.",
+        "with_grams": "½–2½ ст. л. (5–30 г)",
+        "grams": 6.375,
+        "grams_max": 31.875
+      }
+    },
+    {
+      "name": "Какао-порошок",
+      "input": " 9 ст. л.",
+      "piece_grams": 0,
+      "ml_grams": 0.5,
+      "factor": 3,
+      "expect": {
+        "kind": "qty",
+        "qty": 9,
+        "qty_max": 0,
+        "unit": "tbsp",
+        "full": "27 ст. л.",
+        "short": "27 ст. л.",
+        "with_grams": "27 ст. л. (200 г)",
+        "grams": 202.5,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Мука блинная",
+      "input": "10  ст. л.",
+      "piece_grams": 0,
+      "ml_grams": 0.55,
+      "factor": 1,
+      "expect": {
+        "kind": "qty",
+        "qty": 10,
+        "qty_max": 0,
+        "unit": "tbsp",
+        "full": "10 ст. л.",
+        "short": "10 ст. л.",
+        "with_grams": "10 ст. л. (80 г)",
+        "grams": 82.5,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Масло сливочное",
+      "input": "55 ст. л.",
+      "piece_grams": 0,
+      "ml_grams": 0.95,
+      "factor": 1.5,
+      "expect": {
+        "kind": "qty",
+        "qty": 55,
+        "qty_max": 0,
+        "unit": "tbsp",
+        "full": "82½ ст. л.",
+        "short": "82½ ст. л.",
+        "with_grams": "82½ ст. л. (1,2 кг)",
+        "grams": 1175.625,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Соль",
+      "input": "1 ч. л.",
+      "piece_grams": 0,
+      "ml_grams": 1.2,
+      "factor": 2,
+      "expect": {
+        "kind": "qty",
+        "qty": 1,
+        "qty_max": 0,
+        "unit": "tsp",
+        "full": "2 ч. л.",
+        "short": "2 ч. л.",
+        "with_grams": "2 ч. л. (10 г)",
+        "grams": 12,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Приправа",
+      "input": "2 ч. л.",
+      "piece_grams": 0,
+      "ml_grams": 0,
+      "factor": 0.5,
+      "expect": {
+        "kind": "qty",
+        "qty": 2,
+        "qty_max": 0,
+        "unit": "tsp",
+        "full": "1 ч. л.",
+        "short": "1 ч. л.",
+        "with_grams": "1 ч. л.",
+        "grams": null,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Горчица",
+      "input": "3 ч. л.",
+      "piece_grams": 0,
+      "ml_grams": 0,
+      "factor": 3,
+      "expect": {
+        "kind": "qty",
+        "qty": 3,
+        "qty_max": 0,
+        "unit": "tsp",
+        "full": "9 ч. л.",
+        "short": "9 ч. л.",
+        "with_grams": "9 ч. л.",
+        "grams": null,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Кофе растворимый",
+      "input": "4 ч. л.",
+      "piece_grams": 0,
+      "ml_grams": 0,
+      "factor": 1,
+      "expect": {
+        "kind": "qty",
+        "qty": 4,
+        "qty_max": 0,
+        "unit": "tsp",
+        "full": "4 ч. л.",
+        "short": "4 ч. л.",
+        "with_grams": "4 ч. л.",
+        "grams": null,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Соль",
+      "input": "1, 5 ч. л.",
+      "piece_grams": 0,
+      "ml_grams": 1.2,
+      "factor": 1.5,
+      "expect": {
+        "kind": "qty",
+        "qty": 1.5,
+        "qty_max": 0,
+        "unit": "tsp",
+        "full": "2½ ч. л.",
+        "short": "2½ ч. л.",
+        "with_grams": "2½ ч. л. (15 г)",
+        "grams": 13.5,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Приправа",
+      "input": " 0, 5 ч. л.",
+      "piece_grams": 0,
+      "ml_grams": 0,
+      "factor": 2,
+      "expect": {
+        "kind": "qty",
+        "qty": 0.5,
+        "qty_max": 0,
+        "unit": "tsp",
+        "full": "1 ч. л.",
+        "short": "1 ч. л.",
+        "with_grams": "1 ч. л.",
+        "grams": null,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Сода",
+      "input": "2\\3 ч. л.",
+      "piece_grams": 0,
+      "ml_grams": 0.9,
+      "factor": 0.5,
+      "expect": {
+        "kind": "qty",
+        "qty": 0.6666666666666666,
+        "qty_max": 0,
+        "unit": "tsp",
+        "full": "½ ч. л.",
+        "short": "½ ч. л.",
+        "with_grams": "½ ч. л. (2 г)",
+        "grams": 1.5,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Соль",
+      "input": "3-6 ч. л.",
+      "piece_grams": 0,
+      "ml_grams": 1.2,
+      "factor": 3,
+      "expect": {
+        "kind": "qty",
+        "qty": 3,
+        "qty_max": 6,
+        "unit": "tsp",
+        "full": "9–18 ч. л.",
+        "short": "9–18 ч. л.",
+        "with_grams": "9–18 ч. л. (50–110 г)",
+        "grams": 54,
+        "grams_max": 108
+      }
+    },
+    {
+      "name": "Курица",
+      "input": "1 кг",
+      "piece_grams": 0,
+      "ml_grams": 0,
+      "factor": 1,
+      "expect": {
+        "kind": "qty",
+        "qty": 1,
+        "qty_max": 0,
+        "unit": "kg",
+        "full": "1 кг",
+        "short": "1 кг",
+        "with_grams": "1 кг",
+        "grams": 1000,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Вода",
+      "input": "1 л",
+      "piece_grams": 0,
+      "ml_grams": 1,
+      "factor": 1.5,
+      "expect": {
+        "kind": "qty",
+        "qty": 1,
+        "qty_max": 0,
+        "unit": "l",
+        "full": "1,5 л",
+        "short": "1,5 л",
+        "with_grams": "1,5 л",
+        "grams": 1500,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Филе куриное",
+      "input": "2 кг",
+      "piece_grams": 0,
+      "ml_grams": 0,
+      "factor": 2,
+      "expect": {
+        "kind": "qty",
+        "qty": 2,
+        "qty_max": 0,
+        "unit": "kg",
+        "full": "4 кг",
+        "short": "4 кг",
+        "with_grams": "4 кг",
+        "grams": 4000,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Молоко",
+      "input": "2 л",
+      "piece_grams": 0,
+      "ml_grams": 1.03,
+      "factor": 0.5,
+      "expect": {
+        "kind": "qty",
+        "qty": 2,
+        "qty_max": 0,
+        "unit": "l",
+        "full": "1 л",
+        "short": "1 л",
+        "with_grams": "1 л",
+        "grams": 1030,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Курица",
+      "input": "0, 5 кг",
+      "piece_grams": 0,
+      "ml_grams": 0,
+      "factor": 3,
+      "expect": {
+        "kind": "qty",
+        "qty": 0.5,
+        "qty_max": 0,
+        "unit": "kg",
+        "full": "1,5 кг",
+        "short": "1,5 кг",
+        "with_grams": "1,5 кг",
+        "grams": 1500,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Мацони",
+      "input": "05 л",
+      "piece_grams": 0,
+      "ml_grams": 0,
+      "factor": 1,
+      "expect": {
+        "kind": "qty",
+        "qty": 5,
+        "qty_max": 0,
+        "unit": "l",
+        "full": "5 л",
+        "short": "5 л",
+        "with_grams": "5 л",
+        "grams": null,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Молоко",
+      "input": "0.-5 л",
+      "piece_grams": 0,
+      "ml_grams": 1.03,
+      "factor": 1.5,
+      "expect": {
+        "kind": "raw",
+        "qty": 0,
+        "qty_max": 0,
+        "unit": "",
+        "full": "0.-5 л",
+        "short": "0.-5 л",
+        "with_grams": "0.-5 л",
+        "grams": null,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Баклажан",
+      "input": "5 кг",
+      "piece_grams": 0,
+      "ml_grams": 0,
+      "factor": 2,
+      "expect": {
+        "kind": "qty",
+        "qty": 5,
+        "qty_max": 0,
+        "unit": "kg",
+        "full": "10 кг",
+        "short": "10 кг",
+        "with_grams": "10 кг",
+        "grams": 10000,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Вода",
+      "input": "100 мл",
+      "piece_grams": 0,
+      "ml_grams": 1,
+      "factor": 0.5,
+      "expect": {
+        "kind": "qty",
+        "qty": 100,
+        "qty_max": 0,
+        "unit": "ml",
+        "full": "50 мл",
+        "short": "50 мл",
+        "with_grams": "50 мл",
+        "grams": 50,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Вода",
+      "input": "200 мл",
+      "piece_grams": 0,
+      "ml_grams": 1,
+      "factor": 3,
+      "expect": {
+        "kind": "qty",
+        "qty": 200,
+        "qty_max": 0,
+        "unit": "ml",
+        "full": "600 мл",
+        "short": "600 мл",
+        "with_grams": "600 мл",
+        "grams": 600,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Водка",
+      "input": "50 мл",
+      "piece_grams": 0,
+      "ml_grams": 0,
+      "factor": 1,
+      "expect": {
+        "kind": "qty",
+        "qty": 50,
+        "qty_max": 0,
+        "unit": "ml",
+        "full": "50 мл",
+        "short": "50 мл",
+        "with_grams": "50 мл",
+        "grams": null,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Кефир",
+      "input": "150 мл",
+      "piece_grams": 0,
+      "ml_grams": 0,
+      "factor": 1.5,
+      "expect": {
+        "kind": "qty",
+        "qty": 150,
+        "qty_max": 0,
+        "unit": "ml",
+        "full": "230 мл",
+        "short": "230 мл",
+        "with_grams": "230 мл",
+        "grams": null,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Вода",
+      "input": "5-6 мл",
+      "piece_grams": 0,
+      "ml_grams": 1,
+      "factor": 2,
+      "expect": {
+        "kind": "qty",
+        "qty": 5,
+        "qty_max": 6,
+        "unit": "ml",
+        "full": "10 мл",
+        "short": "10 мл",
+        "with_grams": "10 мл",
+        "grams": 10,
+        "grams_max": 12
+      }
+    },
+    {
+      "name": "Сливки",
+      "input": "100 мл мл",
+      "piece_grams": 0,
+      "ml_grams": 0,
+      "factor": 0.5,
+      "expect": {
+        "kind": "qty",
+        "qty": 100,
+        "qty_max": 0,
+        "unit": "ml",
+        "full": "50 мл",
+        "short": "50 мл",
+        "with_grams": "50 мл",
+        "grams": null,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Вода газированная",
+      "input": "360 мл",
+      "piece_grams": 0,
+      "ml_grams": 0,
+      "factor": 3,
+      "expect": {
+        "kind": "qty",
+        "qty": 360,
+        "qty_max": 0,
+        "unit": "ml",
+        "full": "1,1 л",
+        "short": "1,1 л",
+        "with_grams": "1,1 л",
+        "grams": null,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Сливки",
+      "input": "150  мл",
+      "piece_grams": 0,
+      "ml_grams": 0,
+      "factor": 1,
+      "expect": {
+        "kind": "qty",
+        "qty": 150,
+        "qty_max": 0,
+        "unit": "ml",
+        "full": "150 мл",
+        "short": "150 мл",
+        "with_grams": "150 мл",
+        "grams": null,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Масло сливочное",
+      "input": "100 г",
+      "piece_grams": 0,
+      "ml_grams": 0.95,
+      "factor": 1.5,
+      "expect": {
+        "kind": "qty",
+        "qty": 100,
+        "qty_max": 0,
+        "unit": "g",
+        "full": "150 г",
+        "short": "150 г",
+        "with_grams": "150 г",
+        "grams": 150,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Сметана",
+      "input": "200 г",
+      "piece_grams": 0,
+      "ml_grams": 1,
+      "factor": 2,
+      "expect": {
+        "kind": "qty",
+        "qty": 200,
+        "qty_max": 0,
+        "unit": "g",
+        "full": "400 г",
+        "short": "400 г",
+        "with_grams": "400 г",
+        "grams": 400,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Масло сливочное",
+      "input": "50 г",
+      "piece_grams": 0,
+      "ml_grams": 0.95,
+      "factor": 0.5,
+      "expect": {
+        "kind": "qty",
+        "qty": 50,
+        "qty_max": 0,
+        "unit": "g",
+        "full": "25 г",
+        "short": "25 г",
+        "with_grams": "25 г",
+        "grams": 25,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Масло сливочное",
+      "input": "150 г",
+      "piece_grams": 0,
+      "ml_grams": 0.95,
+      "factor": 3,
+      "expect": {
+        "kind": "qty",
+        "qty": 150,
+        "qty_max": 0,
+        "unit": "g",
+        "full": "450 г",
+        "short": "450 г",
+        "with_grams": "450 г",
+        "grams": 450,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Колбаса",
+      "input": "300 г",
+      "piece_grams": 0,
+      "ml_grams": 0,
+      "factor": 1,
+      "expect": {
+        "kind": "qty",
+        "qty": 300,
+        "qty_max": 0,
+        "unit": "g",
+        "full": "300 г",
+        "short": "300 г",
+        "with_grams": "300 г",
+        "grams": 300,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Ванилин",
+      "input": "2-4 г",
+      "piece_grams": 0,
+      "ml_grams": 0,
+      "factor": 1.5,
+      "expect": {
+        "kind": "qty",
+        "qty": 2,
+        "qty_max": 4,
+        "unit": "g",
+        "full": "3–5 г",
+        "short": "3–5 г",
+        "with_grams": "3–5 г",
+        "grams": 3,
+        "grams_max": 6
+      }
+    },
+    {
+      "name": "Сахар",
+      "input": "410 г",
+      "piece_grams": 0,
+      "ml_grams": 0.85,
+      "factor": 2,
+      "expect": {
+        "kind": "qty",
+        "qty": 410,
+        "qty_max": 0,
+        "unit": "g",
+        "full": "820 г",
+        "short": "820 г",
+        "with_grams": "820 г",
+        "grams": 820,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Масло сливочное",
+      "input": "~180 г",
+      "piece_grams": 0,
+      "ml_grams": 0.95,
+      "factor": 0.5,
+      "expect": {
+        "kind": "qty",
+        "qty": 180,
+        "qty_max": 0,
+        "unit": "g",
+        "full": "90 г",
+        "short": "90 г",
+        "with_grams": "90 г",
+        "grams": 90,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Дрожжи",
+      "input": "14  г",
+      "piece_grams": 0,
+      "ml_grams": 0,
+      "factor": 3,
+      "expect": {
+        "kind": "qty",
+        "qty": 14,
+        "qty_max": 0,
+        "unit": "g",
+        "full": "40 г",
+        "short": "40 г",
+        "with_grams": "40 г",
+        "grams": 42,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Свинина",
+      "input": "3250 г",
+      "piece_grams": 0,
+      "ml_grams": 0,
+      "factor": 1,
+      "expect": {
+        "kind": "qty",
+        "qty": 3250,
+        "qty_max": 0,
+        "unit": "g",
+        "full": "3,3 кг",
+        "short": "3,3 кг",
+        "with_grams": "3,3 кг",
+        "grams": 3250,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Лимон",
+      "input": "1 шт",
+      "piece_grams": 100,
+      "ml_grams": 0,
+      "factor": 1.5,
+      "expect": {
+        "kind": "qty",
+        "qty": 1,
+        "qty_max": 0,
+        "unit": "pcs",
+        "full": "1½ шт",
+        "short": "1½ шт",
+        "with_grams": "1½ шт (150 г)",
+        "grams": 150,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Яйцо куриное",
+      "input": "2 шт",
+      "piece_grams": 55,
+      "ml_grams": 0,
+      "factor": 2,
+      "expect": {
+        "kind": "qty",
+        "qty": 2,
+        "qty_max": 0,
+        "unit": "pcs",
+        "full": "4 шт",
+        "short": "4 шт",
+        "with_grams": "4 шт (220 г)",
+        "grams": 220,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Лук репчатый",
+      "input": "3 шт",
+      "piece_grams": 120,
+      "ml_grams": 0,
+      "factor": 0.5,
+      "expect": {
+        "kind": "qty",
+        "qty": 3,
+        "qty_max": 0,
+        "unit": "pcs",
+        "full": "1½ шт",
+        "short": "1½ шт",
+        "with_grams": "1½ шт (180 г)",
+        "grams": 180,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Морковь",
+      "input": "4 шт",
+      "piece_grams": 100,
+      "ml_grams": 0,
+      "factor": 3,
+      "expect": {
+        "kind": "qty",
+        "qty": 4,
+        "qty_max": 0,
+        "unit": "pcs",
+        "full": "12 шт",
+        "short": "12 шт",
+        "with_grams": "12 шт (1,2 кг)",
+        "grams": 1200,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Огурец",
+      "input": "03 шт",
+      "piece_grams": 120,
+      "ml_grams": 0,
+      "factor": 1,
+      "expect": {
+        "kind": "qty",
+        "qty": 3,
+        "qty_max": 0,
+        "unit": "pcs",
+        "full": "3 шт",
+        "short": "3 шт",
+        "with_grams": "3 шт (360 г)",
+        "grams": 360,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Перец душистый",
+      "input": " 7-8 шт",
+      "piece_grams": 0,
+      "ml_grams": 0,
+      "factor": 1.5,
+      "expect": {
+        "kind": "qty",
+        "qty": 7,
+        "qty_max": 8,
+        "unit": "pcs",
+        "full": "10½–12 шт",
+        "short": "10½–12 шт",
+        "with_grams": "10½–12 шт",
+        "grams": null,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Перец красный жгучий",
+      "input": "3-7 шт",
+      "piece_grams": 0,
+      "ml_grams": 0,
+      "factor": 2,
+      "expect": {
+        "kind": "qty",
+        "qty": 3,
+        "qty_max": 7,
+        "unit": "pcs",
+        "full": "6–14 шт",
+        "short": "6–14 шт",
+        "with_grams": "6–14 шт",
+        "grams": null,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Помидор",
+      "input": "2-3  шт",
+      "piece_grams": 150,
+      "ml_grams": 0,
+      "factor": 0.5,
+      "expect": {
+        "kind": "qty",
+        "qty": 2,
+        "qty_max": 3,
+        "unit": "pcs",
+        "full": "1–1½ шт",
+        "short": "1–1½ шт",
+        "with_grams": "1–1½ шт (150–230 г)",
+        "grams": 150,
+        "grams_max": 225
+      }
+    },
+    {
+      "name": "Мука пшеничная",
+      "input": "Мука",
+      "piece_grams": 0,
+      "ml_grams": 0.55,
+      "factor": 3,
+      "expect": {
+        "kind": "raw",
+        "qty": 0,
+        "qty_max": 0,
+        "unit": "",
+        "full": "Мука",
+        "short": "Мука",
+        "with_grams": "Мука",
+        "grams": null,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Листья салата",
+      "input": "Салат",
+      "piece_grams": 0,
+      "ml_grams": 0,
+      "factor": 1,
+      "expect": {
+        "kind": "raw",
+        "qty": 0,
+        "qty_max": 0,
+        "unit": "",
+        "full": "Салат",
+        "short": "Салат",
+        "with_grams": "Салат",
+        "grams": null,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Сухари панировочные",
+      "input": "Панировка",
+      "piece_grams": 0,
+      "ml_grams": 0,
+      "factor": 1.5,
+      "expect": {
+        "kind": "raw",
+        "qty": 0,
+        "qty_max": 0,
+        "unit": "",
+        "full": "Панировка",
+        "short": "Панировка",
+        "with_grams": "Панировка",
+        "grams": null,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Зелень",
+      "input": "для украшения ",
+      "piece_grams": 30,
+      "ml_grams": 0,
+      "factor": 2,
+      "expect": {
+        "kind": "raw",
+        "qty": 0,
+        "qty_max": 0,
+        "unit": "",
+        "full": "для украшения",
+        "short": "для украшения",
+        "with_grams": "для украшения",
+        "grams": null,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Глазурь",
+      "input": "з пакет.",
+      "piece_grams": 0,
+      "ml_grams": 0,
+      "factor": 0.5,
+      "expect": {
+        "kind": "raw",
+        "qty": 0,
+        "qty_max": 0,
+        "unit": "",
+        "full": "з пакет.",
+        "short": "з пакет.",
+        "with_grams": "з пакет.",
+        "grams": null,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Зелень",
+      "input": " по 1 пуч.",
+      "piece_grams": 30,
+      "ml_grams": 0,
+      "factor": 3,
+      "expect": {
+        "kind": "raw",
+        "qty": 0,
+        "qty_max": 0,
+        "unit": "",
+        "full": "по 1 пуч.",
+        "short": "по 1 пуч.",
+        "with_grams": "по 1 пуч.",
+        "grams": null,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Молоко",
+      "input": "1 стак.",
+      "piece_grams": 0,
+      "ml_grams": 1.03,
+      "factor": 1,
+      "expect": {
+        "kind": "qty",
+        "qty": 1,
+        "qty_max": 0,
+        "unit": "glass",
+        "full": "1 стакан",
+        "short": "1 стак.",
+        "with_grams": "1 стак. (260 г)",
+        "grams": 257.5,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Зелень",
+      "input": "1 пуч.",
+      "piece_grams": 30,
+      "ml_grams": 0,
+      "factor": 1.5,
+      "expect": {
+        "kind": "qty",
+        "qty": 1,
+        "qty_max": 0,
+        "unit": "bunch",
+        "full": "1½ пучка",
+        "short": "1½ пуч.",
+        "with_grams": "1½ пуч. (45 г)",
+        "grams": 45,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Соль",
+      "input": "1 щепот.",
+      "piece_grams": 0,
+      "ml_grams": 1.2,
+      "factor": 2,
+      "expect": {
+        "kind": "qty",
+        "qty": 1,
+        "qty_max": 0,
+        "unit": "pinch",
+        "full": "2 щепотки",
+        "short": "2 щепот.",
+        "with_grams": "2 щепот.",
+        "grams": null,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Икра красная",
+      "input": "1 бан.",
+      "piece_grams": 0,
+      "ml_grams": 0,
+      "factor": 0.5,
+      "expect": {
+        "kind": "qty",
+        "qty": 1,
+        "qty_max": 0,
+        "unit": "can",
+        "full": "½ банки",
+        "short": "½ бан.",
+        "with_grams": "½ бан.",
+        "grams": null,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Разрыхлитель теста",
+      "input": "1 пакет.",
+      "piece_grams": 0,
+      "ml_grams": 0,
+      "factor": 3,
+      "expect": {
+        "kind": "qty",
+        "qty": 1,
+        "qty_max": 0,
+        "unit": "packet",
+        "full": "3 пакета",
+        "short": "3 пакет.",
+        "with_grams": "3 пакет.",
+        "grams": null,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Масло подсолнечное",
+      "input": "2 стак.",
+      "piece_grams": 0,
+      "ml_grams": 0,
+      "factor": 1,
+      "expect": {
+        "kind": "qty",
+        "qty": 2,
+        "qty_max": 0,
+        "unit": "glass",
+        "full": "2 стакана",
+        "short": "2 стак.",
+        "with_grams": "2 стак.",
+        "grams": null,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Творог",
+      "input": "1 пач.",
+      "piece_grams": 0,
+      "ml_grams": 0,
+      "factor": 1.5,
+      "expect": {
+        "kind": "qty",
+        "qty": 1,
+        "qty_max": 0,
+        "unit": "box",
+        "full": "1½ пачки",
+        "short": "1½ пач.",
+        "with_grams": "1½ пач.",
+        "grams": null,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Молоко кокосовое",
+      "input": "1(400ml) бан.",
+      "piece_grams": 0,
+      "ml_grams": 0,
+      "factor": 2,
+      "expect": {
+        "kind": "raw",
+        "qty": 0,
+        "qty_max": 0,
+        "unit": "",
+        "full": "1(400ml) бан.",
+        "short": "1(400ml) бан.",
+        "with_grams": "1(400ml) бан.",
+        "grams": null,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Чай черный",
+      "input": "10 пакет.",
+      "piece_grams": 0,
+      "ml_grams": 0,
+      "factor": 0.5,
+      "expect": {
+        "kind": "qty",
+        "qty": 10,
+        "qty_max": 0,
+        "unit": "packet",
+        "full": "5 пакетов",
+        "short": "5 пакет.",
+        "with_grams": "5 пакет.",
+        "grams": null,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Шпинат",
+      "input": "35 ",
+      "piece_grams": 0,
+      "ml_grams": 0,
+      "factor": 3,
+      "expect": {
+        "kind": "qty",
+        "qty": 35,
+        "qty_max": 0,
+        "unit": "",
+        "full": "105",
+        "short": "105",
+        "with_grams": "105",
+        "grams": null,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Клубника",
+      "input": "5-7 ",
+      "piece_grams": 0,
+      "ml_grams": 0,
+      "factor": 1,
+      "expect": {
+        "kind": "qty",
+        "qty": 5,
+        "qty_max": 7,
+        "unit": "",
+        "full": "5–7",
+        "short": "5–7",
+        "with_grams": "5–7",
+        "grams": null,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Тесто слоеное бездрожжевое",
+      "input": "1 упаковка упак.",
+      "piece_grams": 0,
+      "ml_grams": 0,
+      "factor": 1.5,
+      "expect": {
+        "kind": "qty",
+        "qty": 1,
+        "qty_max": 0,
+        "unit": "pack",
+        "full": "1½ упаковки",
+        "short": "1½ упак.",
+        "with_grams": "1½ упак.",
+        "grams": null,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Тимьян",
+      "input": "4 веточ.",
+      "piece_grams": 0,
+      "ml_grams": 0,
+      "factor": 2,
+      "expect": {
+        "kind": "qty",
+        "qty": 4,
+        "qty_max": 0,
+        "unit": "sprig",
+        "full": "8 веточек",
+        "short": "8 веточ.",
+        "with_grams": "8 веточ.",
+        "grams": null,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Чеснок",
+      "input": "2-3 вилок",
+      "piece_grams": 5,
+      "ml_grams": 0,
+      "factor": 0.5,
+      "expect": {
+        "kind": "qty",
+        "qty": 2,
+        "qty_max": 3,
+        "unit": "head",
+        "full": "1–1½ вилка",
+        "short": "1–1½ вилок",
+        "with_grams": "1–1½ вилок (5–10 г)",
+        "grams": 5,
+        "grams_max": 7.5
+      }
+    },
+    {
+      "name": "Мука пшеничная",
+      "input": "",
+      "piece_grams": 0,
+      "ml_grams": 0.55,
+      "factor": 3,
+      "expect": {
+        "kind": "none",
+        "qty": 0,
+        "qty_max": 0,
+        "unit": "",
+        "full": "",
+        "short": "",
+        "with_grams": "",
+        "grams": null,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Капуста белокочанная",
+      "input": "",
+      "piece_grams": 0,
+      "ml_grams": 0,
+      "factor": 1,
+      "expect": {
+        "kind": "none",
+        "qty": 0,
+        "qty_max": 0,
+        "unit": "",
+        "full": "",
+        "short": "",
+        "with_grams": "",
+        "grams": null,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Масло растительное",
+      "input": "",
+      "piece_grams": 0,
+      "ml_grams": 0,
+      "factor": 1.5,
+      "expect": {
+        "kind": "none",
+        "qty": 0,
+        "qty_max": 0,
+        "unit": "",
+        "full": "",
+        "short": "",
+        "with_grams": "",
+        "grams": null,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Майонез",
+      "input": "",
+      "piece_grams": 0,
+      "ml_grams": 0,
+      "factor": 2,
+      "expect": {
+        "kind": "none",
+        "qty": 0,
+        "qty_max": 0,
+        "unit": "",
+        "full": "",
+        "short": "",
+        "with_grams": "",
+        "grams": null,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Сахар",
+      "input": "",
+      "piece_grams": 0,
+      "ml_grams": 0.85,
+      "factor": 0.5,
+      "expect": {
+        "kind": "none",
+        "qty": 0,
+        "qty_max": 0,
+        "unit": "",
+        "full": "",
+        "short": "",
+        "with_grams": "",
+        "grams": null,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Масло оливковое",
+      "input": "",
+      "piece_grams": 0,
+      "ml_grams": 0,
+      "factor": 3,
+      "expect": {
+        "kind": "none",
+        "qty": 0,
+        "qty_max": 0,
+        "unit": "",
+        "full": "",
+        "short": "",
+        "with_grams": "",
+        "grams": null,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Соль",
+      "input": "",
+      "piece_grams": 0,
+      "ml_grams": 1.2,
+      "factor": 1,
+      "expect": {
+        "kind": "none",
+        "qty": 0,
+        "qty_max": 0,
+        "unit": "",
+        "full": "",
+        "short": "",
+        "with_grams": "",
+        "grams": null,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Макаронные изделия",
+      "input": "",
+      "piece_grams": 0,
+      "ml_grams": 0,
+      "factor": 1.5,
+      "expect": {
+        "kind": "none",
+        "qty": 0,
+        "qty_max": 0,
+        "unit": "",
+        "full": "",
+        "short": "",
+        "with_grams": "",
+        "grams": null,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Чеснок",
+      "input": "2 зубчика",
+      "piece_grams": 5,
+      "ml_grams": 0,
+      "factor": 1,
+      "expect": {
+        "kind": "qty",
+        "qty": 2,
+        "qty_max": 0,
+        "unit": "clove",
+        "full": "2 зубчика",
+        "short": "2 зубч.",
+        "with_grams": "2 зубч. (10 г)",
+        "grams": 10,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Соль",
+      "input": "по вкусу",
+      "piece_grams": 0,
+      "ml_grams": 0,
+      "factor": 1,
+      "expect": {
+        "kind": "to_taste",
+        "qty": 0,
+        "qty_max": 0,
+        "unit": "",
+        "full": "по вкусу",
+        "short": "по вкусу",
+        "with_grams": "по вкусу",
+        "grams": null,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Мука",
+      "input": "2-3 ст. л.",
+      "piece_grams": 0,
+      "ml_grams": 0.55,
+      "factor": 1,
+      "expect": {
+        "kind": "qty",
+        "qty": 2,
+        "qty_max": 3,
+        "unit": "tbsp",
+        "full": "2–3 ст. л.",
+        "short": "2–3 ст. л.",
+        "with_grams": "2–3 ст. л. (15–25 г)",
+        "grams": 16.5,
+        "grams_max": 24.750000000000004
+      }
+    },
+    {
+      "name": "Чеснок",
+      "input": "3 зубч.",
+      "piece_grams": 5,
+      "ml_grams": 0,
+      "factor": 1,
+      "expect": {
+        "kind": "qty",
+        "qty": 3,
+        "qty_max": 0,
+        "unit": "clove",
+        "full": "3 зубчика",
+        "short": "3 зубч.",
+        "with_grams": "3 зубч. (15 г)",
+        "grams": 15,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Чеснок",
+      "input": "1½ зубчика",
+      "piece_grams": 5,
+      "ml_grams": 0,
+      "factor": 1,
+      "expect": {
+        "kind": "qty",
+        "qty": 1.5,
+        "qty_max": 0,
+        "unit": "clove",
+        "full": "1½ зубчика",
+        "short": "1½ зубч.",
+        "with_grams": "1½ зубч. (10 г)",
+        "grams": 7.5,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Сахар",
+      "input": "2,5 стакана",
+      "piece_grams": 0,
+      "ml_grams": 0.85,
+      "factor": 1,
+      "expect": {
+        "kind": "qty",
+        "qty": 2.5,
+        "qty_max": 0,
+        "unit": "glass",
+        "full": "2½ стакана",
+        "short": "2½ стак.",
+        "with_grams": "2½ стак. (530 г)",
+        "grams": 531.25,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Яйцо",
+      "input": "5 штук",
+      "piece_grams": 55,
+      "ml_grams": 0,
+      "factor": 1,
+      "expect": {
+        "kind": "qty",
+        "qty": 5,
+        "qty_max": 0,
+        "unit": "pcs",
+        "full": "5 шт",
+        "short": "5 шт",
+        "with_grams": "5 шт (280 г)",
+        "grams": 275,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Яйцо",
+      "input": "21 шт",
+      "piece_grams": 55,
+      "ml_grams": 0,
+      "factor": 1,
+      "expect": {
+        "kind": "qty",
+        "qty": 21,
+        "qty_max": 0,
+        "unit": "pcs",
+        "full": "21 шт",
+        "short": "21 шт",
+        "with_grams": "21 шт (1,2 кг)",
+        "grams": 1155,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Мука",
+      "input": "1 стакан",
+      "piece_grams": 0,
+      "ml_grams": 0.55,
+      "factor": 1,
+      "expect": {
+        "kind": "qty",
+        "qty": 1,
+        "qty_max": 0,
+        "unit": "glass",
+        "full": "1 стакан",
+        "short": "1 стак.",
+        "with_grams": "1 стак. (140 г)",
+        "grams": 137.5,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Мука",
+      "input": "11 стаканов",
+      "piece_grams": 0,
+      "ml_grams": 0.55,
+      "factor": 1,
+      "expect": {
+        "kind": "qty",
+        "qty": 11,
+        "qty_max": 0,
+        "unit": "glass",
+        "full": "11 стаканов",
+        "short": "11 стак.",
+        "with_grams": "11 стак. (1,5 кг)",
+        "grams": 1512.5000000000002,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Соль",
+      "input": "½ ч. л.",
+      "piece_grams": 0,
+      "ml_grams": 1.2,
+      "factor": 3,
+      "expect": {
+        "kind": "qty",
+        "qty": 0.5,
+        "qty_max": 0,
+        "unit": "tsp",
+        "full": "1½ ч. л.",
+        "short": "1½ ч. л.",
+        "with_grams": "1½ ч. л. (10 г)",
+        "grams": 9,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Вода",
+      "input": "1/3 стак.",
+      "piece_grams": 0,
+      "ml_grams": 1,
+      "factor": 1,
+      "expect": {
+        "kind": "qty",
+        "qty": 0.3333333333333333,
+        "qty_max": 0,
+        "unit": "glass",
+        "full": "½ стакана",
+        "short": "½ стак.",
+        "with_grams": "½ стак. (80 г)",
+        "grams": 83.33333333333333,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Сода",
+      "input": "0,1 ч. л.",
+      "piece_grams": 0,
+      "ml_grams": 0.9,
+      "factor": 1,
+      "expect": {
+        "kind": "qty",
+        "qty": 0.1,
+        "qty_max": 0,
+        "unit": "tsp",
+        "full": "½ ч. л.",
+        "short": "½ ч. л.",
+        "with_grams": "½ ч. л. (1 г)",
+        "grams": 0.45,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Мука",
+      "input": "2 кг",
+      "piece_grams": 0,
+      "ml_grams": 0.55,
+      "factor": 1,
+      "expect": {
+        "kind": "qty",
+        "qty": 2,
+        "qty_max": 0,
+        "unit": "kg",
+        "full": "2 кг",
+        "short": "2 кг",
+        "with_grams": "2 кг",
+        "grams": 2000,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Молоко",
+      "input": "1 л",
+      "piece_grams": 0,
+      "ml_grams": 1.03,
+      "factor": 1,
+      "expect": {
+        "kind": "qty",
+        "qty": 1,
+        "qty_max": 0,
+        "unit": "l",
+        "full": "1 л",
+        "short": "1 л",
+        "with_grams": "1 л",
+        "grams": 1030,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Масло",
+      "input": "1049 г",
+      "piece_grams": 0,
+      "ml_grams": 0,
+      "factor": 1,
+      "expect": {
+        "kind": "qty",
+        "qty": 1049,
+        "qty_max": 0,
+        "unit": "g",
+        "full": "1,1 кг",
+        "short": "1,1 кг",
+        "with_grams": "1,1 кг",
+        "grams": 1049,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Масло",
+      "input": "47 г",
+      "piece_grams": 0,
+      "ml_grams": 0,
+      "factor": 1,
+      "expect": {
+        "kind": "qty",
+        "qty": 47,
+        "qty_max": 0,
+        "unit": "g",
+        "full": "45 г",
+        "short": "45 г",
+        "with_grams": "45 г",
+        "grams": 47,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Масло",
+      "input": "997 г",
+      "piece_grams": 0,
+      "ml_grams": 0,
+      "factor": 1,
+      "expect": {
+        "kind": "qty",
+        "qty": 997,
+        "qty_max": 0,
+        "unit": "g",
+        "full": "1 кг",
+        "short": "1 кг",
+        "with_grams": "1 кг",
+        "grams": 997,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Вода",
+      "input": "1.5 литра",
+      "piece_grams": 0,
+      "ml_grams": 1,
+      "factor": 1,
+      "expect": {
+        "kind": "qty",
+        "qty": 1.5,
+        "qty_max": 0,
+        "unit": "l",
+        "full": "1,5 л",
+        "short": "1,5 л",
+        "with_grams": "1,5 л",
+        "grams": 1500,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Укроп",
+      "input": "3 веточки",
+      "piece_grams": 0,
+      "ml_grams": 0,
+      "factor": 1,
+      "expect": {
+        "kind": "qty",
+        "qty": 3,
+        "qty_max": 0,
+        "unit": "sprig",
+        "full": "3 веточки",
+        "short": "3 веточ.",
+        "with_grams": "3 веточ.",
+        "grams": null,
+        "grams_max": null
+      }
+    },
+    {
+      "name": "Тесто",
+      "input": "1 упаковка",
+      "piece_grams": 0,
+      "ml_grams": 0,
+      "factor": 2,
+      "expect": {
+        "kind": "qty",
+        "qty": 1,
+        "qty_max": 0,
+        "unit": "pack",
+        "full": "2 упаковки",
+        "short": "2 упак.",
+        "with_grams": "2 упак.",
+        "grams": null,
+        "grams_max": null
+      }
+    }
+  ],
+  "round": [
+    {
+      "value": 0.2,
+      "unit": "g",
+      "text": "1 г"
+    },
+    {
+      "value": 1,
+      "unit": "g",
+      "text": "1 г"
+    },
+    {
+      "value": 3,
+      "unit": "g",
+      "text": "3 г"
+    },
+    {
+      "value": 4.4,
+      "unit": "g",
+      "text": "4 г"
+    },
+    {
+      "value": 4.6,
+      "unit": "g",
+      "text": "5 г"
+    },
+    {
+      "value": 47,
+      "unit": "g",
+      "text": "45 г"
+    },
+    {
+      "value": 47.5,
+      "unit": "g",
+      "text": "50 г"
+    },
+    {
+      "value": 49.9,
+      "unit": "g",
+      "text": "50 г"
+    },
+    {
+      "value": 52,
+      "unit": "g",
+      "text": "50 г"
+    },
+    {
+      "value": 55,
+      "unit": "g",
+      "text": "60 г"
+    },
+    {
+      "value": 997,
+      "unit": "g",
+      "text": "1 кг"
+    },
+    {
+      "value": 1049,
+      "unit": "g",
+      "text": "1,1 кг"
+    },
+    {
+      "value": 1050,
+      "unit": "g",
+      "text": "1,1 кг"
+    },
+    {
+      "value": 1200,
+      "unit": "g",
+      "text": "1,2 кг"
+    },
+    {
+      "value": 1000,
+      "unit": "g",
+      "text": "1 кг"
+    },
+    {
+      "value": 2450,
+      "unit": "g",
+      "text": "2,5 кг"
+    },
+    {
+      "value": 250,
+      "unit": "ml",
+      "text": "250 мл"
+    },
+    {
+      "value": 1049,
+      "unit": "ml",
+      "text": "1,1 л"
+    },
+    {
+      "value": 997,
+      "unit": "ml",
+      "text": "1 л"
+    },
+    {
+      "value": 3,
+      "unit": "ml",
+      "text": "3 мл"
+    },
+    {
+      "value": 30,
+      "unit": "g",
+      "text": "30 г"
+    }
+  ],
+  "plural": [
+    {
+      "n": 0,
+      "forms": [
+        "зубчик",
+        "зубчика",
+        "зубчиков"
+      ],
+      "text": "зубчиков"
+    },
+    {
+      "n": 1,
+      "forms": [
+        "зубчик",
+        "зубчика",
+        "зубчиков"
+      ],
+      "text": "зубчик"
+    },
+    {
+      "n": 2,
+      "forms": [
+        "зубчик",
+        "зубчика",
+        "зубчиков"
+      ],
+      "text": "зубчика"
+    },
+    {
+      "n": 4,
+      "forms": [
+        "зубчик",
+        "зубчика",
+        "зубчиков"
+      ],
+      "text": "зубчика"
+    },
+    {
+      "n": 5,
+      "forms": [
+        "зубчик",
+        "зубчика",
+        "зубчиков"
+      ],
+      "text": "зубчиков"
+    },
+    {
+      "n": 11,
+      "forms": [
+        "зубчик",
+        "зубчика",
+        "зубчиков"
+      ],
+      "text": "зубчиков"
+    },
+    {
+      "n": 12,
+      "forms": [
+        "зубчик",
+        "зубчика",
+        "зубчиков"
+      ],
+      "text": "зубчиков"
+    },
+    {
+      "n": 14,
+      "forms": [
+        "зубчик",
+        "зубчика",
+        "зубчиков"
+      ],
+      "text": "зубчиков"
+    },
+    {
+      "n": 21,
+      "forms": [
+        "зубчик",
+        "зубчика",
+        "зубчиков"
+      ],
+      "text": "зубчик"
+    },
+    {
+      "n": 22,
+      "forms": [
+        "зубчик",
+        "зубчика",
+        "зубчиков"
+      ],
+      "text": "зубчика"
+    },
+    {
+      "n": 25,
+      "forms": [
+        "зубчик",
+        "зубчика",
+        "зубчиков"
+      ],
+      "text": "зубчиков"
+    },
+    {
+      "n": 101,
+      "forms": [
+        "зубчик",
+        "зубчика",
+        "зубчиков"
+      ],
+      "text": "зубчик"
+    },
+    {
+      "n": 111,
+      "forms": [
+        "зубчик",
+        "зубчика",
+        "зубчиков"
+      ],
+      "text": "зубчиков"
+    },
+    {
+      "n": 1.5,
+      "forms": [
+        "зубчик",
+        "зубчика",
+        "зубчиков"
+      ],
+      "text": "зубчика"
+    },
+    {
+      "n": 2.5,
+      "forms": [
+        "зубчик",
+        "зубчика",
+        "зубчиков"
+      ],
+      "text": "зубчика"
+    }
+  ]
+}

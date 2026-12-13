@@ -6175,6 +6175,9 @@ components:
       required:
         - pos
         - text
+        - text_annotated
+        - refs
+        - timers
         - image_url
         - image_proxy_url
       properties:
@@ -6184,6 +6187,20 @@ components:
         text:
           type: string
           description: Text of the step.
+        text_annotated:
+          type: string
+          nullable: true
+          description: Step text with quantities kept inline for badges (LLM markup, F2-7); `null` when the recipe is not marked up yet. The client shows it as plain text.
+        refs:
+          type: array
+          items:
+            $ref: '#/components/schemas/FoodRecipeStepRef'
+          description: Ingredient quantities named by the step; empty when the recipe is not marked up yet.
+        timers:
+          type: array
+          items:
+            $ref: '#/components/schemas/FoodRecipeStepTimer'
+          description: Timers named by the step text; empty when the recipe is not marked up yet.
         image_url:
           type: string
           nullable: true
@@ -6195,6 +6212,49 @@ components:
             Step photo through this server (a signed
             `/api/v1/images?u=…&s=…` address); `null` when the step has no
             photo.
+
+    FoodRecipeStepRef:
+      type: object
+      additionalProperties: false
+      description: One ingredient quantity named by a marked up step.
+      required:
+        - ingredient_pos
+        - share
+        - span
+      properties:
+        ingredient_pos:
+          type: integer
+          description: Position of the ingredient line the quantity is taken from.
+        share:
+          type: number
+          format: double
+          description: Share of the ingredient line used by the step (0..1].
+        span:
+          type: array
+          items:
+            type: integer
+          minItems: 2
+          maxItems: 2
+          description: Start (inclusive) and end (exclusive) of the badge text in `text_annotated`, in Unicode code points.
+
+    FoodRecipeStepTimer:
+      type: object
+      additionalProperties: false
+      description: One timer named by a marked up step.
+      required:
+        - seconds
+        - span
+      properties:
+        seconds:
+          type: integer
+          description: Timer length in seconds.
+        span:
+          type: array
+          items:
+            type: integer
+          minItems: 2
+          maxItems: 2
+          description: Start (inclusive) and end (exclusive) of the timer text in `text_annotated`, in Unicode code points.
 
     FoodRecipeVariant:
       type: object

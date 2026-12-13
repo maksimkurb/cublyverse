@@ -192,8 +192,9 @@ WHERE ri.recipe_id = $1
 ORDER BY ri.pos;
 
 -- name: FoodRecipeCardSteps :many
--- Steps of the card in order.
-SELECT pos, text, image_url
+-- Steps of the card in order, with the LLM markup when the recipe has it
+-- (F2-7): the annotated text, the ingredient refs and the timers.
+SELECT pos, text, text_annotated, refs, timers, image_url
 FROM food_recipe_steps
 WHERE recipe_id = $1
 ORDER BY pos;

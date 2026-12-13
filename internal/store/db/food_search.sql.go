@@ -429,19 +429,23 @@ func (q *Queries) FoodRecipeCardSiblings(ctx context.Context, arg FoodRecipeCard
 }
 
 const foodRecipeCardSteps = `-- name: FoodRecipeCardSteps :many
-SELECT pos, text, image_url
+SELECT pos, text, text_annotated, refs, timers, image_url
 FROM food_recipe_steps
 WHERE recipe_id = $1
 ORDER BY pos
 `
 
 type FoodRecipeCardStepsRow struct {
-	Pos      int32   `json:"pos"`
-	Text     string  `json:"text"`
-	ImageUrl *string `json:"image_url"`
+	Pos           int32   `json:"pos"`
+	Text          string  `json:"text"`
+	TextAnnotated *string `json:"text_annotated"`
+	Refs          []byte  `json:"refs"`
+	Timers        []byte  `json:"timers"`
+	ImageUrl      *string `json:"image_url"`
 }
 
-// Steps of the card in order.
+// Steps of the card in order, with the LLM markup when the recipe has it
+// (F2-7): the annotated text, the ingredient refs and the timers.
 func (q *Queries) FoodRecipeCardSteps(ctx context.Context, recipeID pgtype.UUID) ([]FoodRecipeCardStepsRow, error) {
 	rows, err := q.db.Query(ctx, foodRecipeCardSteps, recipeID)
 	if err != nil {
@@ -451,7 +455,14 @@ func (q *Queries) FoodRecipeCardSteps(ctx context.Context, recipeID pgtype.UUID)
 	items := []FoodRecipeCardStepsRow{}
 	for rows.Next() {
 		var i FoodRecipeCardStepsRow
-		if err := rows.Scan(&i.Pos, &i.Text, &i.ImageUrl); err != nil {
+		if err := rows.Scan(
+			&i.Pos,
+			&i.Text,
+			&i.TextAnnotated,
+			&i.Refs,
+			&i.Timers,
+			&i.ImageUrl,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

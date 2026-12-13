@@ -4071,3 +4071,30 @@ button.cv-row {
   color: var(--muted);
   font-size: 13px;
 }
+
+/* The add row and the week pager must not touch. */
+.food-shop .food-week__pager {
+  margin-top: 8px;
+}
+
+/* The recipe view dock sits above the sticky bottom bar, both buttons in one row. */
+.food-recipeview .food-dock {
+  display: flex;
+  gap: 8px;
+  bottom: calc(63px + env(safe-area-inset-bottom));
+}
+
+.food-recipeview .food-dock > .cv-btn--primary {
+  flex: 1;
+}
+
+.food-recipeview .food-dock > :not(.cv-btn--primary) {
+  flex: none;
+  width: auto;
+}
+
+@media (min-width: 860px) {
+  .food-recipeview .food-dock {
+    bottom: 0;
+  }
+}

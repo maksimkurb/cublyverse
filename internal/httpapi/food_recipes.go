@@ -214,7 +214,7 @@ func (h *handlers) recipeSummaryToAPI(it food.RecipeSummary) gen.FoodRecipeSumma
 		DishType: it.DishType, ProteinKind: it.ProteinKind,
 		RatingValue: it.RatingValue, RatingCount: it.RatingCount, Views: int(it.Views), Likes: it.Likes,
 		RatingBayes: it.RatingBayes,
-		Kcal: it.Kcal, Protein: it.Protein, Fat: it.Fat, Carbs: it.Carbs, Fiber: it.Fiber,
+		Kcal:        it.Kcal, Protein: it.Protein, Fat: it.Fat, Carbs: it.Carbs, Fiber: it.Fiber,
 		FiberPartial: it.FiberPartial, Labels: nonNil(it.Labels),
 		SourceCode: it.SourceCode, SourceName: it.SourceName, SourceUrl: it.SourceURL,
 		Equipment: nonNil(it.Equipment), MissingEquipment: nonNil(it.MissingEquipment),

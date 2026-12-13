@@ -320,11 +320,11 @@ func (s *Service) ShoppingList(ctx context.Context, userID, workspaceID, week st
 		productFor(p.IngredientID, p.Name)
 		key := productKeyOfIngredient(p.IngredientID)
 		row := shopping.PantryRow{
-			ProductKey:  key,
-			Qty:         p.Qty,
-			Level:       p.Level,
-			Recognised:  true,
-			Expired:     false,
+			ProductKey:   key,
+			Qty:          p.Qty,
+			Level:        p.Level,
+			Recognised:   true,
+			Expired:      false,
 			FromPurchase: false,
 		}
 		if p.Unit != nil {
@@ -434,13 +434,13 @@ func (s *Service) CreateShoppingManualLines(ctx context.Context, userID, workspa
 	}
 	// Validate everything before creating anything.
 	type prepared struct {
-		in       ShoppingManualInput
-		monday   time.Time
-		ing      pgtype.UUID
-		name     string
-		unit     *string
-		origin   string
-		id       string
+		in     ShoppingManualInput
+		monday time.Time
+		ing    pgtype.UUID
+		name   string
+		unit   *string
+		origin string
+		id     string
 	}
 	var ready []prepared
 	for _, in := range items {

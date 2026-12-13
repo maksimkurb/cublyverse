@@ -20,8 +20,8 @@ import (
 // fakeNotifyDelivery records what the scheduler sends; it is the fake clock's
 // counterpart for the messenger side.
 type fakeNotifyDelivery struct {
-	mu        sync.Mutex
-	sent      []sentNotify
+	mu         sync.Mutex
+	sent       []sentNotify
 	principals []string
 }
 

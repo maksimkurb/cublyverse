@@ -361,10 +361,10 @@ func (s *Service) feedbackForCard(ctx context.Context, wid, uid, rid pgtype.UUID
 	visible := make([]MemberFeedback, 0, len(rows))
 	for _, row := range rows {
 		visible = append(visible, MemberFeedback{
-			UserID:        workspace.FormatID(row.UserID),
-			DisplayName:   displayNameOf(row.DisplayName),
-			Stars:         starsInt(row.Stars),
-			NeverSuggest:  row.NeverSuggest,
+			UserID:       workspace.FormatID(row.UserID),
+			DisplayName:  displayNameOf(row.DisplayName),
+			Stars:        starsInt(row.Stars),
+			NeverSuggest: row.NeverSuggest,
 		})
 		if row.UserID == uid {
 			mine.Stars = starsInt(row.Stars)

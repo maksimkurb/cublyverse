@@ -63,13 +63,13 @@ func CheckVersion(current, got int32, code string) error {
 
 // Operation kinds recorded in food_applied_ops.
 const (
-	opPantryAdjust = "pantry.adjust"
-	opPantrySet    = "pantry.set"
-	opPantryQty    = "pantry.qty"
-	opPantryCreate = "pantry.create"
-	opManualAdjust = "shopping_manual.adjust"
-	opManualSet    = "shopping_manual.set"
-	opManualCreate = "shopping_manual.create"
+	opPantryAdjust   = "pantry.adjust"
+	opPantrySet      = "pantry.set"
+	opPantryQty      = "pantry.qty"
+	opPantryCreate   = "pantry.create"
+	opManualAdjust   = "shopping_manual.adjust"
+	opManualSet      = "shopping_manual.set"
+	opManualCreate   = "shopping_manual.create"
 	opShoppingBought = "shopping.bought"
 )
 

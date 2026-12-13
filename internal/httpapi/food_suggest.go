@@ -37,7 +37,7 @@ func alternativeToAPI(a food.PlanAlternative) gen.FoodPlanAlternative {
 		RecipeId: a.RecipeID, Title: a.Title, TotalMin: a.TotalMin,
 		Servings: a.Servings, DishType: a.DishType, ProteinKind: a.ProteinKind,
 		Cuisine: a.Cuisine, Course: append([]string{}, a.Course...),
-		Labels: append([]string{}, a.Labels...),
+		Labels:      append([]string{}, a.Labels...),
 		RatingBayes: a.RatingBayes, Views: a.Views,
 		Reasons: append([]string{}, a.Reasons...),
 	}

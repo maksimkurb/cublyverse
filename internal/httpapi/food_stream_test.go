@@ -108,9 +108,9 @@ func newStreamServer(t *testing.T) (*httptest.Server, string) {
 	hub.Start(context.Background())
 	t.Cleanup(hub.Close)
 	server := httptest.NewServer(New(Deps{
-		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
-		Auth:   streamAuth{user: user, stranger: stranger},
-		Food:   svc,
+		Logger:  slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Auth:    streamAuth{user: user, stranger: stranger},
+		Food:    svc,
 		FoodHub: hub,
 	}))
 	t.Cleanup(server.Close)

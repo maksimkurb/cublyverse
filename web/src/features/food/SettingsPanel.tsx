@@ -1,12 +1,13 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
-import type { FoodMeal, FoodMemberPrefs, FoodPrefs } from "../../api/client";
+import type { FoodIngredientRef, FoodMeal, FoodMemberPrefs, FoodPrefs } from "../../api/client";
 import { describeApiError } from "../../api/errors";
 import { useHost } from "../../host/HostContext";
 import { Button, Checkbox, Notice, SelectField, Switch, TextField } from "../../ui/controls";
 import { allergenLabel, cuisineLabel, equipmentLabel, reasonLabel } from "./catalog";
 import {
   useDeleteMyFoodNote,
+  useFoodIngredients,
   useFoodPrefs,
   useMyFoodPrefs,
   useUpdateFoodPrefs,
@@ -343,42 +344,143 @@ function AllergiesSection({ workspaceId, myPrefs }: { workspaceId: string; myPre
   );
 }
 
-function DietListsSection({ workspaceId, myPrefs }: { workspaceId: string; myPrefs: FoodMemberPrefs }) {
+type DietKind = "never_ingredients" | "dislike_ingredients";
+
+/** Display name of an entry: the dictionary name, or the id when names are missing. */
+function dietDisplayName(id: string, refs: ReadonlyArray<FoodIngredientRef>): string {
+  return refs.find((ref) => ref.id === id)?.name ?? id;
+}
+
+/**
+ * One editable diet list («не ем» or «не люблю»): chips by name with per-chip
+ * removal, a search-as-you-type picker from the ingredient dictionary, and a
+ * «clear» action. Writes ids, shows names.
+ */
+function DietListEditor({
+  workspaceId,
+  myPrefs,
+  kind,
+}: {
+  workspaceId: string;
+  myPrefs: FoodMemberPrefs;
+  kind: DietKind;
+}) {
+  const isNever = kind === "never_ingredients";
+  const title = isNever ? "Не ем" : "Не люблю";
+  const addLabel = isNever ? "Добавить в «не ем»" : "Добавить в «не люблю»";
   const host = useHost();
   const update = useUpdateMyFoodPrefs();
+  const ids = isNever ? myPrefs.never_ingredients : myPrefs.dislike_ingredients;
+  const refs = isNever ? (myPrefs.never ?? []) : (myPrefs.dislike ?? []);
+  const [q, setQ] = useState("");
+  const [debouncedQ, setDebouncedQ] = useState("");
   const [error, setError] = useState<string | null>(null);
 
-  async function clear(kind: "never_ingredients" | "dislike_ingredients") {
+  // The list updates while typing; the request waits 300 ms after a keystroke.
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedQ(q.trim()), 300);
+    return () => window.clearTimeout(timer);
+  }, [q]);
+
+  const suggestions = useFoodIngredients(workspaceId, debouncedQ);
+  const found = (suggestions.data ?? []).filter((item) => !ids.includes(item.id));
+
+  async function saveIds(nextIds: string[], confirmText?: string) {
     setError(null);
-    if (!(await host.showConfirm(kind === "never_ingredients" ? "Убрать всё из «не ем»?" : "Убрать всё из «не люблю»?"))) {
+    if (confirmText && !(await host.showConfirm(confirmText))) {
       return;
     }
     try {
-      const body: FoodMyPrefsBody = { [kind]: [] };
+      const body: FoodMyPrefsBody = { [kind]: nextIds };
       await update.mutateAsync({ params: { path: { id: workspaceId } }, body });
       host.haptic("success");
     } catch (cause) {
       host.haptic("error");
-      setError(`Не удалось очистить: ${describeApiError(cause)}`);
+      setError(`Не удалось сохранить: ${describeApiError(cause)}`);
     }
   }
 
+  function add(id: string) {
+    if (ids.includes(id)) {
+      return;
+    }
+    setQ("");
+    setDebouncedQ("");
+    void saveIds([...ids, id]);
+  }
+
+  function remove(id: string) {
+    void saveIds(ids.filter((item) => item !== id));
+  }
+
+  function clear() {
+    void saveIds([], isNever ? "Убрать всё из «не ем»?" : "Убрать всё из «не люблю»?");
+  }
+
+  return (
+    <div className="food-prefs__group">
+      <p className="cv-field__label">{title}</p>
+      {ids.length === 0 ? (
+        <p className="page__state">Пока пусто.</p>
+      ) : (
+        <ul className="card-list" aria-label={title}>
+          {ids.map((id) => (
+            <li key={id} className="card food-note">
+              <p className="food-note__text">{dietDisplayName(id, refs)}</p>
+              <Button
+                size="s"
+                variant="ghost"
+                aria-label={`Убрать из «${isNever ? "не ем" : "не люблю"}»: ${dietDisplayName(id, refs)}`}
+                loading={update.isPending}
+                onClick={() => remove(id)}
+              >
+                Убрать
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <TextField label={addLabel} value={q} onChange={(event) => setQ(event.target.value)} hint="Начните вводить название продукта." />
+      {debouncedQ !== "" && (
+        <div className="food-prefs__group">
+          {suggestions.isPending && (
+            <p className="page__state" role="status">
+              Ищем…
+            </p>
+          )}
+          {suggestions.isError && <Notice tone="error">Не удалось найти продукты.</Notice>}
+          {suggestions.isSuccess && found.length === 0 && <p className="page__state">Ничего не найдено.</p>}
+          {found.length > 0 && (
+            <ul className="card-list" aria-label={`Подсказки: ${title}`}>
+              {found.map((item) => (
+                <li key={item.id} className="card food-note">
+                  <p className="food-note__text">{item.name}</p>
+                  <Button size="s" variant="ghost" aria-label={`Добавить ${item.name}`} loading={update.isPending} onClick={() => add(item.id)}>
+                    Добавить
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+      {error && <Notice tone="error">{error}</Notice>}
+      <div className="food-prefs__actions">
+        <Button size="s" disabled={ids.length === 0 || update.isPending} onClick={clear}>
+          Очистить «{isNever ? "не ем" : "не люблю"}»
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+function DietListsSection({ workspaceId, myPrefs }: { workspaceId: string; myPrefs: FoodMemberPrefs }) {
   return (
     <section className="page__section" aria-label="Не ем и не люблю">
       <h2 className="page__subtitle">Не ем и не люблю</h2>
-      <p className="page__state">
-        Не ем: {formatNum(myPrefs.never_ingredients.length)} · Не люблю: {formatNum(myPrefs.dislike_ingredients.length)}
-      </p>
-      <p className="cv-field__hint">«Не люблю» добавляется из карточки блюда, «не ем» — голосом или через Hermes.</p>
-      {error && <Notice tone="error">{error}</Notice>}
-      <div className="food-prefs__actions">
-        <Button size="s" disabled={myPrefs.never_ingredients.length === 0 || update.isPending} onClick={() => void clear("never_ingredients")}>
-          Очистить «не ем»
-        </Button>
-        <Button size="s" disabled={myPrefs.dislike_ingredients.length === 0 || update.isPending} onClick={() => void clear("dislike_ingredients")}>
-          Очистить «не люблю»
-        </Button>
-      </div>
+      <p className="cv-field__hint">«Не ем» исключает блюда из подбора и поиска, «не люблю» — опускает их ниже.</p>
+      <DietListEditor workspaceId={workspaceId} myPrefs={myPrefs} kind="never_ingredients" />
+      <DietListEditor workspaceId={workspaceId} myPrefs={myPrefs} kind="dislike_ingredients" />
     </section>
   );
 }
@@ -498,6 +600,21 @@ function NotifySection({ workspaceId, myPrefs }: { workspaceId: string; myPrefs:
   );
 }
 
+/** Names of a member's diet list, or the count when names are missing. */
+function memberDietText(
+  ids: ReadonlyArray<string>,
+  refs: ReadonlyArray<FoodIngredientRef> | undefined,
+  verb: string,
+): string | null {
+  if (refs !== undefined && refs.length > 0) {
+    return `${verb}: ${refs.map((ref) => ref.name).join(", ")}`;
+  }
+  if (ids.length > 0) {
+    return `${verb}: ${formatNum(ids.length)}`;
+  }
+  return null;
+}
+
 function MembersSection({ prefs }: { prefs: FoodPrefs }) {
   if (prefs.members.length === 0) {
     return null;
@@ -506,16 +623,21 @@ function MembersSection({ prefs }: { prefs: FoodPrefs }) {
     <section className="page__section" aria-label="Участники">
       <h2 className="page__subtitle">Участники</h2>
       <ul className="card-list" aria-label="Что не едят участники">
-        {prefs.members.map((member) => (
-          <li key={member.user_id} className="card food-member">
-            <p className="food-member__name">{member.display_name || "Участник"}</p>
-            <p className="food-member__diet">
-              {member.allergens.length > 0 ? `Аллергии: ${member.allergens.map(allergenLabel).join(", ")}` : "Без аллергий"}
-              {member.never_ingredients.length > 0 && ` · не ест: ${formatNum(member.never_ingredients.length)}`}
-              {member.dislike_ingredients.length > 0 && ` · не любит: ${formatNum(member.dislike_ingredients.length)}`}
-            </p>
-          </li>
-        ))}
+        {prefs.members.map((member) => {
+          const diet = [
+            memberDietText(member.never_ingredients, member.never, "не ест"),
+            memberDietText(member.dislike_ingredients, member.dislike, "не любит"),
+          ].filter((part) => part !== null);
+          return (
+            <li key={member.user_id} className="card food-member">
+              <p className="food-member__name">{member.display_name || "Участник"}</p>
+              <p className="food-member__diet">
+                {member.allergens.length > 0 ? `Аллергии: ${member.allergens.map(allergenLabel).join(", ")}` : "Без аллергий"}
+                {diet.map((part) => ` · ${part}`).join("")}
+              </p>
+            </li>
+          );
+        })}
       </ul>
     </section>
   );

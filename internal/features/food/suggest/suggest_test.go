@@ -423,7 +423,8 @@ func TestPlanFreshUntilExpiry(t *testing.T) {
 	}
 }
 
-func TestAlternativesDifferentProteins(t *testing.T) {	in := baseInput()
+func TestAlternativesDifferentProteins(t *testing.T) {
+	in := baseInput()
 	alts := suggest.Alternatives(
 		in.Candidates, monday(), "dinner", in.WeekdayMaxMin,
 		nil, map[string]bool{}, "",

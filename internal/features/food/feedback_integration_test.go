@@ -88,7 +88,7 @@ func (f *feedbackFixture) notes(t *testing.T, user string) []food.Note {
 	return prefs.Notes
 }
 
-func fstars(v int) *int { return &v }
+func fstars(v int) *int     { return &v }
 func fstr(v string) *string { return &v }
 
 func TestSetFeedbackStarsVisibleToAll(t *testing.T) {

@@ -2613,6 +2613,62 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
 
+  /workspaces/{id}/food/ingredients:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+    get:
+      operationId: searchFoodIngredients
+      tags:
+        - food
+      summary: Search the ingredient dictionary
+      description: |
+        Prefix and stem search over the approved ingredient dictionary (name and
+        synonyms), folded the same way as the catalogue index (lower case, `ё`
+        as `е`), so `свек`, `свёкла` and `буряк` find свекла. Returns
+        `{id, name, aisle}` for the settings pickers of "never eat" and
+        "dislike". An empty query returns an empty list. Session only:
+        a personal access token gets `403`.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      parameters:
+        - name: q
+          in: query
+          required: false
+          description: Prefix of the ingredient name or synonym.
+          schema:
+            type: string
+        - name: limit
+          in: query
+          required: false
+          description: Page size, 1 to 50.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 20
+      responses:
+        "200":
+          description: Matching ingredients, best match first.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/FoodIngredientRef"
+        "400":
+          description: A filter value is invalid.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
   /workspaces/{id}/food/pantry:
     parameters:
       - $ref: "#/components/parameters/WorkspaceID"
@@ -4848,6 +4904,28 @@ components:
             $ref: '#/components/schemas/FoodMeal'
           description: Meals planned on weekends.
 
+    FoodIngredientRef:
+      type: object
+      additionalProperties: false
+      description: One approved ingredient of the dictionary with its shop aisle.
+      required:
+      - id
+      - name
+      - aisle
+      properties:
+        id:
+          type: string
+          description: Id of the ingredient.
+          example: 5b1f9d9e-0000-4000-8000-000000000001
+        name:
+          type: string
+          description: Name of the ingredient in Russian.
+          example: Свёкла
+        aisle:
+          type: string
+          description: Shop aisle code of the ingredient.
+          example: produce
+
     FoodMemberDiet:
       type: object
       additionalProperties: false
@@ -4860,6 +4938,8 @@ components:
       - allergens
       - never_ingredients
       - dislike_ingredients
+      - never
+      - dislike
       properties:
         user_id:
           type: string
@@ -4885,6 +4965,16 @@ components:
           items:
             type: string
             description: An ingredient id.
+        never:
+          type: array
+          description: Same entries as `never_ingredients` with names for display.
+          items:
+            $ref: '#/components/schemas/FoodIngredientRef'
+        dislike:
+          type: array
+          description: Same entries as `dislike_ingredients` with names for display.
+          items:
+            $ref: '#/components/schemas/FoodIngredientRef'
 
     FoodPrefs:
       type: object
@@ -5102,6 +5192,8 @@ components:
       - allergens
       - never_ingredients
       - dislike_ingredients
+      - never
+      - dislike
       - notes
       - notify
       - onboarded_at
@@ -5124,6 +5216,16 @@ components:
             type: string
             description: An ingredient id.
           description: Ids of ingredients that are disliked.
+        never:
+          type: array
+          items:
+            $ref: '#/components/schemas/FoodIngredientRef'
+          description: Same entries as `never_ingredients` with names for display.
+        dislike:
+          type: array
+          items:
+            $ref: '#/components/schemas/FoodIngredientRef'
+          description: Same entries as `dislike_ingredients` with names for display.
         notes:
           type: array
           items:

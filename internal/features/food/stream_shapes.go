@@ -198,7 +198,18 @@ func MemberDietToAPI(diet MemberDiet) gen.FoodMemberDiet {
 		Allergens:          NonNilStrings(diet.Allergens),
 		NeverIngredients:   NonNilStrings(diet.NeverIngredients),
 		DislikeIngredients: NonNilStrings(diet.DislikeIngredients),
+		Never:              IngredientRefsToAPI(diet.Never),
+		Dislike:            IngredientRefsToAPI(diet.Dislike),
 	}
+}
+
+// IngredientRefsToAPI maps dictionary entries for display; nil becomes [].
+func IngredientRefsToAPI(refs []IngredientRef) []gen.FoodIngredientRef {
+	out := make([]gen.FoodIngredientRef, 0, len(refs))
+	for _, ref := range refs {
+		out = append(out, gen.FoodIngredientRef{Id: ref.ID, Name: ref.Name, Aisle: ref.Aisle})
+	}
+	return out
 }
 
 // FoodPrefsToAPI renders the shared settings like GET /prefs (diets included).
@@ -229,6 +240,8 @@ func MemberPrefsToAPI(prefs MemberPrefs) gen.FoodMemberPrefs {
 		Allergens:          NonNilStrings(prefs.Allergens),
 		NeverIngredients:   NonNilStrings(prefs.NeverIngredients),
 		DislikeIngredients: NonNilStrings(prefs.DislikeIngredients),
+		Never:              IngredientRefsToAPI(prefs.Never),
+		Dislike:            IngredientRefsToAPI(prefs.Dislike),
 		Notes:              make([]gen.FoodNote, 0, len(prefs.Notes)),
 		Notify: gen.FoodNotify{
 			Weekly: prefs.Notify.Weekly, WeeklyAt: prefs.Notify.WeeklyAt,

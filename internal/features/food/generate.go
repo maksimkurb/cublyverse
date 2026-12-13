@@ -208,7 +208,7 @@ func (s *Service) loadSuggestPool(ctx context.Context, wid pgtype.UUID, meals []
 	}
 	knownRows, err := q.ListSuggestKnownPool(ctx, db.ListSuggestKnownPoolParams{
 		WorkspaceID: wid,
-		HasAllergy: len(allergens) > 0, Allergens: orEmptyStrings(allergens),
+		HasAllergy:  len(allergens) > 0, Allergens: orEmptyStrings(allergens),
 		NeverIds: orEmptyUUIDs(neverIDs), Equipment: orEmptyStrings(prefs.Equipment),
 		KnownLimit: suggestKnownPool,
 	})
@@ -435,7 +435,7 @@ func (s *Service) scoreCandidates(ctx context.Context, userID, workspaceID strin
 		c := suggest.Candidate{
 			ID: workspace.FormatID(r.id), Group: workspace.FormatID(r.group),
 			Title: r.title, DishType: r.dish, Protein: r.protein,
-			Course: orEmptyStrings(r.course),
+			Course:      orEmptyStrings(r.course),
 			RatingBayes: r.rating, Views: r.views, Labels: orEmptyStrings(r.labels),
 		}
 		if r.cuisine != nil {

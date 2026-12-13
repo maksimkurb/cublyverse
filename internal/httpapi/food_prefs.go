@@ -186,5 +186,10 @@ func memberPrefsToAPI(prefs food.MemberPrefs) gen.FoodMemberPrefs { return food.
 
 func mealsToAPI(meals []string) []gen.FoodMeal { return food.MealsToAPI(meals) }
 
+// ingredientRefsToAPI maps dictionary entries for display; nil becomes [].
+func ingredientRefsToAPI(refs []food.IngredientRef) []gen.FoodIngredientRef {
+	return food.IngredientRefsToAPI(refs)
+}
+
 // nonNil makes a nil list an empty one so it encodes as [] and not null.
 func nonNil(list []string) []string { return food.NonNilStrings(list) }

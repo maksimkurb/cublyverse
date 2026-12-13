@@ -35,9 +35,9 @@ type Pipeline struct{ stages []Stage }
 // NewPipeline builds a pipeline that runs the stages in the given order.
 func NewPipeline(stages ...Stage) *Pipeline { return &Pipeline{stages: stages} }
 
-// DefaultStages is the list of the stages the module has. It is empty until
-// F2-4: F2-1 only writes recipes.
-func DefaultStages() []Stage { return nil }
+// DefaultStages is the list of the stages the module has, in order. Each of
+// F2-5, F2-8 and F2-6 appends its own.
+func DefaultStages() []Stage { return []Stage{IngredientsStage()} }
 
 // Names returns the stage names in order.
 func (p *Pipeline) Names() []string {

@@ -53,6 +53,7 @@ type RecipeCardVariant struct {
 	ID          string
 	Title       string
 	RatingBayes float64
+	Views       int64
 	RatingCount int
 	SourceName  string
 }
@@ -249,7 +250,7 @@ func (s *Service) RecipeCard(ctx context.Context, userID, workspaceID, recipeID 
 	for _, v := range siblings {
 		variants = append(variants, RecipeCardVariant{
 			ID: workspace.FormatID(v.ID), Title: v.Title,
-			RatingBayes: v.RatingBayes, RatingCount: int(v.RatingCount), SourceName: v.SourceName,
+			RatingBayes: v.RatingBayes, Views: v.Views, RatingCount: int(v.RatingCount), SourceName: v.SourceName,
 		})
 	}
 	if row.CanonicalID.Valid {
@@ -257,7 +258,7 @@ func (s *Service) RecipeCard(ctx context.Context, userID, workspaceID, recipeID 
 		if err == nil {
 			variants = append(variants, RecipeCardVariant{
 				ID: workspace.FormatID(main.ID), Title: main.Title,
-				RatingBayes: main.RatingBayes, RatingCount: int(main.RatingCount), SourceName: main.SourceName,
+				RatingBayes: main.RatingBayes, Views: main.Views, RatingCount: int(main.RatingCount), SourceName: main.SourceName,
 			})
 		} else if !errors.Is(err, pgx.ErrNoRows) {
 			return RecipeCard{}, fmt.Errorf("read main version: %w", err)
@@ -266,6 +267,12 @@ func (s *Service) RecipeCard(ctx context.Context, userID, workspaceID, recipeID 
 	slices.SortFunc(variants, func(a, b RecipeCardVariant) int {
 		if a.RatingBayes != b.RatingBayes {
 			if a.RatingBayes > b.RatingBayes {
+				return -1
+			}
+			return 1
+		}
+		if a.Views != b.Views {
+			if a.Views > b.Views {
 				return -1
 			}
 			return 1

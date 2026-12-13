@@ -191,7 +191,7 @@ WITH wanted AS (
     SELECT r.id, r.dedupe_key,
            row_number() OVER (
                PARTITION BY r.dedupe_key
-               ORDER BY r.all_matched DESC, r.rating_bayes DESC,
+               ORDER BY r.all_matched DESC, r.rating_bayes DESC, r.views DESC,
                         ((r.description <> '')::int + (r.image_url IS NOT NULL)::int + (r.total_min IS NOT NULL)::int
                          + (r.kcal IS NOT NULL)::int + (r.cuisine IS NOT NULL)::int + (r.source_url IS NOT NULL)::int) DESC,
                         r.id
@@ -226,7 +226,8 @@ type FoodElectCanonicalParams struct {
 // Chooses the main version of every duplicate group among the visible
 // catalogue recipes (not hidden, source enabled) and points the others at it
 // (DESIGN §3): all_matched first, so a safe version is not hidden behind an
-// unknown one, then rating_bayes, then the number of filled fields, then id.
+// unknown one, then rating_bayes, then views (more views mean more interest),
+// then the number of filled fields, then id.
 // A recipe that is hidden, has no key or sits alone has canonical_id NULL.
 // every = true elects all groups; otherwise only the groups of the keys of
 // the recipes in ids plus extra_keys.

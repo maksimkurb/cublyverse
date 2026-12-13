@@ -136,6 +136,7 @@ type recipeLine struct {
 type recipeOpts struct {
 	Title      string
 	Rating     float64
+	Views      int64
 	Cuisine    *string
 	Dish       string
 	TotalMin   *int
@@ -200,9 +201,9 @@ func (f *searchFixture) recipe(t *testing.T, key string, o recipeOpts) {
 	}
 	var id string
 	if err := f.st.Pool().QueryRow(ctx,
-		`INSERT INTO food_recipes (source, source_id, title, servings, cuisine, dish_type, total_min, labels, fiber, rating_bayes, rating_count, allergens, all_matched, source_url)
-		 VALUES ($1, $2, $3, 4, $4, $5, $6, $7, $8, $9, 10, $10, $11, $12) RETURNING id::text`,
-		source, key, o.Title, cuisine, o.Dish, totalMin, orEmptyStr(o.Labels), fiber, o.Rating, orEmptyStr(o.Allergens), matched, o.SourceURL).Scan(&id); err != nil {
+		`INSERT INTO food_recipes (source, source_id, title, servings, cuisine, dish_type, total_min, labels, fiber, rating_bayes, rating_count, views, allergens, all_matched, source_url)
+		 VALUES ($1, $2, $3, 4, $4, $5, $6, $7, $8, $9, 10, $10, $11, $12, $13) RETURNING id::text`,
+		source, key, o.Title, cuisine, o.Dish, totalMin, orEmptyStr(o.Labels), fiber, o.Rating, o.Views, orEmptyStr(o.Allergens), matched, o.SourceURL).Scan(&id); err != nil {
 		t.Fatalf("insert recipe %s: %v", key, err)
 	}
 	f.ids[key] = id
@@ -361,6 +362,54 @@ func TestSearchFiltersOrderingAndCursor(t *testing.T) {
 		}
 		if got := titles(list); !slices.Equal(got, tc.want) {
 			t.Errorf("%s = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
+func TestSearchViewTieBreak(t *testing.T) {
+	f := newSearchFixture(t)
+	ctx := context.Background()
+	owner, space := f.space(t)
+	f.recipe(t, "views-high", recipeOpts{
+		Title: "Вью популярный", Rating: 4.6, Views: 5000, Dish: "main",
+		Equipment: []string{"stove"},
+		Lines: []recipeLine{{Ing: "мука", Raw: "мука 100 г", Qty: pfloat(100), Unit: str("g"), Grams: pfloat(100)}},
+	})
+	f.recipe(t, "views-low", recipeOpts{
+		Title: "Вью тихий", Rating: 4.6, Views: 500, Dish: "main",
+		Equipment: []string{"stove"},
+		Lines: []recipeLine{{Ing: "мука", Raw: "мука 100 г", Qty: pfloat(100), Unit: str("g"), Grams: pfloat(100)}},
+	})
+	// Without q the order is (rating_bayes, views, id): more views first.
+	full, err := f.svc.SearchRecipes(ctx, owner, space, food.SearchFilter{Limit: 50})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := titles(full)
+	hi, lo := slices.Index(got, "Вью популярный"), slices.Index(got, "Вью тихий")
+	if hi < 0 || lo < 0 || hi > lo {
+		t.Fatalf("rating order = %v, want popular before quiet", got)
+	}
+	// With q the equal scores break by views too, and the one-per-page cursor
+	// visits both exactly once.
+	first, err := f.svc.SearchRecipes(ctx, owner, space, food.SearchFilter{Q: "вью", Limit: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := f.svc.SearchRecipes(ctx, owner, space, food.SearchFilter{Q: "вью", Limit: 1, Cursor: first.NextCursor})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := append(titles(first), titles(second)...); !slices.Equal(got, []string{"Вью популярный", "Вью тихий"}) {
+		t.Fatalf("text pages = %v, want popular then quiet", got)
+	}
+	if second.NextCursor != "" {
+		third, err := f.svc.SearchRecipes(ctx, owner, space, food.SearchFilter{Q: "вью", Limit: 1, Cursor: second.NextCursor})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(third.Items) != 0 {
+			t.Fatalf("third page = %v, want empty", titles(third))
 		}
 	}
 }

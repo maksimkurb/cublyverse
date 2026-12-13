@@ -104,11 +104,13 @@ type RecipeList struct {
 	HasHiddenEquipment bool
 }
 
-// searchCursor is the keyset of the last examined row. Kind is "r" for the
-// rating order and "s" for the text-score order; Value is that order's key.
+// searchCursor is the keyset of the last row: the order key (rating_bayes or
+// text score), the tie-break views, and the id. Kind is "r" for the rating
+// order and "s" for the text-score order.
 type searchCursor struct {
 	Kind  string  `json:"k"`
 	Value float64 `json:"v"`
+	Views int64   `json:"w"`
 	ID    string  `json:"id"`
 }
 
@@ -354,27 +356,28 @@ func (s *Service) SearchRecipes(ctx context.Context, userID, workspaceID string,
 	}
 
 	out := RecipeList{Items: []RecipeSummary{}, HiddenByEquipment: hidden, HasHiddenEquipment: hidden > 0}
-	cursorValue, cursorID := cursor.Value, cursor.ID
-	var lastReturnedKey float64
-	var lastReturnedID string
+	cursorPos := searchPos{Value: cursor.Value, Views: cursor.Views, ID: cursor.ID}
+	var lastReturned searchPos
+	var haveReturned bool
 	if f.Cursor == "" {
-		cursorID = ""
+		cursorPos.ID = ""
 	}
 	for len(out.Items) < limit {
 		batchSize := int32(searchBatchSize)
 		var rows []searchRow
+		var idCursor pgtype.UUID
+		if cursorPos.ID != "" {
+			idCursor, _ = workspace.ParseID(cursorPos.ID)
+		}
 		if textMode {
-			var idCursor pgtype.UUID
-			if cursorID != "" {
-				idCursor, _ = workspace.ParseID(cursorID)
-			}
 			dbRows, err := q.SearchFoodRecipesByScore(ctx, db.SearchFoodRecipesByScoreParams{
 				WorkspaceID: wid, QueryText: textPart, Cuisine: f.Cuisine, MaxMin: maxMinParam(f.MaxMin),
 				Labels: orEmpty(labels), DishTypes: orEmpty(dishTypes),
 				HasAllergy: hasAllergy, Allergens: orEmpty(allergens), NeverIds: orEmpty(neverIDs),
 				IngredientIds: orEmpty(ingredientIDs), Equipment: orEmpty(prefs.Equipment),
 				RequireEquipment: !f.ShowAllEquipment,
-				ScoreCursor: float64Ptr(cursorValue, f.Cursor != ""),
+				ScoreCursor: float64Ptr(cursorPos.Value, f.Cursor != ""),
+				ViewsCursor: int64Ptr(cursorPos.Views, f.Cursor != ""),
 				IDCursor:    idCursor,
 				PageSize:    batchSize,
 			})
@@ -385,19 +388,16 @@ func (s *Service) SearchRecipes(ctx context.Context, userID, workspaceID string,
 				rows = append(rows, searchRow{row: r, score: r.Score})
 			}
 		} else {
-			var idCursor pgtype.UUID
-			if cursorID != "" {
-				idCursor, _ = workspace.ParseID(cursorID)
-			}
 			dbRows, err := q.SearchFoodRecipesByRating(ctx, db.SearchFoodRecipesByRatingParams{
 				WorkspaceID: wid, Cuisine: f.Cuisine, MaxMin: maxMinParam(f.MaxMin),
 				Labels: orEmpty(labels), DishTypes: orEmpty(dishTypes),
 				HasAllergy: hasAllergy, Allergens: orEmpty(allergens), NeverIds: orEmpty(neverIDs),
 				IngredientIds: orEmpty(ingredientIDs), Equipment: orEmpty(prefs.Equipment),
 				RequireEquipment: !f.ShowAllEquipment,
-				RatingCursor: float64Ptr(cursorValue, f.Cursor != "" || cursorValue != 0),
-				IDCursor:     idCursor,
-				PageSize:     batchSize,
+				RatingCursor: float64Ptr(cursorPos.Value, f.Cursor != "" || cursorPos.Value != 0),
+				ViewsCursor: int64Ptr(cursorPos.Views, f.Cursor != "" || cursorPos.Value != 0),
+				IDCursor:    idCursor,
+				PageSize:    batchSize,
 			})
 			if err != nil {
 				return RecipeList{}, fmt.Errorf("search recipes: %w", err)
@@ -409,24 +409,32 @@ func (s *Service) SearchRecipes(ctx context.Context, userID, workspaceID string,
 		if len(rows) == 0 {
 			break
 		}
-		kept, examinedKey, examinedID, returnedKey, returnedID, err := s.filterSearchBatch(ctx, userID, workspaceID, rows, textMode, neverNames, f.HaveMin, limit-len(out.Items))
+		kept, examined, returned, hasReturned, err := s.filterSearchBatch(ctx, userID, workspaceID, rows, textMode, neverNames, f.HaveMin, limit-len(out.Items))
 		if err != nil {
 			return RecipeList{}, err
 		}
 		out.Items = append(out.Items, kept...)
-		cursorValue, cursorID = examinedKey, examinedID
-		if len(kept) > 0 {
-			lastReturnedKey, lastReturnedID = returnedKey, returnedID
+		cursorPos = examined
+		if hasReturned {
+			lastReturned, haveReturned = returned, true
 		}
 		if len(rows) < searchBatchSize {
 			break
 		}
 	}
-	if len(out.Items) == limit && lastReturnedID != "" {
+	if len(out.Items) == limit && haveReturned {
 		// There may be more: the last batch was full or rows were skipped.
-		out.NextCursor = encodeSearchCursor(searchCursor{Kind: kind, Value: lastReturnedKey, ID: lastReturnedID})
+		out.NextCursor = encodeSearchCursor(searchCursor{Kind: kind, Value: lastReturned.Value, Views: lastReturned.Views, ID: lastReturned.ID})
 	}
 	return out, nil
+}
+
+// searchPos is the keyset position in the order: the order value
+// (rating_bayes or text score), the tie-break views, and the id.
+type searchPos struct {
+	Value float64
+	Views int64
+	ID    string
 }
 
 func maxMinParam(maxMin *int) *int32 {
@@ -438,6 +446,13 @@ func maxMinParam(maxMin *int) *int32 {
 }
 
 func float64Ptr(v float64, ok bool) *float64 {
+	if !ok {
+		return nil
+	}
+	return &v
+}
+
+func int64Ptr(v int64, ok bool) *int64 {
 	if !ok {
 		return nil
 	}
@@ -458,11 +473,27 @@ func (r searchRow) id() pgtype.UUID {
 	return r.rating.ID
 }
 
+func (r searchRow) views() int64 {
+	if r.row.ID.Valid {
+		return r.row.Views
+	}
+	return r.rating.Views
+}
+
+func (r searchRow) pos() searchPos {
+	key := r.rating.RatingBayes
+	return searchPos{Value: key, Views: r.views(), ID: workspace.FormatID(r.id())}
+}
+
+func (r searchRow) scorePos(score float64) searchPos {
+	return searchPos{Value: score, Views: r.views(), ID: workspace.FormatID(r.id())}
+}
+
 // filterSearchBatch drops the rows the Go checks hide (never-eat text, have
-// share), builds the summaries of up to want kept rows, and reports the keys
-// of the last examined row (to continue the scan) and of the last kept row
-// (the next page starts after it).
-func (s *Service) filterSearchBatch(ctx context.Context, userID, workspaceID string, rows []searchRow, textMode bool, neverNames []string, haveMin *float64, want int) (kept []RecipeSummary, examinedKey float64, examinedID string, returnedKey float64, returnedID string, err error) {
+// share), builds the summaries of up to want kept rows, and reports the
+// position of the last examined row (to continue the scan) and of the last
+// kept row (the next page starts after it).
+func (s *Service) filterSearchBatch(ctx context.Context, userID, workspaceID string, rows []searchRow, textMode bool, neverNames []string, haveMin *float64, want int) (kept []RecipeSummary, examined, returned searchPos, hasReturned bool, err error) {
 	ids := make([]pgtype.UUID, 0, len(rows))
 	ids = append(ids, rows[0].id())
 	seen := map[pgtype.UUID]bool{rows[0].id(): true}
@@ -476,7 +507,7 @@ func (s *Service) filterSearchBatch(ctx context.Context, userID, workspaceID str
 	if len(neverNames) > 0 {
 		lines, err := s.st.Queries().FoodSearchSafetyLines(ctx, ids)
 		if err != nil {
-			return nil, 0, "", 0, "", fmt.Errorf("read safety lines: %w", err)
+			return nil, examined, returned, false, fmt.Errorf("read safety lines: %w", err)
 		}
 		safety = map[pgtype.UUID][]db.FoodSearchSafetyLinesRow{}
 		for _, l := range lines {
@@ -489,11 +520,11 @@ func (s *Service) filterSearchBatch(ctx context.Context, userID, workspaceID str
 	}
 	have, err := s.HaveAtHome(ctx, userID, workspaceID, reqs)
 	if err != nil {
-		return nil, 0, "", 0, "", err
+		return nil, examined, returned, false, err
 	}
 	equip, err := s.st.Queries().FoodRecipeEquipmentByIDs(ctx, ids)
 	if err != nil {
-		return nil, 0, "", 0, "", fmt.Errorf("read equipment: %w", err)
+		return nil, examined, returned, false, fmt.Errorf("read equipment: %w", err)
 	}
 	equipByRecipe := map[pgtype.UUID][]string{}
 	for _, e := range equip {
@@ -501,7 +532,7 @@ func (s *Service) filterSearchBatch(ctx context.Context, userID, workspaceID str
 	}
 	prefs, err := s.Prefs(ctx, userID, workspaceID)
 	if err != nil {
-		return nil, 0, "", 0, "", err
+		return nil, examined, returned, false, err
 	}
 	spaceEquip := map[string]bool{}
 	for _, code := range prefs.Equipment {
@@ -509,11 +540,11 @@ func (s *Service) filterSearchBatch(ctx context.Context, userID, workspaceID str
 	}
 	for _, r := range rows {
 		id := r.id()
-		key := r.rating.RatingBayes
+		pos := r.pos()
 		if textMode {
-			key = r.score
+			pos = r.scorePos(r.score)
 		}
-		examinedKey, examinedID = key, workspace.FormatID(id)
+		examined = pos
 		if len(kept) >= want {
 			continue
 		}
@@ -526,9 +557,9 @@ func (s *Service) filterSearchBatch(ctx context.Context, userID, workspaceID str
 			continue
 		}
 		kept = append(kept, summarizeSearchRow(r, textMode, equipByRecipe[id], spaceEquip, h, share, prefs.Servings))
-		returnedKey, returnedID = key, workspace.FormatID(id)
+		returned, hasReturned = pos, true
 	}
-	return kept, examinedKey, examinedID, returnedKey, returnedID, nil
+	return kept, examined, returned, hasReturned, nil
 }
 
 // violatesNever reports whether a matched raw line of the recipe names a

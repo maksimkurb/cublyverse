@@ -23,17 +23,22 @@ WHERE (r.workspace_id = $1::uuid OR r.workspace_id IS NULL)
   AND ($4::text[] = '{}' OR r.labels @> $4::text[])
   AND ($5::text[] = '{}' OR r.dish_type = ANY($5::text[]))
   AND (NOT $6::bool OR (r.all_matched AND NOT (r.allergens && $7::text[])))
-  AND NOT EXISTS (
-      SELECT 1 FROM food_recipe_ingredients ri
-      WHERE ri.recipe_id = r.id AND ri.ingredient_id = ANY($8::uuid[]))
-  AND NOT EXISTS (
-      SELECT 1 FROM unnest($9::uuid[]) AS need(id)
-      WHERE NOT EXISTS (
-          SELECT 1 FROM food_recipe_ingredients ri
-          WHERE ri.recipe_id = r.id AND ri.ingredient_id = need.id))
-  AND EXISTS (
-      SELECT 1 FROM food_recipe_equipment e
-      WHERE e.recipe_id = r.id AND NOT (e.equipment_code = ANY($10::text[])))
+  AND (coalesce(array_length($8::uuid[], 1), 0) = 0
+       OR r.id NOT IN (
+           SELECT DISTINCT ri.recipe_id
+           FROM food_recipe_ingredients ri
+           WHERE ri.ingredient_id = ANY($8::uuid[])))
+  AND (coalesce(array_length($9::uuid[], 1), 0) = 0
+       OR r.id IN (
+           SELECT ri.recipe_id
+           FROM food_recipe_ingredients ri
+           WHERE ri.ingredient_id = ANY($9::uuid[])
+           GROUP BY ri.recipe_id
+           HAVING count(DISTINCT ri.ingredient_id) = array_length($9::uuid[], 1)))
+  AND r.id IN (
+      SELECT e.recipe_id
+      FROM food_recipe_equipment e
+      WHERE NOT (e.equipment_code = ANY($10::text[])))
 `
 
 type CountFoodRecipesMissingEquipmentParams struct {
@@ -82,17 +87,22 @@ WHERE (r.workspace_id = $1::uuid OR r.workspace_id IS NULL)
   AND ($5::text[] = '{}' OR r.labels @> $5::text[])
   AND ($6::text[] = '{}' OR r.dish_type = ANY($6::text[]))
   AND (NOT $7::bool OR (r.all_matched AND NOT (r.allergens && $8::text[])))
-  AND NOT EXISTS (
-      SELECT 1 FROM food_recipe_ingredients ri
-      WHERE ri.recipe_id = r.id AND ri.ingredient_id = ANY($9::uuid[]))
-  AND NOT EXISTS (
-      SELECT 1 FROM unnest($10::uuid[]) AS need(id)
-      WHERE NOT EXISTS (
-          SELECT 1 FROM food_recipe_ingredients ri
-          WHERE ri.recipe_id = r.id AND ri.ingredient_id = need.id))
-  AND EXISTS (
-      SELECT 1 FROM food_recipe_equipment e
-      WHERE e.recipe_id = r.id AND NOT (e.equipment_code = ANY($11::text[])))
+  AND (coalesce(array_length($9::uuid[], 1), 0) = 0
+       OR r.id NOT IN (
+           SELECT DISTINCT ri.recipe_id
+           FROM food_recipe_ingredients ri
+           WHERE ri.ingredient_id = ANY($9::uuid[])))
+  AND (coalesce(array_length($10::uuid[], 1), 0) = 0
+       OR r.id IN (
+           SELECT ri.recipe_id
+           FROM food_recipe_ingredients ri
+           WHERE ri.ingredient_id = ANY($10::uuid[])
+           GROUP BY ri.recipe_id
+           HAVING count(DISTINCT ri.ingredient_id) = array_length($10::uuid[], 1)))
+  AND r.id IN (
+      SELECT e.recipe_id
+      FROM food_recipe_equipment e
+      WHERE NOT (e.equipment_code = ANY($11::text[])))
 `
 
 type CountFoodRecipesMissingEquipmentByScoreParams struct {
@@ -366,13 +376,13 @@ func (q *Queries) FoodRecipeCardLines(ctx context.Context, recipeID pgtype.UUID)
 }
 
 const foodRecipeCardSiblings = `-- name: FoodRecipeCardSiblings :many
-SELECT r.id, r.title, r.rating_bayes, r.rating_count, s.name AS source_name
+SELECT r.id, r.title, r.rating_bayes, r.rating_count, r.views, s.name AS source_name
 FROM food_recipes r
 JOIN food_sources s ON s.code = r.source
 WHERE r.canonical_id = $1
   AND r.id <> $2
   AND r.hidden_at IS NULL
-ORDER BY r.rating_bayes DESC, r.id
+ORDER BY r.rating_bayes DESC, r.views DESC NULLS LAST, r.id
 `
 
 type FoodRecipeCardSiblingsParams struct {
@@ -385,10 +395,12 @@ type FoodRecipeCardSiblingsRow struct {
 	Title       string      `json:"title"`
 	RatingBayes float64     `json:"rating_bayes"`
 	RatingCount int32       `json:"rating_count"`
+	Views       int64       `json:"views"`
 	SourceName  string      `json:"source_name"`
 }
 
-// Other versions of the dish group (without the recipe itself), best first.
+// Other versions of the dish group (without the recipe itself), best first
+// by rating, then views, then id.
 func (q *Queries) FoodRecipeCardSiblings(ctx context.Context, arg FoodRecipeCardSiblingsParams) ([]FoodRecipeCardSiblingsRow, error) {
 	rows, err := q.db.Query(ctx, foodRecipeCardSiblings, arg.CanonicalID, arg.ID)
 	if err != nil {
@@ -403,6 +415,7 @@ func (q *Queries) FoodRecipeCardSiblings(ctx context.Context, arg FoodRecipeCard
 			&i.Title,
 			&i.RatingBayes,
 			&i.RatingCount,
+			&i.Views,
 			&i.SourceName,
 		); err != nil {
 			return nil, err
@@ -529,22 +542,30 @@ WHERE (r.workspace_id = $1::uuid OR r.workspace_id IS NULL)
   AND ($4::text[] = '{}' OR r.labels @> $4::text[])
   AND ($5::text[] = '{}' OR r.dish_type = ANY($5::text[]))
   AND (NOT $6::bool OR (r.all_matched AND NOT (r.allergens && $7::text[])))
-  AND NOT EXISTS (
-      SELECT 1 FROM food_recipe_ingredients ri
-      WHERE ri.recipe_id = r.id AND ri.ingredient_id = ANY($8::uuid[]))
-  AND NOT EXISTS (
-      SELECT 1 FROM unnest($9::uuid[]) AS need(id)
-      WHERE NOT EXISTS (
-          SELECT 1 FROM food_recipe_ingredients ri
-          WHERE ri.recipe_id = r.id AND ri.ingredient_id = need.id))
-  AND (NOT $10::bool OR NOT EXISTS (
-      SELECT 1 FROM food_recipe_equipment e
-      WHERE e.recipe_id = r.id AND NOT (e.equipment_code = ANY($11::text[]))))
+  AND (coalesce(array_length($8::uuid[], 1), 0) = 0
+       OR r.id NOT IN (
+           SELECT DISTINCT ri.recipe_id
+           FROM food_recipe_ingredients ri
+           WHERE ri.ingredient_id = ANY($8::uuid[])))
+  AND (coalesce(array_length($9::uuid[], 1), 0) = 0
+       OR r.id IN (
+           SELECT ri.recipe_id
+           FROM food_recipe_ingredients ri
+           WHERE ri.ingredient_id = ANY($9::uuid[])
+           GROUP BY ri.recipe_id
+           HAVING count(DISTINCT ri.ingredient_id) = array_length($9::uuid[], 1)))
+  AND (NOT $10::bool
+       OR r.id NOT IN (
+           SELECT e.recipe_id
+           FROM food_recipe_equipment e
+           WHERE NOT (e.equipment_code = ANY($11::text[]))))
   AND ($12::float8 IS NULL
        OR r.rating_bayes < $12::float8
-       OR (r.rating_bayes = $12::float8 AND r.id > $13::uuid))
-ORDER BY r.rating_bayes DESC, r.id
-LIMIT $14::int
+       OR (r.rating_bayes = $12::float8
+           AND (r.views < $13::bigint
+                OR (r.views = $13::bigint AND r.id > $14::uuid))))
+ORDER BY r.rating_bayes DESC, r.views DESC NULLS LAST, r.id
+LIMIT $15::int
 `
 
 type SearchFoodRecipesByRatingParams struct {
@@ -560,6 +581,7 @@ type SearchFoodRecipesByRatingParams struct {
 	RequireEquipment bool          `json:"require_equipment"`
 	Equipment        []string      `json:"equipment"`
 	RatingCursor     *float64      `json:"rating_cursor"`
+	ViewsCursor      *int64        `json:"views_cursor"`
 	IDCursor         pgtype.UUID   `json:"id_cursor"`
 	PageSize         int32         `json:"page_size"`
 }
@@ -617,6 +639,7 @@ func (q *Queries) SearchFoodRecipesByRating(ctx context.Context, arg SearchFoodR
 		arg.RequireEquipment,
 		arg.Equipment,
 		arg.RatingCursor,
+		arg.ViewsCursor,
 		arg.IDCursor,
 		arg.PageSize,
 	)
@@ -703,23 +726,31 @@ FROM (
       AND ($6::text[] = '{}' OR r.labels @> $6::text[])
       AND ($7::text[] = '{}' OR r.dish_type = ANY($7::text[]))
       AND (NOT $8::bool OR (r.all_matched AND NOT (r.allergens && $9::text[])))
-      AND NOT EXISTS (
-          SELECT 1 FROM food_recipe_ingredients ri
-          WHERE ri.recipe_id = r.id AND ri.ingredient_id = ANY($10::uuid[]))
-      AND NOT EXISTS (
-          SELECT 1 FROM unnest($2::uuid[]) AS need(id)
-          WHERE NOT EXISTS (
-              SELECT 1 FROM food_recipe_ingredients ri
-              WHERE ri.recipe_id = r.id AND ri.ingredient_id = need.id))
-      AND (NOT $11::bool OR NOT EXISTS (
-          SELECT 1 FROM food_recipe_equipment e
-          WHERE e.recipe_id = r.id AND NOT (e.equipment_code = ANY($12::text[]))))
+      AND (coalesce(array_length($10::uuid[], 1), 0) = 0
+           OR r.id NOT IN (
+               SELECT DISTINCT ri.recipe_id
+               FROM food_recipe_ingredients ri
+               WHERE ri.ingredient_id = ANY($10::uuid[])))
+      AND (coalesce(array_length($2::uuid[], 1), 0) = 0
+           OR r.id IN (
+               SELECT ri.recipe_id
+               FROM food_recipe_ingredients ri
+               WHERE ri.ingredient_id = ANY($2::uuid[])
+               GROUP BY ri.recipe_id
+               HAVING count(DISTINCT ri.ingredient_id) = array_length($2::uuid[], 1)))
+      AND (NOT $11::bool
+           OR r.id NOT IN (
+               SELECT e.recipe_id
+               FROM food_recipe_equipment e
+               WHERE NOT (e.equipment_code = ANY($12::text[]))))
 ) t
 WHERE ($13::float8 IS NULL
        OR t.score < $13::float8
-       OR (t.score = $13::float8 AND t.id > $14::uuid))
-ORDER BY t.score DESC, t.id
-LIMIT $15::int
+       OR (t.score = $13::float8
+           AND (t.views < $14::bigint
+                OR (t.views = $14::bigint AND t.id > $15::uuid))))
+ORDER BY t.score DESC, t.views DESC NULLS LAST, t.id
+LIMIT $16::int
 `
 
 type SearchFoodRecipesByScoreParams struct {
@@ -736,6 +767,7 @@ type SearchFoodRecipesByScoreParams struct {
 	RequireEquipment bool          `json:"require_equipment"`
 	Equipment        []string      `json:"equipment"`
 	ScoreCursor      *float64      `json:"score_cursor"`
+	ViewsCursor      *int64        `json:"views_cursor"`
 	IDCursor         pgtype.UUID   `json:"id_cursor"`
 	PageSize         int32         `json:"page_size"`
 }
@@ -795,6 +827,7 @@ func (q *Queries) SearchFoodRecipesByScore(ctx context.Context, arg SearchFoodRe
 		arg.RequireEquipment,
 		arg.Equipment,
 		arg.ScoreCursor,
+		arg.ViewsCursor,
 		arg.IDCursor,
 		arg.PageSize,
 	)

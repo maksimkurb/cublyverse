@@ -21,21 +21,29 @@ WHERE (r.workspace_id = sqlc.arg(workspace_id)::uuid OR r.workspace_id IS NULL)
   AND (sqlc.arg(labels)::text[] = '{}' OR r.labels @> sqlc.arg(labels)::text[])
   AND (sqlc.arg(dish_types)::text[] = '{}' OR r.dish_type = ANY(sqlc.arg(dish_types)::text[]))
   AND (NOT sqlc.arg(has_allergy)::bool OR (r.all_matched AND NOT (r.allergens && sqlc.arg(allergens)::text[])))
-  AND NOT EXISTS (
-      SELECT 1 FROM food_recipe_ingredients ri
-      WHERE ri.recipe_id = r.id AND ri.ingredient_id = ANY(sqlc.arg(never_ids)::uuid[]))
-  AND NOT EXISTS (
-      SELECT 1 FROM unnest(sqlc.arg(ingredient_ids)::uuid[]) AS need(id)
-      WHERE NOT EXISTS (
-          SELECT 1 FROM food_recipe_ingredients ri
-          WHERE ri.recipe_id = r.id AND ri.ingredient_id = need.id))
-  AND (NOT sqlc.arg(require_equipment)::bool OR NOT EXISTS (
-      SELECT 1 FROM food_recipe_equipment e
-      WHERE e.recipe_id = r.id AND NOT (e.equipment_code = ANY(sqlc.arg(equipment)::text[]))))
+  AND (coalesce(array_length(sqlc.arg(never_ids)::uuid[], 1), 0) = 0
+       OR r.id NOT IN (
+           SELECT DISTINCT ri.recipe_id
+           FROM food_recipe_ingredients ri
+           WHERE ri.ingredient_id = ANY(sqlc.arg(never_ids)::uuid[])))
+  AND (coalesce(array_length(sqlc.arg(ingredient_ids)::uuid[], 1), 0) = 0
+       OR r.id IN (
+           SELECT ri.recipe_id
+           FROM food_recipe_ingredients ri
+           WHERE ri.ingredient_id = ANY(sqlc.arg(ingredient_ids)::uuid[])
+           GROUP BY ri.recipe_id
+           HAVING count(DISTINCT ri.ingredient_id) = array_length(sqlc.arg(ingredient_ids)::uuid[], 1)))
+  AND (NOT sqlc.arg(require_equipment)::bool
+       OR r.id NOT IN (
+           SELECT e.recipe_id
+           FROM food_recipe_equipment e
+           WHERE NOT (e.equipment_code = ANY(sqlc.arg(equipment)::text[]))))
   AND (sqlc.narg(rating_cursor)::float8 IS NULL
        OR r.rating_bayes < sqlc.narg(rating_cursor)::float8
-       OR (r.rating_bayes = sqlc.narg(rating_cursor)::float8 AND r.id > sqlc.narg(id_cursor)::uuid))
-ORDER BY r.rating_bayes DESC, r.id
+       OR (r.rating_bayes = sqlc.narg(rating_cursor)::float8
+           AND (r.views < sqlc.narg(views_cursor)::bigint
+                OR (r.views = sqlc.narg(views_cursor)::bigint AND r.id > sqlc.narg(id_cursor)::uuid))))
+ORDER BY r.rating_bayes DESC, r.views DESC NULLS LAST, r.id
 LIMIT sqlc.arg(page_size)::int;
 
 -- name: SearchFoodRecipesByScore :many
@@ -74,22 +82,30 @@ FROM (
       AND (sqlc.arg(labels)::text[] = '{}' OR r.labels @> sqlc.arg(labels)::text[])
       AND (sqlc.arg(dish_types)::text[] = '{}' OR r.dish_type = ANY(sqlc.arg(dish_types)::text[]))
       AND (NOT sqlc.arg(has_allergy)::bool OR (r.all_matched AND NOT (r.allergens && sqlc.arg(allergens)::text[])))
-      AND NOT EXISTS (
-          SELECT 1 FROM food_recipe_ingredients ri
-          WHERE ri.recipe_id = r.id AND ri.ingredient_id = ANY(sqlc.arg(never_ids)::uuid[]))
-      AND NOT EXISTS (
-          SELECT 1 FROM unnest(sqlc.arg(ingredient_ids)::uuid[]) AS need(id)
-          WHERE NOT EXISTS (
-              SELECT 1 FROM food_recipe_ingredients ri
-              WHERE ri.recipe_id = r.id AND ri.ingredient_id = need.id))
-      AND (NOT sqlc.arg(require_equipment)::bool OR NOT EXISTS (
-          SELECT 1 FROM food_recipe_equipment e
-          WHERE e.recipe_id = r.id AND NOT (e.equipment_code = ANY(sqlc.arg(equipment)::text[]))))
+      AND (coalesce(array_length(sqlc.arg(never_ids)::uuid[], 1), 0) = 0
+           OR r.id NOT IN (
+               SELECT DISTINCT ri.recipe_id
+               FROM food_recipe_ingredients ri
+               WHERE ri.ingredient_id = ANY(sqlc.arg(never_ids)::uuid[])))
+      AND (coalesce(array_length(sqlc.arg(ingredient_ids)::uuid[], 1), 0) = 0
+           OR r.id IN (
+               SELECT ri.recipe_id
+               FROM food_recipe_ingredients ri
+               WHERE ri.ingredient_id = ANY(sqlc.arg(ingredient_ids)::uuid[])
+               GROUP BY ri.recipe_id
+               HAVING count(DISTINCT ri.ingredient_id) = array_length(sqlc.arg(ingredient_ids)::uuid[], 1)))
+      AND (NOT sqlc.arg(require_equipment)::bool
+           OR r.id NOT IN (
+               SELECT e.recipe_id
+               FROM food_recipe_equipment e
+               WHERE NOT (e.equipment_code = ANY(sqlc.arg(equipment)::text[]))))
 ) t
 WHERE (sqlc.narg(score_cursor)::float8 IS NULL
        OR t.score < sqlc.narg(score_cursor)::float8
-       OR (t.score = sqlc.narg(score_cursor)::float8 AND t.id > sqlc.narg(id_cursor)::uuid))
-ORDER BY t.score DESC, t.id
+       OR (t.score = sqlc.narg(score_cursor)::float8
+           AND (t.views < sqlc.narg(views_cursor)::bigint
+                OR (t.views = sqlc.narg(views_cursor)::bigint AND t.id > sqlc.narg(id_cursor)::uuid))))
+ORDER BY t.score DESC, t.views DESC NULLS LAST, t.id
 LIMIT sqlc.arg(page_size)::int;
 
 -- name: CountFoodRecipesMissingEquipment :one
@@ -105,17 +121,22 @@ WHERE (r.workspace_id = sqlc.arg(workspace_id)::uuid OR r.workspace_id IS NULL)
   AND (sqlc.arg(labels)::text[] = '{}' OR r.labels @> sqlc.arg(labels)::text[])
   AND (sqlc.arg(dish_types)::text[] = '{}' OR r.dish_type = ANY(sqlc.arg(dish_types)::text[]))
   AND (NOT sqlc.arg(has_allergy)::bool OR (r.all_matched AND NOT (r.allergens && sqlc.arg(allergens)::text[])))
-  AND NOT EXISTS (
-      SELECT 1 FROM food_recipe_ingredients ri
-      WHERE ri.recipe_id = r.id AND ri.ingredient_id = ANY(sqlc.arg(never_ids)::uuid[]))
-  AND NOT EXISTS (
-      SELECT 1 FROM unnest(sqlc.arg(ingredient_ids)::uuid[]) AS need(id)
-      WHERE NOT EXISTS (
-          SELECT 1 FROM food_recipe_ingredients ri
-          WHERE ri.recipe_id = r.id AND ri.ingredient_id = need.id))
-  AND EXISTS (
-      SELECT 1 FROM food_recipe_equipment e
-      WHERE e.recipe_id = r.id AND NOT (e.equipment_code = ANY(sqlc.arg(equipment)::text[])));
+  AND (coalesce(array_length(sqlc.arg(never_ids)::uuid[], 1), 0) = 0
+       OR r.id NOT IN (
+           SELECT DISTINCT ri.recipe_id
+           FROM food_recipe_ingredients ri
+           WHERE ri.ingredient_id = ANY(sqlc.arg(never_ids)::uuid[])))
+  AND (coalesce(array_length(sqlc.arg(ingredient_ids)::uuid[], 1), 0) = 0
+       OR r.id IN (
+           SELECT ri.recipe_id
+           FROM food_recipe_ingredients ri
+           WHERE ri.ingredient_id = ANY(sqlc.arg(ingredient_ids)::uuid[])
+           GROUP BY ri.recipe_id
+           HAVING count(DISTINCT ri.ingredient_id) = array_length(sqlc.arg(ingredient_ids)::uuid[], 1)))
+  AND r.id IN (
+      SELECT e.recipe_id
+      FROM food_recipe_equipment e
+      WHERE NOT (e.equipment_code = ANY(sqlc.arg(equipment)::text[])));
 
 -- name: CountFoodRecipesMissingEquipmentByScore :one
 -- How many matches of the text search are hidden for missing equipment.
@@ -131,17 +152,22 @@ WHERE (r.workspace_id = sqlc.arg(workspace_id)::uuid OR r.workspace_id IS NULL)
   AND (sqlc.arg(labels)::text[] = '{}' OR r.labels @> sqlc.arg(labels)::text[])
   AND (sqlc.arg(dish_types)::text[] = '{}' OR r.dish_type = ANY(sqlc.arg(dish_types)::text[]))
   AND (NOT sqlc.arg(has_allergy)::bool OR (r.all_matched AND NOT (r.allergens && sqlc.arg(allergens)::text[])))
-  AND NOT EXISTS (
-      SELECT 1 FROM food_recipe_ingredients ri
-      WHERE ri.recipe_id = r.id AND ri.ingredient_id = ANY(sqlc.arg(never_ids)::uuid[]))
-  AND NOT EXISTS (
-      SELECT 1 FROM unnest(sqlc.arg(ingredient_ids)::uuid[]) AS need(id)
-      WHERE NOT EXISTS (
-          SELECT 1 FROM food_recipe_ingredients ri
-          WHERE ri.recipe_id = r.id AND ri.ingredient_id = need.id))
-  AND EXISTS (
-      SELECT 1 FROM food_recipe_equipment e
-      WHERE e.recipe_id = r.id AND NOT (e.equipment_code = ANY(sqlc.arg(equipment)::text[])));
+  AND (coalesce(array_length(sqlc.arg(never_ids)::uuid[], 1), 0) = 0
+       OR r.id NOT IN (
+           SELECT DISTINCT ri.recipe_id
+           FROM food_recipe_ingredients ri
+           WHERE ri.ingredient_id = ANY(sqlc.arg(never_ids)::uuid[])))
+  AND (coalesce(array_length(sqlc.arg(ingredient_ids)::uuid[], 1), 0) = 0
+       OR r.id IN (
+           SELECT ri.recipe_id
+           FROM food_recipe_ingredients ri
+           WHERE ri.ingredient_id = ANY(sqlc.arg(ingredient_ids)::uuid[])
+           GROUP BY ri.recipe_id
+           HAVING count(DISTINCT ri.ingredient_id) = array_length(sqlc.arg(ingredient_ids)::uuid[], 1)))
+  AND r.id IN (
+      SELECT e.recipe_id
+      FROM food_recipe_equipment e
+      WHERE NOT (e.equipment_code = ANY(sqlc.arg(equipment)::text[])));
 
 -- name: FoodRecipeCardByID :one
 -- One recipe of the catalogue or the space, even hidden or unsafe: the card
@@ -180,14 +206,15 @@ WHERE recipe_id = $1
 ORDER BY equipment_code;
 
 -- name: FoodRecipeCardSiblings :many
--- Other versions of the dish group (without the recipe itself), best first.
-SELECT r.id, r.title, r.rating_bayes, r.rating_count, s.name AS source_name
+-- Other versions of the dish group (without the recipe itself), best first
+-- by rating, then views, then id.
+SELECT r.id, r.title, r.rating_bayes, r.rating_count, r.views, s.name AS source_name
 FROM food_recipes r
 JOIN food_sources s ON s.code = r.source
 WHERE r.canonical_id = $1
   AND r.id <> $2
   AND r.hidden_at IS NULL
-ORDER BY r.rating_bayes DESC, r.id;
+ORDER BY r.rating_bayes DESC, r.views DESC NULLS LAST, r.id;
 
 -- name: FoodIngredientNamesByIDs :many
 -- Names of reference ingredients, for matching "never eat" against raw lines.

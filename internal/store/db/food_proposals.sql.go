@@ -180,6 +180,37 @@ func (q *Queries) GetFoodProposal(ctx context.Context, arg GetFoodProposalParams
 	return i, err
 }
 
+const getFoodProposalByID = `-- name: GetFoodProposalByID :one
+SELECT id, workspace_id, user_id, source, screen, transcript, explanation, ops, memories, status, personal_status, error, created_at, apply_until, purge_at, updated_at FROM food_proposals
+WHERE id = $1
+`
+
+// Proposal lookup for bot presses: the button payload carries only the
+// proposal id, the space and the author come from the row (DESIGN §8).
+func (q *Queries) GetFoodProposalByID(ctx context.Context, id pgtype.UUID) (FoodProposal, error) {
+	row := q.db.QueryRow(ctx, getFoodProposalByID, id)
+	var i FoodProposal
+	err := row.Scan(
+		&i.ID,
+		&i.WorkspaceID,
+		&i.UserID,
+		&i.Source,
+		&i.Screen,
+		&i.Transcript,
+		&i.Explanation,
+		&i.Ops,
+		&i.Memories,
+		&i.Status,
+		&i.PersonalStatus,
+		&i.Error,
+		&i.CreatedAt,
+		&i.ApplyUntil,
+		&i.PurgeAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const listFoodPendingProposals = `-- name: ListFoodPendingProposals :many
 SELECT id, workspace_id, user_id, source, screen, transcript, explanation, ops, memories, status, personal_status, error, created_at, apply_until, purge_at, updated_at FROM food_proposals
 WHERE workspace_id = $1

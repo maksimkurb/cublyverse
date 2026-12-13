@@ -11,6 +11,12 @@ SELECT * FROM food_proposals
 WHERE id = $1
   AND workspace_id = $2;
 
+-- name: GetFoodProposalByID :one
+-- Proposal lookup for bot presses: the button payload carries only the
+-- proposal id, the space and the author come from the row (DESIGN §8).
+SELECT * FROM food_proposals
+WHERE id = $1;
+
 -- name: LockFoodProposal :one
 SELECT * FROM food_proposals
 WHERE id = $1

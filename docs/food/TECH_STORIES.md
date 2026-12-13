@@ -515,7 +515,7 @@ FR-PLAN-2)
 
 ## F5 — План
 
-### ⬜ F5-1 — План: чтение и правка · M
+### ✅ F5-1 — План: чтение и правка · M
 Что сделать: `GET /plan?week=`, `PUT /plan/{day}/{slot}` (с
 `allow_allergen`), `DELETE /plan/{day}/{slot}`, комментарии; `version` и
 `409 Conflict`; `unsafe_for` у записей при чтении; записи в слотах, которых

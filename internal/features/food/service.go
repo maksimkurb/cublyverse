@@ -1,0 +1,127 @@
+// Package food is the «Покушать» mini-app: meal plan, recipe catalogue,
+// pantry and shopping list shared by the members of a food space. Its design
+// is docs/food/DESIGN.md.
+package food
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"github.com/maksimkurb/cublyverse/internal/store"
+	"github.com/maksimkurb/cublyverse/internal/workspace"
+)
+
+// Notifier tells the other members of a space that its data changed. Every
+// method of the service that changes data calls it after the change is
+// committed (DESIGN §6). The real implementation, built on pg_notify, arrives
+// with F7-1; until then NopNotifier is used.
+type Notifier interface {
+	// Notify reports a change of kind (for example "plan" or "shopping") in the
+	// space. A failure must not undo the change, so callers only log it.
+	Notify(ctx context.Context, workspaceID, kind string) error
+}
+
+// NopNotifier is a Notifier that does nothing.
+type NopNotifier struct{}
+
+// Notify implements Notifier.
+func (NopNotifier) Notify(context.Context, string, string) error { return nil }
+
+// Service is the food business logic. The HTTP API, the bot and the MCP tools
+// are thin adapters over it.
+type Service struct {
+	st         *store.Store
+	workspaces *workspace.Service
+	notifier   Notifier
+	delivery   Delivery
+	// webAppURL is the absolute WebApp root ("https://host/app/") used by the
+	// «Открыть» button of proposal bot messages. Empty means no link button:
+	// the message still lists the changes.
+	webAppURL string
+	now       func() time.Time
+	names     nameRecognizer
+	// voiceSTT and voiceChat serve voice requests (F9-3). Nil (or
+	// unconfigured) means voice is off and every request answers
+	// voice_disabled. voiceLock serialises the requests of one user; nil
+	// reads as a session-level advisory lock on the hash of the user id.
+	voiceSTT  voiceTranscriber
+	voiceChat voiceAgent
+	voiceLock func(ctx context.Context, userID string) (release func(), ok bool, err error)
+	// markup is the LLM client for step markup (F2-7); nil means the module
+	// works without markup. markupLimit is the daily cap
+	// (FOOD_ENRICH_DAILY_LIMIT).
+	markup       markupClient
+	markupLimit  int
+	markupFlight markupState
+	// resolve is the LLM client of the dictionary resolver (F2-10): the same
+	// enrich endpoint. resolveSync mirrors FOOD_IMPORT_SYNC: without it the
+	// daily job stays idle and only `food ingredients resolve` works.
+	resolve     markupClient
+	resolveSync bool
+}
+
+// Option customises the service.
+type Option func(*Service)
+
+// WithNotifier replaces the default no-op notifier.
+func WithNotifier(n Notifier) Option {
+	return func(s *Service) {
+		if n != nil {
+			s.notifier = n
+		}
+	}
+}
+
+// WithClock replaces the wall clock; tests use it to pin "today".
+func WithClock(now func() time.Time) Option {
+	return func(s *Service) {
+		if now != nil {
+			s.now = now
+		}
+	}
+}
+
+// WithWebAppURL sets the absolute WebApp root for the «Открыть» button of
+// proposal bot messages. Without it the message still lists the changes.
+func WithWebAppURL(url string) Option {
+	return func(s *Service) {
+		s.webAppURL = url
+	}
+}
+
+// New returns the service. Food spaces need no template: missing settings rows
+// read as defaults, so nothing is registered with workspaces.OnCreate. It
+// registers the cleanup for members who leave (workspaces.OnMemberRemoved).
+func New(st *store.Store, workspaces *workspace.Service, opts ...Option) *Service {
+	s := &Service{st: st, workspaces: workspaces, notifier: NopNotifier{}, now: time.Now}
+	for _, opt := range opts {
+		opt(s)
+	}
+	if workspaces != nil {
+		workspaces.OnMemberRemoved(workspace.AppFood, removeMemberData)
+	}
+	return s
+}
+
+// Space returns the food space the user is a member of. A foreign space, an
+// unknown id and a space of another mini-app (a warehouse) are all
+// workspace.ErrNotFound, so the id of a warehouse never opens food data.
+func (s *Service) Space(ctx context.Context, userID, workspaceID string) (workspace.Workspace, error) {
+	return s.workspaces.RequireApp(ctx, userID, workspaceID, workspace.AppFood)
+}
+
+// ResolveSpace finds the food space a client named by id or name and returns
+// its id. An empty reference works when the user has exactly one food space,
+// like the warehouse ResolveSpace.
+func (s *Service) ResolveSpace(ctx context.Context, userID, ref string) (string, error) {
+	space, err := s.workspaces.Resolve(ctx, userID, workspace.AppFood, ref)
+	var invalidSpace *workspace.ValidationError
+	if errors.As(err, &invalidSpace) {
+		return "", invalid("%s", invalidSpace.Message)
+	}
+	if err != nil {
+		return "", err
+	}
+	return space.ID, nil
+}

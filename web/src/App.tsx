@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { lazy, Suspense, useMemo } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 import { AuthProvider, type AuthDeps } from "./auth/AuthProvider";
@@ -30,6 +30,10 @@ export interface AppProps {
   authDeps?: AuthDeps;
 }
 
+// Temporary F0-1 prototype page. The DEV constant is replaced at build time, so
+// the dynamic import (and the page behind it) is dropped from production.
+const CookLab = import.meta.env.DEV ? lazy(() => import("./lab/CookLab")) : null;
+
 function RoutedScreen() {
   const route = useRoute();
   // The token screen moved into the profile; old links keep working.
@@ -39,7 +43,15 @@ function RoutedScreen() {
 
   return (
     <AppShell route={route === "/tokens" ? "/profile" : route}>
-      <Screen />
+      <Suspense
+        fallback={
+          <p className="page__state" role="status">
+            Загрузка…
+          </p>
+        }
+      >
+        <Screen />
+      </Suspense>
     </AppShell>
   );
 }
@@ -51,6 +63,16 @@ function RoutedScreen() {
  */
 export default function App({ host = defaultHost, queryClient, authDeps }: AppProps) {
   const client = useMemo(() => queryClient ?? createQueryClient(), [queryClient]);
+  const route = useRoute();
+
+  // The prototype needs neither the host bridge nor a login, only the dev server.
+  if (CookLab && route === "/lab/cook") {
+    return (
+      <Suspense fallback={null}>
+        <CookLab />
+      </Suspense>
+    );
+  }
 
   return (
     <QueryClientProvider client={client}>

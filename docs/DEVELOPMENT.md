@@ -157,7 +157,14 @@ make test-go      # только go test ./...
 make test-web     # только vitest
 make lint         # vet + ESLint + typecheck
 make check-docs   # только проверки документации
+make web-size     # собрать WebApp и проверить чанк «Покушать» (≤ 60 КБ gzip)
 ```
+
+`web-size` собирает WebApp (`pnpm build`) и проверяет бюджет ленивого чанка
+экрана «Покушать» через `size-limit` (`web/.size-limit.json`, 60 КБ gzip).
+Чанк собирается из `web/src/features/food/FoodScreen.tsx` через `React.lazy`
+(см. `web/src/features/types.ts`), поэтому первая отрисовка WebApp его не
+тянет; конфиг ищет файл по имени экрана (`FoodScreen-*`).
 
 Интеграционные тесты (`internal/store`, `internal/auth`,
 `internal/interaction/postgres`, `internal/features/reminders`,
@@ -165,6 +172,16 @@ make check-docs   # только проверки документации
 testcontainers-go. Им нужен работающий Docker; без Docker они пропускаются с
 `t.Skip`, поэтому `make check` не падает на машине без контейнеров. Полная
 проверка базы и миграций идёт только с Docker.
+
+Контейнер один на пакет: `internal/store/testdb` лениво запускает его при
+первом обращении, а убирает reaper testcontainers (Ryuk) при выходе процесса.
+Каждый тест получает собственную базу, склонированную из шаблона
+(`CREATE DATABASE ... TEMPLATE`), поэтому тесты независимы и безопасны с
+`t.Parallel`. `testdb.Start(t)` отдаёт пустую базу (для тестов миграций и
+старта приложения), `testdb.StartMigrated(t)` — базу с применёнными
+миграциями (миграции выполняются один раз на пакет). База удаляется в
+`t.Cleanup` через `DROP DATABASE ... WITH (FORCE)`, так что забытое
+соединение не блокирует завершение.
 
 Точечный прогон:
 
@@ -203,6 +220,15 @@ bin/cublyverse migrate up         # применить (serve делает эт�
 bin/cublyverse import-n8n file.csv --dry-run
 bin/cublyverse catalog sync all   # глобальный каталог «Бусинок» из DMC и PRECIOSA
 bin/cublyverse catalog colors     # приблизительные цвета из новых фото PRECIOSA
+bin/cublyverse food seed          # справочники «Покушать» из CSV (идемпотентно, применяет миграции)
+bin/cublyverse food import run povarenok -file <parquet|каталог> -likes <parquet|каталог>
+                                  # каталог рецептов из датасета (идемпотентный: повтор ничего не меняет)
+bin/cublyverse food import status # ход и итоги импорта по источникам
+bin/cublyverse food import status --quality # плюс приёмка F2-9 по топ-10 тыс. главных версий
+bin/cublyverse food source disable|enable <code>  # скрыть или вернуть рецепты источника, пересчитать группы дублей
+bin/cublyverse food ingredients drafts   # черновики справочника ингредиентов; approve <id> подтверждает
+bin/cublyverse food ingredients resolve --limit 200  # до 200 самых частых неопознанных названий — в LLM,
+                                   # ответ строго по схеме: сопоставление или черновик (не больше 200 в сутки)
 bin/cublyverse docs mcp --names   # список MCP-инструментов
 bin/cublyverse docs api --check   # полнота OpenAPI-документации
 ```
@@ -317,7 +343,7 @@ make gen-check    # перегенерировать и сравнить (исп
 | `build-web` | `pnpm build` в `web/`. |
 | `build-go` | `go build` с версией из `git describe` в `bin/cublyverse`. |
 | `test` | `test-go` + `test-web`. |
-| `test-go` | `go test ./...` (интеграционные тесты требуют Docker). |
+| `test-go` | `go test -timeout 10m ./...` (интеграционные тесты требуют Docker). |
 | `test-web` | `pnpm test` (Vitest). |
 | `lint` | `lint-go` + `lint-web` + `typecheck`. |
 | `lint-go` | синоним `vet`. |

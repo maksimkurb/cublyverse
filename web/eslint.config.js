@@ -5,8 +5,9 @@ import tseslint from "typescript-eslint";
 
 export default tseslint.config(
   {
-    // dist is the build output, schema.d.ts is generated from api/openapi.yaml.
-    ignores: ["dist/", "src/api/schema.d.ts"],
+    // dist is the build output, schema.d.ts is generated from api/openapi.yaml,
+    // food-sw.js is a plain service worker (no bundler, worker globals).
+    ignores: ["dist/", "src/api/schema.d.ts", "public/food-sw.js"],
   },
   js.configs.recommended,
   ...tseslint.configs.recommended,
@@ -24,6 +25,21 @@ export default tseslint.config(
       // TypeScript already checks identifiers, no-undef only produces false
       // positives for types and JSX.
       "no-undef": "off",
+      // User and agent texts render as text, never as HTML (food F8-1).
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector: 'JSXAttribute[name.name="dangerouslySetInnerHTML"]',
+          message: "Render texts as text, never as HTML.",
+        },
+      ],
+      "no-restricted-properties": [
+        "error",
+        {
+          property: "dangerouslySetInnerHTML",
+          message: "Render texts as text, never as HTML.",
+        },
+      ],
     },
   },
   {

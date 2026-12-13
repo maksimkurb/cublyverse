@@ -234,6 +234,9 @@ web/src/features/registry.ts               одна строка на фичу
 
 - `FeatureScreen` описывает экран; навигация и роутер собираются из
   реестра `features`, отдельный маршрут регистрировать не нужно.
+  Тяжёлый экран грузите лениво, как «Покушать» (`food/index.ts`):
+  `component` может быть `React.lazy`, а `App` рисует каждый экран внутри
+  `Suspense`. Ленивый чанк измеряется `make web-size` (бюджет — 60 КБ gzip).
 - Данные — через `web/src/api/query.ts` (`openapi-react-query`) и типы из
   `web/src/api/schema.d.ts`; после изменения API — `make gen`.
 - Компоненты не обращаются к `Telegram.WebApp` напрямую: только через

@@ -1,0 +1,155 @@
+# Real ingredient lines of povarenok recipes (d0rj/povarenok_recipes_detail): kind, amount (raw, may be empty), name.
+# Tab-separated. Amounts are kept as in the dataset, including its entities, stray characters and spaces. For F1-4.
+kind	amount	name
+to_taste	 по вкусу	Масло растительное
+to_taste	по вкусу 	Приправа
+to_taste	По вкусу ч. л.	Соль
+to_taste	По вкусу г	Сахарная пудра
+to_taste	по-вкусу 	Зелень
+to_taste	По вкусу 	Соль
+to_taste	200 по вкусу	Бульон
+to_taste	повкусу 	Соль
+entity_fraction	½ ч. л.	Ванилин
+entity_fraction	&#189; ч. л.	Сахар
+entity_fraction	½ стак.	Сахар
+entity_fraction	½  ч. л.	Кориандр
+entity_fraction	¾ стак.	Молоко
+entity_fraction	2 ½ стак.	Сахар
+entity_fraction	 ½  ч. л.	Кориандр
+entity_fraction	2 ½ ч. л.	Разрыхлитель теста
+entity_fraction	&#8776;130 мл	Вода
+entity_fraction	¼  стак.	Масло сливочное
+dots_range	1...2 ст. л.	Масло растительное
+dots_range	2...3 шт	Картофель
+dots_range	2...3 ст. л.	Вода
+dots_range	300...400 мл	Молоко сгущенное
+dots_range	300...400 г	Креветки
+dots_range	2...6 ст. л.	Ликер
+range	100-150 г	Сыр твердый
+range	150-200 г	Сыр твердый
+range	300-400 г	Форель
+range	200-300 г	Сметана
+range	250-300 г	Шампиньоны
+range	50-70 г	Томатная паста
+range	200-250 г	Крабовое мясо
+range	50-70 мл	Молоко
+range	300-310 мл	Вода
+range	200 - 250 г	Майонез
+range	0,2 - 0,5 стак.	Орехи грецкие
+range	8-10 шт	Перец душистый
+range	2-2,3 кг	Утка
+range	90-120 г	Сахарная пудра
+fraction	1/2 ч. л.	Сода
+fraction	1/2 шт	Лимон
+fraction	1/4 ч. л.	Сода
+fraction	1/2 стак.	Орехи грецкие
+fraction	1/3 ч. л.	Сода гашеная уксусом
+fraction	1/4 стак.	Молоко
+fraction	1/2 пуч.	Петрушка
+fraction	1 1/3 ч. л.	Сода
+fraction	1 1/2 кг	Свинина
+fraction	1/3-1 шт	Лимон
+fraction	1/4 вилок	Капуста краснокочанная
+fraction	1/8 упак.	Шоколад темный
+fraction	1/6 ч. л.	Соль
+fraction	1/5 ч. л.	Ванильный сахар
+decimal_comma	0,5 ч. л.	Сода
+decimal_comma	0,5 стак.	Молоко
+decimal_comma	0,5 шт	Апельсин
+decimal_comma	1,5 ч. л.	Сода гашеная уксусом
+decimal_comma	3,5 ст. л.	Соль
+decimal_comma	0,03 кг	Перец чили
+decimal_comma	0,5 бан.	Оливки зеленые
+decimal_comma	2,0 л	Бульон
+decimal_dot	0.5 ч. л.	Соль
+decimal_dot	0.5 стак.	Крахмал
+decimal_dot	0.5 шт	Творог
+decimal_dot	1.5 ч. л.	Разрыхлитель теста
+decimal_dot	0.1 пуч.	Лук зеленый
+decimal_dot	0.1 г	Соль
+decimal_dot	5.400 кг	Тыква
+decimal_dot	2.5 стак.	Молоко
+clove	2 зуб.	Чеснок
+clove	1 зуб.	Чеснок
+clove	3 зуб.	Чеснок
+clove	2 зуб. 	Чеснок
+clove	2-3  зуб.	Чеснок
+clove	36 зуб.	Чеснок
+tbsp	2 ст. л.	Соль
+tbsp	1 ст. л.	Сахар
+tbsp	3 ст. л.	Вода
+tbsp	4 ст. л.	Масло сливочное
+tbsp	1-5 ст. л.	Сахар
+tbsp	 9 ст. л.	Какао-порошок
+tbsp	10  ст. л.	Мука блинная
+tbsp	55 ст. л.	Масло сливочное
+tsp	1 ч. л.	Соль
+tsp	2 ч. л.	Приправа
+tsp	3 ч. л.	Горчица
+tsp	4 ч. л.	Кофе растворимый
+tsp	1, 5 ч. л.	Соль
+tsp	 0, 5 ч. л.	Приправа
+tsp	2\3 ч. л.	Сода
+tsp	3-6 ч. л.	Соль
+kg_l	1 кг	Курица
+kg_l	1 л	Вода
+kg_l	2 кг	Филе куриное
+kg_l	2 л	Молоко
+kg_l	0, 5 кг	Курица
+kg_l	05 л	Мацони
+kg_l	0.-5 л	Молоко
+kg_l	5 кг	Баклажан
+ml	100 мл	Вода
+ml	200 мл	Вода
+ml	50 мл	Водка
+ml	150 мл	Кефир
+ml	5-6 мл	Вода
+ml	100 мл мл	Сливки
+ml	360 мл	Вода газированная
+ml	150  мл	Сливки
+grams	100 г	Масло сливочное
+grams	200 г	Сметана
+grams	50 г	Масло сливочное
+grams	150 г	Масло сливочное
+grams	300 г	Колбаса
+grams	2-4 г	Ванилин
+grams	410 г	Сахар
+grams	~180 г	Масло сливочное
+grams	14  г	Дрожжи
+grams	3250 г	Свинина
+pieces	1 шт	Лимон
+pieces	2 шт	Яйцо куриное
+pieces	3 шт	Лук репчатый
+pieces	4 шт	Морковь
+pieces	03 шт	Огурец
+pieces	 7-8 шт	Перец душистый
+pieces	3-7 шт	Перец красный жгучий
+pieces	2-3  шт	Помидор
+name_in_amount	Мука	Мука пшеничная
+name_in_amount	Салат	Листья салата
+name_in_amount	Панировка	Сухари панировочные
+name_in_amount	для украшения 	Зелень
+name_in_amount	з пакет.	Глазурь
+name_in_amount	 по 1 пуч.	Зелень
+other_unit	1 стак.	Молоко
+other_unit	1 пуч.	Зелень
+other_unit	1 щепот.	Соль
+other_unit	1 бан.	Икра красная
+other_unit	1 пакет.	Разрыхлитель теста
+other_unit	2 стак.	Масло подсолнечное
+other_unit	1 пач.	Творог
+other_unit	1(400ml) бан.	Молоко кокосовое
+other_unit	10 пакет.	Чай черный
+other_unit	35 	Шпинат
+other_unit	5-7 	Клубника
+other_unit	1 упаковка упак.	Тесто слоеное бездрожжевое
+other_unit	4 веточ.	Тимьян
+other_unit	2-3 вилок	Чеснок
+no_amount		Мука пшеничная
+no_amount		Капуста белокочанная
+no_amount		Масло растительное
+no_amount		Майонез
+no_amount		Сахар
+no_amount		Масло оливковое
+no_amount		Соль
+no_amount		Макаронные изделия

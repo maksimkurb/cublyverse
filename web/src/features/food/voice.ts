@@ -1,0 +1,395 @@
+// Voice input of the «Покушать» module (DESIGN §7, story F9-4).
+//
+// Pure helpers (MIME probing, SSE parsing, Russian error texts and the
+// «было → стало» lines) live here without React so Vitest covers every branch.
+// The network call streams `POST /food/voice` through `fetch`, like the live
+// stream in `stream.ts`, because the generated client cannot read
+// `text/event-stream`.
+
+import { useEffect, useState } from "react";
+
+import { useOptionalUser } from "../../auth/AuthProvider";
+import { getSessionToken, refreshSessionToken } from "../../auth/session";
+import type { FoodMeal, FoodProposal, FoodProposalOp } from "../../api/client";
+import { LEVEL_NAMES } from "./lists";
+import { plural } from "./units";
+import { dayMonthLabel, formatNeed, mealLabel } from "./week";
+
+/** Screens the voice request may come from (DESIGN §7, `screen` field). */
+export type FoodVoiceScreen = "home" | "week" | "shop";
+
+/** Recording stops here: the server rejects longer audio (`too_long`). */
+export const MAX_VOICE_SECONDS = 60;
+
+/** True while the browser reports a network connection. */
+export function useVoiceOnline(): boolean {
+  // Panels keep their own copies; the mic needs one without importing panels.
+  const [online, setOnline] = useState(() => (typeof navigator === "undefined" ? true : navigator.onLine));
+  useEffect(() => {
+    const down = () => setOnline(false);
+    const up = () => setOnline(true);
+    window.addEventListener("offline", down);
+    window.addEventListener("online", up);
+    return () => {
+      window.removeEventListener("offline", down);
+      window.removeEventListener("online", up);
+    };
+  }, []);
+  return online;
+}
+
+/** Voice is available when the server configured STT and the agent (`GET /me`). */
+export function useFoodVoiceAvailable(): boolean {
+  return useOptionalUser()?.features?.food_voice === true;
+}
+
+/** `MediaRecorder` MIME types, best first; opus in webm keeps the STT happy. */
+const VOICE_MIMES = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4"];
+
+/** Picks the first recording MIME the browser supports, or null for text only. */
+export function pickVoiceMime(override?: { isTypeSupported?: (mime: string) => boolean }): string | null {
+  let supported: ((mime: string) => boolean) | undefined;
+  try {
+    const global = (globalThis as { MediaRecorder?: { isTypeSupported?: (mime: string) => boolean } }).MediaRecorder;
+    supported = override?.isTypeSupported ?? global?.isTypeSupported?.bind(global);
+  } catch {
+    supported = undefined;
+  }
+  if (!supported) {
+    return null;
+  }
+  for (const mime of VOICE_MIMES) {
+    try {
+      if (supported(mime)) {
+        return mime;
+      }
+    } catch {
+      // A throwing probe means "not supported": try the next MIME.
+    }
+  }
+  return null;
+}
+
+// --- voice request errors ----------------------------------------------------
+
+/** Concise Russian texts for the voice and apply error codes (DESIGN §7). */
+const VOICE_ERROR_TEXT: Record<string, string> = {
+  voice_disabled: "Голос не настроен на сервере. Попросите владельца включить распознавание и ассистента.",
+  stt_failed: "Не удалось распознать речь. Запишите заново или введите текст.",
+  agent_failed: "Ассистент недоступен. Попробуйте позже.",
+  agent_invalid: "Ассистент ответил непонятно. Попробуйте переформулировать.",
+  too_long: "Запись длиннее 60 секунд. Запишите короче.",
+  rate_limited: "Слишком много голосовых запросов. Подождите немного и попробуйте снова.",
+  plan_changed: "План изменился, пока предложение ждало. Обновите неделю и попросите ещё раз.",
+  shop_changed: "Список «Купить» изменился. Обновите его и попросите ещё раз.",
+  pantry_changed: "Строка «Дома» изменилась или удалена.",
+  unsafe_recipe: "Блюдо не подходит кому-то из участников (аллергия).",
+  invalid: "Предложение устарело или неверно.",
+};
+
+/** Russian text for a voice/apply error code; never an empty string. */
+export function voiceErrorText(code: string | null | undefined, fallback?: string | null): string {
+  if (code) {
+    const known = VOICE_ERROR_TEXT[code];
+    if (known) {
+      return known;
+    }
+  }
+  const trimmed = fallback?.trim();
+  if (trimmed) {
+    return trimmed;
+  }
+  return "Голос не сработал. Попробуйте ещё раз.";
+}
+
+// --- voice SSE events --------------------------------------------------------
+
+/** One parsed frame of the `POST /food/voice` answer stream. */
+export type FoodVoiceEvent =
+  | { kind: "transcript"; text: string }
+  | { kind: "proposal"; proposal: FoodProposal }
+  | { kind: "reply"; text: string }
+  | { kind: "error"; code: string };
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object";
+}
+
+function asText(value: unknown): string | null {
+  return typeof value === "string" ? value : null;
+}
+
+/** Parses one voice frame; malformed payloads never break the stream. */
+export function parseVoiceEvent(event: string, data: string): FoodVoiceEvent | null {
+  let payload: unknown;
+  try {
+    payload = JSON.parse(data);
+  } catch {
+    return null;
+  }
+  if (!isRecord(payload)) {
+    return null;
+  }
+  switch (event) {
+    case "transcript":
+    case "reply": {
+      const text = asText(payload.text);
+      return text === null ? null : { kind: event, text };
+    }
+    case "error": {
+      const code = asText(payload.code);
+      return code === null ? null : { kind: "error", code };
+    }
+    case "proposal": {
+      if (typeof payload.id !== "string" || !Array.isArray(payload.ops)) {
+        return null;
+      }
+      return { kind: "proposal", proposal: payload as unknown as FoodProposal };
+    }
+    default:
+      return null;
+  }
+}
+
+/**
+ * Splits a voice SSE buffer into complete `event:`/`data:` frames, keeping
+ * the tail. Frames may arrive split across chunks.
+ */
+export function parseVoiceStreamBuffer(buffer: string): { events: FoodVoiceEvent[]; rest: string } {
+  const events: FoodVoiceEvent[] = [];
+  const parts = buffer.split("\n\n");
+  const rest = parts.pop() ?? "";
+  for (const part of parts) {
+    let event = "";
+    const dataLines: string[] = [];
+    for (const line of part.split("\n")) {
+      if (line.startsWith("event:")) {
+        event = line.slice("event:".length).trim();
+      } else if (line.startsWith("data:")) {
+        dataLines.push(line.slice("data:".length).trimStart());
+      }
+    }
+    if (dataLines.length === 0) {
+      continue;
+    }
+    const parsed = parseVoiceEvent(event, dataLines.join("\n"));
+    if (parsed) {
+      events.push(parsed);
+    }
+  }
+  return { events, rest };
+}
+
+// --- voice request -----------------------------------------------------------
+
+/** Body of `POST /food/voice`: recorded audio or a corrected transcript. */
+export type FoodVoiceBody =
+  | { audio_base64: string; mime: string; screen: FoodVoiceScreen; week: string }
+  | { text: string; screen: FoodVoiceScreen; week: string };
+
+async function voiceFetch(url: string, init: RequestInit, retry401: boolean): Promise<Response> {
+  const headers: Record<string, string> = { "Content-Type": "application/json", Accept: "text/event-stream" };
+  const token = getSessionToken();
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+  let response = await globalThis.fetch(url, { ...init, headers });
+  if (response.status === 401 && token && retry401) {
+    const fresh = await refreshSessionToken();
+    if (fresh) {
+      headers.Authorization = `Bearer ${fresh}`;
+      response = await globalThis.fetch(url, { ...init, headers });
+    }
+  }
+  return response;
+}
+
+/** Russian text for a non-stream voice failure (HTTP status, no SSE frame). */
+export function voiceHttpError(status: number): string {
+  if (status === 401) {
+    return "Сессия истекла — откройте приложение заново.";
+  }
+  if (status === 404) {
+    return "Пространство не найдено.";
+  }
+  if (status === 400) {
+    return "Некорректный запрос. Попробуйте записать заново.";
+  }
+  return "Нет связи с сервером. Проверьте сеть и попробуйте снова.";
+}
+
+/**
+ * Posts the voice body and feeds SSE frames to `onEvent`. Throws a Russian
+ * `Error` on transport failures; server-side failures arrive as `error` events.
+ */
+export async function sendFoodVoiceRequest(options: {
+  spaceId: string;
+  body: FoodVoiceBody;
+  signal: AbortSignal;
+  onEvent: (event: FoodVoiceEvent) => void;
+}): Promise<void> {
+  const url = `/api/v1/workspaces/${encodeURIComponent(options.spaceId)}/food/voice`;
+  const response = await voiceFetch(url, { method: "POST", body: JSON.stringify(options.body), signal: options.signal }, true);
+  if (!response.ok || !response.body) {
+    throw new Error(voiceHttpError(response.status));
+  }
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) {
+      const { events } = parseVoiceStreamBuffer(`${buffer}\n\n`);
+      for (const event of events) {
+        options.onEvent(event);
+      }
+      return;
+    }
+    buffer += decoder.decode(value, { stream: true });
+    const { events, rest } = parseVoiceStreamBuffer(buffer);
+    buffer = rest;
+    for (const event of events) {
+      options.onEvent(event);
+    }
+  }
+}
+
+/** Reads an audio blob as base64 (no data-URL prefix) for the voice body. */
+export function blobToBase64(blob: Blob): Promise<string> {
+  return new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const url = String(reader.result ?? "");
+      const comma = url.indexOf(",");
+      resolve(comma >= 0 ? url.slice(comma + 1) : url);
+    };
+    reader.onerror = () => reject(reader.error ?? new Error("read"));
+    reader.readAsDataURL(blob);
+  });
+}
+
+// --- «было → стало» lines ----------------------------------------------------
+
+const MEAL_FALLBACK: Record<string, string> = {
+  breakfast: "Завтрак",
+  lunch: "Обед",
+  dinner: "Ужин",
+  snack: "Перекус",
+};
+
+function mealName(slot: string | undefined): string {
+  if (!slot) {
+    return "слот";
+  }
+  try {
+    return mealLabel(slot as FoodMeal);
+  } catch {
+    return MEAL_FALLBACK[slot] ?? slot;
+  }
+}
+
+function dayName(day: string | undefined): string {
+  if (!day) {
+    return "";
+  }
+  try {
+    return dayMonthLabel(day);
+  } catch {
+    return day;
+  }
+}
+
+function recipeName(id: string | null | undefined, titles: Record<string, string>): string {
+  if (id === null || id === undefined) {
+    return "пусто";
+  }
+  return titles[id] ?? "другое блюдо";
+}
+
+function qtyText(qty: number | null | undefined, unit: string | null | undefined): string {
+  if (qty === null || qty === undefined) {
+    return "";
+  }
+  try {
+    return ` ${formatNeed(qty, unit ?? null)}`;
+  } catch {
+    return unit ? ` ${qty} ${unit}` : ` ${qty}`;
+  }
+}
+
+const FEEDBACK_REASONS: Record<string, string> = {
+  fatty: "жирно",
+  long: "долго",
+  spicy: "остро",
+};
+
+function feedbackReason(reason: string | null | undefined): string | null {
+  if (!reason) {
+    return null;
+  }
+  const known = FEEDBACK_REASONS[reason];
+  if (known) {
+    return known;
+  }
+  if (reason.startsWith("ing:")) {
+    return `не люблю ${reason.slice("ing:".length)}`;
+  }
+  if (reason.startsWith("dislike:")) {
+    return `не люблю ${reason.slice("dislike:".length)}`;
+  }
+  return reason;
+}
+
+/**
+ * One Russian «было → стало» line per proposal op (DESIGN §7). Recipe titles
+ * come from the caller (the card loads them); unknown ids read as
+ * «другое блюдо», so the line is never empty.
+ */
+export function describeProposalOp(op: FoodProposalOp, titles: Record<string, string> = {}): string {
+  switch (op.op) {
+    case "plan.set": {
+      const where = `План, ${dayName(op.day)} ${mealName(op.slot)}`.trim();
+      const will = recipeName(op.recipe_id, titles);
+      const servings =
+        op.servings !== null && op.servings !== undefined
+          ? `, ${op.servings} ${plural(op.servings, ["порция", "порции", "порций"])}`
+          : "";
+      return `${where}: ${recipeName(op.expect_recipe_id ?? null, titles)} → ${will}${servings}`;
+    }
+    case "plan.clear": {
+      const where = `План, ${dayName(op.day)} ${mealName(op.slot)}`.trim();
+      return `${where}: ${recipeName(op.expect_recipe_id ?? null, titles)} → убрать`;
+    }
+    case "shop.add":
+      return `Купить: + ${op.name ?? "позиция"}${qtyText(op.qty, op.unit)}`;
+    case "shop.set_qty":
+      return `Купить, ${op.product_key ?? "позиция"}: ${op.qty ?? "?"}${op.unit ? ` ${op.unit}` : ""}`;
+    case "shop.hide":
+      return `Купить: скрыть ${op.product_key ?? "позицию"}`;
+    case "pantry.upsert": {
+      const level = op.level ? (LEVEL_NAMES[op.level] ?? op.level) : null;
+      return `Дома: ${op.name ?? "позиция"}${qtyText(op.qty, op.unit)}${level ? ` — ${level}` : ""}`;
+    }
+    case "pantry.level": {
+      const level = op.level ? (LEVEL_NAMES[op.level] ?? op.level) : "отметка";
+      return `Дома: поставить «${level}»`;
+    }
+    case "feedback.set": {
+      const marks: string[] = [];
+      if (op.stars !== null && op.stars !== undefined) {
+        marks.push(`${op.stars} ★`);
+      }
+      if (op.never_suggest) {
+        marks.push("больше не предлагать");
+      }
+      const reason = feedbackReason(op.reason);
+      if (reason) {
+        marks.push(reason);
+      }
+      const what = op.recipe_id ? (titles[op.recipe_id] ?? "блюдо") : "блюдо";
+      return `${what}: ${marks.length > 0 ? marks.join(", ") : "оценка"}`;
+    }
+    default:
+      return op.op || "изменение";
+  }
+}

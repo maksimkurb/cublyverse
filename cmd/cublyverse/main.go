@@ -6,6 +6,7 @@
 //	migrate   apply or inspect the embedded database migrations
 //	import-n8n import reminders from the old n8n export
 //	catalog   refresh the global craft catalogue from a manufacturer
+//	food      food module commands (seed, import, source, ingredients)
 package main
 
 import (
@@ -24,6 +25,7 @@ import (
 	"github.com/maksimkurb/cublyverse/internal/app"
 	"github.com/maksimkurb/cublyverse/internal/config"
 	"github.com/maksimkurb/cublyverse/internal/features/craft"
+	"github.com/maksimkurb/cublyverse/internal/features/food"
 	"github.com/maksimkurb/cublyverse/internal/features/reminders"
 	"github.com/maksimkurb/cublyverse/internal/mcpserver"
 	"github.com/maksimkurb/cublyverse/internal/store"
@@ -44,6 +46,19 @@ commands:
                    refresh the global craft catalogue from an official source
                    (dmc, preciosa or all)
   catalog colors   approximate colours: shop table and new product photos
+  food seed [-database-url url]
+                   load the food reference data (idempotent upsert)
+  food import run povarenok -file <file|dir> [-likes <file|dir>] [-batch 500]
+                   load the povarenok dataset from parquet (idempotent:
+                   a repeated run rewrites nothing)
+  food import status [--quality]
+                   progress and totals per source
+  food source disable|enable <code>
+                   hide or restore a source's recipes and re-elect the
+                   main versions of the duplicate groups
+  food ingredients drafts|approve <id>|resolve [--limit N]
+                   list and approve dictionary drafts, or resolve the
+                   most frequent unknown names through the LLM
   docs mcp [--write] [--names]
                    print the MCP tool reference, rewrite docs/MCP.md between
                    the generated markers, or list the registered tool names
@@ -81,6 +96,8 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		return runImportN8N(ctx, args[1:], stdout, stderr)
 	case "catalog":
 		return runCatalog(ctx, args[1:], stdout, stderr)
+	case "food":
+		return runFood(ctx, args[1:], stdout, stderr)
 	case "docs":
 		return runDocs(ctx, args[1:], stdout, stderr)
 	case "help", "-h", "--help":
@@ -201,6 +218,7 @@ func runDocs(_ context.Context, args []string, stdout, stderr io.Writer) error {
 	server := mcpserver.New(mcpserver.Deps{Version: version.String(), Logger: logger})
 	reminders.NewFeature(nil, logger).RegisterMCP(server)
 	craft.NewFeature(nil).RegisterMCP(server)
+	food.NewFeature(nil).RegisterMCP(server)
 
 	ctx := context.Background()
 	docs, err := server.ToolDocs(ctx)

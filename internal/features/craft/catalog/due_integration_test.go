@@ -17,7 +17,7 @@ import (
 func TestSyncDue(t *testing.T) {
 	ctx := context.Background()
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	url := testdb.Start(t)
+	url := testdb.StartMigrated(t)
 	if err := store.Migrate(ctx, url, logger); err != nil {
 		t.Fatal(err)
 	}

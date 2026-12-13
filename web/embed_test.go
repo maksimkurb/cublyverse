@@ -92,6 +92,27 @@ func TestHandlerServesIndexAndAssets(t *testing.T) {
 	}
 }
 
+func TestHandlerServesFoodServiceWorker(t *testing.T) {
+	handler := newHandler(fstest.MapFS{
+		"index.html":  {Data: []byte("<html></html>")},
+		"food-sw.js":  {Data: []byte("self.addEventListener('fetch',()=>{})")},
+		"assets/x.js": {Data: []byte("x")},
+	})
+
+	response, _ := get(t, handler, "/food-sw.js")
+	if got := response.Header.Get("Service-Worker-Allowed"); got != "/" {
+		t.Errorf("Service-Worker-Allowed = %q, want %q (the cook-mode worker registers with scope \"/\")", got, "/")
+	}
+	if got := response.Header.Get("Cache-Control"); got != "no-store" {
+		t.Errorf("Cache-Control = %q, want no-store (an updated worker must reach clients at once)", got)
+	}
+
+	response, _ = get(t, handler, "/assets/x.js")
+	if got := response.Header.Get("Service-Worker-Allowed"); got != "" {
+		t.Errorf("fingerprinted assets must not widen the worker scope, got Service-Worker-Allowed = %q", got)
+	}
+}
+
 func TestHandlerWithoutIndexServesStub(t *testing.T) {
 	handler := newHandler(fstest.MapFS{
 		"assets/app.js": {Data: []byte("console.log('app')")},

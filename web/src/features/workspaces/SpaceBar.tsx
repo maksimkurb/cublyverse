@@ -77,7 +77,7 @@ export function SpaceState({ app, space }: SpaceBarProps) {
 function Onboarding({ app, space }: SpaceBarProps) {
   const host = useHost();
   const create = useCreateWorkspace();
-  const [name, setName] = useState("Личное");
+  const [name, setName] = useState(app === "food" ? "Семья" : "Личное");
   const [template, setTemplate] = useState<WarehouseTemplate>("craft");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);

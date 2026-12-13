@@ -168,3 +168,22 @@ export function IconPipette(props: IconProps) {
     </Icon>
   );
 }
+
+export function IconUtensils(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M6 3v7a2 2 0 0 0 2 2v9M10 3v7a2 2 0 0 1-2 2M8 3v5" />
+      <path d="M17 21V3c-2.5 1.5-3.5 4-3.5 7 0 1.7 1 2.5 3.5 2.5" />
+    </Icon>
+  );
+}
+
+/** Microphone for the voice input (story F9-4). */
+export function IconMic(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <rect x="9" y="3" width="6" height="11" rx="3" />
+      <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
+    </Icon>
+  );
+}

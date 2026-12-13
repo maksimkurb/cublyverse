@@ -37,6 +37,16 @@ export const SCOPE_OPTIONS: ScopeOption[] = [
     label: "Изменение «Бусинок»",
     description: "Менять запасы, каталог, закупки и проекты складов",
   },
+  {
+    value: "food:read",
+    label: "Чтение «Покушать»",
+    description: "Смотреть план, рецепты, продукты дома и список покупок",
+  },
+  {
+    value: "food:propose",
+    label: "Предложения в «Покушать»",
+    description: "Предлагать изменения; применяются после подтверждения в приложении",
+  },
 ];
 
 /** Lifetimes the create dialog offers; `""` means no expiry. */

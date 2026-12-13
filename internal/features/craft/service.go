@@ -77,14 +77,14 @@ type Item struct {
 	// shopHex comes from a shop's colour table and photoHex from the product
 	// photo; withStockColors shows them when nothing better is known.
 	shopHex, photoHex string
-	Size        string
-	Finish      string
-	Unit        string
-	PackSize    *float64
-	Attrs       map[string]any
-	Source      string
-	SourceURL   string
-	ImageURL    string
+	Size              string
+	Finish            string
+	Unit              string
+	PackSize          *float64
+	Attrs             map[string]any
+	Source            string
+	SourceURL         string
+	ImageURL          string
 	// StockQty and InInventory describe the workspace's stock of this item;
 	// they are only set by catalogue search.
 	StockQty    float64

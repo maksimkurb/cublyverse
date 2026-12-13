@@ -13,6 +13,7 @@ import (
 
 	"github.com/maksimkurb/cublyverse/internal/auth"
 	"github.com/maksimkurb/cublyverse/internal/features/craft"
+	"github.com/maksimkurb/cublyverse/internal/features/food"
 	"github.com/maksimkurb/cublyverse/internal/features/reminders"
 	"github.com/maksimkurb/cublyverse/internal/httpapi/gen"
 	"github.com/maksimkurb/cublyverse/internal/imageproxy"
@@ -95,6 +96,87 @@ type WorkspaceService interface {
 	AddMember(ctx context.Context, userID, workspaceID, newUserID string) error
 	// RemoveMember removes one; the last member cannot be removed.
 	RemoveMember(ctx context.Context, userID, workspaceID, memberID string) error
+}
+
+// FoodService is the «Покушать» business logic. The real implementation is
+// *food.Service; operations are added by the stories that need them.
+type FoodService interface {
+	// Space returns the food space of the user, or workspace.ErrNotFound for
+	// a foreign space or a space of another mini-app.
+	Space(ctx context.Context, userID, workspaceID string) (workspace.Workspace, error)
+	// Prefs and UpdatePrefs read and change the shared settings; MemberDiets
+	// lists what every member does not eat (never notes or notify).
+	Prefs(ctx context.Context, userID, workspaceID string) (food.Prefs, error)
+	UpdatePrefs(ctx context.Context, userID, workspaceID string, patch food.PrefsPatch) (food.Prefs, error)
+	MemberDiets(ctx context.Context, userID, workspaceID string) ([]food.MemberDiet, error)
+	// MemberPrefs, UpdateMemberPrefs and DeleteNote act only on the caller's
+	// own personal settings.
+	MemberPrefs(ctx context.Context, userID, workspaceID string) (food.MemberPrefs, error)
+	UpdateMemberPrefs(ctx context.Context, userID, workspaceID string, patch food.MemberPrefsPatch) (food.MemberPrefs, error)
+	DeleteNote(ctx context.Context, userID, workspaceID, noteID string) error
+	// Ingredient dictionary lookup for the settings pickers (F8-6).
+	SearchIngredients(ctx context.Context, userID, workspaceID, query string, limit int) ([]food.IngredientRef, error)
+	// The "at home" rows (F6-1).
+	ListPantry(ctx context.Context, userID, workspaceID string) ([]food.PantryItem, error)
+	AddPantryItem(ctx context.Context, userID, workspaceID string, in food.PantryInput) (food.PantryItem, error)
+	UpdatePantryItem(ctx context.Context, userID, workspaceID, itemID string, up food.PantryUpdate) (food.PantryItem, error)
+	AdjustPantry(ctx context.Context, userID, workspaceID, itemID, opID string, delta float64) (food.PantryItem, error)
+	DeletePantryItem(ctx context.Context, userID, workspaceID, itemID string) error
+	// Search and card (F3-1).
+	SearchRecipes(ctx context.Context, userID, workspaceID string, filter food.SearchFilter) (food.RecipeList, error)
+	RecipeCard(ctx context.Context, userID, workspaceID, recipeID string, servings *int) (food.RecipeCard, error)
+	// Own recipes of the space (F3-2).
+	CreateOwnRecipe(ctx context.Context, userID, workspaceID string, in food.OwnRecipeInput) (food.RecipeCard, error)
+	UpdateOwnRecipe(ctx context.Context, userID, workspaceID, recipeID string, in food.OwnRecipePatch) (food.RecipeCard, error)
+	DeleteOwnRecipe(ctx context.Context, userID, workspaceID, recipeID string) error
+	// Plan reading and edits (F5-1).
+	WeekPlan(ctx context.Context, userID, workspaceID, week string) (food.WeekPlan, error)
+	SetPlanSlot(ctx context.Context, userID, workspaceID, day, slot, recipeID string, servings *int, version *int, allowAllergen bool, leftoverDays *int) (food.PlanEntry, error)
+	ClearPlanSlot(ctx context.Context, userID, workspaceID, day, slot string, version *int) error
+	PlanComments(ctx context.Context, userID, workspaceID, week string) ([]food.PlanComment, error)
+	AddPlanComment(ctx context.Context, userID, workspaceID, day string, slot *string, text string) (food.PlanComment, error)
+	DeletePlanComment(ctx context.Context, userID, workspaceID, commentID string) error
+	// Slot marks and the write-off (F6-4).
+	WriteoffPreview(ctx context.Context, userID, workspaceID, day, slot string) (food.PlanEntry, []food.WriteoffProposal, error)
+	CookPlanSlot(ctx context.Context, userID, workspaceID, day, slot string, in food.CookInput) (food.PlanEntry, error)
+	SkipPlanSlot(ctx context.Context, userID, workspaceID, day, slot string, version *int) (food.PlanEntry, error)
+	ReopenPlanSlot(ctx context.Context, userID, workspaceID, day, slot string, version *int) (food.PlanEntry, error)
+	MovePlanSlot(ctx context.Context, userID, workspaceID, day, slot, toDay, toSlot string, version *int, confirmUnsafe bool) (food.PlanEntry, error)
+	// Ratings, reasons and favourites (F3-3). SetFeedback replaces the
+	// caller's whole feedback row; favorites are shared by the space.
+	SetFeedback(ctx context.Context, userID, workspaceID, recipeID string, in food.FeedbackInput) (food.MyFeedback, error)
+	SetFavorite(ctx context.Context, userID, workspaceID, recipeID string) error
+	RemoveFavorite(ctx context.Context, userID, workspaceID, recipeID string) error
+	// Week planner (F5-2). GeneratePlan fills the week with the
+	// deterministic planner; SlotAlternatives ranks replacements for one slot.
+	GeneratePlan(ctx context.Context, userID, workspaceID string, in food.GenerateInput) (food.Generation, error)
+	SlotAlternatives(ctx context.Context, userID, workspaceID, day, slot string, seed *int64) (food.Alternatives, error)
+	// Shopping list (F6-2): the list is computed on read; only manual
+	// lines and overrides are stored.
+	ShoppingList(ctx context.Context, userID, workspaceID, week string) (food.ShoppingList, error)
+	CreateShoppingManualLines(ctx context.Context, userID, workspaceID string, items []food.ShoppingManualInput) ([]food.ShoppingManualLine, error)
+	DeleteShoppingManualLine(ctx context.Context, userID, workspaceID, lineID string) error
+	AdjustShoppingManualLine(ctx context.Context, userID, workspaceID, lineID, opID string, delta float64) (food.ShoppingManualLine, error)
+	SetShoppingOverride(ctx context.Context, userID, workspaceID, productKey, week string, qty *float64, unit *string, hidden bool) (food.ShoppingOverride, error)
+	// Bought mark of a shopping row (F6-3): stores the purchase and the
+	// "Дома" row, or takes both back.
+	SetShoppingBought(ctx context.Context, userID, workspaceID, productKey, week string, bought bool, opID string) (food.ShoppingPurchase, error)
+	// Shopping list as plain text (F6-5): aisles in the order of the space,
+	// without bought and hidden rows.
+	ExportShoppingList(ctx context.Context, userID, workspaceID, week string) (string, error)
+	// Proposals (F9-2): agent suggestions that a person confirms.
+	CreateProposal(ctx context.Context, userID, workspaceID string, in food.ProposalInput) (food.Proposal, error)
+	ListProposals(ctx context.Context, userID, workspaceID, status string) ([]food.Proposal, error)
+	GetProposal(ctx context.Context, userID, workspaceID, proposalID string) (food.Proposal, error)
+	ApplyProposal(ctx context.Context, userID, workspaceID, proposalID string, skipMemories []int) (food.Proposal, error)
+	RejectProposal(ctx context.Context, userID, workspaceID, proposalID string) (food.Proposal, error)
+	ApplyPersonalProposal(ctx context.Context, userID, workspaceID, proposalID string, skipMemories []int) (food.Proposal, error)
+	DropPersonalProposal(ctx context.Context, userID, workspaceID, proposalID string) (food.Proposal, error)
+	// Voice request (F9-3): audio or a corrected transcript becomes a
+	// pending proposal of the speaker (or a bare reply when the agent
+	// changes nothing). Failures that the client shows arrive as
+	// *food.VoiceError; anything else is an internal failure.
+	Voice(ctx context.Context, userID, workspaceID string, in food.VoiceInput) (food.VoiceOutcome, error)
 }
 
 // CraftService is the craft supplies business logic. The real implementation is
@@ -207,9 +289,17 @@ type Deps struct {
 	// Workspaces backs the workspace and member operations. It is always wired
 	// by internal/app.
 	Workspaces WorkspaceService
+	// Food backs the food operations. It is always wired by internal/app.
+	Food FoodService
+	// FoodHub fans the food live-update stream to the open SSE connections.
+	// It is always wired by internal/app.
+	FoodHub *food.Hub
 	// Craft backs the catalogue, stock and reference operations. It is always
 	// wired by internal/app.
 	Craft CraftService
+	// FoodVoice is reported as features.food_voice in GET /me: true when the
+	// speech-to-text and agent endpoints are configured.
+	FoodVoice bool
 	// Images proxies product photos. Without it items carry no proxied address.
 	Images ImageProxy
 }
@@ -254,6 +344,13 @@ func New(deps Deps) http.Handler {
 	// only touches /api/v1/* and never static files. The base path is stripped
 	// by the mount below, so the generated patterns are "/health", "/me", …
 	apiMux := http.NewServeMux()
+	// The live-update stream speaks SSE, not JSON, so it is excluded from the
+	// strict codegen and registered here, inside the session middleware.
+	if deps.FoodHub != nil {
+		apiMux.HandleFunc("GET /workspaces/{id}/food/stream", h.foodStream)
+	}
+	// The voice request speaks SSE too: same registration, same exclusion.
+	apiMux.HandleFunc("POST /workspaces/{id}/food/voice", h.foodVoice)
 	strict := gen.NewStrictHandlerWithOptions(h, nil, gen.StrictHTTPServerOptions{
 		RequestErrorHandlerFunc:  rejectRequest,
 		ResponseErrorHandlerFunc: failRequest,

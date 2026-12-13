@@ -1,0 +1,465 @@
+import { useQueryClient, type QueryClient } from "@tanstack/react-query";
+
+import { markFoodMutation } from "./stream";
+
+import type {
+  FoodFeedbackPut,
+  FoodMeal,
+  FoodMemberPrefsPatch,
+  FoodOwnRecipeCreate,
+  FoodOwnRecipeUpdate,
+  FoodPantryAdjust,
+  FoodPantryCreate,
+  FoodPantryPatch,
+  FoodPlanCommentCreate,
+  FoodPlanCooked,
+  FoodPlanEntry,
+  FoodPlanGenerate,
+  FoodPlanMove,
+  FoodPlanSet,
+  FoodPrefsPatch,
+  FoodProposalApply,
+  FoodRecipeCard,
+  FoodRecipeList,
+  FoodShoppingBoughtPut,
+  FoodShoppingManualAdjust,
+  FoodShoppingManualBatch,
+  FoodShoppingOverridePut,
+} from "../../api/client";
+import { $api } from "../../api/query";
+
+/** Refreshes every food query of every space; weeks and dialogs share the cache. */
+function invalidateFood(queryClient: QueryClient): Promise<void> {
+  // Our own mutation: its stream echo must not toast (F8-5).
+  markFoodMutation();
+  return queryClient.invalidateQueries({
+    predicate: (query) =>
+      typeof query.queryKey[1] === "string" && (query.queryKey[1] as string).includes("/food/"),
+  });
+}
+
+/** Shared settings of a food space (time zone, meals, servings). */
+export function useFoodPrefs(spaceId: string) {
+  return $api.useQuery(
+    "get",
+    "/workspaces/{id}/food/prefs",
+    { params: { path: { id: spaceId } } },
+    { enabled: spaceId !== "" },
+  );
+}
+
+/** Personal settings of the caller: allergies, remembered notes, notifications. */
+export function useMyFoodPrefs(spaceId: string) {
+  return $api.useQuery(
+    "get",
+    "/workspaces/{id}/food/prefs/me",
+    { params: { path: { id: spaceId } } },
+    { enabled: spaceId !== "" },
+  );
+}
+
+/** Changes shared settings; absent fields stay as they are. */
+export function useUpdateFoodPrefs() {
+  const queryClient = useQueryClient();
+  return $api.useMutation("patch", "/workspaces/{id}/food/prefs", {
+    onSuccess: () => invalidateFood(queryClient),
+  });
+}
+
+/** Changes the caller's own settings; nobody else's can be changed. */
+export function useUpdateMyFoodPrefs() {
+  const queryClient = useQueryClient();
+  return $api.useMutation("patch", "/workspaces/{id}/food/prefs/me", {
+    onSuccess: () => invalidateFood(queryClient),
+  });
+}
+
+/** Ingredient dictionary lookup for the «не ем» / «не люблю» pickers. */
+export function useFoodIngredients(spaceId: string, q: string, enabled = true) {
+  const query = q.trim();
+  return $api.useQuery(
+    "get",
+    "/workspaces/{id}/food/ingredients",
+    { params: { path: { id: spaceId }, query: { q: query, limit: 20 } } },
+    { enabled: spaceId !== "" && enabled && query !== "" },
+  );
+}
+
+/** Forgets one remembered note of the caller. */
+export function useDeleteMyFoodNote() {
+  const queryClient = useQueryClient();
+  return $api.useMutation("delete", "/workspaces/{id}/food/prefs/me/notes/{nid}", {
+    onSuccess: () => invalidateFood(queryClient),
+  });
+}
+
+/** Dishes of one week, Monday to Sunday. */
+export function useFoodPlan(spaceId: string, week: string | null) {
+  return $api.useQuery(
+    "get",
+    "/workspaces/{id}/food/plan",
+    { params: { path: { id: spaceId }, query: week ? { week } : {} } },
+    { enabled: spaceId !== "" && week !== null },
+  );
+}
+
+/** Comments of one plan week, oldest first. */
+export function useFoodComments(spaceId: string, week: string | null) {
+  return $api.useQuery(
+    "get",
+    "/workspaces/{id}/food/plan/comments",
+    { params: { path: { id: spaceId }, query: week ? { week } : {} } },
+    { enabled: spaceId !== "" && week !== null },
+  );
+}
+
+/** «Дома» rows matched to the standing dish, with the proposed write-off. */
+export function useFoodWriteoff(spaceId: string, day: string, slot: FoodMeal, enabled: boolean) {
+  return $api.useQuery(
+    "get",
+    "/workspaces/{id}/food/plan/{day}/{slot}/writeoff",
+    { params: { path: { id: spaceId, day, slot } } },
+    { enabled: spaceId !== "" && enabled },
+  );
+}
+
+/** One page of the catalogue search; the screen accumulates pages itself. */
+export function useFoodSearch(
+  spaceId: string,
+  query: {
+    q?: string;
+    cuisine?: string;
+    max_min?: number;
+    labels?: string;
+    meal?: FoodMeal;
+    all_equipment?: boolean;
+    have_min?: number;
+    cursor?: string;
+    limit?: number;
+  },
+  enabled: boolean,
+) {
+  return $api.useQuery(
+    "get",
+    "/workspaces/{id}/food/recipes",
+    { params: { path: { id: spaceId }, query } },
+    { enabled: spaceId !== "" && enabled },
+  );
+}
+
+/** Full recipe card, fetched once: portions are scaled on the client. */
+export function useFoodRecipe(spaceId: string, recipeId: string | null) {
+  return $api.useQuery(
+    "get",
+    "/workspaces/{id}/food/recipes/{rid}",
+    { params: { path: { id: spaceId, rid: recipeId ?? "" } } },
+    { enabled: spaceId !== "" && recipeId !== null },
+  );
+}
+
+/** Adds a hand-written recipe of the space. */
+export function useCreateFoodRecipe() {
+  const queryClient = useQueryClient();
+  return $api.useMutation("post", "/workspaces/{id}/food/recipes", {
+    onSuccess: () => invalidateFood(queryClient),
+  });
+}
+
+/** Changes a hand-written recipe of the space. */
+export function useUpdateFoodRecipe() {
+  const queryClient = useQueryClient();
+  return $api.useMutation("patch", "/workspaces/{id}/food/recipes/{rid}", {
+    onSuccess: () => invalidateFood(queryClient),
+  });
+}
+
+/** Deletes a hand-written recipe of the space; plan entries keep the title. */
+export function useDeleteFoodRecipe() {
+  const queryClient = useQueryClient();
+  return $api.useMutation("delete", "/workspaces/{id}/food/recipes/{rid}", {
+    onSuccess: () => invalidateFood(queryClient),
+  });
+}
+
+/** Marks a recipe as a favourite of the space. */
+export function useAddFoodFavorite() {
+  const queryClient = useQueryClient();
+  return $api.useMutation("put", "/workspaces/{id}/food/favorites/{rid}", {
+    onSuccess: () => invalidateFood(queryClient),
+  });
+}
+
+/** Removes the favourite mark of the space. */
+export function useRemoveFoodFavorite() {
+  const queryClient = useQueryClient();
+  return $api.useMutation("delete", "/workspaces/{id}/food/favorites/{rid}", {
+    onSuccess: () => invalidateFood(queryClient),
+  });
+}
+
+/** Adds hand-written shopping lines; one batch is «добавить недостающее». */
+export function useAddFoodShoppingManual() {
+  const queryClient = useQueryClient();
+  return $api.useMutation("post", "/workspaces/{id}/food/shopping/manual", {
+    onSuccess: () => invalidateFood(queryClient),
+  });
+}
+
+/** «Дома» rows of the space, grouped by place on the screen. */
+export function useFoodPantry(spaceId: string) {
+  return $api.useQuery(
+    "get",
+    "/workspaces/{id}/food/pantry",
+    { params: { path: { id: spaceId } } },
+    { enabled: spaceId !== "" },
+  );
+}
+
+/** Adds a «Дома» row; the client may choose the row id for offline retries. */
+export function useCreateFoodPantry() {
+  const queryClient = useQueryClient();
+  return $api.useMutation("post", "/workspaces/{id}/food/pantry", {
+    onSuccess: () => invalidateFood(queryClient),
+  });
+}
+
+/** Changes a «Дома» row: marks, quantities, place and expiry. */
+export function useUpdateFoodPantry() {
+  const queryClient = useQueryClient();
+  return $api.useMutation("patch", "/workspaces/{id}/food/pantry/{pid}", {
+    onSuccess: () => invalidateFood(queryClient),
+  });
+}
+
+/** Adds a delta to a «Дома» quantity; two «+1» give +2. */
+export function useAdjustFoodPantry() {
+  const queryClient = useQueryClient();
+  return $api.useMutation("post", "/workspaces/{id}/food/pantry/{pid}/adjust", {
+    onSuccess: () => invalidateFood(queryClient),
+  });
+}
+
+/** Removes a «Дома» row; an already gone row is not an error. */
+export function useDeleteFoodPantry() {
+  const queryClient = useQueryClient();
+  return $api.useMutation("delete", "/workspaces/{id}/food/pantry/{pid}", {
+    onSuccess: () => invalidateFood(queryClient),
+  });
+}
+
+/** Computed «Купить» list of one week. */
+export function useFoodShopping(spaceId: string, week: string | null) {
+  return $api.useQuery(
+    "get",
+    "/workspaces/{id}/food/shopping",
+    { params: { path: { id: spaceId }, query: week ? { week } : {} } },
+    { enabled: spaceId !== "" && week !== null },
+  );
+}
+
+/** Removes a hand-added shopping line; the plan part of the row stays. */
+export function useDeleteFoodShoppingManual() {
+  const queryClient = useQueryClient();
+  return $api.useMutation("delete", "/workspaces/{id}/food/shopping/manual/{mid}", {
+    onSuccess: () => invalidateFood(queryClient),
+  });
+}
+
+/** Adds a delta to a hand-added shopping line. */
+export function useAdjustFoodShoppingManual() {
+  const queryClient = useQueryClient();
+  return $api.useMutation("post", "/workspaces/{id}/food/shopping/manual/{mid}/adjust", {
+    onSuccess: () => invalidateFood(queryClient),
+  });
+}
+
+/** Edits or hides a computed shopping row; clearing restores the computed row. */
+export function useSetFoodShoppingOverride() {
+  const queryClient = useQueryClient();
+  return $api.useMutation("put", "/workspaces/{id}/food/shopping/{key}/override", {
+    onSuccess: () => invalidateFood(queryClient),
+  });
+}
+
+/** Marks a shopping row bought or takes the mark back. */
+export function useSetFoodShoppingBought() {
+  const queryClient = useQueryClient();
+  return $api.useMutation("put", "/workspaces/{id}/food/shopping/{key}/bought", {
+    onSuccess: () => invalidateFood(queryClient),
+  });
+}
+
+/** 409 payload of the food module: the code tells what happened. */
+export interface FoodConflict {
+  code: string;
+  message?: string;
+  current?: FoodPlanEntry | null;
+}
+
+/** Narrows a mutation failure to the food 409 payload. */
+export function asFoodConflict(cause: unknown): FoodConflict | null {
+  if (cause !== null && typeof cause === "object" && "code" in cause) {
+    const code = (cause as { code?: unknown }).code;
+    if (typeof code === "string") {
+      return cause as FoodConflict;
+    }
+  }
+  return null;
+}
+
+/** Deduplication id of a cooked mark, so a double tap never writes off twice. */
+export function newOpId(): string {
+  try {
+    return crypto.randomUUID();
+  } catch {
+    return `op-${Date.now().toString(36)}-${Math.floor(Math.random() * 1e9).toString(36)}`;
+  }
+}
+
+/** Fills the week with suggested dishes («Собрать неделю», «Собрать заново»). */
+export function useGenerateFoodPlan() {
+  const queryClient = useQueryClient();
+  return $api.useMutation("post", "/workspaces/{id}/food/plan/generate", {
+    onSuccess: () => invalidateFood(queryClient),
+  });
+}
+
+/** Puts a recipe into a slot or replaces the standing dish. */
+export function useSetFoodPlanSlot() {
+  const queryClient = useQueryClient();
+  return $api.useMutation("put", "/workspaces/{id}/food/plan/{day}/{slot}", {
+    onSuccess: () => invalidateFood(queryClient),
+  });
+}
+
+/** Clears a slot; deleting a cooked dish turns its leftovers into dishes. */
+export function useClearFoodPlanSlot() {
+  const queryClient = useQueryClient();
+  return $api.useMutation("delete", "/workspaces/{id}/food/plan/{day}/{slot}", {
+    onSuccess: () => invalidateFood(queryClient),
+  });
+}
+
+/** Marks the entry cooked and writes the chosen rows off «Дома». */
+export function useCookFoodPlanSlot() {
+  const queryClient = useQueryClient();
+  return $api.useMutation("post", "/workspaces/{id}/food/plan/{day}/{slot}/cooked", {
+    onSuccess: () => invalidateFood(queryClient),
+  });
+}
+
+/** Marks the entry skipped; leftovers of a cooked dish become ordinary dishes. */
+export function useSkipFoodPlanSlot() {
+  const queryClient = useQueryClient();
+  return $api.useMutation("post", "/workspaces/{id}/food/plan/{day}/{slot}/skip", {
+    onSuccess: () => invalidateFood(queryClient),
+  });
+}
+
+/** Returns a cooked or skipped entry to planned; the write-off stays written off. */
+export function useReopenFoodPlanSlot() {
+  const queryClient = useQueryClient();
+  return $api.useMutation("post", "/workspaces/{id}/food/plan/{day}/{slot}/reopen", {
+    onSuccess: () => invalidateFood(queryClient),
+  });
+}
+
+/** Moves a skipped entry to an empty slot of its week or of the next one. */
+export function useMoveFoodPlanSlot() {
+  const queryClient = useQueryClient();
+  return $api.useMutation("post", "/workspaces/{id}/food/plan/{day}/{slot}/move", {
+    onSuccess: () => invalidateFood(queryClient),
+  });
+}
+
+/** Ranks replacement candidates for one slot; nothing is written. */
+export function useSuggestFoodAlternatives() {
+  return $api.useMutation("post", "/workspaces/{id}/food/plan/{day}/{slot}/alternatives", {});
+}
+
+/** Replaces the caller's whole feedback row for a recipe. */
+export function useSetFoodFeedback() {
+  const queryClient = useQueryClient();
+  return $api.useMutation("put", "/workspaces/{id}/food/recipes/{rid}/feedback", {
+    onSuccess: () => invalidateFood(queryClient),
+  });
+}
+
+/** Leaves a comment on a plan day. */
+export function useCreateFoodComment() {
+  const queryClient = useQueryClient();
+  return $api.useMutation("post", "/workspaces/{id}/food/plan/comments", {
+    onSuccess: () => invalidateFood(queryClient),
+  });
+}
+
+/** Deletes a plan comment; any member may delete any comment. */
+export function useDeleteFoodComment() {
+  const queryClient = useQueryClient();
+  return $api.useMutation("delete", "/workspaces/{id}/food/plan/comments/{cid}", {
+    onSuccess: () => invalidateFood(queryClient),
+  });
+}
+
+/** Pending agent suggestions of the space, oldest first (story F9-4). */
+export function useFoodProposals(spaceId: string) {
+  return $api.useQuery(
+    "get",
+    "/workspaces/{id}/food/proposals",
+    { params: { path: { id: spaceId }, query: { status: "pending" } } },
+    { enabled: spaceId !== "" },
+  );
+}
+
+/** Applies a pending proposal; a 409 keeps it pending with the reason. */
+export function useApplyFoodProposal() {
+  const queryClient = useQueryClient();
+  return $api.useMutation("post", "/workspaces/{id}/food/proposals/{pid}/apply", {
+    onSuccess: () => invalidateFood(queryClient),
+  });
+}
+
+/** Rejects a pending proposal without changing data; any member may reject. */
+export function useRejectFoodProposal() {
+  const queryClient = useQueryClient();
+  return $api.useMutation("post", "/workspaces/{id}/food/proposals/{pid}/reject", {
+    onSuccess: () => invalidateFood(queryClient),
+  });
+}
+
+/** Confirms the personal part (memories, feedback) of a proposal; author only. */
+export function useApplyFoodProposalPersonal() {
+  const queryClient = useQueryClient();
+  return $api.useMutation("post", "/workspaces/{id}/food/proposals/{pid}/apply-personal", {
+    onSuccess: () => invalidateFood(queryClient),
+  });
+}
+
+/** Drops the personal part of a proposal without changing data; author only. */
+export function useDropFoodProposalPersonal() {
+  const queryClient = useQueryClient();
+  return $api.useMutation("post", "/workspaces/{id}/food/proposals/{pid}/drop-personal", {
+    onSuccess: () => invalidateFood(queryClient),
+  });
+}
+
+/** Request bodies the screens build; the server owns the rest. */
+export type FoodGenerateBody = FoodPlanGenerate;
+export type FoodSetBody = FoodPlanSet;
+export type FoodCookedBody = FoodPlanCooked;
+export type FoodMoveBody = FoodPlanMove;
+export type FoodCommentBody = FoodPlanCommentCreate;
+export type FoodFeedbackBody = FoodFeedbackPut;
+export type FoodOwnCreateBody = FoodOwnRecipeCreate;
+export type FoodOwnUpdateBody = FoodOwnRecipeUpdate;
+export type FoodShoppingBatchBody = FoodShoppingManualBatch;
+export type FoodPrefsBody = FoodPrefsPatch;
+export type FoodMyPrefsBody = FoodMemberPrefsPatch;
+export type FoodPantryCreateBody = FoodPantryCreate;
+export type FoodPantryPatchBody = FoodPantryPatch;
+export type FoodPantryAdjustBody = FoodPantryAdjust;
+export type FoodShoppingManualAdjustBody = FoodShoppingManualAdjust;
+export type FoodShoppingOverrideBody = FoodShoppingOverridePut;
+export type FoodShoppingBoughtBody = FoodShoppingBoughtPut;
+export type FoodProposalApplyBody = FoodProposalApply;
+export type { FoodRecipeCard, FoodRecipeList };

@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"html"
 	"io"
 	"log/slog"
 	"net/http"
@@ -44,7 +45,7 @@ type env struct {
 func newEnv(t *testing.T, cfgMod func(*oauthserver.Config)) *env {
 	t.Helper()
 	ctx := context.Background()
-	url := testdb.Start(t)
+	url := testdb.StartMigrated(t)
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	if err := store.Migrate(ctx, url, logger); err != nil {
 		t.Fatal(err)
@@ -338,5 +339,32 @@ func TestMetadataDocuments(t *testing.T) {
 	}
 	if status, _ = get("/.well-known/oauth-protected-resource/other"); status != 404 {
 		t.Fatalf("foreign resource path status = %d, want 404", status)
+	}
+}
+
+// TestConsentListsFoodScopes checks that the food scopes reach the consent page
+// with their Russian descriptions.
+func TestConsentListsFoodScopes(t *testing.T) {
+	e := newEnv(t, nil)
+	redirect := "http://127.0.0.1:9999/cb"
+	clientID := e.register(redirect)
+	_, challenge := pkce()
+	q := url.Values{
+		"response_type": {"code"}, "client_id": {clientID}, "redirect_uri": {redirect}, "state": {"st"},
+		"scope": {"food:read food:propose"}, "code_challenge": {challenge}, "code_challenge_method": {"S256"},
+		"resource": {issuer + "/mcp"},
+	}
+	page := e.do("GET", "/oauth/authorize?"+q.Encode(), nil)
+	body, _ := io.ReadAll(page.Body)
+	if page.StatusCode != http.StatusOK {
+		t.Fatalf("consent page status %d: %s", page.StatusCode, body)
+	}
+	for _, sc := range auth.Scopes {
+		if sc.Name != auth.ScopeFoodRead && sc.Name != auth.ScopeFoodPropose {
+			continue
+		}
+		if !strings.Contains(string(body), html.EscapeString(sc.Description)) {
+			t.Errorf("consent page lacks the description of %s", sc.Name)
+		}
 	}
 }

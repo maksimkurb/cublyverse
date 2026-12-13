@@ -1,0 +1,986 @@
+package food
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/binary"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/maksimkurb/cublyverse/internal/features/food/suggest"
+	"github.com/maksimkurb/cublyverse/internal/store/db"
+	"github.com/maksimkurb/cublyverse/internal/workspace"
+)
+
+// Generate modes of POST /plan/generate (DESIGN §10, story F5-2).
+const (
+	// GenerateEmpty fills only empty slots ("Собрать неделю").
+	GenerateEmpty = "empty"
+	// GenerateAll replaces the planned entries as well ("Собрать заново").
+	GenerateAll = "all"
+)
+
+// Planner pool sizes (DESIGN §4, §14): the SQL prefilter cuts the catalogue
+// to the best pool_limit rows per meal, the known pool keeps liked dishes
+// below the per-meal cut within reach.
+const (
+	suggestPoolPerMeal = 2000
+	suggestKnownPool   = 20000
+)
+
+// GenerateInput is the validated body of POST /plan/generate.
+type GenerateInput struct {
+	// Week is the Monday of the filled week ("" for the current week).
+	Week string
+	// Mode is GenerateEmpty or GenerateAll.
+	Mode string
+	// Seed makes the run reproducible; nil is a random week.
+	Seed *int64
+}
+
+// SlotReason is why the planner chose the dish of a slot (or why the slot
+// stayed as it is).
+type SlotReason struct {
+	Day      string
+	Slot     string
+	RecipeID *string
+	Reasons  []string
+}
+
+// Generation is the week run: the entries it wrote with the reasons of every
+// touched slot.
+type Generation struct {
+	Week    string
+	Seed    int64
+	Entries []PlanEntry
+	Reasons []SlotReason
+}
+
+// PlanAlternative is one replacement candidate for a plan slot.
+type PlanAlternative struct {
+	RecipeID    string
+	Title       string
+	TotalMin    *int
+	Servings    int
+	DishType    string
+	ProteinKind string
+	Cuisine     *string
+	Course      []string
+	Labels      []string
+	RatingBayes float64
+	Views       int64
+	Reasons     []string
+}
+
+// Alternatives is the standing entry of a slot with its replacements.
+type Alternatives struct {
+	Entry *PlanEntry
+	Items []PlanAlternative
+}
+
+// randomSeed draws the seed of a week run without one ("без seed — случайный").
+func randomSeed() int64 {
+	var b [8]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return time.Now().UnixNano()
+	}
+	return int64(binary.LittleEndian.Uint64(b[:]) & (1<<63 - 1))
+}
+
+// poolRecipe is one planner candidate with everything the scoring needs.
+type poolRecipe struct {
+	id       pgtype.UUID
+	group    pgtype.UUID
+	title    string
+	dish     string
+	protein  string
+	cuisine  *string
+	course   []string
+	totalMin *int32
+	rating   float64
+	views    int64
+	labels   []string
+	fat      *float64
+	key      string
+	servings *int32
+}
+
+// pool is the merged candidate pool of one space with the per-recipe scoring
+// inputs the service computed.
+type pool struct {
+	recipes []poolRecipe
+	byID    map[pgtype.UUID]int
+	titles  map[pgtype.UUID]string
+}
+
+// suggestMeals lists the distinct scheduled meals of the week.
+func suggestMeals(prefs Prefs) []string {
+	seen := map[string]bool{}
+	var out []string
+	for _, m := range append(append([]string{}, prefs.Meals.Weekday...), prefs.Meals.Weekend...) {
+		if !seen[m] {
+			seen[m], out = true, append(out, m)
+		}
+	}
+	return out
+}
+
+// orEmptyStrings turns a nil list into an empty one for ANY over it.
+func orEmptyStrings(list []string) []string {
+	if list == nil {
+		return []string{}
+	}
+	return list
+}
+
+func orEmptyUUIDs(list []pgtype.UUID) []pgtype.UUID {
+	if list == nil {
+		return []pgtype.UUID{}
+	}
+	return list
+}
+
+// loadSuggestPool cuts the candidate pool: the best rows per meal with the
+// hard filters already applied, the space recipes, and the known pool the
+// liked and avoided dishes are matched against. Unsafe recipes never reach
+// the planner: the text barrier lives in the stored allergens (F2-8), and the
+// never-eat text check runs here in Go, like the search does.
+func (s *Service) loadSuggestPool(ctx context.Context, wid pgtype.UUID, meals []string, prefs Prefs, diets []db.ListFoodMemberDietsRow) (*pool, error) {
+	q := s.st.Queries()
+	var allergens []string
+	seenAllergen := map[string]bool{}
+	var neverIDs []pgtype.UUID
+	seenNever := map[pgtype.UUID]bool{}
+	for _, m := range diets {
+		for _, a := range m.Allergens {
+			if !seenAllergen[a] {
+				seenAllergen[a], allergens = true, append(allergens, a)
+			}
+		}
+		for _, id := range m.NeverIngredients {
+			if !seenNever[id] {
+				seenNever[id], neverIDs = true, append(neverIDs, id)
+			}
+		}
+	}
+	slices.Sort(allergens)
+
+	merged := map[pgtype.UUID]poolRecipe{}
+	add := func(rows []db.ListSuggestCandidatesRow) {
+		for _, r := range rows {
+			if _, ok := merged[r.ID]; ok {
+				continue
+			}
+			m := poolRecipe{
+				id: r.ID, group: r.GroupID, title: r.Title, dish: r.DishType,
+				protein: r.ProteinKind, cuisine: r.Cuisine, course: r.Course,
+				totalMin: r.TotalMin, rating: r.RatingBayes, views: r.Views,
+				labels: r.Labels, fat: r.Fat, servings: r.Servings,
+			}
+			if r.DedupeKey != nil {
+				m.key = *r.DedupeKey
+			}
+			merged[r.ID] = m
+		}
+	}
+	for _, meal := range meals {
+		types, err := dishTypesOf(meal)
+		if err != nil {
+			return nil, err
+		}
+		rows, err := q.ListSuggestCandidates(ctx, db.ListSuggestCandidatesParams{
+			WorkspaceID: wid, DishTypes: types,
+			HasAllergy: len(allergens) > 0, Allergens: orEmptyStrings(allergens),
+			NeverIds: orEmptyUUIDs(neverIDs), Equipment: orEmptyStrings(prefs.Equipment),
+			PoolLimit: suggestPoolPerMeal,
+		})
+		if err != nil {
+			return nil, fmt.Errorf("list suggest candidates: %w", err)
+		}
+		add(rows)
+	}
+	knownRows, err := q.ListSuggestKnownPool(ctx, db.ListSuggestKnownPoolParams{
+		WorkspaceID: wid,
+		HasAllergy:  len(allergens) > 0, Allergens: orEmptyStrings(allergens),
+		NeverIds: orEmptyUUIDs(neverIDs), Equipment: orEmptyStrings(prefs.Equipment),
+		KnownLimit: suggestKnownPool,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("list suggest known pool: %w", err)
+	}
+	for _, r := range knownRows {
+		if _, ok := merged[r.ID]; ok {
+			if m := merged[r.ID]; m.key == "" && r.DedupeKey != nil {
+				m.key = *r.DedupeKey
+				merged[r.ID] = m
+			}
+			continue
+		}
+		m := poolRecipe{
+			id: r.ID, group: r.GroupID, title: r.Title, dish: r.DishType,
+			protein: r.ProteinKind, cuisine: r.Cuisine, course: r.Course,
+			totalMin: r.TotalMin, rating: r.RatingBayes, views: r.Views,
+			labels: r.Labels, fat: r.Fat, servings: r.Servings,
+		}
+		if r.DedupeKey != nil {
+			m.key = *r.DedupeKey
+		}
+		merged[r.ID] = m
+	}
+	if len(merged) == 0 {
+		return &pool{byID: map[pgtype.UUID]int{}, titles: map[pgtype.UUID]string{}}, nil
+	}
+	ids := make([]pgtype.UUID, 0, len(merged))
+	for id := range merged {
+		ids = append(ids, id)
+	}
+	if len(neverIDs) > 0 {
+		rows, err := q.FoodSearchSafetyLines(ctx, ids)
+		if err != nil {
+			return nil, fmt.Errorf("read safety lines: %w", err)
+		}
+		byRecipe := map[pgtype.UUID][]db.FoodSearchSafetyLinesRow{}
+		for _, l := range rows {
+			byRecipe[l.RecipeID] = append(byRecipe[l.RecipeID], l)
+		}
+		names := neverTextNames(diets, nameCacheOf(ctx, q, diets))
+		for id, r := range merged {
+			if violatesNever(byRecipe[id], r.title, names) {
+				delete(merged, id)
+			}
+		}
+	}
+	out := &pool{byID: make(map[pgtype.UUID]int, len(merged)), titles: make(map[pgtype.UUID]string, len(merged))}
+	for id, r := range merged {
+		out.byID[id] = len(out.recipes)
+		out.recipes = append(out.recipes, r)
+		out.titles[id] = r.title
+	}
+	return out, nil
+}
+
+func nameCacheOf(ctx context.Context, q *db.Queries, diets []db.ListFoodMemberDietsRow) map[pgtype.UUID]string {
+	out := map[pgtype.UUID]string{}
+	var ids []pgtype.UUID
+	seen := map[pgtype.UUID]bool{}
+	for _, m := range diets {
+		for _, id := range m.NeverIngredients {
+			if !seen[id] {
+				seen[id], ids = true, append(ids, id)
+			}
+		}
+	}
+	if len(ids) == 0 {
+		return out
+	}
+	named, err := q.FoodIngredientNamesByIDs(ctx, ids)
+	if err != nil {
+		return out
+	}
+	for _, n := range named {
+		out[n.ID] = n.Name
+	}
+	return out
+}
+
+func neverTextNames(diets []db.ListFoodMemberDietsRow, cache map[pgtype.UUID]string) []string {
+	var out []string
+	for _, m := range diets {
+		for _, id := range m.NeverIngredients {
+			if name, ok := cache[id]; ok {
+				out = append(out, name)
+			}
+		}
+	}
+	return out
+}
+
+// scoreCandidates maps the pool to the pure planner input: family stars,
+// known dishes, favourites, the pantry share, and the member taste hits.
+func (s *Service) scoreCandidates(ctx context.Context, userID, workspaceID string, wid pgtype.UUID, p *pool, diets []db.ListFoodMemberDietsRow, servings int) ([]suggest.Candidate, error) {
+	q := s.st.Queries()
+	ids := make([]pgtype.UUID, 0, len(p.recipes))
+	for _, r := range p.recipes {
+		ids = append(ids, r.id)
+	}
+	stars := map[pgtype.UUID]float64{}
+	if len(ids) > 0 {
+		rows, err := q.ListSuggestStars(ctx, db.ListSuggestStarsParams{WorkspaceID: wid, Ids: ids})
+		if err != nil {
+			return nil, fmt.Errorf("list suggest stars: %w", err)
+		}
+		for _, r := range rows {
+			stars[r.RecipeID] = r.StarsAvg
+		}
+	}
+	known, err := q.ListSuggestKnownDishes(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("list known dishes: %w", err)
+	}
+	favorites := map[pgtype.UUID]bool{}
+	if len(ids) > 0 {
+		// Favourites exempt the dish from the repeat window.
+		rows, err := q.ListSuggestFavorites(ctx, wid)
+		if err != nil {
+			return nil, fmt.Errorf("list favorites: %w", err)
+		}
+		for _, id := range rows {
+			favorites[id] = true
+		}
+	}
+	var lines map[pgtype.UUID][]db.FoodSearchSafetyLinesRow
+	if len(ids) > 0 {
+		rows, err := q.FoodSearchSafetyLines(ctx, ids)
+		if err != nil {
+			return nil, fmt.Errorf("read safety lines: %w", err)
+		}
+		lines = map[pgtype.UUID][]db.FoodSearchSafetyLinesRow{}
+		for _, l := range rows {
+			lines[l.RecipeID] = append(lines[l.RecipeID], l)
+		}
+	}
+	ingredients := map[pgtype.UUID][]pgtype.UUID{}
+	var allIngs []pgtype.UUID
+	seenIng := map[pgtype.UUID]bool{}
+	for id, ls := range lines {
+		for _, l := range ls {
+			if !l.IngredientID.Valid {
+				continue
+			}
+			ingredients[id] = append(ingredients[id], l.IngredientID)
+			if !seenIng[l.IngredientID] {
+				seenIng[l.IngredientID] = true
+				allIngs = append(allIngs, l.IngredientID)
+			}
+		}
+	}
+	spicy := map[pgtype.UUID]bool{}
+	if len(allIngs) > 0 {
+		rows, err := q.ListSuggestSpicy(ctx, allIngs)
+		if err != nil {
+			return nil, fmt.Errorf("list spicy: %w", err)
+		}
+		for _, id := range rows {
+			spicy[id] = true
+		}
+	}
+	tastes, err := q.ListSuggestMemberTastes(ctx, wid)
+	if err != nil {
+		return nil, fmt.Errorf("list member tastes: %w", err)
+	}
+	type memberTaste struct {
+		dislike map[pgtype.UUID]bool
+		tags    []string
+	}
+	var members []memberTaste
+	for _, t := range tastes {
+		mt := memberTaste{dislike: map[pgtype.UUID]bool{}}
+		for _, id := range t.DislikeIngredients {
+			mt.dislike[id] = true
+		}
+		var notes []Note
+		if err := json.Unmarshal(t.Notes, &notes); err != nil {
+			return nil, fmt.Errorf("decode notes: %w", err)
+		}
+		for _, n := range notes {
+			mt.tags = append(mt.tags, n.Tags...)
+		}
+		members = append(members, mt)
+	}
+	have := map[string]RecipeHave{}
+	if len(ids) > 0 {
+		reqs := make([]HaveRequest, 0, len(ids))
+		for _, id := range ids {
+			reqs = append(reqs, HaveRequest{RecipeID: workspace.FormatID(id), Servings: servings})
+		}
+		var err error
+		have, err = s.HaveAtHome(ctx, userID, workspaceID, reqs)
+		if err != nil {
+			return nil, err
+		}
+	}
+	freshUntil := map[pgtype.UUID]time.Time{}
+	ws, today, err := s.spaceToday(ctx, userID, workspaceID)
+	if err != nil {
+		return nil, err
+	}
+	_ = ws
+	pantry, err := q.ListFoodPantryItems(ctx, wid)
+	if err != nil {
+		return nil, fmt.Errorf("list pantry: %w", err)
+	}
+	for _, it := range pantry {
+		if !it.IngredientID.Valid || (it.Level != LevelHave && it.Level != LevelLow) {
+			continue
+		}
+		soon, expired := Expiry(it.ExpiresOn, today)
+		if !soon || expired || !it.ExpiresOn.Valid {
+			continue
+		}
+		// The earliest best-before day of a soon-expiring product: the dish
+		// scores only on days up to it.
+		if cur, ok := freshUntil[it.IngredientID]; !ok || it.ExpiresOn.Time.Before(cur) {
+			freshUntil[it.IngredientID] = it.ExpiresOn.Time
+		}
+	}
+	out := make([]suggest.Candidate, 0, len(p.recipes))
+	for _, r := range p.recipes {
+		c := suggest.Candidate{
+			ID: workspace.FormatID(r.id), Group: workspace.FormatID(r.group),
+			Title: r.title, DishType: r.dish, Protein: r.protein,
+			Course:      orEmptyStrings(r.course),
+			RatingBayes: r.rating, Views: r.views, Labels: orEmptyStrings(r.labels),
+		}
+		if r.cuisine != nil {
+			c.Cuisine = *r.cuisine
+		}
+		if r.totalMin != nil {
+			v := int(*r.totalMin)
+			c.TotalMin = &v
+		}
+		if avg, ok := stars[r.id]; ok {
+			v := avg
+			c.StarsAvg = &v
+		}
+		c.Known = matchKnown(r.key, known)
+		c.Favorite = favorites[r.id]
+		if h, ok := have[workspace.FormatID(r.id)]; ok {
+			c.HaveShare = h.Share
+		}
+		ings := ingredients[r.id]
+		var until time.Time
+		for _, id := range ings {
+			if d, ok := freshUntil[id]; ok && (until.IsZero() || d.Before(until)) {
+				until = d
+			}
+		}
+		c.FreshUntil = until
+		idStrs := make([]string, 0, len(ings))
+		for _, id := range ings {
+			idStrs = append(idStrs, workspace.FormatID(id))
+		}
+		c.IngredientIDs = idStrs
+		for _, m := range members {
+			for _, id := range ings {
+				if m.dislike[id] {
+					c.DislikeHits++
+				}
+			}
+			for _, tag := range m.tags {
+				if matchTag(tag, r, ings, spicy) {
+					c.TagHits++
+				}
+			}
+		}
+		out = append(out, c)
+	}
+	return out, nil
+}
+
+// matchKnown matches the recipe key against the known dishes: the title holds
+// every lexeme of the known key (DESIGN §2). Avoid wins over liked.
+func matchKnown(key string, known []db.ListSuggestKnownDishesRow) int {
+	if key == "" {
+		return 0
+	}
+	title := key
+	if i := strings.Index(title, ":"); i >= 0 {
+		title = title[:i]
+	}
+	words := map[string]bool{}
+	for _, w := range strings.Fields(title) {
+		words[w] = true
+	}
+	out := 0
+	for _, k := range known {
+		hit := true
+		for _, w := range strings.Fields(k.DedupeKey) {
+			if !words[w] {
+				hit = false
+				break
+			}
+		}
+		if !hit {
+			continue
+		}
+		if k.Kind == "avoid" {
+			return -1
+		}
+		out = 1
+	}
+	return out
+}
+
+// matchTag reports whether the recipe exhibits the refused feature: fatty is
+// fat over 20 g a portion, long is over 60 minutes, spicy is a spicy
+// ingredient, ing:<id> is the product itself (DESIGN §4).
+func matchTag(tag string, r poolRecipe, ings []pgtype.UUID, spicy map[pgtype.UUID]bool) bool {
+	switch tag {
+	case FeedbackTagFatty:
+		return r.fat != nil && *r.fat > 20
+	case FeedbackTagLong:
+		return r.totalMin != nil && *r.totalMin > 60
+	case FeedbackTagSpicy:
+		for _, id := range ings {
+			if spicy[id] {
+				return true
+			}
+		}
+		return false
+	}
+	if rest, ok := strings.CutPrefix(tag, FeedbackTagIngredientPrefix); ok {
+		if id, err := workspace.ParseID(strings.TrimSpace(rest)); err == nil {
+			for _, ing := range ings {
+				if ing == id {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+// GeneratePlan fills the week with the deterministic planner and writes the
+// result: new dishes, replaced dishes and their leftovers, with the final
+// portions computed in Go and written once. Cooked, skipped and past slots
+// are never touched; comments stay.
+func (s *Service) GeneratePlan(ctx context.Context, userID, workspaceID string, in GenerateInput) (Generation, error) {
+	if in.Mode != GenerateEmpty && in.Mode != GenerateAll {
+		return Generation{}, invalid("Неизвестный режим «%s».", in.Mode)
+	}
+	wid, loc, err := s.planLocation(ctx, userID, workspaceID)
+	if err != nil {
+		return Generation{}, err
+	}
+	monday, err := parsePlanDay(in.Week)
+	if err != nil && in.Week != "" {
+		return Generation{}, err
+	}
+	if in.Week == "" {
+		y, m, d := s.now().In(loc).Date()
+		monday = time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
+		for monday.Weekday() != time.Monday {
+			monday = monday.AddDate(0, 0, -1)
+		}
+	} else if monday.Weekday() != time.Monday {
+		return Generation{}, invalid("Неделя должна начинаться с понедельника.")
+	}
+	y, m, d := s.now().In(loc).Date()
+	today := time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
+	sunday := monday.AddDate(0, 0, 6)
+	seed := randomSeed()
+	if in.Seed != nil {
+		seed = *in.Seed
+	}
+	prefs, err := s.Prefs(ctx, userID, workspaceID)
+	if err != nil {
+		return Generation{}, err
+	}
+	q := s.st.Queries()
+	diets, err := q.ListFoodMemberDiets(ctx, wid)
+	if err != nil {
+		return Generation{}, fmt.Errorf("list member diets: %w", err)
+	}
+	weekRows, err := q.ListFoodPlanEntries(ctx, db.ListFoodPlanEntriesParams{
+		WorkspaceID: wid,
+		Day:         pgtype.Date{Time: monday, Valid: true},
+		Day_2:       pgtype.Date{Time: sunday, Valid: true},
+	})
+	if err != nil {
+		return Generation{}, fmt.Errorf("list plan entries: %w", err)
+	}
+	recentRows, err := q.ListSuggestRecentEntries(ctx, db.ListSuggestRecentEntriesParams{
+		WorkspaceID: wid,
+		Day:         pgtype.Date{Time: monday.AddDate(0, 0, -suggest.RepeatDays), Valid: true},
+		Day_2:       pgtype.Date{Time: sunday.AddDate(0, 0, suggest.RepeatDays), Valid: true},
+	})
+	if err != nil {
+		return Generation{}, fmt.Errorf("list recent entries: %w", err)
+	}
+	p, err := s.loadSuggestPool(ctx, wid, suggestMeals(prefs), prefs, diets)
+	if err != nil {
+		return Generation{}, err
+	}
+	cands, err := s.scoreCandidates(ctx, userID, workspaceID, wid, p, diets, prefs.Servings)
+	if err != nil {
+		return Generation{}, err
+	}
+	input := s.suggestInput(monday, today, prefs, p, weekRows, recentRows, cands, seed, in.Mode == GenerateAll)
+	planned := suggest.Plan(input)
+	by := parseUser(userID)
+	written := map[string]pgtype.UUID{}
+	var wrote bool
+	err = s.st.InTx(ctx, func(q *db.Queries) error {
+		// Phase one writes every new or replaced dish with its final
+		// portions; leftovers of a replaced cook are deleted on the days the
+		// planner reuses and promoted elsewhere, so nothing is fixed up
+		// afterwards.
+		for _, a := range planned.Slots {
+			if a.Leftover || a.RecipeID == "" {
+				continue
+			}
+			day := pgtype.Date{Time: a.Day, Valid: true}
+			row, err := q.GetFoodPlanEntry(ctx, db.GetFoodPlanEntryParams{WorkspaceID: wid, Day: day, Slot: a.Meal})
+			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+				return fmt.Errorf("read plan entry: %w", err)
+			}
+			missing := errors.Is(err, pgx.ErrNoRows)
+			rid, err := workspace.ParseID(a.RecipeID)
+			if err != nil {
+				return fmt.Errorf("parse recipe id: %w", err)
+			}
+			title := p.titles[rid]
+			if missing {
+				created, err := q.CreateFoodPlanEntry(ctx, db.CreateFoodPlanEntryParams{
+					WorkspaceID: wid, Day: day, Slot: a.Meal, RecipeID: rid,
+					TitleSnapshot: title, Servings: int32(a.Servings), UpdatedBy: by,
+				})
+				if err != nil {
+					if isUniqueViolation(err) {
+						return &PlanConflictError{Code: CodePlanChanged}
+					}
+					return fmt.Errorf("create plan entry: %w", err)
+				}
+				written[a.Day.Format("2006-01-02")+" "+a.Meal] = created.ID
+				wrote = true
+				continue
+			}
+			if row.Status != PlanPlanned {
+				continue
+			}
+			if row.CookMode == CookModeCook {
+				leftovers, err := q.ListFoodPlanLeftovers(ctx, db.ListFoodPlanLeftoversParams{
+					WorkspaceID: wid, LeftoverOf: row.ID,
+				})
+				if err != nil {
+					return fmt.Errorf("list leftovers: %w", err)
+				}
+				targets := map[string]bool{}
+				for _, t := range planned.Slots {
+					if t.LeftoverOf.Equal(a.Day) && t.Meal == a.Meal && t.RecipeID != "" {
+						targets[t.Day.Format("2006-01-02")] = true
+					}
+				}
+				for _, l := range leftovers {
+					if targets[l.Day.Time.Format("2006-01-02")] {
+						if _, err := q.DeleteFoodPlanLeftover(ctx, db.DeleteFoodPlanLeftoverParams{
+							WorkspaceID: wid, ID: l.ID, LeftoverOf: row.ID,
+						}); err != nil {
+							return fmt.Errorf("delete leftover: %w", err)
+						}
+					} else if err := q.PromoteFoodPlanLeftover(ctx, db.PromoteFoodPlanLeftoverParams{
+						WorkspaceID: wid, ID: l.ID, LeftoverOf: row.ID,
+					}); err != nil {
+						return fmt.Errorf("promote leftover: %w", err)
+					}
+				}
+			}
+			updated, err := q.UpdateFoodPlanEntry(ctx, db.UpdateFoodPlanEntryParams{
+				ID: row.ID, RecipeID: rid, TitleSnapshot: title,
+				Servings: int32(a.Servings), UpdatedBy: by,
+			})
+			if err != nil {
+				return fmt.Errorf("update plan entry: %w", err)
+			}
+			written[a.Day.Format("2006-01-02")+" "+a.Meal] = updated.ID
+			wrote = true
+		}
+		// Phase two clears the leftover days of the written cooks: a planned
+		// row there is replaced by the leftovers (mode all), anything else
+		// means the slot changed under the run. Only the targets of written
+		// cooks are touched, so a skipped cook changes nothing around it.
+		for _, a := range planned.Slots {
+			if !a.Leftover || a.RecipeID == "" {
+				continue
+			}
+			if _, ok := written[a.LeftoverOf.Format("2006-01-02")+" "+a.Meal]; !ok {
+				continue
+			}
+			day := pgtype.Date{Time: a.Day, Valid: true}
+			row, err := q.GetFoodPlanEntry(ctx, db.GetFoodPlanEntryParams{WorkspaceID: wid, Day: day, Slot: a.Meal})
+			if errors.Is(err, pgx.ErrNoRows) {
+				continue
+			}
+			if err != nil {
+				return fmt.Errorf("read leftover day: %w", err)
+			}
+			if row.Status != PlanPlanned || row.CookMode == CookModeLeftover {
+				return &PlanConflictError{Code: CodePlanChanged}
+			}
+			if _, err := q.DeleteFoodPlanEntry(ctx, db.DeleteFoodPlanEntryParams{
+				WorkspaceID: wid, Day: day, Slot: a.Meal,
+			}); err != nil {
+				return fmt.Errorf("clear leftover day: %w", err)
+			}
+		}
+		// Phase three creates the leftovers of the new cooks on the cleared
+		// days. A day taken meanwhile lost the race: the run aborts with
+		// 409 plan_changed and changes nothing, like a stale single write.
+		for _, a := range planned.Slots {
+			if !a.Leftover || a.RecipeID == "" {
+				continue
+			}
+			cook, ok := written[a.LeftoverOf.Format("2006-01-02")+" "+a.Meal]
+			if !ok {
+				continue
+			}
+			rid, err := workspace.ParseID(a.RecipeID)
+			if err != nil {
+				return fmt.Errorf("parse recipe id: %w", err)
+			}
+			_, err = q.CreateFoodPlanLeftover(ctx, db.CreateFoodPlanLeftoverParams{
+				WorkspaceID: wid, Day: pgtype.Date{Time: a.Day, Valid: true}, Slot: a.Meal,
+				RecipeID: rid, TitleSnapshot: p.titles[rid],
+				Servings: int32(a.Servings), LeftoverOf: cook, UpdatedBy: by,
+			})
+			if err != nil {
+				if isUniqueViolation(err) {
+					return &PlanConflictError{Code: CodePlanChanged}
+				}
+				return fmt.Errorf("create leftover: %w", err)
+			}
+			wrote = true
+		}
+		return nil
+	})
+	if err != nil {
+		return Generation{}, err
+	}
+	out := Generation{Week: formatPlanDay(monday), Seed: seed, Entries: []PlanEntry{}, Reasons: []SlotReason{}}
+	for _, a := range planned.Slots {
+		if a.RecipeID == "" {
+			// A slot the planner could not fill: report the reason only for
+			// an empty slot, a kept dish needs no excuse.
+			empty, err := s.slotEmpty(ctx, wid, a.Day, a.Meal)
+			if err != nil {
+				return Generation{}, err
+			}
+			if empty {
+				out.Reasons = append(out.Reasons, SlotReason{
+					Day: formatPlanDay(a.Day), Slot: a.Meal, Reasons: a.Reasons,
+				})
+			}
+			continue
+		}
+		entry, err := s.freshEntry(ctx, wid, a.Day, a.Meal, userID, workspaceID)
+		if err != nil {
+			return Generation{}, err
+		}
+		if entry == nil {
+			continue
+		}
+		out.Entries = append(out.Entries, *entry)
+		id := a.RecipeID
+		out.Reasons = append(out.Reasons, SlotReason{
+			Day: formatPlanDay(a.Day), Slot: a.Meal, RecipeID: &id, Reasons: a.Reasons,
+		})
+	}
+	if wrote {
+		s.notify(ctx, workspaceID, NotifyPlan)
+		// Placed dishes get their step markup in the background, as a
+		// hand-placed one does (DESIGN §3).
+		ids := make([]string, 0, len(out.Entries))
+		for _, e := range out.Entries {
+			if e.RecipeID != nil && e.LeftoverOf == nil {
+				ids = append(ids, *e.RecipeID)
+			}
+		}
+		s.triggerMarkupIDs(ids)
+	}
+	return out, nil
+}
+
+// slotEmpty reports whether the slot holds no entry.
+func (s *Service) slotEmpty(ctx context.Context, wid pgtype.UUID, day time.Time, slot string) (bool, error) {
+	_, err := s.st.Queries().GetFoodPlanEntry(ctx, db.GetFoodPlanEntryParams{
+		WorkspaceID: wid, Day: pgtype.Date{Time: day, Valid: true}, Slot: slot,
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return true, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("read plan entry: %w", err)
+	}
+	return false, nil
+}
+
+// suggestInput maps the week, the standing entries and the scored pool to the
+// pure planner input.
+func (s *Service) suggestInput(monday, today time.Time, prefs Prefs, p *pool, weekRows []db.ListFoodPlanEntriesRow, recentRows []db.ListSuggestRecentEntriesRow, cands []suggest.Candidate, seed int64, replacePlanned bool) suggest.Input {
+	in := suggest.Input{
+		Today: today, Servings: prefs.Servings,
+		WeekdayMaxMin: prefs.WeekdayMaxMin, WeekendMaxMin: prefs.WeekendMaxMin,
+		CuisinesPrefer: prefs.CuisinesPrefer, CuisinesAvoid: prefs.CuisinesAvoid,
+		Candidates: cands, Seed: seed, ReplacePlanned: replacePlanned,
+	}
+	for i := 0; i < 7; i++ {
+		day := monday.AddDate(0, 0, i)
+		in.Days = append(in.Days, suggest.MealDay{Day: day, Meals: mealsOfDay(prefs, day)})
+	}
+	proteinByGroup := map[string]string{}
+	for _, c := range cands {
+		proteinByGroup[c.Group] = c.Protein
+	}
+	groupOf := func(id pgtype.UUID) string {
+		if i, ok := p.byID[id]; ok {
+			return cands[i].Group
+		}
+		return workspace.FormatID(id)
+	}
+	dayByID := map[pgtype.UUID]time.Time{}
+	for _, r := range weekRows {
+		dayByID[r.ID] = r.Day.Time
+	}
+	for _, r := range weekRows {
+		if !r.RecipeID.Valid {
+			in.Kept = append(in.Kept, suggest.Kept{
+				Day: r.Day.Time, Meal: r.Slot, Status: r.Status,
+			})
+			continue
+		}
+		k := suggest.Kept{
+			Day: r.Day.Time, Meal: r.Slot, Group: groupOf(r.RecipeID),
+			Protein: proteinByGroup[groupOf(r.RecipeID)],
+			Status:  r.Status, Leftover: r.CookMode == CookModeLeftover,
+		}
+		if r.CookMode == CookModeLeftover && r.LeftoverOf.Valid {
+			if d, ok := dayByID[r.LeftoverOf]; ok {
+				k.CookDay = d
+			}
+		}
+		in.Kept = append(in.Kept, k)
+	}
+	for _, r := range recentRows {
+		in.Recent = append(in.Recent, suggest.Recent{
+			Group: workspace.FormatID(r.GroupID), Day: r.Day.Time,
+		})
+	}
+	return in
+}
+
+// SlotAlternatives ranks the replacements of one slot: the same pool the
+// week planner uses, the standing dish excluded, the best three with
+// different proteins when possible. Nothing is written.
+func (s *Service) SlotAlternatives(ctx context.Context, userID, workspaceID, day, slot string, seed *int64) (Alternatives, error) {
+	if _, err := s.Space(ctx, userID, workspaceID); err != nil {
+		return Alternatives{}, err
+	}
+	wid, err := workspace.ParseID(workspaceID)
+	if err != nil {
+		return Alternatives{}, workspace.ErrNotFound
+	}
+	dayTime, err := parsePlanDay(day)
+	if err != nil {
+		return Alternatives{}, err
+	}
+	if !validSlot(slot) {
+		return Alternatives{}, invalid("Неизвестный приём пищи «%s».", slot)
+	}
+	q := s.st.Queries()
+	diets, err := q.ListFoodMemberDiets(ctx, wid)
+	if err != nil {
+		return Alternatives{}, fmt.Errorf("list member diets: %w", err)
+	}
+	prefs, err := s.Prefs(ctx, userID, workspaceID)
+	if err != nil {
+		return Alternatives{}, err
+	}
+	p, err := s.loadSuggestPool(ctx, wid, []string{slot}, prefs, diets)
+	if err != nil {
+		return Alternatives{}, err
+	}
+	cands, err := s.scoreCandidates(ctx, userID, workspaceID, wid, p, diets, prefs.Servings)
+	if err != nil {
+		return Alternatives{}, err
+	}
+	entry, err := s.freshEntry(ctx, wid, dayTime, slot, userID, workspaceID)
+	if err != nil {
+		return Alternatives{}, err
+	}
+	var exclude string
+	if entry != nil && entry.RecipeID != nil {
+		if rid, err := workspace.ParseID(*entry.RecipeID); err == nil {
+			if i, ok := p.byID[rid]; ok {
+				exclude = cands[i].Group
+			} else {
+				exclude = *entry.RecipeID
+			}
+		}
+	}
+	monday := dayTime
+	for monday.Weekday() != time.Monday {
+		monday = monday.AddDate(0, 0, -1)
+	}
+	weekRows, err := q.ListFoodPlanEntries(ctx, db.ListFoodPlanEntriesParams{
+		WorkspaceID: wid,
+		Day:         pgtype.Date{Time: monday, Valid: true},
+		Day_2:       pgtype.Date{Time: monday.AddDate(0, 0, 6), Valid: true},
+	})
+	if err != nil {
+		return Alternatives{}, fmt.Errorf("list plan entries: %w", err)
+	}
+	taken := map[string]bool{}
+	for _, r := range weekRows {
+		if r.RecipeID.Valid {
+			if i, ok := p.byID[r.RecipeID]; ok {
+				taken[cands[i].Group] = true
+			} else {
+				taken[workspace.FormatID(r.RecipeID)] = true
+			}
+		}
+	}
+	recentRows, err := q.ListSuggestRecentEntries(ctx, db.ListSuggestRecentEntriesParams{
+		WorkspaceID: wid,
+		Day:         pgtype.Date{Time: dayTime.AddDate(0, 0, -suggest.RepeatDays), Valid: true},
+		Day_2:       pgtype.Date{Time: dayTime.AddDate(0, 0, suggest.RepeatDays), Valid: true},
+	})
+	if err != nil {
+		return Alternatives{}, fmt.Errorf("list recent entries: %w", err)
+	}
+	var recent []suggest.Recent
+	for _, r := range recentRows {
+		recent = append(recent, suggest.Recent{Group: workspace.FormatID(r.GroupID), Day: r.Day.Time})
+	}
+	useSeed := randomSeed()
+	if seed != nil {
+		useSeed = *seed
+	}
+	ranked := suggest.Alternatives(cands, dayTime, slot, dayLimit(dayTime, prefs), recent, taken, exclude, prefs.CuisinesPrefer, prefs.CuisinesAvoid, useSeed)
+	out := Alternatives{Entry: entry, Items: []PlanAlternative{}}
+	for _, a := range ranked {
+		var totalMin *int
+		if a.Candidate.TotalMin != nil {
+			v := *a.Candidate.TotalMin
+			totalMin = &v
+		}
+		var cuisine *string
+		if a.Candidate.Cuisine != "" {
+			v := a.Candidate.Cuisine
+			cuisine = &v
+		}
+		out.Items = append(out.Items, PlanAlternative{
+			RecipeID: a.Candidate.ID, Title: a.Candidate.Title, TotalMin: totalMin,
+			Servings: prefs.Servings, DishType: a.Candidate.DishType,
+			ProteinKind: a.Candidate.Protein, Cuisine: cuisine,
+			Course: orEmptyStrings(a.Candidate.Course), Labels: orEmptyStrings(a.Candidate.Labels),
+			RatingBayes: a.Candidate.RatingBayes, Views: a.Candidate.Views,
+			Reasons: a.Reasons,
+		})
+	}
+	return out, nil
+}
+
+// dayLimit is the cooking-time limit of a day: weekends use the weekend list.
+func dayLimit(day time.Time, prefs Prefs) int {
+	if day.Weekday() == time.Saturday || day.Weekday() == time.Sunday {
+		return prefs.WeekendMaxMin
+	}
+	return prefs.WeekdayMaxMin
+}

@@ -36,7 +36,7 @@ func newTestEnv(t *testing.T) *testEnv {
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	ctx := context.Background()
 
-	databaseURL := testdb.Start(t)
+	databaseURL := testdb.StartMigrated(t)
 	if err := store.Migrate(ctx, databaseURL, logger); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}

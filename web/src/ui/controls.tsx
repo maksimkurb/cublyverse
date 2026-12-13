@@ -140,11 +140,13 @@ export function Switch({ checked, onCheckedChange, disabled, ...rest }: SwitchPr
 export interface CheckboxProps {
   checked: boolean;
   onCheckedChange: (checked: boolean) => void;
+  /** Accessible name; the box itself carries no text. */
+  "aria-label"?: string;
 }
 
-export function Checkbox({ checked, onCheckedChange }: CheckboxProps) {
+export function Checkbox({ checked, onCheckedChange, ...rest }: CheckboxProps) {
   return (
-    <BaseCheckbox.Root className="cv-check" checked={checked} onCheckedChange={(next) => onCheckedChange(next)}>
+    <BaseCheckbox.Root className="cv-check" checked={checked} onCheckedChange={(next) => onCheckedChange(next)} {...rest}>
       <BaseCheckbox.Indicator className="cv-check__mark">
         <IconCheck size={14} />
       </BaseCheckbox.Indicator>

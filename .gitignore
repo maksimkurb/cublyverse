@@ -6,8 +6,10 @@
 .DS_Store
 /data/
 /bin/
+/cublyverse
 node_modules/
 /web/dist/*
 !/web/dist/.gitkeep
 /coverage/
 deploy/backups/
+/web/.lab-models/

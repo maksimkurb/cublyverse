@@ -1,5 +1,6 @@
 import type { FeatureScreen } from "./types";
 import { craftFeature } from "./craft";
+import { foodFeature } from "./food";
 import { remindersFeature } from "./reminders";
 
 /**
@@ -10,4 +11,4 @@ import { remindersFeature } from "./reminders";
  * it and the router renders its `component` on its `route`; no other file
  * changes. The first feature is what a bare `/app/` opens.
  */
-export const features: FeatureScreen[] = [remindersFeature, craftFeature];
+export const features: FeatureScreen[] = [remindersFeature, craftFeature, foodFeature];

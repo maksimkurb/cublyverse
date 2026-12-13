@@ -33,13 +33,14 @@ const MaxNameRunes = 80
 const (
 	AppWarehouse = "warehouse"
 	AppReminders = "reminders"
+	AppFood      = "food"
 )
 
 // PersonalName is the name of the space created for a user who has none.
 const PersonalName = "Личное"
 
 // ValidApp reports whether app names a mini-app with spaces.
-func ValidApp(app string) bool { return app == AppWarehouse || app == AppReminders }
+func ValidApp(app string) bool { return app == AppWarehouse || app == AppReminders || app == AppFood }
 
 var (
 	// ErrNotFound means the workspace does not exist or the user is not a
@@ -89,16 +90,41 @@ type Candidate struct {
 
 // Service is the workspace business logic.
 type Service struct {
-	st    *store.Store
-	hooks map[string]Seed
+	st      *store.Store
+	hooks   map[string]Seed
+	removed map[string]MemberRemoved
 }
+
+// MemberRemoved cleans up what a mini-app keeps about a member who left a space
+// (or whose space is being deleted). It runs inside the transaction that removes
+// the membership; an error rolls the removal back.
+type MemberRemoved func(ctx context.Context, q *db.Queries, spaceID, userID pgtype.UUID) error
 
 // Seed fills a new space of a mini-app inside the transaction that creates it.
 // template is the choice of the creator, empty for the default.
 type Seed func(ctx context.Context, q *db.Queries, spaceID pgtype.UUID, template string) error
 
 // New returns the service.
-func New(st *store.Store) *Service { return &Service{st: st, hooks: map[string]Seed{}} }
+func New(st *store.Store) *Service {
+	return &Service{st: st, hooks: map[string]Seed{}, removed: map[string]MemberRemoved{}}
+}
+
+// OnMemberRemoved registers the cleanup of a mini-app for a member who leaves a
+// space of that app. Call it while wiring the application, before requests are
+// served.
+func (s *Service) OnMemberRemoved(app string, fn MemberRemoved) { s.removed[app] = fn }
+
+// memberRemoved runs the hook of the space's mini-app, if there is one.
+func (s *Service) memberRemoved(ctx context.Context, q *db.Queries, app string, spaceID, userID pgtype.UUID) error {
+	fn, ok := s.removed[app]
+	if !ok {
+		return nil
+	}
+	if err := fn(ctx, q, spaceID, userID); err != nil {
+		return fmt.Errorf("clean up after member: %w", err)
+	}
+	return nil
+}
 
 // OnCreate registers what fills a new space of a mini-app. Call it while wiring
 // the application, before requests are served.
@@ -256,14 +282,30 @@ func (s *Service) Rename(ctx context.Context, userID, workspaceID, name string) 
 // Delete removes the workspace with everything in it. Any member may do it:
 // membership is full access.
 func (s *Service) Delete(ctx context.Context, userID, workspaceID string) error {
-	if _, err := s.Require(ctx, userID, workspaceID); err != nil {
+	ws, err := s.Require(ctx, userID, workspaceID)
+	if err != nil {
 		return err
 	}
 	wid, _ := ParseID(workspaceID)
-	if _, err := s.st.Queries().DeleteWorkspace(ctx, wid); err != nil {
-		return fmt.Errorf("delete workspace: %w", err)
-	}
-	return nil
+	return s.st.InTx(ctx, func(q *db.Queries) error {
+		// Every member leaves first, so a mini-app sees the same cleanup as
+		// for a single departure.
+		if _, ok := s.removed[ws.App]; ok {
+			members, err := q.ListWorkspaceMembers(ctx, wid)
+			if err != nil {
+				return fmt.Errorf("list members: %w", err)
+			}
+			for _, member := range members {
+				if err := s.memberRemoved(ctx, q, ws.App, wid, member.ID); err != nil {
+					return err
+				}
+			}
+		}
+		if _, err := q.DeleteWorkspace(ctx, wid); err != nil {
+			return fmt.Errorf("delete workspace: %w", err)
+		}
+		return nil
+	})
 }
 
 // Members lists the members of a workspace the caller belongs to.
@@ -341,7 +383,8 @@ func (s *Service) AddMember(ctx context.Context, userID, workspaceID, newUserID 
 // RemoveMember removes a member; a user may remove themselves (leave). The last
 // member cannot be removed: delete the workspace instead.
 func (s *Service) RemoveMember(ctx context.Context, userID, workspaceID, memberID string) error {
-	if _, err := s.Require(ctx, userID, workspaceID); err != nil {
+	ws, err := s.Require(ctx, userID, workspaceID)
+	if err != nil {
 		return err
 	}
 	wid, _ := ParseID(workspaceID)
@@ -364,7 +407,7 @@ func (s *Service) RemoveMember(ctx context.Context, userID, workspaceID, memberI
 		if rows == 0 {
 			return ErrUserNotFound
 		}
-		return nil
+		return s.memberRemoved(ctx, q, ws.App, wid, mid)
 	})
 }
 

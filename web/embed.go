@@ -82,6 +82,12 @@ func (h *spaHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			case strings.HasPrefix(name, "fonts/"):
 				// Copied from public/ as is, so the names are not fingerprinted.
 				w.Header().Set("Cache-Control", "public, max-age=604800")
+			case name == "food-sw.js":
+				// The cook-mode photo worker registers with scope "/", so it
+				// can cache /api/v1/images; the wider scope needs this allowance.
+				// Never cached: an updated worker must reach clients at once.
+				w.Header().Set("Service-Worker-Allowed", "/")
+				w.Header().Set("Cache-Control", "no-store")
 			default:
 				// Vite fingerprints asset names, so they never change.
 				w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")

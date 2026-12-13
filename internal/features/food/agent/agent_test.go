@@ -1,0 +1,133 @@
+package agent
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+)
+
+const (
+	secretText = "SECRET-USER-TEXT-борщ"
+	secretKey  = "sk-test-key-123"
+	secretAns  = "SECRET-MODEL-ANSWER"
+)
+
+func TestSTTAndChatNeverLogTexts(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer "+secretKey {
+			t.Errorf("authorization = %q", r.Header.Get("Authorization"))
+		}
+		switch r.URL.Path {
+		case "/v1/audio/transcriptions":
+			if err := r.ParseMultipartForm(1 << 20); err != nil {
+				t.Errorf("multipart: %v", err)
+				return
+			}
+			if r.FormValue("model") != "stt-m" || r.FormValue("language") != "ru" {
+				t.Errorf("form = %v", r.MultipartForm.Value)
+			}
+			f, _, err := r.FormFile("file")
+			if err != nil {
+				t.Errorf("file: %v", err)
+				return
+			}
+			b, _ := io.ReadAll(f)
+			if string(b) != "audio-bytes" {
+				t.Errorf("audio = %q", b)
+			}
+			_ = json.NewEncoder(w).Encode(map[string]string{"text": " " + secretAns + " "})
+		case "/v1/chat/completions":
+			var req map[string]any
+			_ = json.NewDecoder(r.Body).Decode(&req)
+			if req["model"] != "agent-m" || req["tool_choice"] == nil || req["tools"] == nil {
+				t.Errorf("request = %v", req)
+			}
+			_, _ = io.WriteString(w, `{"choices":[{"message":{"content":null,"tool_calls":[{"function":{"name":"submit_proposal","arguments":"{\"reply\":\"`+secretAns+`\"}"}}]}}]}`)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+
+	var logs bytes.Buffer
+	logger := slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
+
+	stt := NewSTT(Config{BaseURL: srv.URL + "/", APIKey: secretKey, Model: "stt-m", Timeout: time.Second, Logger: logger})
+	text, err := stt.Transcribe(context.Background(), []byte("audio-bytes"), "audio/webm;codecs=opus")
+	if err != nil || text != secretAns {
+		t.Fatalf("Transcribe = %q, %v", text, err)
+	}
+	chat := NewChat(Config{BaseURL: srv.URL, APIKey: secretKey, Model: "agent-m", Timeout: time.Second, Logger: logger})
+	resp, err := chat.Complete(context.Background(), ChatRequest{
+		Messages:  []Message{{Role: "user", Content: secretText}},
+		Tools:     []Tool{{Name: "submit_proposal"}},
+		ForceTool: true,
+	})
+	if err != nil || len(resp.ToolCalls) != 1 || resp.ToolCalls[0].Name != "submit_proposal" ||
+		!strings.Contains(string(resp.ToolCalls[0].Arguments), secretAns) {
+		t.Fatalf("Complete = %+v, %v", resp, err)
+	}
+
+	for _, s := range []string{secretText, secretKey, secretAns, "audio-bytes"} {
+		if strings.Contains(logs.String(), s) {
+			t.Errorf("log contains %q:\n%s", s, logs.String())
+		}
+	}
+	if logs.Len() == 0 {
+		t.Error("expected duration/status log lines")
+	}
+}
+
+func TestErrorsCarryNoBody(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusBadGateway)
+		_, _ = io.WriteString(w, secretAns)
+	}))
+	defer srv.Close()
+	chat := NewChat(Config{BaseURL: srv.URL, Model: "m", Logger: slog.New(slog.DiscardHandler)})
+	_, err := chat.Complete(context.Background(), ChatRequest{Messages: []Message{{Role: "user", Content: secretText}}})
+	var se *StatusError
+	if !errors.As(err, &se) || se.Status != 502 || strings.Contains(err.Error(), secretAns) {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestTimeouts(t *testing.T) {
+	release := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { <-release }))
+	defer srv.Close()
+	defer close(release)
+	logger := slog.New(slog.DiscardHandler)
+
+	start := time.Now()
+	_, err := NewSTT(Config{BaseURL: srv.URL, Model: "m", Timeout: 50 * time.Millisecond, Logger: logger}).
+		Transcribe(context.Background(), []byte("x"), "audio/webm")
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("stt err = %v", err)
+	}
+	_, err = NewChat(Config{BaseURL: srv.URL, Model: "m", Timeout: 50 * time.Millisecond, Logger: logger}).
+		Complete(context.Background(), ChatRequest{})
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("chat err = %v", err)
+	}
+	if time.Since(start) > 3*time.Second {
+		t.Fatalf("timeouts not respected: %v", time.Since(start))
+	}
+}
+
+func TestNotConfigured(t *testing.T) {
+	if _, err := NewChat(Config{}).Complete(context.Background(), ChatRequest{}); !errors.Is(err, ErrNotConfigured) {
+		t.Fatalf("err = %v", err)
+	}
+	if _, err := NewSTT(Config{BaseURL: "http://x"}).Transcribe(context.Background(), nil, ""); !errors.Is(err, ErrNotConfigured) {
+		t.Fatalf("err = %v", err)
+	}
+}

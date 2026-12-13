@@ -14,6 +14,7 @@ import (
 	"net/url"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -54,6 +55,7 @@ type Config struct {
 	Bot       BotConfig
 	Reminders RemindersConfig
 	Craft     CraftConfig
+	Food      FoodConfig
 }
 
 // BotConfig holds messenger-runtime settings.
@@ -76,6 +78,57 @@ type CraftConfig struct {
 	// scraping is an operator decision, not a default of a local instance.
 	CatalogSync bool
 }
+
+// Defaults of the food module (docs/food/DESIGN.md section 8).
+const (
+	DefaultFoodEnrichDailyLimit = 500
+	DefaultFoodImportDelay      = 2500 * time.Millisecond
+	// MinFoodImportDelay is the floor of FOOD_IMPORT_DELAY: a faster crawl is a
+	// configuration error, not a setting.
+	MinFoodImportDelay = 2 * time.Second
+	// DefaultFoodSTTTimeout and DefaultFoodAgentTimeout bound one call to the
+	// speech-to-text and the chat endpoints. They are not environment
+	// variables: DESIGN fixes them at 10 s and 25 s.
+	DefaultFoodSTTTimeout   = 10 * time.Second
+	DefaultFoodAgentTimeout = 25 * time.Second
+)
+
+// LLMEndpoint is one OpenAI-compatible endpoint: BaseURL without "/v1".
+type LLMEndpoint struct {
+	BaseURL string
+	APIKey  string
+	Model   string
+}
+
+// Configured reports whether the endpoint can be called. The key is optional:
+// a self-hosted server may not need one.
+func (e LLMEndpoint) Configured() bool { return e.BaseURL != "" && e.Model != "" }
+
+// FoodConfig holds the food module settings. Every field is optional: the
+// module works without any of them, only voice and LLM markup stay off.
+type FoodConfig struct {
+	// STT is the speech-to-text endpoint (FOOD_STT_*).
+	STT LLMEndpoint
+	// Agent is the chat endpoint for voice requests (FOOD_AGENT_*).
+	Agent LLMEndpoint
+	// EnrichModel is the model for step markup; FOOD_AGENT_MODEL when unset.
+	EnrichModel string
+	// EnrichDailyLimit is how many recipes get LLM markup per day.
+	EnrichDailyLimit int
+	// ImportSync enables background catalogue refresh.
+	ImportSync bool
+	// ImportDelay is the pause between requests to a source site.
+	ImportDelay time.Duration
+	// ImportUserAgent is sent by the crawler.
+	ImportUserAgent string
+	// STTTimeout and AgentTimeout bound one call to each endpoint.
+	STTTimeout   time.Duration
+	AgentTimeout time.Duration
+}
+
+// VoiceEnabled reports whether both the STT and the agent endpoints are set;
+// it backs features.food_voice in GET /me.
+func (f FoodConfig) VoiceEnabled() bool { return f.STT.Configured() && f.Agent.Configured() }
 
 // OIDCConfig holds the OpenID Connect client settings used for sign in.
 type OIDCConfig struct {
@@ -146,11 +199,69 @@ func LoadFrom(getenv func(string) string) (Config, error) {
 	}
 	cfg.Reminders = RemindersConfig{TickInterval: tickInterval}
 
+	food, err := foodFromEnv(getenv, cfg.PublicBaseURL)
+	if err != nil {
+		return Config{}, err
+	}
+	cfg.Food = food
+
 	if err := cfg.Validate(); err != nil {
 		return Config{}, err
 	}
 	return cfg, nil
 }
+
+// FoodFromEnv reads the FOOD_* variables of the process environment, for
+// entry points (like `food ingredients resolve`) that need the food
+// configuration without the whole server configuration.
+func FoodFromEnv() (FoodConfig, error) {
+	return foodFromEnv(os.Getenv, os.Getenv("PUBLIC_BASE_URL"))
+}
+
+// foodFromEnv reads the FOOD_* variables.
+func foodFromEnv(getenv func(string) string, publicBaseURL string) (FoodConfig, error) {
+	f := FoodConfig{
+		STT: LLMEndpoint{
+			BaseURL: trimBaseURL(getenv("FOOD_STT_BASE_URL")),
+			APIKey:  strings.TrimSpace(getenv("FOOD_STT_API_KEY")),
+			Model:   strings.TrimSpace(getenv("FOOD_STT_MODEL")),
+		},
+		Agent: LLMEndpoint{
+			BaseURL: trimBaseURL(getenv("FOOD_AGENT_BASE_URL")),
+			APIKey:  strings.TrimSpace(getenv("FOOD_AGENT_API_KEY")),
+			Model:   strings.TrimSpace(getenv("FOOD_AGENT_MODEL")),
+		},
+		ImportSync:   strings.TrimSpace(getenv("FOOD_IMPORT_SYNC")) == "1",
+		STTTimeout:   DefaultFoodSTTTimeout,
+		AgentTimeout: DefaultFoodAgentTimeout,
+	}
+	f.EnrichModel = defaultString(getenv("FOOD_ENRICH_MODEL"), f.Agent.Model)
+
+	f.EnrichDailyLimit = DefaultFoodEnrichDailyLimit
+	if v := strings.TrimSpace(getenv("FOOD_ENRICH_DAILY_LIMIT")); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 0 {
+			return FoodConfig{}, fmt.Errorf("FOOD_ENRICH_DAILY_LIMIT must be a non-negative integer, got %q", v)
+		}
+		f.EnrichDailyLimit = n
+	}
+
+	delay, err := durationFromEnv(getenv, "FOOD_IMPORT_DELAY", DefaultFoodImportDelay)
+	if err != nil {
+		return FoodConfig{}, err
+	}
+	f.ImportDelay = delay
+
+	agent := "CublyverseBot/1.0"
+	if publicBaseURL != "" {
+		agent += " (+" + publicBaseURL + ")"
+	}
+	f.ImportUserAgent = defaultString(getenv("FOOD_IMPORT_USER_AGENT"), agent)
+	return f, nil
+}
+
+// trimBaseURL drops spaces and trailing slashes from an endpoint address.
+func trimBaseURL(v string) string { return strings.TrimRight(strings.TrimSpace(v), "/") }
 
 // durationFromEnv parses a duration variable, falling back to fallback when it
 // is empty. An invalid value is reported by name instead of being silently
@@ -226,6 +337,14 @@ func (c Config) Validate() error {
 	}
 	if c.Reminders.TickInterval < 0 {
 		problems = append(problems, "REMINDERS_TICK_INTERVAL must be positive")
+	}
+	for name, e := range map[string]LLMEndpoint{"FOOD_STT": c.Food.STT, "FOOD_AGENT": c.Food.Agent} {
+		if e.BaseURL != "" && !isAbsoluteHTTPURL(e.BaseURL) {
+			problems = append(problems, name+"_BASE_URL must be an absolute http(s) URL")
+		}
+	}
+	if c.Food.ImportDelay != 0 && c.Food.ImportDelay < MinFoodImportDelay {
+		problems = append(problems, "FOOD_IMPORT_DELAY must be at least 2s")
 	}
 
 	if len(problems) > 0 {

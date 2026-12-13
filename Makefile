@@ -25,7 +25,7 @@ SQLC         := $(GO) tool sqlc
 
 .PHONY: all gen gen-go gen-web gen-docs gen-check build build-web build-go \
         test test-go test-web lint lint-go lint-web typecheck check check-docs \
-        vet dev migrate clean
+        vet web-size dev migrate clean
 
 all: check
 
@@ -70,7 +70,7 @@ build-go:
 test: test-go test-web
 
 test-go:
-	$(GO) test ./...
+	$(GO) test -timeout 10m ./...
 
 test-web: $(WEB_STAMP)
 	cd $(WEB_DIR) && $(PNPM) run test
@@ -88,7 +88,7 @@ lint-web: $(WEB_STAMP)
 typecheck: $(WEB_STAMP)
 	cd $(WEB_DIR) && $(PNPM) run typecheck
 
-check: gen-check check-docs lint test
+check: gen-check check-docs lint test web-size
 
 # Fails when a registered MCP tool or a configuration variable is undocumented.
 check-docs:
@@ -96,6 +96,14 @@ check-docs:
 
 
 # --- run -------------------------------------------------------------------
+
+# Builds the WebApp itself and checks the lazy food chunk against its budget
+# (60 KB gzip, see web/.size-limit.json). The food screen (F8-1) loads through
+# `React.lazy`, so the first paint of the WebApp skips its chunk; the chunk
+# file is named after the screen (`FoodScreen-*`), which the size-limit config
+# relies on.
+web-size: $(WEB_STAMP)
+	cd $(WEB_DIR) && $(PNPM) run build && $(PNPM) run size
 
 # Runs the backend with the configuration from .env.
 dev: $(WEB_STAMP)

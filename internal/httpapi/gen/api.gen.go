@@ -13,6 +13,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"path"
@@ -28,6 +29,8 @@ import (
 const (
 	CraftRead      APITokenScope = "craft:read"
 	CraftWrite     APITokenScope = "craft:write"
+	FoodPropose    APITokenScope = "food:propose"
+	FoodRead       APITokenScope = "food:read"
 	ProfileRead    APITokenScope = "profile:read"
 	RemindersRead  APITokenScope = "reminders:read"
 	RemindersWrite APITokenScope = "reminders:write"
@@ -39,6 +42,10 @@ func (e APITokenScope) Valid() bool {
 	case CraftRead:
 		return true
 	case CraftWrite:
+		return true
+	case FoodPropose:
+		return true
+	case FoodRead:
 		return true
 	case ProfileRead:
 		return true
@@ -134,16 +141,16 @@ func (e CreateReminderRequestEndKind) Valid() bool {
 
 // Defines values for CreateWorkspaceRequestTemplate.
 const (
-	Craft CreateWorkspaceRequestTemplate = "craft"
-	Empty CreateWorkspaceRequestTemplate = "empty"
+	CreateWorkspaceRequestTemplateCraft CreateWorkspaceRequestTemplate = "craft"
+	CreateWorkspaceRequestTemplateEmpty CreateWorkspaceRequestTemplate = "empty"
 )
 
 // Valid indicates whether the value is a known member of the CreateWorkspaceRequestTemplate enum.
 func (e CreateWorkspaceRequestTemplate) Valid() bool {
 	switch e {
-	case Craft:
+	case CreateWorkspaceRequestTemplateCraft:
 		return true
-	case Empty:
+	case CreateWorkspaceRequestTemplateEmpty:
 		return true
 	default:
 		return false
@@ -168,6 +175,279 @@ func (e DeliveryMode) Valid() bool {
 	case DeliveryModeTelegram:
 		return true
 	case DeliveryModeTelegramThenMatrix:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for FoodCookMode.
+const (
+	Cook     FoodCookMode = "cook"
+	Leftover FoodCookMode = "leftover"
+)
+
+// Valid indicates whether the value is a known member of the FoodCookMode enum.
+func (e FoodCookMode) Valid() bool {
+	switch e {
+	case Cook:
+		return true
+	case Leftover:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for FoodMeal.
+const (
+	FoodMealBreakfast FoodMeal = "breakfast"
+	FoodMealDinner    FoodMeal = "dinner"
+	FoodMealLunch     FoodMeal = "lunch"
+	FoodMealSnack     FoodMeal = "snack"
+)
+
+// Valid indicates whether the value is a known member of the FoodMeal enum.
+func (e FoodMeal) Valid() bool {
+	switch e {
+	case FoodMealBreakfast:
+		return true
+	case FoodMealDinner:
+		return true
+	case FoodMealLunch:
+		return true
+	case FoodMealSnack:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for FoodPantryCreateLevel.
+const (
+	FoodPantryCreateLevelHave FoodPantryCreateLevel = "have"
+	FoodPantryCreateLevelLow  FoodPantryCreateLevel = "low"
+	FoodPantryCreateLevelOut  FoodPantryCreateLevel = "out"
+)
+
+// Valid indicates whether the value is a known member of the FoodPantryCreateLevel enum.
+func (e FoodPantryCreateLevel) Valid() bool {
+	switch e {
+	case FoodPantryCreateLevelHave:
+		return true
+	case FoodPantryCreateLevelLow:
+		return true
+	case FoodPantryCreateLevelOut:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for FoodPantryCreateLocation.
+const (
+	FoodPantryCreateLocationFreezer FoodPantryCreateLocation = "freezer"
+	FoodPantryCreateLocationFridge  FoodPantryCreateLocation = "fridge"
+	FoodPantryCreateLocationPantry  FoodPantryCreateLocation = "pantry"
+)
+
+// Valid indicates whether the value is a known member of the FoodPantryCreateLocation enum.
+func (e FoodPantryCreateLocation) Valid() bool {
+	switch e {
+	case FoodPantryCreateLocationFreezer:
+		return true
+	case FoodPantryCreateLocationFridge:
+		return true
+	case FoodPantryCreateLocationPantry:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for FoodPantryItemLevel.
+const (
+	FoodPantryItemLevelHave FoodPantryItemLevel = "have"
+	FoodPantryItemLevelLow  FoodPantryItemLevel = "low"
+	FoodPantryItemLevelOut  FoodPantryItemLevel = "out"
+)
+
+// Valid indicates whether the value is a known member of the FoodPantryItemLevel enum.
+func (e FoodPantryItemLevel) Valid() bool {
+	switch e {
+	case FoodPantryItemLevelHave:
+		return true
+	case FoodPantryItemLevelLow:
+		return true
+	case FoodPantryItemLevelOut:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for FoodPantryItemLocation.
+const (
+	FoodPantryItemLocationFreezer FoodPantryItemLocation = "freezer"
+	FoodPantryItemLocationFridge  FoodPantryItemLocation = "fridge"
+	FoodPantryItemLocationPantry  FoodPantryItemLocation = "pantry"
+)
+
+// Valid indicates whether the value is a known member of the FoodPantryItemLocation enum.
+func (e FoodPantryItemLocation) Valid() bool {
+	switch e {
+	case FoodPantryItemLocationFreezer:
+		return true
+	case FoodPantryItemLocationFridge:
+		return true
+	case FoodPantryItemLocationPantry:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for FoodPantryPatchClear.
+const (
+	ExpiresOn FoodPantryPatchClear = "expires_on"
+	Qty       FoodPantryPatchClear = "qty"
+	Unit      FoodPantryPatchClear = "unit"
+)
+
+// Valid indicates whether the value is a known member of the FoodPantryPatchClear enum.
+func (e FoodPantryPatchClear) Valid() bool {
+	switch e {
+	case ExpiresOn:
+		return true
+	case Qty:
+		return true
+	case Unit:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for FoodPantryPatchLevel.
+const (
+	FoodPantryPatchLevelHave FoodPantryPatchLevel = "have"
+	FoodPantryPatchLevelLow  FoodPantryPatchLevel = "low"
+	FoodPantryPatchLevelOut  FoodPantryPatchLevel = "out"
+)
+
+// Valid indicates whether the value is a known member of the FoodPantryPatchLevel enum.
+func (e FoodPantryPatchLevel) Valid() bool {
+	switch e {
+	case FoodPantryPatchLevelHave:
+		return true
+	case FoodPantryPatchLevelLow:
+		return true
+	case FoodPantryPatchLevelOut:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for FoodPantryPatchLocation.
+const (
+	FoodPantryPatchLocationFreezer FoodPantryPatchLocation = "freezer"
+	FoodPantryPatchLocationFridge  FoodPantryPatchLocation = "fridge"
+	FoodPantryPatchLocationPantry  FoodPantryPatchLocation = "pantry"
+)
+
+// Valid indicates whether the value is a known member of the FoodPantryPatchLocation enum.
+func (e FoodPantryPatchLocation) Valid() bool {
+	switch e {
+	case FoodPantryPatchLocationFreezer:
+		return true
+	case FoodPantryPatchLocationFridge:
+		return true
+	case FoodPantryPatchLocationPantry:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for FoodPlanEntryStatus.
+const (
+	Cooked  FoodPlanEntryStatus = "cooked"
+	Planned FoodPlanEntryStatus = "planned"
+	Skipped FoodPlanEntryStatus = "skipped"
+)
+
+// Valid indicates whether the value is a known member of the FoodPlanEntryStatus enum.
+func (e FoodPlanEntryStatus) Valid() bool {
+	switch e {
+	case Cooked:
+		return true
+	case Planned:
+		return true
+	case Skipped:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for FoodPlanGenerateMode.
+const (
+	FoodPlanGenerateModeAll   FoodPlanGenerateMode = "all"
+	FoodPlanGenerateModeEmpty FoodPlanGenerateMode = "empty"
+)
+
+// Valid indicates whether the value is a known member of the FoodPlanGenerateMode enum.
+func (e FoodPlanGenerateMode) Valid() bool {
+	switch e {
+	case FoodPlanGenerateModeAll:
+		return true
+	case FoodPlanGenerateModeEmpty:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for FoodRecipeIngredientHave.
+const (
+	FoodRecipeIngredientHaveHave FoodRecipeIngredientHave = "have"
+	FoodRecipeIngredientHaveLow  FoodRecipeIngredientHave = "low"
+	FoodRecipeIngredientHaveNone FoodRecipeIngredientHave = "none"
+)
+
+// Valid indicates whether the value is a known member of the FoodRecipeIngredientHave enum.
+func (e FoodRecipeIngredientHave) Valid() bool {
+	switch e {
+	case FoodRecipeIngredientHaveHave:
+		return true
+	case FoodRecipeIngredientHaveLow:
+		return true
+	case FoodRecipeIngredientHaveNone:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for FoodWriteoffAction.
+const (
+	FoodWriteoffActionLow      FoodWriteoffAction = "low"
+	FoodWriteoffActionOut      FoodWriteoffAction = "out"
+	FoodWriteoffActionRemove   FoodWriteoffAction = "remove"
+	FoodWriteoffActionSubtract FoodWriteoffAction = "subtract"
+)
+
+// Valid indicates whether the value is a known member of the FoodWriteoffAction enum.
+func (e FoodWriteoffAction) Valid() bool {
+	switch e {
+	case FoodWriteoffActionLow:
+		return true
+	case FoodWriteoffActionOut:
+		return true
+	case FoodWriteoffActionRemove:
+		return true
+	case FoodWriteoffActionSubtract:
 		return true
 	default:
 		return false
@@ -245,6 +525,7 @@ func (e ScheduleKind) Valid() bool {
 
 // Defines values for SpaceApp.
 const (
+	Food      SpaceApp = "food"
 	Reminders SpaceApp = "reminders"
 	Warehouse SpaceApp = "warehouse"
 )
@@ -252,6 +533,8 @@ const (
 // Valid indicates whether the value is a known member of the SpaceApp enum.
 func (e SpaceApp) Valid() bool {
 	switch e {
+	case Food:
+		return true
 	case Reminders:
 		return true
 	case Warehouse:
@@ -315,6 +598,30 @@ func (e WishStatus) Valid() bool {
 	case WishStatusOrdered:
 		return true
 	case WishStatusWanted:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SearchFoodRecipesParamsMeal.
+const (
+	SearchFoodRecipesParamsMealBreakfast SearchFoodRecipesParamsMeal = "breakfast"
+	SearchFoodRecipesParamsMealDinner    SearchFoodRecipesParamsMeal = "dinner"
+	SearchFoodRecipesParamsMealLunch     SearchFoodRecipesParamsMeal = "lunch"
+	SearchFoodRecipesParamsMealSnack     SearchFoodRecipesParamsMeal = "snack"
+)
+
+// Valid indicates whether the value is a known member of the SearchFoodRecipesParamsMeal enum.
+func (e SearchFoodRecipesParamsMeal) Valid() bool {
+	switch e {
+	case SearchFoodRecipesParamsMealBreakfast:
+		return true
+	case SearchFoodRecipesParamsMealDinner:
+		return true
+	case SearchFoodRecipesParamsMealLunch:
+		return true
+	case SearchFoodRecipesParamsMealSnack:
 		return true
 	default:
 		return false
@@ -401,6 +708,10 @@ type APIToken struct {
 //   - `craft:read` — read the catalogue, stock, wish list and projects of
 //     the user's warehouses through the MCP endpoint `/mcp`.
 //   - `craft:write` — change them.
+//   - `food:read` — read the plan, recipes, pantry and shopping list of
+//     the user's food spaces through the MCP endpoint `/mcp`.
+//   - `food:propose` — propose changes to them; a person confirms each
+//     proposal in the WebApp.
 //
 // The registry is extensible: new operations document the scope they
 // require.
@@ -463,6 +774,30 @@ type Binding struct {
 //
 // Example: telegram
 type BindingPlatform string
+
+// ConflictError Payload of a `409` answer of the food module. `code` says what
+// happened: `conflict` (a stale `version`), `op_conflict` (the `op_id`
+// was already used by another operation), `pantry_changed`,
+// `plan_changed` or `shop_changed` (`op_index` is the position of the
+// failed step of a batch), `unsafe_recipe` (the dish is unsafe for
+// somebody and `allow_allergen` is missing) or `id_taken`.
+type ConflictError struct {
+	// Code Stable machine readable conflict code.
+	//
+	// Example: plan_changed
+	Code string `json:"code"`
+
+	// Current One dish in a day slot of the week plan.
+	Current *FoodPlanEntry `json:"current,omitempty"`
+
+	// Message Human readable explanation in Russian.
+	//
+	// Example: План изменился
+	Message string `json:"message"`
+
+	// OpIndex Zero-based index of the failed step of a batch.
+	OpIndex *int `json:"op_index,omitempty"`
+}
 
 // Connection One OAuth authorization: an application the user allowed to use MCP on
 // their behalf.
@@ -1132,6 +1467,1576 @@ type Error struct {
 	Message string `json:"message"`
 }
 
+// FoodCookMode How the entry was planned; `cook` is a cooked dish, `leftover` is its leftovers eaten on a later day.
+type FoodCookMode string
+
+// FoodFeedbackPut The new feedback state of the caller; replaces the whole row.
+type FoodFeedbackPut struct {
+	// NeverSuggest Never-suggest mark of the caller; absent clears it.
+	NeverSuggest *bool `json:"never_suggest,omitempty"`
+
+	// Note Free text of the caller (up to 1000 characters); `null`, empty or absent clears it. Stored with the reason cleared.
+	Note *string `json:"note,omitempty"`
+
+	// Reason Listed reason (fatty, long, spicy, dislike:<ingredient_id> with an ingredient of this recipe); null or absent clears it. Anything else is rejected: free text goes into note.
+	Reason *string `json:"reason,omitempty"`
+
+	// Stars 1–5 stars; `null` or absent clears the rating.
+	Stars *int `json:"stars,omitempty"`
+}
+
+// FoodIngredientRef One approved ingredient of the dictionary with its shop aisle.
+type FoodIngredientRef struct {
+	// Aisle Shop aisle code of the ingredient.
+	//
+	// Example: produce
+	Aisle string `json:"aisle"`
+
+	// Id Id of the ingredient.
+	//
+	// Example: 5b1f9d9e-0000-4000-8000-000000000001
+	Id string `json:"id"`
+
+	// Name Name of the ingredient in Russian.
+	//
+	// Example: Свёкла
+	Name string `json:"name"`
+}
+
+// FoodMeal Meal slot of a day.
+type FoodMeal string
+
+// FoodMeals Meals planned on weekdays and on weekends.
+type FoodMeals struct {
+	// Weekday Meals planned on weekdays.
+	Weekday []FoodMeal `json:"weekday"`
+
+	// Weekend Meals planned on weekends.
+	Weekend []FoodMeal `json:"weekend"`
+}
+
+// FoodMealsPatch Meals to replace; an absent list stays as it is.
+type FoodMealsPatch struct {
+	// Weekday Meals planned on weekdays.
+	Weekday *[]FoodMeal `json:"weekday,omitempty"`
+
+	// Weekend Meals planned on weekends.
+	Weekend *[]FoodMeal `json:"weekend,omitempty"`
+}
+
+// FoodMemberDiet What a member does not eat. Visible to every member; their notes and
+// notifications are not part of it.
+type FoodMemberDiet struct {
+	// Allergens Allergen codes (the fixed list of 14).
+	Allergens []string `json:"allergens"`
+
+	// Dislike Same entries as `dislike_ingredients` with names for display.
+	Dislike []FoodIngredientRef `json:"dislike"`
+
+	// DislikeIngredients Ids of ingredients the member does not like.
+	DislikeIngredients []string `json:"dislike_ingredients"`
+
+	// DisplayName Name of the member.
+	DisplayName string `json:"display_name"`
+
+	// Never Same entries as `never_ingredients` with names for display.
+	Never []FoodIngredientRef `json:"never"`
+
+	// NeverIngredients Ids of ingredients the member does not eat.
+	NeverIngredients []string `json:"never_ingredients"`
+
+	// UserId Id of the member.
+	UserId string `json:"user_id"`
+}
+
+// FoodMemberPrefs Personal food settings of the caller.
+type FoodMemberPrefs struct {
+	// Allergens Allergen codes (the fixed list of 14).
+	Allergens []string `json:"allergens"`
+
+	// Dislike Same entries as `dislike_ingredients` with names for display.
+	Dislike []FoodIngredientRef `json:"dislike"`
+
+	// DislikeIngredients Ids of ingredients that are disliked.
+	DislikeIngredients []string `json:"dislike_ingredients"`
+
+	// Never Same entries as `never_ingredients` with names for display.
+	Never []FoodIngredientRef `json:"never"`
+
+	// NeverIngredients Ids of ingredients that are never eaten.
+	NeverIngredients []string `json:"never_ingredients"`
+
+	// Notes Remembered notes, newest last.
+	Notes []FoodNote `json:"notes"`
+
+	// Notify Which notifications the caller wants; everything is off by default.
+	Notify FoodNotify `json:"notify"`
+
+	// OnboardedAt When the personal questionnaire was done or skipped; `null` before.
+	OnboardedAt *time.Time `json:"onboarded_at"`
+}
+
+// FoodMemberPrefsPatch Fields to change; an absent field stays as it is.
+type FoodMemberPrefsPatch struct {
+	// Allergens Allergen codes (the fixed list of 14).
+	Allergens *[]string `json:"allergens,omitempty"`
+
+	// DislikeIngredients Ids of ingredients that are disliked.
+	DislikeIngredients *[]string `json:"dislike_ingredients,omitempty"`
+
+	// NeverIngredients Ids of ingredients that are never eaten.
+	NeverIngredients *[]string `json:"never_ingredients,omitempty"`
+
+	// Notify Sub-fields to change.
+	Notify *FoodNotifyPatch `json:"notify,omitempty"`
+
+	// Onboarded `true` marks the personal questionnaire as done or skipped.
+	Onboarded *bool `json:"onboarded,omitempty"`
+}
+
+// FoodMyFeedback The caller's own feedback for a recipe, including the reason and the note that nobody else sees.
+type FoodMyFeedback struct {
+	// NeverSuggest True when the caller marked "never suggest" for the dish.
+	NeverSuggest bool `json:"never_suggest"`
+
+	// Note Free text of the caller; `null` when the caller gave a listed reason or nothing.
+	Note *string `json:"note"`
+
+	// Reason Listed reason of the caller (`fatty`, `long`, `spicy`, `dislike:<ingredient_id>`); `null` when the caller gave a free text or nothing.
+	Reason *string `json:"reason"`
+
+	// Stars Stars of the caller; `null` when not rated.
+	Stars *int `json:"stars"`
+}
+
+// FoodNote One remembered remark of the caller.
+type FoodNote struct {
+	// At When the note was remembered.
+	At string `json:"at"`
+
+	// Id Id of the note.
+	Id string `json:"id"`
+
+	// RecipeId Recipe the note is about, if any.
+	RecipeId *string `json:"recipe_id,omitempty"`
+
+	// Source `voice`, `ui` or `mcp`.
+	Source string `json:"source"`
+
+	// Tags Tags of the note.
+	Tags []string `json:"tags"`
+
+	// Text Text of the note.
+	Text string `json:"text"`
+}
+
+// FoodNotify Which notifications the caller wants; everything is off by default.
+type FoodNotify struct {
+	// Morning Whether the morning reminder is on.
+	Morning bool `json:"morning"`
+
+	// MorningAt When the morning reminder is sent, `HH:MM`.
+	//
+	// Example: 08:00
+	MorningAt string `json:"morning_at"`
+
+	// Weekly Whether the weekly summary is on.
+	Weekly bool `json:"weekly"`
+
+	// WeeklyAt When the weekly summary is sent, weekday and time.
+	//
+	// Example: sun 18:00
+	WeeklyAt string `json:"weekly_at"`
+}
+
+// FoodNotifyPatch Sub-fields to change.
+type FoodNotifyPatch struct {
+	// Morning Whether the morning reminder is on.
+	Morning *bool `json:"morning,omitempty"`
+
+	// MorningAt Time `HH:MM`.
+	MorningAt *string `json:"morning_at,omitempty"`
+
+	// Weekly Whether the weekly summary is on.
+	Weekly *bool `json:"weekly,omitempty"`
+
+	// WeeklyAt Weekday (`mon`..`sun`) and time, for example `sun 18:00`.
+	WeeklyAt *string `json:"weekly_at,omitempty"`
+}
+
+// FoodOwnRecipeCreate A hand-written recipe of the space. The ingredient lines and steps are plain text; the lines are recognised like the catalogue.
+type FoodOwnRecipeCreate struct {
+	// Description Free text of the recipe, up to 5000 characters.
+	Description *string `json:"description,omitempty"`
+
+	// Equipment Equipment codes the recipe needs; absent means "detected from the text", an empty list means "none".
+	Equipment *[]string `json:"equipment,omitempty"`
+
+	// Ingredients Ingredient lines as written ("свекла 300 г", "соль по вкусу"), 1 to 100 lines of 1 to 500 characters each.
+	Ingredients []string `json:"ingredients"`
+
+	// Servings Portions the recipe is written for; defaults to the portions of the space.
+	Servings *int `json:"servings,omitempty"`
+
+	// Steps Cooking steps in order, up to 100 steps of up to 5000 characters each; may be empty.
+	Steps *[]string `json:"steps,omitempty"`
+
+	// Title Title of the recipe, 1 to 200 characters.
+	Title string `json:"title"`
+
+	// TotalMin Cooking time in minutes; `null` (or absent) when unknown.
+	TotalMin *int `json:"total_min,omitempty"`
+}
+
+// FoodOwnRecipeUpdate Fields of a hand-written recipe to change; only the sent fields change.
+type FoodOwnRecipeUpdate struct {
+	// Description Free text of the recipe, up to 5000 characters.
+	Description *string `json:"description,omitempty"`
+
+	// Equipment Equipment codes the recipe needs; replaces the whole set, an empty list means "none".
+	Equipment *[]string `json:"equipment,omitempty"`
+
+	// Ingredients Ingredient lines as written, 1 to 100 lines of 1 to 500 characters each; replaces the whole list.
+	Ingredients *[]string `json:"ingredients,omitempty"`
+
+	// Servings Portions the recipe is written for.
+	Servings *int `json:"servings,omitempty"`
+
+	// Steps Cooking steps in order, up to 100 steps of up to 5000 characters each; replaces the whole list.
+	Steps *[]string `json:"steps,omitempty"`
+
+	// Title Title of the recipe, 1 to 200 characters.
+	Title *string `json:"title,omitempty"`
+
+	// TotalMin Cooking time in minutes.
+	TotalMin *int `json:"total_min,omitempty"`
+}
+
+// FoodPantryAdjust A relative change of a quantity.
+type FoodPantryAdjust struct {
+	// Delta Amount to add; negative takes away.
+	Delta float64 `json:"delta"`
+
+	// OpId Client operation id; a repeat changes nothing.
+	OpId string `json:"op_id"`
+}
+
+// FoodPantryCreate A new pantry row; only the name is required.
+type FoodPantryCreate struct {
+	// ExpiresOn Default today plus `default_shelf_days`.
+	ExpiresOn *openapi_types.Date `json:"expires_on,omitempty"`
+
+	// Id Row id chosen by the client (UUID), so a retry finds the row it made.
+	Id *string `json:"id,omitempty"`
+
+	// IngredientId A reference ingredient picked by the client; overrides matching the text.
+	IngredientId *string `json:"ingredient_id,omitempty"`
+
+	// Level Default `have`.
+	Level *FoodPantryCreateLevel `json:"level,omitempty"`
+
+	// Location Default by the aisle of the ingredient.
+	Location *FoodPantryCreateLocation `json:"location,omitempty"`
+
+	// Name Free text.
+	Name string `json:"name"`
+
+	// Qty Quantity, 0 or more.
+	Qty *float64 `json:"qty,omitempty"`
+
+	// Unit Unit code or a Russian unit word.
+	Unit *string `json:"unit,omitempty"`
+}
+
+// FoodPantryCreateLevel Default `have`.
+type FoodPantryCreateLevel string
+
+// FoodPantryCreateLocation Default by the aisle of the ingredient.
+type FoodPantryCreateLocation string
+
+// FoodPantryItem One row of "at home".
+type FoodPantryItem struct {
+	// Expired The date has passed.
+	Expired bool `json:"expired"`
+
+	// ExpiresOn Best-before date, if known.
+	ExpiresOn *openapi_types.Date `json:"expires_on"`
+
+	// ExpiringSoon Expires in 0 to 3 days.
+	ExpiringSoon bool `json:"expiring_soon"`
+
+	// Id Row id.
+	Id string `json:"id"`
+
+	// IngredientId Reference ingredient the text was matched to; `null` means "not recognised".
+	IngredientId *string `json:"ingredient_id"`
+
+	// IngredientName Name of that ingredient; `null` when not recognised.
+	IngredientName *string `json:"ingredient_name"`
+
+	// Level Have, running low, or out.
+	Level FoodPantryItemLevel `json:"level"`
+
+	// Location Where it is kept.
+	Location FoodPantryItemLocation `json:"location"`
+
+	// Name The text as typed.
+	Name string `json:"name"`
+
+	// PurchaseId Purchase that put the row here, if any.
+	PurchaseId *string `json:"purchase_id"`
+
+	// Qty Quantity, if known.
+	Qty *float64 `json:"qty"`
+
+	// Unit Unit code of `qty` (`g`, `kg`, `ml`, `l`, `pcs`, ...); `null` is a bare count.
+	Unit *string `json:"unit"`
+
+	// UpdatedAt Last change.
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+// FoodPantryItemLevel Have, running low, or out.
+type FoodPantryItemLevel string
+
+// FoodPantryItemLocation Where it is kept.
+type FoodPantryItemLocation string
+
+// FoodPantryList Every pantry row of the space.
+type FoodPantryList struct {
+	// Items Rows by location and name.
+	Items []FoodPantryItem `json:"items"`
+}
+
+// FoodPantryPatch Fields to change; an absent field stays as it is.
+type FoodPantryPatch struct {
+	// Clear Fields to reset to null.
+	Clear *[]FoodPantryPatchClear `json:"clear,omitempty"`
+
+	// ExpiresOn New best-before date.
+	ExpiresOn *openapi_types.Date `json:"expires_on,omitempty"`
+
+	// IngredientId Pins the reference ingredient instead of matching the new name.
+	IngredientId *string `json:"ingredient_id,omitempty"`
+
+	// Level New level.
+	Level *FoodPantryPatchLevel `json:"level,omitempty"`
+
+	// Location New place.
+	Location *FoodPantryPatchLocation `json:"location,omitempty"`
+
+	// Name New text; matched against the reference ingredients again.
+	Name *string `json:"name,omitempty"`
+
+	// OpId Client operation id for safe retries.
+	OpId *string `json:"op_id,omitempty"`
+
+	// Qty New quantity; 0 sets level `out`.
+	Qty *float64 `json:"qty,omitempty"`
+
+	// Unit Unit code or a Russian unit word.
+	Unit *string `json:"unit,omitempty"`
+}
+
+// FoodPantryPatchClear A nullable field to reset.
+type FoodPantryPatchClear string
+
+// FoodPantryPatchLevel New level.
+type FoodPantryPatchLevel string
+
+// FoodPantryPatchLocation New place.
+type FoodPantryPatchLocation string
+
+// FoodPlan Dishes of one week, Monday to Sunday.
+type FoodPlan struct {
+	// Entries Entries of the seven days; empty slots are absent.
+	Entries []FoodPlanEntry `json:"entries"`
+
+	// Summary Balance of the week over the dishes with `status = planned`.
+	Summary FoodPlanSummary `json:"summary"`
+
+	// Week Monday of the week (`YYYY-MM-DD`).
+	Week openapi_types.Date `json:"week"`
+}
+
+// FoodPlanAlternative One replacement candidate for a plan slot with its reasons.
+type FoodPlanAlternative struct {
+	// Course Courses of the recipe.
+	Course []string `json:"course"`
+
+	// Cuisine Cuisine code; `null` is unknown.
+	Cuisine *string `json:"cuisine"`
+
+	// DishType Type of the dish (`soup`, `main`, ...).
+	DishType string `json:"dish_type"`
+
+	// Labels Labels of the recipe (`fiber_high`, `low_fat`).
+	Labels []string `json:"labels"`
+
+	// ProteinKind Main protein of the recipe (`fish`, `beef`, ..., `none`).
+	ProteinKind string `json:"protein_kind"`
+
+	// RatingBayes Bayesian rating (0–5).
+	RatingBayes float64 `json:"rating_bayes"`
+
+	// Reasons One or two lines about the candidate, from the features with the biggest score.
+	Reasons []string `json:"reasons"`
+
+	// RecipeId Id of the recipe.
+	RecipeId string `json:"recipe_id"`
+
+	// Servings Written portions of the recipe, or the servings of the space.
+	Servings int `json:"servings"`
+
+	// Title Title of the recipe.
+	Title string `json:"title"`
+
+	// TotalMin Cooking time in minutes; `null` is unknown and passes any limit.
+	TotalMin *int `json:"total_min"`
+
+	// Views Number of views the rating breaks ties with.
+	Views int64 `json:"views"`
+}
+
+// FoodPlanAlternatives The standing entry of a slot with its replacement candidates.
+type FoodPlanAlternatives struct {
+	// Entry One dish in a day slot of the week plan.
+	Entry *FoodPlanEntry `json:"entry,omitempty"`
+
+	// Items Up to three replacement candidates with different proteins when possible.
+	Items []FoodPlanAlternative `json:"items"`
+}
+
+// FoodPlanAlternativesRequest Asks for slot replacements; everything is optional.
+type FoodPlanAlternativesRequest struct {
+	// Seed Shuffles score ties the same way as in the week run; absent is a random order.
+	Seed *int64 `json:"seed,omitempty"`
+}
+
+// FoodPlanComment A comment on a plan day or slot.
+type FoodPlanComment struct {
+	// Author Author of a plan comment.
+	Author FoodPlanCommentAuthor `json:"author"`
+
+	// CreatedAt When it was written.
+	CreatedAt time.Time `json:"created_at"`
+
+	// Day Calendar day the comment is on (`YYYY-MM-DD`).
+	Day openapi_types.Date `json:"day"`
+
+	// Id Id of the comment.
+	Id string `json:"id"`
+
+	// Slot Meal slot of a day.
+	Slot *FoodMeal `json:"slot,omitempty"`
+
+	// Text Text of the comment.
+	Text string `json:"text"`
+}
+
+// FoodPlanCommentAuthor Author of a plan comment.
+type FoodPlanCommentAuthor struct {
+	// DisplayName Name of the author; empty when the user is gone.
+	DisplayName string `json:"display_name"`
+
+	// UserId Id of the author.
+	UserId string `json:"user_id"`
+}
+
+// FoodPlanCommentCreate A new comment on a plan day or slot.
+type FoodPlanCommentCreate struct {
+	// Day Calendar day to comment on (`YYYY-MM-DD`).
+	Day openapi_types.Date `json:"day"`
+
+	// Slot Meal slot of a day.
+	Slot *FoodMeal `json:"slot,omitempty"`
+
+	// Text Text of the comment, not empty.
+	Text string `json:"text"`
+}
+
+// FoodPlanCommentList Comments of a plan week.
+type FoodPlanCommentList struct {
+	// Items Comments of the seven days, oldest first.
+	Items []FoodPlanComment `json:"items"`
+}
+
+// FoodPlanCooked Marks the entry cooked and writes the chosen rows off "Дома".
+type FoodPlanCooked struct {
+	// ConfirmUnsafe Cook the dish even though it is unsafe for somebody ("всё равно поставить", people only).
+	ConfirmUnsafe *bool `json:"confirm_unsafe,omitempty"`
+
+	// OpId Deduplication id of the operation (kind `plan.cooked`); a repeat answers with the current entry and changes nothing. Absent is a fresh random operation.
+	OpId *string `json:"op_id,omitempty"`
+
+	// Version Version the client read; when present it must match the stored entry.
+	Version *int `json:"version,omitempty"`
+
+	// Writeoff Chosen write-off actions; an absent or empty list marks without a write-off. Rows match ingredients by the person's choice, the server does not check it.
+	Writeoff *[]FoodWriteoffLine `json:"writeoff,omitempty"`
+}
+
+// FoodPlanEntry One dish in a day slot of the week plan.
+type FoodPlanEntry struct {
+	// CookMode How the entry was planned; `cook` is a cooked dish, `leftover` is its leftovers eaten on a later day.
+	CookMode FoodCookMode `json:"cook_mode"`
+
+	// Day Calendar day of the slot (`YYYY-MM-DD`).
+	Day openapi_types.Date `json:"day"`
+
+	// Id Id of the plan entry.
+	Id string `json:"id"`
+
+	// LeftoverOf Id of the cooked entry (`cook`) these leftovers were made from; `null` for cooked dishes and for leftovers that already became ordinary dishes.
+	LeftoverOf *string `json:"leftover_of"`
+
+	// MissingEquipment Equipment the recipe needs that the space has not got; the dish is still placed.
+	MissingEquipment []string `json:"missing_equipment"`
+
+	// OffSchedule True when the slot is no longer in the meals of its day (U-3-5); the dish stays visible.
+	OffSchedule bool `json:"off_schedule"`
+
+	// RecipeId Id of the recipe; `null` when its recipe was deleted (the entry keeps the title).
+	RecipeId *string `json:"recipe_id"`
+
+	// Servings Portions planned for the slot; a cooked dish (`cook`) covers its own day and its leftovers, so it holds the portions of all of them.
+	Servings int `json:"servings"`
+
+	// Slot Meal slot of a day.
+	Slot FoodMeal `json:"slot"`
+
+	// Status State of the slot; cooked and skipped are set by F6-4 (F5-1 only reads them).
+	Status FoodPlanEntryStatus `json:"status"`
+
+	// Title Dish title as it was when placed; stays after the recipe is deleted.
+	Title string `json:"title"`
+
+	// UnsafeFor Members the standing dish is unsafe for (added allergies included); empty when safe for everybody.
+	UnsafeFor []FoodRecipeUnsafeMember `json:"unsafe_for"`
+
+	// Version Optimistic version; a change passes the version it read.
+	Version int `json:"version"`
+
+	// Warning Warning for the screen (`null` when safe, equipped and the source on).
+	Warning *string `json:"warning"`
+}
+
+// FoodPlanEntryStatus State of the slot; cooked and skipped are set by F6-4 (F5-1 only reads them).
+type FoodPlanEntryStatus string
+
+// FoodPlanGenerate Asks the planner to fill a week; "Собрать неделю" sends `empty`, "Собрать заново" sends `all` with a new `seed`.
+type FoodPlanGenerate struct {
+	// Mode `empty` fills only empty slots, `all` replaces the planned entries as well; `cooked` and `skipped` are never touched in either mode.
+	Mode FoodPlanGenerateMode `json:"mode"`
+
+	// Seed Makes the run reproducible: the same `seed` gives the same week. Absent is a random week, and the used `seed` comes back in the answer.
+	Seed *int64 `json:"seed,omitempty"`
+
+	// Week Monday of the week (`YYYY-MM-DD`) in the time zone of the space; anything but a Monday is `400`.
+	Week openapi_types.Date `json:"week"`
+}
+
+// FoodPlanGenerateMode `empty` fills only empty slots, `all` replaces the planned entries as well; `cooked` and `skipped` are never touched in either mode.
+type FoodPlanGenerateMode string
+
+// FoodPlanGeneration The week run: the entries it wrote with the reasons of every touched slot.
+type FoodPlanGeneration struct {
+	// Entries Entries the run wrote (new and replaced dishes with their leftovers).
+	Entries []FoodPlanEntry `json:"entries"`
+
+	// Reasons Reasons of every slot the run touched, including the slots that stayed as they are.
+	Reasons []FoodPlanSlotReason `json:"reasons"`
+
+	// Seed The `seed` the week was built with: the asked one, or a random one.
+	Seed int64 `json:"seed"`
+
+	// Week Monday of the filled week (`YYYY-MM-DD`).
+	Week openapi_types.Date `json:"week"`
+}
+
+// FoodPlanMove Moves a skipped entry to an empty slot of its week or of the next one.
+type FoodPlanMove struct {
+	// ConfirmUnsafe Move the dish even though it is unsafe for somebody ("всё равно поставить", people only).
+	ConfirmUnsafe *bool `json:"confirm_unsafe,omitempty"`
+
+	// ToDay Calendar day of the target slot (`YYYY-MM-DD`), within the week of the entry or the next one.
+	ToDay openapi_types.Date `json:"to_day"`
+
+	// ToSlot Meal slot of a day.
+	ToSlot FoodMeal `json:"to_slot"`
+
+	// Version Version the client read; when present it must match the stored entry.
+	Version *int `json:"version,omitempty"`
+}
+
+// FoodPlanSet Puts a recipe into a plan slot, or replaces the dish that is there.
+type FoodPlanSet struct {
+	// AllowAllergen Place the dish even when it is unsafe for somebody ("всё равно поставить", people only).
+	AllowAllergen *bool `json:"allow_allergen,omitempty"`
+
+	// LeftoverDays Cook ahead ("варим ещё на N дней"): up to N following empty slots of the same meal become leftovers of the placed dish. Occupied slots are skipped, the week is never crossed. Omitted when the slot is replaced: the same recipe keeps its leftovers (their portions follow `servings`), another recipe turns them into ordinary dishes; an explicit value rebuilds them instead.
+	LeftoverDays *int `json:"leftover_days,omitempty"`
+
+	// RecipeId Id of a catalogue recipe or of a recipe of the space.
+	RecipeId string `json:"recipe_id"`
+
+	// Servings Portions to plan for one day; defaults to the servings of the space. The cooked entry keeps the portions of all its days (one day times one plus the leftovers placed), every leftover keeps one day.
+	Servings *int `json:"servings,omitempty"`
+
+	// Version Version the client read; required when the slot is occupied.
+	Version *int `json:"version,omitempty"`
+}
+
+// FoodPlanSlotReason Why the planner chose the dish of a slot (or why the slot stayed as it is).
+type FoodPlanSlotReason struct {
+	// Day Calendar day of the slot (`YYYY-MM-DD`).
+	Day openapi_types.Date `json:"day"`
+
+	// Reasons One or two lines about the choice, from the features with the biggest score.
+	Reasons []string `json:"reasons"`
+
+	// RecipeId Id of the placed recipe; `null` when the slot stayed as it is, with the reason why nothing fit.
+	RecipeId *string `json:"recipe_id"`
+
+	// Slot Meal slot of a day.
+	Slot FoodMeal `json:"slot"`
+}
+
+// FoodPlanSummary Balance of the week over the dishes with `status = planned`.
+type FoodPlanSummary struct {
+	// FiberHigh Planned dishes with much fibre per portion.
+	FiberHigh int `json:"fiber_high"`
+
+	// Fish Planned dishes with fish as the main protein.
+	Fish int `json:"fish"`
+
+	// Legume Planned dishes with legumes as the main protein.
+	Legume int `json:"legume"`
+
+	// LowFat Planned low-fat dishes per portion.
+	LowFat int `json:"low_fat"`
+
+	// Total Planned dishes in the week.
+	Total int `json:"total"`
+}
+
+// FoodPrefs Shared settings of a food space with defaults filled in.
+type FoodPrefs struct {
+	// AisleOrder Order of the shop aisles for the shopping list.
+	AisleOrder []string `json:"aisle_order"`
+
+	// CuisinesAvoid Cuisines that are not wanted.
+	CuisinesAvoid []string `json:"cuisines_avoid"`
+
+	// CuisinesPrefer Cuisines that are preferred.
+	CuisinesPrefer []string `json:"cuisines_prefer"`
+
+	// Equipment Codes of the kitchen equipment the space has.
+	//
+	// Example: ["stove","oven","blender","mixer"]
+	Equipment []string `json:"equipment"`
+
+	// Meals Meals planned on weekdays and on weekends.
+	Meals FoodMeals `json:"meals"`
+
+	// Members Current members and what they do not eat.
+	Members []FoodMemberDiet `json:"members"`
+
+	// OnboardedAt When the shared questionnaire was done or skipped; `null` before.
+	OnboardedAt *time.Time `json:"onboarded_at"`
+
+	// Servings Portions to plan for.
+	Servings int `json:"servings"`
+
+	// ServingsAuto True when `servings` is the current number of members.
+	ServingsAuto bool `json:"servings_auto"`
+
+	// Timezone IANA time zone of the space.
+	//
+	// Example: Europe/Moscow
+	Timezone string `json:"timezone"`
+
+	// WeekdayMaxMin Cooking time limit on weekdays, minutes.
+	WeekdayMaxMin int `json:"weekday_max_min"`
+
+	// WeekendMaxMin Cooking time limit on weekends, minutes.
+	WeekendMaxMin int `json:"weekend_max_min"`
+}
+
+// FoodPrefsPatch Fields to change; an absent field stays as it is.
+type FoodPrefsPatch struct {
+	// AisleOrder Order of the shop aisles for the shopping list.
+	AisleOrder *[]string `json:"aisle_order,omitempty"`
+
+	// CuisinesAvoid Cuisines that are not wanted.
+	CuisinesAvoid *[]string `json:"cuisines_avoid,omitempty"`
+
+	// CuisinesPrefer Cuisines that are preferred.
+	CuisinesPrefer *[]string `json:"cuisines_prefer,omitempty"`
+
+	// Equipment Codes of the kitchen equipment the space has.
+	Equipment *[]string `json:"equipment,omitempty"`
+
+	// Meals Meals to replace; an absent list stays as it is.
+	Meals *FoodMealsPatch `json:"meals,omitempty"`
+
+	// Onboarded `true` marks the shared questionnaire as done or skipped.
+	Onboarded *bool `json:"onboarded,omitempty"`
+
+	// Servings Fixed number of portions.
+	Servings *int `json:"servings,omitempty"`
+
+	// ServingsAuto `true` returns `servings` to the number of members.
+	ServingsAuto *bool `json:"servings_auto,omitempty"`
+
+	// Timezone IANA time zone name.
+	Timezone *string `json:"timezone,omitempty"`
+
+	// WeekdayMaxMin Weekday max min.
+	WeekdayMaxMin *int `json:"weekday_max_min,omitempty"`
+
+	// WeekendMaxMin Weekend max min.
+	WeekendMaxMin *int `json:"weekend_max_min,omitempty"`
+}
+
+// FoodProposal Agent suggestion that a person confirms; the shared part changes the space, the personal part belongs to the author.
+type FoodProposal struct {
+	// ApplyUntil The proposal waits for a person until then (48 hours); later it expires.
+	ApplyUntil time.Time `json:"apply_until"`
+
+	// AuthorId User who the proposal was made for.
+	AuthorId string `json:"author_id"`
+
+	// AuthorName Display name of the author (empty when unknown).
+	AuthorName string `json:"author_name"`
+
+	// CreatedAt When the proposal was created.
+	CreatedAt time.Time `json:"created_at"`
+
+	// Error Failure of the last apply attempt; the batch was rolled back and the proposal stays pending.
+	Error FoodProposalError `json:"error"`
+
+	// Explanation Short reply of the agent shown on the confirmation screen.
+	Explanation string `json:"explanation"`
+
+	// Id Id of the proposal.
+	Id string `json:"id"`
+
+	// Memories Notes to remember for the author; other members see an empty list.
+	Memories []FoodProposalMemory `json:"memories"`
+
+	// Ops Operations of the proposal in order; other members see only the shared ones.
+	Ops []FoodProposalOp `json:"ops"`
+
+	// PersonalStatus Personal status (`none`, `pending`, `applied` or `dropped`).
+	PersonalStatus string `json:"personal_status"`
+
+	// PurgeAt The transcript is deleted after then (30 days).
+	PurgeAt time.Time `json:"purge_at"`
+
+	// Screen Screen the voice request came from; `null` for MCP proposals.
+	Screen *string `json:"screen"`
+
+	// Source Where the proposal came from (`voice` or `mcp`).
+	Source string `json:"source"`
+
+	// Status Shared status (`pending`, `applied`, `rejected` or `expired`).
+	Status string `json:"status"`
+
+	// Transcript Transcript of the voice request; `null` after 30 days or for other members.
+	Transcript *string `json:"transcript"`
+
+	// UpdatedAt Last change of the proposal.
+	UpdatedAt time.Time `json:"updated_at"`
+
+	// WorkspaceId Food space the proposal belongs to.
+	WorkspaceId string `json:"workspace_id"`
+}
+
+// FoodProposalApply Options of an apply; checked memories are skipped.
+type FoodProposalApply struct {
+	// SkipMemories Zero-based numbers of `memories` the person unchecked on the confirmation screen.
+	SkipMemories *[]int `json:"skip_memories,omitempty"`
+}
+
+// FoodProposalError Failure of the last apply attempt; the batch was rolled back and the proposal stays pending.
+type FoodProposalError struct {
+	// Code Stable machine readable conflict code (`plan_changed`, `shop_changed`, `unsafe_recipe`, `pantry_changed` or `invalid`).
+	Code string `json:"code"`
+
+	// OpIndex Zero-based index of the failed operation; `null` when the failure is not bound to one step.
+	OpIndex *int `json:"op_index,omitempty"`
+
+	// Reason Human readable explanation in Russian.
+	Reason string `json:"reason"`
+}
+
+// FoodProposalList Pending proposals of the space, oldest first.
+type FoodProposalList struct {
+	// Items Pending proposals.
+	Items []FoodProposal `json:"items"`
+}
+
+// FoodProposalMemory One "remember this" note of the proposal author.
+type FoodProposalMemory struct {
+	// Tags Tags of the note.
+	Tags []string `json:"tags"`
+
+	// Text Text of the remembered note.
+	Text string `json:"text"`
+}
+
+// FoodProposalOp One step of a proposal (`op` says which one); only the fields of that operation are set.
+type FoodProposalOp struct {
+	// Day Calendar day of the plan slot (`plan.set`, `plan.clear`).
+	Day *openapi_types.Date `json:"day,omitempty"`
+
+	// ExpectRecipeId Recipe the client saw in the slot (`null` is an empty slot); a different slot is `409 plan_changed`.
+	ExpectRecipeId *string `json:"expect_recipe_id,omitempty"`
+
+	// ExpiresOn Best-before date of the "Дома" row for `pantry.upsert`.
+	ExpiresOn *openapi_types.Date `json:"expires_on,omitempty"`
+
+	// Hidden Hide the computed row (`shop.hide` is always hidden).
+	Hidden *bool `json:"hidden,omitempty"`
+
+	// IngredientId Reference ingredient of the row, when known (`shop.add`, `pantry.upsert`).
+	IngredientId *string `json:"ingredient_id,omitempty"`
+
+	// Level Level of the "Дома" row (`have`, `low` or `out`) for `pantry.upsert` and `pantry.level`.
+	Level *string `json:"level,omitempty"`
+
+	// Location Place of the "Дома" row (`fridge`, `freezer` or `pantry`) for `pantry.upsert`.
+	Location *string `json:"location,omitempty"`
+
+	// Name Free text of the row (`shop.add`, `pantry.upsert`).
+	Name *string `json:"name,omitempty"`
+
+	// NeverSuggest Never-suggest mark of the feedback (`feedback.set`).
+	NeverSuggest *bool `json:"never_suggest,omitempty"`
+
+	// Op Operation code (`plan.set`, `plan.clear`, `shop.add`, `shop.set_qty`, `shop.hide`, `pantry.upsert`, `pantry.level` or `feedback.set`).
+	//
+	// Example: plan.set
+	Op string `json:"op"`
+
+	// PantryId Row of "Дома" for `pantry.level`.
+	PantryId *string `json:"pantry_id,omitempty"`
+
+	// ProductKey Product of the computed row (`ing:<id>` or `name:<text>`) for `shop.set_qty` and `shop.hide`.
+	ProductKey *string `json:"product_key,omitempty"`
+
+	// Qty Quantity of the row (`shop.add`, `shop.set_qty`, `pantry.upsert`).
+	Qty *float64 `json:"qty,omitempty"`
+
+	// Reason Listed reason of the feedback (`fatty`, `long`, `spicy`, `dislike:<ingredient_id>`) for `feedback.set`.
+	Reason *string `json:"reason,omitempty"`
+
+	// RecipeId Recipe to put into the slot (`plan.set`, `feedback.set`).
+	RecipeId *string `json:"recipe_id,omitempty"`
+
+	// Servings Portions of the placed dish (`plan.set`).
+	Servings *int `json:"servings,omitempty"`
+
+	// Slot Meal slot of the plan entry (`plan.set`, `plan.clear`).
+	Slot *string `json:"slot,omitempty"`
+
+	// Stars Stars of the feedback (`feedback.set`).
+	Stars *int `json:"stars,omitempty"`
+
+	// Unit Unit code of `qty` (`shop.add`, `shop.set_qty`, `pantry.upsert`).
+	Unit *string `json:"unit,omitempty"`
+
+	// Week Monday of the shopping week (`shop.add`, `shop.set_qty`, `shop.hide`).
+	Week *openapi_types.Date `json:"week,omitempty"`
+}
+
+// FoodRecipeCard The full recipe for chosen servings.
+type FoodRecipeCard struct {
+	// AllMatched False when some ingredient is unrecognised; such a recipe is unsafe for anybody with an allergy.
+	AllMatched bool `json:"all_matched"`
+
+	// Allergens Allergen codes found in the recipe.
+	Allergens []string `json:"allergens"`
+
+	// BaseServings Portions the recipe is written for.
+	BaseServings int `json:"base_servings"`
+
+	// Carbs Carbohydrates per portion in grams; `null` when unknown.
+	Carbs *float64 `json:"carbs"`
+
+	// Course Course tags of the source.
+	Course []string `json:"course"`
+
+	// Cuisine Cuisine code from the reference table.
+	Cuisine *string `json:"cuisine"`
+
+	// Description Description of the source; empty when the source gave none.
+	Description string `json:"description"`
+
+	// DishType Dish type code of the recipe.
+	DishType string `json:"dish_type"`
+
+	// Equipment Equipment the recipe needs.
+	Equipment []string `json:"equipment"`
+
+	// Fat Fat per portion in grams; `null` when unknown.
+	Fat *float64 `json:"fat"`
+
+	// Favorite True when the recipe is marked as a favourite of the space.
+	Favorite bool `json:"favorite"`
+
+	// Feedback Feedback of the current members that everybody may see (stars and "never suggest" with authors).
+	Feedback []FoodRecipeMemberFeedback `json:"feedback"`
+
+	// Fiber Fibre per portion in grams; `null` when unknown.
+	Fiber *float64 `json:"fiber"`
+
+	// FiberPartial True when some ingredients had no grams and the fibre is understated.
+	FiberPartial bool `json:"fiber_partial"`
+
+	// HaveHave Ingredient lines already at home.
+	HaveHave int `json:"have_have"`
+
+	// HaveShare Share at home; `null` for a recipe without lines.
+	HaveShare *float64 `json:"have_share"`
+
+	// HaveTotal Ingredient lines in total.
+	HaveTotal int `json:"have_total"`
+
+	// Id Id of the recipe.
+	Id string `json:"id"`
+
+	// ImageProxyUrl Address the client shows: the photo through this server (a signed
+	// `/api/v1/images?u=…&s=…` address); `food/placeholder.svg` for
+	// povarenok recipes (their site answers 403, so photos are never
+	// stored or fetched); `null` when the recipe has no photo.
+	ImageProxyUrl *string `json:"image_proxy_url"`
+
+	// ImageUrl Stored photo address as given by the source; `null` when the source gave none. The client shows `image_proxy_url`.
+	ImageUrl *string `json:"image_url"`
+
+	// Ingredients Ingredient lines scaled to `servings`.
+	Ingredients []FoodRecipeIngredient `json:"ingredients"`
+
+	// Kcal Energy per portion; `null` when unknown.
+	Kcal *float64 `json:"kcal"`
+
+	// Labels Labels per portion (`fiber_high`, `low_fat`).
+	Labels []string `json:"labels"`
+
+	// Likes Likes counted by the source; `null` when the source did not say.
+	Likes *int `json:"likes"`
+
+	// MissingEquipment Equipment the recipe needs that the space has not got.
+	MissingEquipment []string `json:"missing_equipment"`
+
+	// MyNeverSuggest True when the caller marked "never suggest" for the recipe.
+	MyNeverSuggest bool `json:"my_never_suggest"`
+
+	// MyNote Free text of the caller; `null` when none. Only the caller sees it.
+	MyNote *string `json:"my_note"`
+
+	// MyReason Listed reason of the caller (`fatty`, `long`, `spicy`, `dislike:<ingredient_id>`); `null` otherwise. Only the caller sees it.
+	MyReason *string `json:"my_reason"`
+
+	// MyStars Stars of the caller; `null` when the caller did not rate the recipe.
+	MyStars *int `json:"my_stars"`
+
+	// Protein Protein per portion in grams; `null` when unknown.
+	Protein *float64 `json:"protein"`
+
+	// ProteinKind Main protein code of the recipe.
+	ProteinKind string `json:"protein_kind"`
+
+	// RatingBayes Bayesian mean on the common scale.
+	RatingBayes float64 `json:"rating_bayes"`
+
+	// RatingCount Number of votes the source counted.
+	RatingCount int `json:"rating_count"`
+
+	// RatingValue Mean rating of the source; `null` when the source gave none.
+	RatingValue *float64 `json:"rating_value"`
+
+	// Servings Portions the quantities are scaled to.
+	Servings int `json:"servings"`
+
+	// SourceCode Source code (`povarenok`, `eda`, `foodru`, `url`, `manual`).
+	SourceCode string `json:"source_code"`
+
+	// SourceDisabled True when the source is switched off; the card opens anyway with a note.
+	SourceDisabled bool `json:"source_disabled"`
+
+	// SourceName Human readable source name.
+	SourceName string `json:"source_name"`
+
+	// SourceNote Note about the source ("источник отключён"); `null` when the source is on.
+	SourceNote *string `json:"source_note"`
+
+	// SourceUrl Link to the original; `null` for space recipes without one.
+	SourceUrl *string `json:"source_url"`
+
+	// Steps Cooking steps in order.
+	Steps []FoodRecipeStep `json:"steps"`
+
+	// Title Title of the recipe.
+	Title string `json:"title"`
+
+	// TotalMin Cooking time in minutes; `null` when the source did not say.
+	TotalMin *int `json:"total_min"`
+
+	// UnsafeFor Members the recipe is unsafe for; empty when safe for everybody.
+	UnsafeFor []FoodRecipeUnsafeMember `json:"unsafe_for"`
+
+	// Variants Other versions of the dish group, best first (without this recipe).
+	Variants []FoodRecipeVariant `json:"variants"`
+
+	// VariantsCount Other versions of the dish group ("ещё N варианта").
+	VariantsCount int `json:"variants_count"`
+
+	// Views Views counted by the source.
+	Views int `json:"views"`
+
+	// Warning Warning for the screen (`null` when safe and the source is on).
+	Warning *string `json:"warning"`
+}
+
+// FoodRecipeIngredient One ingredient line scaled to the chosen servings.
+type FoodRecipeIngredient struct {
+	// Display Scaled quantity for the screen ("470 г", "2½ ст. л.", "по вкусу").
+	Display string `json:"display"`
+
+	// Grams Weight scaled to the chosen servings in grams; `null` when unknown.
+	Grams *float64 `json:"grams"`
+
+	// GroupName Group of the line (dough, filling); `null` when flat.
+	GroupName *string `json:"group_name"`
+
+	// Have How the line is covered by what is at home.
+	Have FoodRecipeIngredientHave `json:"have"`
+
+	// IngredientId Reference ingredient; `null` means "not recognised".
+	IngredientId *string `json:"ingredient_id"`
+
+	// IngredientName Name of the reference ingredient; `null` when not recognised.
+	IngredientName *string `json:"ingredient_name"`
+
+	// IsMain True for the main ingredient of the recipe.
+	IsMain bool `json:"is_main"`
+
+	// Optional True for "to taste" and garnish lines.
+	Optional bool `json:"optional"`
+
+	// Pos Position of the line in the recipe.
+	Pos int `json:"pos"`
+
+	// Qty Quantity scaled to the chosen servings; `null` means "to taste".
+	Qty *float64 `json:"qty"`
+
+	// QtyMax End of a scaled range; `null` when not a range.
+	QtyMax *float64 `json:"qty_max"`
+
+	// Raw The line as written by the source.
+	Raw string `json:"raw"`
+
+	// Unit Unit code of `qty`; `null` is a bare count.
+	Unit *string `json:"unit"`
+}
+
+// FoodRecipeIngredientHave How the line is covered by what is at home.
+type FoodRecipeIngredientHave string
+
+// FoodRecipeList One page of the recipe search.
+type FoodRecipeList struct {
+	// HiddenByEquipment Matches hidden for missing equipment (shown with `all_equipment=false`).
+	HiddenByEquipment int `json:"hidden_by_equipment"`
+
+	// Items Main versions of the dish groups, best first.
+	Items []FoodRecipeSummary `json:"items"`
+
+	// NextCursor Cursor for the next page; `null` when this page is last.
+	NextCursor *string `json:"next_cursor"`
+}
+
+// FoodRecipeMemberFeedback What every member may see of one member's feedback for the recipe (stars and "never suggest"; the reason and the note stay with the author).
+type FoodRecipeMemberFeedback struct {
+	// DisplayName Name of the member who left the feedback.
+	DisplayName string `json:"display_name"`
+
+	// NeverSuggest True when the member marked "never suggest" for the dish.
+	NeverSuggest bool `json:"never_suggest"`
+
+	// Stars Stars of the member; `null` when they only marked "never suggest".
+	Stars *int `json:"stars"`
+
+	// UserId Id of the member who left the feedback.
+	UserId string `json:"user_id"`
+}
+
+// FoodRecipeStep One cooking step.
+type FoodRecipeStep struct {
+	// ImageProxyUrl Step photo through this server (a signed
+	// `/api/v1/images?u=…&s=…` address); `null` when the step has no
+	// photo.
+	ImageProxyUrl *string `json:"image_proxy_url"`
+
+	// ImageUrl Stored photo address as given by the source; `null` when the step has none. The client shows `image_proxy_url`.
+	ImageUrl *string `json:"image_url"`
+
+	// Pos Position of the step.
+	Pos int `json:"pos"`
+
+	// Refs Ingredient quantities named by the step; empty when the recipe is not marked up yet.
+	Refs []FoodRecipeStepRef `json:"refs"`
+
+	// Text Text of the step.
+	Text string `json:"text"`
+
+	// TextAnnotated Step text with quantities kept inline for badges (LLM markup, F2-7); `null` when the recipe is not marked up yet. The client shows it as plain text.
+	TextAnnotated *string `json:"text_annotated"`
+
+	// Timers Timers named by the step text; empty when the recipe is not marked up yet.
+	Timers []FoodRecipeStepTimer `json:"timers"`
+}
+
+// FoodRecipeStepRef One ingredient quantity named by a marked up step.
+type FoodRecipeStepRef struct {
+	// IngredientPos Position of the ingredient line the quantity is taken from.
+	IngredientPos int `json:"ingredient_pos"`
+
+	// Share Share of the ingredient line used by the step (0..1].
+	Share float64 `json:"share"`
+
+	// Span Start (inclusive) and end (exclusive) of the badge text in `text_annotated`, in Unicode code points.
+	Span []int `json:"span"`
+}
+
+// FoodRecipeStepTimer One timer named by a marked up step.
+type FoodRecipeStepTimer struct {
+	// Seconds Timer length in seconds.
+	Seconds int `json:"seconds"`
+
+	// Span Start (inclusive) and end (exclusive) of the timer text in `text_annotated`, in Unicode code points.
+	Span []int `json:"span"`
+}
+
+// FoodRecipeSummary One dish group in the search results (its main version).
+type FoodRecipeSummary struct {
+	// Carbs Carbohydrates per portion in grams; `null` when unknown.
+	Carbs *float64 `json:"carbs"`
+
+	// Course Course tags of the source.
+	Course []string `json:"course"`
+
+	// Cuisine Cuisine code from the reference table.
+	Cuisine *string `json:"cuisine"`
+
+	// DishType Dish type code (`soup`, `stew`, `main`, `side`, `salad`, `porridge`, `breakfast`, `bake`, `dessert`, `drink`, `snack`, `other`).
+	DishType string `json:"dish_type"`
+
+	// Equipment Equipment the recipe needs.
+	Equipment []string `json:"equipment"`
+
+	// Fat Fat per portion in grams; `null` when unknown.
+	Fat *float64 `json:"fat"`
+
+	// Fiber Fibre per portion in grams; `null` when unknown.
+	Fiber *float64 `json:"fiber"`
+
+	// FiberPartial True when some ingredients had no grams and the fibre is understated.
+	FiberPartial bool `json:"fiber_partial"`
+
+	// HaveHave Ingredient lines already at home.
+	HaveHave int `json:"have_have"`
+
+	// HaveShare Share at home (`have_have / have_total`); `null` for a recipe without lines.
+	HaveShare *float64 `json:"have_share"`
+
+	// HaveTotal Ingredient lines in total.
+	HaveTotal int `json:"have_total"`
+
+	// Id Id of the recipe (the main version of the group).
+	Id string `json:"id"`
+
+	// ImageProxyUrl Address the client shows: the photo through this server (a signed
+	// `/api/v1/images?u=…&s=…` address); `food/placeholder.svg` for
+	// povarenok recipes (their site answers 403, so photos are never
+	// stored or fetched); `null` when the recipe has no photo.
+	ImageProxyUrl *string `json:"image_proxy_url"`
+
+	// ImageUrl Stored photo address as given by the source; `null` when the source gave none. The client shows `image_proxy_url`.
+	ImageUrl *string `json:"image_url"`
+
+	// Kcal Energy per portion; `null` when unknown.
+	Kcal *float64 `json:"kcal"`
+
+	// Labels Labels per portion (`fiber_high`, `low_fat`).
+	Labels []string `json:"labels"`
+
+	// Likes Likes counted by the source; `null` when the source did not say.
+	Likes *int `json:"likes"`
+
+	// MissingEquipment Equipment the recipe needs that the space has not got; empty when it all fits.
+	MissingEquipment []string `json:"missing_equipment"`
+
+	// Protein Protein per portion in grams; `null` when unknown.
+	Protein *float64 `json:"protein"`
+
+	// ProteinKind Main protein code (`chicken`, `turkey`, `duck`, `goose`, `beef`, `pork`, `lamb`, `rabbit`, `game`, `fish`, `legume`, `dairy`, `egg`, `none`).
+	ProteinKind string `json:"protein_kind"`
+
+	// RatingBayes Bayesian mean on the common scale; the default order.
+	RatingBayes float64 `json:"rating_bayes"`
+
+	// RatingCount Number of votes the source counted.
+	RatingCount int `json:"rating_count"`
+
+	// RatingValue Mean rating of the source; `null` when the source gave none.
+	RatingValue *float64 `json:"rating_value"`
+
+	// Servings Portions the recipe is written for.
+	Servings int `json:"servings"`
+
+	// SourceCode Source code (`povarenok`, `eda`, `foodru`, `url`, `manual`).
+	SourceCode string `json:"source_code"`
+
+	// SourceName Human readable source name.
+	SourceName string `json:"source_name"`
+
+	// SourceUrl Link to the original; `null` for space recipes without one.
+	SourceUrl *string `json:"source_url"`
+
+	// Title Title of the recipe.
+	Title string `json:"title"`
+
+	// TotalMin Cooking time in minutes; `null` when the source did not say.
+	TotalMin *int `json:"total_min"`
+
+	// VariantsCount Other versions of the dish group ("ещё N варианта").
+	VariantsCount int `json:"variants_count"`
+
+	// Views Views counted by the source.
+	Views int `json:"views"`
+}
+
+// FoodRecipeUnsafeMember A member the recipe is unsafe for.
+type FoodRecipeUnsafeMember struct {
+	// DisplayName Name of the member.
+	DisplayName string `json:"display_name"`
+
+	// UserId Id of the member.
+	UserId string `json:"user_id"`
+}
+
+// FoodRecipeVariant Another version of the same dish group.
+type FoodRecipeVariant struct {
+	// Id Id of the version.
+	Id string `json:"id"`
+
+	// RatingBayes Bayesian mean of the version.
+	RatingBayes float64 `json:"rating_bayes"`
+
+	// RatingCount Number of votes the source counted.
+	RatingCount int `json:"rating_count"`
+
+	// SourceName Human readable source name.
+	SourceName string `json:"source_name"`
+
+	// Title Title of the version.
+	Title string `json:"title"`
+}
+
+// FoodShoppingBought The purchase of one shopping row (not bought once the mark is taken back).
+type FoodShoppingBought struct {
+	// Bought True when the product is marked bought this week.
+	Bought bool `json:"bought"`
+
+	// ProductKey Product the purchase is for.
+	ProductKey string `json:"product_key"`
+
+	// Qty Bought quantity; `null` when the row has no number ("по вкусу").
+	Qty *float64 `json:"qty"`
+
+	// Unit Unit code of `qty`.
+	Unit *string `json:"unit"`
+
+	// Week Monday of the week the purchase belongs to.
+	Week openapi_types.Date `json:"week"`
+}
+
+// FoodShoppingBoughtPut Mark a shopping row bought or take the mark back.
+type FoodShoppingBoughtPut struct {
+	// Bought True marks the product bought, false takes the mark back.
+	Bought bool `json:"bought"`
+
+	// OpId Client operation id; a repeat changes nothing, another operation with the same id is `409 op_conflict`.
+	OpId string `json:"op_id"`
+
+	// Week Monday of the week the row belongs to.
+	Week openapi_types.Date `json:"week"`
+}
+
+// FoodShoppingLine One row of the computed shopping list.
+type FoodShoppingLine struct {
+	// Aisle Aisle code for grouping (`other` when unknown).
+	Aisle string `json:"aisle"`
+
+	// AisleName Display name of the aisle (empty when unknown).
+	AisleName string `json:"aisle_name"`
+
+	// Bought True when the product is marked bought this week.
+	Bought bool `json:"bought"`
+
+	// BoughtQty Quantity of the purchase, if known.
+	BoughtQty *float64 `json:"bought_qty"`
+
+	// BoughtUnit Unit code of the purchase.
+	BoughtUnit *string `json:"bought_unit"`
+
+	// Edited True when an override replaced the computed quantity.
+	Edited bool `json:"edited"`
+
+	// Hidden True when the row is hidden by an override.
+	Hidden bool `json:"hidden"`
+
+	// Manual Hand-added parts merged into the row, with their authors.
+	Manual []FoodShoppingManualPart `json:"manual"`
+
+	// Name Display name (the ingredient or the hand-written text).
+	Name string `json:"name"`
+
+	// NoQty True for rows without a number ("по вкусу").
+	NoQty bool `json:"no_qty"`
+
+	// ProductKey Product the row is for (`ing:<ingredient id>` or `name:<normalized name>`).
+	ProductKey string `json:"product_key"`
+
+	// Qty Computed quantity after the pantry and the hand edits; `null` for "по вкусу" rows.
+	Qty *float64 `json:"qty"`
+
+	// Sources Dishes that need the row.
+	Sources []FoodShoppingSource `json:"sources"`
+
+	// Unit Unit code of `qty` (`g` for weighed totals); `null` is a bare count.
+	Unit *string `json:"unit"`
+}
+
+// FoodShoppingList The computed shopping list of one week.
+type FoodShoppingList struct {
+	// Lines Rows ordered by the aisle order of the space, then by name.
+	Lines []FoodShoppingLine `json:"lines"`
+
+	// Week Monday of the week.
+	Week openapi_types.Date `json:"week"`
+}
+
+// FoodShoppingManual A stored hand-added shopping line.
+type FoodShoppingManual struct {
+	// AddedBy Id of the member who added the line (empty when the user is gone).
+	AddedBy string `json:"added_by"`
+
+	// AddedByName Display name of that member (empty when unknown).
+	AddedByName string `json:"added_by_name"`
+
+	// Id Line id.
+	Id string `json:"id"`
+
+	// IngredientId Reference ingredient the text was matched to; `null` means not recognised.
+	IngredientId *string `json:"ingredient_id"`
+
+	// Name The text as typed.
+	Name string `json:"name"`
+
+	// Origin Where the line came from (`manual`, `voice` or `agent`).
+	Origin string `json:"origin"`
+
+	// Qty Quantity, if known.
+	Qty *float64 `json:"qty"`
+
+	// Unit Unit code of `qty`; `null` is a bare count.
+	Unit *string `json:"unit"`
+
+	// Week Monday of the week the line belongs to.
+	Week openapi_types.Date `json:"week"`
+}
+
+// FoodShoppingManualAdjust A relative change of a hand-added line.
+type FoodShoppingManualAdjust struct {
+	// Delta Amount to add; negative takes away.
+	Delta float64 `json:"delta"`
+
+	// OpId Client operation id; a repeat changes nothing.
+	OpId string `json:"op_id"`
+}
+
+// FoodShoppingManualBatch One or many hand-written lines to add.
+type FoodShoppingManualBatch struct {
+	// Items Lines to add; one batch is how the client posts "добавить недостающее".
+	Items []FoodShoppingManualCreate `json:"items"`
+}
+
+// FoodShoppingManualCreate One hand-written line to add.
+type FoodShoppingManualCreate struct {
+	// Id Line id chosen by the client (UUID), so a retry finds the row it made.
+	Id *string `json:"id,omitempty"`
+
+	// IngredientId A reference ingredient picked by the client; overrides matching the text.
+	IngredientId *string `json:"ingredient_id,omitempty"`
+
+	// Name Free text.
+	Name string `json:"name"`
+
+	// Origin Where the line comes from; default `manual`.
+	Origin *string `json:"origin,omitempty"`
+
+	// Qty Quantity, 0 or more.
+	Qty *float64 `json:"qty,omitempty"`
+
+	// Unit Unit code or a Russian unit word.
+	Unit *string `json:"unit,omitempty"`
+
+	// Week Monday of the week the line belongs to.
+	Week openapi_types.Date `json:"week"`
+}
+
+// FoodShoppingManualList Hand-added lines that were created.
+type FoodShoppingManualList struct {
+	// Items Created lines in the order they were sent.
+	Items []FoodShoppingManual `json:"items"`
+}
+
+// FoodShoppingManualPart A hand-added part of the shopping row with its author.
+type FoodShoppingManualPart struct {
+	// AddedBy Id of the member who added the line (empty when the user is gone).
+	AddedBy string `json:"added_by"`
+
+	// AddedByName Display name of that member (empty when unknown).
+	AddedByName string `json:"added_by_name"`
+
+	// Id Id of the hand-added line.
+	Id string `json:"id"`
+
+	// Name The text as typed.
+	Name string `json:"name"`
+
+	// Origin Where the line came from (`manual`, `voice` or `agent`).
+	Origin string `json:"origin"`
+
+	// Qty Quantity, if known.
+	Qty *float64 `json:"qty"`
+
+	// Unit Unit code of `qty`; `null` is a bare count.
+	Unit *string `json:"unit"`
+}
+
+// FoodShoppingOverride The stored hand edit of a computed row (empty when cleared).
+type FoodShoppingOverride struct {
+	// Hidden True hides the row.
+	Hidden bool `json:"hidden"`
+
+	// ProductKey Product the override is for.
+	ProductKey string `json:"product_key"`
+
+	// Qty Replacement quantity; `null` keeps the computed one.
+	Qty *float64 `json:"qty"`
+
+	// Unit Unit code of `qty`.
+	Unit *string `json:"unit"`
+
+	// Week Monday of the week the override belongs to.
+	Week openapi_types.Date `json:"week"`
+}
+
+// FoodShoppingOverridePut A hand edit of a computed row.
+type FoodShoppingOverridePut struct {
+	// Hidden True hides the row, false shows it again.
+	Hidden *bool `json:"hidden,omitempty"`
+
+	// Qty Replacement quantity; absent keeps the computed one, and clearing sends no qty with hidden false.
+	Qty *float64 `json:"qty,omitempty"`
+
+	// Unit Unit code of `qty`; a unit without a quantity is `400`.
+	Unit *string `json:"unit,omitempty"`
+
+	// Week Monday of the week the row belongs to.
+	Week openapi_types.Date `json:"week"`
+}
+
+// FoodShoppingSource A dish that needs the shopping row.
+type FoodShoppingSource struct {
+	// RecipeId Id of the recipe standing in the plan.
+	RecipeId string `json:"recipe_id"`
+
+	// Title Title of the dish as it stands in the plan.
+	Title string `json:"title"`
+}
+
+// FoodSlotMark Version guard of a slot mark; an absent body or version skips the check.
+type FoodSlotMark struct {
+	// Version Version the client read; when present it must match the stored entry.
+	Version *int `json:"version,omitempty"`
+}
+
+// FoodWriteoffAction Write-off action of one "Дома" row; `subtract` deducts the amount, `low` and `out` mark the row, `remove` deletes it.
+type FoodWriteoffAction string
+
+// FoodWriteoffLine One chosen write-off action of `cooked`.
+type FoodWriteoffLine struct {
+	// Action Write-off action of one "Дома" row; `subtract` deducts the amount, `low` and `out` mark the row, `remove` deletes it.
+	Action FoodWriteoffAction `json:"action"`
+
+	// PantryId Id of a "Дома" row of the space; anything else is `409 pantry_changed`.
+	PantryId string `json:"pantry_id"`
+
+	// Qty Amount to deduct in the pantry unit of the row, `subtract` only; absent is the recipe amount scaled to the entry portions.
+	Qty *float32 `json:"qty,omitempty"`
+}
+
+// FoodWriteoffPreview The plan entry with the "Дома" rows matched to its dish.
+type FoodWriteoffPreview struct {
+	// Entry One dish in a day slot of the week plan.
+	Entry FoodPlanEntry `json:"entry"`
+
+	// Items Matched "Дома" rows with proposed actions, oldest ingredient first; empty for a leftover entry and for an entry without a recipe.
+	Items []FoodWriteoffProposal `json:"items"`
+}
+
+// FoodWriteoffProposal One "Дома" row matched to the ingredients of the standing dish with the proposed write-off action.
+type FoodWriteoffProposal struct {
+	// Action Write-off action of one "Дома" row; `subtract` deducts the amount, `low` and `out` mark the row, `remove` deletes it.
+	Action FoodWriteoffAction `json:"action"`
+
+	// ExpiresOn Best-before date of the row, if set.
+	ExpiresOn *openapi_types.Date `json:"expires_on,omitempty"`
+
+	// IngredientId Matched reference ingredient; `null` never happens here, rows are matched by it.
+	IngredientId *string `json:"ingredient_id,omitempty"`
+
+	// Level Level of the row (`have` or `low`).
+	Level string `json:"level"`
+
+	// Location Place of the row (`fridge`, `freezer` or `pantry`).
+	Location string `json:"location"`
+
+	// Name Name of the row as typed.
+	Name string `json:"name"`
+
+	// NeedQty Recipe amount scaled to the entry portions in the pantry unit of the row; `null` when it does not convert (cooking then marks the row `low` instead).
+	NeedQty *float32 `json:"need_qty,omitempty"`
+
+	// NeedUnit Pantry unit `need_qty` is in; `null` with a `null` need.
+	NeedUnit *string `json:"need_unit,omitempty"`
+
+	// PantryId Id of the "Дома" row.
+	PantryId string `json:"pantry_id"`
+
+	// Qty Quantity of the row; `null` is a bare "have" without a count.
+	Qty *float32 `json:"qty,omitempty"`
+
+	// Unit Pantry unit of the row; `null` is a bare count.
+	Unit *string `json:"unit,omitempty"`
+}
+
 // Health Answer of `GET /api/v1/health`: the process is serving requests and the
 // version identifies the running build. The probe endpoints `/healthz`
 // and `/readyz` are infrastructure facing and are not part of this
@@ -1199,6 +3104,17 @@ type Me struct {
 	//
 	// Example: user@example.com
 	Email *string `json:"email,omitempty"`
+
+	// Features Server capabilities the WebApp adapts to.
+	Features *struct {
+		// FoodVoice Whether voice requests of the food module are available
+		// (speech-to-text and the assistant are configured). Always
+		// `false` until the voice stories land.
+		//
+		//
+		// Example: false
+		FoodVoice bool `json:"food_voice"`
+	} `json:"features,omitempty"`
 
 	// Id Principal id — the `users.id` UUID as a string.
 	//
@@ -2100,6 +4016,14 @@ type WorkspaceID = string
 // WorkspaceUserID Example: 6f1c0a3e-5b9d-4a1f-9c2b-7e8d0f1a2b3c
 type WorkspaceUserID = string
 
+// Conflict Payload of a `409` answer of the food module. `code` says what
+// happened: `conflict` (a stale `version`), `op_conflict` (the `op_id`
+// was already used by another operation), `pantry_changed`,
+// `plan_changed` or `shop_changed` (`op_index` is the position of the
+// failed step of a batch), `unsafe_recipe` (the dish is unsafe for
+// somebody and `allow_allergen` is missing) or `id_taken`.
+type Conflict = ConflictError
+
 // Forbidden Uniform error payload. `code` is a stable machine readable identifier,
 // `message` is a human readable explanation in Russian.
 type Forbidden = Error
@@ -2150,6 +4074,90 @@ type SearchCraftCatalogParams struct {
 
 	// Offset Number of matching items to skip.
 	Offset *int `form:"offset,omitempty" json:"offset,omitempty"`
+}
+
+// SearchFoodIngredientsParams defines parameters for SearchFoodIngredients.
+type SearchFoodIngredientsParams struct {
+	// Q Prefix of the ingredient name or synonym.
+	Q *string `form:"q,omitempty" json:"q,omitempty"`
+
+	// Limit Page size, 1 to 50.
+	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// GetFoodPlanParams defines parameters for GetFoodPlan.
+type GetFoodPlanParams struct {
+	// Week Monday of the week (`YYYY-MM-DD`) in the time zone of the space; defaults to the current week. A day that is not a Monday is `400`.
+	Week *openapi_types.Date `form:"week,omitempty" json:"week,omitempty"`
+}
+
+// ListFoodPlanCommentsParams defines parameters for ListFoodPlanComments.
+type ListFoodPlanCommentsParams struct {
+	// Week Monday of the week (`YYYY-MM-DD`) in the time zone of the space; defaults to the current week. A day that is not a Monday is `400`.
+	Week *openapi_types.Date `form:"week,omitempty" json:"week,omitempty"`
+}
+
+// ClearFoodPlanSlotParams defines parameters for ClearFoodPlanSlot.
+type ClearFoodPlanSlotParams struct {
+	// Version Version the client read; when present it must match the stored entry.
+	Version *int `form:"version,omitempty" json:"version,omitempty"`
+}
+
+// ListFoodProposalsParams defines parameters for ListFoodProposals.
+type ListFoodProposalsParams struct {
+	// Status Proposal status filter; only `pending` is supported.
+	Status *string `form:"status,omitempty" json:"status,omitempty"`
+}
+
+// SearchFoodRecipesParams defines parameters for SearchFoodRecipes.
+type SearchFoodRecipesParams struct {
+	// Q Free text; product words must all be in the recipe.
+	Q *string `form:"q,omitempty" json:"q,omitempty"`
+
+	// Cuisine Cuisine code from the reference table.
+	Cuisine *string `form:"cuisine,omitempty" json:"cuisine,omitempty"`
+
+	// MaxMin Cooking time limit in minutes; recipes without a time do not pass.
+	MaxMin *int `form:"max_min,omitempty" json:"max_min,omitempty"`
+
+	// Labels Required labels, comma-separated (`fiber_high`, `low_fat`).
+	Labels *string `form:"labels,omitempty" json:"labels,omitempty"`
+
+	// Meal Meal slot the dish must fit (maps to dish types).
+	Meal *SearchFoodRecipesParamsMeal `form:"meal,omitempty" json:"meal,omitempty"`
+
+	// AllEquipment `true` (default) hides recipes missing the equipment of the space; `false` shows them with `missing_equipment`.
+	AllEquipment *bool `form:"all_equipment,omitempty" json:"all_equipment,omitempty"`
+
+	// HaveMin Minimum share of ingredients at home, 0 to 1.
+	HaveMin *float64 `form:"have_min,omitempty" json:"have_min,omitempty"`
+
+	// Cursor Opaque cursor from the previous page; absent for the first page.
+	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
+
+	// Limit Page size, 1 to 50.
+	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// SearchFoodRecipesParamsMeal defines parameters for SearchFoodRecipes.
+type SearchFoodRecipesParamsMeal string
+
+// GetFoodRecipeParams defines parameters for GetFoodRecipe.
+type GetFoodRecipeParams struct {
+	// Servings Portions to scale the quantities to; defaults to the servings of the space.
+	Servings *int `form:"servings,omitempty" json:"servings,omitempty"`
+}
+
+// GetFoodShoppingParams defines parameters for GetFoodShopping.
+type GetFoodShoppingParams struct {
+	// Week Monday of the week (`YYYY-MM-DD`) in the time zone of the space; defaults to the current week. A day that is not a Monday is `400`.
+	Week *openapi_types.Date `form:"week,omitempty" json:"week,omitempty"`
+}
+
+// GetFoodShoppingExportParams defines parameters for GetFoodShoppingExport.
+type GetFoodShoppingExportParams struct {
+	// Week Monday of the week (`YYYY-MM-DD`) in the time zone of the space; defaults to the current week. A day that is not a Monday is `400`.
+	Week *openapi_types.Date `form:"week,omitempty" json:"week,omitempty"`
 }
 
 // ListCraftInventoryParams defines parameters for ListCraftInventory.
@@ -2234,6 +4242,72 @@ type CreateCraftCategoryJSONRequestBody = CraftCategoryInput
 
 // UpdateCraftCategoryJSONRequestBody defines body for UpdateCraftCategory for application/json ContentType.
 type UpdateCraftCategoryJSONRequestBody = CraftCategoryInput
+
+// CreateFoodPantryItemJSONRequestBody defines body for CreateFoodPantryItem for application/json ContentType.
+type CreateFoodPantryItemJSONRequestBody = FoodPantryCreate
+
+// UpdateFoodPantryItemJSONRequestBody defines body for UpdateFoodPantryItem for application/json ContentType.
+type UpdateFoodPantryItemJSONRequestBody = FoodPantryPatch
+
+// AdjustFoodPantryItemJSONRequestBody defines body for AdjustFoodPantryItem for application/json ContentType.
+type AdjustFoodPantryItemJSONRequestBody = FoodPantryAdjust
+
+// CreateFoodPlanCommentJSONRequestBody defines body for CreateFoodPlanComment for application/json ContentType.
+type CreateFoodPlanCommentJSONRequestBody = FoodPlanCommentCreate
+
+// GenerateFoodPlanJSONRequestBody defines body for GenerateFoodPlan for application/json ContentType.
+type GenerateFoodPlanJSONRequestBody = FoodPlanGenerate
+
+// SetFoodPlanSlotJSONRequestBody defines body for SetFoodPlanSlot for application/json ContentType.
+type SetFoodPlanSlotJSONRequestBody = FoodPlanSet
+
+// SuggestFoodPlanAlternativesJSONRequestBody defines body for SuggestFoodPlanAlternatives for application/json ContentType.
+type SuggestFoodPlanAlternativesJSONRequestBody = FoodPlanAlternativesRequest
+
+// CookFoodPlanSlotJSONRequestBody defines body for CookFoodPlanSlot for application/json ContentType.
+type CookFoodPlanSlotJSONRequestBody = FoodPlanCooked
+
+// MoveFoodPlanSlotJSONRequestBody defines body for MoveFoodPlanSlot for application/json ContentType.
+type MoveFoodPlanSlotJSONRequestBody = FoodPlanMove
+
+// ReopenFoodPlanSlotJSONRequestBody defines body for ReopenFoodPlanSlot for application/json ContentType.
+type ReopenFoodPlanSlotJSONRequestBody = FoodSlotMark
+
+// SkipFoodPlanSlotJSONRequestBody defines body for SkipFoodPlanSlot for application/json ContentType.
+type SkipFoodPlanSlotJSONRequestBody = FoodSlotMark
+
+// UpdateFoodPrefsJSONRequestBody defines body for UpdateFoodPrefs for application/json ContentType.
+type UpdateFoodPrefsJSONRequestBody = FoodPrefsPatch
+
+// UpdateMyFoodPrefsJSONRequestBody defines body for UpdateMyFoodPrefs for application/json ContentType.
+type UpdateMyFoodPrefsJSONRequestBody = FoodMemberPrefsPatch
+
+// ApplyFoodProposalJSONRequestBody defines body for ApplyFoodProposal for application/json ContentType.
+type ApplyFoodProposalJSONRequestBody = FoodProposalApply
+
+// ApplyFoodProposalPersonalJSONRequestBody defines body for ApplyFoodProposalPersonal for application/json ContentType.
+type ApplyFoodProposalPersonalJSONRequestBody = FoodProposalApply
+
+// CreateFoodRecipeJSONRequestBody defines body for CreateFoodRecipe for application/json ContentType.
+type CreateFoodRecipeJSONRequestBody = FoodOwnRecipeCreate
+
+// UpdateFoodRecipeJSONRequestBody defines body for UpdateFoodRecipe for application/json ContentType.
+type UpdateFoodRecipeJSONRequestBody = FoodOwnRecipeUpdate
+
+// SetFoodRecipeFeedbackJSONRequestBody defines body for SetFoodRecipeFeedback for application/json ContentType.
+type SetFoodRecipeFeedbackJSONRequestBody = FoodFeedbackPut
+
+// CreateFoodShoppingManualJSONRequestBody defines body for CreateFoodShoppingManual for application/json ContentType.
+type CreateFoodShoppingManualJSONRequestBody = FoodShoppingManualBatch
+
+// AdjustFoodShoppingManualJSONRequestBody defines body for AdjustFoodShoppingManual for application/json ContentType.
+type AdjustFoodShoppingManualJSONRequestBody = FoodShoppingManualAdjust
+
+// SetFoodShoppingBoughtJSONRequestBody defines body for SetFoodShoppingBought for application/json ContentType.
+type SetFoodShoppingBoughtJSONRequestBody = FoodShoppingBoughtPut
+
+// SetFoodShoppingOverrideJSONRequestBody defines body for SetFoodShoppingOverride for application/json ContentType.
+type SetFoodShoppingOverrideJSONRequestBody = FoodShoppingOverridePut
 
 // UpdateCraftInventoryMetaJSONRequestBody defines body for UpdateCraftInventoryMeta for application/json ContentType.
 type UpdateCraftInventoryMetaJSONRequestBody = UpdateCraftStockMetaRequest
@@ -2375,6 +4449,141 @@ type ServerInterface interface {
 	// UpdateCraftCategory Change a category
 	// (PUT /workspaces/{id}/categories/{ref_id})
 	UpdateCraftCategory(w http.ResponseWriter, r *http.Request, id WorkspaceID, refId CraftReferenceID)
+	// RemoveFoodFavorite Unmark a favourite of the space
+	// (DELETE /workspaces/{id}/food/favorites/{rid})
+	RemoveFoodFavorite(w http.ResponseWriter, r *http.Request, id WorkspaceID, rid string)
+	// AddFoodFavorite Mark a recipe as a favourite of the space
+	// (PUT /workspaces/{id}/food/favorites/{rid})
+	AddFoodFavorite(w http.ResponseWriter, r *http.Request, id WorkspaceID, rid string)
+	// SearchFoodIngredients Search the ingredient dictionary
+	// (GET /workspaces/{id}/food/ingredients)
+	SearchFoodIngredients(w http.ResponseWriter, r *http.Request, id WorkspaceID, params SearchFoodIngredientsParams)
+	// ListFoodPantry What is at home
+	// (GET /workspaces/{id}/food/pantry)
+	ListFoodPantry(w http.ResponseWriter, r *http.Request, id WorkspaceID)
+	// CreateFoodPantryItem Add a product at home
+	// (POST /workspaces/{id}/food/pantry)
+	CreateFoodPantryItem(w http.ResponseWriter, r *http.Request, id WorkspaceID)
+	// DeleteFoodPantryItem Remove a pantry row
+	// (DELETE /workspaces/{id}/food/pantry/{pid})
+	DeleteFoodPantryItem(w http.ResponseWriter, r *http.Request, id WorkspaceID, pid string)
+	// UpdateFoodPantryItem Change a pantry row
+	// (PATCH /workspaces/{id}/food/pantry/{pid})
+	UpdateFoodPantryItem(w http.ResponseWriter, r *http.Request, id WorkspaceID, pid string)
+	// AdjustFoodPantryItem Change a quantity by a delta
+	// (POST /workspaces/{id}/food/pantry/{pid}/adjust)
+	AdjustFoodPantryItem(w http.ResponseWriter, r *http.Request, id WorkspaceID, pid string)
+	// GetFoodPlan Week plan of a food space
+	// (GET /workspaces/{id}/food/plan)
+	GetFoodPlan(w http.ResponseWriter, r *http.Request, id WorkspaceID, params GetFoodPlanParams)
+	// ListFoodPlanComments Comments of a plan week
+	// (GET /workspaces/{id}/food/plan/comments)
+	ListFoodPlanComments(w http.ResponseWriter, r *http.Request, id WorkspaceID, params ListFoodPlanCommentsParams)
+	// CreateFoodPlanComment Comment on a plan day or slot
+	// (POST /workspaces/{id}/food/plan/comments)
+	CreateFoodPlanComment(w http.ResponseWriter, r *http.Request, id WorkspaceID)
+	// DeleteFoodPlanComment Delete a plan comment
+	// (DELETE /workspaces/{id}/food/plan/comments/{cid})
+	DeleteFoodPlanComment(w http.ResponseWriter, r *http.Request, id WorkspaceID, cid string)
+	// GenerateFoodPlan Fill the week with suggested dishes
+	// (POST /workspaces/{id}/food/plan/generate)
+	GenerateFoodPlan(w http.ResponseWriter, r *http.Request, id WorkspaceID)
+	// ClearFoodPlanSlot Remove the dish from a plan slot
+	// (DELETE /workspaces/{id}/food/plan/{day}/{slot})
+	ClearFoodPlanSlot(w http.ResponseWriter, r *http.Request, id WorkspaceID, day openapi_types.Date, slot FoodMeal, params ClearFoodPlanSlotParams)
+	// SetFoodPlanSlot Put a recipe into a plan slot
+	// (PUT /workspaces/{id}/food/plan/{day}/{slot})
+	SetFoodPlanSlot(w http.ResponseWriter, r *http.Request, id WorkspaceID, day openapi_types.Date, slot FoodMeal)
+	// SuggestFoodPlanAlternatives Suggest replacements for a plan slot
+	// (POST /workspaces/{id}/food/plan/{day}/{slot}/alternatives)
+	SuggestFoodPlanAlternatives(w http.ResponseWriter, r *http.Request, id WorkspaceID, day openapi_types.Date, slot FoodMeal)
+	// CookFoodPlanSlot Mark a plan slot cooked with a write-off
+	// (POST /workspaces/{id}/food/plan/{day}/{slot}/cooked)
+	CookFoodPlanSlot(w http.ResponseWriter, r *http.Request, id WorkspaceID, day openapi_types.Date, slot FoodMeal)
+	// MoveFoodPlanSlot Move a skipped entry to an empty slot
+	// (POST /workspaces/{id}/food/plan/{day}/{slot}/move)
+	MoveFoodPlanSlot(w http.ResponseWriter, r *http.Request, id WorkspaceID, day openapi_types.Date, slot FoodMeal)
+	// ReopenFoodPlanSlot Return a cooked or skipped slot to planned
+	// (POST /workspaces/{id}/food/plan/{day}/{slot}/reopen)
+	ReopenFoodPlanSlot(w http.ResponseWriter, r *http.Request, id WorkspaceID, day openapi_types.Date, slot FoodMeal)
+	// SkipFoodPlanSlot Mark a plan slot skipped
+	// (POST /workspaces/{id}/food/plan/{day}/{slot}/skip)
+	SkipFoodPlanSlot(w http.ResponseWriter, r *http.Request, id WorkspaceID, day openapi_types.Date, slot FoodMeal)
+	// GetFoodWriteoffPreview Write-off preview of a plan entry
+	// (GET /workspaces/{id}/food/plan/{day}/{slot}/writeoff)
+	GetFoodWriteoffPreview(w http.ResponseWriter, r *http.Request, id WorkspaceID, day openapi_types.Date, slot FoodMeal)
+	// GetFoodPrefs Settings of a food space
+	// (GET /workspaces/{id}/food/prefs)
+	GetFoodPrefs(w http.ResponseWriter, r *http.Request, id WorkspaceID)
+	// UpdateFoodPrefs Change the settings of a food space
+	// (PATCH /workspaces/{id}/food/prefs)
+	UpdateFoodPrefs(w http.ResponseWriter, r *http.Request, id WorkspaceID)
+	// GetMyFoodPrefs Personal food settings of the caller
+	// (GET /workspaces/{id}/food/prefs/me)
+	GetMyFoodPrefs(w http.ResponseWriter, r *http.Request, id WorkspaceID)
+	// UpdateMyFoodPrefs Change personal food settings
+	// (PATCH /workspaces/{id}/food/prefs/me)
+	UpdateMyFoodPrefs(w http.ResponseWriter, r *http.Request, id WorkspaceID)
+	// DeleteMyFoodNote Forget a remembered note
+	// (DELETE /workspaces/{id}/food/prefs/me/notes/{nid})
+	DeleteMyFoodNote(w http.ResponseWriter, r *http.Request, id WorkspaceID, nid string)
+	// ListFoodProposals Pending proposals of a food space
+	// (GET /workspaces/{id}/food/proposals)
+	ListFoodProposals(w http.ResponseWriter, r *http.Request, id WorkspaceID, params ListFoodProposalsParams)
+	// GetFoodProposal One proposal of a food space
+	// (GET /workspaces/{id}/food/proposals/{pid})
+	GetFoodProposal(w http.ResponseWriter, r *http.Request, id WorkspaceID, pid string)
+	// ApplyFoodProposal Apply a proposal
+	// (POST /workspaces/{id}/food/proposals/{pid}/apply)
+	ApplyFoodProposal(w http.ResponseWriter, r *http.Request, id WorkspaceID, pid string)
+	// ApplyFoodProposalPersonal Apply the personal part of a proposal
+	// (POST /workspaces/{id}/food/proposals/{pid}/apply-personal)
+	ApplyFoodProposalPersonal(w http.ResponseWriter, r *http.Request, id WorkspaceID, pid string)
+	// DropFoodProposalPersonal Drop the personal part of a proposal
+	// (POST /workspaces/{id}/food/proposals/{pid}/drop-personal)
+	DropFoodProposalPersonal(w http.ResponseWriter, r *http.Request, id WorkspaceID, pid string)
+	// RejectFoodProposal Reject a proposal
+	// (POST /workspaces/{id}/food/proposals/{pid}/reject)
+	RejectFoodProposal(w http.ResponseWriter, r *http.Request, id WorkspaceID, pid string)
+	// SearchFoodRecipes Search recipes of the catalogue and the space
+	// (GET /workspaces/{id}/food/recipes)
+	SearchFoodRecipes(w http.ResponseWriter, r *http.Request, id WorkspaceID, params SearchFoodRecipesParams)
+	// CreateFoodRecipe Add a recipe of the space
+	// (POST /workspaces/{id}/food/recipes)
+	CreateFoodRecipe(w http.ResponseWriter, r *http.Request, id WorkspaceID)
+	// DeleteFoodRecipe Delete a recipe of the space
+	// (DELETE /workspaces/{id}/food/recipes/{rid})
+	DeleteFoodRecipe(w http.ResponseWriter, r *http.Request, id WorkspaceID, rid string)
+	// GetFoodRecipe Recipe card for chosen servings
+	// (GET /workspaces/{id}/food/recipes/{rid})
+	GetFoodRecipe(w http.ResponseWriter, r *http.Request, id WorkspaceID, rid string, params GetFoodRecipeParams)
+	// UpdateFoodRecipe Change a recipe of the space
+	// (PATCH /workspaces/{id}/food/recipes/{rid})
+	UpdateFoodRecipe(w http.ResponseWriter, r *http.Request, id WorkspaceID, rid string)
+	// SetFoodRecipeFeedback Rate a recipe and say why it did not fit
+	// (PUT /workspaces/{id}/food/recipes/{rid}/feedback)
+	SetFoodRecipeFeedback(w http.ResponseWriter, r *http.Request, id WorkspaceID, rid string)
+	// GetFoodShopping Shopping list of the week
+	// (GET /workspaces/{id}/food/shopping)
+	GetFoodShopping(w http.ResponseWriter, r *http.Request, id WorkspaceID, params GetFoodShoppingParams)
+	// GetFoodShoppingExport Shopping list as plain text
+	// (GET /workspaces/{id}/food/shopping/export)
+	GetFoodShoppingExport(w http.ResponseWriter, r *http.Request, id WorkspaceID, params GetFoodShoppingExportParams)
+	// CreateFoodShoppingManual Add hand-written lines to the shopping list
+	// (POST /workspaces/{id}/food/shopping/manual)
+	CreateFoodShoppingManual(w http.ResponseWriter, r *http.Request, id WorkspaceID)
+	// DeleteFoodShoppingManual Remove a hand-added shopping line
+	// (DELETE /workspaces/{id}/food/shopping/manual/{mid})
+	DeleteFoodShoppingManual(w http.ResponseWriter, r *http.Request, id WorkspaceID, mid string)
+	// AdjustFoodShoppingManual Change a hand-added line by a delta
+	// (POST /workspaces/{id}/food/shopping/manual/{mid}/adjust)
+	AdjustFoodShoppingManual(w http.ResponseWriter, r *http.Request, id WorkspaceID, mid string)
+	// SetFoodShoppingBought Mark a shopping row bought or not
+	// (PUT /workspaces/{id}/food/shopping/{key}/bought)
+	SetFoodShoppingBought(w http.ResponseWriter, r *http.Request, id WorkspaceID, key string)
+	// SetFoodShoppingOverride Edit or hide a computed shopping row
+	// (PUT /workspaces/{id}/food/shopping/{key}/override)
+	SetFoodShoppingOverride(w http.ResponseWriter, r *http.Request, id WorkspaceID, key string)
 	// ListCraftInventory List the stock of a workspace
 	// (GET /workspaces/{id}/inventory)
 	ListCraftInventory(w http.ResponseWriter, r *http.Request, id WorkspaceID, params ListCraftInventoryParams)
@@ -3295,6 +5504,1761 @@ func (siw *ServerInterfaceWrapper) UpdateCraftCategory(w http.ResponseWriter, r 
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.UpdateCraftCategory(w, r, id, refId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RemoveFoodFavorite operation middleware
+func (siw *ServerInterfaceWrapper) RemoveFoodFavorite(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id WorkspaceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "rid" -------------
+	var rid string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "rid", r.PathValue("rid"), &rid, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "rid", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RemoveFoodFavorite(w, r, id, rid)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AddFoodFavorite operation middleware
+func (siw *ServerInterfaceWrapper) AddFoodFavorite(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id WorkspaceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "rid" -------------
+	var rid string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "rid", r.PathValue("rid"), &rid, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "rid", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AddFoodFavorite(w, r, id, rid)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SearchFoodIngredients operation middleware
+func (siw *ServerInterfaceWrapper) SearchFoodIngredients(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id WorkspaceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params SearchFoodIngredientsParams
+
+	// ------------- Optional query parameter "q" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "q", r.URL.Query(), &params.Q, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "q"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "q", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SearchFoodIngredients(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListFoodPantry operation middleware
+func (siw *ServerInterfaceWrapper) ListFoodPantry(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id WorkspaceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListFoodPantry(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateFoodPantryItem operation middleware
+func (siw *ServerInterfaceWrapper) CreateFoodPantryItem(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id WorkspaceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateFoodPantryItem(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteFoodPantryItem operation middleware
+func (siw *ServerInterfaceWrapper) DeleteFoodPantryItem(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id WorkspaceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "pid" -------------
+	var pid string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "pid", r.PathValue("pid"), &pid, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pid", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteFoodPantryItem(w, r, id, pid)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateFoodPantryItem operation middleware
+func (siw *ServerInterfaceWrapper) UpdateFoodPantryItem(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id WorkspaceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "pid" -------------
+	var pid string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "pid", r.PathValue("pid"), &pid, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pid", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateFoodPantryItem(w, r, id, pid)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdjustFoodPantryItem operation middleware
+func (siw *ServerInterfaceWrapper) AdjustFoodPantryItem(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id WorkspaceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "pid" -------------
+	var pid string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "pid", r.PathValue("pid"), &pid, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pid", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdjustFoodPantryItem(w, r, id, pid)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetFoodPlan operation middleware
+func (siw *ServerInterfaceWrapper) GetFoodPlan(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id WorkspaceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetFoodPlanParams
+
+	// ------------- Optional query parameter "week" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "week", r.URL.Query(), &params.Week, runtime.BindQueryParameterOptions{Type: "string", Format: "date"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "week"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "week", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetFoodPlan(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListFoodPlanComments operation middleware
+func (siw *ServerInterfaceWrapper) ListFoodPlanComments(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id WorkspaceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListFoodPlanCommentsParams
+
+	// ------------- Optional query parameter "week" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "week", r.URL.Query(), &params.Week, runtime.BindQueryParameterOptions{Type: "string", Format: "date"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "week"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "week", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListFoodPlanComments(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateFoodPlanComment operation middleware
+func (siw *ServerInterfaceWrapper) CreateFoodPlanComment(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id WorkspaceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateFoodPlanComment(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteFoodPlanComment operation middleware
+func (siw *ServerInterfaceWrapper) DeleteFoodPlanComment(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id WorkspaceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "cid" -------------
+	var cid string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "cid", r.PathValue("cid"), &cid, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cid", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteFoodPlanComment(w, r, id, cid)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GenerateFoodPlan operation middleware
+func (siw *ServerInterfaceWrapper) GenerateFoodPlan(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id WorkspaceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GenerateFoodPlan(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ClearFoodPlanSlot operation middleware
+func (siw *ServerInterfaceWrapper) ClearFoodPlanSlot(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id WorkspaceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "day" -------------
+	var day openapi_types.Date
+
+	err = runtime.BindStyledParameterWithOptions("simple", "day", r.PathValue("day"), &day, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "date", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "day", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "slot" -------------
+	var slot FoodMeal
+
+	err = runtime.BindStyledParameterWithOptions("simple", "slot", r.PathValue("slot"), &slot, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "slot", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ClearFoodPlanSlotParams
+
+	// ------------- Optional query parameter "version" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "version", r.URL.Query(), &params.Version, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "version"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "version", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ClearFoodPlanSlot(w, r, id, day, slot, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetFoodPlanSlot operation middleware
+func (siw *ServerInterfaceWrapper) SetFoodPlanSlot(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id WorkspaceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "day" -------------
+	var day openapi_types.Date
+
+	err = runtime.BindStyledParameterWithOptions("simple", "day", r.PathValue("day"), &day, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "date", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "day", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "slot" -------------
+	var slot FoodMeal
+
+	err = runtime.BindStyledParameterWithOptions("simple", "slot", r.PathValue("slot"), &slot, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "slot", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetFoodPlanSlot(w, r, id, day, slot)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SuggestFoodPlanAlternatives operation middleware
+func (siw *ServerInterfaceWrapper) SuggestFoodPlanAlternatives(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id WorkspaceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "day" -------------
+	var day openapi_types.Date
+
+	err = runtime.BindStyledParameterWithOptions("simple", "day", r.PathValue("day"), &day, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "date", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "day", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "slot" -------------
+	var slot FoodMeal
+
+	err = runtime.BindStyledParameterWithOptions("simple", "slot", r.PathValue("slot"), &slot, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "slot", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SuggestFoodPlanAlternatives(w, r, id, day, slot)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CookFoodPlanSlot operation middleware
+func (siw *ServerInterfaceWrapper) CookFoodPlanSlot(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id WorkspaceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "day" -------------
+	var day openapi_types.Date
+
+	err = runtime.BindStyledParameterWithOptions("simple", "day", r.PathValue("day"), &day, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "date", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "day", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "slot" -------------
+	var slot FoodMeal
+
+	err = runtime.BindStyledParameterWithOptions("simple", "slot", r.PathValue("slot"), &slot, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "slot", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CookFoodPlanSlot(w, r, id, day, slot)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// MoveFoodPlanSlot operation middleware
+func (siw *ServerInterfaceWrapper) MoveFoodPlanSlot(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id WorkspaceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "day" -------------
+	var day openapi_types.Date
+
+	err = runtime.BindStyledParameterWithOptions("simple", "day", r.PathValue("day"), &day, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "date", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "day", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "slot" -------------
+	var slot FoodMeal
+
+	err = runtime.BindStyledParameterWithOptions("simple", "slot", r.PathValue("slot"), &slot, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "slot", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.MoveFoodPlanSlot(w, r, id, day, slot)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ReopenFoodPlanSlot operation middleware
+func (siw *ServerInterfaceWrapper) ReopenFoodPlanSlot(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id WorkspaceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "day" -------------
+	var day openapi_types.Date
+
+	err = runtime.BindStyledParameterWithOptions("simple", "day", r.PathValue("day"), &day, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "date", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "day", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "slot" -------------
+	var slot FoodMeal
+
+	err = runtime.BindStyledParameterWithOptions("simple", "slot", r.PathValue("slot"), &slot, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "slot", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ReopenFoodPlanSlot(w, r, id, day, slot)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SkipFoodPlanSlot operation middleware
+func (siw *ServerInterfaceWrapper) SkipFoodPlanSlot(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id WorkspaceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "day" -------------
+	var day openapi_types.Date
+
+	err = runtime.BindStyledParameterWithOptions("simple", "day", r.PathValue("day"), &day, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "date", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "day", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "slot" -------------
+	var slot FoodMeal
+
+	err = runtime.BindStyledParameterWithOptions("simple", "slot", r.PathValue("slot"), &slot, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "slot", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SkipFoodPlanSlot(w, r, id, day, slot)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetFoodWriteoffPreview operation middleware
+func (siw *ServerInterfaceWrapper) GetFoodWriteoffPreview(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id WorkspaceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "day" -------------
+	var day openapi_types.Date
+
+	err = runtime.BindStyledParameterWithOptions("simple", "day", r.PathValue("day"), &day, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "date", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "day", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "slot" -------------
+	var slot FoodMeal
+
+	err = runtime.BindStyledParameterWithOptions("simple", "slot", r.PathValue("slot"), &slot, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "slot", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetFoodWriteoffPreview(w, r, id, day, slot)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetFoodPrefs operation middleware
+func (siw *ServerInterfaceWrapper) GetFoodPrefs(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id WorkspaceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetFoodPrefs(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateFoodPrefs operation middleware
+func (siw *ServerInterfaceWrapper) UpdateFoodPrefs(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id WorkspaceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateFoodPrefs(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetMyFoodPrefs operation middleware
+func (siw *ServerInterfaceWrapper) GetMyFoodPrefs(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id WorkspaceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetMyFoodPrefs(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateMyFoodPrefs operation middleware
+func (siw *ServerInterfaceWrapper) UpdateMyFoodPrefs(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id WorkspaceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateMyFoodPrefs(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteMyFoodNote operation middleware
+func (siw *ServerInterfaceWrapper) DeleteMyFoodNote(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id WorkspaceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "nid" -------------
+	var nid string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "nid", r.PathValue("nid"), &nid, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "nid", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteMyFoodNote(w, r, id, nid)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListFoodProposals operation middleware
+func (siw *ServerInterfaceWrapper) ListFoodProposals(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id WorkspaceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListFoodProposalsParams
+
+	// ------------- Optional query parameter "status" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "status", r.URL.Query(), &params.Status, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "status"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "status", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListFoodProposals(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetFoodProposal operation middleware
+func (siw *ServerInterfaceWrapper) GetFoodProposal(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id WorkspaceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "pid" -------------
+	var pid string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "pid", r.PathValue("pid"), &pid, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pid", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetFoodProposal(w, r, id, pid)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ApplyFoodProposal operation middleware
+func (siw *ServerInterfaceWrapper) ApplyFoodProposal(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id WorkspaceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "pid" -------------
+	var pid string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "pid", r.PathValue("pid"), &pid, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pid", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ApplyFoodProposal(w, r, id, pid)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ApplyFoodProposalPersonal operation middleware
+func (siw *ServerInterfaceWrapper) ApplyFoodProposalPersonal(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id WorkspaceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "pid" -------------
+	var pid string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "pid", r.PathValue("pid"), &pid, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pid", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ApplyFoodProposalPersonal(w, r, id, pid)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DropFoodProposalPersonal operation middleware
+func (siw *ServerInterfaceWrapper) DropFoodProposalPersonal(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id WorkspaceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "pid" -------------
+	var pid string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "pid", r.PathValue("pid"), &pid, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pid", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DropFoodProposalPersonal(w, r, id, pid)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RejectFoodProposal operation middleware
+func (siw *ServerInterfaceWrapper) RejectFoodProposal(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id WorkspaceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "pid" -------------
+	var pid string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "pid", r.PathValue("pid"), &pid, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pid", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RejectFoodProposal(w, r, id, pid)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SearchFoodRecipes operation middleware
+func (siw *ServerInterfaceWrapper) SearchFoodRecipes(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id WorkspaceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params SearchFoodRecipesParams
+
+	// ------------- Optional query parameter "q" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "q", r.URL.Query(), &params.Q, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "q"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "q", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cuisine" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cuisine", r.URL.Query(), &params.Cuisine, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cuisine"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cuisine", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "max_min" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "max_min", r.URL.Query(), &params.MaxMin, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "max_min"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "max_min", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "labels" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "labels", r.URL.Query(), &params.Labels, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "labels"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "labels", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "meal" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "meal", r.URL.Query(), &params.Meal, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "meal"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "meal", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "all_equipment" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "all_equipment", r.URL.Query(), &params.AllEquipment, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "all_equipment"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "all_equipment", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "have_min" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "have_min", r.URL.Query(), &params.HaveMin, runtime.BindQueryParameterOptions{Type: "number", Format: "double"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "have_min"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "have_min", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SearchFoodRecipes(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateFoodRecipe operation middleware
+func (siw *ServerInterfaceWrapper) CreateFoodRecipe(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id WorkspaceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateFoodRecipe(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteFoodRecipe operation middleware
+func (siw *ServerInterfaceWrapper) DeleteFoodRecipe(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id WorkspaceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "rid" -------------
+	var rid string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "rid", r.PathValue("rid"), &rid, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "rid", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteFoodRecipe(w, r, id, rid)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetFoodRecipe operation middleware
+func (siw *ServerInterfaceWrapper) GetFoodRecipe(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id WorkspaceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "rid" -------------
+	var rid string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "rid", r.PathValue("rid"), &rid, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "rid", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetFoodRecipeParams
+
+	// ------------- Optional query parameter "servings" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "servings", r.URL.Query(), &params.Servings, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "servings"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "servings", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetFoodRecipe(w, r, id, rid, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateFoodRecipe operation middleware
+func (siw *ServerInterfaceWrapper) UpdateFoodRecipe(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id WorkspaceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "rid" -------------
+	var rid string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "rid", r.PathValue("rid"), &rid, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "rid", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateFoodRecipe(w, r, id, rid)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetFoodRecipeFeedback operation middleware
+func (siw *ServerInterfaceWrapper) SetFoodRecipeFeedback(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id WorkspaceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "rid" -------------
+	var rid string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "rid", r.PathValue("rid"), &rid, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "rid", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetFoodRecipeFeedback(w, r, id, rid)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetFoodShopping operation middleware
+func (siw *ServerInterfaceWrapper) GetFoodShopping(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id WorkspaceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetFoodShoppingParams
+
+	// ------------- Optional query parameter "week" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "week", r.URL.Query(), &params.Week, runtime.BindQueryParameterOptions{Type: "string", Format: "date"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "week"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "week", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetFoodShopping(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetFoodShoppingExport operation middleware
+func (siw *ServerInterfaceWrapper) GetFoodShoppingExport(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id WorkspaceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetFoodShoppingExportParams
+
+	// ------------- Optional query parameter "week" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "week", r.URL.Query(), &params.Week, runtime.BindQueryParameterOptions{Type: "string", Format: "date"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "week"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "week", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetFoodShoppingExport(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateFoodShoppingManual operation middleware
+func (siw *ServerInterfaceWrapper) CreateFoodShoppingManual(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id WorkspaceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateFoodShoppingManual(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteFoodShoppingManual operation middleware
+func (siw *ServerInterfaceWrapper) DeleteFoodShoppingManual(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id WorkspaceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "mid" -------------
+	var mid string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "mid", r.PathValue("mid"), &mid, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "mid", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteFoodShoppingManual(w, r, id, mid)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdjustFoodShoppingManual operation middleware
+func (siw *ServerInterfaceWrapper) AdjustFoodShoppingManual(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id WorkspaceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "mid" -------------
+	var mid string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "mid", r.PathValue("mid"), &mid, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "mid", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdjustFoodShoppingManual(w, r, id, mid)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetFoodShoppingBought operation middleware
+func (siw *ServerInterfaceWrapper) SetFoodShoppingBought(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id WorkspaceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "key" -------------
+	var key string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "key", r.PathValue("key"), &key, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "key", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetFoodShoppingBought(w, r, id, key)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetFoodShoppingOverride operation middleware
+func (siw *ServerInterfaceWrapper) SetFoodShoppingOverride(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id WorkspaceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "key" -------------
+	var key string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "key", r.PathValue("key"), &key, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "key", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetFoodShoppingOverride(w, r, id, key)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -4669,9 +8633,56 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/workspaces/{id}/projects/{project_id}/materials/{item_id}", wrapper.SetProjectMaterial)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/workspaces/{id}/projects/{project_id}/materials/{item_id}/use", wrapper.UseProjectMaterial)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/workspaces/{id}/projects/{project_id}/shortage-to-wishlist", wrapper.ShortageToWishlist)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/workspaces/{id}/food/prefs", wrapper.GetFoodPrefs)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/workspaces/{id}/food/prefs", wrapper.UpdateFoodPrefs)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/workspaces/{id}/food/prefs/me", wrapper.GetMyFoodPrefs)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/workspaces/{id}/food/prefs/me", wrapper.UpdateMyFoodPrefs)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/workspaces/{id}/food/prefs/me/notes/{nid}", wrapper.DeleteMyFoodNote)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/workspaces/{id}/food/ingredients", wrapper.SearchFoodIngredients)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/workspaces/{id}/food/pantry", wrapper.ListFoodPantry)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/workspaces/{id}/food/pantry", wrapper.CreateFoodPantryItem)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/workspaces/{id}/food/pantry/{pid}", wrapper.DeleteFoodPantryItem)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/workspaces/{id}/food/pantry/{pid}", wrapper.UpdateFoodPantryItem)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/workspaces/{id}/food/pantry/{pid}/adjust", wrapper.AdjustFoodPantryItem)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/workspaces/{id}/food/shopping", wrapper.GetFoodShopping)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/workspaces/{id}/food/shopping/manual", wrapper.CreateFoodShoppingManual)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/workspaces/{id}/food/shopping/manual/{mid}", wrapper.DeleteFoodShoppingManual)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/workspaces/{id}/food/shopping/manual/{mid}/adjust", wrapper.AdjustFoodShoppingManual)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/workspaces/{id}/food/shopping/{key}/override", wrapper.SetFoodShoppingOverride)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/workspaces/{id}/food/shopping/export", wrapper.GetFoodShoppingExport)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/workspaces/{id}/food/shopping/{key}/bought", wrapper.SetFoodShoppingBought)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/workspaces/{id}/food/recipes", wrapper.SearchFoodRecipes)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/workspaces/{id}/food/recipes", wrapper.CreateFoodRecipe)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/workspaces/{id}/food/recipes/{rid}", wrapper.DeleteFoodRecipe)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/workspaces/{id}/food/recipes/{rid}", wrapper.GetFoodRecipe)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/workspaces/{id}/food/recipes/{rid}", wrapper.UpdateFoodRecipe)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/workspaces/{id}/food/plan", wrapper.GetFoodPlan)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/workspaces/{id}/food/plan/generate", wrapper.GenerateFoodPlan)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/workspaces/{id}/food/plan/{day}/{slot}", wrapper.ClearFoodPlanSlot)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/workspaces/{id}/food/plan/{day}/{slot}", wrapper.SetFoodPlanSlot)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/workspaces/{id}/food/plan/{day}/{slot}/writeoff", wrapper.GetFoodWriteoffPreview)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/workspaces/{id}/food/plan/{day}/{slot}/cooked", wrapper.CookFoodPlanSlot)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/workspaces/{id}/food/plan/{day}/{slot}/skip", wrapper.SkipFoodPlanSlot)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/workspaces/{id}/food/plan/{day}/{slot}/reopen", wrapper.ReopenFoodPlanSlot)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/workspaces/{id}/food/plan/{day}/{slot}/move", wrapper.MoveFoodPlanSlot)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/workspaces/{id}/food/plan/comments", wrapper.ListFoodPlanComments)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/workspaces/{id}/food/plan/comments", wrapper.CreateFoodPlanComment)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/workspaces/{id}/food/plan/comments/{cid}", wrapper.DeleteFoodPlanComment)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/workspaces/{id}/food/plan/{day}/{slot}/alternatives", wrapper.SuggestFoodPlanAlternatives)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/workspaces/{id}/food/recipes/{rid}/feedback", wrapper.SetFoodRecipeFeedback)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/workspaces/{id}/food/favorites/{rid}", wrapper.RemoveFoodFavorite)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/workspaces/{id}/food/favorites/{rid}", wrapper.AddFoodFavorite)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/workspaces/{id}/food/proposals", wrapper.ListFoodProposals)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/workspaces/{id}/food/proposals/{pid}", wrapper.GetFoodProposal)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/workspaces/{id}/food/proposals/{pid}/apply", wrapper.ApplyFoodProposal)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/workspaces/{id}/food/proposals/{pid}/reject", wrapper.RejectFoodProposal)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/workspaces/{id}/food/proposals/{pid}/apply-personal", wrapper.ApplyFoodProposalPersonal)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/workspaces/{id}/food/proposals/{pid}/drop-personal", wrapper.DropFoodProposalPersonal)
 
 	return m
 }
+
+type ConflictJSONResponse ConflictError
 
 type ErrorJSONResponse Error
 
@@ -6538,6 +10549,3574 @@ func (response UpdateCraftCategory403JSONResponse) VisitUpdateCraftCategoryRespo
 type UpdateCraftCategory404JSONResponse struct{ NotFoundJSONResponse }
 
 func (response UpdateCraftCategory404JSONResponse) VisitUpdateCraftCategoryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveFoodFavoriteRequestObject struct {
+	Id  WorkspaceID `json:"id"`
+	Rid string      `json:"rid"`
+}
+
+type RemoveFoodFavoriteResponseObject interface {
+	VisitRemoveFoodFavoriteResponse(w http.ResponseWriter) error
+}
+
+type RemoveFoodFavorite204Response struct {
+}
+
+func (response RemoveFoodFavorite204Response) VisitRemoveFoodFavoriteResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type RemoveFoodFavorite401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response RemoveFoodFavorite401JSONResponse) VisitRemoveFoodFavoriteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveFoodFavorite403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response RemoveFoodFavorite403JSONResponse) VisitRemoveFoodFavoriteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveFoodFavorite404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response RemoveFoodFavorite404JSONResponse) VisitRemoveFoodFavoriteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddFoodFavoriteRequestObject struct {
+	Id  WorkspaceID `json:"id"`
+	Rid string      `json:"rid"`
+}
+
+type AddFoodFavoriteResponseObject interface {
+	VisitAddFoodFavoriteResponse(w http.ResponseWriter) error
+}
+
+type AddFoodFavorite204Response struct {
+}
+
+func (response AddFoodFavorite204Response) VisitAddFoodFavoriteResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type AddFoodFavorite401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response AddFoodFavorite401JSONResponse) VisitAddFoodFavoriteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddFoodFavorite403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response AddFoodFavorite403JSONResponse) VisitAddFoodFavoriteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddFoodFavorite404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response AddFoodFavorite404JSONResponse) VisitAddFoodFavoriteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SearchFoodIngredientsRequestObject struct {
+	Id     WorkspaceID `json:"id"`
+	Params SearchFoodIngredientsParams
+}
+
+type SearchFoodIngredientsResponseObject interface {
+	VisitSearchFoodIngredientsResponse(w http.ResponseWriter) error
+}
+
+type SearchFoodIngredients200JSONResponse []FoodIngredientRef
+
+func (response SearchFoodIngredients200JSONResponse) VisitSearchFoodIngredientsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SearchFoodIngredients400JSONResponse Error
+
+func (response SearchFoodIngredients400JSONResponse) VisitSearchFoodIngredientsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SearchFoodIngredients401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response SearchFoodIngredients401JSONResponse) VisitSearchFoodIngredientsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SearchFoodIngredients403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response SearchFoodIngredients403JSONResponse) VisitSearchFoodIngredientsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SearchFoodIngredients404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response SearchFoodIngredients404JSONResponse) VisitSearchFoodIngredientsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListFoodPantryRequestObject struct {
+	Id WorkspaceID `json:"id"`
+}
+
+type ListFoodPantryResponseObject interface {
+	VisitListFoodPantryResponse(w http.ResponseWriter) error
+}
+
+type ListFoodPantry200JSONResponse FoodPantryList
+
+func (response ListFoodPantry200JSONResponse) VisitListFoodPantryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListFoodPantry401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response ListFoodPantry401JSONResponse) VisitListFoodPantryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListFoodPantry403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response ListFoodPantry403JSONResponse) VisitListFoodPantryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListFoodPantry404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response ListFoodPantry404JSONResponse) VisitListFoodPantryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateFoodPantryItemRequestObject struct {
+	Id   WorkspaceID `json:"id"`
+	Body *CreateFoodPantryItemJSONRequestBody
+}
+
+type CreateFoodPantryItemResponseObject interface {
+	VisitCreateFoodPantryItemResponse(w http.ResponseWriter) error
+}
+
+type CreateFoodPantryItem201JSONResponse FoodPantryItem
+
+func (response CreateFoodPantryItem201JSONResponse) VisitCreateFoodPantryItemResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateFoodPantryItem400JSONResponse Error
+
+func (response CreateFoodPantryItem400JSONResponse) VisitCreateFoodPantryItemResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateFoodPantryItem401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response CreateFoodPantryItem401JSONResponse) VisitCreateFoodPantryItemResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateFoodPantryItem403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response CreateFoodPantryItem403JSONResponse) VisitCreateFoodPantryItemResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateFoodPantryItem404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response CreateFoodPantryItem404JSONResponse) VisitCreateFoodPantryItemResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateFoodPantryItem409JSONResponse struct{ ConflictJSONResponse }
+
+func (response CreateFoodPantryItem409JSONResponse) VisitCreateFoodPantryItemResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteFoodPantryItemRequestObject struct {
+	Id  WorkspaceID `json:"id"`
+	Pid string      `json:"pid"`
+}
+
+type DeleteFoodPantryItemResponseObject interface {
+	VisitDeleteFoodPantryItemResponse(w http.ResponseWriter) error
+}
+
+type DeleteFoodPantryItem204Response struct {
+}
+
+func (response DeleteFoodPantryItem204Response) VisitDeleteFoodPantryItemResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteFoodPantryItem401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response DeleteFoodPantryItem401JSONResponse) VisitDeleteFoodPantryItemResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteFoodPantryItem403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response DeleteFoodPantryItem403JSONResponse) VisitDeleteFoodPantryItemResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteFoodPantryItem404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response DeleteFoodPantryItem404JSONResponse) VisitDeleteFoodPantryItemResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateFoodPantryItemRequestObject struct {
+	Id   WorkspaceID `json:"id"`
+	Pid  string      `json:"pid"`
+	Body *UpdateFoodPantryItemJSONRequestBody
+}
+
+type UpdateFoodPantryItemResponseObject interface {
+	VisitUpdateFoodPantryItemResponse(w http.ResponseWriter) error
+}
+
+type UpdateFoodPantryItem200JSONResponse FoodPantryItem
+
+func (response UpdateFoodPantryItem200JSONResponse) VisitUpdateFoodPantryItemResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateFoodPantryItem400JSONResponse Error
+
+func (response UpdateFoodPantryItem400JSONResponse) VisitUpdateFoodPantryItemResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateFoodPantryItem401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response UpdateFoodPantryItem401JSONResponse) VisitUpdateFoodPantryItemResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateFoodPantryItem403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response UpdateFoodPantryItem403JSONResponse) VisitUpdateFoodPantryItemResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateFoodPantryItem404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response UpdateFoodPantryItem404JSONResponse) VisitUpdateFoodPantryItemResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateFoodPantryItem409JSONResponse struct{ ConflictJSONResponse }
+
+func (response UpdateFoodPantryItem409JSONResponse) VisitUpdateFoodPantryItemResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdjustFoodPantryItemRequestObject struct {
+	Id   WorkspaceID `json:"id"`
+	Pid  string      `json:"pid"`
+	Body *AdjustFoodPantryItemJSONRequestBody
+}
+
+type AdjustFoodPantryItemResponseObject interface {
+	VisitAdjustFoodPantryItemResponse(w http.ResponseWriter) error
+}
+
+type AdjustFoodPantryItem200JSONResponse FoodPantryItem
+
+func (response AdjustFoodPantryItem200JSONResponse) VisitAdjustFoodPantryItemResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdjustFoodPantryItem400JSONResponse Error
+
+func (response AdjustFoodPantryItem400JSONResponse) VisitAdjustFoodPantryItemResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdjustFoodPantryItem401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response AdjustFoodPantryItem401JSONResponse) VisitAdjustFoodPantryItemResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdjustFoodPantryItem403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response AdjustFoodPantryItem403JSONResponse) VisitAdjustFoodPantryItemResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdjustFoodPantryItem404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response AdjustFoodPantryItem404JSONResponse) VisitAdjustFoodPantryItemResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdjustFoodPantryItem409JSONResponse struct{ ConflictJSONResponse }
+
+func (response AdjustFoodPantryItem409JSONResponse) VisitAdjustFoodPantryItemResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetFoodPlanRequestObject struct {
+	Id     WorkspaceID `json:"id"`
+	Params GetFoodPlanParams
+}
+
+type GetFoodPlanResponseObject interface {
+	VisitGetFoodPlanResponse(w http.ResponseWriter) error
+}
+
+type GetFoodPlan200JSONResponse FoodPlan
+
+func (response GetFoodPlan200JSONResponse) VisitGetFoodPlanResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetFoodPlan400JSONResponse Error
+
+func (response GetFoodPlan400JSONResponse) VisitGetFoodPlanResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetFoodPlan401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response GetFoodPlan401JSONResponse) VisitGetFoodPlanResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetFoodPlan403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response GetFoodPlan403JSONResponse) VisitGetFoodPlanResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetFoodPlan404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response GetFoodPlan404JSONResponse) VisitGetFoodPlanResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListFoodPlanCommentsRequestObject struct {
+	Id     WorkspaceID `json:"id"`
+	Params ListFoodPlanCommentsParams
+}
+
+type ListFoodPlanCommentsResponseObject interface {
+	VisitListFoodPlanCommentsResponse(w http.ResponseWriter) error
+}
+
+type ListFoodPlanComments200JSONResponse FoodPlanCommentList
+
+func (response ListFoodPlanComments200JSONResponse) VisitListFoodPlanCommentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListFoodPlanComments400JSONResponse Error
+
+func (response ListFoodPlanComments400JSONResponse) VisitListFoodPlanCommentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListFoodPlanComments401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response ListFoodPlanComments401JSONResponse) VisitListFoodPlanCommentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListFoodPlanComments403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response ListFoodPlanComments403JSONResponse) VisitListFoodPlanCommentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListFoodPlanComments404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response ListFoodPlanComments404JSONResponse) VisitListFoodPlanCommentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateFoodPlanCommentRequestObject struct {
+	Id   WorkspaceID `json:"id"`
+	Body *CreateFoodPlanCommentJSONRequestBody
+}
+
+type CreateFoodPlanCommentResponseObject interface {
+	VisitCreateFoodPlanCommentResponse(w http.ResponseWriter) error
+}
+
+type CreateFoodPlanComment201JSONResponse FoodPlanComment
+
+func (response CreateFoodPlanComment201JSONResponse) VisitCreateFoodPlanCommentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateFoodPlanComment400JSONResponse Error
+
+func (response CreateFoodPlanComment400JSONResponse) VisitCreateFoodPlanCommentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateFoodPlanComment401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response CreateFoodPlanComment401JSONResponse) VisitCreateFoodPlanCommentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateFoodPlanComment403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response CreateFoodPlanComment403JSONResponse) VisitCreateFoodPlanCommentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateFoodPlanComment404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response CreateFoodPlanComment404JSONResponse) VisitCreateFoodPlanCommentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteFoodPlanCommentRequestObject struct {
+	Id  WorkspaceID `json:"id"`
+	Cid string      `json:"cid"`
+}
+
+type DeleteFoodPlanCommentResponseObject interface {
+	VisitDeleteFoodPlanCommentResponse(w http.ResponseWriter) error
+}
+
+type DeleteFoodPlanComment204Response struct {
+}
+
+func (response DeleteFoodPlanComment204Response) VisitDeleteFoodPlanCommentResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteFoodPlanComment401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response DeleteFoodPlanComment401JSONResponse) VisitDeleteFoodPlanCommentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteFoodPlanComment403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response DeleteFoodPlanComment403JSONResponse) VisitDeleteFoodPlanCommentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteFoodPlanComment404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response DeleteFoodPlanComment404JSONResponse) VisitDeleteFoodPlanCommentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GenerateFoodPlanRequestObject struct {
+	Id   WorkspaceID `json:"id"`
+	Body *GenerateFoodPlanJSONRequestBody
+}
+
+type GenerateFoodPlanResponseObject interface {
+	VisitGenerateFoodPlanResponse(w http.ResponseWriter) error
+}
+
+type GenerateFoodPlan200JSONResponse FoodPlanGeneration
+
+func (response GenerateFoodPlan200JSONResponse) VisitGenerateFoodPlanResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GenerateFoodPlan400JSONResponse Error
+
+func (response GenerateFoodPlan400JSONResponse) VisitGenerateFoodPlanResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GenerateFoodPlan401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response GenerateFoodPlan401JSONResponse) VisitGenerateFoodPlanResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GenerateFoodPlan403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response GenerateFoodPlan403JSONResponse) VisitGenerateFoodPlanResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GenerateFoodPlan404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response GenerateFoodPlan404JSONResponse) VisitGenerateFoodPlanResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GenerateFoodPlan409JSONResponse struct{ ConflictJSONResponse }
+
+func (response GenerateFoodPlan409JSONResponse) VisitGenerateFoodPlanResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ClearFoodPlanSlotRequestObject struct {
+	Id     WorkspaceID        `json:"id"`
+	Day    openapi_types.Date `json:"day"`
+	Slot   FoodMeal           `json:"slot"`
+	Params ClearFoodPlanSlotParams
+}
+
+type ClearFoodPlanSlotResponseObject interface {
+	VisitClearFoodPlanSlotResponse(w http.ResponseWriter) error
+}
+
+type ClearFoodPlanSlot204Response struct {
+}
+
+func (response ClearFoodPlanSlot204Response) VisitClearFoodPlanSlotResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type ClearFoodPlanSlot400JSONResponse Error
+
+func (response ClearFoodPlanSlot400JSONResponse) VisitClearFoodPlanSlotResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ClearFoodPlanSlot401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response ClearFoodPlanSlot401JSONResponse) VisitClearFoodPlanSlotResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ClearFoodPlanSlot403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response ClearFoodPlanSlot403JSONResponse) VisitClearFoodPlanSlotResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ClearFoodPlanSlot404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response ClearFoodPlanSlot404JSONResponse) VisitClearFoodPlanSlotResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ClearFoodPlanSlot409JSONResponse struct{ ConflictJSONResponse }
+
+func (response ClearFoodPlanSlot409JSONResponse) VisitClearFoodPlanSlotResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetFoodPlanSlotRequestObject struct {
+	Id   WorkspaceID        `json:"id"`
+	Day  openapi_types.Date `json:"day"`
+	Slot FoodMeal           `json:"slot"`
+	Body *SetFoodPlanSlotJSONRequestBody
+}
+
+type SetFoodPlanSlotResponseObject interface {
+	VisitSetFoodPlanSlotResponse(w http.ResponseWriter) error
+}
+
+type SetFoodPlanSlot200JSONResponse FoodPlanEntry
+
+func (response SetFoodPlanSlot200JSONResponse) VisitSetFoodPlanSlotResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetFoodPlanSlot400JSONResponse Error
+
+func (response SetFoodPlanSlot400JSONResponse) VisitSetFoodPlanSlotResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetFoodPlanSlot401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response SetFoodPlanSlot401JSONResponse) VisitSetFoodPlanSlotResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetFoodPlanSlot403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response SetFoodPlanSlot403JSONResponse) VisitSetFoodPlanSlotResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetFoodPlanSlot404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response SetFoodPlanSlot404JSONResponse) VisitSetFoodPlanSlotResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetFoodPlanSlot409JSONResponse struct{ ConflictJSONResponse }
+
+func (response SetFoodPlanSlot409JSONResponse) VisitSetFoodPlanSlotResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SuggestFoodPlanAlternativesRequestObject struct {
+	Id   WorkspaceID        `json:"id"`
+	Day  openapi_types.Date `json:"day"`
+	Slot FoodMeal           `json:"slot"`
+	Body *SuggestFoodPlanAlternativesJSONRequestBody
+}
+
+type SuggestFoodPlanAlternativesResponseObject interface {
+	VisitSuggestFoodPlanAlternativesResponse(w http.ResponseWriter) error
+}
+
+type SuggestFoodPlanAlternatives200JSONResponse FoodPlanAlternatives
+
+func (response SuggestFoodPlanAlternatives200JSONResponse) VisitSuggestFoodPlanAlternativesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SuggestFoodPlanAlternatives400JSONResponse Error
+
+func (response SuggestFoodPlanAlternatives400JSONResponse) VisitSuggestFoodPlanAlternativesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SuggestFoodPlanAlternatives401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response SuggestFoodPlanAlternatives401JSONResponse) VisitSuggestFoodPlanAlternativesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SuggestFoodPlanAlternatives403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response SuggestFoodPlanAlternatives403JSONResponse) VisitSuggestFoodPlanAlternativesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SuggestFoodPlanAlternatives404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response SuggestFoodPlanAlternatives404JSONResponse) VisitSuggestFoodPlanAlternativesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CookFoodPlanSlotRequestObject struct {
+	Id   WorkspaceID        `json:"id"`
+	Day  openapi_types.Date `json:"day"`
+	Slot FoodMeal           `json:"slot"`
+	Body *CookFoodPlanSlotJSONRequestBody
+}
+
+type CookFoodPlanSlotResponseObject interface {
+	VisitCookFoodPlanSlotResponse(w http.ResponseWriter) error
+}
+
+type CookFoodPlanSlot200JSONResponse FoodPlanEntry
+
+func (response CookFoodPlanSlot200JSONResponse) VisitCookFoodPlanSlotResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CookFoodPlanSlot400JSONResponse Error
+
+func (response CookFoodPlanSlot400JSONResponse) VisitCookFoodPlanSlotResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CookFoodPlanSlot401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response CookFoodPlanSlot401JSONResponse) VisitCookFoodPlanSlotResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CookFoodPlanSlot403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response CookFoodPlanSlot403JSONResponse) VisitCookFoodPlanSlotResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CookFoodPlanSlot404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response CookFoodPlanSlot404JSONResponse) VisitCookFoodPlanSlotResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CookFoodPlanSlot409JSONResponse struct{ ConflictJSONResponse }
+
+func (response CookFoodPlanSlot409JSONResponse) VisitCookFoodPlanSlotResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MoveFoodPlanSlotRequestObject struct {
+	Id   WorkspaceID        `json:"id"`
+	Day  openapi_types.Date `json:"day"`
+	Slot FoodMeal           `json:"slot"`
+	Body *MoveFoodPlanSlotJSONRequestBody
+}
+
+type MoveFoodPlanSlotResponseObject interface {
+	VisitMoveFoodPlanSlotResponse(w http.ResponseWriter) error
+}
+
+type MoveFoodPlanSlot200JSONResponse FoodPlanEntry
+
+func (response MoveFoodPlanSlot200JSONResponse) VisitMoveFoodPlanSlotResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MoveFoodPlanSlot400JSONResponse Error
+
+func (response MoveFoodPlanSlot400JSONResponse) VisitMoveFoodPlanSlotResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MoveFoodPlanSlot401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response MoveFoodPlanSlot401JSONResponse) VisitMoveFoodPlanSlotResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MoveFoodPlanSlot403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response MoveFoodPlanSlot403JSONResponse) VisitMoveFoodPlanSlotResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MoveFoodPlanSlot404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response MoveFoodPlanSlot404JSONResponse) VisitMoveFoodPlanSlotResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MoveFoodPlanSlot409JSONResponse struct{ ConflictJSONResponse }
+
+func (response MoveFoodPlanSlot409JSONResponse) VisitMoveFoodPlanSlotResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReopenFoodPlanSlotRequestObject struct {
+	Id   WorkspaceID        `json:"id"`
+	Day  openapi_types.Date `json:"day"`
+	Slot FoodMeal           `json:"slot"`
+	Body *ReopenFoodPlanSlotJSONRequestBody
+}
+
+type ReopenFoodPlanSlotResponseObject interface {
+	VisitReopenFoodPlanSlotResponse(w http.ResponseWriter) error
+}
+
+type ReopenFoodPlanSlot200JSONResponse FoodPlanEntry
+
+func (response ReopenFoodPlanSlot200JSONResponse) VisitReopenFoodPlanSlotResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReopenFoodPlanSlot400JSONResponse Error
+
+func (response ReopenFoodPlanSlot400JSONResponse) VisitReopenFoodPlanSlotResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReopenFoodPlanSlot401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response ReopenFoodPlanSlot401JSONResponse) VisitReopenFoodPlanSlotResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReopenFoodPlanSlot403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response ReopenFoodPlanSlot403JSONResponse) VisitReopenFoodPlanSlotResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReopenFoodPlanSlot404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response ReopenFoodPlanSlot404JSONResponse) VisitReopenFoodPlanSlotResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReopenFoodPlanSlot409JSONResponse struct{ ConflictJSONResponse }
+
+func (response ReopenFoodPlanSlot409JSONResponse) VisitReopenFoodPlanSlotResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SkipFoodPlanSlotRequestObject struct {
+	Id   WorkspaceID        `json:"id"`
+	Day  openapi_types.Date `json:"day"`
+	Slot FoodMeal           `json:"slot"`
+	Body *SkipFoodPlanSlotJSONRequestBody
+}
+
+type SkipFoodPlanSlotResponseObject interface {
+	VisitSkipFoodPlanSlotResponse(w http.ResponseWriter) error
+}
+
+type SkipFoodPlanSlot200JSONResponse FoodPlanEntry
+
+func (response SkipFoodPlanSlot200JSONResponse) VisitSkipFoodPlanSlotResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SkipFoodPlanSlot400JSONResponse Error
+
+func (response SkipFoodPlanSlot400JSONResponse) VisitSkipFoodPlanSlotResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SkipFoodPlanSlot401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response SkipFoodPlanSlot401JSONResponse) VisitSkipFoodPlanSlotResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SkipFoodPlanSlot403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response SkipFoodPlanSlot403JSONResponse) VisitSkipFoodPlanSlotResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SkipFoodPlanSlot404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response SkipFoodPlanSlot404JSONResponse) VisitSkipFoodPlanSlotResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SkipFoodPlanSlot409JSONResponse struct{ ConflictJSONResponse }
+
+func (response SkipFoodPlanSlot409JSONResponse) VisitSkipFoodPlanSlotResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetFoodWriteoffPreviewRequestObject struct {
+	Id   WorkspaceID        `json:"id"`
+	Day  openapi_types.Date `json:"day"`
+	Slot FoodMeal           `json:"slot"`
+}
+
+type GetFoodWriteoffPreviewResponseObject interface {
+	VisitGetFoodWriteoffPreviewResponse(w http.ResponseWriter) error
+}
+
+type GetFoodWriteoffPreview200JSONResponse FoodWriteoffPreview
+
+func (response GetFoodWriteoffPreview200JSONResponse) VisitGetFoodWriteoffPreviewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetFoodWriteoffPreview400JSONResponse Error
+
+func (response GetFoodWriteoffPreview400JSONResponse) VisitGetFoodWriteoffPreviewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetFoodWriteoffPreview401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response GetFoodWriteoffPreview401JSONResponse) VisitGetFoodWriteoffPreviewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetFoodWriteoffPreview403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response GetFoodWriteoffPreview403JSONResponse) VisitGetFoodWriteoffPreviewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetFoodWriteoffPreview404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response GetFoodWriteoffPreview404JSONResponse) VisitGetFoodWriteoffPreviewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetFoodPrefsRequestObject struct {
+	Id WorkspaceID `json:"id"`
+}
+
+type GetFoodPrefsResponseObject interface {
+	VisitGetFoodPrefsResponse(w http.ResponseWriter) error
+}
+
+type GetFoodPrefs200JSONResponse FoodPrefs
+
+func (response GetFoodPrefs200JSONResponse) VisitGetFoodPrefsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetFoodPrefs401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response GetFoodPrefs401JSONResponse) VisitGetFoodPrefsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetFoodPrefs403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response GetFoodPrefs403JSONResponse) VisitGetFoodPrefsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetFoodPrefs404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response GetFoodPrefs404JSONResponse) VisitGetFoodPrefsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateFoodPrefsRequestObject struct {
+	Id   WorkspaceID `json:"id"`
+	Body *UpdateFoodPrefsJSONRequestBody
+}
+
+type UpdateFoodPrefsResponseObject interface {
+	VisitUpdateFoodPrefsResponse(w http.ResponseWriter) error
+}
+
+type UpdateFoodPrefs200JSONResponse FoodPrefs
+
+func (response UpdateFoodPrefs200JSONResponse) VisitUpdateFoodPrefsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateFoodPrefs400JSONResponse Error
+
+func (response UpdateFoodPrefs400JSONResponse) VisitUpdateFoodPrefsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateFoodPrefs401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response UpdateFoodPrefs401JSONResponse) VisitUpdateFoodPrefsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateFoodPrefs403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response UpdateFoodPrefs403JSONResponse) VisitUpdateFoodPrefsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateFoodPrefs404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response UpdateFoodPrefs404JSONResponse) VisitUpdateFoodPrefsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMyFoodPrefsRequestObject struct {
+	Id WorkspaceID `json:"id"`
+}
+
+type GetMyFoodPrefsResponseObject interface {
+	VisitGetMyFoodPrefsResponse(w http.ResponseWriter) error
+}
+
+type GetMyFoodPrefs200JSONResponse FoodMemberPrefs
+
+func (response GetMyFoodPrefs200JSONResponse) VisitGetMyFoodPrefsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMyFoodPrefs401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response GetMyFoodPrefs401JSONResponse) VisitGetMyFoodPrefsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMyFoodPrefs403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response GetMyFoodPrefs403JSONResponse) VisitGetMyFoodPrefsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMyFoodPrefs404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response GetMyFoodPrefs404JSONResponse) VisitGetMyFoodPrefsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateMyFoodPrefsRequestObject struct {
+	Id   WorkspaceID `json:"id"`
+	Body *UpdateMyFoodPrefsJSONRequestBody
+}
+
+type UpdateMyFoodPrefsResponseObject interface {
+	VisitUpdateMyFoodPrefsResponse(w http.ResponseWriter) error
+}
+
+type UpdateMyFoodPrefs200JSONResponse FoodMemberPrefs
+
+func (response UpdateMyFoodPrefs200JSONResponse) VisitUpdateMyFoodPrefsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateMyFoodPrefs400JSONResponse Error
+
+func (response UpdateMyFoodPrefs400JSONResponse) VisitUpdateMyFoodPrefsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateMyFoodPrefs401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response UpdateMyFoodPrefs401JSONResponse) VisitUpdateMyFoodPrefsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateMyFoodPrefs403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response UpdateMyFoodPrefs403JSONResponse) VisitUpdateMyFoodPrefsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateMyFoodPrefs404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response UpdateMyFoodPrefs404JSONResponse) VisitUpdateMyFoodPrefsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteMyFoodNoteRequestObject struct {
+	Id  WorkspaceID `json:"id"`
+	Nid string      `json:"nid"`
+}
+
+type DeleteMyFoodNoteResponseObject interface {
+	VisitDeleteMyFoodNoteResponse(w http.ResponseWriter) error
+}
+
+type DeleteMyFoodNote204Response struct {
+}
+
+func (response DeleteMyFoodNote204Response) VisitDeleteMyFoodNoteResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteMyFoodNote401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response DeleteMyFoodNote401JSONResponse) VisitDeleteMyFoodNoteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteMyFoodNote403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response DeleteMyFoodNote403JSONResponse) VisitDeleteMyFoodNoteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteMyFoodNote404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response DeleteMyFoodNote404JSONResponse) VisitDeleteMyFoodNoteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListFoodProposalsRequestObject struct {
+	Id     WorkspaceID `json:"id"`
+	Params ListFoodProposalsParams
+}
+
+type ListFoodProposalsResponseObject interface {
+	VisitListFoodProposalsResponse(w http.ResponseWriter) error
+}
+
+type ListFoodProposals200JSONResponse FoodProposalList
+
+func (response ListFoodProposals200JSONResponse) VisitListFoodProposalsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListFoodProposals400JSONResponse Error
+
+func (response ListFoodProposals400JSONResponse) VisitListFoodProposalsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListFoodProposals401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response ListFoodProposals401JSONResponse) VisitListFoodProposalsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListFoodProposals403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response ListFoodProposals403JSONResponse) VisitListFoodProposalsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListFoodProposals404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response ListFoodProposals404JSONResponse) VisitListFoodProposalsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetFoodProposalRequestObject struct {
+	Id  WorkspaceID `json:"id"`
+	Pid string      `json:"pid"`
+}
+
+type GetFoodProposalResponseObject interface {
+	VisitGetFoodProposalResponse(w http.ResponseWriter) error
+}
+
+type GetFoodProposal200JSONResponse FoodProposal
+
+func (response GetFoodProposal200JSONResponse) VisitGetFoodProposalResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetFoodProposal401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response GetFoodProposal401JSONResponse) VisitGetFoodProposalResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetFoodProposal403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response GetFoodProposal403JSONResponse) VisitGetFoodProposalResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetFoodProposal404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response GetFoodProposal404JSONResponse) VisitGetFoodProposalResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ApplyFoodProposalRequestObject struct {
+	Id   WorkspaceID `json:"id"`
+	Pid  string      `json:"pid"`
+	Body *ApplyFoodProposalJSONRequestBody
+}
+
+type ApplyFoodProposalResponseObject interface {
+	VisitApplyFoodProposalResponse(w http.ResponseWriter) error
+}
+
+type ApplyFoodProposal200JSONResponse FoodProposal
+
+func (response ApplyFoodProposal200JSONResponse) VisitApplyFoodProposalResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ApplyFoodProposal400JSONResponse Error
+
+func (response ApplyFoodProposal400JSONResponse) VisitApplyFoodProposalResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ApplyFoodProposal401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response ApplyFoodProposal401JSONResponse) VisitApplyFoodProposalResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ApplyFoodProposal403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response ApplyFoodProposal403JSONResponse) VisitApplyFoodProposalResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ApplyFoodProposal404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response ApplyFoodProposal404JSONResponse) VisitApplyFoodProposalResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ApplyFoodProposal409JSONResponse struct{ ConflictJSONResponse }
+
+func (response ApplyFoodProposal409JSONResponse) VisitApplyFoodProposalResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ApplyFoodProposalPersonalRequestObject struct {
+	Id   WorkspaceID `json:"id"`
+	Pid  string      `json:"pid"`
+	Body *ApplyFoodProposalPersonalJSONRequestBody
+}
+
+type ApplyFoodProposalPersonalResponseObject interface {
+	VisitApplyFoodProposalPersonalResponse(w http.ResponseWriter) error
+}
+
+type ApplyFoodProposalPersonal200JSONResponse FoodProposal
+
+func (response ApplyFoodProposalPersonal200JSONResponse) VisitApplyFoodProposalPersonalResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ApplyFoodProposalPersonal400JSONResponse Error
+
+func (response ApplyFoodProposalPersonal400JSONResponse) VisitApplyFoodProposalPersonalResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ApplyFoodProposalPersonal401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response ApplyFoodProposalPersonal401JSONResponse) VisitApplyFoodProposalPersonalResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ApplyFoodProposalPersonal403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response ApplyFoodProposalPersonal403JSONResponse) VisitApplyFoodProposalPersonalResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ApplyFoodProposalPersonal404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response ApplyFoodProposalPersonal404JSONResponse) VisitApplyFoodProposalPersonalResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ApplyFoodProposalPersonal409JSONResponse struct{ ConflictJSONResponse }
+
+func (response ApplyFoodProposalPersonal409JSONResponse) VisitApplyFoodProposalPersonalResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DropFoodProposalPersonalRequestObject struct {
+	Id  WorkspaceID `json:"id"`
+	Pid string      `json:"pid"`
+}
+
+type DropFoodProposalPersonalResponseObject interface {
+	VisitDropFoodProposalPersonalResponse(w http.ResponseWriter) error
+}
+
+type DropFoodProposalPersonal200JSONResponse FoodProposal
+
+func (response DropFoodProposalPersonal200JSONResponse) VisitDropFoodProposalPersonalResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DropFoodProposalPersonal400JSONResponse Error
+
+func (response DropFoodProposalPersonal400JSONResponse) VisitDropFoodProposalPersonalResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DropFoodProposalPersonal401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response DropFoodProposalPersonal401JSONResponse) VisitDropFoodProposalPersonalResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DropFoodProposalPersonal403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response DropFoodProposalPersonal403JSONResponse) VisitDropFoodProposalPersonalResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DropFoodProposalPersonal404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response DropFoodProposalPersonal404JSONResponse) VisitDropFoodProposalPersonalResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RejectFoodProposalRequestObject struct {
+	Id  WorkspaceID `json:"id"`
+	Pid string      `json:"pid"`
+}
+
+type RejectFoodProposalResponseObject interface {
+	VisitRejectFoodProposalResponse(w http.ResponseWriter) error
+}
+
+type RejectFoodProposal200JSONResponse FoodProposal
+
+func (response RejectFoodProposal200JSONResponse) VisitRejectFoodProposalResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RejectFoodProposal401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response RejectFoodProposal401JSONResponse) VisitRejectFoodProposalResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RejectFoodProposal403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response RejectFoodProposal403JSONResponse) VisitRejectFoodProposalResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RejectFoodProposal404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response RejectFoodProposal404JSONResponse) VisitRejectFoodProposalResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SearchFoodRecipesRequestObject struct {
+	Id     WorkspaceID `json:"id"`
+	Params SearchFoodRecipesParams
+}
+
+type SearchFoodRecipesResponseObject interface {
+	VisitSearchFoodRecipesResponse(w http.ResponseWriter) error
+}
+
+type SearchFoodRecipes200JSONResponse FoodRecipeList
+
+func (response SearchFoodRecipes200JSONResponse) VisitSearchFoodRecipesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SearchFoodRecipes400JSONResponse Error
+
+func (response SearchFoodRecipes400JSONResponse) VisitSearchFoodRecipesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SearchFoodRecipes401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response SearchFoodRecipes401JSONResponse) VisitSearchFoodRecipesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SearchFoodRecipes403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response SearchFoodRecipes403JSONResponse) VisitSearchFoodRecipesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SearchFoodRecipes404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response SearchFoodRecipes404JSONResponse) VisitSearchFoodRecipesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateFoodRecipeRequestObject struct {
+	Id   WorkspaceID `json:"id"`
+	Body *CreateFoodRecipeJSONRequestBody
+}
+
+type CreateFoodRecipeResponseObject interface {
+	VisitCreateFoodRecipeResponse(w http.ResponseWriter) error
+}
+
+type CreateFoodRecipe201JSONResponse FoodRecipeCard
+
+func (response CreateFoodRecipe201JSONResponse) VisitCreateFoodRecipeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateFoodRecipe400JSONResponse Error
+
+func (response CreateFoodRecipe400JSONResponse) VisitCreateFoodRecipeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateFoodRecipe401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response CreateFoodRecipe401JSONResponse) VisitCreateFoodRecipeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateFoodRecipe403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response CreateFoodRecipe403JSONResponse) VisitCreateFoodRecipeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateFoodRecipe404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response CreateFoodRecipe404JSONResponse) VisitCreateFoodRecipeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteFoodRecipeRequestObject struct {
+	Id  WorkspaceID `json:"id"`
+	Rid string      `json:"rid"`
+}
+
+type DeleteFoodRecipeResponseObject interface {
+	VisitDeleteFoodRecipeResponse(w http.ResponseWriter) error
+}
+
+type DeleteFoodRecipe204Response struct {
+}
+
+func (response DeleteFoodRecipe204Response) VisitDeleteFoodRecipeResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteFoodRecipe401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response DeleteFoodRecipe401JSONResponse) VisitDeleteFoodRecipeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteFoodRecipe403JSONResponse Error
+
+func (response DeleteFoodRecipe403JSONResponse) VisitDeleteFoodRecipeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteFoodRecipe404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response DeleteFoodRecipe404JSONResponse) VisitDeleteFoodRecipeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetFoodRecipeRequestObject struct {
+	Id     WorkspaceID `json:"id"`
+	Rid    string      `json:"rid"`
+	Params GetFoodRecipeParams
+}
+
+type GetFoodRecipeResponseObject interface {
+	VisitGetFoodRecipeResponse(w http.ResponseWriter) error
+}
+
+type GetFoodRecipe200JSONResponse FoodRecipeCard
+
+func (response GetFoodRecipe200JSONResponse) VisitGetFoodRecipeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetFoodRecipe400JSONResponse Error
+
+func (response GetFoodRecipe400JSONResponse) VisitGetFoodRecipeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetFoodRecipe401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response GetFoodRecipe401JSONResponse) VisitGetFoodRecipeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetFoodRecipe403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response GetFoodRecipe403JSONResponse) VisitGetFoodRecipeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetFoodRecipe404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response GetFoodRecipe404JSONResponse) VisitGetFoodRecipeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateFoodRecipeRequestObject struct {
+	Id   WorkspaceID `json:"id"`
+	Rid  string      `json:"rid"`
+	Body *UpdateFoodRecipeJSONRequestBody
+}
+
+type UpdateFoodRecipeResponseObject interface {
+	VisitUpdateFoodRecipeResponse(w http.ResponseWriter) error
+}
+
+type UpdateFoodRecipe200JSONResponse FoodRecipeCard
+
+func (response UpdateFoodRecipe200JSONResponse) VisitUpdateFoodRecipeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateFoodRecipe400JSONResponse Error
+
+func (response UpdateFoodRecipe400JSONResponse) VisitUpdateFoodRecipeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateFoodRecipe401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response UpdateFoodRecipe401JSONResponse) VisitUpdateFoodRecipeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateFoodRecipe403JSONResponse Error
+
+func (response UpdateFoodRecipe403JSONResponse) VisitUpdateFoodRecipeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateFoodRecipe404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response UpdateFoodRecipe404JSONResponse) VisitUpdateFoodRecipeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetFoodRecipeFeedbackRequestObject struct {
+	Id   WorkspaceID `json:"id"`
+	Rid  string      `json:"rid"`
+	Body *SetFoodRecipeFeedbackJSONRequestBody
+}
+
+type SetFoodRecipeFeedbackResponseObject interface {
+	VisitSetFoodRecipeFeedbackResponse(w http.ResponseWriter) error
+}
+
+type SetFoodRecipeFeedback200JSONResponse FoodMyFeedback
+
+func (response SetFoodRecipeFeedback200JSONResponse) VisitSetFoodRecipeFeedbackResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetFoodRecipeFeedback400JSONResponse Error
+
+func (response SetFoodRecipeFeedback400JSONResponse) VisitSetFoodRecipeFeedbackResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetFoodRecipeFeedback401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response SetFoodRecipeFeedback401JSONResponse) VisitSetFoodRecipeFeedbackResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetFoodRecipeFeedback403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response SetFoodRecipeFeedback403JSONResponse) VisitSetFoodRecipeFeedbackResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetFoodRecipeFeedback404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response SetFoodRecipeFeedback404JSONResponse) VisitSetFoodRecipeFeedbackResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetFoodShoppingRequestObject struct {
+	Id     WorkspaceID `json:"id"`
+	Params GetFoodShoppingParams
+}
+
+type GetFoodShoppingResponseObject interface {
+	VisitGetFoodShoppingResponse(w http.ResponseWriter) error
+}
+
+type GetFoodShopping200JSONResponse FoodShoppingList
+
+func (response GetFoodShopping200JSONResponse) VisitGetFoodShoppingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetFoodShopping400JSONResponse Error
+
+func (response GetFoodShopping400JSONResponse) VisitGetFoodShoppingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetFoodShopping401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response GetFoodShopping401JSONResponse) VisitGetFoodShoppingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetFoodShopping403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response GetFoodShopping403JSONResponse) VisitGetFoodShoppingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetFoodShopping404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response GetFoodShopping404JSONResponse) VisitGetFoodShoppingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetFoodShoppingExportRequestObject struct {
+	Id     WorkspaceID `json:"id"`
+	Params GetFoodShoppingExportParams
+}
+
+type GetFoodShoppingExportResponseObject interface {
+	VisitGetFoodShoppingExportResponse(w http.ResponseWriter) error
+}
+
+type GetFoodShoppingExport200TextResponse string
+
+func (response GetFoodShoppingExport200TextResponse) VisitGetFoodShoppingExportResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "text/plain")
+	w.WriteHeader(200)
+
+	_, err := w.Write([]byte(fmt.Sprint(response)))
+	return err
+}
+
+type GetFoodShoppingExport400JSONResponse Error
+
+func (response GetFoodShoppingExport400JSONResponse) VisitGetFoodShoppingExportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetFoodShoppingExport401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response GetFoodShoppingExport401JSONResponse) VisitGetFoodShoppingExportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetFoodShoppingExport403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response GetFoodShoppingExport403JSONResponse) VisitGetFoodShoppingExportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetFoodShoppingExport404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response GetFoodShoppingExport404JSONResponse) VisitGetFoodShoppingExportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateFoodShoppingManualRequestObject struct {
+	Id   WorkspaceID `json:"id"`
+	Body *CreateFoodShoppingManualJSONRequestBody
+}
+
+type CreateFoodShoppingManualResponseObject interface {
+	VisitCreateFoodShoppingManualResponse(w http.ResponseWriter) error
+}
+
+type CreateFoodShoppingManual201JSONResponse FoodShoppingManualList
+
+func (response CreateFoodShoppingManual201JSONResponse) VisitCreateFoodShoppingManualResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateFoodShoppingManual400JSONResponse Error
+
+func (response CreateFoodShoppingManual400JSONResponse) VisitCreateFoodShoppingManualResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateFoodShoppingManual401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response CreateFoodShoppingManual401JSONResponse) VisitCreateFoodShoppingManualResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateFoodShoppingManual403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response CreateFoodShoppingManual403JSONResponse) VisitCreateFoodShoppingManualResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateFoodShoppingManual404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response CreateFoodShoppingManual404JSONResponse) VisitCreateFoodShoppingManualResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateFoodShoppingManual409JSONResponse struct{ ConflictJSONResponse }
+
+func (response CreateFoodShoppingManual409JSONResponse) VisitCreateFoodShoppingManualResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteFoodShoppingManualRequestObject struct {
+	Id  WorkspaceID `json:"id"`
+	Mid string      `json:"mid"`
+}
+
+type DeleteFoodShoppingManualResponseObject interface {
+	VisitDeleteFoodShoppingManualResponse(w http.ResponseWriter) error
+}
+
+type DeleteFoodShoppingManual204Response struct {
+}
+
+func (response DeleteFoodShoppingManual204Response) VisitDeleteFoodShoppingManualResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteFoodShoppingManual401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response DeleteFoodShoppingManual401JSONResponse) VisitDeleteFoodShoppingManualResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteFoodShoppingManual403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response DeleteFoodShoppingManual403JSONResponse) VisitDeleteFoodShoppingManualResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteFoodShoppingManual404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response DeleteFoodShoppingManual404JSONResponse) VisitDeleteFoodShoppingManualResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdjustFoodShoppingManualRequestObject struct {
+	Id   WorkspaceID `json:"id"`
+	Mid  string      `json:"mid"`
+	Body *AdjustFoodShoppingManualJSONRequestBody
+}
+
+type AdjustFoodShoppingManualResponseObject interface {
+	VisitAdjustFoodShoppingManualResponse(w http.ResponseWriter) error
+}
+
+type AdjustFoodShoppingManual200JSONResponse FoodShoppingManual
+
+func (response AdjustFoodShoppingManual200JSONResponse) VisitAdjustFoodShoppingManualResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdjustFoodShoppingManual400JSONResponse Error
+
+func (response AdjustFoodShoppingManual400JSONResponse) VisitAdjustFoodShoppingManualResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdjustFoodShoppingManual401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response AdjustFoodShoppingManual401JSONResponse) VisitAdjustFoodShoppingManualResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdjustFoodShoppingManual403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response AdjustFoodShoppingManual403JSONResponse) VisitAdjustFoodShoppingManualResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdjustFoodShoppingManual404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response AdjustFoodShoppingManual404JSONResponse) VisitAdjustFoodShoppingManualResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdjustFoodShoppingManual409JSONResponse struct{ ConflictJSONResponse }
+
+func (response AdjustFoodShoppingManual409JSONResponse) VisitAdjustFoodShoppingManualResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetFoodShoppingBoughtRequestObject struct {
+	Id   WorkspaceID `json:"id"`
+	Key  string      `json:"key"`
+	Body *SetFoodShoppingBoughtJSONRequestBody
+}
+
+type SetFoodShoppingBoughtResponseObject interface {
+	VisitSetFoodShoppingBoughtResponse(w http.ResponseWriter) error
+}
+
+type SetFoodShoppingBought200JSONResponse FoodShoppingBought
+
+func (response SetFoodShoppingBought200JSONResponse) VisitSetFoodShoppingBoughtResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetFoodShoppingBought400JSONResponse Error
+
+func (response SetFoodShoppingBought400JSONResponse) VisitSetFoodShoppingBoughtResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetFoodShoppingBought401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response SetFoodShoppingBought401JSONResponse) VisitSetFoodShoppingBoughtResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetFoodShoppingBought403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response SetFoodShoppingBought403JSONResponse) VisitSetFoodShoppingBoughtResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetFoodShoppingBought404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response SetFoodShoppingBought404JSONResponse) VisitSetFoodShoppingBoughtResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetFoodShoppingBought409JSONResponse struct{ ConflictJSONResponse }
+
+func (response SetFoodShoppingBought409JSONResponse) VisitSetFoodShoppingBoughtResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetFoodShoppingOverrideRequestObject struct {
+	Id   WorkspaceID `json:"id"`
+	Key  string      `json:"key"`
+	Body *SetFoodShoppingOverrideJSONRequestBody
+}
+
+type SetFoodShoppingOverrideResponseObject interface {
+	VisitSetFoodShoppingOverrideResponse(w http.ResponseWriter) error
+}
+
+type SetFoodShoppingOverride200JSONResponse FoodShoppingOverride
+
+func (response SetFoodShoppingOverride200JSONResponse) VisitSetFoodShoppingOverrideResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetFoodShoppingOverride400JSONResponse Error
+
+func (response SetFoodShoppingOverride400JSONResponse) VisitSetFoodShoppingOverrideResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetFoodShoppingOverride401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response SetFoodShoppingOverride401JSONResponse) VisitSetFoodShoppingOverrideResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetFoodShoppingOverride403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response SetFoodShoppingOverride403JSONResponse) VisitSetFoodShoppingOverrideResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetFoodShoppingOverride404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response SetFoodShoppingOverride404JSONResponse) VisitSetFoodShoppingOverrideResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response); err != nil {
@@ -9023,6 +16602,141 @@ type StrictServerInterface interface {
 	// UpdateCraftCategory Change a category
 	// (PUT /workspaces/{id}/categories/{ref_id})
 	UpdateCraftCategory(ctx context.Context, request UpdateCraftCategoryRequestObject) (UpdateCraftCategoryResponseObject, error)
+	// RemoveFoodFavorite Unmark a favourite of the space
+	// (DELETE /workspaces/{id}/food/favorites/{rid})
+	RemoveFoodFavorite(ctx context.Context, request RemoveFoodFavoriteRequestObject) (RemoveFoodFavoriteResponseObject, error)
+	// AddFoodFavorite Mark a recipe as a favourite of the space
+	// (PUT /workspaces/{id}/food/favorites/{rid})
+	AddFoodFavorite(ctx context.Context, request AddFoodFavoriteRequestObject) (AddFoodFavoriteResponseObject, error)
+	// SearchFoodIngredients Search the ingredient dictionary
+	// (GET /workspaces/{id}/food/ingredients)
+	SearchFoodIngredients(ctx context.Context, request SearchFoodIngredientsRequestObject) (SearchFoodIngredientsResponseObject, error)
+	// ListFoodPantry What is at home
+	// (GET /workspaces/{id}/food/pantry)
+	ListFoodPantry(ctx context.Context, request ListFoodPantryRequestObject) (ListFoodPantryResponseObject, error)
+	// CreateFoodPantryItem Add a product at home
+	// (POST /workspaces/{id}/food/pantry)
+	CreateFoodPantryItem(ctx context.Context, request CreateFoodPantryItemRequestObject) (CreateFoodPantryItemResponseObject, error)
+	// DeleteFoodPantryItem Remove a pantry row
+	// (DELETE /workspaces/{id}/food/pantry/{pid})
+	DeleteFoodPantryItem(ctx context.Context, request DeleteFoodPantryItemRequestObject) (DeleteFoodPantryItemResponseObject, error)
+	// UpdateFoodPantryItem Change a pantry row
+	// (PATCH /workspaces/{id}/food/pantry/{pid})
+	UpdateFoodPantryItem(ctx context.Context, request UpdateFoodPantryItemRequestObject) (UpdateFoodPantryItemResponseObject, error)
+	// AdjustFoodPantryItem Change a quantity by a delta
+	// (POST /workspaces/{id}/food/pantry/{pid}/adjust)
+	AdjustFoodPantryItem(ctx context.Context, request AdjustFoodPantryItemRequestObject) (AdjustFoodPantryItemResponseObject, error)
+	// GetFoodPlan Week plan of a food space
+	// (GET /workspaces/{id}/food/plan)
+	GetFoodPlan(ctx context.Context, request GetFoodPlanRequestObject) (GetFoodPlanResponseObject, error)
+	// ListFoodPlanComments Comments of a plan week
+	// (GET /workspaces/{id}/food/plan/comments)
+	ListFoodPlanComments(ctx context.Context, request ListFoodPlanCommentsRequestObject) (ListFoodPlanCommentsResponseObject, error)
+	// CreateFoodPlanComment Comment on a plan day or slot
+	// (POST /workspaces/{id}/food/plan/comments)
+	CreateFoodPlanComment(ctx context.Context, request CreateFoodPlanCommentRequestObject) (CreateFoodPlanCommentResponseObject, error)
+	// DeleteFoodPlanComment Delete a plan comment
+	// (DELETE /workspaces/{id}/food/plan/comments/{cid})
+	DeleteFoodPlanComment(ctx context.Context, request DeleteFoodPlanCommentRequestObject) (DeleteFoodPlanCommentResponseObject, error)
+	// GenerateFoodPlan Fill the week with suggested dishes
+	// (POST /workspaces/{id}/food/plan/generate)
+	GenerateFoodPlan(ctx context.Context, request GenerateFoodPlanRequestObject) (GenerateFoodPlanResponseObject, error)
+	// ClearFoodPlanSlot Remove the dish from a plan slot
+	// (DELETE /workspaces/{id}/food/plan/{day}/{slot})
+	ClearFoodPlanSlot(ctx context.Context, request ClearFoodPlanSlotRequestObject) (ClearFoodPlanSlotResponseObject, error)
+	// SetFoodPlanSlot Put a recipe into a plan slot
+	// (PUT /workspaces/{id}/food/plan/{day}/{slot})
+	SetFoodPlanSlot(ctx context.Context, request SetFoodPlanSlotRequestObject) (SetFoodPlanSlotResponseObject, error)
+	// SuggestFoodPlanAlternatives Suggest replacements for a plan slot
+	// (POST /workspaces/{id}/food/plan/{day}/{slot}/alternatives)
+	SuggestFoodPlanAlternatives(ctx context.Context, request SuggestFoodPlanAlternativesRequestObject) (SuggestFoodPlanAlternativesResponseObject, error)
+	// CookFoodPlanSlot Mark a plan slot cooked with a write-off
+	// (POST /workspaces/{id}/food/plan/{day}/{slot}/cooked)
+	CookFoodPlanSlot(ctx context.Context, request CookFoodPlanSlotRequestObject) (CookFoodPlanSlotResponseObject, error)
+	// MoveFoodPlanSlot Move a skipped entry to an empty slot
+	// (POST /workspaces/{id}/food/plan/{day}/{slot}/move)
+	MoveFoodPlanSlot(ctx context.Context, request MoveFoodPlanSlotRequestObject) (MoveFoodPlanSlotResponseObject, error)
+	// ReopenFoodPlanSlot Return a cooked or skipped slot to planned
+	// (POST /workspaces/{id}/food/plan/{day}/{slot}/reopen)
+	ReopenFoodPlanSlot(ctx context.Context, request ReopenFoodPlanSlotRequestObject) (ReopenFoodPlanSlotResponseObject, error)
+	// SkipFoodPlanSlot Mark a plan slot skipped
+	// (POST /workspaces/{id}/food/plan/{day}/{slot}/skip)
+	SkipFoodPlanSlot(ctx context.Context, request SkipFoodPlanSlotRequestObject) (SkipFoodPlanSlotResponseObject, error)
+	// GetFoodWriteoffPreview Write-off preview of a plan entry
+	// (GET /workspaces/{id}/food/plan/{day}/{slot}/writeoff)
+	GetFoodWriteoffPreview(ctx context.Context, request GetFoodWriteoffPreviewRequestObject) (GetFoodWriteoffPreviewResponseObject, error)
+	// GetFoodPrefs Settings of a food space
+	// (GET /workspaces/{id}/food/prefs)
+	GetFoodPrefs(ctx context.Context, request GetFoodPrefsRequestObject) (GetFoodPrefsResponseObject, error)
+	// UpdateFoodPrefs Change the settings of a food space
+	// (PATCH /workspaces/{id}/food/prefs)
+	UpdateFoodPrefs(ctx context.Context, request UpdateFoodPrefsRequestObject) (UpdateFoodPrefsResponseObject, error)
+	// GetMyFoodPrefs Personal food settings of the caller
+	// (GET /workspaces/{id}/food/prefs/me)
+	GetMyFoodPrefs(ctx context.Context, request GetMyFoodPrefsRequestObject) (GetMyFoodPrefsResponseObject, error)
+	// UpdateMyFoodPrefs Change personal food settings
+	// (PATCH /workspaces/{id}/food/prefs/me)
+	UpdateMyFoodPrefs(ctx context.Context, request UpdateMyFoodPrefsRequestObject) (UpdateMyFoodPrefsResponseObject, error)
+	// DeleteMyFoodNote Forget a remembered note
+	// (DELETE /workspaces/{id}/food/prefs/me/notes/{nid})
+	DeleteMyFoodNote(ctx context.Context, request DeleteMyFoodNoteRequestObject) (DeleteMyFoodNoteResponseObject, error)
+	// ListFoodProposals Pending proposals of a food space
+	// (GET /workspaces/{id}/food/proposals)
+	ListFoodProposals(ctx context.Context, request ListFoodProposalsRequestObject) (ListFoodProposalsResponseObject, error)
+	// GetFoodProposal One proposal of a food space
+	// (GET /workspaces/{id}/food/proposals/{pid})
+	GetFoodProposal(ctx context.Context, request GetFoodProposalRequestObject) (GetFoodProposalResponseObject, error)
+	// ApplyFoodProposal Apply a proposal
+	// (POST /workspaces/{id}/food/proposals/{pid}/apply)
+	ApplyFoodProposal(ctx context.Context, request ApplyFoodProposalRequestObject) (ApplyFoodProposalResponseObject, error)
+	// ApplyFoodProposalPersonal Apply the personal part of a proposal
+	// (POST /workspaces/{id}/food/proposals/{pid}/apply-personal)
+	ApplyFoodProposalPersonal(ctx context.Context, request ApplyFoodProposalPersonalRequestObject) (ApplyFoodProposalPersonalResponseObject, error)
+	// DropFoodProposalPersonal Drop the personal part of a proposal
+	// (POST /workspaces/{id}/food/proposals/{pid}/drop-personal)
+	DropFoodProposalPersonal(ctx context.Context, request DropFoodProposalPersonalRequestObject) (DropFoodProposalPersonalResponseObject, error)
+	// RejectFoodProposal Reject a proposal
+	// (POST /workspaces/{id}/food/proposals/{pid}/reject)
+	RejectFoodProposal(ctx context.Context, request RejectFoodProposalRequestObject) (RejectFoodProposalResponseObject, error)
+	// SearchFoodRecipes Search recipes of the catalogue and the space
+	// (GET /workspaces/{id}/food/recipes)
+	SearchFoodRecipes(ctx context.Context, request SearchFoodRecipesRequestObject) (SearchFoodRecipesResponseObject, error)
+	// CreateFoodRecipe Add a recipe of the space
+	// (POST /workspaces/{id}/food/recipes)
+	CreateFoodRecipe(ctx context.Context, request CreateFoodRecipeRequestObject) (CreateFoodRecipeResponseObject, error)
+	// DeleteFoodRecipe Delete a recipe of the space
+	// (DELETE /workspaces/{id}/food/recipes/{rid})
+	DeleteFoodRecipe(ctx context.Context, request DeleteFoodRecipeRequestObject) (DeleteFoodRecipeResponseObject, error)
+	// GetFoodRecipe Recipe card for chosen servings
+	// (GET /workspaces/{id}/food/recipes/{rid})
+	GetFoodRecipe(ctx context.Context, request GetFoodRecipeRequestObject) (GetFoodRecipeResponseObject, error)
+	// UpdateFoodRecipe Change a recipe of the space
+	// (PATCH /workspaces/{id}/food/recipes/{rid})
+	UpdateFoodRecipe(ctx context.Context, request UpdateFoodRecipeRequestObject) (UpdateFoodRecipeResponseObject, error)
+	// SetFoodRecipeFeedback Rate a recipe and say why it did not fit
+	// (PUT /workspaces/{id}/food/recipes/{rid}/feedback)
+	SetFoodRecipeFeedback(ctx context.Context, request SetFoodRecipeFeedbackRequestObject) (SetFoodRecipeFeedbackResponseObject, error)
+	// GetFoodShopping Shopping list of the week
+	// (GET /workspaces/{id}/food/shopping)
+	GetFoodShopping(ctx context.Context, request GetFoodShoppingRequestObject) (GetFoodShoppingResponseObject, error)
+	// GetFoodShoppingExport Shopping list as plain text
+	// (GET /workspaces/{id}/food/shopping/export)
+	GetFoodShoppingExport(ctx context.Context, request GetFoodShoppingExportRequestObject) (GetFoodShoppingExportResponseObject, error)
+	// CreateFoodShoppingManual Add hand-written lines to the shopping list
+	// (POST /workspaces/{id}/food/shopping/manual)
+	CreateFoodShoppingManual(ctx context.Context, request CreateFoodShoppingManualRequestObject) (CreateFoodShoppingManualResponseObject, error)
+	// DeleteFoodShoppingManual Remove a hand-added shopping line
+	// (DELETE /workspaces/{id}/food/shopping/manual/{mid})
+	DeleteFoodShoppingManual(ctx context.Context, request DeleteFoodShoppingManualRequestObject) (DeleteFoodShoppingManualResponseObject, error)
+	// AdjustFoodShoppingManual Change a hand-added line by a delta
+	// (POST /workspaces/{id}/food/shopping/manual/{mid}/adjust)
+	AdjustFoodShoppingManual(ctx context.Context, request AdjustFoodShoppingManualRequestObject) (AdjustFoodShoppingManualResponseObject, error)
+	// SetFoodShoppingBought Mark a shopping row bought or not
+	// (PUT /workspaces/{id}/food/shopping/{key}/bought)
+	SetFoodShoppingBought(ctx context.Context, request SetFoodShoppingBoughtRequestObject) (SetFoodShoppingBoughtResponseObject, error)
+	// SetFoodShoppingOverride Edit or hide a computed shopping row
+	// (PUT /workspaces/{id}/food/shopping/{key}/override)
+	SetFoodShoppingOverride(ctx context.Context, request SetFoodShoppingOverrideRequestObject) (SetFoodShoppingOverrideResponseObject, error)
 	// ListCraftInventory List the stock of a workspace
 	// (GET /workspaces/{id}/inventory)
 	ListCraftInventory(ctx context.Context, request ListCraftInventoryRequestObject) (ListCraftInventoryResponseObject, error)
@@ -10018,6 +17732,1393 @@ func (sh *strictHandler) UpdateCraftCategory(w http.ResponseWriter, r *http.Requ
 	}
 }
 
+// RemoveFoodFavorite operation middleware
+func (sh *strictHandler) RemoveFoodFavorite(w http.ResponseWriter, r *http.Request, id WorkspaceID, rid string) {
+	var request RemoveFoodFavoriteRequestObject
+
+	request.Id = id
+	request.Rid = rid
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.RemoveFoodFavorite(ctx, request.(RemoveFoodFavoriteRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RemoveFoodFavorite")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RemoveFoodFavoriteResponseObject); ok {
+		if err := validResponse.VisitRemoveFoodFavoriteResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AddFoodFavorite operation middleware
+func (sh *strictHandler) AddFoodFavorite(w http.ResponseWriter, r *http.Request, id WorkspaceID, rid string) {
+	var request AddFoodFavoriteRequestObject
+
+	request.Id = id
+	request.Rid = rid
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.AddFoodFavorite(ctx, request.(AddFoodFavoriteRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AddFoodFavorite")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AddFoodFavoriteResponseObject); ok {
+		if err := validResponse.VisitAddFoodFavoriteResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SearchFoodIngredients operation middleware
+func (sh *strictHandler) SearchFoodIngredients(w http.ResponseWriter, r *http.Request, id WorkspaceID, params SearchFoodIngredientsParams) {
+	var request SearchFoodIngredientsRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.SearchFoodIngredients(ctx, request.(SearchFoodIngredientsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SearchFoodIngredients")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SearchFoodIngredientsResponseObject); ok {
+		if err := validResponse.VisitSearchFoodIngredientsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListFoodPantry operation middleware
+func (sh *strictHandler) ListFoodPantry(w http.ResponseWriter, r *http.Request, id WorkspaceID) {
+	var request ListFoodPantryRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListFoodPantry(ctx, request.(ListFoodPantryRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListFoodPantry")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListFoodPantryResponseObject); ok {
+		if err := validResponse.VisitListFoodPantryResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateFoodPantryItem operation middleware
+func (sh *strictHandler) CreateFoodPantryItem(w http.ResponseWriter, r *http.Request, id WorkspaceID) {
+	var request CreateFoodPantryItemRequestObject
+
+	request.Id = id
+
+	var body CreateFoodPantryItemJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.CreateFoodPantryItem(ctx, request.(CreateFoodPantryItemRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateFoodPantryItem")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateFoodPantryItemResponseObject); ok {
+		if err := validResponse.VisitCreateFoodPantryItemResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteFoodPantryItem operation middleware
+func (sh *strictHandler) DeleteFoodPantryItem(w http.ResponseWriter, r *http.Request, id WorkspaceID, pid string) {
+	var request DeleteFoodPantryItemRequestObject
+
+	request.Id = id
+	request.Pid = pid
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DeleteFoodPantryItem(ctx, request.(DeleteFoodPantryItemRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteFoodPantryItem")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteFoodPantryItemResponseObject); ok {
+		if err := validResponse.VisitDeleteFoodPantryItemResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateFoodPantryItem operation middleware
+func (sh *strictHandler) UpdateFoodPantryItem(w http.ResponseWriter, r *http.Request, id WorkspaceID, pid string) {
+	var request UpdateFoodPantryItemRequestObject
+
+	request.Id = id
+	request.Pid = pid
+
+	var body UpdateFoodPantryItemJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.UpdateFoodPantryItem(ctx, request.(UpdateFoodPantryItemRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateFoodPantryItem")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateFoodPantryItemResponseObject); ok {
+		if err := validResponse.VisitUpdateFoodPantryItemResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AdjustFoodPantryItem operation middleware
+func (sh *strictHandler) AdjustFoodPantryItem(w http.ResponseWriter, r *http.Request, id WorkspaceID, pid string) {
+	var request AdjustFoodPantryItemRequestObject
+
+	request.Id = id
+	request.Pid = pid
+
+	var body AdjustFoodPantryItemJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.AdjustFoodPantryItem(ctx, request.(AdjustFoodPantryItemRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AdjustFoodPantryItem")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AdjustFoodPantryItemResponseObject); ok {
+		if err := validResponse.VisitAdjustFoodPantryItemResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetFoodPlan operation middleware
+func (sh *strictHandler) GetFoodPlan(w http.ResponseWriter, r *http.Request, id WorkspaceID, params GetFoodPlanParams) {
+	var request GetFoodPlanRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetFoodPlan(ctx, request.(GetFoodPlanRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetFoodPlan")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetFoodPlanResponseObject); ok {
+		if err := validResponse.VisitGetFoodPlanResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListFoodPlanComments operation middleware
+func (sh *strictHandler) ListFoodPlanComments(w http.ResponseWriter, r *http.Request, id WorkspaceID, params ListFoodPlanCommentsParams) {
+	var request ListFoodPlanCommentsRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListFoodPlanComments(ctx, request.(ListFoodPlanCommentsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListFoodPlanComments")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListFoodPlanCommentsResponseObject); ok {
+		if err := validResponse.VisitListFoodPlanCommentsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateFoodPlanComment operation middleware
+func (sh *strictHandler) CreateFoodPlanComment(w http.ResponseWriter, r *http.Request, id WorkspaceID) {
+	var request CreateFoodPlanCommentRequestObject
+
+	request.Id = id
+
+	var body CreateFoodPlanCommentJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.CreateFoodPlanComment(ctx, request.(CreateFoodPlanCommentRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateFoodPlanComment")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateFoodPlanCommentResponseObject); ok {
+		if err := validResponse.VisitCreateFoodPlanCommentResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteFoodPlanComment operation middleware
+func (sh *strictHandler) DeleteFoodPlanComment(w http.ResponseWriter, r *http.Request, id WorkspaceID, cid string) {
+	var request DeleteFoodPlanCommentRequestObject
+
+	request.Id = id
+	request.Cid = cid
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DeleteFoodPlanComment(ctx, request.(DeleteFoodPlanCommentRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteFoodPlanComment")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteFoodPlanCommentResponseObject); ok {
+		if err := validResponse.VisitDeleteFoodPlanCommentResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GenerateFoodPlan operation middleware
+func (sh *strictHandler) GenerateFoodPlan(w http.ResponseWriter, r *http.Request, id WorkspaceID) {
+	var request GenerateFoodPlanRequestObject
+
+	request.Id = id
+
+	var body GenerateFoodPlanJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GenerateFoodPlan(ctx, request.(GenerateFoodPlanRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GenerateFoodPlan")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GenerateFoodPlanResponseObject); ok {
+		if err := validResponse.VisitGenerateFoodPlanResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ClearFoodPlanSlot operation middleware
+func (sh *strictHandler) ClearFoodPlanSlot(w http.ResponseWriter, r *http.Request, id WorkspaceID, day openapi_types.Date, slot FoodMeal, params ClearFoodPlanSlotParams) {
+	var request ClearFoodPlanSlotRequestObject
+
+	request.Id = id
+	request.Day = day
+	request.Slot = slot
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ClearFoodPlanSlot(ctx, request.(ClearFoodPlanSlotRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ClearFoodPlanSlot")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ClearFoodPlanSlotResponseObject); ok {
+		if err := validResponse.VisitClearFoodPlanSlotResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SetFoodPlanSlot operation middleware
+func (sh *strictHandler) SetFoodPlanSlot(w http.ResponseWriter, r *http.Request, id WorkspaceID, day openapi_types.Date, slot FoodMeal) {
+	var request SetFoodPlanSlotRequestObject
+
+	request.Id = id
+	request.Day = day
+	request.Slot = slot
+
+	var body SetFoodPlanSlotJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.SetFoodPlanSlot(ctx, request.(SetFoodPlanSlotRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SetFoodPlanSlot")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SetFoodPlanSlotResponseObject); ok {
+		if err := validResponse.VisitSetFoodPlanSlotResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SuggestFoodPlanAlternatives operation middleware
+func (sh *strictHandler) SuggestFoodPlanAlternatives(w http.ResponseWriter, r *http.Request, id WorkspaceID, day openapi_types.Date, slot FoodMeal) {
+	var request SuggestFoodPlanAlternativesRequestObject
+
+	request.Id = id
+	request.Day = day
+	request.Slot = slot
+
+	var body SuggestFoodPlanAlternativesJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		if !errors.Is(err, io.EOF) {
+			sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+			return
+		}
+	} else {
+		request.Body = &body
+	}
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.SuggestFoodPlanAlternatives(ctx, request.(SuggestFoodPlanAlternativesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SuggestFoodPlanAlternatives")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SuggestFoodPlanAlternativesResponseObject); ok {
+		if err := validResponse.VisitSuggestFoodPlanAlternativesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CookFoodPlanSlot operation middleware
+func (sh *strictHandler) CookFoodPlanSlot(w http.ResponseWriter, r *http.Request, id WorkspaceID, day openapi_types.Date, slot FoodMeal) {
+	var request CookFoodPlanSlotRequestObject
+
+	request.Id = id
+	request.Day = day
+	request.Slot = slot
+
+	var body CookFoodPlanSlotJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		if !errors.Is(err, io.EOF) {
+			sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+			return
+		}
+	} else {
+		request.Body = &body
+	}
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.CookFoodPlanSlot(ctx, request.(CookFoodPlanSlotRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CookFoodPlanSlot")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CookFoodPlanSlotResponseObject); ok {
+		if err := validResponse.VisitCookFoodPlanSlotResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// MoveFoodPlanSlot operation middleware
+func (sh *strictHandler) MoveFoodPlanSlot(w http.ResponseWriter, r *http.Request, id WorkspaceID, day openapi_types.Date, slot FoodMeal) {
+	var request MoveFoodPlanSlotRequestObject
+
+	request.Id = id
+	request.Day = day
+	request.Slot = slot
+
+	var body MoveFoodPlanSlotJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.MoveFoodPlanSlot(ctx, request.(MoveFoodPlanSlotRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "MoveFoodPlanSlot")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(MoveFoodPlanSlotResponseObject); ok {
+		if err := validResponse.VisitMoveFoodPlanSlotResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ReopenFoodPlanSlot operation middleware
+func (sh *strictHandler) ReopenFoodPlanSlot(w http.ResponseWriter, r *http.Request, id WorkspaceID, day openapi_types.Date, slot FoodMeal) {
+	var request ReopenFoodPlanSlotRequestObject
+
+	request.Id = id
+	request.Day = day
+	request.Slot = slot
+
+	var body ReopenFoodPlanSlotJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		if !errors.Is(err, io.EOF) {
+			sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+			return
+		}
+	} else {
+		request.Body = &body
+	}
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ReopenFoodPlanSlot(ctx, request.(ReopenFoodPlanSlotRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ReopenFoodPlanSlot")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ReopenFoodPlanSlotResponseObject); ok {
+		if err := validResponse.VisitReopenFoodPlanSlotResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SkipFoodPlanSlot operation middleware
+func (sh *strictHandler) SkipFoodPlanSlot(w http.ResponseWriter, r *http.Request, id WorkspaceID, day openapi_types.Date, slot FoodMeal) {
+	var request SkipFoodPlanSlotRequestObject
+
+	request.Id = id
+	request.Day = day
+	request.Slot = slot
+
+	var body SkipFoodPlanSlotJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		if !errors.Is(err, io.EOF) {
+			sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+			return
+		}
+	} else {
+		request.Body = &body
+	}
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.SkipFoodPlanSlot(ctx, request.(SkipFoodPlanSlotRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SkipFoodPlanSlot")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SkipFoodPlanSlotResponseObject); ok {
+		if err := validResponse.VisitSkipFoodPlanSlotResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetFoodWriteoffPreview operation middleware
+func (sh *strictHandler) GetFoodWriteoffPreview(w http.ResponseWriter, r *http.Request, id WorkspaceID, day openapi_types.Date, slot FoodMeal) {
+	var request GetFoodWriteoffPreviewRequestObject
+
+	request.Id = id
+	request.Day = day
+	request.Slot = slot
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetFoodWriteoffPreview(ctx, request.(GetFoodWriteoffPreviewRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetFoodWriteoffPreview")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetFoodWriteoffPreviewResponseObject); ok {
+		if err := validResponse.VisitGetFoodWriteoffPreviewResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetFoodPrefs operation middleware
+func (sh *strictHandler) GetFoodPrefs(w http.ResponseWriter, r *http.Request, id WorkspaceID) {
+	var request GetFoodPrefsRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetFoodPrefs(ctx, request.(GetFoodPrefsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetFoodPrefs")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetFoodPrefsResponseObject); ok {
+		if err := validResponse.VisitGetFoodPrefsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateFoodPrefs operation middleware
+func (sh *strictHandler) UpdateFoodPrefs(w http.ResponseWriter, r *http.Request, id WorkspaceID) {
+	var request UpdateFoodPrefsRequestObject
+
+	request.Id = id
+
+	var body UpdateFoodPrefsJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.UpdateFoodPrefs(ctx, request.(UpdateFoodPrefsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateFoodPrefs")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateFoodPrefsResponseObject); ok {
+		if err := validResponse.VisitUpdateFoodPrefsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetMyFoodPrefs operation middleware
+func (sh *strictHandler) GetMyFoodPrefs(w http.ResponseWriter, r *http.Request, id WorkspaceID) {
+	var request GetMyFoodPrefsRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetMyFoodPrefs(ctx, request.(GetMyFoodPrefsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetMyFoodPrefs")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetMyFoodPrefsResponseObject); ok {
+		if err := validResponse.VisitGetMyFoodPrefsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateMyFoodPrefs operation middleware
+func (sh *strictHandler) UpdateMyFoodPrefs(w http.ResponseWriter, r *http.Request, id WorkspaceID) {
+	var request UpdateMyFoodPrefsRequestObject
+
+	request.Id = id
+
+	var body UpdateMyFoodPrefsJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.UpdateMyFoodPrefs(ctx, request.(UpdateMyFoodPrefsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateMyFoodPrefs")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateMyFoodPrefsResponseObject); ok {
+		if err := validResponse.VisitUpdateMyFoodPrefsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteMyFoodNote operation middleware
+func (sh *strictHandler) DeleteMyFoodNote(w http.ResponseWriter, r *http.Request, id WorkspaceID, nid string) {
+	var request DeleteMyFoodNoteRequestObject
+
+	request.Id = id
+	request.Nid = nid
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DeleteMyFoodNote(ctx, request.(DeleteMyFoodNoteRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteMyFoodNote")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteMyFoodNoteResponseObject); ok {
+		if err := validResponse.VisitDeleteMyFoodNoteResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListFoodProposals operation middleware
+func (sh *strictHandler) ListFoodProposals(w http.ResponseWriter, r *http.Request, id WorkspaceID, params ListFoodProposalsParams) {
+	var request ListFoodProposalsRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListFoodProposals(ctx, request.(ListFoodProposalsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListFoodProposals")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListFoodProposalsResponseObject); ok {
+		if err := validResponse.VisitListFoodProposalsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetFoodProposal operation middleware
+func (sh *strictHandler) GetFoodProposal(w http.ResponseWriter, r *http.Request, id WorkspaceID, pid string) {
+	var request GetFoodProposalRequestObject
+
+	request.Id = id
+	request.Pid = pid
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetFoodProposal(ctx, request.(GetFoodProposalRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetFoodProposal")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetFoodProposalResponseObject); ok {
+		if err := validResponse.VisitGetFoodProposalResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ApplyFoodProposal operation middleware
+func (sh *strictHandler) ApplyFoodProposal(w http.ResponseWriter, r *http.Request, id WorkspaceID, pid string) {
+	var request ApplyFoodProposalRequestObject
+
+	request.Id = id
+	request.Pid = pid
+
+	var body ApplyFoodProposalJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		if !errors.Is(err, io.EOF) {
+			sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+			return
+		}
+	} else {
+		request.Body = &body
+	}
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ApplyFoodProposal(ctx, request.(ApplyFoodProposalRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ApplyFoodProposal")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ApplyFoodProposalResponseObject); ok {
+		if err := validResponse.VisitApplyFoodProposalResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ApplyFoodProposalPersonal operation middleware
+func (sh *strictHandler) ApplyFoodProposalPersonal(w http.ResponseWriter, r *http.Request, id WorkspaceID, pid string) {
+	var request ApplyFoodProposalPersonalRequestObject
+
+	request.Id = id
+	request.Pid = pid
+
+	var body ApplyFoodProposalPersonalJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		if !errors.Is(err, io.EOF) {
+			sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+			return
+		}
+	} else {
+		request.Body = &body
+	}
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ApplyFoodProposalPersonal(ctx, request.(ApplyFoodProposalPersonalRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ApplyFoodProposalPersonal")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ApplyFoodProposalPersonalResponseObject); ok {
+		if err := validResponse.VisitApplyFoodProposalPersonalResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DropFoodProposalPersonal operation middleware
+func (sh *strictHandler) DropFoodProposalPersonal(w http.ResponseWriter, r *http.Request, id WorkspaceID, pid string) {
+	var request DropFoodProposalPersonalRequestObject
+
+	request.Id = id
+	request.Pid = pid
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DropFoodProposalPersonal(ctx, request.(DropFoodProposalPersonalRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DropFoodProposalPersonal")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DropFoodProposalPersonalResponseObject); ok {
+		if err := validResponse.VisitDropFoodProposalPersonalResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RejectFoodProposal operation middleware
+func (sh *strictHandler) RejectFoodProposal(w http.ResponseWriter, r *http.Request, id WorkspaceID, pid string) {
+	var request RejectFoodProposalRequestObject
+
+	request.Id = id
+	request.Pid = pid
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.RejectFoodProposal(ctx, request.(RejectFoodProposalRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RejectFoodProposal")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RejectFoodProposalResponseObject); ok {
+		if err := validResponse.VisitRejectFoodProposalResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SearchFoodRecipes operation middleware
+func (sh *strictHandler) SearchFoodRecipes(w http.ResponseWriter, r *http.Request, id WorkspaceID, params SearchFoodRecipesParams) {
+	var request SearchFoodRecipesRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.SearchFoodRecipes(ctx, request.(SearchFoodRecipesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SearchFoodRecipes")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SearchFoodRecipesResponseObject); ok {
+		if err := validResponse.VisitSearchFoodRecipesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateFoodRecipe operation middleware
+func (sh *strictHandler) CreateFoodRecipe(w http.ResponseWriter, r *http.Request, id WorkspaceID) {
+	var request CreateFoodRecipeRequestObject
+
+	request.Id = id
+
+	var body CreateFoodRecipeJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.CreateFoodRecipe(ctx, request.(CreateFoodRecipeRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateFoodRecipe")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateFoodRecipeResponseObject); ok {
+		if err := validResponse.VisitCreateFoodRecipeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteFoodRecipe operation middleware
+func (sh *strictHandler) DeleteFoodRecipe(w http.ResponseWriter, r *http.Request, id WorkspaceID, rid string) {
+	var request DeleteFoodRecipeRequestObject
+
+	request.Id = id
+	request.Rid = rid
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DeleteFoodRecipe(ctx, request.(DeleteFoodRecipeRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteFoodRecipe")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteFoodRecipeResponseObject); ok {
+		if err := validResponse.VisitDeleteFoodRecipeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetFoodRecipe operation middleware
+func (sh *strictHandler) GetFoodRecipe(w http.ResponseWriter, r *http.Request, id WorkspaceID, rid string, params GetFoodRecipeParams) {
+	var request GetFoodRecipeRequestObject
+
+	request.Id = id
+	request.Rid = rid
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetFoodRecipe(ctx, request.(GetFoodRecipeRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetFoodRecipe")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetFoodRecipeResponseObject); ok {
+		if err := validResponse.VisitGetFoodRecipeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateFoodRecipe operation middleware
+func (sh *strictHandler) UpdateFoodRecipe(w http.ResponseWriter, r *http.Request, id WorkspaceID, rid string) {
+	var request UpdateFoodRecipeRequestObject
+
+	request.Id = id
+	request.Rid = rid
+
+	var body UpdateFoodRecipeJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.UpdateFoodRecipe(ctx, request.(UpdateFoodRecipeRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateFoodRecipe")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateFoodRecipeResponseObject); ok {
+		if err := validResponse.VisitUpdateFoodRecipeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SetFoodRecipeFeedback operation middleware
+func (sh *strictHandler) SetFoodRecipeFeedback(w http.ResponseWriter, r *http.Request, id WorkspaceID, rid string) {
+	var request SetFoodRecipeFeedbackRequestObject
+
+	request.Id = id
+	request.Rid = rid
+
+	var body SetFoodRecipeFeedbackJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.SetFoodRecipeFeedback(ctx, request.(SetFoodRecipeFeedbackRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SetFoodRecipeFeedback")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SetFoodRecipeFeedbackResponseObject); ok {
+		if err := validResponse.VisitSetFoodRecipeFeedbackResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetFoodShopping operation middleware
+func (sh *strictHandler) GetFoodShopping(w http.ResponseWriter, r *http.Request, id WorkspaceID, params GetFoodShoppingParams) {
+	var request GetFoodShoppingRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetFoodShopping(ctx, request.(GetFoodShoppingRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetFoodShopping")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetFoodShoppingResponseObject); ok {
+		if err := validResponse.VisitGetFoodShoppingResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetFoodShoppingExport operation middleware
+func (sh *strictHandler) GetFoodShoppingExport(w http.ResponseWriter, r *http.Request, id WorkspaceID, params GetFoodShoppingExportParams) {
+	var request GetFoodShoppingExportRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetFoodShoppingExport(ctx, request.(GetFoodShoppingExportRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetFoodShoppingExport")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetFoodShoppingExportResponseObject); ok {
+		if err := validResponse.VisitGetFoodShoppingExportResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateFoodShoppingManual operation middleware
+func (sh *strictHandler) CreateFoodShoppingManual(w http.ResponseWriter, r *http.Request, id WorkspaceID) {
+	var request CreateFoodShoppingManualRequestObject
+
+	request.Id = id
+
+	var body CreateFoodShoppingManualJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.CreateFoodShoppingManual(ctx, request.(CreateFoodShoppingManualRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateFoodShoppingManual")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateFoodShoppingManualResponseObject); ok {
+		if err := validResponse.VisitCreateFoodShoppingManualResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteFoodShoppingManual operation middleware
+func (sh *strictHandler) DeleteFoodShoppingManual(w http.ResponseWriter, r *http.Request, id WorkspaceID, mid string) {
+	var request DeleteFoodShoppingManualRequestObject
+
+	request.Id = id
+	request.Mid = mid
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DeleteFoodShoppingManual(ctx, request.(DeleteFoodShoppingManualRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteFoodShoppingManual")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteFoodShoppingManualResponseObject); ok {
+		if err := validResponse.VisitDeleteFoodShoppingManualResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AdjustFoodShoppingManual operation middleware
+func (sh *strictHandler) AdjustFoodShoppingManual(w http.ResponseWriter, r *http.Request, id WorkspaceID, mid string) {
+	var request AdjustFoodShoppingManualRequestObject
+
+	request.Id = id
+	request.Mid = mid
+
+	var body AdjustFoodShoppingManualJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.AdjustFoodShoppingManual(ctx, request.(AdjustFoodShoppingManualRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AdjustFoodShoppingManual")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AdjustFoodShoppingManualResponseObject); ok {
+		if err := validResponse.VisitAdjustFoodShoppingManualResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SetFoodShoppingBought operation middleware
+func (sh *strictHandler) SetFoodShoppingBought(w http.ResponseWriter, r *http.Request, id WorkspaceID, key string) {
+	var request SetFoodShoppingBoughtRequestObject
+
+	request.Id = id
+	request.Key = key
+
+	var body SetFoodShoppingBoughtJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.SetFoodShoppingBought(ctx, request.(SetFoodShoppingBoughtRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SetFoodShoppingBought")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SetFoodShoppingBoughtResponseObject); ok {
+		if err := validResponse.VisitSetFoodShoppingBoughtResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SetFoodShoppingOverride operation middleware
+func (sh *strictHandler) SetFoodShoppingOverride(w http.ResponseWriter, r *http.Request, id WorkspaceID, key string) {
+	var request SetFoodShoppingOverrideRequestObject
+
+	request.Id = id
+	request.Key = key
+
+	var body SetFoodShoppingOverrideJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.SetFoodShoppingOverride(ctx, request.(SetFoodShoppingOverrideRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SetFoodShoppingOverride")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SetFoodShoppingOverrideResponseObject); ok {
+		if err := validResponse.VisitSetFoodShoppingOverrideResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListCraftInventory operation middleware
 func (sh *strictHandler) ListCraftInventory(w http.ResponseWriter, r *http.Request, id WorkspaceID, params ListCraftInventoryParams) {
 	var request ListCraftInventoryRequestObject
@@ -10995,386 +20096,784 @@ func (sh *strictHandler) RemoveWishLink(w http.ResponseWriter, r *http.Request, 
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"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",
-	"6vX/HAA=",
+	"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",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

@@ -1,0 +1,816 @@
+import { useEffect, useMemo, useState } from "react";
+
+import type {
+  FoodMeal,
+  FoodPlanEntry,
+  FoodRecipeCard as FoodRecipeCardData,
+} from "../../api/client";
+import { describeApiError } from "../../api/errors";
+import { useHost } from "../../host/HostContext";
+import { Button, Checkbox, Notice, Sheet, TextField } from "../../ui/controls";
+import {
+  allergenLabel,
+  cuisineLabel,
+  equipmentLabel,
+  haveLabel,
+  isCookPlanned,
+  labelName,
+  missingLines,
+  ratingLine,
+  scaleIngredient,
+  servingsFactor,
+  servingsMultiplier,
+  variantsLine,
+} from "./catalog";
+import {
+  asFoodConflict,
+  newOpId,
+  useAddFoodFavorite,
+  useAddFoodShoppingManual,
+  useDeleteFoodRecipe,
+  useFoodPlan,
+  useFoodPrefs,
+  useFoodRecipe,
+  useRemoveFoodFavorite,
+  useSetFoodFeedback,
+  useSetFoodPlanSlot,
+} from "./data";
+import { browserTimeZone, currentMonday, dayHeading, DEFAULT_MEALS, formatNum, isWeekendDay, mealLabel, unsafeLabel, weekDays } from "./week";
+import { CookScreen } from "./CookScreen";
+import { OwnRecipeForm } from "./OwnRecipeForm";
+
+/** Photo of the card: the proxy image or a placeholder block. */
+function RecipePhoto({ url }: { url: string | null }) {
+  const [broken, setBroken] = useState(false);
+  if (url === null || url === "food/placeholder.svg" || broken) {
+    return (
+      <div className="food-photo food-photo--empty" role="img" aria-label="Фото нет">
+        <span aria-hidden="true">🍲</span>
+      </div>
+    );
+  }
+  return <img className="food-photo" src={url} alt="" loading="lazy" onError={() => setBroken(true)} />;
+}
+
+/** «КБЖУ и клетчатка на порцию» grid; values never change with portions. */
+function NutritionGrid({ card }: { card: FoodRecipeCardData }) {
+  const cells: Array<{ label: string; value: number | null }> = [
+    { label: "Ккал", value: card.kcal },
+    { label: "Белки", value: card.protein },
+    { label: "Жиры", value: card.fat },
+    { label: "Углеводы", value: card.carbs },
+    { label: "Клетчатка", value: card.fiber },
+  ];
+  return (
+    <section aria-label="КБЖУ на порцию">
+      <div className="food-nut">
+        {cells.map((cell) => (
+          <div key={cell.label} className="food-nut__cell">
+            <b>{cell.value === null || cell.value === undefined ? "—" : formatNum(cell.value)}</b>
+            <span>{cell.label}</span>
+          </div>
+        ))}
+      </div>
+      {card.fiber_partial && card.fiber !== null && (
+        <p className="page__state">Клетчатка занижена: часть продуктов без граммов.</p>
+      )}
+    </section>
+  );
+}
+
+/* ---------- «В план» ---------- */
+
+interface PlanTarget {
+  recipe_id: string;
+  servings: number;
+  leftover_days: number;
+  version?: number;
+  allow_allergen?: boolean;
+}
+
+/**
+ * Puts the recipe into a slot of the open week. An unsafe dish is placed
+ * only through «Всё равно поставить»; missing equipment only warns.
+ */
+function PlanDialog({
+  workspaceId,
+  recipeId,
+  recipeTitle,
+  servings,
+  week,
+  unsafeNames,
+  onClose,
+}: {
+  workspaceId: string;
+  recipeId: string;
+  recipeTitle: string;
+  servings: number;
+  week: string;
+  unsafeNames: string[];
+  onClose: () => void;
+}) {
+  const host = useHost();
+  const prefs = useFoodPrefs(workspaceId);
+  const plan = useFoodPlan(workspaceId, week);
+  const setSlot = useSetFoodPlanSlot();
+  const [day, setDay] = useState(week);
+  const [meal, setMeal] = useState<FoodMeal>("dinner");
+  const [leftoverDays, setLeftoverDays] = useState(0);
+  const [confirmed, setConfirmed] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
+  const days = useMemo(() => weekDays(week), [week]);
+
+  // The slot list follows the schedule of the chosen day: weekday meals on
+  // weekdays, weekend meals on Saturday and Sunday.
+  const scheduled = useMemo<ReadonlyArray<FoodMeal>>(() => {
+    const meals = prefs.data?.meals;
+    if (!meals) {
+      return DEFAULT_MEALS;
+    }
+    return isWeekendDay(day) ? meals.weekend : meals.weekday;
+  }, [prefs.data, day]);
+  useEffect(() => {
+    if (!scheduled.includes(meal)) {
+      setMeal(scheduled[0] ?? "dinner");
+    }
+  }, [scheduled, meal]);
+
+  const entries = useMemo(() => plan.data?.entries ?? [], [plan.data]);
+  const occupied = useMemo(
+    () => entries.find((entry) => entry.day === day && entry.slot === meal),
+    [entries, day, meal],
+  );
+
+  async function submit(allowUnsafe: boolean) {
+    setBusy(true);
+    setFailed(null);
+    try {
+      const body: PlanTarget = {
+        recipe_id: recipeId,
+        servings,
+        leftover_days: leftoverDays,
+        ...(occupied ? { version: occupied.version } : {}),
+        ...(allowUnsafe ? { allow_allergen: true } : {}),
+      };
+      await setSlot.mutateAsync({ params: { path: { id: workspaceId, day, slot: meal } }, body });
+      host.haptic("success");
+      onClose();
+    } catch (cause) {
+      const conflict = asFoodConflict(cause);
+      if (conflict?.code === "unsafe_recipe") {
+        host.haptic("warning");
+        setConfirmed(false);
+        setFailed(conflict.message ?? "Блюдо небезопасно для участника.");
+      } else if (conflict?.code === "plan_changed") {
+        host.haptic("error");
+        setFailed("Слот занят или план изменился: обновите неделю и попробуйте ещё раз.");
+      } else {
+        host.haptic("error");
+        setFailed(describeApiError(cause));
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const unsafe = unsafeNames.length > 0 && !confirmed;
+
+  return (
+    <Sheet title={`В план: ${recipeTitle}`} onClose={onClose}>
+      <div className="cv-form">
+        {unsafe && (
+          <Notice tone="error" title={unsafeLabel(unsafeNames)}>
+            <span>{failed ?? "Блюдо небезопасно для участника. Всё равно поставить?"}</span>
+          </Notice>
+        )}
+        {failed !== null && !unsafe && (
+          <Notice tone="error">
+            <span>{failed}</span>
+          </Notice>
+        )}
+        <label className="cv-field">
+          <span className="cv-field__label">День</span>
+          <select className="cv-input cv-input--select" value={day} onChange={(event) => setDay(event.target.value)}>
+            {days.map((value) => (
+              <option key={value} value={value}>
+                {dayHeading(value)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="cv-field">
+          <span className="cv-field__label">Приём пищи</span>
+          <select className="cv-input cv-input--select" value={meal} onChange={(event) => setMeal(event.target.value as FoodMeal)}>
+            {scheduled.map((slot) => (
+              <option key={slot} value={slot}>
+                {mealLabel(slot)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <fieldset className="food-leftover">
+          <legend className="cv-field__label">Варим впрок</legend>
+          <div className="food-leftover__row" role="group" aria-label="Варим ещё на N дней">
+            {[0, 1, 2, 3].map((value) => (
+              <button
+                key={value}
+                type="button"
+                className="cv-btn cv-btn--s"
+                aria-pressed={leftoverDays === value}
+                aria-label={value === 0 ? "Без запаса" : `Варим ещё на ${value}`}
+                onClick={() => setLeftoverDays(value)}
+              >
+                {value === 0 ? "0" : `+${value}`}
+              </button>
+            ))}
+          </div>
+        </fieldset>
+        {unsafeNames.length === 0 ? (
+          <Button variant="primary" block loading={busy} onClick={() => void submit(false)}>
+            В план
+          </Button>
+        ) : (
+          !unsafe && (
+            <Button variant="primary" block loading={busy} onClick={() => void submit(true)}>
+              Всё равно поставить
+            </Button>
+          )
+        )}
+        {unsafe && (
+          <span className="food-dialog__actions">
+            <Button variant="primary" loading={busy} onClick={() => setConfirmed(true)}>
+              Всё равно поставить
+            </Button>
+            <Button onClick={onClose}>Назад</Button>
+          </span>
+        )}
+      </div>
+    </Sheet>
+  );
+}
+
+/* ---------- Feedback ---------- */
+
+type ReasonMode = "none" | "fatty" | "long" | "spicy" | "dislike" | "text";
+
+/** Rating, «больше не предлагать» and the reason; replaces the whole row. */
+function FeedbackSection({ workspaceId, card }: { workspaceId: string; card: FoodRecipeCardData }) {
+  const host = useHost();
+  const feedback = useSetFoodFeedback();
+  const [stars, setStars] = useState(card.my_stars ?? 0);
+  const [never, setNever] = useState(card.my_never_suggest);
+  const [mode, setMode] = useState<ReasonMode>(
+    card.my_reason === null ? (card.my_note !== null ? "text" : "none") : card.my_reason.startsWith("dislike:") ? "dislike" : (card.my_reason as ReasonMode),
+  );
+  const [dislikeId, setDislikeId] = useState(
+    card.my_reason !== null && card.my_reason.startsWith("dislike:") ? card.my_reason.slice("dislike:".length) : "",
+  );
+  const [note, setNote] = useState(card.my_note ?? "");
+  const [busy, setBusy] = useState(false);
+  const [saved, setSaved] = useState<string | null>(null);
+
+  const recognized = card.ingredients.filter((line) => line.ingredient_id !== null);
+
+  async function submit() {
+    setBusy(true);
+    setSaved(null);
+    try {
+      const reason =
+        mode === "fatty" || mode === "long" || mode === "spicy"
+          ? mode
+          : mode === "dislike" && dislikeId !== ""
+            ? `dislike:${dislikeId}`
+            : null;
+      await feedback.mutateAsync({
+        params: { path: { id: workspaceId, rid: card.id } },
+        body: {
+          stars: stars === 0 ? null : stars,
+          never_suggest: never,
+          reason,
+          note: mode === "text" && note.trim() !== "" ? note.trim() : null,
+        },
+      });
+      host.haptic("success");
+      setSaved("Оценка сохранена: звёзды и «больше не предлагать» видны всем, причина — только вам.");
+    } catch (cause) {
+      host.haptic("error");
+      await host.showAlert(`Не удалось сохранить оценку: ${describeApiError(cause)}`);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section aria-label="Оценка блюда">
+      <h3 className="page__subtitle">Оценка</h3>
+      {card.feedback.length > 0 && (
+        <ul className="card-list" aria-label="Оценки участников">
+          {card.feedback.map((member) => (
+            <li key={member.user_id} className="card food-feedback">
+              <span className="food-feedback__name">{member.display_name || "Участник"}</span>
+              <span className="food-feedback__marks">
+                {member.stars !== null ? `★ ${formatNum(member.stars)}` : ""}
+                {member.never_suggest ? " · больше не предлагать" : ""}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="food-stars" role="group" aria-label="Оценка от 1 до 5">
+        {[1, 2, 3, 4, 5].map((value) => (
+          <button
+            key={value}
+            type="button"
+            className="food-stars__btn"
+            aria-pressed={stars === value}
+            aria-label={`Оценить на ${value}`}
+            onClick={() => setStars(value)}
+          >
+            <span aria-hidden="true">{value <= stars ? "★" : "☆"}</span>
+          </button>
+        ))}
+      </div>
+      <label className="food-check">
+        <Checkbox checked={never} onCheckedChange={setNever} aria-label="Больше не предлагать" />
+        <span>Больше не предлагать</span>
+      </label>
+      <fieldset className="food-reasons">
+        <legend className="cv-field__label">Почему не подошло</legend>
+        <div className="food-reasons__row" role="group" aria-label="Причина">
+          {(
+            [
+              ["none", "Без причины"],
+              ["fatty", "Жирно"],
+              ["long", "Долго"],
+              ["spicy", "Остро"],
+              ["dislike", "Не люблю"],
+              ["text", "Свой текст"],
+            ] as Array<[ReasonMode, string]>
+          ).map(([value, label]) => (
+            <button
+              key={value}
+              type="button"
+              className="cv-btn cv-btn--s"
+              aria-pressed={mode === value}
+              onClick={() => setMode(value)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        {mode === "dislike" && (
+          <label className="cv-field">
+            <span className="cv-field__label">Какой продукт</span>
+            <select
+              className="cv-input cv-input--select"
+              value={dislikeId}
+              onChange={(event) => setDislikeId(event.target.value)}
+            >
+              <option value="">Выберите из рецепта</option>
+              {recognized.map((line) => (
+                <option key={line.pos} value={line.ingredient_id as string}>
+                  {line.ingredient_name ?? line.raw}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        {mode === "text" && (
+          <TextField label="Заметка" placeholder="Например: в следующий раз меньше соли" value={note} maxLength={1000} onChange={(event) => setNote(event.target.value)} />
+        )}
+      </fieldset>
+      {saved !== null && <p className="page__state" role="status">{saved}</p>}
+      <Button size="s" loading={busy} onClick={() => void submit()}>
+        Сохранить оценку
+      </Button>
+    </section>
+  );
+}
+
+/* ---------- Card ---------- */
+
+export interface CardPlanEntry {
+  day: string;
+  slot: FoodMeal;
+  version: number;
+  servings: number;
+}
+
+/**
+ * Recipe card: photo, rating, portions scaled locally, «есть дома», КБЖУ,
+ * labels, source, «ещё N вариантов», «добавить недостающее», «В план»,
+ * rating with reasons, favorites and the own-recipe form.
+ */
+export function RecipeCard({
+  workspaceId,
+  recipeId,
+  planEntry = null,
+  planEntryFull = null,
+  onClose,
+}: {
+  workspaceId: string;
+  recipeId: string;
+  planEntry?: CardPlanEntry | null;
+  planEntryFull?: FoodPlanEntry | null;
+  onClose: () => void;
+}) {
+  const host = useHost();
+  const prefs = useFoodPrefs(workspaceId);
+  const timeZone = prefs.data?.timezone ?? browserTimeZone();
+  const week = currentMonday(timeZone);
+  const plan = useFoodPlan(workspaceId, week);
+  const [currentId, setCurrentId] = useState(recipeId);
+  const card = useFoodRecipe(workspaceId, currentId);
+  const [servings, setServings] = useState<number | null>(null);
+  const [planning, setPlanning] = useState(false);
+  const [cooking, setCooking] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [addedMsg, setAddedMsg] = useState<string | null>(null);
+  const [portionsMsg, setPortionsMsg] = useState<string | null>(null);
+  const addFavorite = useAddFoodFavorite();
+  const removeFavorite = useRemoveFoodFavorite();
+  const addMissing = useAddFoodShoppingManual();
+  const setSlot = useSetFoodPlanSlot();
+  const removeRecipe = useDeleteFoodRecipe();
+
+  const data = card.data;
+  const isInitial = currentId === recipeId;
+
+  // A new variant starts from the entry or space portions again.
+  useEffect(() => {
+    setServings(null);
+    setAddedMsg(null);
+    setPortionsMsg(null);
+  }, [currentId]);
+
+  const shownServings = Math.min(12, Math.max(1, servings ?? (isInitial ? planEntry?.servings : undefined) ?? prefs.data?.servings ?? data?.base_servings ?? 4));
+  const factor = data ? servingsFactor(data.servings, shownServings) : 1;
+  const multiplier = data ? servingsMultiplier(data.servings, shownServings) : null;
+
+  const scaled = useMemo(
+    () =>
+      (data?.ingredients ?? []).map((line) => ({
+        line,
+        ...scaleIngredient(line, factor),
+      })),
+    // Portions never refetch the card: the query key stays recipe-only.
+    [data, factor],
+  );
+
+  const missing = useMemo(() => missingLines(data?.ingredients ?? []), [data]);
+  const alreadyPlanned = useMemo(
+    () => (data ? isCookPlanned(plan.data?.entries ?? [], data.id) : false),
+    [plan.data, data],
+  );
+  const unsafeNames = useMemo(
+    () => (data?.unsafe_for ?? []).map((member) => member.display_name),
+    [data],
+  );
+
+  async function handleAddMissing() {
+    if (!data) {
+      return;
+    }
+    try {
+      const items = scaled
+        .filter((row) => row.line.have !== "have")
+        .map((row) => ({
+          id: newOpId(),
+          week,
+          ...(row.line.ingredient_id ? { ingredient_id: row.line.ingredient_id } : {}),
+          name: row.line.ingredient_name ?? row.line.raw,
+          ...(row.qty !== null ? { qty: row.qty } : {}),
+          ...(row.line.unit ? { unit: row.line.unit } : {}),
+        }));
+      await addMissing.mutateAsync({ params: { path: { id: workspaceId } }, body: { items } });
+      host.haptic("success");
+      setAddedMsg(`Добавлено в «Купить»: ${items.length}.`);
+    } catch (cause) {
+      host.haptic("error");
+      await host.showAlert(`Не удалось добавить в покупки: ${describeApiError(cause)}`);
+    }
+  }
+
+  async function handleFavorite() {
+    if (!data) {
+      return;
+    }
+    try {
+      if (data.favorite) {
+        await removeFavorite.mutateAsync({ params: { path: { id: workspaceId, rid: data.id } } });
+      } else {
+        await addFavorite.mutateAsync({ params: { path: { id: workspaceId, rid: data.id } } });
+      }
+      host.haptic("success");
+    } catch (cause) {
+      host.haptic("error");
+      await host.showAlert(`Не удалось изменить избранное: ${describeApiError(cause)}`);
+    }
+  }
+
+  async function handleSavePortions() {
+    if (!data || !planEntry || !isInitial) {
+      return;
+    }
+    try {
+      await setSlot.mutateAsync({
+        params: { path: { id: workspaceId, day: planEntry.day, slot: planEntry.slot } },
+        body: { recipe_id: data.id, servings: shownServings, version: planEntry.version },
+      });
+      host.haptic("success");
+      setPortionsMsg("Порции сохранены в запись и меняют «Купить».");
+    } catch (cause) {
+      host.haptic("error");
+      const conflict = asFoodConflict(cause);
+      await host.showAlert(conflict?.code === "plan_changed" ? "План изменился: обновите неделю." : `Не удалось сохранить порции: ${describeApiError(cause)}`);
+    }
+  }
+
+  async function handleDelete() {
+    if (!data) {
+      return;
+    }
+    if (!(await host.showConfirm(`Удалить свой рецепт «${data.title}»? В плане он останется под своим названием.`))) {
+      return;
+    }
+    try {
+      await removeRecipe.mutateAsync({ params: { path: { id: workspaceId, rid: data.id } } });
+      host.haptic("success");
+      onClose();
+    } catch (cause) {
+      host.haptic("error");
+      await host.showAlert(`Не удалось удалить рецепт: ${describeApiError(cause)}`);
+    }
+  }
+
+  return (
+    <Sheet title={data?.title ?? "Рецепт"} onClose={onClose}>
+      <div className="cv-form food-card">
+        {card.isPending && (
+          <p className="page__state" role="status">
+            Открываем рецепт…
+          </p>
+        )}
+        {card.isError && (
+          <Notice tone="error">
+            <span>Не удалось открыть рецепт: {card.error?.message ?? "неизвестная ошибка"}</span>
+            <Button size="s" onClick={() => void card.refetch()}>
+              Повторить
+            </Button>
+          </Notice>
+        )}
+        {data && (
+          <>
+            <RecipePhoto url={data.image_proxy_url} />
+            <p className="food-card__rating">{ratingLine(data)}</p>
+            <p className="food-card__meta">
+              {data.total_min !== null && data.total_min !== undefined ? `${formatNum(data.total_min)} мин · ` : ""}
+              {data.cuisine ? `${cuisineLabel(data.cuisine)} · ` : ""}
+              {data.source_url ? (
+                <a href={data.source_url} target="_blank" rel="noreferrer">
+                  {data.source_name}
+                </a>
+              ) : (
+                data.source_name
+              )}
+            </p>
+            {data.labels.length > 0 && (
+              <p className="food-card__labels">
+                {data.labels.map((label) => (
+                  <span key={label} className="pill g">
+                    {labelName(label)}
+                  </span>
+                ))}
+              </p>
+            )}
+            {data.warning && <p className="food-card__warn">{data.warning}</p>}
+            {data.source_disabled && <p className="food-card__warn">{data.source_note ?? "Источник отключён."}</p>}
+            {data.missing_equipment.length > 0 && (
+              <p className="food-card__warn">Нет посуды: {data.missing_equipment.map(equipmentLabel).join(", ")}.</p>
+            )}
+            {unsafeNames.length > 0 && (
+              <Notice tone="error" title={unsafeLabel(unsafeNames)}>
+                <span>Рецепт небезопасен для участника: в поиске его нет, сюда вы открыли его по ссылке.</span>
+              </Notice>
+            )}
+            {data.allergens.length > 0 && (
+              <p className="food-card__meta">Аллергены: {data.allergens.map(allergenLabel).join(", ")}.</p>
+            )}
+
+            <section aria-label="Порции">
+              <div className="food-serv">
+                <button
+                  type="button"
+                  className="food-serv__btn"
+                  aria-label="Меньше порций"
+                  disabled={shownServings <= 1}
+                  onClick={() => setServings(shownServings - 1)}
+                >
+                  <span aria-hidden="true">−</span>
+                </button>
+                <output className="food-serv__value" aria-live="polite" aria-label={`Порций: ${shownServings}`}>
+                  {formatNum(shownServings)}
+                </output>
+                <button
+                  type="button"
+                  className="food-serv__btn"
+                  aria-label="Больше порций"
+                  disabled={shownServings >= 12}
+                  onClick={() => setServings(shownServings + 1)}
+                >
+                  <span aria-hidden="true">+</span>
+                </button>
+              </div>
+              {planEntry && isInitial && shownServings !== planEntry.servings && (
+                <>
+                  {portionsMsg !== null && (
+                    <p className="page__state" role="status">
+                      {portionsMsg}
+                    </p>
+                  )}
+                  <Button size="s" onClick={() => void handleSavePortions()}>
+                    Сохранить порции
+                  </Button>
+                </>
+              )}
+            </section>
+
+            <NutritionGrid card={data} />
+
+            <section aria-label="Ингредиенты">
+              <h3 className="page__subtitle">Ингредиенты</h3>
+              <ul className="food-ing">
+                {scaled.map((row) => (
+                  <li key={row.line.pos} className="food-ing__row">
+                    <span className={`food-dot food-dot--${row.line.have}`} aria-hidden="true" />
+                    <span className="food-ing__name">{row.line.ingredient_name ?? row.line.raw}</span>
+                    <span className="food-ing__qty">
+                      {row.display} · {haveLabel(row.line.have)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              {alreadyPlanned ? (
+                <p className="page__state" role="status">
+                  Уже в покупках: блюдо стоит готовкой на открытой неделе.
+                </p>
+              ) : missing.length > 0 ? (
+                <>
+                  {addedMsg !== null && (
+                    <p className="page__state" role="status">
+                      {addedMsg}
+                    </p>
+                  )}
+                  <Button size="s" loading={addMissing.isPending} onClick={() => void handleAddMissing()}>
+                    Добавить недостающее ({formatNum(missing.length)})
+                  </Button>
+                </>
+              ) : (
+                <p className="page__state" role="status">
+                  Всё нужное уже есть дома.
+                </p>
+              )}
+            </section>
+
+            <section aria-label="Шаги">
+              <h3 className="page__subtitle">Шаги</h3>
+              {multiplier !== null && (
+                <p className="page__state">Количества в шагах — на {formatNum(data.base_servings)} порций ({multiplier}).</p>
+              )}
+              {data.steps.length === 0 ? (
+                <p className="page__state">Шагов нет — готовьте по списку ингредиентов.</p>
+              ) : (
+                <ol className="food-steps">
+                  {data.steps.map((step) => (
+                    <li key={step.pos} className="food-steps__item">
+                      {step.text}
+                    </li>
+                  ))}
+                </ol>
+              )}
+            </section>
+
+            <p className="food-card__meta">
+              Посуда:{" "}
+              {data.equipment.length === 0
+                ? "не нужна"
+                : data.equipment
+                    .map((code) => (data.missing_equipment.includes(code) ? `${equipmentLabel(code)} (нет)` : equipmentLabel(code)))
+                    .join(", ")}
+              .
+            </p>
+            {data.description !== "" && <p className="food-card__desc">{data.description}</p>}
+
+            {data.variants_count > 0 && (
+              <section aria-label="Другие варианты">
+                <h3 className="page__subtitle">{variantsLine(data.variants_count)}</h3>
+                <ul className="card-list">
+                  {data.variants.map((variant) => (
+                    <li key={variant.id} className="card food-alt">
+                      <button
+                        type="button"
+                        className="food-alt__main"
+                        aria-label={`Открыть вариант: ${variant.title}`}
+                        onClick={() => setCurrentId(variant.id)}
+                      >
+                        <span className="food-alt__title">{variant.title}</span>
+                        <span className="food-alt__meta">
+                          ★ {formatNum(Math.round(variant.rating_bayes * 10) / 10)} · {variant.source_name}
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+
+            <div className="food-card__row">
+              <Button
+                size="s"
+                variant="ghost"
+                aria-pressed={data.favorite}
+                aria-label={data.favorite ? "Убрать из избранного" : "В избранное"}
+                onClick={() => void handleFavorite()}
+              >
+                {data.favorite ? "★ В избранном" : "☆ В избранное"}
+              </Button>
+              {data.source_code === "manual" && (
+                <>
+                  <Button size="s" onClick={() => setEditing(true)}>
+                    Изменить
+                  </Button>
+                  <Button size="s" variant="danger" onClick={() => void handleDelete()}>
+                    Удалить
+                  </Button>
+                </>
+              )}
+            </div>
+
+            <FeedbackSection key={data.id} workspaceId={workspaceId} card={data} />
+
+            <div className="food-dock">
+              <Button variant="primary" block onClick={() => setPlanning(true)}>
+                В план
+              </Button>
+              <Button block onClick={() => setCooking(true)}>
+                Готовить
+              </Button>
+            </div>
+          </>
+        )}
+      </div>
+      {planning && data && (
+        <PlanDialog
+          workspaceId={workspaceId}
+          recipeId={data.id}
+          recipeTitle={data.title}
+          servings={shownServings}
+          week={week}
+          unsafeNames={unsafeNames}
+          onClose={() => setPlanning(false)}
+        />
+      )}
+      {editing && data && (
+        <OwnRecipeForm
+          workspaceId={workspaceId}
+          recipe={data}
+          onClose={() => setEditing(false)}
+          onSaved={() => setEditing(false)}
+        />
+      )}
+      {cooking && (
+        <CookScreen
+          workspaceId={workspaceId}
+          recipeId={currentId}
+          entry={isInitial ? planEntryFull : null}
+          onClose={() => setCooking(false)}
+        />
+      )}
+    </Sheet>
+  );
+}
+
+/** Recipe card opened from a plan slot: portions persist into the entry. */
+export function PlanRecipeCard({
+  workspaceId,
+  entry,
+  onClose,
+}: {
+  workspaceId: string;
+  entry: FoodPlanEntry;
+  onClose: () => void;
+}) {
+  if (entry.recipe_id === null) {
+    return null;
+  }
+  return (
+    <RecipeCard
+      workspaceId={workspaceId}
+      recipeId={entry.recipe_id}
+      planEntry={{ day: entry.day, slot: entry.slot, version: entry.version, servings: entry.servings }}
+      planEntryFull={entry}
+      onClose={onClose}
+    />
+  );
+}

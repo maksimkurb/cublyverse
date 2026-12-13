@@ -1340,6 +1340,1360 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{id}/food/prefs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Settings of a food space
+         * @description The shared settings of the space with every default filled in, and the
+         *     allergies, "never eat" and "dislike" lists of every current member (who
+         *     left is not listed). The `notes` and `notify` of members are never
+         *     returned here; see `GET /food/prefs/me`. Session only: a personal access
+         *     token gets `403`.
+         */
+        get: operations["getFoodPrefs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change the settings of a food space
+         * @description Changes the fields that are present and leaves the others as they are;
+         *     for one field the last write wins. Any member may change them. Codes
+         *     are checked against the reference tables (equipment, cuisines, aisles);
+         *     the cuisine `other` is neutral and cannot be preferred or avoided. A
+         *     cuisine in `cuisines_avoid` is taken out of `cuisines_prefer` and the
+         *     other way round, whichever field is in the request. `onboarded: true`
+         *     marks the shared part of the questionnaire as done or skipped.
+         */
+        patch: operations["updateFoodPrefs"];
+        trace?: never;
+    };
+    "/workspaces/{id}/food/prefs/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Personal food settings of the caller
+         * @description Allergies, "never eat", "dislike", remembered notes and notifications of
+         *     the caller. Nobody else's are ever returned. Session only.
+         */
+        get: operations["getMyFoodPrefs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change personal food settings
+         * @description Changes the fields that are present of the caller's own settings; there
+         *     is no way to change somebody else's. Allergens come from the fixed list
+         *     of 14, ingredient ids must be confirmed ingredients of the catalogue.
+         *     `notify` may carry only the sub-fields to change. `onboarded: true` marks
+         *     the personal part of the questionnaire as done or skipped.
+         */
+        patch: operations["updateMyFoodPrefs"];
+        trace?: never;
+    };
+    "/workspaces/{id}/food/prefs/me/notes/{nid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+                /** @description Id of a remembered note of the caller. */
+                nid: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Forget a remembered note
+         * @description Removes one note from the caller's own settings. An unknown note, or
+         *     one that belongs to somebody else, is `404`.
+         */
+        delete: operations["deleteMyFoodNote"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{id}/food/ingredients": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Search the ingredient dictionary
+         * @description Prefix and stem search over the approved ingredient dictionary (name and
+         *     synonyms), folded the same way as the catalogue index (lower case, `ё`
+         *     as `е`), so `свек`, `свёкла` and `буряк` find свекла. Returns
+         *     `{id, name, aisle}` for the settings pickers of "never eat" and
+         *     "dislike". An empty query returns an empty list. Session only:
+         *     a personal access token gets `403`.
+         */
+        get: operations["searchFoodIngredients"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{id}/food/pantry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        /**
+         * What is at home
+         * @description Every pantry row of the space, by place (fridge, freezer, pantry) and
+         *     name. A row whose text matched a reference ingredient carries its
+         *     `ingredient_id`; any other row has `ingredient_id = null` ("not
+         *     recognised") and never counts as "at home" for a recipe. `expiring_soon`
+         *     (0 to 3 days left) and `expired` (past the date) are computed in the
+         *     space time zone. Session only: a personal access token gets `403`.
+         */
+        get: operations["listFoodPantry"];
+        put?: never;
+        /**
+         * Add a product at home
+         * @description Adds a row typed as text. The name is matched against the reference
+         *     ingredients (or `ingredient_id` is taken when the client picked one).
+         *     Defaults: `level = have`; `location` by the aisle of the ingredient
+         *     (`frozen` goes to the freezer, `produce`, `dairy` and `meat_fish` to the
+         *     fridge, the rest and any unrecognised name to the pantry); `expires_on`
+         *     is today plus the ingredient's `default_shelf_days` when it has one. A
+         *     quantity of 0 sets level `out`. The client may choose the row `id`; a
+         *     retry with the same `id` returns the row it created, an `id` used in
+         *     another space is `409 id_taken`.
+         */
+        post: operations["createFoodPantryItem"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{id}/food/pantry/{pid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+                /** @description Id of a pantry row. */
+                pid: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove a pantry row
+         * @description Deletes the row. A row that is already gone is not an error.
+         */
+        delete: operations["deleteFoodPantryItem"];
+        options?: never;
+        head?: never;
+        /**
+         * Change a pantry row
+         * @description Changes the fields that are present; the last write wins. A new `name`
+         *     is matched again. `qty = 0` sets level `out`; a positive `qty` on an
+         *     `out` row sets `have` unless `level` is sent. `clear` lists nullable
+         *     fields to reset to null (`qty`, `unit`, `expires_on`). A row that no
+         *     longer exists answers `404` with code `row_deleted` and nothing is
+         *     created. A repeated `op_id` changes nothing and returns the current row.
+         */
+        patch: operations["updateFoodPantryItem"];
+        trace?: never;
+    };
+    "/workspaces/{id}/food/pantry/{pid}/adjust": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+                /** @description Id of a pantry row. */
+                pid: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Change a quantity by a delta
+         * @description Adds `delta` (negative to take away) to the quantity, never below 0;
+         *     reaching 0 sets level `out`, going above 0 from `out` sets `have`. Two
+         *     concurrent calls add up. A repeated `op_id` changes nothing and
+         *     returns the current row; the same `op_id` with another operation is
+         *     `409 op_conflict`. A row that no longer exists is `404 row_deleted`.
+         */
+        post: operations["adjustFoodPantryItem"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{id}/food/shopping": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Shopping list of the week
+         * @description The computed "Купить" list of one week (Monday to Sunday): what the
+         *     planned cook entries need minus what is at home, with hand edits and
+         *     hand-added lines merged in. The list is computed on read from the plan,
+         *     the pantry, the manual lines, the overrides and the purchases; nothing
+         *     else is stored. One product may give several rows (grams total, one row
+         *     per unit that cannot be converted, one row without a quantity for
+         *     "по вкусу"). Hidden and bought rows are returned so the client can
+         *     restore and unbought them; the text export (F6-5) skips them. Every row
+         *     carries the dishes that need it and the hand-added parts with their
+         *     authors. Rows follow the aisle order of the space. Session only: a
+         *     personal access token gets `403`.
+         */
+        get: operations["getFoodShopping"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{id}/food/shopping/manual": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add hand-written lines to the shopping list
+         * @description Adds one or many hand-written lines to the week's list (a batch of one
+         *     is how the client implements "добавить недостающее" for a recipe: it
+         *     posts the missing products with their quantities at once). Every name
+         *     is matched against the reference ingredients like a pantry row, so a
+         *     manual line of the same product merges with the plan line into one row
+         *     with the sum. The `id` of each line may be chosen by the client: a
+         *     retry with the same `id` returns the row it made, an `id` used in
+         *     another space is `409 id_taken`. Session only: a personal access token
+         *     gets `403`.
+         */
+        post: operations["createFoodShoppingManual"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{id}/food/shopping/manual/{mid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+                /** @description Id of a hand-added shopping line. */
+                mid: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove a hand-added shopping line
+         * @description Deletes the line. A line that is already gone is not an error. The
+         *     computed plan part of the product stays. Session only: a personal
+         *     access token gets `403`.
+         */
+        delete: operations["deleteFoodShoppingManual"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{id}/food/shopping/manual/{mid}/adjust": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+                /** @description Id of a hand-added shopping line. */
+                mid: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Change a hand-added line by a delta
+         * @description Adds `delta` (negative to take away) to the quantity, never below 0.
+         *     Two concurrent calls add up. A repeated `op_id` changes nothing and
+         *     returns the current line; the same `op_id` with another operation is
+         *     `409 op_conflict`. A line that no longer exists is `404 row_deleted`.
+         *     Session only: a personal access token gets `403`.
+         */
+        post: operations["adjustFoodShoppingManual"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{id}/food/shopping/{key}/override": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+                /** @description Product key of the computed row (`ing:<ingredient id>` or `name:<normalized name>`, URL-encoded). */
+                key: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Edit or hide a computed shopping row
+         * @description Replaces the computed quantity of the product (`qty` with its `unit`)
+         *     or hides the row (`hidden: true`); `hidden: false` shows it again. The
+         *     override is keyed by the product, so it survives recomputation when the
+         *     plan changes, and hand-added lines are added on top of it. Clearing (no
+         *     `qty`, `hidden: false`) removes the override and restores the computed
+         *     row. A `unit` without a `qty` is `400`. Session only: a personal access
+         *     token gets `403`.
+         */
+        put: operations["setFoodShoppingOverride"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{id}/food/shopping/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Shopping list as plain text
+         * @description The "Купить" list of one week as plain text for sharing: one line per
+         *     row grouped under its aisle in the aisle order of the space. Bought and
+         *     hidden rows are skipped. The first line is the week ("Купить, неделя с
+         *     15.12"), then each aisle gives its name and lines like "— морковь
+         *     450 г"; rows without a quantity ("по вкусу") give the name only.
+         *     Session only: a personal access token gets `403`.
+         */
+        get: operations["getFoodShoppingExport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{id}/food/shopping/{key}/bought": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+                /** @description Product key of the computed row (`ing:<ingredient id>` or `name:<normalized name>`, URL-encoded). */
+                key: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Mark a shopping row bought or not
+         * @description Marks the product bought (`bought: true`) or takes the mark back
+         *     (`bought: false`). Marking stores the purchase with the quantity of the
+         *     row and adds the product to "Дома": `level` is `have`, the quantity is
+         *     the bought one, the place follows the aisle of the product (frozen goes
+         *     to the freezer; produce, dairy and meat with fish to the fridge; the
+         *     rest to the cupboard), and the best-before date is today plus the
+         *     default shelf life of the ingredient (none when unknown). Marking twice
+         *     from two devices still makes a single "Дома" row. Unmarking removes the
+         *     purchase; the "Дома" row is removed too unless it was changed after the
+         *     purchase, in which case only its link to the purchase is cleared. A
+         *     repeated `op_id` changes nothing; the same `op_id` with another
+         *     operation is `409 op_conflict`. Session only: a personal access token
+         *     gets `403`.
+         */
+        put: operations["setFoodShoppingBought"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{id}/food/recipes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Search recipes of the catalogue and the space
+         * @description Searches the shared catalogue (main versions of duplicate groups only)
+         *     and the recipes of the space. A query word is folded the same way as
+         *     the catalogue search index (lower case, `ё` as `е`) and matched against
+         *     the title and description with full-text search and trigrams, and
+         *     against the reference ingredients (synonyms first, then trigrams): a
+         *     query of several products finds recipes containing all of them, so
+         *     `свекла`, `свёкла` and `буряк` find the same recipes. Without `q` the
+         *     order is `rating_bayes` first; with `q` the score mixes the full-text
+         *     rank, the share of recognised products and `rating_bayes`. One card per
+         *     dish group, with `variants_count` ("ещё N варианта"). Recipes without
+         *     the equipment of the space are hidden by default and counted in
+         *     `hidden_by_equipment`; `all_equipment=false` shows them with
+         *     `missing_equipment`. Recipes unsafe for any member (an allergen, a
+         *     "never eat" product, or an unrecognised ingredient while somebody has
+         *     an allergy) never appear here, and a group whose main version is unsafe
+         *     is hidden as a whole. Only the page carries the `have` share. Photos
+         *     come through this server in `image_proxy_url` (povarenok recipes carry
+         *     `food/placeholder.svg`, as their site answers 403). Session
+         *     only: a personal access token gets `403`.
+         */
+        get: operations["searchFoodRecipes"];
+        put?: never;
+        /**
+         * Add a recipe of the space
+         * @description Adds a hand-written recipe of the space (`source = manual`): it appears
+         *     in the search of this space only and never joins catalogue duplicate
+         *     groups. The ingredient lines are recognised like the catalogue (the
+         *     same pipeline of F2-4, F2-5 and F2-8 runs over the single recipe, so
+         *     matching, grams, features, allergens and `all_matched` are computed the
+         *     same way); `equipment`, when given, replaces the detected set,
+         *     otherwise the detected set stays. Dish type, cuisine and nutrition are
+         *     computed, not taken from the request. Session only: a personal access
+         *     token gets `403`.
+         */
+        post: operations["createFoodRecipe"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{id}/food/recipes/{rid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+                /** @description Id of the recipe. */
+                rid: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * Recipe card for chosen servings
+         * @description The full card: ingredients scaled to `servings` (quantities in the
+         *     list; nutrition stays per portion), each line marked `have`, `low` or
+         *     `none` from what is at home, steps, equipment, labels, nutrition per
+         *     portion, the source link for catalogue recipes, and the other versions
+         *     of the dish group. A recipe unsafe for somebody opens anyway, with
+         *     `unsafe_for` and a `warning`; a recipe of a switched-off source opens
+         *     with `source_disabled` and a note. Photos come through this server in
+         *     `image_proxy_url` (povarenok recipes carry `food/placeholder.svg`, as
+         *     their site answers 403). Session only: a personal access token gets
+         *     `403`.
+         */
+        get: operations["getFoodRecipe"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete a recipe of the space
+         * @description Deletes a hand-written recipe of the space; any member may delete it.
+         *     Plan entries keep the dish under its title (`recipe_id` becomes `null`
+         *     and `title_snapshot` stays). A catalogue recipe answers `403`. Session
+         *     only: a personal access token gets `403`.
+         */
+        delete: operations["deleteFoodRecipe"];
+        options?: never;
+        head?: never;
+        /**
+         * Change a recipe of the space
+         * @description Changes a hand-written recipe of the space; any member may change it.
+         *     Only the sent fields change (`equipment` replaces the whole set).
+         *     Changing the title, description, servings, ingredients or steps runs
+         *     the recipe through the catalogue pipeline again (matching, features,
+         *     allergens) and resets the step markup; changing only the equipment
+         *     keeps the computed values. A catalogue recipe answers `403`. Session
+         *     only: a personal access token gets `403`.
+         */
+        patch: operations["updateFoodRecipe"];
+        trace?: never;
+    };
+    "/workspaces/{id}/food/plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Week plan of a food space
+         * @description The dishes of one week (Monday to Sunday): every entry with its
+         *     `version`, `cook_mode` (`leftover` entries point at their cooked dish
+         *     with `leftover_of`), the members it is unsafe for (`unsafe_for`), the
+         *     equipment the space has not got (`missing_equipment`, with a
+         *     `warning`), and whether the slot is no longer in the schedule
+         *     (`off_schedule`, see U-3-5). Entries of a removed recipe stay with
+         *     `recipe_id: null` and the old title. `summary` counts the dishes with
+         *     `status = planned`: total, with much fibre, low fat, fish and legumes.
+         *     Session only: a personal access token gets `403`.
+         */
+        get: operations["getFoodPlan"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{id}/food/plan/generate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Fill the week with suggested dishes
+         * @description Runs the deterministic planner (DESIGN §4) over the week and writes
+         *     the result into the plan: `mode = empty` fills only empty slots,
+         *     `mode = all` replaces the planned entries as well. `cooked` and
+         *     `skipped` entries are never touched, comments stay, past days never
+         *     change. Lunch soups and stews are cooked ahead: up to two following
+         *     lunches become leftovers with the portions of all their days in the
+         *     cooked entry. The planner never places dishes without the equipment of
+         *     the space, dishes unsafe for somebody (allergens, "never eat",
+         *     "never suggest"), or repeats within 14 days (7 after the fallback);
+         *     when even the widened pool (7 days, +50% time) is empty the slot stays
+         *     as it is with a reason. `seed` makes the run reproducible: the same
+         *     `seed` gives the same week, "Собрать заново" sends a new one; without
+         *     `seed` the week is random, and the used `seed` comes back in the
+         *     answer. Replacing a cooked dish turns its leftovers into ordinary
+         *     dishes, like a manual replacement. The run has no versions: it
+         *     replaces the current planned state at once, concurrent single-slot
+         *     writes still answer `409 plan_changed` on their own. A concurrent
+         *     insert that wins the race for a leftover day aborts the run with
+         *     `409 plan_changed` and changes nothing; read the week again.
+         *     Session only: a personal access token gets `403`.
+         */
+        post: operations["generateFoodPlan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{id}/food/plan/{day}/{slot}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+                /** @description Calendar day of the slot (`YYYY-MM-DD`). */
+                day: string;
+                /** @description Meal slot of the day. */
+                slot: components["schemas"]["FoodMeal"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Put a recipe into a plan slot
+         * @description Puts a catalogue recipe or a recipe of the space into the slot, or
+         *     replaces the dish that is there. Portions default to the servings of
+         *     the space. A dish the space has no equipment for is still placed, with
+         *     the missing codes in `missing_equipment` and a warning. A dish that is
+         *     unsafe for somebody (an allergen, a "never eat" product, or an
+         *     unrecognised ingredient while somebody has an allergy) is refused with
+         *     `409 unsafe_recipe`, unless `allow_allergen: true` ("всё равно
+         *     поставить", people only). Replacing passes the `version` the client
+         *     read: a stale `version`, or no `version` for an occupied slot,
+         *     is `409 plan_changed` with the fresh entry in `current`.
+         *     `leftover_days` (0–3, "варим ещё на N дней") turns up to N following
+         *     empty slots of the same meal into leftovers of the placed dish (the
+         *     cooked entry keeps the portions of all its days); occupied slots are
+         *     skipped and the week is never crossed. More than 3 is `400`.
+         *     Replacing or deleting a cooked dish turns its leftovers into ordinary
+         *     dishes. Session only: a personal access token gets `403`.
+         */
+        put: operations["setFoodPlanSlot"];
+        post?: never;
+        /**
+         * Remove the dish from a plan slot
+         * @description Clears the slot. When `version` is passed it must match the stored
+         *     one, otherwise the answer is `409 plan_changed` with the fresh entry
+         *     in `current`. Clearing an empty slot is `204`. Deleting a cooked dish
+         *     turns its leftovers into ordinary dishes; deleting a leftover leaves
+         *     the cooked dish as it is. Session only:
+         *     a personal access token gets `403`.
+         */
+        delete: operations["clearFoodPlanSlot"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{id}/food/plan/{day}/{slot}/writeoff": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+                /** @description Calendar day of the slot (`YYYY-MM-DD`). */
+                day: string;
+                /** @description Meal slot of the day. */
+                slot: components["schemas"]["FoodMeal"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Write-off preview of a plan entry
+         * @description Pantry rows matched to the ingredients of the standing dish, each with
+         *     the proposed `action` (`subtract` with the recipe amount in the pantry
+         *     unit of the row when it converts, otherwise without an amount: cooking
+         *     then marks the row `low` instead) and the scaled `need_qty`/`need_unit`.
+         *     Every row is proposed checked with `subtract`; an unchecked row is left
+         *     untouched by `cooked`. A leftover entry and an entry without a recipe
+         *     have no write-off: `items` is empty. An empty slot is `404 row_deleted`.
+         *     Session only: a personal access token gets `403`.
+         */
+        get: operations["getFoodWriteoffPreview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{id}/food/plan/{day}/{slot}/cooked": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+                /** @description Calendar day of the slot (`YYYY-MM-DD`). */
+                day: string;
+                /** @description Meal slot of the day. */
+                slot: components["schemas"]["FoodMeal"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark a plan slot cooked with a write-off
+         * @description Marks the entry `cooked` and applies `writeoff` to "Дома" in one
+         *     transaction: `subtract` deducts the amount (explicit `qty` in the pantry
+         *     unit of the row, otherwise the recipe amount scaled to the entry
+         *     portions in that unit; when it does not convert the row is marked
+         *     `low` instead), `low` and `out` mark the row, `remove` deletes it. An
+         *     empty `writeoff` marks without a write-off; the server does not check
+         *     that rows match the ingredients (the choice is the person's). A row
+         *     that is not "Дома" of the space is `409 pantry_changed` and nothing
+         *     changes; a leftover entry is marked without a write-off. An entry that
+         *     is already `cooked` is `409 plan_changed` without a second write-off;
+         *     a repeat with the same `op_id` (kind `plan.cooked`) answers with the
+         *     current entry and changes nothing. An unsafe dish needs
+         *     `confirm_unsafe: true`, otherwise `409 unsafe_recipe`. A stale
+         *     `version`, when passed, is `409 plan_changed` with the fresh entry in
+         *     `current`. Session only: a personal access token gets `403`.
+         */
+        post: operations["cookFoodPlanSlot"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{id}/food/plan/{day}/{slot}/skip": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+                /** @description Calendar day of the slot (`YYYY-MM-DD`). */
+                day: string;
+                /** @description Meal slot of the day. */
+                slot: components["schemas"]["FoodMeal"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark a plan slot skipped
+         * @description Marks the entry `skipped`. Leftovers of a skipped cooked dish become
+         *     ordinary dishes (as on replace and delete). An entry that is already
+         *     `skipped` answers with itself and changes nothing. A stale `version`,
+         *     when passed, is `409 plan_changed` with the fresh entry in `current`.
+         *     Session only: a personal access token gets `403`.
+         */
+        post: operations["skipFoodPlanSlot"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{id}/food/plan/{day}/{slot}/reopen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+                /** @description Calendar day of the slot (`YYYY-MM-DD`). */
+                day: string;
+                /** @description Meal slot of the day. */
+                slot: components["schemas"]["FoodMeal"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Return a cooked or skipped slot to planned
+         * @description Marks the entry `planned` again. The write-off is not returned, and
+         *     leftovers that already became ordinary dishes stay ordinary. An entry
+         *     that is already `planned` answers with itself and changes nothing. A
+         *     stale `version`, when passed, is `409 plan_changed` with the fresh
+         *     entry in `current`. Session only: a personal access token gets `403`.
+         */
+        post: operations["reopenFoodPlanSlot"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{id}/food/plan/{day}/{slot}/move": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+                /** @description Calendar day of the slot (`YYYY-MM-DD`). */
+                day: string;
+                /** @description Meal slot of the day. */
+                slot: components["schemas"]["FoodMeal"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Move a skipped entry to an empty slot
+         * @description Moves a `skipped` entry to an empty slot of its week or of the next
+         *     one; the entry becomes `planned`. An occupied target slot is `409`
+         *     plan_changed ("слот занят") with the target entry in `current`; a
+         *     target past the end of the next week and a non-`skipped` entry are
+         *     `409 plan_changed` with the source entry in `current`. An unsafe dish
+         *     needs `confirm_unsafe: true`, otherwise `409 unsafe_recipe`. A stale
+         *     `version`, when passed, is `409 plan_changed` with the fresh entry in
+         *     `current`. Session only: a personal access token gets `403`.
+         */
+        post: operations["moveFoodPlanSlot"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{id}/food/plan/comments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Comments of a plan week
+         * @description Comments on the days and slots of one week (Monday to Sunday), each
+         *     with its author. Session only: a personal access token gets `403`.
+         */
+        get: operations["listFoodPlanComments"];
+        put?: never;
+        /**
+         * Comment on a plan day or slot
+         * @description Leaves a comment on a day (`slot` empty) or on one slot, visible to
+         *     every member with the author. Session only: a personal access token
+         *     gets `403`.
+         */
+        post: operations["createFoodPlanComment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{id}/food/plan/comments/{cid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+                /** @description Comment id (UUID). A malformed id is reported as `404`, exactly like a comment that does not exist. */
+                cid: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete a plan comment
+         * @description Deletes the comment; any member may delete any comment. A comment that
+         *     is already gone is `404`. Session only: a personal access token
+         *     gets `403`.
+         */
+        delete: operations["deleteFoodPlanComment"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{id}/food/plan/{day}/{slot}/alternatives": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+                /** @description Calendar day of the slot (`YYYY-MM-DD`). */
+                day: string;
+                /** @description Meal slot of the day. */
+                slot: components["schemas"]["FoodMeal"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Suggest replacements for a plan slot
+         * @description Ranks the same candidate pool the week planner uses for one slot and
+         *     returns the best three with different proteins when possible, each with
+         *     1–2 reason lines. Unsafe dishes never appear; the standing dish is
+         *     excluded. Nothing is written, so there is no `409`. `seed` shuffles
+         *     ties the same way as in the week run; without it the order is random.
+         *     Session only: a personal access token gets `403`.
+         */
+        post: operations["suggestFoodPlanAlternatives"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{id}/food/recipes/{rid}/feedback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+                /** @description Id of the recipe. */
+                rid: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Rate a recipe and say why it did not fit
+         * @description Replaces the caller's whole feedback row for the recipe: 1–5 stars
+         *     (`null` clears), "never suggest" (clears when `false`), a listed
+         *     reason (`fatty`, `long`, `spicy`, `dislike:<ingredient_id>` where the
+         *     ingredient is one of the recipe's own) and a free-text note (`null` or
+         *     empty clears). A listed reason is also remembered as a note of the
+         *     caller with a tag (`fatty`, `long`, `spicy`, `ing:<id>`), a free text
+         *     as a note without tags; "dislike X" never changes the caller's
+         *     "dislike" list. Clearing every field deletes the row. Stars and
+         *     "never suggest" are visible to every member; the reason and the note
+         *     only to the author. Any "never suggest" of a current member hides the
+         *     dish from the suggestions of the whole space. Session only: a personal
+         *     access token gets `403`.
+         */
+        put: operations["setFoodRecipeFeedback"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{id}/food/favorites/{rid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+                /** @description Id of the recipe. */
+                rid: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Mark a recipe as a favourite of the space
+         * @description Marks the recipe as a favourite shared by the whole space; favourites
+         *     are not bound by the 14-day repeat window of the suggestions. Any
+         *     member may mark or unmark; a repeated call changes nothing. Session
+         *     only: a personal access token gets `403`.
+         */
+        put: operations["addFoodFavorite"];
+        post?: never;
+        /**
+         * Unmark a favourite of the space
+         * @description Removes the favourite mark of the space; a recipe that was never
+         *     marked is also `204`. Session only: a personal access token gets
+         *     `403`.
+         */
+        delete: operations["removeFoodFavorite"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{id}/food/proposals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Pending proposals of a food space
+         * @description Pending agent suggestions of the space, oldest first. The author's own
+         *     proposals carry the transcript, memories and every operation; other
+         *     members see only the shared operations without the transcript and the
+         *     author's "remember" lines. Session only: a personal access token gets
+         *     `403`.
+         */
+        get: operations["listFoodProposals"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{id}/food/proposals/{pid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+                /** @description Id of the proposal. */
+                pid: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * One proposal of a food space
+         * @description One proposal by id, redacted like the list: the author sees the
+         *     transcript, memories and every operation, other members see only the
+         *     shared operations. Session only: a personal access token gets `403`.
+         */
+        get: operations["getFoodProposal"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{id}/food/proposals/{pid}/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+                /** @description Id of the proposal. */
+                pid: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Apply a proposal
+         * @description Applies a pending proposal in one transaction through the service
+         *     methods: plan slots are checked against `expect_recipe_id` (`409
+         *     plan_changed`), shopping rows against the current "Купить" list (`409
+         *     shop_changed`), recipes against allergies of every member with no
+         *     bypass (`409 unsafe_recipe`). Any error rolls everything back and the
+         *     proposal stays `pending` with the failure in `error`. A double apply
+         *     applies once. Applying by another member leaves the personal part
+         *     (memories and feedback) to the author as `pending`. Session only: a
+         *     personal access token gets `403`.
+         */
+        post: operations["applyFoodProposal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{id}/food/proposals/{pid}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+                /** @description Id of the proposal. */
+                pid: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reject a proposal
+         * @description Marks a pending proposal rejected without changing data. Any member
+         *     may reject. Session only: a personal access token gets `403`.
+         */
+        post: operations["rejectFoodProposal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{id}/food/proposals/{pid}/apply-personal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+                /** @description Id of the proposal. */
+                pid: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Apply the personal part of a proposal
+         * @description Applies only the personal part (memories and feedback) of a proposal.
+         *     Only the author may call it. When the proposal is still pending it
+         *     applies everything like the apply endpoint; when it is already applied
+         *     it applies the personal remainder left pending by another member.
+         *     Session only: a personal access token gets `403`.
+         */
+        post: operations["applyFoodProposalPersonal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{id}/food/proposals/{pid}/drop-personal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+                /** @description Id of the proposal. */
+                pid: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Drop the personal part of a proposal
+         * @description Drops the personal part (memories and feedback) without changing data.
+         *     Only the author may call it. Session only: a personal access token gets
+         *     `403`.
+         */
+        post: operations["dropFoodProposalPersonal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{id}/food/voice": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Handle a voice request of a food space
+         * @description Accepts either recorded audio (`audio_base64` with its `mime`, webm/opus
+         *     from `MediaRecorder` as is, up to 60 seconds and 2 MB before encoding)
+         *     or a corrected transcript (`text`, up to 1000 characters). The server
+         *     recognises the audio (STT), asks the agent with a snapshot of the
+         *     space (the week on the screen, "at home" rows, the shopping list,
+         *     the speaker's preferences, week comments and up to three planner
+         *     candidates per slot of the week, no more than 12000 tokens) and stores
+         *     the validated answer as a pending proposal of the speaker that a person
+         *     then confirms. Audio is never stored; the transcript is kept in the
+         *     proposal for 30 days. No more than 30 attempts per hour and one request
+         *     of the user at a time. Answers with a `text/event-stream` of
+         *     `transcript`, `proposal`, `reply {text}` and `error {code}`
+         *     (`voice_disabled`, `stt_failed`, `agent_failed`, `agent_invalid`,
+         *     `too_long`, `rate_limited`) events. When the agent returns empty
+         *     operations and memories there is no proposal, only `reply`. Session
+         *     only: a personal access token gets `403`.
+         *     This operation is excluded from the strict code generation
+         *     (`api/oapi-codegen.yaml`); the handler lives in
+         *     `internal/httpapi/food_voice.go`.
+         */
+        post: operations["foodVoice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{id}/food/stream": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Live update stream of a food space
+         * @description Server-sent events of the space: the first message is always the full
+         *     `snapshot`, then `change` events for plan, comments, pantry, manual
+         *     lines, overrides, purchases, settings and recipes, a throttled
+         *     `shopping` list, `presence` of members with the module open and a
+         *     `keepalive` every 15 seconds. A change between the subscribe and the
+         *     snapshot is never lost; when the server is not sure nothing was lost
+         *     it closes the stream and the client reconnects for a new snapshot.
+         *     Read it with `fetch` and `ReadableStream` (the `Authorization` header
+         *     cannot go through `EventSource`); close the stream when the module
+         *     screen goes to the background. Session only: a personal access token
+         *     gets `403`.
+         */
+        get: operations["foodStream"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1354,13 +2708,17 @@ export interface components {
          *     * `craft:read` — read the catalogue, stock, wish list and projects of
          *       the user's warehouses through the MCP endpoint `/mcp`.
          *     * `craft:write` — change them.
+         *     * `food:read` — read the plan, recipes, pantry and shopping list of
+         *       the user's food spaces through the MCP endpoint `/mcp`.
+         *     * `food:propose` — propose changes to them; a person confirms each
+         *       proposal in the WebApp.
          *
          *     The registry is extensible: new operations document the scope they
          *     require.
          * @example reminders:write
          * @enum {string}
          */
-        APITokenScope: "profile:read" | "reminders:read" | "reminders:write" | "craft:read" | "craft:write";
+        APITokenScope: "profile:read" | "reminders:read" | "reminders:write" | "craft:read" | "craft:write" | "food:read" | "food:propose";
         /**
          * @description One OAuth authorization: an application the user allowed to use MCP on
          *     their behalf.
@@ -1540,6 +2898,16 @@ export interface components {
             created_at: string;
             /** @description Verified messenger accounts of this user. */
             bindings: components["schemas"]["Binding"][];
+            /** @description Server capabilities the WebApp adapts to. */
+            features?: {
+                /**
+                 * @description Whether voice requests of the food module are available
+                 *     (speech-to-text and the assistant are configured). Always
+                 *     `false` until the voice stories land.
+                 * @example false
+                 */
+                food_voice: boolean;
+            };
         };
         /**
          * @description A messenger account linked to an SSO user. A messenger account belongs
@@ -1644,6 +3012,1397 @@ export interface components {
              * @example Страница не найдена
              */
             message: string;
+        };
+        /** @description Meals planned on weekdays and on weekends. */
+        FoodMeals: {
+            /** @description Meals planned on weekdays. */
+            weekday: components["schemas"]["FoodMeal"][];
+            /** @description Meals planned on weekends. */
+            weekend: components["schemas"]["FoodMeal"][];
+        };
+        /**
+         * @description How the entry was planned; `cook` is a cooked dish, `leftover` is its leftovers eaten on a later day.
+         * @enum {string}
+         */
+        FoodCookMode: "cook" | "leftover";
+        /**
+         * @description Meal slot of a day.
+         * @enum {string}
+         */
+        FoodMeal: "breakfast" | "lunch" | "dinner" | "snack";
+        /** @description Meals to replace; an absent list stays as it is. */
+        FoodMealsPatch: {
+            /** @description Meals planned on weekdays. */
+            weekday?: components["schemas"]["FoodMeal"][];
+            /** @description Meals planned on weekends. */
+            weekend?: components["schemas"]["FoodMeal"][];
+        };
+        /** @description One approved ingredient of the dictionary with its shop aisle. */
+        FoodIngredientRef: {
+            /**
+             * @description Id of the ingredient.
+             * @example 5b1f9d9e-0000-4000-8000-000000000001
+             */
+            id: string;
+            /**
+             * @description Name of the ingredient in Russian.
+             * @example Свёкла
+             */
+            name: string;
+            /**
+             * @description Shop aisle code of the ingredient.
+             * @example produce
+             */
+            aisle: string;
+        };
+        /**
+         * @description What a member does not eat. Visible to every member; their notes and
+         *     notifications are not part of it.
+         */
+        FoodMemberDiet: {
+            /** @description Id of the member. */
+            user_id: string;
+            /** @description Name of the member. */
+            display_name: string;
+            /** @description Allergen codes (the fixed list of 14). */
+            allergens: string[];
+            /** @description Ids of ingredients the member does not eat. */
+            never_ingredients: string[];
+            /** @description Ids of ingredients the member does not like. */
+            dislike_ingredients: string[];
+            /** @description Same entries as `never_ingredients` with names for display. */
+            never: components["schemas"]["FoodIngredientRef"][];
+            /** @description Same entries as `dislike_ingredients` with names for display. */
+            dislike: components["schemas"]["FoodIngredientRef"][];
+        };
+        /** @description Shared settings of a food space with defaults filled in. */
+        FoodPrefs: {
+            /**
+             * @description IANA time zone of the space.
+             * @example Europe/Moscow
+             */
+            timezone: string;
+            /**
+             * @description Codes of the kitchen equipment the space has.
+             * @example [
+             *       "stove",
+             *       "oven",
+             *       "blender",
+             *       "mixer"
+             *     ]
+             */
+            equipment: string[];
+            meals: components["schemas"]["FoodMeals"];
+            /** @description Portions to plan for. */
+            servings: number;
+            /** @description True when `servings` is the current number of members. */
+            servings_auto: boolean;
+            /** @description Cooking time limit on weekdays, minutes. */
+            weekday_max_min: number;
+            /** @description Cooking time limit on weekends, minutes. */
+            weekend_max_min: number;
+            /** @description Cuisines that are preferred. */
+            cuisines_prefer: string[];
+            /** @description Cuisines that are not wanted. */
+            cuisines_avoid: string[];
+            /** @description Order of the shop aisles for the shopping list. */
+            aisle_order: string[];
+            /**
+             * Format: date-time
+             * @description When the shared questionnaire was done or skipped; `null` before.
+             */
+            onboarded_at: string | null;
+            /** @description Current members and what they do not eat. */
+            members: components["schemas"]["FoodMemberDiet"][];
+        };
+        /** @description Fields to change; an absent field stays as it is. */
+        FoodPrefsPatch: {
+            /** @description IANA time zone name. */
+            timezone?: string;
+            /** @description Codes of the kitchen equipment the space has. */
+            equipment?: string[];
+            meals?: components["schemas"]["FoodMealsPatch"];
+            /** @description Fixed number of portions. */
+            servings?: number;
+            /** @description `true` returns `servings` to the number of members. */
+            servings_auto?: boolean;
+            /** @description Weekday max min. */
+            weekday_max_min?: number;
+            /** @description Weekend max min. */
+            weekend_max_min?: number;
+            /** @description Cuisines that are preferred. */
+            cuisines_prefer?: string[];
+            /** @description Cuisines that are not wanted. */
+            cuisines_avoid?: string[];
+            /** @description Order of the shop aisles for the shopping list. */
+            aisle_order?: string[];
+            /** @description `true` marks the shared questionnaire as done or skipped. */
+            onboarded?: boolean;
+        };
+        /** @description One remembered remark of the caller. */
+        FoodNote: {
+            /** @description Id of the note. */
+            id: string;
+            /** @description Text of the note. */
+            text: string;
+            /** @description Recipe the note is about, if any. */
+            recipe_id?: string;
+            /** @description Tags of the note. */
+            tags: string[];
+            /** @description `voice`, `ui` or `mcp`. */
+            source: string;
+            /** @description When the note was remembered. */
+            at: string;
+        };
+        /** @description Which notifications the caller wants; everything is off by default. */
+        FoodNotify: {
+            /** @description Whether the weekly summary is on. */
+            weekly: boolean;
+            /**
+             * @description When the weekly summary is sent, weekday and time.
+             * @example sun 18:00
+             */
+            weekly_at: string;
+            /** @description Whether the morning reminder is on. */
+            morning: boolean;
+            /**
+             * @description When the morning reminder is sent, `HH:MM`.
+             * @example 08:00
+             */
+            morning_at: string;
+        };
+        /** @description Sub-fields to change. */
+        FoodNotifyPatch: {
+            /** @description Whether the weekly summary is on. */
+            weekly?: boolean;
+            /** @description Weekday (`mon`..`sun`) and time, for example `sun 18:00`. */
+            weekly_at?: string;
+            /** @description Whether the morning reminder is on. */
+            morning?: boolean;
+            /** @description Time `HH:MM`. */
+            morning_at?: string;
+        };
+        /** @description Personal food settings of the caller. */
+        FoodMemberPrefs: {
+            /** @description Allergen codes (the fixed list of 14). */
+            allergens: string[];
+            /** @description Ids of ingredients that are never eaten. */
+            never_ingredients: string[];
+            /** @description Ids of ingredients that are disliked. */
+            dislike_ingredients: string[];
+            /** @description Same entries as `never_ingredients` with names for display. */
+            never: components["schemas"]["FoodIngredientRef"][];
+            /** @description Same entries as `dislike_ingredients` with names for display. */
+            dislike: components["schemas"]["FoodIngredientRef"][];
+            /** @description Remembered notes, newest last. */
+            notes: components["schemas"]["FoodNote"][];
+            notify: components["schemas"]["FoodNotify"];
+            /**
+             * Format: date-time
+             * @description When the personal questionnaire was done or skipped; `null` before.
+             */
+            onboarded_at: string | null;
+        };
+        /** @description Fields to change; an absent field stays as it is. */
+        FoodMemberPrefsPatch: {
+            /** @description Allergen codes (the fixed list of 14). */
+            allergens?: string[];
+            /** @description Ids of ingredients that are never eaten. */
+            never_ingredients?: string[];
+            /** @description Ids of ingredients that are disliked. */
+            dislike_ingredients?: string[];
+            notify?: components["schemas"]["FoodNotifyPatch"];
+            /** @description `true` marks the personal questionnaire as done or skipped. */
+            onboarded?: boolean;
+        };
+        /** @description One row of "at home". */
+        FoodPantryItem: {
+            /** @description Row id. */
+            id: string;
+            /** @description Reference ingredient the text was matched to; `null` means "not recognised". */
+            ingredient_id: string | null;
+            /** @description Name of that ingredient; `null` when not recognised. */
+            ingredient_name: string | null;
+            /** @description The text as typed. */
+            name: string;
+            /**
+             * Format: double
+             * @description Quantity, if known.
+             */
+            qty: number | null;
+            /** @description Unit code of `qty` (`g`, `kg`, `ml`, `l`, `pcs`, ...); `null` is a bare count. */
+            unit: string | null;
+            /**
+             * @description Have, running low, or out.
+             * @enum {string}
+             */
+            level: "have" | "low" | "out";
+            /**
+             * @description Where it is kept.
+             * @enum {string}
+             */
+            location: "fridge" | "freezer" | "pantry";
+            /**
+             * Format: date
+             * @description Best-before date, if known.
+             */
+            expires_on: string | null;
+            /** @description Expires in 0 to 3 days. */
+            expiring_soon: boolean;
+            /** @description The date has passed. */
+            expired: boolean;
+            /** @description Purchase that put the row here, if any. */
+            purchase_id: string | null;
+            /**
+             * Format: date-time
+             * @description Last change.
+             */
+            updated_at: string;
+        };
+        /** @description Every pantry row of the space. */
+        FoodPantryList: {
+            /** @description Rows by location and name. */
+            items: components["schemas"]["FoodPantryItem"][];
+        };
+        /** @description A new pantry row; only the name is required. */
+        FoodPantryCreate: {
+            /** @description Row id chosen by the client (UUID), so a retry finds the row it made. */
+            id?: string;
+            /** @description Free text. */
+            name: string;
+            /** @description A reference ingredient picked by the client; overrides matching the text. */
+            ingredient_id?: string;
+            /**
+             * Format: double
+             * @description Quantity, 0 or more.
+             */
+            qty?: number;
+            /** @description Unit code or a Russian unit word. */
+            unit?: string;
+            /**
+             * @description Default `have`.
+             * @enum {string}
+             */
+            level?: "have" | "low" | "out";
+            /**
+             * @description Default by the aisle of the ingredient.
+             * @enum {string}
+             */
+            location?: "fridge" | "freezer" | "pantry";
+            /**
+             * Format: date
+             * @description Default today plus `default_shelf_days`.
+             */
+            expires_on?: string;
+        };
+        /** @description Fields to change; an absent field stays as it is. */
+        FoodPantryPatch: {
+            /** @description Client operation id for safe retries. */
+            op_id?: string;
+            /** @description New text; matched against the reference ingredients again. */
+            name?: string;
+            /** @description Pins the reference ingredient instead of matching the new name. */
+            ingredient_id?: string;
+            /**
+             * Format: double
+             * @description New quantity; 0 sets level `out`.
+             */
+            qty?: number;
+            /** @description Unit code or a Russian unit word. */
+            unit?: string;
+            /**
+             * @description New level.
+             * @enum {string}
+             */
+            level?: "have" | "low" | "out";
+            /**
+             * @description New place.
+             * @enum {string}
+             */
+            location?: "fridge" | "freezer" | "pantry";
+            /**
+             * Format: date
+             * @description New best-before date.
+             */
+            expires_on?: string;
+            /** @description Fields to reset to null. */
+            clear?: ("qty" | "unit" | "expires_on")[];
+        };
+        /** @description A relative change of a quantity. */
+        FoodPantryAdjust: {
+            /** @description Client operation id; a repeat changes nothing. */
+            op_id: string;
+            /**
+             * Format: double
+             * @description Amount to add; negative takes away.
+             */
+            delta: number;
+        };
+        /** @description A dish that needs the shopping row. */
+        FoodShoppingSource: {
+            /** @description Id of the recipe standing in the plan. */
+            recipe_id: string;
+            /** @description Title of the dish as it stands in the plan. */
+            title: string;
+        };
+        /** @description A hand-added part of the shopping row with its author. */
+        FoodShoppingManualPart: {
+            /** @description Id of the hand-added line. */
+            id: string;
+            /** @description The text as typed. */
+            name: string;
+            /**
+             * Format: double
+             * @description Quantity, if known.
+             */
+            qty: number | null;
+            /** @description Unit code of `qty`; `null` is a bare count. */
+            unit: string | null;
+            /** @description Id of the member who added the line (empty when the user is gone). */
+            added_by: string;
+            /** @description Display name of that member (empty when unknown). */
+            added_by_name: string;
+            /** @description Where the line came from (`manual`, `voice` or `agent`). */
+            origin: string;
+        };
+        /** @description One row of the computed shopping list. */
+        FoodShoppingLine: {
+            /** @description Product the row is for (`ing:<ingredient id>` or `name:<normalized name>`). */
+            product_key: string;
+            /** @description Display name (the ingredient or the hand-written text). */
+            name: string;
+            /** @description Aisle code for grouping (`other` when unknown). */
+            aisle: string;
+            /** @description Display name of the aisle (empty when unknown). */
+            aisle_name: string;
+            /**
+             * Format: double
+             * @description Computed quantity after the pantry and the hand edits; `null` for "по вкусу" rows.
+             */
+            qty: number | null;
+            /** @description Unit code of `qty` (`g` for weighed totals); `null` is a bare count. */
+            unit: string | null;
+            /** @description True for rows without a number ("по вкусу"). */
+            no_qty: boolean;
+            /** @description Dishes that need the row. */
+            sources: components["schemas"]["FoodShoppingSource"][];
+            /** @description Hand-added parts merged into the row, with their authors. */
+            manual: components["schemas"]["FoodShoppingManualPart"][];
+            /** @description True when the product is marked bought this week. */
+            bought: boolean;
+            /**
+             * Format: double
+             * @description Quantity of the purchase, if known.
+             */
+            bought_qty: number | null;
+            /** @description Unit code of the purchase. */
+            bought_unit: string | null;
+            /** @description True when the row is hidden by an override. */
+            hidden: boolean;
+            /** @description True when an override replaced the computed quantity. */
+            edited: boolean;
+        };
+        /** @description The computed shopping list of one week. */
+        FoodShoppingList: {
+            /**
+             * Format: date
+             * @description Monday of the week.
+             */
+            week: string;
+            /** @description Rows ordered by the aisle order of the space, then by name. */
+            lines: components["schemas"]["FoodShoppingLine"][];
+        };
+        /** @description One hand-written line to add. */
+        FoodShoppingManualCreate: {
+            /** @description Line id chosen by the client (UUID), so a retry finds the row it made. */
+            id?: string;
+            /**
+             * Format: date
+             * @description Monday of the week the line belongs to.
+             */
+            week: string;
+            /** @description A reference ingredient picked by the client; overrides matching the text. */
+            ingredient_id?: string;
+            /** @description Free text. */
+            name: string;
+            /**
+             * Format: double
+             * @description Quantity, 0 or more.
+             */
+            qty?: number;
+            /** @description Unit code or a Russian unit word. */
+            unit?: string;
+            /** @description Where the line comes from; default `manual`. */
+            origin?: string;
+        };
+        /** @description One or many hand-written lines to add. */
+        FoodShoppingManualBatch: {
+            /** @description Lines to add; one batch is how the client posts "добавить недостающее". */
+            items: components["schemas"]["FoodShoppingManualCreate"][];
+        };
+        /** @description A stored hand-added shopping line. */
+        FoodShoppingManual: {
+            /** @description Line id. */
+            id: string;
+            /**
+             * Format: date
+             * @description Monday of the week the line belongs to.
+             */
+            week: string;
+            /** @description Reference ingredient the text was matched to; `null` means not recognised. */
+            ingredient_id: string | null;
+            /** @description The text as typed. */
+            name: string;
+            /**
+             * Format: double
+             * @description Quantity, if known.
+             */
+            qty: number | null;
+            /** @description Unit code of `qty`; `null` is a bare count. */
+            unit: string | null;
+            /** @description Id of the member who added the line (empty when the user is gone). */
+            added_by: string;
+            /** @description Display name of that member (empty when unknown). */
+            added_by_name: string;
+            /** @description Where the line came from (`manual`, `voice` or `agent`). */
+            origin: string;
+        };
+        /** @description Hand-added lines that were created. */
+        FoodShoppingManualList: {
+            /** @description Created lines in the order they were sent. */
+            items: components["schemas"]["FoodShoppingManual"][];
+        };
+        /** @description A relative change of a hand-added line. */
+        FoodShoppingManualAdjust: {
+            /** @description Client operation id; a repeat changes nothing. */
+            op_id: string;
+            /**
+             * Format: double
+             * @description Amount to add; negative takes away.
+             */
+            delta: number;
+        };
+        /** @description A hand edit of a computed row. */
+        FoodShoppingOverridePut: {
+            /**
+             * Format: date
+             * @description Monday of the week the row belongs to.
+             */
+            week: string;
+            /**
+             * Format: double
+             * @description Replacement quantity; absent keeps the computed one, and clearing sends no qty with hidden false.
+             */
+            qty?: number;
+            /** @description Unit code of `qty`; a unit without a quantity is `400`. */
+            unit?: string;
+            /** @description True hides the row, false shows it again. */
+            hidden?: boolean;
+        };
+        /** @description The stored hand edit of a computed row (empty when cleared). */
+        FoodShoppingOverride: {
+            /** @description Product the override is for. */
+            product_key: string;
+            /**
+             * Format: date
+             * @description Monday of the week the override belongs to.
+             */
+            week: string;
+            /**
+             * Format: double
+             * @description Replacement quantity; `null` keeps the computed one.
+             */
+            qty: number | null;
+            /** @description Unit code of `qty`. */
+            unit: string | null;
+            /** @description True hides the row. */
+            hidden: boolean;
+        };
+        /** @description Mark a shopping row bought or take the mark back. */
+        FoodShoppingBoughtPut: {
+            /**
+             * Format: date
+             * @description Monday of the week the row belongs to.
+             */
+            week: string;
+            /** @description True marks the product bought, false takes the mark back. */
+            bought: boolean;
+            /** @description Client operation id; a repeat changes nothing, another operation with the same id is `409 op_conflict`. */
+            op_id: string;
+        };
+        /** @description The purchase of one shopping row (not bought once the mark is taken back). */
+        FoodShoppingBought: {
+            /** @description Product the purchase is for. */
+            product_key: string;
+            /**
+             * Format: date
+             * @description Monday of the week the purchase belongs to.
+             */
+            week: string;
+            /** @description True when the product is marked bought this week. */
+            bought: boolean;
+            /**
+             * Format: double
+             * @description Bought quantity; `null` when the row has no number ("по вкусу").
+             */
+            qty: number | null;
+            /** @description Unit code of `qty`. */
+            unit: string | null;
+        };
+        /** @description One dish group in the search results (its main version). */
+        FoodRecipeSummary: {
+            /** @description Id of the recipe (the main version of the group). */
+            id: string;
+            /** @description Title of the recipe. */
+            title: string;
+            /** @description Stored photo address as given by the source; `null` when the source gave none. The client shows `image_proxy_url`. */
+            image_url: string | null;
+            /**
+             * @description Address the client shows: the photo through this server (a signed
+             *     `/api/v1/images?u=…&s=…` address); `food/placeholder.svg` for
+             *     povarenok recipes (their site answers 403, so photos are never
+             *     stored or fetched); `null` when the recipe has no photo.
+             */
+            image_proxy_url: string | null;
+            /** @description Cooking time in minutes; `null` when the source did not say. */
+            total_min: number | null;
+            /** @description Portions the recipe is written for. */
+            servings: number;
+            /** @description Cuisine code from the reference table. */
+            cuisine: string | null;
+            /** @description Course tags of the source. */
+            course: string[];
+            /** @description Dish type code (`soup`, `stew`, `main`, `side`, `salad`, `porridge`, `breakfast`, `bake`, `dessert`, `drink`, `snack`, `other`). */
+            dish_type: string;
+            /** @description Main protein code (`chicken`, `turkey`, `duck`, `goose`, `beef`, `pork`, `lamb`, `rabbit`, `game`, `fish`, `legume`, `dairy`, `egg`, `none`). */
+            protein_kind: string;
+            /**
+             * Format: double
+             * @description Mean rating of the source; `null` when the source gave none.
+             */
+            rating_value: number | null;
+            /** @description Number of votes the source counted. */
+            rating_count: number;
+            /** @description Views counted by the source. */
+            views: number;
+            /** @description Likes counted by the source; `null` when the source did not say. */
+            likes: number | null;
+            /**
+             * Format: double
+             * @description Bayesian mean on the common scale; the default order.
+             */
+            rating_bayes: number;
+            /**
+             * Format: double
+             * @description Energy per portion; `null` when unknown.
+             */
+            kcal: number | null;
+            /**
+             * Format: double
+             * @description Protein per portion in grams; `null` when unknown.
+             */
+            protein: number | null;
+            /**
+             * Format: double
+             * @description Fat per portion in grams; `null` when unknown.
+             */
+            fat: number | null;
+            /**
+             * Format: double
+             * @description Carbohydrates per portion in grams; `null` when unknown.
+             */
+            carbs: number | null;
+            /**
+             * Format: double
+             * @description Fibre per portion in grams; `null` when unknown.
+             */
+            fiber: number | null;
+            /** @description True when some ingredients had no grams and the fibre is understated. */
+            fiber_partial: boolean;
+            /** @description Labels per portion (`fiber_high`, `low_fat`). */
+            labels: string[];
+            /** @description Source code (`povarenok`, `eda`, `foodru`, `url`, `manual`). */
+            source_code: string;
+            /** @description Human readable source name. */
+            source_name: string;
+            /** @description Link to the original; `null` for space recipes without one. */
+            source_url: string | null;
+            /** @description Equipment the recipe needs. */
+            equipment: string[];
+            /** @description Equipment the recipe needs that the space has not got; empty when it all fits. */
+            missing_equipment: string[];
+            /** @description Ingredient lines already at home. */
+            have_have: number;
+            /** @description Ingredient lines in total. */
+            have_total: number;
+            /**
+             * Format: double
+             * @description Share at home (`have_have / have_total`); `null` for a recipe without lines.
+             */
+            have_share: number | null;
+            /** @description Other versions of the dish group ("ещё N варианта"). */
+            variants_count: number;
+        };
+        /** @description A hand-written recipe of the space. The ingredient lines and steps are plain text; the lines are recognised like the catalogue. */
+        FoodOwnRecipeCreate: {
+            /** @description Title of the recipe, 1 to 200 characters. */
+            title: string;
+            /** @description Free text of the recipe, up to 5000 characters. */
+            description?: string;
+            /** @description Portions the recipe is written for; defaults to the portions of the space. */
+            servings?: number;
+            /** @description Cooking time in minutes; `null` (or absent) when unknown. */
+            total_min?: number | null;
+            /** @description Ingredient lines as written ("свекла 300 г", "соль по вкусу"), 1 to 100 lines of 1 to 500 characters each. */
+            ingredients: string[];
+            /** @description Cooking steps in order, up to 100 steps of up to 5000 characters each; may be empty. */
+            steps?: string[];
+            /** @description Equipment codes the recipe needs; absent means "detected from the text", an empty list means "none". */
+            equipment?: string[];
+        };
+        /** @description Fields of a hand-written recipe to change; only the sent fields change. */
+        FoodOwnRecipeUpdate: {
+            /** @description Title of the recipe, 1 to 200 characters. */
+            title?: string;
+            /** @description Free text of the recipe, up to 5000 characters. */
+            description?: string;
+            /** @description Portions the recipe is written for. */
+            servings?: number;
+            /** @description Cooking time in minutes. */
+            total_min?: number;
+            /** @description Ingredient lines as written, 1 to 100 lines of 1 to 500 characters each; replaces the whole list. */
+            ingredients?: string[];
+            /** @description Cooking steps in order, up to 100 steps of up to 5000 characters each; replaces the whole list. */
+            steps?: string[];
+            /** @description Equipment codes the recipe needs; replaces the whole set, an empty list means "none". */
+            equipment?: string[];
+        };
+        /** @description One page of the recipe search. */
+        FoodRecipeList: {
+            /** @description Main versions of the dish groups, best first. */
+            items: components["schemas"]["FoodRecipeSummary"][];
+            /** @description Cursor for the next page; `null` when this page is last. */
+            next_cursor: string | null;
+            /** @description Matches hidden for missing equipment (shown with `all_equipment=false`). */
+            hidden_by_equipment: number;
+        };
+        /** @description One ingredient line scaled to the chosen servings. */
+        FoodRecipeIngredient: {
+            /** @description Position of the line in the recipe. */
+            pos: number;
+            /** @description Group of the line (dough, filling); `null` when flat. */
+            group_name: string | null;
+            /** @description Reference ingredient; `null` means "not recognised". */
+            ingredient_id: string | null;
+            /** @description Name of the reference ingredient; `null` when not recognised. */
+            ingredient_name: string | null;
+            /** @description The line as written by the source. */
+            raw: string;
+            /**
+             * Format: double
+             * @description Quantity scaled to the chosen servings; `null` means "to taste".
+             */
+            qty: number | null;
+            /**
+             * Format: double
+             * @description End of a scaled range; `null` when not a range.
+             */
+            qty_max: number | null;
+            /** @description Unit code of `qty`; `null` is a bare count. */
+            unit: string | null;
+            /**
+             * Format: double
+             * @description Weight scaled to the chosen servings in grams; `null` when unknown.
+             */
+            grams: number | null;
+            /** @description True for "to taste" and garnish lines. */
+            optional: boolean;
+            /** @description True for the main ingredient of the recipe. */
+            is_main: boolean;
+            /**
+             * @description How the line is covered by what is at home.
+             * @enum {string}
+             */
+            have: "have" | "low" | "none";
+            /** @description Scaled quantity for the screen ("470 г", "2½ ст. л.", "по вкусу"). */
+            display: string;
+        };
+        /** @description One cooking step. */
+        FoodRecipeStep: {
+            /** @description Position of the step. */
+            pos: number;
+            /** @description Text of the step. */
+            text: string;
+            /** @description Step text with quantities kept inline for badges (LLM markup, F2-7); `null` when the recipe is not marked up yet. The client shows it as plain text. */
+            text_annotated: string | null;
+            /** @description Ingredient quantities named by the step; empty when the recipe is not marked up yet. */
+            refs: components["schemas"]["FoodRecipeStepRef"][];
+            /** @description Timers named by the step text; empty when the recipe is not marked up yet. */
+            timers: components["schemas"]["FoodRecipeStepTimer"][];
+            /** @description Stored photo address as given by the source; `null` when the step has none. The client shows `image_proxy_url`. */
+            image_url: string | null;
+            /**
+             * @description Step photo through this server (a signed
+             *     `/api/v1/images?u=…&s=…` address); `null` when the step has no
+             *     photo.
+             */
+            image_proxy_url: string | null;
+        };
+        /** @description One ingredient quantity named by a marked up step. */
+        FoodRecipeStepRef: {
+            /** @description Position of the ingredient line the quantity is taken from. */
+            ingredient_pos: number;
+            /**
+             * Format: double
+             * @description Share of the ingredient line used by the step (0..1].
+             */
+            share: number;
+            /** @description Start (inclusive) and end (exclusive) of the badge text in `text_annotated`, in Unicode code points. */
+            span: number[];
+        };
+        /** @description One timer named by a marked up step. */
+        FoodRecipeStepTimer: {
+            /** @description Timer length in seconds. */
+            seconds: number;
+            /** @description Start (inclusive) and end (exclusive) of the timer text in `text_annotated`, in Unicode code points. */
+            span: number[];
+        };
+        /** @description Another version of the same dish group. */
+        FoodRecipeVariant: {
+            /** @description Id of the version. */
+            id: string;
+            /** @description Title of the version. */
+            title: string;
+            /**
+             * Format: double
+             * @description Bayesian mean of the version.
+             */
+            rating_bayes: number;
+            /** @description Number of votes the source counted. */
+            rating_count: number;
+            /** @description Human readable source name. */
+            source_name: string;
+        };
+        /** @description A member the recipe is unsafe for. */
+        FoodRecipeUnsafeMember: {
+            /** @description Id of the member. */
+            user_id: string;
+            /** @description Name of the member. */
+            display_name: string;
+        };
+        /** @description What every member may see of one member's feedback for the recipe (stars and "never suggest"; the reason and the note stay with the author). */
+        FoodRecipeMemberFeedback: {
+            /** @description Id of the member who left the feedback. */
+            user_id: string;
+            /** @description Name of the member who left the feedback. */
+            display_name: string;
+            /** @description Stars of the member; `null` when they only marked "never suggest". */
+            stars: number | null;
+            /** @description True when the member marked "never suggest" for the dish. */
+            never_suggest: boolean;
+        };
+        /** @description The caller's own feedback for a recipe, including the reason and the note that nobody else sees. */
+        FoodMyFeedback: {
+            /** @description Stars of the caller; `null` when not rated. */
+            stars: number | null;
+            /** @description True when the caller marked "never suggest" for the dish. */
+            never_suggest: boolean;
+            /** @description Listed reason of the caller (`fatty`, `long`, `spicy`, `dislike:<ingredient_id>`); `null` when the caller gave a free text or nothing. */
+            reason: string | null;
+            /** @description Free text of the caller; `null` when the caller gave a listed reason or nothing. */
+            note: string | null;
+        };
+        /** @description The new feedback state of the caller; replaces the whole row. */
+        FoodFeedbackPut: {
+            /** @description 1–5 stars; `null` or absent clears the rating. */
+            stars?: number | null;
+            /** @description Never-suggest mark of the caller; absent clears it. */
+            never_suggest?: boolean;
+            /** @description Listed reason (fatty, long, spicy, dislike:<ingredient_id> with an ingredient of this recipe); null or absent clears it. Anything else is rejected: free text goes into note. */
+            reason?: string | null;
+            /** @description Free text of the caller (up to 1000 characters); `null`, empty or absent clears it. Stored with the reason cleared. */
+            note?: string | null;
+        };
+        /** @description The full recipe for chosen servings. */
+        FoodRecipeCard: {
+            /** @description Id of the recipe. */
+            id: string;
+            /** @description Title of the recipe. */
+            title: string;
+            /** @description Description of the source; empty when the source gave none. */
+            description: string;
+            /** @description Stored photo address as given by the source; `null` when the source gave none. The client shows `image_proxy_url`. */
+            image_url: string | null;
+            /**
+             * @description Address the client shows: the photo through this server (a signed
+             *     `/api/v1/images?u=…&s=…` address); `food/placeholder.svg` for
+             *     povarenok recipes (their site answers 403, so photos are never
+             *     stored or fetched); `null` when the recipe has no photo.
+             */
+            image_proxy_url: string | null;
+            /** @description Cooking time in minutes; `null` when the source did not say. */
+            total_min: number | null;
+            /** @description Portions the quantities are scaled to. */
+            servings: number;
+            /** @description Portions the recipe is written for. */
+            base_servings: number;
+            /** @description Cuisine code from the reference table. */
+            cuisine: string | null;
+            /** @description Course tags of the source. */
+            course: string[];
+            /** @description Dish type code of the recipe. */
+            dish_type: string;
+            /** @description Main protein code of the recipe. */
+            protein_kind: string;
+            /**
+             * Format: double
+             * @description Mean rating of the source; `null` when the source gave none.
+             */
+            rating_value: number | null;
+            /** @description Number of votes the source counted. */
+            rating_count: number;
+            /** @description Views counted by the source. */
+            views: number;
+            /** @description Likes counted by the source; `null` when the source did not say. */
+            likes: number | null;
+            /**
+             * Format: double
+             * @description Bayesian mean on the common scale.
+             */
+            rating_bayes: number;
+            /**
+             * Format: double
+             * @description Energy per portion; `null` when unknown.
+             */
+            kcal: number | null;
+            /**
+             * Format: double
+             * @description Protein per portion in grams; `null` when unknown.
+             */
+            protein: number | null;
+            /**
+             * Format: double
+             * @description Fat per portion in grams; `null` when unknown.
+             */
+            fat: number | null;
+            /**
+             * Format: double
+             * @description Carbohydrates per portion in grams; `null` when unknown.
+             */
+            carbs: number | null;
+            /**
+             * Format: double
+             * @description Fibre per portion in grams; `null` when unknown.
+             */
+            fiber: number | null;
+            /** @description True when some ingredients had no grams and the fibre is understated. */
+            fiber_partial: boolean;
+            /** @description Labels per portion (`fiber_high`, `low_fat`). */
+            labels: string[];
+            /** @description Allergen codes found in the recipe. */
+            allergens: string[];
+            /** @description False when some ingredient is unrecognised; such a recipe is unsafe for anybody with an allergy. */
+            all_matched: boolean;
+            /** @description Source code (`povarenok`, `eda`, `foodru`, `url`, `manual`). */
+            source_code: string;
+            /** @description Human readable source name. */
+            source_name: string;
+            /** @description Link to the original; `null` for space recipes without one. */
+            source_url: string | null;
+            /** @description True when the source is switched off; the card opens anyway with a note. */
+            source_disabled: boolean;
+            /** @description Note about the source ("источник отключён"); `null` when the source is on. */
+            source_note: string | null;
+            /** @description Equipment the recipe needs. */
+            equipment: string[];
+            /** @description Equipment the recipe needs that the space has not got. */
+            missing_equipment: string[];
+            /** @description Ingredient lines scaled to `servings`. */
+            ingredients: components["schemas"]["FoodRecipeIngredient"][];
+            /** @description Cooking steps in order. */
+            steps: components["schemas"]["FoodRecipeStep"][];
+            /** @description Other versions of the dish group, best first (without this recipe). */
+            variants: components["schemas"]["FoodRecipeVariant"][];
+            /** @description Other versions of the dish group ("ещё N варианта"). */
+            variants_count: number;
+            /** @description Ingredient lines already at home. */
+            have_have: number;
+            /** @description Ingredient lines in total. */
+            have_total: number;
+            /**
+             * Format: double
+             * @description Share at home; `null` for a recipe without lines.
+             */
+            have_share: number | null;
+            /** @description Members the recipe is unsafe for; empty when safe for everybody. */
+            unsafe_for: components["schemas"]["FoodRecipeUnsafeMember"][];
+            /** @description Warning for the screen (`null` when safe and the source is on). */
+            warning: string | null;
+            /** @description Stars of the caller; `null` when the caller did not rate the recipe. */
+            my_stars: number | null;
+            /** @description True when the caller marked "never suggest" for the recipe. */
+            my_never_suggest: boolean;
+            /** @description Listed reason of the caller (`fatty`, `long`, `spicy`, `dislike:<ingredient_id>`); `null` otherwise. Only the caller sees it. */
+            my_reason: string | null;
+            /** @description Free text of the caller; `null` when none. Only the caller sees it. */
+            my_note: string | null;
+            /** @description Feedback of the current members that everybody may see (stars and "never suggest" with authors). */
+            feedback: components["schemas"]["FoodRecipeMemberFeedback"][];
+            /** @description True when the recipe is marked as a favourite of the space. */
+            favorite: boolean;
+        };
+        /** @description One dish in a day slot of the week plan. */
+        FoodPlanEntry: {
+            /** @description Id of the plan entry. */
+            id: string;
+            /**
+             * Format: date
+             * @description Calendar day of the slot (`YYYY-MM-DD`).
+             */
+            day: string;
+            /** @description Meal slot of the day. */
+            slot: components["schemas"]["FoodMeal"];
+            /** @description Id of the recipe; `null` when its recipe was deleted (the entry keeps the title). */
+            recipe_id: string | null;
+            /** @description Dish title as it was when placed; stays after the recipe is deleted. */
+            title: string;
+            /** @description Portions planned for the slot; a cooked dish (`cook`) covers its own day and its leftovers, so it holds the portions of all of them. */
+            servings: number;
+            /** @description How the entry was planned (see `FoodCookMode`). */
+            cook_mode: components["schemas"]["FoodCookMode"];
+            /** @description Id of the cooked entry (`cook`) these leftovers were made from; `null` for cooked dishes and for leftovers that already became ordinary dishes. */
+            leftover_of: string | null;
+            /**
+             * @description State of the slot; cooked and skipped are set by F6-4 (F5-1 only reads them).
+             * @enum {string}
+             */
+            status: "planned" | "cooked" | "skipped";
+            /** @description Optimistic version; a change passes the version it read. */
+            version: number;
+            /** @description True when the slot is no longer in the meals of its day (U-3-5); the dish stays visible. */
+            off_schedule: boolean;
+            /** @description Members the standing dish is unsafe for (added allergies included); empty when safe for everybody. */
+            unsafe_for: components["schemas"]["FoodRecipeUnsafeMember"][];
+            /** @description Equipment the recipe needs that the space has not got; the dish is still placed. */
+            missing_equipment: string[];
+            /** @description Warning for the screen (`null` when safe, equipped and the source on). */
+            warning: string | null;
+        };
+        /** @description Balance of the week over the dishes with `status = planned`. */
+        FoodPlanSummary: {
+            /** @description Planned dishes in the week. */
+            total: number;
+            /** @description Planned dishes with much fibre per portion. */
+            fiber_high: number;
+            /** @description Planned low-fat dishes per portion. */
+            low_fat: number;
+            /** @description Planned dishes with fish as the main protein. */
+            fish: number;
+            /** @description Planned dishes with legumes as the main protein. */
+            legume: number;
+        };
+        /** @description Dishes of one week, Monday to Sunday. */
+        FoodPlan: {
+            /**
+             * Format: date
+             * @description Monday of the week (`YYYY-MM-DD`).
+             */
+            week: string;
+            /** @description Entries of the seven days; empty slots are absent. */
+            entries: components["schemas"]["FoodPlanEntry"][];
+            /** @description Balance of the week. */
+            summary: components["schemas"]["FoodPlanSummary"];
+        };
+        /** @description Puts a recipe into a plan slot, or replaces the dish that is there. */
+        FoodPlanSet: {
+            /** @description Id of a catalogue recipe or of a recipe of the space. */
+            recipe_id: string;
+            /** @description Portions to plan for one day; defaults to the servings of the space. The cooked entry keeps the portions of all its days (one day times one plus the leftovers placed), every leftover keeps one day. */
+            servings?: number;
+            /** @description Version the client read; required when the slot is occupied. */
+            version?: number;
+            /** @description Place the dish even when it is unsafe for somebody ("всё равно поставить", people only). */
+            allow_allergen?: boolean;
+            /** @description Cook ahead ("варим ещё на N дней"): up to N following empty slots of the same meal become leftovers of the placed dish. Occupied slots are skipped, the week is never crossed. Omitted when the slot is replaced: the same recipe keeps its leftovers (their portions follow `servings`), another recipe turns them into ordinary dishes; an explicit value rebuilds them instead. */
+            leftover_days?: number;
+        };
+        /** @description Version guard of a slot mark; an absent body or version skips the check. */
+        FoodSlotMark: {
+            /** @description Version the client read; when present it must match the stored entry. */
+            version?: number;
+        };
+        /** @description Moves a skipped entry to an empty slot of its week or of the next one. */
+        FoodPlanMove: {
+            /**
+             * Format: date
+             * @description Calendar day of the target slot (`YYYY-MM-DD`), within the week of the entry or the next one.
+             */
+            to_day: string;
+            /** @description Meal slot of the target day. */
+            to_slot: components["schemas"]["FoodMeal"];
+            /** @description Version the client read; when present it must match the stored entry. */
+            version?: number;
+            /** @description Move the dish even though it is unsafe for somebody ("всё равно поставить", people only). */
+            confirm_unsafe?: boolean;
+        };
+        /** @description Asks the planner to fill a week; "Собрать неделю" sends `empty`, "Собрать заново" sends `all` with a new `seed`. */
+        FoodPlanGenerate: {
+            /**
+             * Format: date
+             * @description Monday of the week (`YYYY-MM-DD`) in the time zone of the space; anything but a Monday is `400`.
+             */
+            week: string;
+            /**
+             * @description `empty` fills only empty slots, `all` replaces the planned entries as well; `cooked` and `skipped` are never touched in either mode.
+             * @enum {string}
+             */
+            mode: "empty" | "all";
+            /**
+             * Format: int64
+             * @description Makes the run reproducible: the same `seed` gives the same week. Absent is a random week, and the used `seed` comes back in the answer.
+             */
+            seed?: number;
+        };
+        /** @description Why the planner chose the dish of a slot (or why the slot stayed as it is). */
+        FoodPlanSlotReason: {
+            /**
+             * Format: date
+             * @description Calendar day of the slot (`YYYY-MM-DD`).
+             */
+            day: string;
+            /** @description Meal slot of the day. */
+            slot: components["schemas"]["FoodMeal"];
+            /** @description Id of the placed recipe; `null` when the slot stayed as it is, with the reason why nothing fit. */
+            recipe_id: string | null;
+            /** @description One or two lines about the choice, from the features with the biggest score. */
+            reasons: string[];
+        };
+        /** @description The week run: the entries it wrote with the reasons of every touched slot. */
+        FoodPlanGeneration: {
+            /**
+             * Format: date
+             * @description Monday of the filled week (`YYYY-MM-DD`).
+             */
+            week: string;
+            /**
+             * Format: int64
+             * @description The `seed` the week was built with: the asked one, or a random one.
+             */
+            seed: number;
+            /** @description Entries the run wrote (new and replaced dishes with their leftovers). */
+            entries: components["schemas"]["FoodPlanEntry"][];
+            /** @description Reasons of every slot the run touched, including the slots that stayed as they are. */
+            reasons: components["schemas"]["FoodPlanSlotReason"][];
+        };
+        /** @description One replacement candidate for a plan slot with its reasons. */
+        FoodPlanAlternative: {
+            /** @description Id of the recipe. */
+            recipe_id: string;
+            /** @description Title of the recipe. */
+            title: string;
+            /** @description Cooking time in minutes; `null` is unknown and passes any limit. */
+            total_min: number | null;
+            /** @description Written portions of the recipe, or the servings of the space. */
+            servings: number;
+            /** @description Type of the dish (`soup`, `main`, ...). */
+            dish_type: string;
+            /** @description Main protein of the recipe (`fish`, `beef`, ..., `none`). */
+            protein_kind: string;
+            /** @description Cuisine code; `null` is unknown. */
+            cuisine: string | null;
+            /** @description Courses of the recipe. */
+            course: string[];
+            /** @description Labels of the recipe (`fiber_high`, `low_fat`). */
+            labels: string[];
+            /**
+             * Format: double
+             * @description Bayesian rating (0–5).
+             */
+            rating_bayes: number;
+            /**
+             * Format: int64
+             * @description Number of views the rating breaks ties with.
+             */
+            views: number;
+            /** @description One or two lines about the candidate, from the features with the biggest score. */
+            reasons: string[];
+        };
+        /** @description The standing entry of a slot with its replacement candidates. */
+        FoodPlanAlternatives: {
+            /** @description The standing entry; absent when the slot is empty. */
+            entry?: components["schemas"]["FoodPlanEntry"];
+            /** @description Up to three replacement candidates with different proteins when possible. */
+            items: components["schemas"]["FoodPlanAlternative"][];
+        };
+        /** @description Asks for slot replacements; everything is optional. */
+        FoodPlanAlternativesRequest: {
+            /**
+             * Format: int64
+             * @description Shuffles score ties the same way as in the week run; absent is a random order.
+             */
+            seed?: number;
+        };
+        /**
+         * @description Write-off action of one "Дома" row; `subtract` deducts the amount, `low` and `out` mark the row, `remove` deletes it.
+         * @enum {string}
+         */
+        FoodWriteoffAction: "subtract" | "low" | "out" | "remove";
+        /** @description One chosen write-off action of `cooked`. */
+        FoodWriteoffLine: {
+            /** @description Id of a "Дома" row of the space; anything else is `409 pantry_changed`. */
+            pantry_id: string;
+            /** @description What to do with the row. */
+            action: components["schemas"]["FoodWriteoffAction"];
+            /** @description Amount to deduct in the pantry unit of the row, `subtract` only; absent is the recipe amount scaled to the entry portions. */
+            qty?: number;
+        };
+        /** @description Marks the entry cooked and writes the chosen rows off "Дома". */
+        FoodPlanCooked: {
+            /** @description Chosen write-off actions; an absent or empty list marks without a write-off. Rows match ingredients by the person's choice, the server does not check it. */
+            writeoff?: components["schemas"]["FoodWriteoffLine"][];
+            /** @description Version the client read; when present it must match the stored entry. */
+            version?: number;
+            /** @description Cook the dish even though it is unsafe for somebody ("всё равно поставить", people only). */
+            confirm_unsafe?: boolean;
+            /** @description Deduplication id of the operation (kind `plan.cooked`); a repeat answers with the current entry and changes nothing. Absent is a fresh random operation. */
+            op_id?: string;
+        };
+        /** @description One "Дома" row matched to the ingredients of the standing dish with the proposed write-off action. */
+        FoodWriteoffProposal: {
+            /** @description Id of the "Дома" row. */
+            pantry_id: string;
+            /** @description Name of the row as typed. */
+            name: string;
+            /** @description Matched reference ingredient; `null` never happens here, rows are matched by it. */
+            ingredient_id?: string | null;
+            /** @description Quantity of the row; `null` is a bare "have" without a count. */
+            qty?: number | null;
+            /** @description Pantry unit of the row; `null` is a bare count. */
+            unit?: string | null;
+            /** @description Level of the row (`have` or `low`). */
+            level: string;
+            /** @description Place of the row (`fridge`, `freezer` or `pantry`). */
+            location: string;
+            /**
+             * Format: date
+             * @description Best-before date of the row, if set.
+             */
+            expires_on?: string | null;
+            /** @description Recipe amount scaled to the entry portions in the pantry unit of the row; `null` when it does not convert (cooking then marks the row `low` instead). */
+            need_qty?: number | null;
+            /** @description Pantry unit `need_qty` is in; `null` with a `null` need. */
+            need_unit?: string | null;
+            /** @description Proposed action, always `subtract`. */
+            action: components["schemas"]["FoodWriteoffAction"];
+        };
+        /** @description The plan entry with the "Дома" rows matched to its dish. */
+        FoodWriteoffPreview: {
+            /** @description The standing entry. */
+            entry: components["schemas"]["FoodPlanEntry"];
+            /** @description Matched "Дома" rows with proposed actions, oldest ingredient first; empty for a leftover entry and for an entry without a recipe. */
+            items: components["schemas"]["FoodWriteoffProposal"][];
+        };
+        /** @description Author of a plan comment. */
+        FoodPlanCommentAuthor: {
+            /** @description Id of the author. */
+            user_id: string;
+            /** @description Name of the author; empty when the user is gone. */
+            display_name: string;
+        };
+        /** @description A comment on a plan day or slot. */
+        FoodPlanComment: {
+            /** @description Id of the comment. */
+            id: string;
+            /**
+             * Format: date
+             * @description Calendar day the comment is on (`YYYY-MM-DD`).
+             */
+            day: string;
+            /** @description Meal slot the comment is on; absent is the whole day. */
+            slot?: components["schemas"]["FoodMeal"];
+            /** @description Text of the comment. */
+            text: string;
+            /** @description Who wrote it. */
+            author: components["schemas"]["FoodPlanCommentAuthor"];
+            /**
+             * Format: date-time
+             * @description When it was written.
+             */
+            created_at: string;
+        };
+        /** @description Comments of a plan week. */
+        FoodPlanCommentList: {
+            /** @description Comments of the seven days, oldest first. */
+            items: components["schemas"]["FoodPlanComment"][];
+        };
+        /** @description A new comment on a plan day or slot. */
+        FoodPlanCommentCreate: {
+            /**
+             * Format: date
+             * @description Calendar day to comment on (`YYYY-MM-DD`).
+             */
+            day: string;
+            /** @description Meal slot to comment on; absent is the whole day. */
+            slot?: components["schemas"]["FoodMeal"];
+            /** @description Text of the comment, not empty. */
+            text: string;
+        };
+        /** @description One step of a proposal (`op` says which one); only the fields of that operation are set. */
+        FoodProposalOp: {
+            /**
+             * @description Operation code (`plan.set`, `plan.clear`, `shop.add`, `shop.set_qty`, `shop.hide`, `pantry.upsert`, `pantry.level` or `feedback.set`).
+             * @example plan.set
+             */
+            op: string;
+            /**
+             * Format: date
+             * @description Calendar day of the plan slot (`plan.set`, `plan.clear`).
+             */
+            day?: string;
+            /** @description Meal slot of the plan entry (`plan.set`, `plan.clear`). */
+            slot?: string;
+            /** @description Recipe to put into the slot (`plan.set`, `feedback.set`). */
+            recipe_id?: string;
+            /** @description Portions of the placed dish (`plan.set`). */
+            servings?: number;
+            /** @description Recipe the client saw in the slot (`null` is an empty slot); a different slot is `409 plan_changed`. */
+            expect_recipe_id?: string | null;
+            /**
+             * Format: date
+             * @description Monday of the shopping week (`shop.add`, `shop.set_qty`, `shop.hide`).
+             */
+            week?: string;
+            /** @description Free text of the row (`shop.add`, `pantry.upsert`). */
+            name?: string;
+            /** @description Reference ingredient of the row, when known (`shop.add`, `pantry.upsert`). */
+            ingredient_id?: string | null;
+            /**
+             * Format: double
+             * @description Quantity of the row (`shop.add`, `shop.set_qty`, `pantry.upsert`).
+             */
+            qty?: number | null;
+            /** @description Unit code of `qty` (`shop.add`, `shop.set_qty`, `pantry.upsert`). */
+            unit?: string | null;
+            /** @description Product of the computed row (`ing:<id>` or `name:<text>`) for `shop.set_qty` and `shop.hide`. */
+            product_key?: string;
+            /** @description Hide the computed row (`shop.hide` is always hidden). */
+            hidden?: boolean;
+            /** @description Row of "Дома" for `pantry.level`. */
+            pantry_id?: string;
+            /** @description Level of the "Дома" row (`have`, `low` or `out`) for `pantry.upsert` and `pantry.level`. */
+            level?: string;
+            /** @description Place of the "Дома" row (`fridge`, `freezer` or `pantry`) for `pantry.upsert`. */
+            location?: string;
+            /**
+             * Format: date
+             * @description Best-before date of the "Дома" row for `pantry.upsert`.
+             */
+            expires_on?: string | null;
+            /** @description Stars of the feedback (`feedback.set`). */
+            stars?: number | null;
+            /** @description Never-suggest mark of the feedback (`feedback.set`). */
+            never_suggest?: boolean;
+            /** @description Listed reason of the feedback (`fatty`, `long`, `spicy`, `dislike:<ingredient_id>`) for `feedback.set`. */
+            reason?: string | null;
+        };
+        /** @description One "remember this" note of the proposal author. */
+        FoodProposalMemory: {
+            /** @description Text of the remembered note. */
+            text: string;
+            /** @description Tags of the note. */
+            tags: string[];
+        };
+        /** @description Failure of the last apply attempt; the batch was rolled back and the proposal stays pending. */
+        FoodProposalError: {
+            /** @description Stable machine readable conflict code (`plan_changed`, `shop_changed`, `unsafe_recipe`, `pantry_changed` or `invalid`). */
+            code: string;
+            /** @description Zero-based index of the failed operation; `null` when the failure is not bound to one step. */
+            op_index?: number | null;
+            /** @description Human readable explanation in Russian. */
+            reason: string;
+        };
+        /** @description Agent suggestion that a person confirms; the shared part changes the space, the personal part belongs to the author. */
+        FoodProposal: {
+            /** @description Id of the proposal. */
+            id: string;
+            /** @description Food space the proposal belongs to. */
+            workspace_id: string;
+            /** @description User who the proposal was made for. */
+            author_id: string;
+            /** @description Display name of the author (empty when unknown). */
+            author_name: string;
+            /** @description Where the proposal came from (`voice` or `mcp`). */
+            source: string;
+            /** @description Screen the voice request came from; `null` for MCP proposals. */
+            screen: string | null;
+            /** @description Transcript of the voice request; `null` after 30 days or for other members. */
+            transcript: string | null;
+            /** @description Short reply of the agent shown on the confirmation screen. */
+            explanation: string;
+            /** @description Operations of the proposal in order; other members see only the shared ones. */
+            ops: components["schemas"]["FoodProposalOp"][];
+            /** @description Notes to remember for the author; other members see an empty list. */
+            memories: components["schemas"]["FoodProposalMemory"][];
+            /** @description Shared status (`pending`, `applied`, `rejected` or `expired`). */
+            status: string;
+            /** @description Personal status (`none`, `pending`, `applied` or `dropped`). */
+            personal_status: string;
+            /** @description Failure of the last apply attempt; `null` when the last attempt worked or never ran. */
+            error: components["schemas"]["FoodProposalError"];
+            /**
+             * Format: date-time
+             * @description When the proposal was created.
+             */
+            created_at: string;
+            /**
+             * Format: date-time
+             * @description The proposal waits for a person until then (48 hours); later it expires.
+             */
+            apply_until: string;
+            /**
+             * Format: date-time
+             * @description The transcript is deleted after then (30 days).
+             */
+            purge_at: string;
+            /**
+             * Format: date-time
+             * @description Last change of the proposal.
+             */
+            updated_at: string;
+        };
+        /** @description Pending proposals of the space, oldest first. */
+        FoodProposalList: {
+            /** @description Pending proposals. */
+            items: components["schemas"]["FoodProposal"][];
+        };
+        /** @description Options of an apply; checked memories are skipped. */
+        FoodProposalApply: {
+            /** @description Zero-based numbers of `memories` the person unchecked on the confirmation screen. */
+            skip_memories?: number[];
+        };
+        /**
+         * @description Payload of a `409` answer of the food module. `code` says what
+         *     happened: `conflict` (a stale `version`), `op_conflict` (the `op_id`
+         *     was already used by another operation), `pantry_changed`,
+         *     `plan_changed` or `shop_changed` (`op_index` is the position of the
+         *     failed step of a batch), `unsafe_recipe` (the dish is unsafe for
+         *     somebody and `allow_allergen` is missing) or `id_taken`.
+         */
+        ConflictError: {
+            /**
+             * @description Stable machine readable conflict code.
+             * @example plan_changed
+             */
+            code: string;
+            /**
+             * @description Human readable explanation in Russian.
+             * @example План изменился
+             */
+            message: string;
+            /** @description Zero-based index of the failed step of a batch. */
+            op_index?: number;
+            /** @description Fresh state the request conflicted with (the plan entry for `plan_changed`); `null` when there is none. */
+            current?: components["schemas"]["FoodPlanEntry"];
         };
         /**
          * @description Shape of the recurrence.
@@ -2103,7 +4862,7 @@ export interface components {
          * @example warehouse
          * @enum {string}
          */
-        SpaceApp: "warehouse" | "reminders";
+        SpaceApp: "warehouse" | "reminders" | "food";
         /**
          * @description A shared workspace. Every member has the same rights; data of a
          *     workspace is visible to its members only.
@@ -3032,6 +5791,19 @@ export interface components {
             };
             content: {
                 "application/json": components["schemas"]["Error"];
+            };
+        };
+        /**
+         * @description The request conflicts with the current state (a stale `version`, an
+         *     `op_id` reused by another operation, a changed pantry or plan). Nothing
+         *     was changed; the client refreshes and repeats the action.
+         */
+        Conflict: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ConflictError"];
             };
         };
         /**
@@ -5612,6 +8384,1937 @@ export interface operations {
                 };
             };
             /** @description An entry could not be added, for example a concurrent duplicate. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getFoodPrefs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The settings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoodPrefs"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateFoodPrefs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FoodPrefsPatch"];
+            };
+        };
+        responses: {
+            /** @description The settings after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoodPrefs"];
+                };
+            };
+            /** @description A value is invalid or a code is unknown. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getMyFoodPrefs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The personal settings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoodMemberPrefs"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateMyFoodPrefs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FoodMemberPrefsPatch"];
+            };
+        };
+        responses: {
+            /** @description The personal settings after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoodMemberPrefs"];
+                };
+            };
+            /** @description A value is invalid or a code is unknown. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    deleteMyFoodNote: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+                /** @description Id of a remembered note of the caller. */
+                nid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The note is gone. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    searchFoodIngredients: {
+        parameters: {
+            query?: {
+                /** @description Prefix of the ingredient name or synonym. */
+                q?: string;
+                /** @description Page size, 1 to 50. */
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Matching ingredients, best match first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoodIngredientRef"][];
+                };
+            };
+            /** @description A filter value is invalid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listFoodPantry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The pantry. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoodPantryList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    createFoodPantryItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FoodPantryCreate"];
+            };
+        };
+        responses: {
+            /** @description The row. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoodPantryItem"];
+                };
+            };
+            /** @description A value is invalid (empty name, unknown unit, negative quantity, unknown ingredient). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    deleteFoodPantryItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+                /** @description Id of a pantry row. */
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The row is gone. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateFoodPantryItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+                /** @description Id of a pantry row. */
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FoodPantryPatch"];
+            };
+        };
+        responses: {
+            /** @description The row after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoodPantryItem"];
+                };
+            };
+            /** @description A value is invalid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    adjustFoodPantryItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+                /** @description Id of a pantry row. */
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FoodPantryAdjust"];
+            };
+        };
+        responses: {
+            /** @description The row after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoodPantryItem"];
+                };
+            };
+            /** @description A value is invalid (no `op_id`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    getFoodShopping: {
+        parameters: {
+            query?: {
+                /** @description Monday of the week (`YYYY-MM-DD`) in the time zone of the space; defaults to the current week. A day that is not a Monday is `400`. */
+                week?: string;
+            };
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The computed list. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoodShoppingList"];
+                };
+            };
+            /** @description The week is not a Monday. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    createFoodShoppingManual: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FoodShoppingManualBatch"];
+            };
+        };
+        responses: {
+            /** @description The created lines. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoodShoppingManualList"];
+                };
+            };
+            /** @description A value is invalid (empty name, unknown unit, negative quantity, unknown ingredient, bad week). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    deleteFoodShoppingManual: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+                /** @description Id of a hand-added shopping line. */
+                mid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The line is gone. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    adjustFoodShoppingManual: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+                /** @description Id of a hand-added shopping line. */
+                mid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FoodShoppingManualAdjust"];
+            };
+        };
+        responses: {
+            /** @description The line after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoodShoppingManual"];
+                };
+            };
+            /** @description A value is invalid (no `op_id`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    setFoodShoppingOverride: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+                /** @description Product key of the computed row (`ing:<ingredient id>` or `name:<normalized name>`, URL-encoded). */
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FoodShoppingOverridePut"];
+            };
+        };
+        responses: {
+            /** @description The override after the change (empty when cleared). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoodShoppingOverride"];
+                };
+            };
+            /** @description A value is invalid (bad product key, negative quantity, unit without quantity, bad week). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getFoodShoppingExport: {
+        parameters: {
+            query?: {
+                /** @description Monday of the week (`YYYY-MM-DD`) in the time zone of the space; defaults to the current week. A day that is not a Monday is `400`. */
+                week?: string;
+            };
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The list as plain text. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
+            /** @description The week is not a Monday. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    setFoodShoppingBought: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+                /** @description Product key of the computed row (`ing:<ingredient id>` or `name:<normalized name>`, URL-encoded). */
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FoodShoppingBoughtPut"];
+            };
+        };
+        responses: {
+            /** @description The purchase after the change (not bought when the mark was taken back). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoodShoppingBought"];
+                };
+            };
+            /** @description A value is invalid (bad product key, bad week, no `op_id`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    searchFoodRecipes: {
+        parameters: {
+            query?: {
+                /** @description Free text; product words must all be in the recipe. */
+                q?: string;
+                /** @description Cuisine code from the reference table. */
+                cuisine?: string;
+                /** @description Cooking time limit in minutes; recipes without a time do not pass. */
+                max_min?: number;
+                /** @description Required labels, comma-separated (`fiber_high`, `low_fat`). */
+                labels?: string;
+                /** @description Meal slot the dish must fit (maps to dish types). */
+                meal?: "breakfast" | "lunch" | "dinner" | "snack";
+                /** @description `true` (default) hides recipes missing the equipment of the space; `false` shows them with `missing_equipment`. */
+                all_equipment?: boolean;
+                /** @description Minimum share of ingredients at home, 0 to 1. */
+                have_min?: number;
+                /** @description Opaque cursor from the previous page; absent for the first page. */
+                cursor?: string;
+                /** @description Page size, 1 to 50. */
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The page. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoodRecipeList"];
+                };
+            };
+            /** @description A filter value is invalid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    createFoodRecipe: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FoodOwnRecipeCreate"];
+            };
+        };
+        responses: {
+            /** @description The card of the new recipe. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoodRecipeCard"];
+                };
+            };
+            /** @description A value is invalid (empty title, no ingredients, unknown equipment, bad servings or time). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getFoodRecipe: {
+        parameters: {
+            query?: {
+                /** @description Portions to scale the quantities to; defaults to the servings of the space. */
+                servings?: number;
+            };
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+                /** @description Id of the recipe. */
+                rid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The card. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoodRecipeCard"];
+                };
+            };
+            /** @description The servings value is invalid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    deleteFoodRecipe: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+                /** @description Id of the recipe. */
+                rid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The recipe is deleted; its plan entries keep the title. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description The recipe is from the catalogue, not the space. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateFoodRecipe: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+                /** @description Id of the recipe. */
+                rid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FoodOwnRecipeUpdate"];
+            };
+        };
+        responses: {
+            /** @description The card of the changed recipe. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoodRecipeCard"];
+                };
+            };
+            /** @description A value is invalid (empty title, no ingredients, unknown equipment, bad servings or time). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description The recipe is from the catalogue, not the space. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getFoodPlan: {
+        parameters: {
+            query?: {
+                /** @description Monday of the week (`YYYY-MM-DD`) in the time zone of the space; defaults to the current week. A day that is not a Monday is `400`. */
+                week?: string;
+            };
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The week plan. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoodPlan"];
+                };
+            };
+            /** @description The week is not a Monday. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    generateFoodPlan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FoodPlanGenerate"];
+            };
+        };
+        responses: {
+            /** @description The changed entries with the reasons of every touched slot. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoodPlanGeneration"];
+                };
+            };
+            /** @description The week, mode or seed is invalid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    setFoodPlanSlot: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+                /** @description Calendar day of the slot (`YYYY-MM-DD`). */
+                day: string;
+                /** @description Meal slot of the day. */
+                slot: components["schemas"]["FoodMeal"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FoodPlanSet"];
+            };
+        };
+        responses: {
+            /** @description The entry after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoodPlanEntry"];
+                };
+            };
+            /** @description The day, slot, servings or recipe are invalid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    clearFoodPlanSlot: {
+        parameters: {
+            query?: {
+                /** @description Version the client read; when present it must match the stored entry. */
+                version?: number;
+            };
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+                /** @description Calendar day of the slot (`YYYY-MM-DD`). */
+                day: string;
+                /** @description Meal slot of the day. */
+                slot: components["schemas"]["FoodMeal"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The slot is empty. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The day or slot is invalid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    getFoodWriteoffPreview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+                /** @description Calendar day of the slot (`YYYY-MM-DD`). */
+                day: string;
+                /** @description Meal slot of the day. */
+                slot: components["schemas"]["FoodMeal"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The entry with its write-off preview. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoodWriteoffPreview"];
+                };
+            };
+            /** @description The day or slot is invalid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    cookFoodPlanSlot: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+                /** @description Calendar day of the slot (`YYYY-MM-DD`). */
+                day: string;
+                /** @description Meal slot of the day. */
+                slot: components["schemas"]["FoodMeal"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["FoodPlanCooked"];
+            };
+        };
+        responses: {
+            /** @description The entry after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoodPlanEntry"];
+                };
+            };
+            /** @description The day, slot, action or quantity is invalid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    skipFoodPlanSlot: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+                /** @description Calendar day of the slot (`YYYY-MM-DD`). */
+                day: string;
+                /** @description Meal slot of the day. */
+                slot: components["schemas"]["FoodMeal"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["FoodSlotMark"];
+            };
+        };
+        responses: {
+            /** @description The entry after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoodPlanEntry"];
+                };
+            };
+            /** @description The day or slot is invalid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    reopenFoodPlanSlot: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+                /** @description Calendar day of the slot (`YYYY-MM-DD`). */
+                day: string;
+                /** @description Meal slot of the day. */
+                slot: components["schemas"]["FoodMeal"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["FoodSlotMark"];
+            };
+        };
+        responses: {
+            /** @description The entry after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoodPlanEntry"];
+                };
+            };
+            /** @description The day or slot is invalid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    moveFoodPlanSlot: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+                /** @description Calendar day of the slot (`YYYY-MM-DD`). */
+                day: string;
+                /** @description Meal slot of the day. */
+                slot: components["schemas"]["FoodMeal"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FoodPlanMove"];
+            };
+        };
+        responses: {
+            /** @description The entry after the move. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoodPlanEntry"];
+                };
+            };
+            /** @description The day, slot or target is invalid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    listFoodPlanComments: {
+        parameters: {
+            query?: {
+                /** @description Monday of the week (`YYYY-MM-DD`) in the time zone of the space; defaults to the current week. A day that is not a Monday is `400`. */
+                week?: string;
+            };
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The comments of the week. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoodPlanCommentList"];
+                };
+            };
+            /** @description The week is not a Monday. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    createFoodPlanComment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FoodPlanCommentCreate"];
+            };
+        };
+        responses: {
+            /** @description The comment. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoodPlanComment"];
+                };
+            };
+            /** @description The day, slot or text is invalid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    deleteFoodPlanComment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+                /** @description Comment id (UUID). A malformed id is reported as `404`, exactly like a comment that does not exist. */
+                cid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The comment is gone. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    suggestFoodPlanAlternatives: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+                /** @description Calendar day of the slot (`YYYY-MM-DD`). */
+                day: string;
+                /** @description Meal slot of the day. */
+                slot: components["schemas"]["FoodMeal"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["FoodPlanAlternativesRequest"];
+            };
+        };
+        responses: {
+            /** @description The standing entry with its replacements. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoodPlanAlternatives"];
+                };
+            };
+            /** @description The day or slot is invalid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    setFoodRecipeFeedback: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+                /** @description Id of the recipe. */
+                rid: string;
+            };
+            cookie?: never;
+        };
+        /** @description The new feedback state of the caller. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FoodFeedbackPut"];
+            };
+        };
+        responses: {
+            /** @description The caller's feedback after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoodMyFeedback"];
+                };
+            };
+            /** @description A field value is invalid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    addFoodFavorite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+                /** @description Id of the recipe. */
+                rid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Marked. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    removeFoodFavorite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+                /** @description Id of the recipe. */
+                rid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Unmarked. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listFoodProposals: {
+        parameters: {
+            query?: {
+                /** @description Proposal status filter; only `pending` is supported. */
+                status?: string;
+            };
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Pending proposals. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoodProposalList"];
+                };
+            };
+            /** @description The status filter is invalid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getFoodProposal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+                /** @description Id of the proposal. */
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The proposal. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoodProposal"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    applyFoodProposal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+                /** @description Id of the proposal. */
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["FoodProposalApply"];
+            };
+        };
+        responses: {
+            /** @description The proposal after the apply. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoodProposal"];
+                };
+            };
+            /** @description The proposal is invalid or already handled. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    rejectFoodProposal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+                /** @description Id of the proposal. */
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The proposal after the reject. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoodProposal"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    applyFoodProposalPersonal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+                /** @description Id of the proposal. */
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["FoodProposalApply"];
+            };
+        };
+        responses: {
+            /** @description The proposal after the personal apply. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoodProposal"];
+                };
+            };
+            /** @description The caller is not the author or the personal part is not pending. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    dropFoodProposalPersonal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+                /** @description Id of the proposal. */
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The proposal after the drop. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoodProposal"];
+                };
+            };
+            /** @description The caller is not the author. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    foodVoice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Recorded audio, base64 of up to 2 MB of audio bytes. */
+                    audio_base64?: string;
+                    /**
+                     * @description MIME type of the audio, for example `audio/webm`.
+                     * @example audio/webm
+                     */
+                    mime?: string;
+                    /** @description Corrected transcript instead of audio, up to 1000 characters. Skips recognition. */
+                    text?: string;
+                    /**
+                     * @description Screen the request came from.
+                     * @example week
+                     * @enum {string}
+                     */
+                    screen?: "home" | "week" | "shop" | "cook";
+                    /**
+                     * @description Monday of the week on the screen, `YYYY-MM-DD`; defaults to the current week.
+                     * @example 2026-12-14
+                     */
+                    week?: string;
+                    /** @description Recipe open on the screen (cook mode). */
+                    recipe_id?: string;
+                    /** @description Step open on the screen (cook mode). */
+                    step?: number;
+                };
+            };
+        };
+        responses: {
+            /** @description The event stream. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": string;
+                };
+            };
+            /** @description Neither audio nor text, or the body is not JSON. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    foodStream: {
+        parameters: {
+            query?: {
+                /** @description Monday of the week the stream follows, `YYYY-MM-DD`; defaults to the current week. */
+                week?: string;
+            };
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The event stream. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": string;
+                };
+            };
+            /** @description The week is not a Monday. */
             400: {
                 headers: {
                     [name: string]: unknown;

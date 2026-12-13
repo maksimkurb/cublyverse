@@ -1,0 +1,12 @@
+code,name,familiar
+russian,Русская,true
+ukrainian,Украинская,true
+belarusian,Белорусская,true
+kazakh,Казахская,true
+uzbek,Узбекская,true
+georgian,Грузинская,true
+caucasian,Кавказская,true
+european,Европейская,true
+italian,Итальянская,true
+asian,Азиатская,false
+other,Другая,false

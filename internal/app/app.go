@@ -18,6 +18,8 @@ import (
 	"github.com/maksimkurb/cublyverse/internal/config"
 	"github.com/maksimkurb/cublyverse/internal/features/craft"
 	"github.com/maksimkurb/cublyverse/internal/features/craft/catalog"
+	"github.com/maksimkurb/cublyverse/internal/features/food"
+	"github.com/maksimkurb/cublyverse/internal/features/food/agent"
 	"github.com/maksimkurb/cublyverse/internal/features/reminders"
 	"github.com/maksimkurb/cublyverse/internal/httpapi"
 	"github.com/maksimkurb/cublyverse/internal/imageproxy"
@@ -55,6 +57,7 @@ type App struct {
 	runtime *unibot.Runtime
 	router  *bot.Router
 	mcp     *mcpserver.Server
+	foodHub *food.Hub
 
 	// delivery is the reminders messenger adapter; it is attached to the
 	// runtime in startBot.
@@ -120,7 +123,21 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 		logger.Info("craft catalogue sync enabled: official sources refresh weekly")
 	}
 
-	registry := NewRegistry(craft.NewFeature(craftService, craftOpts...), reminders.NewFeature(reminderService, logger,
+	// Food notifications use the same messenger delivery as reminders: it sends
+	// every message the way the recipient chose in their delivery mode. The
+	// step markup (F2-7) uses the shared agent endpoint with its own model.
+	voiceSTT, voiceChat, enrich := agent.FromConfig(cfg.Food, logger)
+	webAppURL := ""
+	if cfg.PublicBaseURL != "" {
+		webAppURL = cfg.PublicBaseURL + "/app/"
+	}
+	foodService := food.New(st, workspaces, food.WithDelivery(delivery), food.WithNotifier(food.NewPgNotifier(st)),
+		food.WithMarkupEnricher(enrich, cfg.Food.EnrichDailyLimit), food.WithResolver(enrich, cfg.Food.ImportSync), food.WithVoice(voiceSTT, voiceChat), food.WithWebAppURL(webAppURL))
+	foodHub := food.NewHub(st, workspaces, food.DefaultStreamConfig())
+	foodHub.AttachService(foodService)
+	foodHub.Start(context.Background())
+
+	registry := NewRegistry(craft.NewFeature(craftService, craftOpts...), food.NewFeature(foodService), reminders.NewFeature(reminderService, logger,
 		reminders.WithTickInterval(cfg.RemindersTickIntervalOr()),
 	))
 	logger.Info("features registered", slog.Any("features", registry.Names()))
@@ -159,6 +176,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 		jobs:     NewRunner(logger),
 		auth:     authService,
 		mcp:      mcpServer,
+		foodHub:  foodHub,
 		delivery: delivery,
 	}
 
@@ -187,6 +205,9 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 		Reminders:   reminderService,
 		Workspaces:  workspaces,
 		Craft:       craftService,
+		Food:        foodService,
+		FoodHub:     foodHub,
+		FoodVoice:   cfg.Food.VoiceEnabled(),
 		MCP:         mcpServer.Handler(),
 	})
 
@@ -451,6 +472,9 @@ func (a *App) Close() {
 	a.closeOnce.Do(func() {
 		if a.runtime != nil {
 			_ = a.runtime.Close()
+		}
+		if a.foodHub != nil {
+			a.foodHub.Close()
 		}
 		if a.store != nil {
 			a.store.Close()

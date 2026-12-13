@@ -1,0 +1,8 @@
+code,name,sort
+bread,Хлеб и выпечка,1
+meat_fish,Мясо и рыба,2
+dairy,Молочные продукты и яйца,3
+grocery,Бакалея,4
+frozen,Заморозка,5
+other,Прочее,6
+produce,Овощи и фрукты,7

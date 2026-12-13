@@ -97,6 +97,14 @@ type WorkspaceService interface {
 	RemoveMember(ctx context.Context, userID, workspaceID, memberID string) error
 }
 
+// FoodService is the «Покушать» business logic. The real implementation is
+// *food.Service; operations are added by the stories that need them.
+type FoodService interface {
+	// Space returns the food space of the user, or workspace.ErrNotFound for
+	// a foreign space or a space of another mini-app.
+	Space(ctx context.Context, userID, workspaceID string) (workspace.Workspace, error)
+}
+
 // CraftService is the craft supplies business logic. The real implementation is
 // *craft.Service.
 type CraftService interface {
@@ -207,6 +215,8 @@ type Deps struct {
 	// Workspaces backs the workspace and member operations. It is always wired
 	// by internal/app.
 	Workspaces WorkspaceService
+	// Food backs the food operations. It is always wired by internal/app.
+	Food FoodService
 	// Craft backs the catalogue, stock and reference operations. It is always
 	// wired by internal/app.
 	Craft CraftService

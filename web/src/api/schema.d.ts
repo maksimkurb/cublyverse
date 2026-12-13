@@ -1354,13 +1354,17 @@ export interface components {
          *     * `craft:read` — read the catalogue, stock, wish list and projects of
          *       the user's warehouses through the MCP endpoint `/mcp`.
          *     * `craft:write` — change them.
+         *     * `food:read` — read the plan, recipes, pantry and shopping list of
+         *       the user's food spaces through the MCP endpoint `/mcp`.
+         *     * `food:propose` — propose changes to them; a person confirms each
+         *       proposal in the WebApp.
          *
          *     The registry is extensible: new operations document the scope they
          *     require.
          * @example reminders:write
          * @enum {string}
          */
-        APITokenScope: "profile:read" | "reminders:read" | "reminders:write" | "craft:read" | "craft:write";
+        APITokenScope: "profile:read" | "reminders:read" | "reminders:write" | "craft:read" | "craft:write" | "food:read" | "food:propose";
         /**
          * @description One OAuth authorization: an application the user allowed to use MCP on
          *     their behalf.
@@ -1540,6 +1544,16 @@ export interface components {
             created_at: string;
             /** @description Verified messenger accounts of this user. */
             bindings: components["schemas"]["Binding"][];
+            /** @description Server capabilities the WebApp adapts to. */
+            features?: {
+                /**
+                 * @description Whether voice requests of the food module are available
+                 *     (speech-to-text and the assistant are configured). Always
+                 *     `false` until the voice stories land.
+                 * @example false
+                 */
+                food_voice: boolean;
+            };
         };
         /**
          * @description A messenger account linked to an SSO user. A messenger account belongs
@@ -2103,7 +2117,7 @@ export interface components {
          * @example warehouse
          * @enum {string}
          */
-        SpaceApp: "warehouse" | "reminders";
+        SpaceApp: "warehouse" | "reminders" | "food";
         /**
          * @description A shared workspace. Every member has the same rights; data of a
          *     workspace is visible to its members only.

@@ -1,0 +1,33 @@
+package food
+
+import (
+	"github.com/maksimkurb/cublyverse/internal/bot"
+	"github.com/maksimkurb/cublyverse/internal/feature"
+	"github.com/maksimkurb/cublyverse/internal/mcpserver"
+)
+
+// Feature wires the food service into the application. The bot handler, MCP
+// tools and background jobs are added by later stories.
+type Feature struct {
+	service *Service
+}
+
+var _ feature.Feature = (*Feature)(nil)
+
+// NewFeature returns the feature around service. The docs generator passes nil.
+func NewFeature(service *Service) *Feature { return &Feature{service: service} }
+
+// Name is the stable feature identifier.
+func (f *Feature) Name() string { return "food" }
+
+// Service exposes the shared service to adapters outside the package.
+func (f *Feature) Service() *Service { return f.service }
+
+// RegisterBot registers nothing yet.
+func (f *Feature) RegisterBot(*bot.Router) {}
+
+// RegisterMCP registers no tools yet.
+func (f *Feature) RegisterMCP(*mcpserver.Server) {}
+
+// Jobs returns no background tasks yet.
+func (f *Feature) Jobs() []feature.Job { return nil }

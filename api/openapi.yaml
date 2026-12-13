@@ -2568,6 +2568,10 @@ components:
         * `craft:read` — read the catalogue, stock, wish list and projects of
           the user's warehouses through the MCP endpoint `/mcp`.
         * `craft:write` — change them.
+        * `food:read` — read the plan, recipes, pantry and shopping list of
+          the user's food spaces through the MCP endpoint `/mcp`.
+        * `food:propose` — propose changes to them; a person confirms each
+          proposal in the WebApp.
 
         The registry is extensible: new operations document the scope they
         require.
@@ -2577,6 +2581,8 @@ components:
         - reminders:write
         - craft:read
         - craft:write
+        - food:read
+        - food:propose
       example: reminders:write
 
     Connection:
@@ -2800,6 +2806,20 @@ components:
           description: Verified messenger accounts of this user.
           items:
             $ref: "#/components/schemas/Binding"
+        features:
+          type: object
+          additionalProperties: false
+          description: Server capabilities the WebApp adapts to.
+          required:
+            - food_voice
+          properties:
+            food_voice:
+              type: boolean
+              description: |
+                Whether voice requests of the food module are available
+                (speech-to-text and the assistant are configured). Always
+                `false` until the voice stories land.
+              example: false
 
     Binding:
       type: object
@@ -3511,6 +3531,7 @@ components:
       enum:
         - warehouse
         - reminders
+        - food
       description: |
         Mini-app a space belongs to. Sharing a space shares the data of that
         mini-app only.

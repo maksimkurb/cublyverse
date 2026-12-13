@@ -6427,7 +6427,7 @@ Change a reminder. Omitted fields keep their current values: message, repeat and
 
 List spaces
 
-List the spaces of the user: every mini-app (warehouse, reminders) keeps its data in spaces that can be shared with other people. Warehouse and reminder tools take a space argument (id or name); call this to learn the valid values and the members.
+List the spaces of the user: every mini-app (warehouse, reminders, food) keeps its data in spaces that can be shared with other people. Warehouse and reminder tools take a space argument (id or name); call this to learn the valid values and the members.
 
 **Доступ:** только чтение. Инструмент ничего не меняет, его можно вызывать свободно.
 
@@ -6438,7 +6438,7 @@ List the spaces of the user: every mini-app (warehouse, reminders) keeps its dat
   "additionalProperties": false,
   "properties": {
     "app": {
-      "description": "only spaces of this mini-app: warehouse or reminders",
+      "description": "only spaces of this mini-app: warehouse, reminders or food",
       "type": "string"
     }
   },
@@ -6458,7 +6458,7 @@ List the spaces of the user: every mini-app (warehouse, reminders) keeps its dat
         "additionalProperties": false,
         "properties": {
           "app": {
-            "description": "mini-app of the space: warehouse or reminders",
+            "description": "mini-app of the space: warehouse, reminders or food",
             "type": "string"
           },
           "id": {

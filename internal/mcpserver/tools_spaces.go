@@ -11,7 +11,7 @@ import (
 type Space struct {
 	ID      string        `json:"id" jsonschema:"space id (UUID); pass it as the space argument of other tools"`
 	Name    string        `json:"name" jsonschema:"space name"`
-	App     string        `json:"app" jsonschema:"mini-app of the space: warehouse or reminders"`
+	App     string        `json:"app" jsonschema:"mini-app of the space: warehouse, reminders or food"`
 	Default bool          `json:"personal" jsonschema:"the user's own default space of this mini-app"`
 	Members []SpaceMember `json:"members" jsonschema:"people who share the space"`
 }
@@ -23,7 +23,7 @@ type SpaceMember struct {
 }
 
 type spacesInput struct {
-	App string `json:"app,omitempty" jsonschema:"only spaces of this mini-app: warehouse or reminders"`
+	App string `json:"app,omitempty" jsonschema:"only spaces of this mini-app: warehouse, reminders or food"`
 }
 
 type spacesOutput struct {
@@ -36,7 +36,7 @@ func (s *Server) registerSpaces() {
 	AddTool(s, &mcp.Tool{
 		Name:  "spaces_list",
 		Title: "List spaces",
-		Description: "List the spaces of the user: every mini-app (warehouse, reminders) keeps its " +
+		Description: "List the spaces of the user: every mini-app (warehouse, reminders, food) keeps its " +
 			"data in spaces that can be shared with other people. Warehouse and reminder tools take " +
 			"a space argument (id or name); call this to learn the valid values and the members.",
 		Annotations: &mcp.ToolAnnotations{Title: "List spaces", ReadOnlyHint: true, OpenWorldHint: boolPtr(false)},

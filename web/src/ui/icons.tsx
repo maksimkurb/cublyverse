@@ -168,3 +168,12 @@ export function IconPipette(props: IconProps) {
     </Icon>
   );
 }
+
+export function IconUtensils(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M6 3v7a2 2 0 0 0 2 2v9M10 3v7a2 2 0 0 1-2 2M8 3v5" />
+      <path d="M17 21V3c-2.5 1.5-3.5 4-3.5 7 0 1.7 1 2.5 3.5 2.5" />
+    </Icon>
+  );
+}

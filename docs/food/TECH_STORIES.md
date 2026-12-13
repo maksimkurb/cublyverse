@@ -112,7 +112,7 @@ N-1).
 
 ## F1 — Основа
 
-### ⬜ F1-0 — Мини-апп `food` · M
+### ✅ F1-0 — Мини-апп `food` · M
 Что сделать (DESIGN §1, только регистрация приложения):
 - `AppFood` в `ValidApp` (`internal/workspace/workspace.go`); миграция
   `NNNNN_food_app.sql` (пересоздать `workspaces_app_check`, Down — как в
@@ -140,7 +140,7 @@ N-1).
 - Области `food:*` есть у PAT и в согласии OAuth (тест).
 (NFR-SEC-1, NFR-SEC-2)
 
-### ⬜ F1-1 — Миграции каталога · M
+### ✅ F1-1 — Миграции каталога · M
 Что сделать: миграция для `food_sources`, `food_recipes`,
 `food_recipe_ingredients`, `food_recipe_steps`, `food_recipe_equipment`,
 `food_ingredients`, `food_ingredient_unmatched`, `food_aisles`,
@@ -154,7 +154,7 @@ N-1).
 - `sqlc` генерирует запросы с операторами `pg_trgm` (`%`, `similarity`) —
   проверка из DESIGN §12.
 
-### ⬜ F1-2 — Миграции пространства · M
+### ✅ F1-2 — Миграции пространства · M
 Что сделать: `food_prefs`, `food_member_prefs`, `food_recipe_feedback`,
 `food_favorites`, `food_plan_entries`, `food_plan_comments`,
 `food_pantry_items`, `food_shopping_manual`, `food_shopping_overrides`,

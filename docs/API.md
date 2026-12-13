@@ -47,7 +47,7 @@ api/openapi.yaml ──┬─ oapi-codegen ───────→ internal/htt
 | Тег | Операции | Назначение |
 |---|---|---|
 | `system` | `GET /health` | версия и живость HTTP-процесса; без аутентификации. |
-| `identity` | `GET /me`, `PATCH /me` | профиль, привязки и способ доставки напоминаний (`delivery_mode`). |
+| `identity` | `GET /me`, `PATCH /me` | профиль, привязки, способ доставки напоминаний (`delivery_mode`) и возможности сервера (`features.food_voice`, пока всегда `false`). |
 | `auth` | `POST /auth/logout`, `POST /auth/telegram` | сессия браузера/Mini App; HTML-страницы входа живут вне спецификации. |
 | `reminders` | `GET/POST /reminders`, `GET/PUT/DELETE /reminders/{id}`, `POST /reminders/{id}/complete` | правила напоминаний и подтверждение активного срабатывания. |
 | `tokens` | `GET/POST /tokens`, `DELETE /tokens/{id}` | персональные токены для MCP и скриптов; только сессия. |
@@ -149,9 +149,11 @@ Authorization: Bearer cv_pat_…
 Операции тегов `workspaces` и `craft` доступны только интерактивной сессии:
 `patPermission` не маппит их на области токена, поэтому токен получает `403`.
 MCP-доступ к складу идёт через `/mcp` с областями `craft:read`/`craft:write`
-(`docs/MCP.md`).
+(`docs/MCP.md`). Области `food:read` и `food:propose` («Покушать») тоже только
+для MCP: в `patPermission` нет записи для `/food`, поэтому HTTP-маршруты
+модуля с токеном дают `403`.
 
-Пространства принадлежат мини-аппу (`app`: `warehouse` или `reminders`).
+Пространства принадлежат мини-аппу (`app`: `warehouse`, `reminders` или `food`).
 `GET /workspaces?app=…` фильтрует список, `POST /workspaces` требует `app`.
 У напоминания есть `space_id`, `author_id` и `recipient_ids`;
 `GET /reminders?space_id=…` показывает одно пространство.

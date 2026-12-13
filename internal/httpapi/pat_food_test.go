@@ -1,0 +1,33 @@
+package httpapi
+
+import (
+	"net/http"
+	"testing"
+)
+
+// The food module is session-only over HTTP: food:read and food:propose exist
+// for MCP. A patPermission entry for /food would silently open the routes to
+// tokens, so this test fails when one appears.
+func TestPatPermissionHasNoFoodEntry(t *testing.T) {
+	paths := []string{
+		"/food",
+		"/food/plan",
+		"/workspaces/6f1c0a3e-5b9d-4a1f-9c2b-7e8d0f1a2b3c/food",
+		"/workspaces/6f1c0a3e-5b9d-4a1f-9c2b-7e8d0f1a2b3c/food/plan",
+		"/workspaces/6f1c0a3e-5b9d-4a1f-9c2b-7e8d0f1a2b3c/food/recipes/1",
+		"/workspaces/6f1c0a3e-5b9d-4a1f-9c2b-7e8d0f1a2b3c/food/stream",
+	}
+	methods := []string{http.MethodGet, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete}
+	for _, path := range paths {
+		for _, method := range methods {
+			req, err := http.NewRequest(method, "http://x/api/v1"+path, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			req.URL.Path = path
+			if scope, allowed := patPermission(req); allowed {
+				t.Errorf("patPermission(%s %s) = (%q, true), want not allowed", method, path, scope)
+			}
+		}
+	}
+}

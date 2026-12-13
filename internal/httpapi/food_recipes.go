@@ -139,6 +139,10 @@ func recipeCardToAPI(card food.RecipeCard) gen.FoodRecipeCard {
 	for _, m := range card.UnsafeFor {
 		unsafeFor = append(unsafeFor, gen.FoodRecipeUnsafeMember{UserId: m.UserID, DisplayName: m.DisplayName})
 	}
+	feedback := make([]gen.FoodRecipeMemberFeedback, 0, len(card.Feedback))
+	for _, m := range card.Feedback {
+		feedback = append(feedback, memberFeedbackToAPI(m))
+	}
 	return gen.FoodRecipeCard{
 		Id: card.ID, Title: card.Title, Description: card.Description,
 		ImageUrl: card.ImageURL, TotalMin: card.TotalMin,
@@ -157,5 +161,8 @@ func recipeCardToAPI(card food.RecipeCard) gen.FoodRecipeCard {
 		Variants: variants, VariantsCount: card.VariantsCount,
 		HaveHave: card.Have, HaveTotal: card.HaveTotal, HaveShare: card.HaveShare,
 		UnsafeFor: unsafeFor, Warning: card.Warning,
+		MyStars: card.MyStars, MyNeverSuggest: card.MyNeverSuggest,
+		MyReason: card.MyReason, MyNote: card.MyNote,
+		Feedback: feedback, Favorite: card.Favorite,
 	}
 }

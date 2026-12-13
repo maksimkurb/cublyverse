@@ -107,6 +107,16 @@ type RecipeCard struct {
 	HaveShare        *float64
 	UnsafeFor        []UnsafeMember
 	Warning          *string
+	// MyStars, MyNeverSuggest, MyReason and MyNote are the caller's own
+	// feedback; the reason and the note are visible only to them. Feedback
+	// lists everybody's visible marks (stars and never-suggest with the
+	// authors). Favorite reports the shared favourite mark of the space.
+	MyStars        *int
+	MyNeverSuggest bool
+	MyReason       *string
+	MyNote         *string
+	Feedback       []MemberFeedback
+	Favorite       bool
 }
 
 // RecipeCard returns the card of a catalogue or space recipe, scaled to
@@ -238,6 +248,10 @@ func (s *Service) RecipeCard(ctx context.Context, userID, workspaceID, recipeID 
 	if err != nil {
 		return RecipeCard{}, err
 	}
+	mine, visible, favorite, err := s.feedbackForCard(ctx, wid, parseUser(userID), row.ID)
+	if err != nil {
+		return RecipeCard{}, err
+	}
 	sourceDisabled := !row.SourceEnabled
 	var sourceNote *string
 	if sourceDisabled {
@@ -302,6 +316,9 @@ func (s *Service) RecipeCard(ctx context.Context, userID, workspaceID, recipeID 
 		Variants: variants, VariantsCount: len(variants),
 		Have: have, HaveTotal: total, HaveShare: share,
 		UnsafeFor: unsafeFor, Warning: warning,
+		MyStars: mine.Stars, MyNeverSuggest: mine.NeverSuggest,
+		MyReason: mine.Reason, MyNote: mine.Note,
+		Feedback: visible, Favorite: favorite,
 	}, nil
 }
 

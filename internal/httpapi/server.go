@@ -123,6 +123,11 @@ type FoodService interface {
 	// Search and card (F3-1).
 	SearchRecipes(ctx context.Context, userID, workspaceID string, filter food.SearchFilter) (food.RecipeList, error)
 	RecipeCard(ctx context.Context, userID, workspaceID, recipeID string, servings *int) (food.RecipeCard, error)
+	// Ratings, reasons and favourites (F3-3). SetFeedback replaces the
+	// caller's whole feedback row; favorites are shared by the space.
+	SetFeedback(ctx context.Context, userID, workspaceID, recipeID string, in food.FeedbackInput) (food.MyFeedback, error)
+	SetFavorite(ctx context.Context, userID, workspaceID, recipeID string) error
+	RemoveFavorite(ctx context.Context, userID, workspaceID, recipeID string) error
 }
 
 // CraftService is the craft supplies business logic. The real implementation is

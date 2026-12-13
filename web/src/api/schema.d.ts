@@ -1633,6 +1633,82 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{id}/food/recipes/{rid}/feedback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+                /** @description Id of the recipe. */
+                rid: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Rate a recipe and say why it did not fit
+         * @description Replaces the caller's whole feedback row for the recipe: 1–5 stars
+         *     (`null` clears), "never suggest" (clears when `false`), a listed
+         *     reason (`fatty`, `long`, `spicy`, `dislike:<ingredient_id>` where the
+         *     ingredient is one of the recipe's own) and a free-text note (`null` or
+         *     empty clears). A listed reason is also remembered as a note of the
+         *     caller with a tag (`fatty`, `long`, `spicy`, `ing:<id>`), a free text
+         *     as a note without tags; "dislike X" never changes the caller's
+         *     "dislike" list. Clearing every field deletes the row. Stars and
+         *     "never suggest" are visible to every member; the reason and the note
+         *     only to the author. Any "never suggest" of a current member hides the
+         *     dish from the suggestions of the whole space. Session only: a personal
+         *     access token gets `403`.
+         */
+        put: operations["setFoodRecipeFeedback"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{id}/food/favorites/{rid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+                /** @description Id of the recipe. */
+                rid: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Mark a recipe as a favourite of the space
+         * @description Marks the recipe as a favourite shared by the whole space; favourites
+         *     are not bound by the 14-day repeat window of the suggestions. Any
+         *     member may mark or unmark; a repeated call changes nothing. Session
+         *     only: a personal access token gets `403`.
+         */
+        put: operations["addFoodFavorite"];
+        post?: never;
+        /**
+         * Unmark a favourite of the space
+         * @description Removes the favourite mark of the space; a recipe that was never
+         *     marked is also `204`. Session only: a personal access token gets
+         *     `403`.
+         */
+        delete: operations["removeFoodFavorite"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2415,6 +2491,39 @@ export interface components {
             /** @description Name of the member. */
             display_name: string;
         };
+        /** @description What every member may see of one member's feedback for the recipe (stars and "never suggest"; the reason and the note stay with the author). */
+        FoodRecipeMemberFeedback: {
+            /** @description Id of the member who left the feedback. */
+            user_id: string;
+            /** @description Name of the member who left the feedback. */
+            display_name: string;
+            /** @description Stars of the member; `null` when they only marked "never suggest". */
+            stars: number | null;
+            /** @description True when the member marked "never suggest" for the dish. */
+            never_suggest: boolean;
+        };
+        /** @description The caller's own feedback for a recipe, including the reason and the note that nobody else sees. */
+        FoodMyFeedback: {
+            /** @description Stars of the caller; `null` when not rated. */
+            stars: number | null;
+            /** @description True when the caller marked "never suggest" for the dish. */
+            never_suggest: boolean;
+            /** @description Listed reason of the caller (`fatty`, `long`, `spicy`, `dislike:<ingredient_id>`); `null` when the caller gave a free text or nothing. */
+            reason: string | null;
+            /** @description Free text of the caller; `null` when the caller gave a listed reason or nothing. */
+            note: string | null;
+        };
+        /** @description The new feedback state of the caller; replaces the whole row. */
+        FoodFeedbackPut: {
+            /** @description 1–5 stars; `null` or absent clears the rating. */
+            stars?: number | null;
+            /** @description Never-suggest mark of the caller; absent clears it. */
+            never_suggest?: boolean;
+            /** @description Listed reason (fatty, long, spicy, dislike:<ingredient_id> with an ingredient of this recipe); null or absent clears it. Anything else is rejected: free text goes into note. */
+            reason?: string | null;
+            /** @description Free text of the caller (up to 1000 characters); `null`, empty or absent clears it. Stored with the reason cleared. */
+            note?: string | null;
+        };
         /** @description The full recipe for chosen servings. */
         FoodRecipeCard: {
             /** @description Id of the recipe. */
@@ -2523,6 +2632,18 @@ export interface components {
             unsafe_for: components["schemas"]["FoodRecipeUnsafeMember"][];
             /** @description Warning for the screen (`null` when safe and the source is on). */
             warning: string | null;
+            /** @description Stars of the caller; `null` when the caller did not rate the recipe. */
+            my_stars: number | null;
+            /** @description True when the caller marked "never suggest" for the recipe. */
+            my_never_suggest: boolean;
+            /** @description Listed reason of the caller (`fatty`, `long`, `spicy`, `dislike:<ingredient_id>`); `null` otherwise. Only the caller sees it. */
+            my_reason: string | null;
+            /** @description Free text of the caller; `null` when none. Only the caller sees it. */
+            my_note: string | null;
+            /** @description Feedback of the current members that everybody may see (stars and "never suggest" with authors). */
+            feedback: components["schemas"]["FoodRecipeMemberFeedback"][];
+            /** @description True when the recipe is marked as a favourite of the space. */
+            favorite: boolean;
         };
         /**
          * @description Payload of a `409` answer of the food module. `code` says what
@@ -6994,6 +7115,109 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Error"];
                 };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    setFoodRecipeFeedback: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+                /** @description Id of the recipe. */
+                rid: string;
+            };
+            cookie?: never;
+        };
+        /** @description The new feedback state of the caller. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FoodFeedbackPut"];
+            };
+        };
+        responses: {
+            /** @description The caller's feedback after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoodMyFeedback"];
+                };
+            };
+            /** @description A field value is invalid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    addFoodFavorite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+                /** @description Id of the recipe. */
+                rid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Marked. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    removeFoodFavorite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+                /** @description Id of the recipe. */
+                rid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Unmarked. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];

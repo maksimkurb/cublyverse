@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/maksimkurb/cublyverse/internal/features/food"
+	"github.com/maksimkurb/cublyverse/internal/httpapi/gen"
 )
 
 func TestRecipeListToAPIKeepsNulls(t *testing.T) {
@@ -36,6 +37,9 @@ func TestRecipeListToAPIKeepsNulls(t *testing.T) {
 
 func TestRecipeCardToAPIHaveEnum(t *testing.T) {
 	warning := "Небезопасно."
+	stars := 5
+	reason := "жирно"
+	note := "too salty"
 	card := food.RecipeCard{
 		ID: "id", Title: "Борщ", Servings: 6, BaseServings: 4,
 		DishType: "soup", ProteinKind: "none", RatingCount: 10, Views: 1, RatingBayes: 4,
@@ -46,6 +50,9 @@ func TestRecipeCardToAPIHaveEnum(t *testing.T) {
 		},
 		Warning: &warning,
 		UnsafeFor: []food.UnsafeMember{{UserID: "u", DisplayName: "Аня"}},
+		MyStars: &stars, MyNeverSuggest: true, MyReason: &reason, MyNote: &note,
+		Feedback: []food.MemberFeedback{{UserID: "u2", DisplayName: "Максим", Stars: &stars}},
+		Favorite: true,
 	}
 	got := recipeCardToAPI(card)
 	if len(got.Ingredients) != 2 {
@@ -56,5 +63,27 @@ func TestRecipeCardToAPIHaveEnum(t *testing.T) {
 	}
 	if got.Warning == nil || len(got.UnsafeFor) != 1 {
 		t.Fatalf("warning = %+v", got)
+	}
+	if got.MyStars == nil || *got.MyStars != 5 || !got.MyNeverSuggest ||
+		got.MyReason == nil || *got.MyReason != "жирно" || got.MyNote == nil || !got.Favorite {
+		t.Fatalf("own feedback = %+v", got)
+	}
+	if len(got.Feedback) != 1 || got.Feedback[0].UserId != "u2" ||
+		got.Feedback[0].Stars == nil || *got.Feedback[0].Stars != 5 {
+		t.Fatalf("member feedback = %+v", got.Feedback)
+	}
+}
+
+func TestMyFeedbackToAPIKeepsNulls(t *testing.T) {
+	got := myFeedbackToAPI(food.MyFeedback{})
+	if got.Stars != nil || got.Reason != nil || got.Note != nil || got.NeverSuggest {
+		t.Fatalf("feedback = %+v, want empty", got)
+	}
+	if out := foodInputOf(&gen.FoodFeedbackPut{}); out != (food.FeedbackInput{}) {
+		t.Fatalf("empty body = %+v, want cleared", out)
+	}
+	never := true
+	if out := foodInputOf(&gen.FoodFeedbackPut{NeverSuggest: &never}); !out.NeverSuggest {
+		t.Fatalf("never_suggest = %+v, want kept", out)
 	}
 }

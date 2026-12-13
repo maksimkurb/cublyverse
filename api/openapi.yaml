@@ -2980,6 +2980,116 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
 
+  /workspaces/{id}/food/recipes/{rid}/feedback:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+      - name: rid
+        in: path
+        required: true
+        description: Id of the recipe.
+        schema:
+          type: string
+    put:
+      operationId: setFoodRecipeFeedback
+      tags:
+        - food
+      summary: Rate a recipe and say why it did not fit
+      description: |
+        Replaces the caller's whole feedback row for the recipe: 1–5 stars
+        (`null` clears), "never suggest" (clears when `false`), a listed
+        reason (`fatty`, `long`, `spicy`, `dislike:<ingredient_id>` where the
+        ingredient is one of the recipe's own) and a free-text note (`null` or
+        empty clears). A listed reason is also remembered as a note of the
+        caller with a tag (`fatty`, `long`, `spicy`, `ing:<id>`), a free text
+        as a note without tags; "dislike X" never changes the caller's
+        "dislike" list. Clearing every field deletes the row. Stars and
+        "never suggest" are visible to every member; the reason and the note
+        only to the author. Any "never suggest" of a current member hides the
+        dish from the suggestions of the whole space. Session only: a personal
+        access token gets `403`.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      requestBody:
+        required: true
+        description: The new feedback state of the caller.
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FoodFeedbackPut"
+      responses:
+        "200":
+          description: The caller's feedback after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FoodMyFeedback"
+        "400":
+          description: A field value is invalid.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /workspaces/{id}/food/favorites/{rid}:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+      - name: rid
+        in: path
+        required: true
+        description: Id of the recipe.
+        schema:
+          type: string
+    put:
+      operationId: addFoodFavorite
+      tags:
+        - food
+      summary: Mark a recipe as a favourite of the space
+      description: |
+        Marks the recipe as a favourite shared by the whole space; favourites
+        are not bound by the 14-day repeat window of the suggestions. Any
+        member may mark or unmark; a repeated call changes nothing. Session
+        only: a personal access token gets `403`.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      responses:
+        "204":
+          description: Marked.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    delete:
+      operationId: removeFoodFavorite
+      tags:
+        - food
+      summary: Unmark a favourite of the space
+      description: |
+        Removes the favourite mark of the space; a recipe that was never
+        marked is also `204`. Session only: a personal access token gets
+        `403`.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      responses:
+        "204":
+          description: Unmarked.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
 components:
   securitySchemes:
     bearerAuth:
@@ -4349,6 +4459,83 @@ components:
           type: string
           description: Name of the member.
 
+    FoodRecipeMemberFeedback:
+      type: object
+      additionalProperties: false
+      description: What every member may see of one member's feedback for the recipe (stars and "never suggest"; the reason and the note stay with the author).
+      required:
+        - user_id
+        - display_name
+        - stars
+        - never_suggest
+      properties:
+        user_id:
+          type: string
+          description: Id of the member who left the feedback.
+        display_name:
+          type: string
+          description: Name of the member who left the feedback.
+        stars:
+          type: integer
+          minimum: 1
+          maximum: 5
+          nullable: true
+          description: Stars of the member; `null` when they only marked "never suggest".
+        never_suggest:
+          type: boolean
+          description: True when the member marked "never suggest" for the dish.
+
+    FoodMyFeedback:
+      type: object
+      additionalProperties: false
+      description: The caller's own feedback for a recipe, including the reason and the note that nobody else sees.
+      required:
+        - stars
+        - never_suggest
+        - reason
+        - note
+      properties:
+        stars:
+          type: integer
+          minimum: 1
+          maximum: 5
+          nullable: true
+          description: Stars of the caller; `null` when not rated.
+        never_suggest:
+          type: boolean
+          description: True when the caller marked "never suggest" for the dish.
+        reason:
+          type: string
+          nullable: true
+          description: Listed reason of the caller (`fatty`, `long`, `spicy`, `dislike:<ingredient_id>`); `null` when the caller gave a free text or nothing.
+        note:
+          type: string
+          nullable: true
+          description: Free text of the caller; `null` when the caller gave a listed reason or nothing.
+
+    FoodFeedbackPut:
+      type: object
+      additionalProperties: false
+      description: The new feedback state of the caller; replaces the whole row.
+      properties:
+        stars:
+          type: integer
+          minimum: 1
+          maximum: 5
+          nullable: true
+          description: 1–5 stars; `null` or absent clears the rating.
+        never_suggest:
+          type: boolean
+          description: Never-suggest mark of the caller; absent clears it.
+        reason:
+          type: string
+          nullable: true
+          description: 'Listed reason (fatty, long, spicy, dislike:<ingredient_id> with an ingredient of this recipe); null or absent clears it. Anything else is rejected: free text goes into note.'
+        note:
+          type: string
+          nullable: true
+          description: Free text of the caller (up to 1000 characters); `null`, empty or absent clears it. Stored with the reason cleared.
+
     FoodRecipeCard:
       type: object
       additionalProperties: false
@@ -4395,6 +4582,12 @@ components:
         - have_share
         - unsafe_for
         - warning
+        - my_stars
+        - my_never_suggest
+        - my_reason
+        - my_note
+        - feedback
+        - favorite
       properties:
         id:
           type: string
@@ -4564,6 +4757,31 @@ components:
           type: string
           nullable: true
           description: Warning for the screen (`null` when safe and the source is on).
+        my_stars:
+          type: integer
+          minimum: 1
+          maximum: 5
+          nullable: true
+          description: Stars of the caller; `null` when the caller did not rate the recipe.
+        my_never_suggest:
+          type: boolean
+          description: True when the caller marked "never suggest" for the recipe.
+        my_reason:
+          type: string
+          nullable: true
+          description: Listed reason of the caller (`fatty`, `long`, `spicy`, `dislike:<ingredient_id>`); `null` otherwise. Only the caller sees it.
+        my_note:
+          type: string
+          nullable: true
+          description: Free text of the caller; `null` when none. Only the caller sees it.
+        feedback:
+          type: array
+          items:
+            $ref: '#/components/schemas/FoodRecipeMemberFeedback'
+          description: Feedback of the current members that everybody may see (stars and "never suggest" with authors).
+        favorite:
+          type: boolean
+          description: True when the recipe is marked as a favourite of the space.
 
     ConflictError:
       type: object

@@ -187,3 +187,46 @@ func (r iteratorForFoodCopyRecipeSteps) Err() error {
 func (q *Queries) FoodCopyRecipeSteps(ctx context.Context, arg []FoodCopyRecipeStepsParams) (int64, error) {
 	return q.db.CopyFrom(ctx, []string{"food_recipe_steps"}, []string{"recipe_id", "pos", "text", "image_url"}, &iteratorForFoodCopyRecipeSteps{rows: arg})
 }
+
+// iteratorForFoodCopyRecipeStepsWithMarkup implements pgx.CopyFromSource.
+type iteratorForFoodCopyRecipeStepsWithMarkup struct {
+	rows                 []FoodCopyRecipeStepsWithMarkupParams
+	skippedFirstNextCall bool
+}
+
+func (r *iteratorForFoodCopyRecipeStepsWithMarkup) Next() bool {
+	if len(r.rows) == 0 {
+		return false
+	}
+	if !r.skippedFirstNextCall {
+		r.skippedFirstNextCall = true
+		return true
+	}
+	r.rows = r.rows[1:]
+	return len(r.rows) > 0
+}
+
+func (r iteratorForFoodCopyRecipeStepsWithMarkup) Values() ([]interface{}, error) {
+	return []interface{}{
+		r.rows[0].RecipeID,
+		r.rows[0].Pos,
+		r.rows[0].Text,
+		r.rows[0].TextAnnotated,
+		r.rows[0].Refs,
+		r.rows[0].Timers,
+		r.rows[0].ImageUrl,
+	}, nil
+}
+
+func (r iteratorForFoodCopyRecipeStepsWithMarkup) Err() error {
+	return nil
+}
+
+// Import-only step insert carrying the markup columns, so a rewritten
+// recipe keeps the annotation of steps whose text did not change (markup
+// persistence across reimports, DESIGN §3). Fresh and non-carried steps
+// pass NULL / '[]' / '[]', exactly the column defaults the plain copy
+// above relies on for own recipes.
+func (q *Queries) FoodCopyRecipeStepsWithMarkup(ctx context.Context, arg []FoodCopyRecipeStepsWithMarkupParams) (int64, error) {
+	return q.db.CopyFrom(ctx, []string{"food_recipe_steps"}, []string{"recipe_id", "pos", "text", "text_annotated", "refs", "timers", "image_url"}, &iteratorForFoodCopyRecipeStepsWithMarkup{rows: arg})
+}

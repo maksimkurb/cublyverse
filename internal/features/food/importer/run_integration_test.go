@@ -402,3 +402,172 @@ func TestStatus(t *testing.T) {
 		}
 	}
 }
+
+// TestImportPreservesStepMarkup proves markup persistence across reimports
+// (DESIGN §3): a content-hash change that leaves the step texts untouched
+// (views only) rewrites the recipe and its steps but keeps text_annotated,
+// refs, timers and the steps_annotated_at stamp; changing one step text
+// drops only that step's annotation and clears the stamp; a fresh recipe
+// imports exactly as before, with no markup.
+func TestImportPreservesStepMarkup(t *testing.T) {
+	ctx := context.Background()
+	st := newStore(t)
+	r := runner(st)
+
+	write := func(rows ...importer.PovarenokRecipe) []string {
+		t.Helper()
+		p := filepath.Join(t.TempDir(), "recipes.parquet")
+		if err := parquet.WriteFile(p, rows); err != nil {
+			t.Fatal(err)
+		}
+		return []string{p}
+	}
+	type step struct {
+		pos       int32
+		text      string
+		annotated *string
+		refs      string
+		timers    string
+	}
+	stepsOf := func(sourceID string) []step {
+		t.Helper()
+		rows, err := st.Pool().Query(ctx, `SELECT s.pos, s.text, s.text_annotated, s.refs::text, s.timers::text
+			FROM food_recipe_steps s JOIN food_recipes r ON r.id = s.recipe_id
+			WHERE r.source_id = $1 ORDER BY s.pos`, sourceID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer rows.Close()
+		var out []step
+		for rows.Next() {
+			var s step
+			if err := rows.Scan(&s.pos, &s.text, &s.annotated, &s.refs, &s.timers); err != nil {
+				t.Fatal(err)
+			}
+			out = append(out, s)
+		}
+		if err := rows.Err(); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	stampOf := func(sourceID string) *string {
+		t.Helper()
+		var v *string
+		if err := st.Pool().QueryRow(ctx, `SELECT steps_annotated_at::text FROM food_recipes WHERE source_id = $1`, sourceID).Scan(&v); err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	annotated := func(s step) string {
+		if s.annotated == nil {
+			return "<nil>"
+		}
+		return *s.annotated
+	}
+
+	if _, err := r.RunPovarenok(ctx, importer.PovarenokConfig{Recipes: write(rec(1, "v1"))}); err != nil {
+		t.Fatal(err)
+	}
+	// Simulate the LLM markup of recipe 1: annotated text, refs and timers
+	// on every step, plus the stamp.
+	if _, err := st.Pool().Exec(ctx, `UPDATE food_recipe_steps AS s
+		SET text_annotated = 'ann-' || s.pos::text,
+		    refs = '[{"ingredient_pos":0,"share":1,"span":[0,1]}]'::jsonb,
+		    timers = '[{"seconds":600,"span":[0,3]}]'::jsonb
+		FROM food_recipes AS r WHERE r.id = s.recipe_id AND r.source_id = '1'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.Pool().Exec(ctx, `UPDATE food_recipes SET steps_annotated_at = '2026-01-02 03:04:05+00'::timestamptz WHERE source_id = '1'`); err != nil {
+		t.Fatal(err)
+	}
+	stamp := stampOf("1")
+	if stamp == nil {
+		t.Fatal("stamp lost while setting up the markup")
+	}
+
+	// (a) Views only: the hash changes, the step texts do not. The recipe
+	// and its steps are rewritten, the markup and the stamp survive.
+	viewsOnly := rec(1, "v1")
+	viewsOnly.Views = ptr(int64(9999))
+	rep, err := r.RunPovarenok(ctx, importer.PovarenokConfig{Recipes: write(viewsOnly)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rep.Stats.Updated != 1 || rep.Stats.Inserted != 0 || rep.Stats.Unchanged != 0 {
+		t.Fatalf("views-only run stats = %+v, want 1 updated", rep.Stats)
+	}
+	if n := count(t, st, `SELECT count(*) FROM food_recipes WHERE source_id = '1' AND views = 9999`); n != 1 {
+		t.Fatalf("views-only run did not rewrite recipe 1 (views rows = %d)", n)
+	}
+	got := stepsOf("1")
+	if len(got) != 2 {
+		t.Fatalf("steps of recipe 1 = %d, want 2", len(got))
+	}
+	for i, s := range got {
+		if want := fmt.Sprintf("ann-%d", i); annotated(s) != want {
+			t.Errorf("step %d annotated = %q, want %q (markup lost on a views-only reimport)", s.pos, annotated(s), want)
+		}
+		if !strings.Contains(s.refs, `"ingredient_pos"`) || !strings.Contains(s.timers, `"seconds"`) {
+			t.Errorf("step %d refs/timers = %s / %s, want the carried markup", s.pos, s.refs, s.timers)
+		}
+	}
+	if after := stampOf("1"); after == nil || *after != *stamp {
+		t.Errorf("stamp after views-only reimport = %v, want the preserved %q", after, *stamp)
+	}
+
+	// (b) One step text changes: that step's annotation is dropped, the
+	// other step carries over, the stamp is cleared (the whole recipe is
+	// marked up again on the next trigger).
+	changedStep := rec(1, "v1")
+	changedStep.Views = ptr(int64(9999))
+	changedStep.CookingSteps = []string{"Смешать 2 минуты.", "Запечь.", "Приятного аппетита!"}
+	rep, err = r.RunPovarenok(ctx, importer.PovarenokConfig{Recipes: write(changedStep)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rep.Stats.Updated != 1 {
+		t.Fatalf("step-change run stats = %+v, want 1 updated", rep.Stats)
+	}
+	got = stepsOf("1")
+	if len(got) != 2 {
+		t.Fatalf("steps of recipe 1 = %d, want 2", len(got))
+	}
+	if got[0].text != "Смешать 2 минуты." || got[0].annotated != nil || got[0].refs != "[]" || got[0].timers != "[]" {
+		t.Errorf("changed step = %+v, want the new text with no annotation and empty refs/timers", got[0])
+	}
+	if annotated(got[1]) != "ann-1" || !strings.Contains(got[1].refs, `"ingredient_pos"`) || !strings.Contains(got[1].timers, `"seconds"`) {
+		t.Errorf("unchanged step = %+v, want its annotation carried over", got[1])
+	}
+	if after := stampOf("1"); after != nil {
+		t.Errorf("stamp after a step text change = %q, want NULL (cleared)", *after)
+	}
+
+	// (c) A fresh recipe imports as before: no markup, no stamp.
+	rep, err = r.RunPovarenok(ctx, importer.PovarenokConfig{Recipes: write(rec(2, "v1"))})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rep.Stats.Inserted != 1 || rep.Stats.Updated != 0 {
+		t.Fatalf("fresh run stats = %+v, want 1 inserted", rep.Stats)
+	}
+	got = stepsOf("2")
+	if len(got) != 2 {
+		t.Fatalf("steps of fresh recipe 2 = %d, want 2", len(got))
+	}
+	for _, s := range got {
+		if s.annotated != nil || s.refs != "[]" || s.timers != "[]" {
+			t.Errorf("fresh step = %+v, want no annotation and empty refs/timers", s)
+		}
+	}
+	if after := stampOf("2"); after != nil {
+		t.Errorf("fresh recipe stamp = %q, want NULL", *after)
+	}
+	// Recipe 1 was absent from that run and stays untouched.
+	if after := stampOf("1"); after != nil {
+		t.Errorf("recipe 1 stamp = %q, want still NULL", *after)
+	}
+	if s := stepsOf("1"); len(s) != 2 || annotated(s[1]) != "ann-1" {
+		t.Errorf("recipe 1 steps after the fresh run = %+v, want the carried annotation intact", s)
+	}
+}

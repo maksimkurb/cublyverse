@@ -36,10 +36,12 @@ type VoiceStreamInput struct {
 }
 
 // VoiceStreamEvent is one live update of VoiceStream: a recognition
-// partial, the final transcript, or an agent reply fragment.
+// partial, the final transcript, an agent reasoning fragment, a tool-call
+// preview (Name + accumulated args in Text), or an agent reply fragment.
 type VoiceStreamEvent struct {
-	Kind string // "partial" | "transcript" | "reply_delta"
+	Kind string // "partial" | "transcript" | "reasoning" | "tool" | "reply_delta"
 	Text string
+	Name string // tool name for Kind "tool"
 }
 
 // streamTranscriber is the streaming STT surface; *agent.STT implements it.
@@ -49,7 +51,7 @@ type streamTranscriber interface {
 
 // streamChat is the streaming chat surface; *agent.Chat implements it.
 type streamChat interface {
-	StreamComplete(ctx context.Context, r agent.ChatRequest) (<-chan string, error)
+	StreamComplete(ctx context.Context, r agent.ChatRequest) (<-chan agent.StreamDelta, error)
 }
 
 // VoiceStream handles one streaming voice request. emit receives partials,
@@ -207,8 +209,23 @@ func (s *Service) streamAgentAnswer(ctx context.Context, snapshot, transcript st
 		if err == nil {
 			var accumulated strings.Builder
 			emitted := 0
+			toolArgs := map[int]string{}
+			toolNames := map[int]string{}
 			for delta := range deltas {
-				accumulated.WriteString(delta)
+				if delta.Reasoning != "" {
+					emit(VoiceStreamEvent{Kind: "reasoning", Text: delta.Reasoning})
+				}
+				if delta.ToolName != "" || delta.ToolArgsDelta != "" {
+					if delta.ToolName != "" {
+						toolNames[delta.ToolIndex] = delta.ToolName
+					}
+					toolArgs[delta.ToolIndex] += delta.ToolArgsDelta
+					emit(VoiceStreamEvent{Kind: "tool", Name: toolNames[delta.ToolIndex], Text: toolArgs[delta.ToolIndex]})
+				}
+				if delta.Content == "" {
+					continue
+				}
+				accumulated.WriteString(delta.Content)
 				if text, next := replyDeltaSuffix(accumulated.String(), emitted); text != "" {
 					emitted = next
 					emit(VoiceStreamEvent{Kind: "reply_delta", Text: text})

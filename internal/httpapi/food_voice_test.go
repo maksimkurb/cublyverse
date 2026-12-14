@@ -335,6 +335,28 @@ func fakeWyomingStreamServer(t *testing.T) string {
 // newVoiceStreamServer wires the API with a Wyoming STT and a chat endpoint
 // that answers the given content as SSE deltas.
 func newVoiceStreamServer(t *testing.T, chatContent string) (*httptest.Server, string, *store.Store) {
+	contentHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		flusher, _ := w.(http.Flusher)
+		runes := []rune(chatContent)
+		for i := 0; i < len(runes); i += 7 {
+			end := min(i+7, len(runes))
+			chunk, _ := json.Marshal(map[string]any{
+				"choices": []any{map[string]any{"delta": map[string]any{"content": string(runes[i:end])}}},
+			})
+			fmt.Fprintf(w, "data: %s\n\n", chunk)
+			if flusher != nil {
+				flusher.Flush()
+			}
+		}
+		_, _ = w.Write([]byte("data: [DONE]\n\n"))
+	})
+	return newVoiceStreamServerWithChat(t, contentHandler)
+}
+
+// newVoiceStreamServerWithChat is newVoiceStreamServer with a scripted chat
+// SSE handler (reasoning/tool fixtures).
+func newVoiceStreamServerWithChat(t *testing.T, chatHandler http.HandlerFunc) (*httptest.Server, string, *store.Store) {
 	t.Helper()
 	ctx := context.Background()
 	url := testdb.StartMigrated(t)
@@ -369,22 +391,7 @@ func newVoiceStreamServer(t *testing.T, chatContent string) (*httptest.Server, s
 			t.Fatal(err)
 		}
 	}
-	chat := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "text/event-stream")
-		flusher, _ := w.(http.Flusher)
-		runes := []rune(chatContent)
-		for i := 0; i < len(runes); i += 7 {
-			end := min(i+7, len(runes))
-			chunk, _ := json.Marshal(map[string]any{
-				"choices": []any{map[string]any{"delta": map[string]any{"content": string(runes[i:end])}}},
-			})
-			fmt.Fprintf(w, "data: %s\n\n", chunk)
-			if flusher != nil {
-				flusher.Flush()
-			}
-		}
-		_, _ = w.Write([]byte("data: [DONE]\n\n"))
-	}))
+	chat := httptest.NewServer(chatHandler)
 	t.Cleanup(chat.Close)
 	svc := food.New(st, wss, food.WithNotifier(food.NewPgNotifier(st)), food.WithVoice(
 		agent.NewSTT(agent.Config{BaseURL: "tcp://" + fakeWyomingStreamServer(t), Protocol: "wyoming", Timeout: 5 * time.Second}),
@@ -473,8 +480,8 @@ func TestFoodVoiceStreamInvalidWritesNothing(t *testing.T) {
 	server, space, st := newVoiceStreamServer(t, "это вообще не JSON")
 	lines := voiceStreamPost(t, server.URL+"/api/v1/workspaces/"+space+"/food/voice/stream?screen=home&week=2026-12-14")
 	last := lines[len(lines)-1]
-	if last["type"] != "error" || last["code"] != "agent_invalid" {
-		t.Fatalf("last line = %v, want agent_invalid error", last)
+	if last["type"] != "error" || last["code"] != "agent_invalid" || last["stage"] != "agent" {
+		t.Fatalf("last line = %v, want agent_invalid error at the agent stage", last)
 	}
 	var n int
 	if err := st.Pool().QueryRow(context.Background(), `SELECT count(*) FROM food_proposals`).Scan(&n); err != nil {
@@ -499,5 +506,52 @@ func TestFoodVoiceTooLong(t *testing.T) {
 	events := voiceEvents(t, resp)
 	if len(events) != 1 || events[0].Type != "error" || !strings.Contains(events[0].Data, "too_long") {
 		t.Errorf("events = %+v, want too_long", events)
+	}
+}
+
+// Reasoning and tool-call chunks of the agent stream are forwarded as
+// typed NDJSON events before the reply.
+func TestFoodVoiceStreamReasoningAndToolEvents(t *testing.T) {
+	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		flusher, _ := w.(http.Flusher)
+		deltas := []map[string]any{
+			{"reasoning_content": "смотрю, что дома"},
+			{"tool_calls": []any{map[string]any{"index": 0, "function": map[string]any{"name": "food_pantry", "arguments": `{"q":`}}}},
+			{"tool_calls": []any{map[string]any{"index": 0, "function": map[string]any{"arguments": `"молоко"}`}}}},
+			{"content": `{"reply":"Записала.","ops":[],"memories":[]}`},
+		}
+		for _, delta := range deltas {
+			chunk, _ := json.Marshal(map[string]any{"choices": []any{map[string]any{"delta": delta}}})
+			fmt.Fprintf(w, "data: %s\n\n", chunk)
+			if flusher != nil {
+				flusher.Flush()
+			}
+		}
+		_, _ = w.Write([]byte("data: [DONE]\n\n"))
+	})
+	server, space, _ := newVoiceStreamServerWithChat(t, handler)
+	lines := voiceStreamPost(t, server.URL+"/api/v1/workspaces/"+space+"/food/voice/stream?screen=home&week=2026-12-14")
+
+	var reasoning, toolName, toolArgs string
+	var order []string
+	for _, line := range lines {
+		order = append(order, line["type"].(string))
+		switch line["type"] {
+		case "reasoning":
+			reasoning += line["text"].(string)
+		case "tool":
+			toolName, _ = line["name"].(string)
+			toolArgs, _ = line["args"].(string)
+		}
+	}
+	if reasoning != "смотрю, что дома" {
+		t.Fatalf("reasoning = %q, events %v", reasoning, order)
+	}
+	if toolName != "food_pantry" || toolArgs != `{"q":"молоко"}` {
+		t.Fatalf("tool = %q %q, want name with accumulated args", toolName, toolArgs)
+	}
+	if len(order) == 0 || order[len(order)-1] != "done" {
+		t.Fatalf("event order = %v, want done last", order)
 	}
 }

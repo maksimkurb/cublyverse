@@ -323,9 +323,11 @@ export async function sendFoodVoiceRequest(options: {
 export type FoodVoiceStreamEvent =
   | { kind: "partial"; text: string }
   | { kind: "transcript"; text: string }
+  | { kind: "reasoning"; text: string }
+  | { kind: "tool"; name: string; args: string }
   | { kind: "reply_delta"; text: string }
   | { kind: "done"; transcript: string; reply: string; proposal: FoodProposal | null }
-  | { kind: "error"; code: string };
+  | { kind: "error"; code: string; stage?: string };
 
 /** Parses one NDJSON line of the streaming voice answer. */
 export function parseVoiceNDJSONLine(line: string): FoodVoiceStreamEvent | null {
@@ -345,13 +347,17 @@ export function parseVoiceNDJSONLine(line: string): FoodVoiceStreamEvent | null 
   switch (payload.type) {
     case "partial":
     case "transcript":
-    case "reply_delta": {
+    case "reply_delta":
+    case "reasoning": {
       const text = asText(payload.text);
       return text === null ? null : ({ kind: payload.type, text } as FoodVoiceStreamEvent);
     }
+    case "tool": {
+      return { kind: "tool", name: asText(payload.name) ?? "", args: asText(payload.args) ?? "" };
+    }
     case "error": {
       const code = asText(payload.code);
-      return code === null ? null : { kind: "error", code };
+      return code === null ? null : { kind: "error", code, stage: asText(payload.stage) ?? undefined };
     }
     case "done": {
       const outcome = payload.outcome;

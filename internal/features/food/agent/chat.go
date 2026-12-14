@@ -156,13 +156,26 @@ func (c *Chat) Complete(ctx context.Context, r ChatRequest) (ChatResponse, error
 	return resp, nil
 }
 
+// StreamDelta is one typed fragment of a streaming completion: content,
+// reasoning (delta.reasoning_content or delta.reasoning, when the gateway
+// forwards it — some do not) or one tool-call fragment. Tool calls are
+// accumulated by ToolIndex: ToolName is the name-so-far (usually whole on
+// the first fragment) and ToolArgsDelta is this chunk's arguments piece.
+type StreamDelta struct {
+	Content       string
+	Reasoning     string
+	ToolIndex     int
+	ToolName      string
+	ToolArgsDelta string
+}
+
 // StreamComplete sends the request with stream:true and returns a channel
-// of content deltas (choices[0].delta.content) in arrival order; the
-// channel closes when the stream ends ([DONE] or EOF). A non-streaming
-// endpoint (no text/event-stream answer) is an error before any delta, so
-// the caller can fall back to Complete. The configured timeout bounds the
-// whole stream. Texts never reach a log.
-func (c *Chat) StreamComplete(ctx context.Context, r ChatRequest) (<-chan string, error) {
+// of typed deltas in arrival order; the channel closes when the stream
+// ends ([DONE] or EOF). A non-streaming endpoint (no text/event-stream
+// answer) is an error before any delta, so the caller can fall back to
+// Complete. The configured timeout bounds the whole stream. Texts never
+// reach a log.
+func (c *Chat) StreamComplete(ctx context.Context, r ChatRequest) (<-chan StreamDelta, error) {
 	if !c.Configured() {
 		return nil, ErrNotConfigured
 	}
@@ -213,7 +226,7 @@ func (c *Chat) StreamComplete(ctx context.Context, r ChatRequest) (<-chan string
 	if err != nil {
 		return nil, err
 	}
-	out := make(chan string, 8)
+	out := make(chan StreamDelta, 8)
 	go func() {
 		defer close(out)
 		defer func() {
@@ -222,6 +235,7 @@ func (c *Chat) StreamComplete(ctx context.Context, r ChatRequest) (<-chan string
 		}()
 		scanner := bufio.NewScanner(respBody)
 		scanner.Buffer(make([]byte, 0, 64<<10), 1<<20)
+		tools := map[int]*streamToolAcc{}
 		for scanner.Scan() {
 			line := strings.TrimSpace(scanner.Text())
 			data, ok := strings.CutPrefix(line, "data:")
@@ -232,32 +246,71 @@ func (c *Chat) StreamComplete(ctx context.Context, r ChatRequest) (<-chan string
 			if data == "[DONE]" {
 				return
 			}
-			delta := deltaOf(data)
-			if delta == "" {
-				continue
-			}
-			select {
-			case out <- delta:
-			case <-ctx.Done():
-				return
+			for _, delta := range parseStreamDelta(data, tools) {
+				select {
+				case out <- delta:
+				case <-ctx.Done():
+					return
+				}
 			}
 		}
 	}()
 	return out, nil
 }
 
-// deltaOf extracts choices[0].delta.content of one SSE chunk; unparseable
-// chunks yield "" (skipped, never fatal).
-func deltaOf(data string) string {
+// streamToolAcc accumulates one streamed tool call by its index.
+type streamToolAcc struct {
+	name string
+	args string
+}
+
+// parseStreamDelta extracts the typed deltas of one SSE chunk
+// (choices[0].delta): reasoning (reasoning_content, falling back to
+// reasoning), content and tool_calls fragments accumulated by index.
+// Unparseable chunks yield nothing (skipped, never fatal).
+func parseStreamDelta(data string, tools map[int]*streamToolAcc) []StreamDelta {
 	var chunk struct {
 		Choices []struct {
 			Delta struct {
-				Content *string `json:"content"`
+				Content          *string `json:"content"`
+				ReasoningContent *string `json:"reasoning_content"`
+				Reasoning        *string `json:"reasoning"`
+				ToolCalls        []struct {
+					Index    *int `json:"index"`
+					Function struct {
+						Name      string `json:"name"`
+						Arguments string `json:"arguments"`
+					} `json:"function"`
+				} `json:"tool_calls"`
 			} `json:"delta"`
 		} `json:"choices"`
 	}
-	if err := json.Unmarshal([]byte(data), &chunk); err != nil || len(chunk.Choices) == 0 || chunk.Choices[0].Delta.Content == nil {
-		return ""
+	if err := json.Unmarshal([]byte(data), &chunk); err != nil || len(chunk.Choices) == 0 {
+		return nil
 	}
-	return *chunk.Choices[0].Delta.Content
+	delta := chunk.Choices[0].Delta
+	var out []StreamDelta
+	if delta.ReasoningContent != nil && *delta.ReasoningContent != "" {
+		out = append(out, StreamDelta{Reasoning: *delta.ReasoningContent})
+	} else if delta.Reasoning != nil && *delta.Reasoning != "" {
+		out = append(out, StreamDelta{Reasoning: *delta.Reasoning})
+	}
+	if delta.Content != nil && *delta.Content != "" {
+		out = append(out, StreamDelta{Content: *delta.Content})
+	}
+	for pos, tc := range delta.ToolCalls {
+		index := pos
+		if tc.Index != nil {
+			index = *tc.Index
+		}
+		acc := tools[index]
+		if acc == nil {
+			acc = &streamToolAcc{}
+			tools[index] = acc
+		}
+		acc.name += tc.Function.Name
+		acc.args += tc.Function.Arguments
+		out = append(out, StreamDelta{ToolIndex: index, ToolName: acc.name, ToolArgsDelta: tc.Function.Arguments})
+	}
+	return out
 }

@@ -86,10 +86,13 @@ const (
 	// MinFoodImportDelay is the floor of FOOD_IMPORT_DELAY: a faster crawl is a
 	// configuration error, not a setting.
 	MinFoodImportDelay = 2 * time.Second
-	// DefaultFoodSTTTimeout and DefaultFoodAgentTimeout bound one call to the
-	// speech-to-text and the chat endpoints. They are not environment
-	// variables: DESIGN fixes them at 10 s and 25 s.
-	DefaultFoodSTTTimeout   = 10 * time.Second
+	// DefaultFoodSTTTimeout bounds one call to the speech-to-text endpoint
+	// (FOOD_STT_TIMEOUT): 30 s by default, because a streaming utterance
+	// plus the final inference after audio-stop does not fit a one-shot
+	// 10 s budget (prod bug 2026-12-14).
+	DefaultFoodSTTTimeout = 30 * time.Second
+	// DefaultFoodAgentTimeout bounds one call to the chat endpoint; DESIGN
+	// fixes it at 25 s.
 	DefaultFoodAgentTimeout = 25 * time.Second
 	// DefaultFoodPlannerTimeout bounds one Hermes week-planning call. The
 	// agent endpoint carries a huge baseline prompt (~16k tokens on Hermes),
@@ -261,9 +264,16 @@ func foodFromEnv(getenv func(string) string, publicBaseURL string) (FoodConfig, 
 		},
 		ImportSync:   strings.TrimSpace(getenv("FOOD_IMPORT_SYNC")) == "1",
 		STTProtocol:  defaultString(strings.ToLower(strings.TrimSpace(getenv("FOOD_STT_PROTOCOL"))), STTProtocolOpenAI),
-		STTTimeout:   DefaultFoodSTTTimeout,
 		AgentTimeout: DefaultFoodAgentTimeout,
 	}
+	sttTimeout, err := durationFromEnv(getenv, "FOOD_STT_TIMEOUT", DefaultFoodSTTTimeout)
+	if err != nil {
+		return FoodConfig{}, err
+	}
+	if strings.TrimSpace(getenv("FOOD_STT_TIMEOUT")) != "" && sttTimeout <= 0 {
+		return FoodConfig{}, fmt.Errorf("FOOD_STT_TIMEOUT must be positive, got %q", getenv("FOOD_STT_TIMEOUT"))
+	}
+	f.STTTimeout = sttTimeout
 	plannerTimeout, err := durationFromEnv(getenv, "FOOD_AGENT_PLANNER_TIMEOUT", DefaultFoodPlannerTimeout)
 	if err != nil {
 		return FoodConfig{}, err
@@ -393,6 +403,12 @@ func (c Config) Validate() error {
 	}
 	if c.Food.ImportDelay != 0 && c.Food.ImportDelay < MinFoodImportDelay {
 		problems = append(problems, "FOOD_IMPORT_DELAY must be at least 2s")
+	}
+	// Zero means unset for programmatically built configs (the STT client
+	// falls back to DefaultFoodSTTTimeout); an explicit non-positive
+	// FOOD_STT_TIMEOUT is already rejected in foodFromEnv.
+	if c.Food.STTTimeout < 0 {
+		problems = append(problems, "FOOD_STT_TIMEOUT must be positive")
 	}
 
 	if len(problems) > 0 {

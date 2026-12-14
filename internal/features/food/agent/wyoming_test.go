@@ -61,6 +61,11 @@ func fakeWyomingServer(t *testing.T, mode string) (addr string, pcmCh chan []byt
 					time.Sleep(2 * time.Second)
 					return
 				}
+				if mode == "delayed" {
+					// Silence longer than a one-shot budget, then answer:
+					// the streaming idle deadline must outlive it.
+					time.Sleep(400 * time.Millisecond)
+				}
 				writeManual(conn, "transcript-chunk", map[string]any{"text": "борщ"}, nil, false)
 				writeManual(conn, "transcript", map[string]any{"text": "борщ со сметаной"}, nil, false)
 				writeManual(conn, "transcript-stop", nil, nil, false)
@@ -225,6 +230,63 @@ func TestWyomingStreamPartialsBeforeFinal(t *testing.T) {
 	}
 }
 
+func TestStreamIdleTimeoutFloor(t *testing.T) {
+	cases := []struct {
+		cfg  Config
+		want time.Duration
+	}{
+		{Config{Timeout: 10 * time.Second}, 30 * time.Second},
+		{Config{Timeout: 45 * time.Second}, 45 * time.Second},
+		{Config{Timeout: 10 * time.Second, StreamIdleTimeout: 150 * time.Millisecond}, 150 * time.Millisecond},
+		{Config{}, 30 * time.Second},
+	}
+	for _, tc := range cases {
+		if got := newBase(tc.cfg).streamIdleTimeout(); got != tc.want {
+			t.Errorf("cfg %+v idle = %v, want %v", tc.cfg, got, tc.want)
+		}
+	}
+}
+
+// A streaming utterance whose first server event arrives after the
+// one-shot timeout still completes when the idle deadline is generous;
+// with a tiny idle deadline the same silence kills the stream.
+func TestWyomingStreamIdleDeadline(t *testing.T) {
+	run := func(t *testing.T, mode string, idle time.Duration) (string, error) {
+		t.Helper()
+		addr, _, _ := fakeWyomingServer(t, mode)
+		client := NewSTT(Config{BaseURL: "tcp://" + addr, Protocol: "wyoming", Timeout: 100 * time.Millisecond, StreamIdleTimeout: idle, Logger: discardLogger()})
+		frames := make(chan []byte, 2)
+		events := make(chan TranscriptEvent, 8)
+		done := make(chan error, 1)
+		go func() {
+			done <- client.TranscribeStream(context.Background(), AudioFormat{Rate: 16000, Width: 2, Channels: 1}, frames, events)
+		}()
+		frames <- []byte{1, 2, 3, 4}
+		close(frames)
+		var final string
+		for ev := range events {
+			if ev.Final {
+				final = ev.Text
+			}
+		}
+		err := <-done
+		return final, err
+	}
+
+	final, err := run(t, "delayed", 1500*time.Millisecond)
+	if err != nil || final != "борщ со сметаной" {
+		t.Fatalf("survives silence within idle: final=%q err=%v", final, err)
+	}
+
+	start := time.Now()
+	if _, err := run(t, "slow", 150*time.Millisecond); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("silence beyond idle: err = %v, want deadline exceeded", err)
+	}
+	if time.Since(start) > 1500*time.Millisecond {
+		t.Fatalf("idle deadline not respected: %v", time.Since(start))
+	}
+}
+
 func TestStreamCompleteDeltas(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var req map[string]any
@@ -255,10 +317,63 @@ func TestStreamCompleteDeltas(t *testing.T) {
 	}
 	var got string
 	for d := range deltas {
-		got += d
+		got += d.Content
 	}
 	if got != `{"reply": "Привет", "ops": []}` {
 		t.Fatalf("accumulated = %q", got)
+	}
+}
+
+// Reasoning (both spellings) and tool-call fragments arrive as typed
+// deltas; tool name/args accumulate by index across chunks.
+func TestStreamCompleteReasoningAndTools(t *testing.T) {
+	chunks := []map[string]any{
+		{"delta": map[string]any{"reasoning_content": "думаю: "}},
+		{"delta": map[string]any{"reasoning": "проверяю память"}},
+		{"delta": map[string]any{"tool_calls": []any{map[string]any{"index": 0, "function": map[string]any{"name": "food", "arguments": `{"q":`}}}}},
+		{"delta": map[string]any{"tool_calls": []any{map[string]any{"index": 0, "function": map[string]any{"arguments": `"борщ"}`}}}}},
+		{"delta": map[string]any{"content": `{"reply": "ок"}`}},
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		flusher, _ := w.(http.Flusher)
+		for _, delta := range chunks {
+			chunk, _ := json.Marshal(map[string]any{"choices": []any{delta}})
+			fmt.Fprintf(w, "data: %s\n\n", chunk)
+			if flusher != nil {
+				flusher.Flush()
+			}
+		}
+		_, _ = w.Write([]byte("data: [DONE]\n\n"))
+	}))
+	defer srv.Close()
+	chat := NewChat(Config{BaseURL: srv.URL, Model: "m", Timeout: 5 * time.Second, Logger: discardLogger()})
+	deltas, err := chat.StreamComplete(context.Background(), ChatRequest{Messages: []Message{{Role: "user", Content: "hi"}}})
+	if err != nil {
+		t.Fatalf("StreamComplete: %v", err)
+	}
+	var reasoning, content string
+	var toolNames []string
+	args := map[int]string{}
+	for d := range deltas {
+		reasoning += d.Reasoning
+		content += d.Content
+		if d.ToolName != "" || d.ToolArgsDelta != "" {
+			toolNames = append(toolNames, d.ToolName)
+			args[d.ToolIndex] += d.ToolArgsDelta
+		}
+	}
+	if reasoning != "думаю: проверяю память" {
+		t.Fatalf("reasoning = %q", reasoning)
+	}
+	if content != `{"reply": "ок"}` {
+		t.Fatalf("content = %q", content)
+	}
+	if len(toolNames) == 0 || toolNames[0] != "food" {
+		t.Fatalf("tool names = %v, want first fragment carrying the name", toolNames)
+	}
+	if args[0] != `{"q":"борщ"}` {
+		t.Fatalf("accumulated args = %q", args[0])
 	}
 }
 

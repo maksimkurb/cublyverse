@@ -39,6 +39,12 @@ type Candidate struct {
 	// Fiber is the fiber per portion in grams; nil means unknown. It only
 	// scores against a set fiber goal (Input.FiberGoalG).
 	Fiber *float64
+	// ProteinG is the protein per portion in grams; nil means unknown. It
+	// only scores under the protein balance preset (Input.Balance).
+	ProteinG *float64
+	// Kcal is the energy per portion; nil means unknown. It only scores
+	// under the light balance preset (Input.Balance).
+	Kcal *float64
 	// IngredientIDs are the matched reference ingredients, for the pantry
 	// share and the fresh-product boost (computed by the service).
 	IngredientIDs []string
@@ -115,6 +121,12 @@ type Input struct {
 	// no fiber bonus and breakfasts do not count towards the weekly floury
 	// balance.
 	FiberGoalG int
+	// Balance is the per-run preset of this pass (BalanceFiber,
+	// BalanceProtein or BalanceLight; "" is the space default). The fiber
+	// preset acts through FiberGoalG; protein and light score the
+	// Candidate.ProteinG / Candidate.Kcal values in scoreOne. Unknown
+	// values (an unknown preset included) add nothing.
+	Balance string
 	// CuisinesPrefer and CuisinesAvoid score cuisines up and down.
 	CuisinesPrefer []string
 	CuisinesAvoid  []string
@@ -371,7 +383,7 @@ func FitsMeal(c Candidate, meal string) bool {
 // smaller id. limit is the widest slot limit of the meals (per-slot limits
 // are re-checked by the caller). No week state: the caller validates the
 // weekly caps per assignment.
-func RankCandidates(cands []Candidate, day time.Time, meals []string, limit int, recent []Recent, taken map[string]bool, preferList, avoidList []string, fiberGoal int, seed int64) []Candidate {
+func RankCandidates(cands []Candidate, day time.Time, meals []string, limit int, recent []Recent, taken map[string]bool, preferList, avoidList []string, fiberGoal int, balance string, seed int64) []Candidate {
 	prefer := map[string]bool{}
 	for _, c := range preferList {
 		prefer[c] = true
@@ -430,7 +442,7 @@ func RankCandidates(cands []Candidate, day time.Time, meals []string, limit int,
 				continue
 			}
 		}
-		score, _ := scoreOne(c, day, prefer, avoid, fiberGoal, seed)
+		score, _ := scoreOne(c, day, prefer, avoid, fiberGoal, balance, seed)
 		out = append(out, scored{c: c, score: score})
 	}
 	sort.Slice(out, func(i, j int) bool {
@@ -478,11 +490,22 @@ type contrib struct {
 	reason string
 }
 
+// clamp01 bounds v to [0, 1]: the saturating share of a balance preset.
+func clamp01(v float64) float64 {
+	if v < 0 {
+		return 0
+	}
+	if v > 1 {
+		return 1
+	}
+	return v
+}
+
 // scoreOne scores a candidate for a slot and reports the breakdown, best
 // first. Time and repeat exclusions are applied by the caller per stage;
 // the protein chain is a filter, not points. The fresh-product boost applies
 // only up to its best-before day.
-func scoreOne(c Candidate, day time.Time, prefer, avoid map[string]bool, fiberGoal int, seed int64) (float64, []contrib) {
+func scoreOne(c Candidate, day time.Time, prefer, avoid map[string]bool, fiberGoal int, balance string, seed int64) (float64, []contrib) {
 	var out []contrib
 	total := WeightRating * c.RatingBayes
 	out = append(out, contrib{points: WeightRating * c.RatingBayes, reason: fmt.Sprintf("рейтинг ★%.1f", c.RatingBayes)})
@@ -523,16 +546,27 @@ func scoreOne(c Candidate, day time.Time, prefer, avoid map[string]bool, fiberGo
 	// proportional to its share of the goal; unknown fiber earns nothing
 	// and is not punished.
 	if fiberGoal > 0 && c.Fiber != nil {
-		ratio := *c.Fiber / float64(fiberGoal)
-		if ratio > 1 {
-			ratio = 1
-		}
-		if ratio < 0 {
-			ratio = 0
-		}
+		ratio := clamp01(*c.Fiber / float64(fiberGoal))
 		if d := FiberGoalWeight * ratio; d > 0 {
 			total += d
 			out = append(out, contrib{points: d, reason: fmt.Sprintf("клетчатка %g г", *c.Fiber)})
+		}
+	}
+	// Balance presets (DESIGN §4): protein saturates at ProteinGoalG, light
+	// penalises kcal above LightKcalFreeG up to LightKcalFullG. Unknown
+	// values earn and lose nothing.
+	if balance == BalanceProtein && c.ProteinG != nil {
+		ratio := clamp01(*c.ProteinG / ProteinGoalG)
+		if d := ProteinGoalWeight * ratio; d > 0 {
+			total += d
+			out = append(out, contrib{points: d, reason: fmt.Sprintf("белок %g г", *c.ProteinG)})
+		}
+	}
+	if balance == BalanceLight && c.Kcal != nil {
+		ratio := clamp01((*c.Kcal - LightKcalFreeG) / (LightKcalFullG - LightKcalFreeG))
+		if d := -LightKcalWeight * ratio; d < 0 {
+			total += d
+			out = append(out, contrib{points: d, reason: "калорийно"})
 		}
 	}
 	if c.HaveShare > 0 {
@@ -690,7 +724,7 @@ func (s *weekState) familyCount(c Candidate, meal string) int {
 // also respect the stage family/flour caps and take the family, flour and
 // lunch-soup adjustments; favourites are exempt from caps and penalties,
 // exactly as they are from the repeat window (DESIGN §4).
-func rankStage(cands []Candidate, day time.Time, meal string, limit, window int, excludeProtein string, recent []Recent, taken, assigned map[string]bool, prefer, avoid map[string]bool, fiberGoal int, seed int64, state *weekState, familyCap, flourCap int) []ranked {
+func rankStage(cands []Candidate, day time.Time, meal string, limit, window int, excludeProtein string, recent []Recent, taken, assigned map[string]bool, prefer, avoid map[string]bool, fiberGoal int, balance string, seed int64, state *weekState, familyCap, flourCap int) []ranked {
 	types := map[string]bool{}
 	for _, t := range mealDishTypes(meal) {
 		types[t] = true
@@ -745,7 +779,7 @@ func rankStage(cands []Candidate, day time.Time, meal string, limit, window int,
 				continue
 			}
 		}
-		score, breakdown := scoreOne(c, day, prefer, avoid, fiberGoal, seed)
+		score, breakdown := scoreOne(c, day, prefer, avoid, fiberGoal, balance, seed)
 		if state != nil {
 			// Weekly adjustments: they steer below the stage caps but do
 			// not restrict favourites. The soup bonus applies to every
@@ -960,7 +994,7 @@ func Plan(in Input) Output {
 					Servings: in.Servings,
 				}
 				if c, ok := candByID[kept.RecipeID]; ok {
-					score, breakdown := scoreOne(c, d.Day, prefer, avoid, in.FiberGoalG, in.Seed)
+					score, breakdown := scoreOne(c, d.Day, prefer, avoid, in.FiberGoalG, in.Balance, in.Seed)
 					a.Score = score
 					if reasons := reasonsOf(breakdown); len(reasons) > 0 {
 						a.Reasons = append(a.Reasons, reasons[0])
@@ -1087,7 +1121,7 @@ func pick(in Input, day time.Time, meal, excludeProtein string, assigned map[str
 		{RepeatDaysFallback, widened, 0, 0},
 	} {
 		for _, excl := range excludes {
-			best := rankStage(in.Candidates, day, meal, st.limit, st.repeat, excl, in.Recent, takenGroups(in.Kept), assigned, prefer, avoid, in.FiberGoalG, in.Seed, state, st.familyCap, st.flourC)
+			best := rankStage(in.Candidates, day, meal, st.limit, st.repeat, excl, in.Recent, takenGroups(in.Kept), assigned, prefer, avoid, in.FiberGoalG, in.Balance, in.Seed, state, st.familyCap, st.flourC)
 			if len(best) == 0 {
 				continue
 			}
@@ -1171,7 +1205,7 @@ func fixProtein(out *Output, cooks *[]cookRef, in Input, prefer, avoid map[strin
 	}
 	// The fixup ranks with unlimited caps (it must find its protein), but
 	// the weekly penalties and the soup bonus still steer the choice.
-	ranked := rankStage(cands, ref.day, ref.meal, limit, RepeatDaysFallback, "", in.Recent, takenGroups(in.Kept), assigned, prefer, avoid, in.FiberGoalG, in.Seed, state, 0, 0)
+	ranked := rankStage(cands, ref.day, ref.meal, limit, RepeatDaysFallback, "", in.Recent, takenGroups(in.Kept), assigned, prefer, avoid, in.FiberGoalG, in.Balance, in.Seed, state, 0, 0)
 	if len(ranked) == 0 {
 		return
 	}
@@ -1238,7 +1272,7 @@ func fixSoup(out *Output, cooks *[]cookRef, in Input, prefer, avoid map[string]b
 				cands = append(cands, c)
 			}
 		}
-		ranked := rankStage(cands, ref.day, ref.meal, limit, RepeatDaysFallback, "", in.Recent, takenGroups(in.Kept), assigned, prefer, avoid, in.FiberGoalG, in.Seed, state, 0, 0)
+		ranked := rankStage(cands, ref.day, ref.meal, limit, RepeatDaysFallback, "", in.Recent, takenGroups(in.Kept), assigned, prefer, avoid, in.FiberGoalG, in.Balance, in.Seed, state, 0, 0)
 		if len(ranked) == 0 {
 			return
 		}
@@ -1309,7 +1343,7 @@ func weekProteinList(out *Output, in Input) []string {
 // Alternatives ranks the replacements of one slot: the same filters as the
 // pass, without the fallback chain at first, the standing dish excluded, the
 // best three with different proteins when possible.
-func Alternatives(cands []Candidate, day time.Time, meal string, limit int, recent []Recent, taken map[string]bool, excludeGroup string, preferList, avoidList []string, fiberGoal int, seed int64) []Alternative {
+func Alternatives(cands []Candidate, day time.Time, meal string, limit int, recent []Recent, taken map[string]bool, excludeGroup string, preferList, avoidList []string, fiberGoal int, balance string, seed int64) []Alternative {
 	prefer := map[string]bool{}
 	for _, c := range preferList {
 		prefer[c] = true
@@ -1337,7 +1371,7 @@ func Alternatives(cands []Candidate, day time.Time, meal string, limit int, rece
 	}{{RepeatDays, limit}, {RepeatDaysFallback, limit}, {RepeatDaysFallback, widened}} {
 		// No week state: Alternatives do not apply the weekly family/flour
 		// caps (out of scope, DESIGN §4), but dough components stay excluded.
-		ranked = rankStage(pool, day, meal, st.limit, st.repeat, "", recent, taken, map[string]bool{}, prefer, avoid, fiberGoal, seed, nil, 0, 0)
+		ranked = rankStage(pool, day, meal, st.limit, st.repeat, "", recent, taken, map[string]bool{}, prefer, avoid, fiberGoal, balance, seed, nil, 0, 0)
 		if len(ranked) >= 3 {
 			break
 		}

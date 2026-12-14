@@ -1,6 +1,9 @@
 package food
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestParseAgentReply(t *testing.T) {
 	cases := []struct {
@@ -26,5 +29,25 @@ func TestParseAgentReply(t *testing.T) {
 				t.Fatalf("parseAgentReply(%q) = %+v err=%v, want need_more=%v", tc.content, reply, err, tc.need)
 			}
 		})
+	}
+}
+
+// The balance preset reaches the agent payload and gets one system line;
+// a default run carries neither.
+func TestAgentBalancePayload(t *testing.T) {
+	for _, balance := range []string{BalanceFiber, BalanceProtein, BalanceLight} {
+		payload := agentPromptPayload(nil, nil, nil, 0, 0, balance)
+		if payload["balance"] != balance {
+			t.Fatalf("balance=%q payload = %v, want the preset", balance, payload["balance"])
+		}
+		if line := agentBalanceLine(balance); !strings.HasPrefix(line, "\nBalance preset:") {
+			t.Fatalf("balance=%q line = %q, want one preset line", balance, line)
+		}
+	}
+	if payload := agentPromptPayload(nil, nil, nil, 0, 0, BalanceDefault); payload["balance"] != nil {
+		t.Fatalf("default payload carries balance %v, want none", payload["balance"])
+	}
+	if line := agentBalanceLine(BalanceDefault); line != "" {
+		t.Fatalf("default line = %q, want empty", line)
 	}
 }

@@ -279,15 +279,15 @@ func (s *Service) agentPlan(ctx context.Context, in suggest.Input, prefs Prefs, 
 	rankDay := slots[0].Day
 	if neededMeal(MealBreakfast) {
 		pools = append(pools, &pool{name: "breakfast", meals: []string{MealBreakfast}, quota: agentBatchBreakfast,
-			list: suggest.RankCandidates(cands, rankDay, []string{MealBreakfast}, poolLimit(MealBreakfast), in.Recent, taken, prefs.CuisinesPrefer, prefs.CuisinesAvoid, in.FiberGoalG, in.Seed)})
+			list: suggest.RankCandidates(cands, rankDay, []string{MealBreakfast}, poolLimit(MealBreakfast), in.Recent, taken, prefs.CuisinesPrefer, prefs.CuisinesAvoid, in.FiberGoalG, in.Balance, in.Seed)})
 	}
 	if neededMeal(MealLunch) || neededMeal(MealDinner) {
 		pools = append(pools, &pool{name: "main", meals: []string{MealLunch, MealDinner}, quota: agentBatchMain,
-			list: suggest.RankCandidates(cands, rankDay, []string{MealLunch, MealDinner}, poolLimit(MealLunch, MealDinner), in.Recent, taken, prefs.CuisinesPrefer, prefs.CuisinesAvoid, in.FiberGoalG, in.Seed)})
+			list: suggest.RankCandidates(cands, rankDay, []string{MealLunch, MealDinner}, poolLimit(MealLunch, MealDinner), in.Recent, taken, prefs.CuisinesPrefer, prefs.CuisinesAvoid, in.FiberGoalG, in.Balance, in.Seed)})
 	}
 	if neededMeal(MealSnack) {
 		pools = append(pools, &pool{name: "snack", meals: []string{MealSnack}, quota: agentBatchSnack,
-			list: suggest.RankCandidates(cands, rankDay, []string{MealSnack}, poolLimit(MealSnack), in.Recent, taken, prefs.CuisinesPrefer, prefs.CuisinesAvoid, in.FiberGoalG, in.Seed)})
+			list: suggest.RankCandidates(cands, rankDay, []string{MealSnack}, poolLimit(MealSnack), in.Recent, taken, prefs.CuisinesPrefer, prefs.CuisinesAvoid, in.FiberGoalG, in.Balance, in.Seed)})
 	}
 	offsets := map[string]int{}
 	accepted := map[[2]any]bool{}
@@ -353,7 +353,7 @@ func (s *Service) agentPlan(ctx context.Context, in suggest.Input, prefs Prefs, 
 			}
 			progress(fmt.Sprintf("ИИ подбирает неделю… пачка %d", round), p)
 		}
-		payload := agentPromptPayload(remaining, batch, families, floury, soups)
+		payload := agentPromptPayload(remaining, batch, families, floury, soups, in.Balance)
 		raw, err := json.Marshal(payload)
 		if err != nil {
 			break
@@ -362,7 +362,7 @@ func (s *Service) agentPlan(ctx context.Context, in suggest.Input, prefs Prefs, 
 		rounds++
 		resp, err := s.planner.Complete(ctx, agent.ChatRequest{
 			Messages: []agent.Message{
-				{Role: "system", Content: agentPlannerSystem},
+				{Role: "system", Content: agentPlannerSystem + agentBalanceLine(in.Balance)},
 				{Role: "user", Content: string(raw)},
 			},
 			JSONMode:    true,
@@ -458,7 +458,21 @@ type agentPromptSlot struct {
 	Limit int    `json:"limit"`
 }
 
-func agentPromptPayload(slots []agentSlot, batch []suggest.Candidate, families map[string]map[string]int, floury, soups int) map[string]any {
+// agentBalanceLine is the one system-prompt line describing the per-run
+// balance preset; empty for the space default run.
+func agentBalanceLine(balance string) string {
+	switch balance {
+	case suggest.BalanceFiber:
+		return "\nBalance preset: emphasise fiber per portion."
+	case suggest.BalanceProtein:
+		return "\nBalance preset: emphasise protein per portion (more grams preferred)."
+	case suggest.BalanceLight:
+		return "\nBalance preset: prefer lower-kilocalorie dishes; avoid calorie-heavy ones."
+	}
+	return ""
+}
+
+func agentPromptPayload(slots []agentSlot, batch []suggest.Candidate, families map[string]map[string]int, floury, soups int, balance string) map[string]any {
 	ps := make([]agentPromptSlot, 0, len(slots))
 	for _, sl := range slots {
 		ps = append(ps, agentPromptSlot{Day: formatPlanDay(sl.Day), Slot: sl.Meal, Limit: sl.Limit})
@@ -483,7 +497,7 @@ func agentPromptPayload(slots []agentSlot, batch []suggest.Candidate, families m
 			}
 		}
 	}
-	return map[string]any{
+	payload := map[string]any{
 		"slots":      ps,
 		"candidates": pc,
 		"constraints": map[string]any{
@@ -492,4 +506,8 @@ func agentPromptPayload(slots []agentSlot, batch []suggest.Candidate, families m
 			"used_families":       fam,
 		},
 	}
+	if balance != "" {
+		payload["balance"] = balance
+	}
+	return payload
 }

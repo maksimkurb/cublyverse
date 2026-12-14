@@ -195,15 +195,107 @@ export interface MenuItem {
   checked?: boolean;
 }
 
+/** Anchor (wrapper/button) rectangle in viewport coordinates. */
+export interface MenuAnchorRect {
+  top: number;
+  bottom: number;
+  left: number;
+  right: number;
+}
+
+/** Viewport size in CSS pixels. */
+export interface MenuViewportSize {
+  width: number;
+  height: number;
+}
+
+/** Estimated size of the open menu list in CSS pixels. */
+export interface MenuListSize {
+  width: number;
+  height: number;
+}
+
+export interface MenuPlacement {
+  /** Open above the anchor (`bottom: 100% + 4px`) instead of below it. */
+  flipUp: boolean;
+  /** Viewport x of the list's left edge, clamped 12px from both edges. */
+  left: number;
+  /** List max-width in px: at most the viewport minus the 12px margins. */
+  maxWidth: number;
+}
+
+/**
+ * Pure placement decision for {@link Menu}: flip up when the space below
+ * cannot fit the list (and there is more room above), and clamp the list
+ * horizontally so it stays inside the viewport with 12px margins. The
+ * default alignment keeps the list's right edge at the anchor's right edge,
+ * so menus at the right screen edge are unaffected unless they would spill.
+ */
+export function computeMenuPlacement(
+  anchor: MenuAnchorRect,
+  viewport: MenuViewportSize,
+  menu: MenuListSize,
+): MenuPlacement {
+  const margin = 12;
+  const maxWidth = Math.max(0, Math.min(menu.width, viewport.width - margin * 2));
+  const rightLimit = Math.max(margin, viewport.width - margin - maxWidth);
+  const left = Math.min(Math.max(anchor.right - maxWidth, margin), rightLimit);
+  const spaceBelow = viewport.height - anchor.bottom;
+  const spaceAbove = anchor.top;
+  const neededBelow = menu.height + 4 + margin;
+  const flipUp = spaceBelow < neededBelow && spaceAbove > spaceBelow;
+  return { flipUp, left, maxWidth };
+}
+
+/**
+ * Rough list size before render: a width from the longest label and a
+ * height of 56px per row plus slack — rendered rows grow past their 44px
+ * minimum with the inherited line-height, and underestimating the height
+ * would keep a bottom-anchored menu from flipping up.
+ */
+function estimateMenuListSize(items: MenuItem[]): MenuListSize {
+  const hasCheck = items.some((item) => item.checked !== undefined);
+  const longest = items.reduce((max, item) => Math.max(max, item.label.length), 0);
+  return {
+    width: Math.max(180, longest * 8 + 24 + (hasCheck ? 20 : 0)),
+    height: items.length * 56 + 8,
+  };
+}
+
 /**
  * Compact «⋯/Действия» menu (WebApp rework): secondary actions of a tile live
  * in one menu instead of a row of buttons. Escape, an outside tap, or the
- * host back button closes it.
+ * host back button closes it. On open the list is placed inside the viewport
+ * (see {@link computeMenuPlacement}): it flips up near the bottom edge and
+ * is clamped horizontally near the side edges.
  */
-export function Menu({ label, items }: { label: string; items: MenuItem[] }) {
+export function Menu({
+  label,
+  items,
+  triggerClassName,
+}: {
+  label: string;
+  items: MenuItem[];
+  /** Extra class on the trigger button (e.g. a round FAB-sized variant). */
+  triggerClassName?: string;
+}) {
   const [open, setOpen] = useState(false);
+  const [placement, setPlacement] = useState<(MenuPlacement & { anchorLeft: number }) | null>(null);
   const boxRef = useRef<HTMLDivElement>(null);
   const buttonId = useId();
+
+  function toggle() {
+    if (!open && boxRef.current) {
+      const rect = boxRef.current.getBoundingClientRect();
+      const computed = computeMenuPlacement(
+        { top: rect.top, bottom: rect.bottom, left: rect.left, right: rect.right },
+        { width: window.innerWidth, height: window.innerHeight },
+        estimateMenuListSize(items),
+      );
+      setPlacement({ ...computed, anchorLeft: rect.left });
+    }
+    setOpen((value) => !value);
+  }
 
   useEffect(() => {
     if (!open) {
@@ -232,16 +324,35 @@ export function Menu({ label, items }: { label: string; items: MenuItem[] }) {
       <button
         type="button"
         id={buttonId}
-        className="cv-iconbtn cv-menu__trigger"
+        className={cx("cv-iconbtn", "cv-menu__trigger", triggerClassName)}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-label={label}
-        onClick={() => setOpen((value) => !value)}
+        onClick={toggle}
       >
         <span aria-hidden="true">⋯</span>
       </button>
       {open && (
-        <ul className="cv-menu__list" role="menu" aria-labelledby={buttonId}>
+        <ul
+          className="cv-menu__list"
+          role="menu"
+          aria-labelledby={buttonId}
+          data-flip={placement?.flipUp ? "up" : undefined}
+          style={
+            placement
+              ? {
+                  // The non-flipped edge must be reset to auto explicitly:
+                  // the stylesheet's top would otherwise stretch the list
+                  // between the two edges.
+                  top: placement.flipUp ? "auto" : "calc(100% + 4px)",
+                  bottom: placement.flipUp ? "calc(100% + 4px)" : "auto",
+                  left: placement.left - placement.anchorLeft,
+                  right: "auto",
+                  maxWidth: placement.maxWidth,
+                }
+              : undefined
+          }
+        >
           {items.map((item) => (
             <li key={item.label} role="none">
               <button

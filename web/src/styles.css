@@ -523,11 +523,13 @@ ul {
 .cv-sheet__backdrop {
   position: fixed;
   inset: 0;
+  z-index: 70;
   background: var(--backdrop);
 }
 
 .cv-sheet {
   position: fixed;
+  z-index: 71;
   right: 0;
   bottom: 0;
   left: 0;
@@ -2057,6 +2059,8 @@ a.wish-link:focus-visible {
   flex-direction: column;
   gap: 14px;
   min-width: 0;
+  /* Room for the fixed cluster and the tab bar at the end of the scroll. */
+  padding-bottom: calc(110px + env(safe-area-inset-bottom));
 }
 
 .food-week__pager {
@@ -2066,22 +2070,16 @@ a.wish-link:focus-visible {
   gap: 8px;
 }
 
-/* Pager and day strip in one padded block, no gap between them. */
+/* Single header row: week arrows with the visible day buttons between. */
 .food-week__head {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 12px;
+  padding: 8px 10px;
   border: var(--border);
   border-radius: var(--radius-card);
   background: var(--surface);
 }
 
-.food-week__actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
+.food-week__head .food-week__pager {
+  flex-wrap: nowrap;
 }
 
 .food-week__title {
@@ -2097,6 +2095,90 @@ a.wish-link:focus-visible {
 .food-week__generate {
   display: flex;
   justify-content: flex-end;
+}
+
+/* Floating week cluster: fixed above the app tab bar (the .cv-nav box is
+   76px + safe-area tall), below the cook screen (60) and the sheets (70+). */
+.food-cluster {
+  position: fixed;
+  right: 16px;
+  bottom: calc(76px + env(safe-area-inset-bottom) + 16px);
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+.food-cluster__btn {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border: var(--border);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--lift);
+}
+
+/* The cluster «⋯» trigger: round 48px like the comment button. */
+.food-cluster .food-cluster__menu-btn {
+  width: 48px;
+  height: 48px;
+  border: var(--border);
+  border-radius: 50%;
+  background: var(--surface);
+  box-shadow: var(--lift);
+}
+
+/* Voice FAB of the week cluster: round primary mic button. */
+.voice-mic--fab {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  padding: 0;
+  border: var(--border);
+  border-radius: 50%;
+  background: var(--lime);
+  color: var(--ink);
+  box-shadow: var(--lift);
+}
+
+.voice-mic--fab:disabled {
+  opacity: 0.45;
+}
+
+/* Live agent activity feed of the voice sheet. */
+.food-voice__feed {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 180px;
+  margin: 0;
+  padding: 8px 10px;
+  overflow-y: auto;
+  border: var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  list-style: none;
+  font-size: 13px;
+}
+
+.food-voice__feed-reasoning {
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.food-voice__feed-tool {
+  overflow-wrap: anywhere;
+}
+
+.food-voice__dots {
+  color: var(--violet);
+  letter-spacing: 2px;
 }
 
 /* Generation progress: rendered only while generating (no idle strip);
@@ -2203,20 +2285,20 @@ a.wish-link:focus-visible {
 
 .food-days {
   display: flex;
+  flex: 1;
+  min-width: 0;
   gap: 6px;
-  overflow-x: auto;
-  scrollbar-width: thin;
 }
 
 .food-day {
   display: flex;
-  flex: none;
+  flex: 1 1 0;
+  min-width: 0;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 1px;
-  width: 46px;
-  min-height: 64px;
+  min-height: 52px;
   padding: 6px 0;
   border: var(--border);
   border-radius: var(--radius-card);
@@ -3747,6 +3829,7 @@ a.wish-link:focus-visible {
   display: flex;
   flex-direction: column;
   min-width: 180px;
+  max-width: calc(100dvw - 24px);
   padding: 4px;
   border: var(--border);
   border-radius: var(--radius-card);
@@ -3994,8 +4077,7 @@ a.wish-link:focus-visible {
 }
 
 .food-day {
-  width: 40px;
-  min-height: 58px;
+  min-height: 50px;
   padding: 5px 0;
 }
 

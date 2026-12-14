@@ -1,0 +1,113 @@
+import { fireEvent, render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+
+import { Menu, computeMenuPlacement } from "./controls";
+
+describe("computeMenuPlacement", () => {
+  it("keeps the default below-anchor placement with room to spare", () => {
+    const placement = computeMenuPlacement(
+      { top: 100, bottom: 136, left: 200, right: 236 },
+      { width: 390, height: 844 },
+      { width: 180, height: 96 },
+    );
+    expect(placement).toEqual({ flipUp: false, left: 56, maxWidth: 180 });
+  });
+
+  it("flips up when the space below cannot fit the list", () => {
+    const placement = computeMenuPlacement(
+      { top: 700, bottom: 736, left: 200, right: 236 },
+      { width: 390, height: 844 },
+      { width: 180, height: 200 },
+    );
+    expect(placement.flipUp).toBe(true);
+    expect(placement.left).toBe(56);
+  });
+
+  it("does not flip when there is even less room above", () => {
+    const placement = computeMenuPlacement(
+      { top: 10, bottom: 46, left: 200, right: 236 },
+      { width: 390, height: 200 },
+      { width: 180, height: 300 },
+    );
+    expect(placement.flipUp).toBe(false);
+  });
+
+  it("clamps to 12px from the left edge", () => {
+    const placement = computeMenuPlacement(
+      { top: 100, bottom: 136, left: 0, right: 36 },
+      { width: 390, height: 844 },
+      { width: 180, height: 96 },
+    );
+    expect(placement.left).toBe(12);
+  });
+
+  it("clamps to 12px from the right edge", () => {
+    const placement = computeMenuPlacement(
+      { top: 100, bottom: 136, left: 354, right: 390 },
+      { width: 390, height: 844 },
+      { width: 180, height: 96 },
+    );
+    expect(placement.left).toBe(198);
+  });
+
+  it("shrinks the max width when the menu is wider than the viewport margins", () => {
+    const placement = computeMenuPlacement(
+      { top: 100, bottom: 136, left: 10, right: 46 },
+      { width: 200, height: 844 },
+      { width: 300, height: 96 },
+    );
+    expect(placement).toEqual({ flipUp: false, left: 12, maxWidth: 176 });
+  });
+});
+
+describe("Menu", () => {
+  it("opens with an inline viewport-safe placement and runs the item", () => {
+    const onSelect = vi.fn();
+    render(<Menu label="Действия недели" items={[{ label: "Собрать неделю", onSelect }]} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Действия недели" }));
+    const list = screen.getByRole("menu");
+    // jsdom measures a zero rect, so the clamp pins the list 12px from the
+    // left edge; the max-width is always set inline.
+    expect(list.style.left).toBe("12px");
+    expect(list.style.maxWidth).not.toBe("");
+    expect(list.style.top).toBe("calc(100% + 4px)");
+
+    fireEvent.click(screen.getByRole("menuitem", { name: "Собрать неделю" }));
+    expect(onSelect).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+  });
+
+  it("flips up with top reset to auto when the anchor hugs the bottom", () => {
+    const rect = { x: 300, y: 700, width: 40, height: 40, top: 700, bottom: 740, left: 300, right: 340, toJSON: () => undefined };
+    const spy = vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue(rect as DOMRect);
+    try {
+      render(
+        <Menu
+          label="Действия недели"
+          items={[
+            { label: "Собрать заново", onSelect: () => undefined },
+            { label: "С клетчаткой", onSelect: () => undefined },
+            { label: "С белком", onSelect: () => undefined },
+            { label: "Лёгкая", onSelect: () => undefined },
+          ]}
+        />,
+      );
+      fireEvent.click(screen.getByRole("button", { name: "Действия недели" }));
+      const list = screen.getByRole("menu");
+      expect(list.dataset.flip).toBe("up");
+      expect(list.style.bottom).toBe("calc(100% + 4px)");
+      expect(list.style.top).toBe("auto");
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("closes on Escape", () => {
+    render(<Menu label="Действия" items={[{ label: "Пункт", onSelect: () => undefined }]} />);
+    fireEvent.click(screen.getByRole("button", { name: "Действия" }));
+    expect(screen.getByRole("menu")).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+  });
+});

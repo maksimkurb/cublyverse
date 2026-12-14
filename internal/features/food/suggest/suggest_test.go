@@ -2,6 +2,7 @@ package suggest_test
 
 import (
 	"fmt"
+	"math"
 	"strings"
 	"testing"
 	"time"
@@ -468,7 +469,7 @@ func TestAlternativesDifferentProteins(t *testing.T) {
 	alts := suggest.Alternatives(
 		in.Candidates, monday(), "dinner", in.WeekdayMaxMin,
 		nil, map[string]bool{}, "",
-		nil, nil, 0, in.Seed,
+		nil, nil, 0, "", in.Seed,
 	)
 	if len(alts) != 3 {
 		t.Fatalf("alternatives = %d, want 3", len(alts))
@@ -492,7 +493,7 @@ func TestAlternativesExcludeStanding(t *testing.T) {
 	alts := suggest.Alternatives(
 		in.Candidates, monday(), "dinner", in.WeekdayMaxMin,
 		nil, map[string]bool{}, "g-main-pork",
-		nil, nil, 0, in.Seed,
+		nil, nil, 0, "", in.Seed,
 	)
 	for _, a := range alts {
 		if a.Candidate.Group == "g-main-pork" {
@@ -782,7 +783,7 @@ func TestPlanDoughNeverAssignedAndLegitDishPlaced(t *testing.T) {
 	legit2.Protein = "beef"
 	alts := suggest.Alternatives(
 		[]suggest.Candidate{dough, legit, legit2}, monday(), "dinner", 45,
-		nil, map[string]bool{}, "", nil, nil, 0, 7)
+		nil, map[string]bool{}, "", nil, nil, 0, "", 7)
 	for _, a := range alts {
 		if a.Candidate.ID == "dough" {
 			t.Fatalf("dough component offered as alternative")
@@ -1055,13 +1056,104 @@ func TestFiberGoalUnknownNoPenalty(t *testing.T) {
 		Seed:       7,
 		FiberGoalG: 30,
 	}
-	alts := suggest.Alternatives(in.Candidates, monday(), "breakfast", 20, nil, map[string]bool{}, "", nil, nil, 30, 7)
+	alts := suggest.Alternatives(in.Candidates, monday(), "breakfast", 20, nil, map[string]bool{}, "", nil, nil, 30, "", 7)
 	if len(alts) != 2 {
 		t.Fatalf("alternatives = %+v, want both", alts)
 	}
 	// known earns 2*(0.5/30) ≈ 0.03 over unknown; nothing more.
 	if alts[0].Score-alts[1].Score > 0.1 {
 		t.Fatalf("unknown fiber penalised: scores %v vs %v", alts[0].Score, alts[1].Score)
+	}
+}
+
+// TestBalanceProteinBreakfast: under the protein preset the high-protein
+// dish beats the higher-rated one; without a preset the rating decides.
+func TestBalanceProteinBreakfast(t *testing.T) {
+	ten := 10
+	rich := cand("rich", "porridge", "none")
+	rich.Title = "Каша с орехами"
+	rich.RatingBayes = 4.0
+	rich.TotalMin = &ten
+	rich.ProteinG = fiberPtr(40)
+	plain := cand("plain", "breakfast", "none")
+	plain.Title = "Оладьи на молоке"
+	plain.RatingBayes = 5.0
+	plain.TotalMin = &ten
+	plain.ProteinG = fiberPtr(2)
+
+	base := suggest.Input{
+		Days:          []suggest.MealDay{{Day: monday(), Meals: []string{"breakfast"}}},
+		Today:         monday(),
+		Servings:      2,
+		WeekdayMaxMin: 45, WeekendMaxMin: 90,
+		Candidates: []suggest.Candidate{rich, plain},
+		Seed:       7,
+	}
+	withPreset := base
+	withPreset.Balance = suggest.BalanceProtein
+	out := suggest.Plan(withPreset)
+	if len(out.Slots) != 1 || out.Slots[0].RecipeID != "rich" {
+		t.Fatalf("protein preset slots = %+v, want the high-protein dish", out.Slots)
+	}
+	found := false
+	for _, r := range out.Slots[0].Reasons {
+		if strings.Contains(r, "белок 40 г") {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("reasons = %v, want a белок reason", out.Slots[0].Reasons)
+	}
+	if without := suggest.Plan(base); len(without.Slots) != 1 || without.Slots[0].RecipeID != "plain" {
+		t.Fatalf("without preset slots = %+v, want the higher-rated dish", without.Slots)
+	}
+}
+
+// TestBalanceLightBreakfast: under the light preset the calorie-heavy
+// higher-rated dish loses to the lighter one; unknown kcal is not penalised.
+func TestBalanceLightBreakfast(t *testing.T) {
+	ten := 10
+	heavy := cand("heavy", "porridge", "none")
+	heavy.Title = "Каша на сливках"
+	heavy.RatingBayes = 5.0
+	heavy.TotalMin = &ten
+	heavy.Kcal = fiberPtr(800)
+	light := cand("light", "breakfast", "none")
+	light.Title = "Овсянка на воде"
+	light.RatingBayes = 4.0
+	light.TotalMin = &ten
+	light.Kcal = fiberPtr(300)
+
+	base := suggest.Input{
+		Days:          []suggest.MealDay{{Day: monday(), Meals: []string{"breakfast"}}},
+		Today:         monday(),
+		Servings:      2,
+		WeekdayMaxMin: 45, WeekendMaxMin: 90,
+		Candidates: []suggest.Candidate{heavy, light},
+		Seed:       7,
+	}
+	withPreset := base
+	withPreset.Balance = suggest.BalanceLight
+	out := suggest.Plan(withPreset)
+	if len(out.Slots) != 1 || out.Slots[0].RecipeID != "light" {
+		t.Fatalf("light preset slots = %+v, want the lighter dish", out.Slots)
+	}
+	if without := suggest.Plan(base); len(without.Slots) != 1 || without.Slots[0].RecipeID != "heavy" {
+		t.Fatalf("without preset slots = %+v, want the higher-rated dish", without.Slots)
+	}
+
+	// Unknown kcal scores like the plain run: no penalty against a known
+	// light dish at equal rating.
+	unknown := light
+	unknown.ID, unknown.Group = "unknown", "g-unknown"
+	unknown.Kcal = nil
+	unknown.Title = "Сырники"
+	alts := suggest.Alternatives([]suggest.Candidate{light, unknown}, monday(), "breakfast", 20, nil, map[string]bool{}, "", nil, nil, 0, suggest.BalanceLight, 7)
+	if len(alts) != 2 {
+		t.Fatalf("alternatives = %+v, want both", alts)
+	}
+	if math.Abs(alts[0].Score-alts[1].Score) > 0.7 {
+		t.Fatalf("unknown kcal penalised: scores %v vs %v", alts[0].Score, alts[1].Score)
 	}
 }
 

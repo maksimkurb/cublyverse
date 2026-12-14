@@ -27,6 +27,10 @@ var ErrNotConfigured = errors.New("agent: endpoint is not configured")
 type Config struct {
 	// BaseURL is the server address without "/v1".
 	BaseURL string
+	// Profile is an optional Hermes gateway profile (FOOD_AGENT_PROFILE):
+	// requests then go to {BaseURL}/p/{Profile}/v1/... — multiplexed
+	// secondary profiles on one Hermes gateway.
+	Profile string
 	APIKey  string
 	Model   string
 	// Timeout bounds one call, connection to last byte. Zero means 30 s.
@@ -47,6 +51,9 @@ func newBase(cfg Config) base {
 		cfg.Timeout = 30 * time.Second
 	}
 	cfg.BaseURL = strings.TrimRight(cfg.BaseURL, "/")
+	if cfg.Profile != "" {
+		cfg.BaseURL += "/p/" + cfg.Profile
+	}
 	client := cfg.HTTPClient
 	if client == nil {
 		client = &http.Client{}
@@ -63,6 +70,12 @@ func (b base) configured() bool { return b.cfg.BaseURL != "" && b.cfg.Model != "
 // do sends req with the timeout and the bearer key and returns the body of a
 // 2xx answer. Errors carry the status code only, never the body.
 func (b base) do(ctx context.Context, op string, req *http.Request) ([]byte, error) {
+	body, _, err := b.doFull(ctx, op, req)
+	return body, err
+}
+
+// doFull is do plus the response headers (session id provenance).
+func (b base) doFull(ctx context.Context, op string, req *http.Request) ([]byte, http.Header, error) {
 	ctx, cancel := context.WithTimeout(ctx, b.cfg.Timeout)
 	defer cancel()
 	req = req.WithContext(ctx)
@@ -76,9 +89,9 @@ func (b base) do(ctx context.Context, op string, req *http.Request) ([]byte, err
 			slog.Duration("duration", time.Since(start)), slog.Bool("timeout", errors.Is(ctx.Err(), context.DeadlineExceeded)))
 		// url.Error would repeat the address; keep only the cause kind.
 		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-			return nil, fmt.Errorf("agent %s: %w", op, context.DeadlineExceeded)
+			return nil, nil, fmt.Errorf("agent %s: %w", op, context.DeadlineExceeded)
 		}
-		return nil, fmt.Errorf("agent %s: request failed", op)
+		return nil, nil, fmt.Errorf("agent %s: request failed", op)
 	}
 	defer resp.Body.Close()
 	body, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes))
@@ -86,14 +99,14 @@ func (b base) do(ctx context.Context, op string, req *http.Request) ([]byte, err
 		slog.Int("status", resp.StatusCode), slog.Duration("duration", time.Since(start)))
 	if err != nil {
 		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-			return nil, fmt.Errorf("agent %s: %w", op, context.DeadlineExceeded)
+			return nil, nil, fmt.Errorf("agent %s: %w", op, context.DeadlineExceeded)
 		}
-		return nil, fmt.Errorf("agent %s: reading the answer failed", op)
+		return nil, nil, fmt.Errorf("agent %s: reading the answer failed", op)
 	}
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		return nil, &StatusError{Op: op, Status: resp.StatusCode}
+		return nil, nil, &StatusError{Op: op, Status: resp.StatusCode}
 	}
-	return body, nil
+	return body, resp.Header, nil
 }
 
 // StatusError is a non-2xx answer. It carries no body on purpose.

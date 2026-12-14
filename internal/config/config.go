@@ -131,6 +131,10 @@ type FoodConfig struct {
 	// PlannerTimeout bounds one agent-planning call (FOOD_AGENT_PLANNER_TIMEOUT);
 	// zero falls back to DefaultFoodPlannerTimeout in the planner client.
 	PlannerTimeout time.Duration
+	// AgentProfile is an optional Hermes gateway profile name
+	// (FOOD_AGENT_PROFILE): the food agent clients then call
+	// {Agent.BaseURL}/p/{profile}/v1/... with the profile-scoped API key.
+	AgentProfile string
 }
 
 // VoiceEnabled reports whether both the STT and the agent endpoints are set;
@@ -247,6 +251,7 @@ func foodFromEnv(getenv func(string) string, publicBaseURL string) (FoodConfig, 
 		return FoodConfig{}, err
 	}
 	f.PlannerTimeout = plannerTimeout
+	f.AgentProfile = strings.TrimSpace(getenv("FOOD_AGENT_PROFILE"))
 	f.EnrichModel = defaultString(getenv("FOOD_ENRICH_MODEL"), f.Agent.Model)
 
 	f.EnrichDailyLimit = DefaultFoodEnrichDailyLimit
@@ -355,6 +360,9 @@ func (c Config) Validate() error {
 			problems = append(problems, name+"_BASE_URL must be an absolute http(s) URL")
 		}
 	}
+	if c.Food.AgentProfile != "" && !validAgentProfile(c.Food.AgentProfile) {
+		problems = append(problems, "FOOD_AGENT_PROFILE must be a profile name (a-z, 0-9, -, _) when set")
+	}
 	if c.Food.ImportDelay != 0 && c.Food.ImportDelay < MinFoodImportDelay {
 		problems = append(problems, "FOOD_IMPORT_DELAY must be at least 2s")
 	}
@@ -412,6 +420,20 @@ func defaultString(value, fallback string) string {
 
 // isAbsoluteHTTPURL reports whether value is an absolute http(s) URL with a
 // host, which is what OIDC providers require for a redirect URI.
+// validAgentProfile reports whether value is a plain Hermes profile name:
+// lowercase letters, digits, dash and underscore (it becomes one URL path
+// segment, /p/<profile>/).
+func validAgentProfile(value string) bool {
+	for _, r := range value {
+		switch {
+		case r >= 'a' && r <= 'z', r >= '0' && r <= '9', r == '-', r == '_':
+		default:
+			return false
+		}
+	}
+	return value != ""
+}
+
 func isAbsoluteHTTPURL(value string) bool {
 	u, err := url.Parse(value)
 	if err != nil {

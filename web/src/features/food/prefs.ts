@@ -2,7 +2,7 @@
 // schedule parsing and the "is the questionnaire done" checks. No React,
 // no network.
 
-import type { FoodMemberPrefs, FoodPrefs } from "../../api/client";
+import type { FoodMemberPrefs, FoodPlannedMeal, FoodPrefs } from "../../api/client";
 
 /** Kitchen equipment the survey offers, in seed order. */
 export const EQUIPMENT_OPTIONS: ReadonlyArray<string> = [
@@ -193,6 +193,53 @@ export function toggleCode<T>(list: ReadonlyArray<T>, code: T): T[] {
     return list.filter((item) => item !== code);
   }
   return [...list, code];
+}
+
+/** Meals generation schedules, in canonical order. Snack is on demand only. */
+export const PLANNED_MEALS: ReadonlyArray<FoodPlannedMeal> = ["breakfast", "lunch", "dinner"];
+
+/** Short Russian day names, Monday..Sunday. */
+export const DAY_SHORT_LABELS: ReadonlyArray<string> = ["пн", "вт", "ср", "чт", "пт", "сб", "вс"];
+
+/** Full Russian day names (nominative), Monday..Sunday. */
+export const DAY_FULL_LABELS: ReadonlyArray<string> = [
+  "понедельник",
+  "вторник",
+  "среда",
+  "четверг",
+  "пятница",
+  "суббота",
+  "воскресенье",
+];
+
+/** The default schedule: every day breakfast, lunch and dinner. */
+export function defaultMealDays(): FoodPlannedMeal[][] {
+  return Array.from({ length: 7 }, () => [...PLANNED_MEALS]);
+}
+
+/** Normalizes a stored schedule to seven canonical day lists. */
+export function normalizeMealDays(
+  days: ReadonlyArray<ReadonlyArray<string>> | null | undefined,
+): FoodPlannedMeal[][] {
+  const fallback = defaultMealDays();
+  return Array.from({ length: 7 }, (_, index) => {
+    const day = days?.[index];
+    if (!day) {
+      return fallback[index];
+    }
+    return PLANNED_MEALS.filter((meal) => day.includes(meal));
+  });
+}
+
+/** Toggles a planned meal in one day, keeping canonical breakfast/lunch/dinner order. */
+export function toggleMealDay(
+  days: ReadonlyArray<ReadonlyArray<FoodPlannedMeal>>,
+  dayIndex: number,
+  meal: FoodPlannedMeal,
+): FoodPlannedMeal[][] {
+  return normalizeMealDays(days).map((day, index) =>
+    index === dayIndex ? PLANNED_MEALS.filter((code) => (code === meal ? !day.includes(code) : day.includes(code))) : day,
+  );
 }
 
 /** Moves an aisle one step in the order; out-of-range moves change nothing. */

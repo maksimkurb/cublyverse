@@ -32,10 +32,102 @@ const (
 	DefaultBreakfastMaxMin = 20
 )
 
-// Meals lists the meals planned on weekdays and on weekends.
+// Meals lists the meals generation schedules per day of the week:
+// Days[i] is Monday+i (0=Monday..6=Sunday). Each day is a subset of
+// breakfast/lunch/dinner; snack is never scheduled (it is placed on demand),
+// and an empty day is a day off. Stored as {"days": [[...] x7]} (00041).
 type Meals struct {
-	Weekday []string `json:"weekday"`
-	Weekend []string `json:"weekend"`
+	Days [][]string `json:"days"`
+
+	// legacyWD/legacyWE hold the pre-00041 weekday/weekend lists while a
+	// stored row is being decoded; they are never marshalled back.
+	legacyWD []string `json:"-"`
+	legacyWE []string `json:"-"`
+}
+
+// plannedMeals is the canonical order of the schedulable meals.
+var plannedMeals = []string{MealBreakfast, MealLunch, MealDinner}
+
+// defaultMealsDays is the default schedule: every day breakfast, lunch and
+// dinner (the old weekday and weekend defaults of DESIGN §2).
+func defaultMealsDays() [][]string {
+	out := make([][]string, 7)
+	for i := range out {
+		out[i] = defaultMeals()
+	}
+	return out
+}
+
+// normalizeMealsDays makes a stored schedule safe to read: exactly seven
+// non-nil lists, duplicates dropped, canonical breakfast/lunch/dinner
+// order, unknown codes (including a legacy snack) dropped. A legacy
+// {"weekday","weekend"} shape is converted like migration 00041.
+func normalizeMealsDays(m Meals) [][]string {
+	days := m.Days
+	if len(days) != 7 && (m.legacyWeekday() != nil || m.legacyWeekend() != nil) {
+		days = legacyMealsDays(m)
+	}
+	out := make([][]string, 7)
+	for i := 0; i < 7; i++ {
+		var day []string
+		if i < len(days) {
+			day = days[i]
+		}
+		out[i] = canonicalPlannedMeals(day)
+	}
+	return out
+}
+
+func (m Meals) legacyWeekday() []string { return m.rawLegacy("weekday") }
+func (m Meals) legacyWeekend() []string { return m.rawLegacy("weekend") }
+
+// rawLegacy is filled by decodeMeals from a pre-00041 row; it is not part
+// of the stored shape.
+func (m Meals) rawLegacy(key string) []string {
+	if key == "weekday" {
+		return m.legacyWD
+	}
+	return m.legacyWE
+}
+
+func legacyMealsDays(m Meals) [][]string {
+	wd := canonicalPlannedMeals(m.legacyWeekday())
+	we := canonicalPlannedMeals(m.legacyWeekend())
+	if m.legacyWeekday() == nil {
+		wd = defaultMeals()
+	}
+	return [][]string{wd, wd, wd, wd, wd, we, we}
+}
+
+// canonicalPlannedMeals returns the schedulable meals of list in canonical
+// breakfast/lunch/dinner order, without repeats or unknown codes.
+func canonicalPlannedMeals(list []string) []string {
+	out := []string{}
+	for _, meal := range plannedMeals {
+		for _, code := range list {
+			if code == meal {
+				out = append(out, meal)
+				break
+			}
+		}
+	}
+	return out
+}
+
+// decodeMeals reads the stored meals JSON, accepting both the current
+// {"days":[...]} shape and the legacy {"weekday","weekend"} one.
+func decodeMeals(raw []byte) (Meals, error) {
+	var probe struct {
+		Days    [][]string `json:"days"`
+		Weekday []string   `json:"weekday"`
+		Weekend []string   `json:"weekend"`
+	}
+	if err := json.Unmarshal(raw, &probe); err != nil {
+		return Meals{}, err
+	}
+	m := Meals{Days: probe.Days, legacyWD: probe.Weekday, legacyWE: probe.Weekend}
+	m.Days = normalizeMealsDays(m)
+	return m, nil
 }
 
 // Prefs are the shared settings of a food space with every default filled in.
@@ -124,7 +216,7 @@ func (s *Service) Prefs(ctx context.Context, userID, workspaceID string) (Prefs,
 	out := Prefs{
 		Timezone:        DefaultTimezone,
 		Equipment:       []string{"stove", "oven", "blender", "mixer"},
-		Meals:           Meals{Weekday: defaultMeals(), Weekend: defaultMeals()},
+		Meals:           Meals{Days: defaultMealsDays()},
 		WeekdayMaxMin:   DefaultWeekdayMaxMin,
 		WeekendMaxMin:   DefaultWeekendMaxMin,
 		BreakfastMaxMin: DefaultBreakfastMaxMin,
@@ -141,9 +233,11 @@ func (s *Service) Prefs(ctx context.Context, userID, workspaceID string) (Prefs,
 	if found {
 		out.Timezone = row.Timezone
 		out.Equipment = row.Equipment
-		if err := json.Unmarshal(row.Meals, &out.Meals); err != nil {
+		meals, err := decodeMeals(row.Meals)
+		if err != nil {
 			return Prefs{}, fmt.Errorf("decode meals: %w", err)
 		}
+		out.Meals = meals
 		out.WeekdayMaxMin = int(row.WeekdayMaxMin)
 		out.WeekendMaxMin = int(row.WeekendMaxMin)
 		out.BreakfastMaxMin = int(row.BreakfastMaxMin)

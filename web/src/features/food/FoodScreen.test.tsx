@@ -158,7 +158,7 @@ function makePrefs(): FoodPrefs {
   return {
     timezone: TZ,
     equipment: ["stove", "oven"],
-    meals: { weekday: ["breakfast", "lunch", "dinner"], weekend: ["breakfast", "dinner"] },
+    meals: { days: [["breakfast", "lunch", "dinner"], ["breakfast", "lunch", "dinner"], ["breakfast", "lunch", "dinner"], ["breakfast", "lunch", "dinner"], ["breakfast", "lunch", "dinner"], ["breakfast", "dinner"], ["breakfast", "dinner"]] },
     servings: 4,
     servings_auto: false,
     weekday_max_min: 45,
@@ -403,6 +403,41 @@ describe("FoodScreen week", () => {
         body: { recipe_id: "recipe-2", leftover_days: 0, version: 3 },
       }),
     );
+  });
+
+  it("places a snack on demand from the day's snack button", async () => {
+    planMock.mockReturnValue(castQuery(makePlan([makeEntry()])));
+    const suggest = vi.fn().mockResolvedValue({ entry: null, items: [makeAlternative()] });
+    suggestMock.mockReturnValue(castMutation(suggest));
+    const apply = vi.fn().mockResolvedValue(makeEntry({ slot: "snack", recipe_id: "recipe-2", title: "Щи" }));
+    setSlotMock.mockReturnValue(castMutation(apply));
+    renderScreen();
+
+    fireEvent.click(screen.getByRole("button", { name: /Перекус/ }));
+    await waitFor(() => expect(screen.getByText("Щи")).toBeInTheDocument());
+    expect(suggest).toHaveBeenCalledWith({
+      params: { path: { id: "space-1", day: TODAY, slot: "snack" } },
+      body: {},
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Выбрать: Щи" }));
+    await waitFor(() =>
+      expect(apply).toHaveBeenCalledWith({
+        params: { path: { id: "space-1", day: TODAY, slot: "snack" } },
+        body: { recipe_id: "recipe-2", leftover_days: 0 },
+      }),
+    );
+  });
+
+  it("shows the no-cooking caption on a day off with the snack button kept", async () => {
+    prefsMock.mockReturnValue(
+      castQuery({ ...makePrefs(), meals: { days: [[], [], [], [], [], [], []] } }),
+    );
+    planMock.mockReturnValue(castQuery(makePlan([])));
+    renderScreen();
+
+    expect(await screen.findByText("В этот день готовки нет")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Перекус/ })).toBeInTheDocument();
   });
 
   it("sends the selected write-off when cooking", async () => {

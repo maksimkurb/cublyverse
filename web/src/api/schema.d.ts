@@ -3119,12 +3119,10 @@ export interface components {
              */
             message: string;
         };
-        /** @description Meals planned on weekdays and on weekends. */
+        /** @description Meals planned per day of the week. */
         FoodMeals: {
-            /** @description Meals planned on weekdays. */
-            weekday: components["schemas"]["FoodMeal"][];
-            /** @description Meals planned on weekends. */
-            weekend: components["schemas"]["FoodMeal"][];
+            /** @description Scheduled meals per day, Monday to Sunday: seven lists, each a subset of breakfast/lunch/dinner (snack is never scheduled; it is placed on demand). An empty list means a day off. */
+            days: components["schemas"]["FoodPlannedMeal"][][];
         };
         /**
          * @description How the entry was planned; `cook` is a cooked dish, `leftover` is its leftovers eaten on a later day.
@@ -3136,12 +3134,15 @@ export interface components {
          * @enum {string}
          */
         FoodMeal: "breakfast" | "lunch" | "dinner" | "snack";
-        /** @description Meals to replace; an absent list stays as it is. */
+        /**
+         * @description Meal that generation schedules; snack is never scheduled (it is placed on demand).
+         * @enum {string}
+         */
+        FoodPlannedMeal: "breakfast" | "lunch" | "dinner";
+        /** @description Meals to replace; an absent `days` stays as it is. */
         FoodMealsPatch: {
-            /** @description Meals planned on weekdays. */
-            weekday?: components["schemas"]["FoodMeal"][];
-            /** @description Meals planned on weekends. */
-            weekend?: components["schemas"]["FoodMeal"][];
+            /** @description Scheduled meals per day, Monday to Sunday: seven lists, each a subset of breakfast/lunch/dinner (snack is never scheduled; it is placed on demand). An empty list means a day off. */
+            days?: components["schemas"]["FoodPlannedMeal"][][];
         };
         /** @description One approved ingredient of the dictionary with its shop aisle. */
         FoodIngredientRef: {

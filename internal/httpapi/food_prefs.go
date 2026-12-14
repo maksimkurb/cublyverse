@@ -151,9 +151,24 @@ func foodPrefsPatch(body gen.FoodPrefsPatch) food.PrefsPatch {
 		AgentPlanner:    body.AgentPlanner,
 	}
 	if body.Meals != nil {
-		patch.Meals = &food.MealsPatch{Weekday: mealCodes(body.Meals.Weekday), Weekend: mealCodes(body.Meals.Weekend)}
+		patch.Meals = &food.MealsPatch{Days: mealDaysCodes(body.Meals.Days)}
 	}
 	return patch
+}
+
+func mealDaysCodes(days *[][]gen.FoodPlannedMeal) *[][]string {
+	if days == nil {
+		return nil
+	}
+	out := make([][]string, 0, len(*days))
+	for _, day := range *days {
+		row := make([]string, 0, len(day))
+		for _, meal := range day {
+			row = append(row, string(meal))
+		}
+		out = append(out, row)
+	}
+	return &out
 }
 
 func mealCodes(meals *[]gen.FoodMeal) *[]string {

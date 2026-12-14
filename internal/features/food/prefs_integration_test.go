@@ -101,20 +101,29 @@ func TestUpdatePrefsPatchesFieldwise(t *testing.T) {
 	if _, err = f.svc.UpdatePrefs(ctx, f.friend, f.space, food.PrefsPatch{Timezone: ptr("Asia/Almaty")}); err != nil {
 		t.Fatal(err)
 	}
+	weekDays := [][]string{{"lunch"}, {"lunch"}, {"lunch"}, {"lunch"}, {"lunch"}, {"breakfast", "dinner"}, {"breakfast", "dinner"}}
 	if _, err = f.svc.UpdatePrefs(ctx, f.owner, f.space, food.PrefsPatch{
 		Equipment: strs("stove", "grill", "stove"),
-		Meals:     &food.MealsPatch{Weekend: strs("breakfast", "dinner", "snack")},
+		Meals:     &food.MealsPatch{Days: &weekDays},
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if prefs, err = f.svc.UpdatePrefs(ctx, f.owner, f.space, food.PrefsPatch{Meals: &food.MealsPatch{Weekday: strs("lunch")}}); err != nil {
+	if prefs, err = f.svc.Prefs(ctx, f.owner, f.space); err != nil {
 		t.Fatal(err)
 	}
 	if prefs.WeekdayMaxMin != 30 || prefs.Timezone != "Asia/Almaty" || !slices.Equal(prefs.Equipment, []string{"stove", "grill"}) {
 		t.Errorf("prefs = %+v, want all three earlier patches kept", prefs)
 	}
-	if !slices.Equal(prefs.Meals.Weekday, []string{"lunch"}) || !slices.Equal(prefs.Meals.Weekend, []string{"breakfast", "dinner", "snack"}) {
-		t.Errorf("meals = %+v, want weekday and weekend saved separately", prefs.Meals)
+	if len(prefs.Meals.Days) != 7 || !slices.Equal(prefs.Meals.Days[0], []string{"lunch"}) || !slices.Equal(prefs.Meals.Days[5], []string{"breakfast", "dinner"}) || !slices.Equal(prefs.Meals.Days[6], []string{"breakfast", "dinner"}) {
+		t.Errorf("meals = %+v, want the per-day schedule saved", prefs.Meals)
+	}
+	// A later meals patch replaces the whole schedule; other fields stay.
+	lunchDays := [][]string{{"lunch"}, {"lunch"}, {"lunch"}, {"lunch"}, {"lunch"}, {"lunch"}, {"lunch"}}
+	if prefs, err = f.svc.UpdatePrefs(ctx, f.owner, f.space, food.PrefsPatch{Meals: &food.MealsPatch{Days: &lunchDays}}); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(prefs.Meals.Days[5], []string{"lunch"}) || prefs.WeekdayMaxMin != 30 {
+		t.Errorf("meals = %+v, want the whole schedule replaced", prefs.Meals)
 	}
 
 	// The same field: the last write wins.
@@ -173,7 +182,10 @@ func TestUpdatePrefsValidatesCodes(t *testing.T) {
 		"neutral in prefer":  {CuisinesPrefer: strs("other")},
 		"neutral in avoid":   {CuisinesAvoid: strs("other")},
 		"unknown aisle":      {AisleOrder: strs("nowhere")},
-		"unknown meal":       {Meals: &food.MealsPatch{Weekday: strs("brunch")}},
+		"unknown meal":       {Meals: &food.MealsPatch{Days: &[][]string{{"brunch"}, {}, {}, {}, {}, {}, {}}}},
+		"snack in schedule":  {Meals: &food.MealsPatch{Days: &[][]string{{"snack"}, {}, {}, {}, {}, {}, {}}}},
+		"six day lists":      {Meals: &food.MealsPatch{Days: &[][]string{{}, {}, {}, {}, {}, {}}}},
+		"eight day lists":    {Meals: &food.MealsPatch{Days: &[][]string{{}, {}, {}, {}, {}, {}, {}, {}}}},
 		"unknown time zone":  {Timezone: ptr("Mars/Base")},
 		"empty time zone":    {Timezone: ptr("")},
 		"zero servings":      {Servings: ptr(0)},

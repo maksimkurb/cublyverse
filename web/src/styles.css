@@ -3081,6 +3081,70 @@ a.wish-link:focus-visible {
   min-height: 44px;
 }
 
+/* Per-day meal schedule (Settings and onboarding): one compact row per
+   day, a segmented group of three toggles; ~36px high. */
+.food-mealsdays {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.food-mealsday {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+  padding: 2px 0;
+}
+
+.food-mealsday__label {
+  flex: 0 0 30px;
+  font-size: 14px;
+  font-weight: 600;
+  text-transform: capitalize;
+}
+
+.food-mealsday__toggles {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.food-mealsday .cv-segmented__item {
+  min-height: 30px;
+}
+
+.food-mealsday__off {
+  flex: 0 0 auto;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+/* «Перекус» on-demand row of the week screen. */
+.food-snackrow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 1.5px dashed var(--line);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--muted);
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.food-snackrow__icon {
+  display: inline-flex;
+}
+
+.food-day__off {
+  color: var(--muted);
+  font-size: 14px;
+  padding: 8px 4px;
+}
+
 .food-switchrow {
   display: flex;
   align-items: center;

@@ -490,8 +490,9 @@ func TestPlanSummaryCounts(t *testing.T) {
 func TestPlanOffSchedule(t *testing.T) {
 	f := newPlanFixture(t)
 	ctx := context.Background()
-	weekday := []string{"breakfast"}
-	if _, err := f.svc.UpdatePrefs(ctx, f.owner, f.space, food.PrefsPatch{Meals: &food.MealsPatch{Weekday: &weekday}}); err != nil {
+	full := []string{"breakfast", "lunch", "dinner"}
+	days := [][]string{{"breakfast"}, full, full, full, full, full, full}
+	if _, err := f.svc.UpdatePrefs(ctx, f.owner, f.space, food.PrefsPatch{Meals: &food.MealsPatch{Days: &days}}); err != nil {
 		t.Fatalf("narrow meals: %v", err)
 	}
 

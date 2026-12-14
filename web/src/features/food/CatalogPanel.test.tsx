@@ -198,7 +198,7 @@ function mockPrefs() {
     castQuery({
       timezone: TZ,
       equipment: ["stove", "oven"],
-      meals: { weekday: ["breakfast", "lunch", "dinner"], weekend: ["breakfast", "dinner"] },
+      meals: { days: [["breakfast", "lunch", "dinner"], ["breakfast", "lunch", "dinner"], ["breakfast", "lunch", "dinner"], ["breakfast", "lunch", "dinner"], ["breakfast", "lunch", "dinner"], ["breakfast", "dinner"], ["breakfast", "dinner"]] },
       servings: 4,
       servings_auto: false,
       weekday_max_min: 45,
@@ -507,7 +507,7 @@ describe("own recipes", () => {
       castQuery({
         timezone: TZ,
         equipment: ["stove", "oven"],
-        meals: { weekday: ["breakfast", "lunch", "dinner"], weekend: ["breakfast", "dinner"] },
+        meals: { days: [["breakfast", "lunch", "dinner"], ["breakfast", "lunch", "dinner"], ["breakfast", "lunch", "dinner"], ["breakfast", "lunch", "dinner"], ["breakfast", "lunch", "dinner"], ["breakfast", "dinner"], ["breakfast", "dinner"]] },
         servings: 4,
         servings_auto: false,
         weekday_max_min: 45,

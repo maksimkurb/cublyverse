@@ -201,8 +201,15 @@ func (f *genFixture) baseWeek(t testing.TB) {
 
 func (f *genFixture) meals(t testing.TB, weekday, weekend []string) {
 	t.Helper()
+	days := [][]string{weekday, weekday, weekday, weekday, weekday, weekend, weekend}
+	f.mealsByDay(t, days)
+}
+
+// mealsByDay sets the per-day schedule (Monday..Sunday).
+func (f *genFixture) mealsByDay(t testing.TB, days [][]string) {
+	t.Helper()
 	if _, err := f.svc.UpdatePrefs(context.Background(), f.owner, f.space, food.PrefsPatch{
-		Meals: &food.MealsPatch{Weekday: &weekday, Weekend: &weekend},
+		Meals: &food.MealsPatch{Days: &days},
 	}); err != nil {
 		t.Fatalf("set meals: %v", err)
 	}
@@ -873,6 +880,127 @@ func BenchmarkGenerateBig(b *testing.B) {
 			b.Fatal(err)
 		}
 		b.Logf("run %d took %v", i, time.Since(start))
+	}
+}
+
+// TestGenerateCleansUnscheduledPlanned is the reported bug: the weekend
+// cooking was switched off, but the old planned Saturday entries stayed
+// forever. Generation now deletes planned entries of unscheduled
+// breakfast/lunch/dinner slots (with the planned leftovers of a deleted
+// cook), while cooked entries, weekday planned entries and manual snack
+// entries survive — in both modes.
+func TestGenerateCleansUnscheduledPlanned(t *testing.T) {
+	f := newGenFixture(t, time.Date(2026, 12, 14, 9, 0, 0, 0, time.UTC)) // Monday
+	f.baseWeek(t)
+	ctx := context.Background()
+	// Mon/Tue/Thu/Fri cook lunch+dinner, Wednesday dinner only (its lunch
+	// is switched off), the weekend is off.
+	f.mealsByDay(t, [][]string{
+		{"lunch", "dinner"}, {"lunch", "dinner"}, {"dinner"}, {"lunch", "dinner"}, {"lunch", "dinner"}, {}, {},
+	})
+	put := func(day, slot, recipe string) food.PlanEntry {
+		t.Helper()
+		e, err := f.svc.SetPlanSlot(ctx, f.owner, f.space, day, slot, f.recipes[recipe], nil, nil, false, nil)
+		if err != nil {
+			t.Fatalf("put %s %s: %v", day, slot, err)
+		}
+		return e
+	}
+	// Planned entries that must be cleaned: a plain Saturday breakfast and
+	// a Wednesday lunch cook-ahead cook (Wednesday lunch is off now) whose
+	// planned leftover sits on the scheduled Thursday lunch.
+	put("2026-12-19", "breakfast", "main-pork")
+	cook := put("2026-12-16", "lunch", "soup-beef")
+	f.exec(t, `INSERT INTO food_plan_entries (workspace_id, day, slot, recipe_id, title_snapshot, servings, cook_mode, leftover_of, updated_by)
+		VALUES ($1::uuid, '2026-12-17', 'lunch', $2::uuid, 'Борщ', 2, 'leftover', $3::uuid, $4::uuid)`,
+		f.space, f.recipes["soup-beef"], cook.ID, f.owner)
+	// Kept: a cooked Saturday entry, a manual snack entry and a scheduled
+	// Monday planned entry.
+	if _, err := f.svc.SetPlanSlot(ctx, f.owner, f.space, "2026-12-19", "dinner", f.recipes["main-beef"], nil, nil, false, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.svc.CookPlanSlot(ctx, f.owner, f.space, "2026-12-19", "dinner", food.CookInput{}); err != nil {
+		t.Fatalf("cook saturday: %v", err)
+	}
+	snack := put("2026-12-19", "snack", "main-pork")
+	monday := put("2026-12-14", "dinner", "main-pork")
+
+	assertCleaned := func(mode string) {
+		t.Helper()
+		if got := f.entryAt(t, "2026-12-19", "breakfast"); got != nil {
+			t.Errorf("mode %s: Saturday planned breakfast survived: %+v", mode, got)
+		}
+		if got := f.entryAt(t, "2026-12-16", "lunch"); got != nil {
+			t.Errorf("mode %s: Wednesday planned cook survived: %+v", mode, got)
+		}
+		if got := f.entryAt(t, "2026-12-17", "lunch"); got != nil && got.LeftoverOf != nil && *got.LeftoverOf == cook.ID {
+			t.Errorf("mode %s: planned leftover of the deleted cook survived: %+v", mode, got)
+		}
+		if got := f.entryAt(t, "2026-12-19", "dinner"); got == nil || got.Status != food.PlanCooked {
+			t.Errorf("mode %s: cooked Saturday entry = %+v, want kept cooked", mode, got)
+		}
+		if got := f.entryAt(t, "2026-12-19", "snack"); got == nil || got.ID != snack.ID {
+			t.Errorf("mode %s: manual snack entry = %+v, want kept", mode, got)
+		}
+	}
+	f.generate(t, food.GenerateEmpty, seed64(201))
+	assertCleaned("empty")
+	// The Monday dinner was scheduled and planned: mode empty keeps it.
+	if got := f.entryAt(t, "2026-12-14", "dinner"); got == nil || got.ID != monday.ID {
+		t.Errorf("mode empty: scheduled Monday planned entry = %+v, want kept", got)
+	}
+	// Re-seed an unscheduled Saturday entry: mode all cleans it too.
+	put("2026-12-19", "breakfast", "main-pork")
+	f.generate(t, food.GenerateAll, seed64(202))
+	assertCleaned("all")
+}
+
+// TestGeneratePerDaySchedule: with only Wednesday dinner scheduled,
+// generation creates exactly that slot — and the weekday/weekend time
+// limits still apply by the date of the slot.
+func TestGeneratePerDaySchedule(t *testing.T) {
+	f := newGenFixture(t, time.Date(2026, 12, 14, 9, 0, 0, 0, time.UTC))
+	f.baseWeek(t)
+	f.mealsByDay(t, [][]string{{}, {}, {"dinner"}, {}, {}, {}, {}})
+	g := f.generate(t, food.GenerateEmpty, seed64(211))
+	if len(g.Entries) != 1 || g.Entries[0].Day != "2026-12-16" || g.Entries[0].Slot != "dinner" {
+		t.Fatalf("entries = %+v, want only Wednesday dinner", g.Entries)
+	}
+	plan, err := f.svc.WeekPlan(context.Background(), f.owner, f.space, f.week())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(plan.Entries) != 1 {
+		t.Fatalf("plan entries = %+v, want exactly one", plan.Entries)
+	}
+	// A slow dish (60 min) fits the weekend limit (90) but not the weekday
+	// one (45): scheduled only on Saturday it is placed, only on Monday not.
+	f2 := newGenFixture(t, time.Date(2026, 12, 14, 9, 0, 0, 0, time.UTC)) // Monday of the fixture week
+	f2.ingredient(t, "говядина", "meat_fish", nil, "beef", false)
+	f2.ingredient(t, "свинина", "meat_fish", nil, "pork", false)
+	mins := 60
+	f2.recipe(t, "slow-beef", genRecipeOpts{Title: "Жаркое долгое", Dish: "main", Protein: "pork",
+		Rating: 4.5, Views: 100, Equip: []string{"stove"}, TotalMin: &mins,
+		Lines: []genLine{{Ing: "свинина", Raw: "свинина 400 г"}}})
+	fastMins := 10
+	f2.recipe(t, "fast-beef", genRecipeOpts{Title: "Гуляш быстрый", Dish: "main", Protein: "beef",
+		Rating: 4.0, Views: 90, Equip: []string{"stove"}, TotalMin: &fastMins,
+		Lines: []genLine{{Ing: "говядина", Raw: "говядина 400 г"}}})
+	f2.mealsByDay(t, [][]string{{"dinner"}, {}, {}, {}, {}, {"dinner"}, {}})
+	g2 := f2.generate(t, food.GenerateEmpty, seed64(212))
+	for _, e := range g2.Entries {
+		if e.Day == "2026-12-14" && e.RecipeID != nil && *e.RecipeID == f2.recipes["slow-beef"] {
+			t.Errorf("slow dish placed on the weekday over the weekday limit: %+v", e)
+		}
+	}
+	foundSat := false
+	for _, e := range g2.Entries {
+		if e.RecipeID != nil && *e.RecipeID == f2.recipes["slow-beef"] && e.Day == "2026-12-19" {
+			foundSat = true
+		}
+	}
+	if !foundSat {
+		t.Errorf("slow Saturday dinner not placed within the weekend limit: %+v", g2.Entries)
 	}
 }
 

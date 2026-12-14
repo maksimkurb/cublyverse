@@ -19,7 +19,7 @@ func testContext(pantry, slots, per int) voiceContext {
 			{ProductKey: "name:молоко", Name: "молоко"},
 			{ProductKey: "name:хлеб", Name: "хлеб"},
 		},
-		Prefs: voicePrefs{Meals: Meals{Weekday: []string{"dinner"}, Weekend: []string{"dinner"}}},
+		Prefs: voicePrefs{Meals: Meals{Days: [][]string{{"dinner"}, {"dinner"}, {"dinner"}, {"dinner"}, {"dinner"}, {"dinner"}, {"dinner"}}}},
 	}
 	for i := 0; i < pantry; i++ {
 		c.Pantry = append(c.Pantry, voicePantryRow{

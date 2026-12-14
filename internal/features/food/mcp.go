@@ -524,8 +524,7 @@ type foodMyPrefs struct {
 type foodPrefsGetOutput struct {
 	Timezone        string           `json:"timezone" jsonschema:"пояс пространства"`
 	Equipment       []string         `json:"equipment" jsonschema:"посуда пространства"`
-	WeekdayMeals    []string         `json:"weekday_meals" jsonschema:"приёмы будней"`
-	WeekendMeals    []string         `json:"weekend_meals" jsonschema:"приёмы выходных"`
+	MealsByDay      [][]string       `json:"meals_by_day" jsonschema:"приёмы пищи по дням недели: ровно 7 списков, понедельник..воскресенье, каждый — подмножество breakfast/lunch/dinner; перекус (snack) расписанием не планируется, пустой список — выходной день"`
 	Servings        int              `json:"servings" jsonschema:"порций планируется"`
 	ServingsAuto    bool             `json:"servings_auto" jsonschema:"порции равны числу участников"`
 	WeekdayMaxMin   int              `json:"weekday_max_min" jsonschema:"лимит минут в будни"`
@@ -946,8 +945,13 @@ func (f *Feature) mcpPrefsGet(ctx context.Context, _ *mcp.CallToolRequest, in fo
 	}
 	out := foodPrefsGetOutput{
 		Timezone: prefs.Timezone, Equipment: append([]string{}, prefs.Equipment...),
-		WeekdayMeals: append([]string{}, prefs.Meals.Weekday...),
-		WeekendMeals: append([]string{}, prefs.Meals.Weekend...),
+		MealsByDay: func() [][]string {
+			out := make([][]string, 0, len(prefs.Meals.Days))
+			for _, day := range prefs.Meals.Days {
+				out = append(out, append([]string{}, day...))
+			}
+			return out
+		}(),
 		Servings:     prefs.Servings, ServingsAuto: prefs.ServingsAuto,
 		WeekdayMaxMin: prefs.WeekdayMaxMin, WeekendMaxMin: prefs.WeekendMaxMin, BreakfastMaxMin: prefs.BreakfastMaxMin,
 		AgentPlanner: prefs.AgentPlanner, AgentConfigured: prefs.AgentConfigured,

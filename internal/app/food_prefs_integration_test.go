@@ -53,7 +53,7 @@ func TestFoodPrefsHTTP(t *testing.T) {
 	if status, body = env.api(http.MethodPatch, base, owner, `{"weekday_max_min":30,"onboarded":true}`); status != http.StatusOK {
 		t.Fatalf("PATCH prefs = %d %s", status, body)
 	}
-	status, body = env.api(http.MethodPatch, base, friendSession.Token, `{"timezone":"Asia/Almaty","meals":{"weekend":["breakfast","dinner"]}}`)
+	status, body = env.api(http.MethodPatch, base, friendSession.Token, `{"timezone":"Asia/Almaty","meals":{"days":[["breakfast","lunch","dinner"],["breakfast","lunch","dinner"],["breakfast","lunch","dinner"],["breakfast","lunch","dinner"],["breakfast","lunch","dinner"],["breakfast","dinner"],["breakfast","dinner"]]}}`)
 	if status != http.StatusOK {
 		t.Fatalf("PATCH prefs by a member = %d %s", status, body)
 	}
@@ -62,13 +62,12 @@ func TestFoodPrefsHTTP(t *testing.T) {
 		WeekdayMaxMin int    `json:"weekday_max_min"`
 		OnboardedAt   string `json:"onboarded_at"`
 		Meals         struct {
-			Weekday []string `json:"weekday"`
-			Weekend []string `json:"weekend"`
+			Days [][]string `json:"days"`
 		} `json:"meals"`
 	}
 	_ = json.Unmarshal([]byte(body), &prefs)
 	if prefs.Timezone != "Asia/Almaty" || prefs.WeekdayMaxMin != 30 || prefs.OnboardedAt == "" ||
-		len(prefs.Meals.Weekday) != 3 || len(prefs.Meals.Weekend) != 2 {
+		len(prefs.Meals.Days) != 7 || len(prefs.Meals.Days[0]) != 3 || len(prefs.Meals.Days[5]) != 2 {
 		t.Errorf("prefs = %s", body)
 	}
 	if status, body = env.api(http.MethodPatch, base, owner, `{"timezone":"Mars/Base"}`); status != http.StatusBadRequest {

@@ -188,6 +188,45 @@ func TestPlanCookAhead(t *testing.T) {
 	}
 }
 
+// TestPlanNeverPlacesUnscheduledSlots: with a per-day schedule (Wednesday
+// lunch is off), no assignment — including cook-ahead leftovers, which
+// probe future days — may land outside the scheduled slots.
+func TestPlanNeverPlacesUnscheduledSlots(t *testing.T) {
+	in := baseInput()
+	mon := monday()
+	in.Days = []suggest.MealDay{
+		{Day: mon, Meals: []string{"lunch"}},
+		{Day: mon.AddDate(0, 0, 1), Meals: []string{"lunch"}},
+		{Day: mon.AddDate(0, 0, 2), Meals: []string{"dinner"}}, // Wednesday lunch off
+		{Day: mon.AddDate(0, 0, 3), Meals: []string{"lunch"}},
+		{Day: mon.AddDate(0, 0, 4), Meals: []string{"lunch"}},
+		{Day: mon.AddDate(0, 0, 5), Meals: []string{"lunch"}},
+		{Day: mon.AddDate(0, 0, 6), Meals: []string{"lunch"}},
+	}
+	out := suggest.Plan(in)
+	scheduled := map[string]bool{}
+	for _, d := range in.Days {
+		for _, m := range d.Meals {
+			scheduled[d.Day.Format("2006-01-02")+" "+m] = true
+		}
+	}
+	cookAhead := false
+	for _, s := range out.Slots {
+		if s.RecipeID == "" {
+			continue
+		}
+		if !scheduled[s.Day.Format("2006-01-02")+" "+s.Meal] {
+			t.Errorf("assignment outside the schedule: %s %s leftover=%v", s.Day.Format("2006-01-02"), s.Meal, s.Leftover)
+		}
+		if s.Leftover {
+			cookAhead = true
+		}
+	}
+	if !cookAhead {
+		t.Fatal("no cook-ahead leftover in the output, want the probe exercised")
+	}
+}
+
 func TestPlanFishAndLegumeFixup(t *testing.T) {
 	in := baseInput()
 	in.Candidates = []suggest.Candidate{

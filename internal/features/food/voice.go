@@ -406,10 +406,7 @@ func (s *Service) voiceCandidates(ctx context.Context, userID, workspaceID, week
 	var out []voiceSlotCandidates
 	for d := 0; d < 7; d++ {
 		day := monday.AddDate(0, 0, d)
-		meals := prefs.Meals.Weekday
-		if day.Weekday() == time.Saturday || day.Weekday() == time.Sunday {
-			meals = prefs.Meals.Weekend
-		}
+		meals := mealsOfDay(prefs, day)
 		for _, slot := range meals {
 			alt, err := s.SlotAlternatives(ctx, userID, workspaceID, formatPlanDay(day), slot, nil)
 			if err != nil || len(alt.Items) == 0 {

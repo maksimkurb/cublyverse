@@ -121,7 +121,7 @@ function snapshot(sections: Partial<FoodStreamSnapshot> = {}): FoodStreamSnapsho
     prefs: {
       timezone: "Europe/Moscow",
       equipment: [],
-      meals: { weekday: [], weekend: [] },
+      meals: { days: [[], [], [], [], [], [], []] },
       servings: 2,
       servings_auto: true,
       weekday_max_min: 45,

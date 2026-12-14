@@ -223,7 +223,7 @@ MCP-инструменты с аргументом `space`, свой `Service.Re
 | Поле | По умолчанию |
 |---|---|
 | `timezone` | пояс браузера первого, кто открыл модуль; до этого `Europe/Moscow` |
-| `meals` | будни и выходные: `breakfast`, `lunch`, `dinner` |
+| `meals` | каждый день недели: `breakfast`, `lunch`, `dinner` |
 | `servings` | `NULL` — текущее число участников пространства; число — заданное вручную |
 | `weekday_max_min` / `weekend_max_min` | 45 / 90 |
 | `breakfast_max_min` | 20 (отдельный лимит завтрака, будни и выходные одинаково; рецепты с неизвестным временем на завтрак не предлагаются) |
@@ -236,8 +236,12 @@ MCP-инструменты с аргументом `space`, свой `Service.Re
 ### Формы JSONB
 
 ```text
-food_prefs.meals          пример: { weekday: ["breakfast","lunch","dinner"], weekend: ["breakfast","dinner"] }
-                          коды приёмов: breakfast, lunch, dinner, snack
+food_prefs.meals          пример: { days: [["breakfast","lunch","dinner"], ["breakfast","lunch","dinner"], ["breakfast","lunch","dinner"], ["breakfast","lunch","dinner"], ["breakfast","lunch","dinner"], ["breakfast","dinner"], ["breakfast","dinner"]] }
+                          ровно 7 списков, понедельник..воскресенье (позиционно); пустой список — выходной день.
+                          В расписании только breakfast, lunch, dinner: snack генерация никогда не
+                          планирует и не создаёт — перекус ставится вручную по запросу (кнопка дня
+                          на экране недели, замены слота snack). Лимиты времени при этом остаются
+                          будни/выходные: суббота и воскресенье живут по weekend_max_min.
 food_member_prefs.notes   [{ id, text, recipe_id?, tags: ["fatty"|"long"|"spicy"|"ing:<id>"], source: "voice"|"ui"|"mcp", at }]
                           причина из списка в UI (FR-REC-6) пишется в feedback.reason и заметкой с тегом;
                           свободный текст — заметка без тегов, на подбор не влияет
@@ -611,8 +615,21 @@ U-2-7). Ссылку даёт пользователь, поэтому:
 
 `POST /plan/generate` записывает план: `mode = empty` заполняет только пустые
 слоты, `mode = all` заменяет записи `planned`; `cooked` и `skipped` не
-трогаются, комментарии остаются. Записи в слотах, которых больше нет в
-`meals`, остаются и показываются отдельно («вне расписания»).
+трогаются, комментарии остаются. Расписание недели — `food_prefs.meals.days`
+(понедельник..воскресенье); подборщик и ИИ-планировщик заполняют только
+слоты этих списков, `snack` в него не входит никогда. Перед записью, в
+обеих режимах, генерация удаляет записи `planned` в слотах
+`breakfast`/`lunch`/`dinner`, которых больше нет в расписании дня
+(день выключили после планирования — иначе такая запись жила бы вечно);
+если удалённая запись — сваренное впрок блюдо (`cook`), удаляются и его
+ещё запланированные остатки (`leftover`) где угодно в неделе, а
+приготовленные остатки остаются. Записи `cooked`/`skipped` генерация не
+удаляет никогда; ручные перекусы (`snack`) не создаются и не удаляются —
+они переживают любую регенерацию. Записи, оставшиеся вне расписания после
+ручной постановки, показываются отдельно («вне расписания»). Лимиты
+времени (`weekday_max_min`/`weekend_max_min`/`breakfast_max_min`) при этом
+остаются будни/выходными: суббота и воскресенье считаются выходными
+независимо от своего списка приёмов.
 
 **ИИ-планировщик (Hermes, опционально).** Когда в пространстве включён
 `food_prefs.agent_planner` и агент настроен на сервере (`FOOD_AGENT_*`),
@@ -1162,7 +1179,7 @@ feedback.set    { recipe_id, stars?, never_suggest?, reason? }
 | `POST /plan/{day}/{slot}/cooked` `{writeoff: [{pantry_id, action, qty?}], version?, op_id?, confirm_unsafe?}` | Приготовлено: `status = cooked`; `action` ∈ `subtract` (по умолчанию количество из рецепта в единице «Дома»; не переводится — ставится `low`), `low`, `out`, `remove`. Запись уже `cooked` или устаревший `version` — `409`, списание не повторяется; повтор с тем же `op_id` (вид `plan.cooked`) возвращает текущую запись. `pantry_id` не из «Дома» пространства — `409 pantry_changed`, ничего не меняется; пустой `writeoff` — без списания. У `leftover` списания нет. |
 | `GET /plan/{day}/{slot}/writeoff` | Список к списанию для стоящего блюда: строки «Дома» пространства, сопоставленные с ингредиентами блюда, с предложенным `subtract` и количеством в единице строки (`need_qty`/`need_unit` в масштабе порций записи; не пересчитывается — `null`). Пустой слот — `404 row_deleted`; у `leftover` и записи без рецепта список пуст. |
 | `POST /plan/{day}/{slot}/alternatives` | Три замены с причинами. |
-| `POST /plan/generate` `{week, mode: empty\|all, seed?}` | Запустить асинхронную сборку недели (§4) и ответить `202` с заданием. Одна `running`-задача на пространство+неделю: повторный `POST`, пока идёт, возвращает ту же задачу. |
+| `POST /plan/generate` `{week, mode: empty\|all, seed?}` | Запустить асинхронную сборку недели (§4) и ответить `202` с заданием. Одна `running`-задача на пространство+неделю: повторный `POST`, пока идёт, возвращает ту же задачу. Перед записью удаляет запланированные записи слотов, которых больше нет в пословном расписании дня (и запланированные остатки удалённого сваренного блюда); перекусы (`snack`) не создаёт и не удаляет. |
 | `GET /plan/generate/{job_id}` | Состояние задачи: `status` (`running`/`done`/`error`), этап по-русски, `progress` 0..1, `agent_used`/`agent_rounds`; завершение шлёт обычный `change` плана по SSE. |
 | `GET /plan/generate/current?week=` | Последняя задача недели (сначала `running`) — возобновить опрос после повторного открытия. |
 | `GET /plan/comments?week=`, `POST /plan/comments`, `DELETE /plan/comments/{cid}` | Комментарии. |
@@ -1173,7 +1190,7 @@ feedback.set    { recipe_id, stars?, never_suggest?, reason? }
 | `POST /shopping/manual`, `POST /shopping/manual/{mid}/adjust`, `DELETE /shopping/manual/{mid}` | Ручные строки. |
 | `PUT /shopping/{product_key}/bought` `{week, bought, op_id}` | Куплено или снять. |
 | `PUT /shopping/{product_key}/override` `{week, qty?, unit?, hidden?}` | Правка вычисленной строки. |
-| `GET /prefs`, `PATCH /prefs`, `GET /prefs/me`, `PATCH /prefs/me`, `DELETE /prefs/me/notes/{nid}` | Настройки и запомненное. `prefs/me` и `members` отдают «не ем»/«не люблю» дважды: `never_ingredients`/`dislike_ingredients` (id для записи) и `never`/`dislike` (`{id, name, aisle}` для показа). |
+| `GET /prefs`, `PATCH /prefs`, `GET /prefs/me`, `PATCH /prefs/me`, `DELETE /prefs/me/notes/{nid}` | Настройки и запомненное. `meals.days` — пословное расписание (7 списков пн..вс, только `breakfast`/`lunch`/`dinner`, пустой день — выходной; `snack` в расписании недопустим). `prefs/me` и `members` отдают «не ем»/«не люблю» дважды: `never_ingredients`/`dislike_ingredients` (id для записи) и `never`/`dislike` (`{id, name, aisle}` для показа). |
 | `GET /ingredients?q=&limit=` | Поиск по справочнику для выбора «не ем»/«не люблю» и форм «Дома»/«Купить»: префикс по имени и синонимам после той же нормализации (`ё` → `е`), триграммный запасной вариант с явными порогами (`similarity > 0.2`, `word_similarity > 0.35`), так что «памидор» находит помидор; только `approved`; пустой запрос — пустой список. Ответ несёт и быстрые количества: `default_qty`/`default_unit` (пин `suggest_qty`/`suggest_unit` справочника или вывод из весов: одна пачка, кило produce, круглое число штук, кило сухого; `null` — без подсказки, как у специй) и `suggestions` (до трёх чипов, первый — `default`). |
 | `GET /stream?week=` | Поток событий (§6). |
 | `POST /voice` | Голос (§7), ответ — поток событий. |

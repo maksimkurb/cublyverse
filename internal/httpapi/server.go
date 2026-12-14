@@ -183,6 +183,9 @@ type FoodService interface {
 	// changes nothing). Failures that the client shows arrive as
 	// *food.VoiceError; anything else is an internal failure.
 	Voice(ctx context.Context, userID, workspaceID string, in food.VoiceInput) (food.VoiceOutcome, error)
+	// VoiceStream is the streaming variant: PCM frames in, NDJSON events
+	// (partials, transcript, reply deltas, done) out.
+	VoiceStream(ctx context.Context, userID, workspaceID string, in food.VoiceStreamInput, emit func(food.VoiceStreamEvent)) (food.VoiceOutcome, error)
 }
 
 // CraftService is the craft supplies business logic. The real implementation is
@@ -357,6 +360,7 @@ func New(deps Deps) http.Handler {
 	}
 	// The voice request speaks SSE too: same registration, same exclusion.
 	apiMux.HandleFunc("POST /workspaces/{id}/food/voice", h.foodVoice)
+	apiMux.HandleFunc("POST /workspaces/{id}/food/voice/stream", h.foodVoiceStream)
 	strict := gen.NewStrictHandlerWithOptions(h, nil, gen.StrictHTTPServerOptions{
 		RequestErrorHandlerFunc:  rejectRequest,
 		ResponseErrorHandlerFunc: failRequest,

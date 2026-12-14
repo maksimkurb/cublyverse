@@ -583,6 +583,60 @@ func TestRecipeCardSourceDisabled(t *testing.T) {
 	}
 }
 
+func TestSearchFavoritesOnlyAndRatedByMe(t *testing.T) {
+	f := newSearchFixture(t)
+	ctx := context.Background()
+	owner, space := f.space(t)
+	borsch := f.ids["borsch"]
+	zucchini := f.ids["zucchini-chicken"]
+	spread := f.ids["zucchini-spread"]
+
+	other := f.user(t, "search-other")
+	if err := f.workspaces.AddMember(ctx, owner, space, other); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.svc.SetFavorite(ctx, owner, space, borsch); err != nil {
+		t.Fatal(err)
+	}
+	five := 5
+	if _, err := f.svc.SetFeedback(ctx, owner, space, zucchini, food.FeedbackInput{Stars: &five}); err != nil {
+		t.Fatal(err)
+	}
+	// The other member rated the spread: rated_by_me must not count it for
+	// the owner, and a never-suggest-only row has no stars either.
+	if _, err := f.svc.SetFeedback(ctx, other, space, spread, food.FeedbackInput{Stars: &five}); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.svc.SetFavorite(ctx, owner, space, spread); err != nil {
+		t.Fatal(err)
+	}
+
+	list, err := f.svc.SearchRecipes(ctx, owner, space, food.SearchFilter{FavoritesOnly: true, Limit: 50})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := titles(list); !slices.Contains(got, "Борщ") || !slices.Contains(got, "Кабачковая икра") || slices.Contains(got, "Кабачки с курицей") {
+		t.Fatalf("favorites_only titles = %v, want Борщ + Кабачковая икра only", got)
+	}
+
+	list, err = f.svc.SearchRecipes(ctx, owner, space, food.SearchFilter{RatedByMe: true, Limit: 50})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := titles(list); len(got) != 1 || got[0] != "Кабачки с курицей" {
+		t.Fatalf("rated_by_me titles = %v, want only the owner's rated dish", got)
+	}
+
+	// The other member sees their own rated dish instead.
+	list, err = f.svc.SearchRecipes(ctx, other, space, food.SearchFilter{RatedByMe: true, Limit: 50})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := titles(list); len(got) != 1 || got[0] != "Кабачковая икра" {
+		t.Fatalf("other rated_by_me titles = %v, want only Кабачковая икра", got)
+	}
+}
+
 func TestSearchForeignSpace(t *testing.T) {
 	f := newSearchFixture(t)
 	ctx := context.Background()

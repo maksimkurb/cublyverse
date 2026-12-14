@@ -60,6 +60,11 @@ type SearchFilter struct {
 	ShowAllEquipment bool
 	// HaveMin keeps recipes with at least this share at home; nil for any.
 	HaveMin *float64
+	// FavoritesOnly keeps only recipes in the space favorites.
+	FavoritesOnly bool
+	// RatedByMe keeps only recipes the caller rated with stars (a feedback
+	// row of the caller with non-null stars, any value).
+	RatedByMe bool
 	// Cursor is the opaque cursor of the previous page, empty for the first.
 	Cursor string
 	// Limit is the page size.
@@ -256,6 +261,10 @@ func (s *Service) SearchRecipes(ctx context.Context, userID, workspaceID string,
 	if err != nil {
 		return RecipeList{}, workspace.ErrNotFound
 	}
+	callerID, err := workspace.ParseID(userID)
+	if err != nil {
+		return RecipeList{}, workspace.ErrNotFound
+	}
 	limit := f.Limit
 	if limit <= 0 {
 		limit = DefaultSearchLimit
@@ -311,6 +320,7 @@ func (s *Service) SearchRecipes(ctx context.Context, userID, workspaceID string,
 				Labels: orEmpty(labels), DishTypes: orEmpty(dishTypes),
 				HasAllergy: hasAllergy, Allergens: orEmpty(allergens), NeverIds: orEmpty(neverIDs),
 				IngredientIds: orEmpty(ingredientIDs), Equipment: orEmpty(prefs.Equipment),
+				FavoritesOnly: f.FavoritesOnly, RatedByMe: f.RatedByMe, CallerID: callerID,
 			})
 		} else {
 			hidden, err = q.CountFoodRecipesMissingEquipment(ctx, db.CountFoodRecipesMissingEquipmentParams{
@@ -318,6 +328,7 @@ func (s *Service) SearchRecipes(ctx context.Context, userID, workspaceID string,
 				Labels: orEmpty(labels), DishTypes: orEmpty(dishTypes),
 				HasAllergy: hasAllergy, Allergens: orEmpty(allergens), NeverIds: orEmpty(neverIDs),
 				IngredientIds: orEmpty(ingredientIDs), Equipment: orEmpty(prefs.Equipment),
+				FavoritesOnly: f.FavoritesOnly, RatedByMe: f.RatedByMe, CallerID: callerID,
 			})
 		}
 		if err != nil {
@@ -345,6 +356,7 @@ func (s *Service) SearchRecipes(ctx context.Context, userID, workspaceID string,
 				Labels: orEmpty(labels), DishTypes: orEmpty(dishTypes),
 				HasAllergy: hasAllergy, Allergens: orEmpty(allergens), NeverIds: orEmpty(neverIDs),
 				IngredientIds: orEmpty(ingredientIDs), Equipment: orEmpty(prefs.Equipment),
+				FavoritesOnly: f.FavoritesOnly, RatedByMe: f.RatedByMe, CallerID: callerID,
 				RequireEquipment: !f.ShowAllEquipment,
 				ScoreCursor:      float64Ptr(cursorPos.Value, f.Cursor != ""),
 				ViewsCursor:      int64Ptr(cursorPos.Views, f.Cursor != ""),
@@ -363,6 +375,7 @@ func (s *Service) SearchRecipes(ctx context.Context, userID, workspaceID string,
 				Labels: orEmpty(labels), DishTypes: orEmpty(dishTypes),
 				HasAllergy: hasAllergy, Allergens: orEmpty(allergens), NeverIds: orEmpty(neverIDs),
 				IngredientIds: orEmpty(ingredientIDs), Equipment: orEmpty(prefs.Equipment),
+				FavoritesOnly: f.FavoritesOnly, RatedByMe: f.RatedByMe, CallerID: callerID,
 				RequireEquipment: !f.ShowAllEquipment,
 				RatingCursor:     float64Ptr(cursorPos.Value, f.Cursor != "" || cursorPos.Value != 0),
 				ViewsCursor:      int64Ptr(cursorPos.Views, f.Cursor != "" || cursorPos.Value != 0),

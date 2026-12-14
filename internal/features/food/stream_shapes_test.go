@@ -115,7 +115,7 @@ func TestStreamShapesMatchREST(t *testing.T) {
 			t.Fatalf("%s: invalid JSON: %v", name, err)
 		}
 		for key, value := range decoded {
-			if value == nil && key != "onboarded_at" && key != "expires_on" && key != "unit" {
+			if value == nil && key != "onboarded_at" && key != "expires_on" && key != "unit" && key != "fiber_goal_g" {
 				t.Errorf("%s: key %q is null", name, key)
 			}
 		}

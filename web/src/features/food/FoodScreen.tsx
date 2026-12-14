@@ -132,17 +132,15 @@ export default function FoodScreen() {
 
   return (
     <div className="page">
-      {recipeMatch === null && (
+      {recipeMatch === null && settingsMatch === null && (
         <header className="page__head page__head--food">
           <div className="food-tabs">
             <Segmented label="Раздел" value={tab} options={TABS} onChange={setTab} />
           </div>
           <PresenceBar members={presence} selfId={self?.id ?? null} />
-          {settingsMatch === null && (
-            <button type="button" className="cv-iconbtn" aria-label="Настройки" onClick={() => navigate("/food/settings")}>
-              <IconSettings />
-            </button>
-          )}
+          <button type="button" className="cv-iconbtn" aria-label="Настройки" onClick={() => navigate("/food/settings")}>
+            <IconSettings />
+          </button>
         </header>
       )}
 

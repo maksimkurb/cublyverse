@@ -240,6 +240,7 @@ func FoodPrefsToAPI(prefs Prefs, diets []MemberDiet) gen.FoodPrefs {
 		WeekdayMaxMin:   prefs.WeekdayMaxMin,
 		WeekendMaxMin:   prefs.WeekendMaxMin,
 		BreakfastMaxMin: prefs.BreakfastMaxMin,
+		FiberGoalG:      prefs.FiberGoalG,
 		CuisinesPrefer:  NonNilStrings(prefs.CuisinesPrefer),
 		CuisinesAvoid:   NonNilStrings(prefs.CuisinesAvoid),
 		AisleOrder:      NonNilStrings(prefs.AisleOrder),

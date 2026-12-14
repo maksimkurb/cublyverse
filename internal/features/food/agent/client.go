@@ -33,6 +33,9 @@ type Config struct {
 	Profile string
 	APIKey  string
 	Model   string
+	// Protocol selects the STT wire protocol ("openai" HTTP — the default —
+	// or "wyoming" TCP for STT clients; chat clients ignore it).
+	Protocol string
 	// Timeout bounds one call, connection to last byte. Zero means 30 s.
 	Timeout time.Duration
 	// HTTPClient is optional; tests may inject one.

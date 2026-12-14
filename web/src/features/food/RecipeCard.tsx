@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import type {
   FoodMeal,
@@ -8,6 +8,7 @@ import type {
 import { describeApiError } from "../../api/errors";
 import { useHost } from "../../host/HostContext";
 import { Button, Checkbox, Notice, Sheet, TextField } from "../../ui/controls";
+import { pushToast } from "../../ui/toasts";
 import {
   allergenLabel,
   cuisineLabel,
@@ -322,7 +323,10 @@ function PlanDialog({
 
 type ReasonMode = "none" | "fatty" | "long" | "spicy" | "dislike" | "text";
 
-/** Rating, «больше не предлагать» and the reason; replaces the whole row. */
+/** Rating, «больше не предлагать» and the reason; replaces the whole row.
+ * Instant save: a star tap PUTs at once (reason/never included), a reason or
+ * never change re-saves while rated, rapid taps queue sequentially
+ * (last click wins). Before the first star everything stays local. */
 function FeedbackSection({ workspaceId, card }: { workspaceId: string; card: FoodRecipeCardData }) {
   const host = useHost();
   const feedback = useSetFoodFeedback();
@@ -335,42 +339,75 @@ function FeedbackSection({ workspaceId, card }: { workspaceId: string; card: Foo
     card.my_reason !== null && card.my_reason.startsWith("dislike:") ? card.my_reason.slice("dislike:".length) : "",
   );
   const [note, setNote] = useState(card.my_note ?? "");
-  const [busy, setBusy] = useState(false);
-  const [saved, setSaved] = useState<string | null>(null);
+  const queueRef = useRef<Promise<unknown>>(Promise.resolve());
 
   const recognized = card.ingredients.filter((line) => line.ingredient_id !== null);
 
-  async function submit() {
-    setBusy(true);
-    setSaved(null);
-    try {
-      const reason =
-        mode === "fatty" || mode === "long" || mode === "spicy"
-          ? mode
-          : mode === "dislike" && dislikeId !== ""
-            ? `dislike:${dislikeId}`
-            : null;
-      await feedback.mutateAsync({
-        params: { path: { id: workspaceId, rid: card.id } },
-        body: {
-          stars: stars === 0 ? null : stars,
-          never_suggest: never,
-          reason,
-          note: mode === "text" && note.trim() !== "" ? note.trim() : null,
-        },
-      });
-      host.haptic("success");
-      setSaved("Оценка сохранена: звёзды и «больше не предлагать» видны всем, причина — только вам.");
-    } catch (cause) {
-      host.haptic("error");
-      await host.showAlert(`Не удалось сохранить оценку: ${describeApiError(cause)}`);
-    } finally {
-      setBusy(false);
+  function reasonOf(nextMode: ReasonMode, nextDislikeId: string): string | null {
+    return nextMode === "fatty" || nextMode === "long" || nextMode === "spicy"
+      ? nextMode
+      : nextMode === "dislike" && nextDislikeId !== ""
+        ? `dislike:${nextDislikeId}`
+        : null;
+  }
+
+  function save(next: { stars: number; never: boolean; mode: ReasonMode; dislikeId: string; note: string }) {
+    const run = async () => {
+      try {
+        await feedback.mutateAsync({
+          params: { path: { id: workspaceId, rid: card.id } },
+          body: {
+            stars: next.stars === 0 ? null : next.stars,
+            never_suggest: next.never,
+            reason: reasonOf(next.mode, next.dislikeId),
+            note: next.mode === "text" && next.note.trim() !== "" ? next.note.trim() : null,
+          },
+        });
+        host.haptic("success");
+        pushToast("Оценка сохранена.");
+      } catch (cause) {
+        host.haptic("error");
+        pushToast(`Не удалось сохранить оценку: ${describeApiError(cause)}`);
+      }
+    };
+    queueRef.current = queueRef.current.then(run, run);
+    void queueRef.current;
+  }
+
+  function pickStars(value: number) {
+    setStars(value);
+    save({ stars: value, never, mode, dislikeId, note });
+  }
+
+  function pickNever(value: boolean) {
+    setNever(value);
+    if (stars > 0) {
+      save({ stars, never: value, mode, dislikeId, note });
+    }
+  }
+
+  function pickMode(nextMode: ReasonMode) {
+    setMode(nextMode);
+    if (stars > 0) {
+      save({ stars, never, mode: nextMode, dislikeId, note });
+    }
+  }
+
+  function pickDislike(value: string) {
+    setDislikeId(value);
+    if (stars > 0) {
+      save({ stars, never, mode, dislikeId: value, note });
+    }
+  }
+
+  function saveNote() {
+    if (stars > 0) {
+      save({ stars, never, mode, dislikeId, note });
     }
   }
 
   return (
-    <section aria-label="Оценка блюда">
+    <section aria-label="Оценка блюда" className="food-rating">
       <h3 className="page__subtitle">Оценка</h3>
       {card.feedback.length > 0 && (
         <ul className="card-list" aria-label="Оценки участников">
@@ -393,14 +430,14 @@ function FeedbackSection({ workspaceId, card }: { workspaceId: string; card: Foo
             className="food-stars__btn"
             aria-pressed={stars === value}
             aria-label={`Оценить на ${value}`}
-            onClick={() => setStars(value)}
+            onClick={() => pickStars(value)}
           >
             <span aria-hidden="true">{value <= stars ? "★" : "☆"}</span>
           </button>
         ))}
       </div>
       <label className="food-check">
-        <Checkbox checked={never} onCheckedChange={setNever} aria-label="Больше не предлагать" />
+        <Checkbox checked={never} onCheckedChange={pickNever} aria-label="Больше не предлагать" />
         <span>Больше не предлагать</span>
       </label>
       <fieldset className="food-reasons">
@@ -421,7 +458,7 @@ function FeedbackSection({ workspaceId, card }: { workspaceId: string; card: Foo
               type="button"
               className="cv-btn cv-btn--s"
               aria-pressed={mode === value}
-              onClick={() => setMode(value)}
+              onClick={() => pickMode(value)}
             >
               {label}
             </button>
@@ -433,7 +470,7 @@ function FeedbackSection({ workspaceId, card }: { workspaceId: string; card: Foo
             <select
               className="cv-input cv-input--select"
               value={dislikeId}
-              onChange={(event) => setDislikeId(event.target.value)}
+              onChange={(event) => pickDislike(event.target.value)}
             >
               <option value="">Выберите из рецепта</option>
               {recognized.map((line) => (
@@ -445,13 +482,17 @@ function FeedbackSection({ workspaceId, card }: { workspaceId: string; card: Foo
           </label>
         )}
         {mode === "text" && (
-          <TextField label="Заметка" placeholder="Например: в следующий раз меньше соли" value={note} maxLength={1000} onChange={(event) => setNote(event.target.value)} />
+          <TextField
+            label="Заметка"
+            placeholder="Например: в следующий раз меньше соли"
+            value={note}
+            maxLength={1000}
+            onChange={(event) => setNote(event.target.value)}
+            onBlur={saveNote}
+          />
         )}
       </fieldset>
-      {saved !== null && <p className="page__state" role="status">{saved}</p>}
-      <Button size="s" loading={busy} onClick={() => void submit()}>
-        Сохранить оценку
-      </Button>
+      <p className="page__state">Оценка сохраняется сразу по нажатию на звезду.</p>
     </section>
   );
 }

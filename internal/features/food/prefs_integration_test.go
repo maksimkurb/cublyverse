@@ -177,23 +177,26 @@ func TestUpdatePrefsValidatesCodes(t *testing.T) {
 	f := newPrefsFixture(t)
 	ctx := context.Background()
 	bad := map[string]food.PrefsPatch{
-		"unknown equipment":  {Equipment: strs("stove", "laser")},
-		"unknown cuisine":    {CuisinesPrefer: strs("martian")},
-		"neutral in prefer":  {CuisinesPrefer: strs("other")},
-		"neutral in avoid":   {CuisinesAvoid: strs("other")},
-		"unknown aisle":      {AisleOrder: strs("nowhere")},
-		"unknown meal":       {Meals: &food.MealsPatch{Days: &[][]string{{"brunch"}, {}, {}, {}, {}, {}, {}}}},
-		"snack in schedule":  {Meals: &food.MealsPatch{Days: &[][]string{{"snack"}, {}, {}, {}, {}, {}, {}}}},
-		"six day lists":      {Meals: &food.MealsPatch{Days: &[][]string{{}, {}, {}, {}, {}, {}}}},
-		"eight day lists":    {Meals: &food.MealsPatch{Days: &[][]string{{}, {}, {}, {}, {}, {}, {}, {}}}},
-		"unknown time zone":  {Timezone: ptr("Mars/Base")},
-		"empty time zone":    {Timezone: ptr("")},
-		"zero servings":      {Servings: ptr(0)},
-		"huge servings":      {Servings: ptr(1000)},
-		"zero limit":         {WeekdayMaxMin: ptr(0)},
+		"unknown equipment":    {Equipment: strs("stove", "laser")},
+		"unknown cuisine":      {CuisinesPrefer: strs("martian")},
+		"neutral in prefer":    {CuisinesPrefer: strs("other")},
+		"neutral in avoid":     {CuisinesAvoid: strs("other")},
+		"unknown aisle":        {AisleOrder: strs("nowhere")},
+		"unknown meal":         {Meals: &food.MealsPatch{Days: &[][]string{{"brunch"}, {}, {}, {}, {}, {}, {}}}},
+		"snack in schedule":    {Meals: &food.MealsPatch{Days: &[][]string{{"snack"}, {}, {}, {}, {}, {}, {}}}},
+		"six day lists":        {Meals: &food.MealsPatch{Days: &[][]string{{}, {}, {}, {}, {}, {}}}},
+		"eight day lists":      {Meals: &food.MealsPatch{Days: &[][]string{{}, {}, {}, {}, {}, {}, {}, {}}}},
+		"unknown time zone":    {Timezone: ptr("Mars/Base")},
+		"empty time zone":      {Timezone: ptr("")},
+		"zero servings":        {Servings: ptr(0)},
+		"huge servings":        {Servings: ptr(1000)},
+		"zero limit":           {WeekdayMaxMin: ptr(0)},
 		"zero breakfast limit": {BreakfastMaxMin: ptr(0)},
-		"servings both ways": {Servings: ptr(3), ServingsAuto: true},
-		"prefer and avoid":   {CuisinesPrefer: strs("russian"), CuisinesAvoid: strs("russian")},
+		"servings both ways":   {Servings: ptr(3), ServingsAuto: true},
+		"zero fiber goal":      {FiberGoalG: ptr(0)},
+		"huge fiber goal":      {FiberGoalG: ptr(201)},
+		"fiber both ways":      {FiberGoalG: ptr(10), FiberGoalClear: true},
+		"prefer and avoid":     {CuisinesPrefer: strs("russian"), CuisinesAvoid: strs("russian")},
 	}
 	for name, patch := range bad {
 		before := f.notifier.count()
@@ -206,6 +209,40 @@ func TestUpdatePrefsValidatesCodes(t *testing.T) {
 	}
 	if n := f.count(t, "food_prefs"); n != 0 {
 		t.Errorf("food_prefs has %d rows after refused patches, want none", n)
+	}
+}
+
+func TestUpdatePrefsFiberGoal(t *testing.T) {
+	f := newPrefsFixture(t)
+	ctx := context.Background()
+	prefs, err := f.svc.Prefs(ctx, f.owner, f.space)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if prefs.FiberGoalG != nil {
+		t.Fatalf("default fiber goal = %v, want nil (no goal)", *prefs.FiberGoalG)
+	}
+	prefs, err = f.svc.UpdatePrefs(ctx, f.owner, f.space, food.PrefsPatch{FiberGoalG: ptr(25)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if prefs.FiberGoalG == nil || *prefs.FiberGoalG != 25 {
+		t.Fatalf("fiber goal = %v, want 25", prefs.FiberGoalG)
+	}
+	// An unrelated patch keeps the goal.
+	prefs, err = f.svc.UpdatePrefs(ctx, f.owner, f.space, food.PrefsPatch{WeekdayMaxMin: ptr(30)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if prefs.FiberGoalG == nil || *prefs.FiberGoalG != 25 {
+		t.Fatalf("fiber goal after unrelated patch = %v, want 25", prefs.FiberGoalG)
+	}
+	prefs, err = f.svc.UpdatePrefs(ctx, f.owner, f.space, food.PrefsPatch{FiberGoalClear: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if prefs.FiberGoalG != nil {
+		t.Fatalf("fiber goal after clear = %v, want nil", *prefs.FiberGoalG)
 	}
 }
 

@@ -71,8 +71,12 @@ func (h *handlers) GenerateFoodPlan(ctx context.Context, request gen.GenerateFoo
 		return gen.GenerateFoodPlan400JSONResponse(errorPayload(codeBadRequest, msgBadRequest)), nil
 	}
 	b := request.Body
+	balance := ""
+	if b.Balance != nil {
+		balance = string(*b.Balance)
+	}
 	job, _, err := h.deps.Food.StartGenerationJob(ctx, principal, request.Id, food.GenerateInput{
-		Week: b.Week.Format("2006-01-02"), Mode: string(b.Mode), Seed: b.Seed,
+		Week: b.Week.Format("2006-01-02"), Mode: string(b.Mode), Seed: b.Seed, Balance: balance,
 	})
 	if err != nil {
 		switch status, code, message, _ := planFailure(err); status {

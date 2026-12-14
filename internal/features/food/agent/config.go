@@ -14,7 +14,7 @@ import (
 // client gets the planner timeout: step markup is a background job, and a
 // Hermes call with its huge baseline prompt does not fit the 25 s voice timeout.
 func FromConfig(c config.FoodConfig, logger *slog.Logger) (stt *STT, chat *Chat, enrich *Chat) {
-	stt = NewSTT(Config{BaseURL: c.STT.BaseURL, APIKey: c.STT.APIKey, Model: c.STT.Model, Timeout: c.STTTimeout, Logger: logger})
+	stt = NewSTT(Config{BaseURL: c.STT.BaseURL, APIKey: c.STT.APIKey, Model: c.STT.Model, Protocol: c.STTProtocol, Timeout: c.STTTimeout, Logger: logger})
 	chat = NewChat(Config{BaseURL: c.Agent.BaseURL, Profile: c.AgentProfile, APIKey: c.Agent.APIKey, Model: c.Agent.Model, Timeout: c.AgentTimeout, Logger: logger})
 	enrichTimeout := c.AgentTimeout
 	if c.PlannerTimeout > enrichTimeout {

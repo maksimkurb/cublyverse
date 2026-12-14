@@ -185,7 +185,7 @@ MCP-инструменты с аргументом `space`, свой `Service.Re
 
 | Таблица | Поля | Ключи и ограничения |
 |---|---|---|
-| `food_prefs` | `workspace_id`, `timezone`, `equipment[]`, `meals jsonb`, `servings`, `weekday_max_min`, `weekend_max_min`, `breakfast_max_min`, `agent_planner`, `cuisines_prefer[]`, `cuisines_avoid[]`, `aisle_order[]`, `onboarded_at NULL`, `updated_at` | PK `workspace_id`. Общая часть опроса показывается, пока `onboarded_at` пуст; пройденный или пропущенный опрос его ставит. `agent_planner` — «ИИ-планировщик» (§4), по умолчанию `false`. |
+| `food_prefs` | `workspace_id`, `timezone`, `equipment[]`, `meals jsonb`, `servings`, `weekday_max_min`, `weekend_max_min`, `breakfast_max_min`, `fiber_goal_g NULL`, `agent_planner`, `cuisines_prefer[]`, `cuisines_avoid[]`, `aisle_order[]`, `onboarded_at NULL`, `updated_at` | PK `workspace_id`. Общая часть опроса показывается, пока `onboarded_at` пуст; пройденный или пропущенный опрос его ставит. `agent_planner` — «ИИ-планировщик» (§4), по умолчанию `false`. `fiber_goal_g` — суточная цель по клетчатке, г (00043, проверка `> 0` или `NULL`); `NULL` — цели нет (§4). |
 | `food_generation_jobs` | `id`, `workspace_id`, `user_id`, `week`, `mode`, `status`, `stage`, `progress`, `error NULL`, `agent_used`, `agent_rounds`, `created_at`, `updated_at` | Асинхронная генерация недели с настоящим прогрессом (§10). `status` ∈ `running`, `done`, `error`; частичный уникальный индекс — не больше одной `running` на пространство+неделю. Запись, которую никто не обновлял > 10 минут, при чтении помечается `error`. |
 | `food_member_prefs` | `workspace_id`, `user_id`, `allergens[]`, `never_ingredients[]`, `dislike_ingredients[]`, `notes jsonb`, `notify jsonb`, `onboarded_at NULL`, `updated_at` | PK `(workspace_id, user_id)`. Личная часть опроса — пока `onboarded_at` пуст. |
 | `food_recipe_feedback` | `workspace_id`, `recipe_id`, `user_id`, `stars NULL`, `never_suggest`, `reason NULL`, `note NULL`, `updated_at` | PK `(workspace_id, recipe_id, user_id)`. `stars` и `never_suggest` видны всем участникам, `reason` и `note` — только автору (FR-COLLAB-5). |
@@ -227,6 +227,7 @@ MCP-инструменты с аргументом `space`, свой `Service.Re
 | `servings` | `NULL` — текущее число участников пространства; число — заданное вручную |
 | `weekday_max_min` / `weekend_max_min` | 45 / 90 |
 | `breakfast_max_min` | 20 (отдельный лимит завтрака, будни и выходные одинаково; рецепты с неизвестным временем на завтрак не предлагаются) |
+| `fiber_goal_g` | `NULL` — цели по клетчатке нет; разовый баланс `fiber` при генерации без префа берёт `FiberRunGoalG = 30` г/день только для этого запуска |
 | `agent_planner` | `false` («ИИ-планировщик» выключен) |
 | `equipment` | `stove`, `oven`, `blender`, `mixer` |
 | `aisle_order` | порядок `food_aisles.sort` |
@@ -627,6 +628,7 @@ and return only the corrected JSON.» Вторая неудача отбрасы
    | в `food_known_dishes(liked)` / `avoid` | +2 / −3 |
    | кухня в `cuisines_prefer` / `cuisines_avoid` | +1 / −3 |
    | ярлык `fiber_high`, `low_fat` | +0,5 каждый |
+   | клетчатка при заданной цели (`fiber_goal_g`, см. ниже) | `FiberGoalWeight (2.0) × clamp(клетчатка/цель, 0, 1)`; неизвестная клетчатка — 0 без штрафа |
    | доля ингредиентов, которые есть дома (`have`; базовые — есть, пока нет `out`) | +2 × доля |
    | продукт дома со сроком от 0 до 3 дней от сегодня (просроченные — 0) | +2 |
    | `dislike_ingredients` участника | −2 за каждый |
@@ -640,6 +642,18 @@ and return only the corrected JSON.» Вторая неудача отбрасы
    от окна повтора, — но сами в счётчики недели попадают. Бонус супа (+1,5)
    ниже `known liked` (+2): любимое известное блюдо проигрывать супу только
    из-за бонуса не должно при равных рейтингах.
+
+   **Цель по клетчатке.** Преференс пространства `food_prefs.fiber_goal_g`
+   (г/день, `NULL` — цели нет) задаёт цель по умолчанию; генерация может
+   переопределить её на один запуск балансом `balance: "fiber"` («Неделя с
+   упором на клетчатку» в меню недели): действующая цель запуска — преф,
+   когда задан, иначе `FiberRunGoalG = 30` г/день (константа в пакете
+   food). Без переопределения действует только преф. Пока цель > 0,
+   мучной штраф применяется и на завтраках, а счётчик недели учитывает
+   мучные завтраки наравне с обедом и ужином (раньше — только обед+ужин);
+   потолки мучного при этом не меняются и по-прежнему касаются только
+   обеда+ужина. Неизвестная клетчатка кандидата бонуса не получает и не
+   штрафуется. Причина выбора называет клетчатку («клетчатка 6 г»).
 
 3. **Неделя** — жадный проход по дням, начиная с сегодняшнего (прошедшие
    дни недели не заполняются), внутри дня — в порядке приёмов. Один
@@ -1011,7 +1025,9 @@ Claude Code и другие — меняет данные только чере�
 ```text
 WebApp ─ JSON {audio_base64+mime | text, screen, week, recipe_id?, step?} ─► POST /api/v1/workspaces/{id}/food/voice
                     │
-                    ├─► STT: POST {FOOD_STT_BASE_URL}/v1/audio/transcriptions (language=ru) → текст
+                    ├─► STT: POST {FOOD_STT_BASE_URL}/v1/audio/transcriptions (language=ru) → текст,
+                    │     либо протокол Wyoming (TCP, `FOOD_STT_PROTOCOL=wyoming`):
+                    │     audio-start/audio-chunk/audio-stop, ответ — transcript-chunk + transcript
                     │     ─► клиенту событие transcript
                     │
                     ├─► LLM: POST {FOOD_AGENT_BASE_URL}/v1/chat/completions
@@ -1030,7 +1046,22 @@ WebApp ─ JSON {audio_base64+mime | text, screen, week, recipe_id?, step?} ─�
 
 - Запрос — JSON, а не multipart: `sessionMiddleware` отвергает изменяющие
   запросы cookie-сессии не в `application/json`. Аудио до 60 с и 2 МБ до
-  кодирования; `webm/opus` из `MediaRecorder` уходит в STT как есть.
+  кодирования; WebApp записывает PCM16 через WebAudio (ресамплинг в
+  16000 Гц монооборот) и шлёт WAV одним запросом либо потоком (ниже).
+  `webm/opus` из `MediaRecorder` по-прежнему принимает путь OpenAI-STT.
+- **Потоковый голос** (`POST /food/voice/stream`): тело запроса — сырой
+  PCM16LE моно 16000 Гц потоком (`audio/L16; rate=16000; channels=1`),
+  EOF завершает фразу; экранный контекст — query-параметры. Ответ —
+  `application/x-ndjson`: `partial {text}` (промежуточные расшифровки
+  Wyoming `transcript-chunk`), `transcript {text}` (финальная),
+  `reply_delta {text}` (поток ответа агента, поле `reply` JSON-режима;
+  недостоверный кусок просто пропускается — авторитетен `done`),
+  `done {outcome}` (тот же исход, что у одноразового пути) и
+  `error {code}`. Проверка предложения та же; при ошибке валидации
+  ничего не пишется. Деградация: STT без partials — только `transcript`;
+  чат без SSE — одноразовый `Complete` и `done` без дельт (или одна
+  извлечённая дельта); браузер без потоковой загрузки `fetch` — прежний
+  одноразовый `POST /food/voice` целиком.
 - Вместо аудио можно прислать `text` (до 1 000 символов) — исправленную
   расшифровку (FR-VOICE-8). STT тогда пропускается, событие `transcript`
   повторяет текст; лимит и блокировка считаются так же.
@@ -1196,7 +1227,8 @@ feedback.set    { recipe_id, stars?, never_suggest?, reason? }
 
 | Переменная | Тип и умолчание | Назначение |
 |---|---|---|
-| `FOOD_STT_BASE_URL`, `FOOD_STT_API_KEY`, `FOOD_STT_MODEL` | строки, пусто | Распознавание, адрес без `/v1`. |
+| `FOOD_STT_PROTOCOL` | `openai` \| `wyoming`, по умолчанию `openai` | Протокол распознавания: OpenAI-совместимый HTTP либо Wyoming (TCP). |
+| `FOOD_STT_BASE_URL`, `FOOD_STT_API_KEY`, `FOOD_STT_MODEL` | строки, пусто | Распознавание, адрес без `/v1`. При `wyoming` адрес — `tcp://host:port` (например служба wyoming-gigaam), модель необязательна. |
 | `FOOD_AGENT_BASE_URL`, `FOOD_AGENT_API_KEY`, `FOOD_AGENT_MODEL` | строки, пусто | Агент для голосовых просьб и ИИ-планировщика недели (§4). |
 | `FOOD_AGENT_PLANNER_TIMEOUT` | длительность, `120s` | Таймаут одного вызова ИИ-планировщика: пачки большие, а базовая подсказка Hermes — ~16 тыс. токенов на вызов, поэтому 25 с голосового таймаута мало. |
 | `FOOD_ENRICH_MODEL` | строка, = `FOOD_AGENT_MODEL` | Модель для разметки шагов и справочника (та же ручка). |
@@ -1206,7 +1238,9 @@ feedback.set    { recipe_id, stars?, never_suggest?, reason? }
 | `FOOD_IMPORT_USER_AGENT` | строка, `CublyverseBot/1.0 (+<PUBLIC_BASE_URL>)` | **После выпуска** (F2-3). User-Agent обхода сайтов; владелец может заменить. |
 
 Голос доступен, если заданы обе ручки; это отражает `GET /me` →
-`features.food_voice`, и WebApp скрывает микрофон без него.
+`features.food_voice`, и WebApp скрывает микрофон без него. Для Wyoming
+модель распознавания не нужна — только адрес; голос включается по адресу
+STT и паре агента.
 
 ## 9. MCP-инструменты
 

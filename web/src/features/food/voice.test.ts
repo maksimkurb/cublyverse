@@ -4,12 +4,18 @@ import { resetSessionState, setSessionToken } from "../../auth/session";
 import type { FoodProposalOp } from "../../api/client";
 import {
   blobToBase64,
+  canStreamVoiceUpload,
   describeProposalOp,
+  encodeWAV,
+  floatToPCM16,
   MAX_VOICE_SECONDS,
   parseVoiceEvent,
+  parseVoiceNDJSONBuffer,
   parseVoiceStreamBuffer,
   pickVoiceMime,
+  resampleLinear,
   sendFoodVoiceRequest,
+  sendFoodVoiceStream,
   voiceErrorText,
   voiceHttpError,
 } from "./voice";
@@ -227,5 +233,81 @@ describe("voice request transport", () => {
   it("reads blobs as base64 without the data-URL prefix", async () => {
     const text = await blobToBase64(new Blob(["abc"], { type: "audio/webm" }));
     expect(text).toBe(btoa("abc"));
+  });
+});
+
+describe("PCM16 helpers", () => {
+  it("resamples 48 kHz down to 16 kHz keeping endpoints", () => {
+    const input = new Float32Array(4800).fill(0.5);
+    const out = resampleLinear(input, 48000, 16000);
+    expect(out.length).toBe(1600);
+    expect(out[0]).toBeCloseTo(0.5);
+    expect(resampleLinear(input, 16000, 16000)).toHaveLength(4800);
+  });
+
+  it("converts floats to little-endian PCM16 with clamping", () => {
+    const bytes = floatToPCM16(new Float32Array([0, 1, -1, 2]));
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    expect(view.getInt16(0, true)).toBe(0);
+    expect(view.getInt16(2, true)).toBe(32767);
+    expect(view.getInt16(4, true)).toBe(-32767);
+    expect(view.getInt16(6, true)).toBe(32767);
+  });
+
+  it("wraps PCM in a WAV header declaring 16 kHz mono", () => {
+    const wav = encodeWAV(new Uint8Array([1, 2, 3, 4]), 16000);
+    const text = new TextDecoder().decode(wav.slice(0, 12));
+    expect(text).toContain("RIFF");
+    const view = new DataView(wav.buffer, wav.byteOffset, wav.byteLength);
+    expect(view.getUint32(24, true)).toBe(16000);
+    expect(view.getUint16(22, true)).toBe(1);
+    expect(view.getUint32(40, true)).toBe(4);
+    expect(wav.length).toBe(48);
+  });
+});
+
+describe("voice NDJSON stream", () => {
+  it("parses complete lines and keeps a split tail", () => {
+    const { events, rest } = parseVoiceNDJSONBuffer(
+      `${JSON.stringify({ type: "partial", text: "бор" })}\n${JSON.stringify({ type: "transcript", text: "борщ" })}\n{"type":"done"`,
+    );
+    expect(events.map((e) => e.kind)).toEqual(["partial", "transcript"]);
+    expect(rest).toContain("done");
+  });
+
+  it("streams events in order and posts PCM with the L16 type", async () => {
+    const lines = [
+      { type: "partial", text: "бор" },
+      { type: "transcript", text: "борщ" },
+      { type: "reply_delta", text: "Запи" },
+      { type: "done", outcome: { transcript: "борщ", reply: "Записала.", proposal: null } },
+    ];
+    const fetchMock = vi.fn(async () =>
+      new Response(lines.map((l) => JSON.stringify(l)).join("\n") + "\n", { status: 200 }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const kinds: string[] = [];
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new Uint8Array([1, 2]));
+        controller.close();
+      },
+    });
+    await sendFoodVoiceStream({
+      spaceId: SPACE,
+      screen: "week",
+      week: "2026-12-14",
+      body,
+      signal: new AbortController().signal,
+      onEvent: (event) => kinds.push(event.kind),
+    });
+    expect(kinds).toEqual(["partial", "transcript", "reply_delta", "done"]);
+    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit & { duplex?: string }];
+    expect(init.duplex).toBe("half");
+    expect((init.headers as Record<string, string>)["Content-Type"]).toContain("audio/L16");
+  });
+
+  it("probes upload-streaming support without throwing", () => {
+    expect(typeof canStreamVoiceUpload()).toBe("boolean");
   });
 });

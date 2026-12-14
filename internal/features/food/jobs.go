@@ -77,6 +77,9 @@ func (s *Service) StartGenerationJob(ctx context.Context, userID, workspaceID st
 	if in.Mode != GenerateEmpty && in.Mode != GenerateAll {
 		return GenerationJob{}, false, invalid("Неизвестный режим «%s».", in.Mode)
 	}
+	if err := checkBalance(in.Balance); err != nil {
+		return GenerationJob{}, false, err
+	}
 	wid, monday, err := s.planWeekRange(ctx, userID, workspaceID, in.Week)
 	if err != nil {
 		return GenerationJob{}, false, err

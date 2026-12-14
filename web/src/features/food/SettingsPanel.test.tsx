@@ -351,9 +351,31 @@ describe("food settings", () => {
           weekend_max_min: 90,
           breakfast_max_min: 20,
           agent_planner: false,
+          fiber_goal_clear: true,
         },
       }),
     );
+  });
+
+  it("saves a fiber goal and clears it when emptied", async () => {
+    const save = vi.fn().mockResolvedValue({});
+    updatePrefsMock.mockReturnValue(castMutation(save));
+    renderWithHost(<SettingsPanel workspaceId="space-1" section="meals" />, makeFakeHost());
+    const region = screen.getByRole("region", { name: "Приёмы пищи и время" });
+    const field = within(region).getByLabelText("Клетчатки в день, г");
+    fireEvent.change(field, { target: { value: "25" } });
+    fireEvent.click(within(region).getByRole("button", { name: "Сохранить" }));
+    await waitFor(() =>
+      expect(save).toHaveBeenCalledWith(expect.objectContaining({ body: expect.objectContaining({ fiber_goal_g: 25 }) })),
+    );
+
+    fireEvent.change(field, { target: { value: "" } });
+    fireEvent.click(within(region).getByRole("button", { name: "Сохранить" }));
+    await waitFor(() =>
+      expect(save).toHaveBeenCalledWith(expect.objectContaining({ body: expect.objectContaining({ fiber_goal_clear: true }) })),
+    );
+    const lastBody = save.mock.calls.at(-1)?.[0]?.body as Record<string, unknown>;
+    expect(lastBody).not.toHaveProperty("fiber_goal_g");
   });
 
   it("shows diet lists by name", () => {

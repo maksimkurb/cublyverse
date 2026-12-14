@@ -2720,6 +2720,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{id}/food/voice/stream": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Streaming voice request (raw PCM in, NDJSON events out)
+         * @description Streaming variant of `foodVoice`: the request body is raw PCM16LE
+         *     mono at 16000 Hz (`Content-Type: audio/L16; rate=16000; channels=1`),
+         *     streamed while recording; body EOF ends the utterance. The answer is
+         *     `application/x-ndjson`, one JSON object per line: `partial {text}`
+         *     for live recognition snippets, `transcript {text}` for the final
+         *     transcript, `reply_delta {text}` for streamed agent reply fragments,
+         *     `done {outcome}` with the same outcome shape as the one-shot voice
+         *     response (transcript plus proposal or reply), and `error {code}`
+         *     with the same codes as `foodVoice`. Nothing is written before the
+         *     agent answer validates, exactly as in the one-shot flow. The screen
+         *     context travels in query parameters because the body is the audio
+         *     stream. Session only: a personal access token gets `403`.
+         *     This operation is excluded from the strict code generation
+         *     (`api/oapi-codegen.yaml`); the handler lives in
+         *     `internal/httpapi/food_voice_stream.go`.
+         */
+        post: operations["foodVoiceStream"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspaces/{id}/food/voice": {
         parameters: {
             query?: never;
@@ -3241,6 +3281,8 @@ export interface components {
             weekend_max_min: number;
             /** @description Cooking time limit for breakfasts, minutes (default 20). Recipes with unknown cooking time are never suggested for breakfast. */
             breakfast_max_min: number;
+            /** @description Daily fiber goal in grams per portion-day for planner scoring; `null` means no goal (no fiber bonus, no breakfast flour penalty). */
+            fiber_goal_g: number | null;
             /** @description Cuisines that are preferred. */
             cuisines_prefer: string[];
             /** @description Cuisines that are not wanted. */
@@ -3276,6 +3318,10 @@ export interface components {
             weekend_max_min?: number;
             /** @description Breakfast max min. */
             breakfast_max_min?: number;
+            /** @description Daily fiber goal in grams. Absent leaves it unchanged; to clear the goal send `fiber_goal_clear: true` (the generated client cannot tell an explicit `null` from an absent field). */
+            fiber_goal_g?: number | null;
+            /** @description `true` clears the fiber goal back to no-goal (`null`), like `servings_auto` does for portions. Cannot combine with `fiber_goal_g`. */
+            fiber_goal_clear?: boolean;
             /** @description Cuisines that are preferred. */
             cuisines_prefer?: string[];
             /** @description Cuisines that are not wanted. */
@@ -4244,6 +4290,11 @@ export interface components {
              * @description Makes the run reproducible: the same `seed` gives the same week. Absent is a random week, and the used `seed` comes back in the answer.
              */
             seed?: number;
+            /**
+             * @description `fiber` runs this generation with a fiber goal: the space `fiber_goal_g` when set, otherwise 30 g/day for this run (`FiberRunGoalG`). Absent means the space default balance (the pref alone).
+             * @enum {string}
+             */
+            balance?: "fiber";
         };
         /** @description Why the planner chose the dish of a slot (or why the slot stayed as it is). */
         FoodPlanSlotReason: {
@@ -9391,6 +9442,10 @@ export interface operations {
                 meal?: "breakfast" | "lunch" | "dinner" | "snack";
                 /** @description `true` (default) hides recipes missing the equipment of the space; `false` shows them with `missing_equipment`. */
                 all_equipment?: boolean;
+                /** @description `true` keeps only recipes in the space favorites (`food_favorites`). */
+                favorites_only?: boolean;
+                /** @description `true` keeps only recipes the caller has rated with stars (a feedback row of the caller with non-null stars). */
+                rated_by_me?: boolean;
                 /** @description Minimum share of ingredients at home, 0 to 1. */
                 have_min?: number;
                 /** @description Opaque cursor from the previous page; absent for the first page. */
@@ -10564,6 +10619,57 @@ export interface operations {
                 };
             };
             /** @description The caller is not the author. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    foodVoiceStream: {
+        parameters: {
+            query?: {
+                /** @description Screen the request came from. */
+                screen?: "home" | "week" | "shop" | "cook";
+                /** @description Monday of the week on the screen, `YYYY-MM-DD`; defaults to the current week. */
+                week?: string;
+                /** @description Recipe open on the screen (cook mode). */
+                recipe_id?: string;
+                /** @description Step open on the screen (cook mode). */
+                step?: number;
+            };
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "audio/L16": string;
+            };
+        };
+        responses: {
+            /** @description The NDJSON event stream. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/x-ndjson": string;
+                };
+            };
+            /** @description The screen context is invalid. */
             400: {
                 headers: {
                     [name: string]: unknown;

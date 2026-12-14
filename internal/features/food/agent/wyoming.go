@@ -84,10 +84,9 @@ func (c *STT) transcribeUtteranceStream(ctx context.Context, format AudioFormat,
 	collect := func(ev TranscriptEvent) {
 		if ev.Final {
 			finalText = ev.Text
-		} else if strings.HasPrefix(ev.Text, chunkText) {
-			chunkText = ev.Text
 		} else {
-			chunkText += ev.Text
+			// Each chunk is the latest full window decode: replace.
+			chunkText = ev.Text
 		}
 	}
 	for {
@@ -236,18 +235,11 @@ func (c *STT) wyomingStream(ctx context.Context, format AudioFormat, frames <-ch
 		case "transcript-chunk":
 			chunkSeen = true
 			if text := eventText(data); text != "" {
-				// Server chunk deltas are new words since the previous
-				// window decode; accumulate into the cumulative partial
-				// (a chunk that repeats the prefix replaces it, matching
-				// the one-shot collector semantics).
-				if strings.HasPrefix(text, partialText) {
-					partialText = text
-				} else {
-					if partialText != "" && !strings.HasSuffix(partialText, " ") {
-						partialText += " "
-					}
-					partialText += text
-				}
+				// A chunk is the latest window decode of the whole
+				// utterance so far, not an append-only delta: the model
+				// may correct earlier words, so replace, never append
+				// (appending duplicated words on every correction).
+				partialText = text
 				if err := sendTranscript(ctx, events, TranscriptEvent{Text: partialText}); err != nil {
 					return err
 				}

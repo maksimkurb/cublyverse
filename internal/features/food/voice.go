@@ -17,7 +17,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgtype"
+
 	"github.com/maksimkurb/cublyverse/internal/features/food/agent"
+	"github.com/maksimkurb/cublyverse/internal/features/food/suggest"
 	"github.com/maksimkurb/cublyverse/internal/store"
 	"github.com/maksimkurb/cublyverse/internal/store/db"
 	"github.com/maksimkurb/cublyverse/internal/workspace"
@@ -450,35 +453,84 @@ func (s *Service) voiceSnapshot(ctx context.Context, userID, workspaceID, screen
 	if recipeID != "" {
 		snap.Recipe = &recipeID
 	}
-	snap.Candidates = s.voiceCandidates(ctx, userID, workspaceID, week, prefs)
+	snap.Candidates = s.voiceCandidates(ctx, userID, workspaceID, week, prefs, diets)
 	return snap.render()
 }
 
 // voiceCandidates ranks up to three planner replacements per slot of the
-// week, the same ranking the week planner offers.
-func (s *Service) voiceCandidates(ctx context.Context, userID, workspaceID, week string, prefs Prefs) []voiceSlotCandidates {
+// week, the same ranking the week planner offers. The candidate pool and the
+// scoring inputs load once for the whole week: reloading them per slot cost
+// tens of seconds on the full catalogue and dominated the voice latency.
+func (s *Service) voiceCandidates(ctx context.Context, userID, workspaceID, week string, prefs Prefs, diets []db.ListFoodMemberDietsRow) []voiceSlotCandidates {
 	monday, err := parsePlanDay(week)
 	if err != nil {
 		return nil
 	}
+	wid, err := workspace.ParseID(workspaceID)
+	if err != nil {
+		return nil
+	}
+	q := s.st.Queries()
+	p, err := s.loadSuggestPool(ctx, wid, suggestMeals(prefs), prefs, diets)
+	if err != nil {
+		return nil
+	}
+	cands, err := s.scoreCandidates(ctx, userID, workspaceID, wid, p, diets, prefs.Servings)
+	if err != nil {
+		return nil
+	}
+	weekRows, err := q.ListFoodPlanEntries(ctx, db.ListFoodPlanEntriesParams{
+		WorkspaceID: wid,
+		Day:         pgtype.Date{Time: monday, Valid: true},
+		Day_2:       pgtype.Date{Time: monday.AddDate(0, 0, 6), Valid: true},
+	})
+	if err != nil {
+		return nil
+	}
+	recentRows, err := q.ListSuggestRecentEntries(ctx, db.ListSuggestRecentEntriesParams{
+		WorkspaceID: wid,
+		Day:         pgtype.Date{Time: monday.AddDate(0, 0, -suggest.RepeatDays), Valid: true},
+		Day_2:       pgtype.Date{Time: monday.AddDate(0, 0, 6+suggest.RepeatDays), Valid: true},
+	})
+	if err != nil {
+		return nil
+	}
+	taken := map[string]bool{}
+	excludeBySlot := map[[2]string]string{}
+	for _, r := range weekRows {
+		if !r.RecipeID.Valid {
+			continue
+		}
+		group := workspace.FormatID(r.RecipeID)
+		if i, ok := p.byID[r.RecipeID]; ok {
+			group = cands[i].Group
+		}
+		taken[group] = true
+		excludeBySlot[[2]string{formatPlanDay(r.Day.Time), r.Slot}] = group
+	}
+	recent := make([]suggest.Recent, 0, len(recentRows))
+	for _, r := range recentRows {
+		recent = append(recent, suggest.Recent{Group: workspace.FormatID(r.GroupID), Day: r.Day.Time})
+	}
+	seed := randomSeed()
 	var out []voiceSlotCandidates
 	for d := 0; d < 7; d++ {
 		day := monday.AddDate(0, 0, d)
-		meals := mealsOfDay(prefs, day)
-		for _, slot := range meals {
-			alt, err := s.SlotAlternatives(ctx, userID, workspaceID, formatPlanDay(day), slot, nil)
-			if err != nil || len(alt.Items) == 0 {
-				continue
-			}
-			items := make([]voiceCandidate, 0, len(alt.Items))
-			for _, it := range alt.Items {
+		for _, slot := range mealsOfDay(prefs, day) {
+			ranked := suggest.Alternatives(cands, day, slot, slotLimit(day, slot, prefs), recent, taken,
+				excludeBySlot[[2]string{formatPlanDay(day), slot}], prefs.CuisinesPrefer, prefs.CuisinesAvoid,
+				effectiveFiberGoal(prefs, BalanceDefault), BalanceDefault, seed)
+			items := make([]voiceCandidate, 0, len(ranked))
+			for _, a := range ranked {
 				if len(items) >= 3 {
 					break
 				}
-				items = append(items, voiceCandidate{
-					RecipeID: it.RecipeID, Title: it.Title,
-					TotalMin: it.TotalMin, Reasons: it.Reasons,
-				})
+				var totalMin *int
+				if a.Candidate.TotalMin != nil {
+					v := *a.Candidate.TotalMin
+					totalMin = &v
+				}
+				items = append(items, voiceCandidate{RecipeID: a.Candidate.ID, Title: a.Candidate.Title, TotalMin: totalMin, Reasons: a.Reasons})
 			}
 			if len(items) > 0 {
 				out = append(out, voiceSlotCandidates{Day: formatPlanDay(day), Slot: slot, Items: items})

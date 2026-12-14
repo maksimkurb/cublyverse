@@ -288,10 +288,31 @@ func TestFoodConfig(t *testing.T) {
 		t.Error("voice enabled without agent model")
 	}
 
+	// Wyoming STT: tcp address, no model needed for voice to be enabled.
+	cfg, err = LoadFrom(with(map[string]string{
+		"FOOD_STT_PROTOCOL": "wyoming", "FOOD_STT_BASE_URL": "tcp://stt:10300",
+		"FOOD_AGENT_BASE_URL": "http://hermes:9", "FOOD_AGENT_MODEL": "h",
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Food.STTProtocol != STTProtocolWyoming || !cfg.Food.VoiceEnabled() {
+		t.Errorf("wyoming voice = protocol %q enabled %v, want wyoming/true", cfg.Food.STTProtocol, cfg.Food.VoiceEnabled())
+	}
 	for name, extra := range map[string]map[string]string{
-		"delay":  {"FOOD_IMPORT_DELAY": "1s"},
-		"limit":  {"FOOD_ENRICH_DAILY_LIMIT": "x"},
-		"urlbad": {"FOOD_AGENT_BASE_URL": "not-a-url"},
+		"wyoming http url": {"FOOD_STT_PROTOCOL": "wyoming", "FOOD_STT_BASE_URL": "http://stt:10300"},
+		"wyoming bad port": {"FOOD_STT_PROTOCOL": "wyoming", "FOOD_STT_BASE_URL": "tcp://stt:nope"},
+		"bad protocol":     {"FOOD_STT_PROTOCOL": "grpc", "FOOD_STT_BASE_URL": "http://stt"},
+	} {
+		if _, err := LoadFrom(with(extra)); err == nil {
+			t.Errorf("%s: want error", name)
+		}
+	}
+
+	for name, extra := range map[string]map[string]string{
+		"delay":      {"FOOD_IMPORT_DELAY": "1s"},
+		"limit":      {"FOOD_ENRICH_DAILY_LIMIT": "x"},
+		"urlbad":     {"FOOD_AGENT_BASE_URL": "not-a-url"},
 		"badprofile": {"FOOD_AGENT_PROFILE": "bad/profile"},
 	} {
 		if _, err := LoadFrom(with(extra)); err == nil {

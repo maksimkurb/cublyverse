@@ -2066,6 +2066,24 @@ a.wish-link:focus-visible {
   gap: 8px;
 }
 
+/* Pager and day strip in one padded block, no gap between them. */
+.food-week__head {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+}
+
+.food-week__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
 .food-week__title {
   flex: 1;
   min-width: 120px;
@@ -2081,11 +2099,9 @@ a.wish-link:focus-visible {
   justify-content: flex-end;
 }
 
-/* Generation progress: the slot keeps its height while idle, so the bar
-   appearing under the pager never shifts the week. */
+/* Generation progress: rendered only while generating (no idle strip);
+   the fixed height inside keeps poll updates from jittering the week. */
 .food-week__generation {
-  /* Fixed height (not min-height): a wrapping stage label must never change
-     the slot height between polls, or everything below visibly jumps. */
   height: 26px;
   overflow: hidden;
 }
@@ -2189,7 +2205,6 @@ a.wish-link:focus-visible {
   display: flex;
   gap: 6px;
   overflow-x: auto;
-  padding-bottom: 4px;
   scrollbar-width: thin;
 }
 
@@ -2444,10 +2459,18 @@ a.wish-link:focus-visible {
   gap: 6px;
 }
 
+.food-rating {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 0;
+}
+
 .food-stars {
   display: flex;
   justify-content: center;
   gap: 4px;
+  padding: 4px 0;
 }
 
 .food-stars__btn {
@@ -3066,11 +3089,23 @@ a.wish-link:focus-visible {
   gap: 2px;
 }
 
+.food-pantry,
+.food-shop {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
 .food-pantry__add,
 .food-shop__add {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  padding: 12px;
+  border: var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
 }
 
 .food-pantry__addrow {
@@ -3185,7 +3220,8 @@ a.wish-link:focus-visible {
   gap: 8px;
   width: 100%;
   min-height: 36px;
-  padding: 6px 10px;
+  margin-top: 8px;
+  padding: 8px 12px;
   border: 1.5px dashed var(--line);
   border-radius: var(--radius);
   background: transparent;
@@ -3922,7 +3958,7 @@ a.wish-link:focus-visible {
 
 /* Week screen, compact: one pager row, inline summary below the days. */
 .food-week {
-  gap: 10px;
+  gap: 8px;
 }
 
 .food-week__pager {
@@ -3958,7 +3994,7 @@ a.wish-link:focus-visible {
 }
 
 .food-day {
-  width: 44px;
+  width: 40px;
   min-height: 58px;
   padding: 5px 0;
 }

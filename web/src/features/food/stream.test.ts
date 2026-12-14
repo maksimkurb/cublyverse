@@ -126,6 +126,7 @@ function snapshot(sections: Partial<FoodStreamSnapshot> = {}): FoodStreamSnapsho
       servings_auto: true,
       weekday_max_min: 45,
       breakfast_max_min: 20,
+      fiber_goal_g: null,
       agent_planner: false,
       agent_configured: false,
       weekend_max_min: 90,

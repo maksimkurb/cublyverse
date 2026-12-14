@@ -13,11 +13,11 @@
 -- tiny, so the outer sort costs nothing (a single scan over the OR of both
 -- would sort the whole catalogue instead).
 SELECT t.id, t.title, t.dish_type, t.protein_kind, t.cuisine, t.course, t.source_rubrics, t.total_min,
-       t.rating_bayes, t.views, t.labels, t.fat, t.servings,
+       t.rating_bayes, t.views, t.labels, t.fat, t.fiber, t.servings,
        t.group_id, t.is_space, t.dedupe_key
 FROM (
     SELECT r.id, r.title, r.dish_type, r.protein_kind, r.cuisine, r.course, r.source_rubrics, r.total_min,
-           r.rating_bayes, r.views, r.labels, r.fat, r.servings,
+           r.rating_bayes, r.views, r.labels, r.fat, r.fiber, r.servings,
            coalesce(r.canonical_id, r.id) AS group_id,
            false AS is_space,
            r.dedupe_key
@@ -52,11 +52,11 @@ FROM (
 ) t
 UNION ALL
 SELECT t.id, t.title, t.dish_type, t.protein_kind, t.cuisine, t.course, t.source_rubrics, t.total_min,
-       t.rating_bayes, t.views, t.labels, t.fat, t.servings,
+       t.rating_bayes, t.views, t.labels, t.fat, t.fiber, t.servings,
        t.group_id, t.is_space, t.dedupe_key
 FROM (
     SELECT r.id, r.title, r.dish_type, r.protein_kind, r.cuisine, r.course, r.source_rubrics, r.total_min,
-           r.rating_bayes, r.views, r.labels, r.fat, r.servings,
+           r.rating_bayes, r.views, r.labels, r.fat, r.fiber, r.servings,
            coalesce(r.canonical_id, r.id) AS group_id,
            true AS is_space,
            r.dedupe_key
@@ -97,11 +97,11 @@ LIMIT sqlc.arg(pool_limit)::int;
 -- as ListSuggestCandidates: an index-ordered catalogue branch and a tiny
 -- space branch.
 SELECT t.id, t.title, t.dish_type, t.protein_kind, t.cuisine, t.course, t.source_rubrics, t.total_min,
-       t.rating_bayes, t.views, t.labels, t.fat, t.servings,
+       t.rating_bayes, t.views, t.labels, t.fat, t.fiber, t.servings,
        t.group_id, t.is_space, t.dedupe_key
 FROM (
     SELECT r.id, r.title, r.dish_type, r.protein_kind, r.cuisine, r.course, r.source_rubrics, r.total_min,
-           r.rating_bayes, r.views, r.labels, r.fat, r.servings,
+           r.rating_bayes, r.views, r.labels, r.fat, r.fiber, r.servings,
            coalesce(r.canonical_id, r.id) AS group_id,
            false AS is_space,
            r.dedupe_key
@@ -134,11 +134,11 @@ FROM (
 ) t
 UNION ALL
 SELECT t.id, t.title, t.dish_type, t.protein_kind, t.cuisine, t.course, t.source_rubrics, t.total_min,
-       t.rating_bayes, t.views, t.labels, t.fat, t.servings,
+       t.rating_bayes, t.views, t.labels, t.fat, t.fiber, t.servings,
        t.group_id, t.is_space, t.dedupe_key
 FROM (
     SELECT r.id, r.title, r.dish_type, r.protein_kind, r.cuisine, r.course, r.source_rubrics, r.total_min,
-           r.rating_bayes, r.views, r.labels, r.fat, r.servings,
+           r.rating_bayes, r.views, r.labels, r.fat, r.fiber, r.servings,
            coalesce(r.canonical_id, r.id) AS group_id,
            true AS is_space,
            r.dedupe_key

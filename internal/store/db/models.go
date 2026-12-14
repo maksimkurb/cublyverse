@@ -357,6 +357,7 @@ type FoodPref struct {
 	UpdatedAt       time.Time          `json:"updated_at"`
 	BreakfastMaxMin int32              `json:"breakfast_max_min"`
 	AgentPlanner    bool               `json:"agent_planner"`
+	FiberGoalG      *int32             `json:"fiber_goal_g"`
 }
 
 type FoodPresence struct {

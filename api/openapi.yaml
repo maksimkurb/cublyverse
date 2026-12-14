@@ -3335,6 +3335,18 @@ paths:
           schema:
             type: boolean
             default: true
+        - name: favorites_only
+          in: query
+          required: false
+          description: "`true` keeps only recipes in the space favorites (`food_favorites`)."
+          schema:
+            type: boolean
+        - name: rated_by_me
+          in: query
+          required: false
+          description: "`true` keeps only recipes the caller has rated with stars (a feedback row of the caller with non-null stars)."
+          schema:
+            type: boolean
         - name: have_min
           in: query
           required: false
@@ -4690,6 +4702,87 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
 
+  /workspaces/{id}/food/voice/stream:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+    post:
+      operationId: foodVoiceStream
+      tags:
+        - food
+      summary: Streaming voice request (raw PCM in, NDJSON events out)
+      description: |
+        Streaming variant of `foodVoice`: the request body is raw PCM16LE
+        mono at 16000 Hz (`Content-Type: audio/L16; rate=16000; channels=1`),
+        streamed while recording; body EOF ends the utterance. The answer is
+        `application/x-ndjson`, one JSON object per line: `partial {text}`
+        for live recognition snippets, `transcript {text}` for the final
+        transcript, `reply_delta {text}` for streamed agent reply fragments,
+        `done {outcome}` with the same outcome shape as the one-shot voice
+        response (transcript plus proposal or reply), and `error {code}`
+        with the same codes as `foodVoice`. Nothing is written before the
+        agent answer validates, exactly as in the one-shot flow. The screen
+        context travels in query parameters because the body is the audio
+        stream. Session only: a personal access token gets `403`.
+        This operation is excluded from the strict code generation
+        (`api/oapi-codegen.yaml`); the handler lives in
+        `internal/httpapi/food_voice_stream.go`.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      parameters:
+        - name: screen
+          in: query
+          required: false
+          description: Screen the request came from.
+          schema:
+            type: string
+            enum: [home, week, shop, cook]
+        - name: week
+          in: query
+          required: false
+          description: Monday of the week on the screen, `YYYY-MM-DD`; defaults to the current week.
+          schema:
+            type: string
+        - name: recipe_id
+          in: query
+          required: false
+          description: Recipe open on the screen (cook mode).
+          schema:
+            type: string
+        - name: step
+          in: query
+          required: false
+          description: Step open on the screen (cook mode).
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          audio/L16:
+            schema:
+              type: string
+              format: binary
+              description: Raw PCM16LE mono 16000 Hz audio streamed until EOF.
+      responses:
+        "200":
+          description: The NDJSON event stream.
+          content:
+            application/x-ndjson:
+              schema:
+                type: string
+        "400":
+          description: The screen context is invalid.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
   /workspaces/{id}/food/voice:
     parameters:
       - $ref: "#/components/parameters/WorkspaceID"
@@ -5528,6 +5621,7 @@ components:
       - weekday_max_min
       - weekend_max_min
       - breakfast_max_min
+      - fiber_goal_g
       - cuisines_prefer
       - cuisines_avoid
       - aisle_order
@@ -5568,6 +5662,10 @@ components:
         breakfast_max_min:
           type: integer
           description: 'Cooking time limit for breakfasts, minutes (default 20). Recipes with unknown cooking time are never suggested for breakfast.'
+        fiber_goal_g:
+          type: integer
+          nullable: true
+          description: 'Daily fiber goal in grams per portion-day for planner scoring; `null` means no goal (no fiber bonus, no breakfast flour penalty).'
         cuisines_prefer:
           type: array
           items:
@@ -5642,6 +5740,15 @@ components:
           minimum: 1
           maximum: 1440
           description: Breakfast max min.
+        fiber_goal_g:
+          type: integer
+          minimum: 1
+          maximum: 200
+          nullable: true
+          description: 'Daily fiber goal in grams. Absent leaves it unchanged; to clear the goal send `fiber_goal_clear: true` (the generated client cannot tell an explicit `null` from an absent field).'
+        fiber_goal_clear:
+          type: boolean
+          description: '`true` clears the fiber goal back to no-goal (`null`), like `servings_auto` does for portions. Cannot combine with `fiber_goal_g`.'
         cuisines_prefer:
           type: array
           items:
@@ -7458,6 +7565,10 @@ components:
           type: integer
           format: int64
           description: "Makes the run reproducible: the same `seed` gives the same week. Absent is a random week, and the used `seed` comes back in the answer."
+        balance:
+          type: string
+          enum: [fiber]
+          description: '`fiber` runs this generation with a fiber goal: the space `fiber_goal_g` when set, otherwise 30 g/day for this run (`FiberRunGoalG`). Absent means the space default balance (the pref alone).'
 
     FoodPlanSlotReason:
       type: object

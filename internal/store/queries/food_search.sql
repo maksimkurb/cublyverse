@@ -16,6 +16,13 @@ JOIN food_sources s ON s.code = r.source
 WHERE (r.workspace_id = sqlc.arg(workspace_id)::uuid OR r.workspace_id IS NULL)
   AND r.canonical_id IS NULL
   AND r.hidden_at IS NULL
+  AND (NOT sqlc.arg(favorites_only)::bool OR EXISTS (
+        SELECT 1 FROM food_favorites fv
+        WHERE fv.workspace_id = sqlc.arg(workspace_id)::uuid AND fv.recipe_id = r.id))
+  AND (NOT sqlc.arg(rated_by_me)::bool OR EXISTS (
+        SELECT 1 FROM food_recipe_feedback fb
+        WHERE fb.workspace_id = sqlc.arg(workspace_id)::uuid AND fb.recipe_id = r.id
+          AND fb.user_id = sqlc.arg(caller_id)::uuid AND fb.stars IS NOT NULL))
   AND (sqlc.arg(cuisine)::text = '' OR r.cuisine = sqlc.arg(cuisine)::text)
   AND (sqlc.narg(max_min)::int IS NULL OR (r.total_min IS NOT NULL AND r.total_min <= sqlc.narg(max_min)::int))
   AND (sqlc.arg(labels)::text[] = '{}' OR r.labels @> sqlc.arg(labels)::text[])
@@ -77,7 +84,14 @@ FROM (
       AND r.hidden_at IS NULL
       AND (r.search @@ websearch_to_tsquery('russian', craft_search_text(sqlc.arg(query_text)::text))
            OR craft_search_text(r.title) % craft_search_text(sqlc.arg(query_text)::text))
-      AND (sqlc.arg(cuisine)::text = '' OR r.cuisine = sqlc.arg(cuisine)::text)
+      AND (NOT sqlc.arg(favorites_only)::bool OR EXISTS (
+        SELECT 1 FROM food_favorites fv
+        WHERE fv.workspace_id = sqlc.arg(workspace_id)::uuid AND fv.recipe_id = r.id))
+  AND (NOT sqlc.arg(rated_by_me)::bool OR EXISTS (
+        SELECT 1 FROM food_recipe_feedback fb
+        WHERE fb.workspace_id = sqlc.arg(workspace_id)::uuid AND fb.recipe_id = r.id
+          AND fb.user_id = sqlc.arg(caller_id)::uuid AND fb.stars IS NOT NULL))
+  AND (sqlc.arg(cuisine)::text = '' OR r.cuisine = sqlc.arg(cuisine)::text)
       AND (sqlc.narg(max_min)::int IS NULL OR (r.total_min IS NOT NULL AND r.total_min <= sqlc.narg(max_min)::int))
       AND (sqlc.arg(labels)::text[] = '{}' OR r.labels @> sqlc.arg(labels)::text[])
       AND (sqlc.arg(dish_types)::text[] = '{}' OR r.dish_type = ANY(sqlc.arg(dish_types)::text[]))
@@ -116,6 +130,13 @@ FROM food_recipes r
 WHERE (r.workspace_id = sqlc.arg(workspace_id)::uuid OR r.workspace_id IS NULL)
   AND r.canonical_id IS NULL
   AND r.hidden_at IS NULL
+  AND (NOT sqlc.arg(favorites_only)::bool OR EXISTS (
+        SELECT 1 FROM food_favorites fv
+        WHERE fv.workspace_id = sqlc.arg(workspace_id)::uuid AND fv.recipe_id = r.id))
+  AND (NOT sqlc.arg(rated_by_me)::bool OR EXISTS (
+        SELECT 1 FROM food_recipe_feedback fb
+        WHERE fb.workspace_id = sqlc.arg(workspace_id)::uuid AND fb.recipe_id = r.id
+          AND fb.user_id = sqlc.arg(caller_id)::uuid AND fb.stars IS NOT NULL))
   AND (sqlc.arg(cuisine)::text = '' OR r.cuisine = sqlc.arg(cuisine)::text)
   AND (sqlc.narg(max_min)::int IS NULL OR (r.total_min IS NOT NULL AND r.total_min <= sqlc.narg(max_min)::int))
   AND (sqlc.arg(labels)::text[] = '{}' OR r.labels @> sqlc.arg(labels)::text[])
@@ -147,6 +168,13 @@ WHERE (r.workspace_id = sqlc.arg(workspace_id)::uuid OR r.workspace_id IS NULL)
   AND r.hidden_at IS NULL
   AND (r.search @@ websearch_to_tsquery('russian', craft_search_text(sqlc.arg(query_text)::text))
        OR craft_search_text(r.title) % craft_search_text(sqlc.arg(query_text)::text))
+  AND (NOT sqlc.arg(favorites_only)::bool OR EXISTS (
+        SELECT 1 FROM food_favorites fv
+        WHERE fv.workspace_id = sqlc.arg(workspace_id)::uuid AND fv.recipe_id = r.id))
+  AND (NOT sqlc.arg(rated_by_me)::bool OR EXISTS (
+        SELECT 1 FROM food_recipe_feedback fb
+        WHERE fb.workspace_id = sqlc.arg(workspace_id)::uuid AND fb.recipe_id = r.id
+          AND fb.user_id = sqlc.arg(caller_id)::uuid AND fb.stars IS NOT NULL))
   AND (sqlc.arg(cuisine)::text = '' OR r.cuisine = sqlc.arg(cuisine)::text)
   AND (sqlc.narg(max_min)::int IS NULL OR (r.total_min IS NOT NULL AND r.total_min <= sqlc.narg(max_min)::int))
   AND (sqlc.arg(labels)::text[] = '{}' OR r.labels @> sqlc.arg(labels)::text[])

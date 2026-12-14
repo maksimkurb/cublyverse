@@ -144,6 +144,11 @@ type Prefs struct {
 	// BreakfastMaxMin is the cooking-time limit of breakfasts only, on
 	// weekdays and weekends alike.
 	BreakfastMaxMin int
+	// FiberGoalG is the daily fiber goal in grams the planner scores
+	// against; nil means no goal (no fiber bonus, no breakfast flour
+	// penalty). A per-run balance=fiber generation falls back to
+	// FiberRunGoalG when this is nil.
+	FiberGoalG *int
 	// CuisinesPrefer defaults to every familiar cuisine, AisleOrder to the
 	// order of the aisle table.
 	CuisinesPrefer []string
@@ -241,6 +246,10 @@ func (s *Service) Prefs(ctx context.Context, userID, workspaceID string) (Prefs,
 		out.WeekdayMaxMin = int(row.WeekdayMaxMin)
 		out.WeekendMaxMin = int(row.WeekendMaxMin)
 		out.BreakfastMaxMin = int(row.BreakfastMaxMin)
+		if row.FiberGoalG != nil {
+			v := int(*row.FiberGoalG)
+			out.FiberGoalG = &v
+		}
 		out.CuisinesAvoid = row.CuisinesAvoid
 		out.CuisinesPrefer = row.CuisinesPrefer
 		out.AisleOrder = row.AisleOrder

@@ -279,15 +279,15 @@ func (s *Service) agentPlan(ctx context.Context, in suggest.Input, prefs Prefs, 
 	rankDay := slots[0].Day
 	if neededMeal(MealBreakfast) {
 		pools = append(pools, &pool{name: "breakfast", meals: []string{MealBreakfast}, quota: agentBatchBreakfast,
-			list: suggest.RankCandidates(cands, rankDay, []string{MealBreakfast}, poolLimit(MealBreakfast), in.Recent, taken, prefs.CuisinesPrefer, prefs.CuisinesAvoid, in.Seed)})
+			list: suggest.RankCandidates(cands, rankDay, []string{MealBreakfast}, poolLimit(MealBreakfast), in.Recent, taken, prefs.CuisinesPrefer, prefs.CuisinesAvoid, in.FiberGoalG, in.Seed)})
 	}
 	if neededMeal(MealLunch) || neededMeal(MealDinner) {
 		pools = append(pools, &pool{name: "main", meals: []string{MealLunch, MealDinner}, quota: agentBatchMain,
-			list: suggest.RankCandidates(cands, rankDay, []string{MealLunch, MealDinner}, poolLimit(MealLunch, MealDinner), in.Recent, taken, prefs.CuisinesPrefer, prefs.CuisinesAvoid, in.Seed)})
+			list: suggest.RankCandidates(cands, rankDay, []string{MealLunch, MealDinner}, poolLimit(MealLunch, MealDinner), in.Recent, taken, prefs.CuisinesPrefer, prefs.CuisinesAvoid, in.FiberGoalG, in.Seed)})
 	}
 	if neededMeal(MealSnack) {
 		pools = append(pools, &pool{name: "snack", meals: []string{MealSnack}, quota: agentBatchSnack,
-			list: suggest.RankCandidates(cands, rankDay, []string{MealSnack}, poolLimit(MealSnack), in.Recent, taken, prefs.CuisinesPrefer, prefs.CuisinesAvoid, in.Seed)})
+			list: suggest.RankCandidates(cands, rankDay, []string{MealSnack}, poolLimit(MealSnack), in.Recent, taken, prefs.CuisinesPrefer, prefs.CuisinesAvoid, in.FiberGoalG, in.Seed)})
 	}
 	offsets := map[string]int{}
 	accepted := map[[2]any]bool{}

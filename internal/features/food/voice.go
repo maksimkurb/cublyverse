@@ -69,10 +69,11 @@ func voiceErr(code string) *VoiceError { return &VoiceError{Code: code} }
 
 // Voice screens the request may come from.
 const (
-	VoiceScreenHome = "home"
-	VoiceScreenWeek = "week"
-	VoiceScreenShop = "shop"
-	VoiceScreenCook = "cook"
+	VoiceScreenHome    = "home"
+	VoiceScreenWeek    = "week"
+	VoiceScreenShop    = "shop"
+	VoiceScreenCook    = "cook"
+	VoiceScreenCatalog = "catalog"
 )
 
 // voiceTranscriber is the STT endpoint; *agent.STT implements it, tests
@@ -154,7 +155,7 @@ func (s *Service) Voice(ctx context.Context, userID, workspaceID string, in Voic
 		screen = VoiceScreenHome
 	}
 	switch screen {
-	case VoiceScreenHome, VoiceScreenWeek, VoiceScreenShop, VoiceScreenCook:
+	case VoiceScreenHome, VoiceScreenWeek, VoiceScreenShop, VoiceScreenCook, VoiceScreenCatalog:
 	default:
 		return VoiceOutcome{}, invalid("Неизвестный экран «%s».", in.Screen)
 	}
@@ -195,42 +196,11 @@ func (s *Service) Voice(ctx context.Context, userID, workspaceID string, in Voic
 		week = def
 	}
 
-	lock := s.voiceLock
-	if lock == nil {
-		lock = defaultVoiceLock(s.st)
-	}
-	release, ok, err := lock(ctx, userID)
+	release, err := s.voiceGate(ctx, userID, workspaceID)
 	if err != nil {
-		return VoiceOutcome{}, fmt.Errorf("take voice lock: %w", err)
-	}
-	if !ok {
-		return VoiceOutcome{}, voiceErr(VoiceRateLimit)
+		return VoiceOutcome{}, err
 	}
 	defer release()
-
-	uid, err := workspace.ParseID(userID)
-	if err != nil {
-		return VoiceOutcome{}, workspace.ErrNotFound
-	}
-	wid, err := workspace.ParseID(workspaceID)
-	if err != nil {
-		return VoiceOutcome{}, workspace.ErrNotFound
-	}
-	if n, err := s.st.Queries().CountFoodPendingByAuthor(ctx, db.CountFoodPendingByAuthorParams{WorkspaceID: wid, UserID: uid}); err != nil {
-		return VoiceOutcome{}, fmt.Errorf("count pending proposals: %w", err)
-	} else if n >= MaxPendingProposals {
-		return VoiceOutcome{}, voiceErr(VoiceRateLimit)
-	}
-	if n, err := s.st.Queries().CountFoodRateEventsSince(ctx, db.CountFoodRateEventsSinceParams{
-		UserID: uid, Kind: "voice", At: s.now().Add(-time.Hour),
-	}); err != nil {
-		return VoiceOutcome{}, fmt.Errorf("count voice attempts: %w", err)
-	} else if n >= VoiceMaxAttemptsPerHour {
-		return VoiceOutcome{}, voiceErr(VoiceRateLimit)
-	}
-	if err := s.st.Queries().RecordFoodRateEvent(ctx, db.RecordFoodRateEventParams{UserID: uid, Kind: "voice"}); err != nil {
-		return VoiceOutcome{}, fmt.Errorf("record voice attempt: %w", err)
-	}
 
 	transcript := text
 	if transcript == "" {
@@ -259,6 +229,61 @@ func (s *Service) Voice(ctx context.Context, userID, workspaceID string, in Voic
 	if err != nil {
 		return VoiceOutcome{}, voiceErr(VoiceAgentFail)
 	}
+	return s.storeVoiceProposal(ctx, userID, workspaceID, screen, transcript, answer)
+}
+
+// voiceGate takes the per-user voice lock and applies the pending-proposal
+// and hourly-attempt limits, recording the attempt. Shared by the one-shot
+// and streaming voice flows.
+func (s *Service) voiceGate(ctx context.Context, userID, workspaceID string) (func(), error) {
+	lock := s.voiceLock
+	if lock == nil {
+		lock = defaultVoiceLock(s.st)
+	}
+	release, ok, err := lock(ctx, userID)
+	if err != nil {
+		return nil, fmt.Errorf("take voice lock: %w", err)
+	}
+	if !ok {
+		return nil, voiceErr(VoiceRateLimit)
+	}
+	uid, err := workspace.ParseID(userID)
+	if err != nil {
+		release()
+		return nil, workspace.ErrNotFound
+	}
+	wid, err := workspace.ParseID(workspaceID)
+	if err != nil {
+		release()
+		return nil, workspace.ErrNotFound
+	}
+	if n, err := s.st.Queries().CountFoodPendingByAuthor(ctx, db.CountFoodPendingByAuthorParams{WorkspaceID: wid, UserID: uid}); err != nil {
+		release()
+		return nil, fmt.Errorf("count pending proposals: %w", err)
+	} else if n >= MaxPendingProposals {
+		release()
+		return nil, voiceErr(VoiceRateLimit)
+	}
+	if n, err := s.st.Queries().CountFoodRateEventsSince(ctx, db.CountFoodRateEventsSinceParams{
+		UserID: uid, Kind: "voice", At: s.now().Add(-time.Hour),
+	}); err != nil {
+		release()
+		return nil, fmt.Errorf("count voice attempts: %w", err)
+	} else if n >= VoiceMaxAttemptsPerHour {
+		release()
+		return nil, voiceErr(VoiceRateLimit)
+	}
+	if err := s.st.Queries().RecordFoodRateEvent(ctx, db.RecordFoodRateEventParams{UserID: uid, Kind: "voice"}); err != nil {
+		release()
+		return nil, fmt.Errorf("record voice attempt: %w", err)
+	}
+	return release, nil
+}
+
+// storeVoiceProposal strictly validates one agent answer and stores it as a
+// pending proposal (or returns a bare reply). Shared by both voice flows:
+// nothing is written when validation fails.
+func (s *Service) storeVoiceProposal(ctx context.Context, userID, workspaceID, screen, transcript string, answer agent.ChatResponse) (VoiceOutcome, error) {
 	reply, ops, memories, err := parseVoiceAnswer(answer)
 	if err != nil {
 		return VoiceOutcome{}, voiceErr(VoiceAgentDis)
@@ -282,8 +307,12 @@ func (s *Service) Voice(ctx context.Context, userID, workspaceID string, in Voic
 			// The model answer failed validation: nothing was written.
 			// A full pending list is a limit, not garbage.
 			if errors.As(err, &verr) {
-				if n, cerr := s.st.Queries().CountFoodPendingByAuthor(ctx, db.CountFoodPendingByAuthorParams{WorkspaceID: wid, UserID: uid}); cerr == nil && n >= MaxPendingProposals {
-					return VoiceOutcome{}, voiceErr(VoiceRateLimit)
+				if uid, uerr2 := workspace.ParseID(userID); uerr2 == nil {
+					if wid, werr := workspace.ParseID(workspaceID); werr == nil {
+						if n, cerr := s.st.Queries().CountFoodPendingByAuthor(ctx, db.CountFoodPendingByAuthorParams{WorkspaceID: wid, UserID: uid}); cerr == nil && n >= MaxPendingProposals {
+							return VoiceOutcome{}, voiceErr(VoiceRateLimit)
+						}
+					}
 				}
 			}
 			return VoiceOutcome{}, voiceErr(VoiceAgentDis)

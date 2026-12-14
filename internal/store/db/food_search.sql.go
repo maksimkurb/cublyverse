@@ -18,31 +18,41 @@ FROM food_recipes r
 WHERE (r.workspace_id = $1::uuid OR r.workspace_id IS NULL)
   AND r.canonical_id IS NULL
   AND r.hidden_at IS NULL
-  AND ($2::text = '' OR r.cuisine = $2::text)
-  AND ($3::int IS NULL OR (r.total_min IS NOT NULL AND r.total_min <= $3::int))
-  AND ($4::text[] = '{}' OR r.labels @> $4::text[])
-  AND ($5::text[] = '{}' OR r.dish_type = ANY($5::text[]))
-  AND (NOT $6::bool OR (r.all_matched AND NOT (r.allergens && $7::text[])))
-  AND (coalesce(array_length($8::uuid[], 1), 0) = 0
+  AND (NOT $2::bool OR EXISTS (
+        SELECT 1 FROM food_favorites fv
+        WHERE fv.workspace_id = $1::uuid AND fv.recipe_id = r.id))
+  AND (NOT $3::bool OR EXISTS (
+        SELECT 1 FROM food_recipe_feedback fb
+        WHERE fb.workspace_id = $1::uuid AND fb.recipe_id = r.id
+          AND fb.user_id = $4::uuid AND fb.stars IS NOT NULL))
+  AND ($5::text = '' OR r.cuisine = $5::text)
+  AND ($6::int IS NULL OR (r.total_min IS NOT NULL AND r.total_min <= $6::int))
+  AND ($7::text[] = '{}' OR r.labels @> $7::text[])
+  AND ($8::text[] = '{}' OR r.dish_type = ANY($8::text[]))
+  AND (NOT $9::bool OR (r.all_matched AND NOT (r.allergens && $10::text[])))
+  AND (coalesce(array_length($11::uuid[], 1), 0) = 0
        OR r.id NOT IN (
            SELECT DISTINCT ri.recipe_id
            FROM food_recipe_ingredients ri
-           WHERE ri.ingredient_id = ANY($8::uuid[])))
-  AND (coalesce(array_length($9::uuid[], 1), 0) = 0
+           WHERE ri.ingredient_id = ANY($11::uuid[])))
+  AND (coalesce(array_length($12::uuid[], 1), 0) = 0
        OR r.id IN (
            SELECT ri.recipe_id
            FROM food_recipe_ingredients ri
-           WHERE ri.ingredient_id = ANY($9::uuid[])
+           WHERE ri.ingredient_id = ANY($12::uuid[])
            GROUP BY ri.recipe_id
-           HAVING count(DISTINCT ri.ingredient_id) = array_length($9::uuid[], 1)))
+           HAVING count(DISTINCT ri.ingredient_id) = array_length($12::uuid[], 1)))
   AND r.id IN (
       SELECT e.recipe_id
       FROM food_recipe_equipment e
-      WHERE NOT (e.equipment_code = ANY($10::text[])))
+      WHERE NOT (e.equipment_code = ANY($13::text[])))
 `
 
 type CountFoodRecipesMissingEquipmentParams struct {
 	WorkspaceID   pgtype.UUID   `json:"workspace_id"`
+	FavoritesOnly bool          `json:"favorites_only"`
+	RatedByMe     bool          `json:"rated_by_me"`
+	CallerID      pgtype.UUID   `json:"caller_id"`
 	Cuisine       string        `json:"cuisine"`
 	MaxMin        *int32        `json:"max_min"`
 	Labels        []string      `json:"labels"`
@@ -59,6 +69,9 @@ type CountFoodRecipesMissingEquipmentParams struct {
 func (q *Queries) CountFoodRecipesMissingEquipment(ctx context.Context, arg CountFoodRecipesMissingEquipmentParams) (int64, error) {
 	row := q.db.QueryRow(ctx, countFoodRecipesMissingEquipment,
 		arg.WorkspaceID,
+		arg.FavoritesOnly,
+		arg.RatedByMe,
+		arg.CallerID,
 		arg.Cuisine,
 		arg.MaxMin,
 		arg.Labels,
@@ -82,32 +95,42 @@ WHERE (r.workspace_id = $1::uuid OR r.workspace_id IS NULL)
   AND r.hidden_at IS NULL
   AND (r.search @@ websearch_to_tsquery('russian', craft_search_text($2::text))
        OR craft_search_text(r.title) % craft_search_text($2::text))
-  AND ($3::text = '' OR r.cuisine = $3::text)
-  AND ($4::int IS NULL OR (r.total_min IS NOT NULL AND r.total_min <= $4::int))
-  AND ($5::text[] = '{}' OR r.labels @> $5::text[])
-  AND ($6::text[] = '{}' OR r.dish_type = ANY($6::text[]))
-  AND (NOT $7::bool OR (r.all_matched AND NOT (r.allergens && $8::text[])))
-  AND (coalesce(array_length($9::uuid[], 1), 0) = 0
+  AND (NOT $3::bool OR EXISTS (
+        SELECT 1 FROM food_favorites fv
+        WHERE fv.workspace_id = $1::uuid AND fv.recipe_id = r.id))
+  AND (NOT $4::bool OR EXISTS (
+        SELECT 1 FROM food_recipe_feedback fb
+        WHERE fb.workspace_id = $1::uuid AND fb.recipe_id = r.id
+          AND fb.user_id = $5::uuid AND fb.stars IS NOT NULL))
+  AND ($6::text = '' OR r.cuisine = $6::text)
+  AND ($7::int IS NULL OR (r.total_min IS NOT NULL AND r.total_min <= $7::int))
+  AND ($8::text[] = '{}' OR r.labels @> $8::text[])
+  AND ($9::text[] = '{}' OR r.dish_type = ANY($9::text[]))
+  AND (NOT $10::bool OR (r.all_matched AND NOT (r.allergens && $11::text[])))
+  AND (coalesce(array_length($12::uuid[], 1), 0) = 0
        OR r.id NOT IN (
            SELECT DISTINCT ri.recipe_id
            FROM food_recipe_ingredients ri
-           WHERE ri.ingredient_id = ANY($9::uuid[])))
-  AND (coalesce(array_length($10::uuid[], 1), 0) = 0
+           WHERE ri.ingredient_id = ANY($12::uuid[])))
+  AND (coalesce(array_length($13::uuid[], 1), 0) = 0
        OR r.id IN (
            SELECT ri.recipe_id
            FROM food_recipe_ingredients ri
-           WHERE ri.ingredient_id = ANY($10::uuid[])
+           WHERE ri.ingredient_id = ANY($13::uuid[])
            GROUP BY ri.recipe_id
-           HAVING count(DISTINCT ri.ingredient_id) = array_length($10::uuid[], 1)))
+           HAVING count(DISTINCT ri.ingredient_id) = array_length($13::uuid[], 1)))
   AND r.id IN (
       SELECT e.recipe_id
       FROM food_recipe_equipment e
-      WHERE NOT (e.equipment_code = ANY($11::text[])))
+      WHERE NOT (e.equipment_code = ANY($14::text[])))
 `
 
 type CountFoodRecipesMissingEquipmentByScoreParams struct {
 	WorkspaceID   pgtype.UUID   `json:"workspace_id"`
 	QueryText     string        `json:"query_text"`
+	FavoritesOnly bool          `json:"favorites_only"`
+	RatedByMe     bool          `json:"rated_by_me"`
+	CallerID      pgtype.UUID   `json:"caller_id"`
 	Cuisine       string        `json:"cuisine"`
 	MaxMin        *int32        `json:"max_min"`
 	Labels        []string      `json:"labels"`
@@ -124,6 +147,9 @@ func (q *Queries) CountFoodRecipesMissingEquipmentByScore(ctx context.Context, a
 	row := q.db.QueryRow(ctx, countFoodRecipesMissingEquipmentByScore,
 		arg.WorkspaceID,
 		arg.QueryText,
+		arg.FavoritesOnly,
+		arg.RatedByMe,
+		arg.CallerID,
 		arg.Cuisine,
 		arg.MaxMin,
 		arg.Labels,
@@ -584,39 +610,49 @@ JOIN food_sources s ON s.code = r.source
 WHERE (r.workspace_id = $1::uuid OR r.workspace_id IS NULL)
   AND r.canonical_id IS NULL
   AND r.hidden_at IS NULL
-  AND ($2::text = '' OR r.cuisine = $2::text)
-  AND ($3::int IS NULL OR (r.total_min IS NOT NULL AND r.total_min <= $3::int))
-  AND ($4::text[] = '{}' OR r.labels @> $4::text[])
-  AND ($5::text[] = '{}' OR r.dish_type = ANY($5::text[]))
-  AND (NOT $6::bool OR (r.all_matched AND NOT (r.allergens && $7::text[])))
-  AND (coalesce(array_length($8::uuid[], 1), 0) = 0
+  AND (NOT $2::bool OR EXISTS (
+        SELECT 1 FROM food_favorites fv
+        WHERE fv.workspace_id = $1::uuid AND fv.recipe_id = r.id))
+  AND (NOT $3::bool OR EXISTS (
+        SELECT 1 FROM food_recipe_feedback fb
+        WHERE fb.workspace_id = $1::uuid AND fb.recipe_id = r.id
+          AND fb.user_id = $4::uuid AND fb.stars IS NOT NULL))
+  AND ($5::text = '' OR r.cuisine = $5::text)
+  AND ($6::int IS NULL OR (r.total_min IS NOT NULL AND r.total_min <= $6::int))
+  AND ($7::text[] = '{}' OR r.labels @> $7::text[])
+  AND ($8::text[] = '{}' OR r.dish_type = ANY($8::text[]))
+  AND (NOT $9::bool OR (r.all_matched AND NOT (r.allergens && $10::text[])))
+  AND (coalesce(array_length($11::uuid[], 1), 0) = 0
        OR r.id NOT IN (
            SELECT DISTINCT ri.recipe_id
            FROM food_recipe_ingredients ri
-           WHERE ri.ingredient_id = ANY($8::uuid[])))
-  AND (coalesce(array_length($9::uuid[], 1), 0) = 0
+           WHERE ri.ingredient_id = ANY($11::uuid[])))
+  AND (coalesce(array_length($12::uuid[], 1), 0) = 0
        OR r.id IN (
            SELECT ri.recipe_id
            FROM food_recipe_ingredients ri
-           WHERE ri.ingredient_id = ANY($9::uuid[])
+           WHERE ri.ingredient_id = ANY($12::uuid[])
            GROUP BY ri.recipe_id
-           HAVING count(DISTINCT ri.ingredient_id) = array_length($9::uuid[], 1)))
-  AND (NOT $10::bool
+           HAVING count(DISTINCT ri.ingredient_id) = array_length($12::uuid[], 1)))
+  AND (NOT $13::bool
        OR r.id NOT IN (
            SELECT e.recipe_id
            FROM food_recipe_equipment e
-           WHERE NOT (e.equipment_code = ANY($11::text[]))))
-  AND ($12::float8 IS NULL
-       OR r.rating_bayes < $12::float8
-       OR (r.rating_bayes = $12::float8
-           AND (r.views < $13::bigint
-                OR (r.views = $13::bigint AND r.id > $14::uuid))))
+           WHERE NOT (e.equipment_code = ANY($14::text[]))))
+  AND ($15::float8 IS NULL
+       OR r.rating_bayes < $15::float8
+       OR (r.rating_bayes = $15::float8
+           AND (r.views < $16::bigint
+                OR (r.views = $16::bigint AND r.id > $17::uuid))))
 ORDER BY r.rating_bayes DESC, r.views DESC NULLS LAST, r.id
-LIMIT $15::int
+LIMIT $18::int
 `
 
 type SearchFoodRecipesByRatingParams struct {
 	WorkspaceID      pgtype.UUID   `json:"workspace_id"`
+	FavoritesOnly    bool          `json:"favorites_only"`
+	RatedByMe        bool          `json:"rated_by_me"`
+	CallerID         pgtype.UUID   `json:"caller_id"`
 	Cuisine          string        `json:"cuisine"`
 	MaxMin           *int32        `json:"max_min"`
 	Labels           []string      `json:"labels"`
@@ -676,6 +712,9 @@ type SearchFoodRecipesByRatingRow struct {
 func (q *Queries) SearchFoodRecipesByRating(ctx context.Context, arg SearchFoodRecipesByRatingParams) ([]SearchFoodRecipesByRatingRow, error) {
 	rows, err := q.db.Query(ctx, searchFoodRecipesByRating,
 		arg.WorkspaceID,
+		arg.FavoritesOnly,
+		arg.RatedByMe,
+		arg.CallerID,
 		arg.Cuisine,
 		arg.MaxMin,
 		arg.Labels,
@@ -770,16 +809,23 @@ FROM (
       AND r.hidden_at IS NULL
       AND (r.search @@ websearch_to_tsquery('russian', craft_search_text($1::text))
            OR craft_search_text(r.title) % craft_search_text($1::text))
-      AND ($4::text = '' OR r.cuisine = $4::text)
-      AND ($5::int IS NULL OR (r.total_min IS NOT NULL AND r.total_min <= $5::int))
-      AND ($6::text[] = '{}' OR r.labels @> $6::text[])
-      AND ($7::text[] = '{}' OR r.dish_type = ANY($7::text[]))
-      AND (NOT $8::bool OR (r.all_matched AND NOT (r.allergens && $9::text[])))
-      AND (coalesce(array_length($10::uuid[], 1), 0) = 0
+      AND (NOT $4::bool OR EXISTS (
+        SELECT 1 FROM food_favorites fv
+        WHERE fv.workspace_id = $3::uuid AND fv.recipe_id = r.id))
+  AND (NOT $5::bool OR EXISTS (
+        SELECT 1 FROM food_recipe_feedback fb
+        WHERE fb.workspace_id = $3::uuid AND fb.recipe_id = r.id
+          AND fb.user_id = $6::uuid AND fb.stars IS NOT NULL))
+  AND ($7::text = '' OR r.cuisine = $7::text)
+      AND ($8::int IS NULL OR (r.total_min IS NOT NULL AND r.total_min <= $8::int))
+      AND ($9::text[] = '{}' OR r.labels @> $9::text[])
+      AND ($10::text[] = '{}' OR r.dish_type = ANY($10::text[]))
+      AND (NOT $11::bool OR (r.all_matched AND NOT (r.allergens && $12::text[])))
+      AND (coalesce(array_length($13::uuid[], 1), 0) = 0
            OR r.id NOT IN (
                SELECT DISTINCT ri.recipe_id
                FROM food_recipe_ingredients ri
-               WHERE ri.ingredient_id = ANY($10::uuid[])))
+               WHERE ri.ingredient_id = ANY($13::uuid[])))
       AND (coalesce(array_length($2::uuid[], 1), 0) = 0
            OR r.id IN (
                SELECT ri.recipe_id
@@ -787,25 +833,28 @@ FROM (
                WHERE ri.ingredient_id = ANY($2::uuid[])
                GROUP BY ri.recipe_id
                HAVING count(DISTINCT ri.ingredient_id) = array_length($2::uuid[], 1)))
-      AND (NOT $11::bool
+      AND (NOT $14::bool
            OR r.id NOT IN (
                SELECT e.recipe_id
                FROM food_recipe_equipment e
-               WHERE NOT (e.equipment_code = ANY($12::text[]))))
+               WHERE NOT (e.equipment_code = ANY($15::text[]))))
 ) t
-WHERE ($13::float8 IS NULL
-       OR t.score < $13::float8
-       OR (t.score = $13::float8
-           AND (t.views < $14::bigint
-                OR (t.views = $14::bigint AND t.id > $15::uuid))))
+WHERE ($16::float8 IS NULL
+       OR t.score < $16::float8
+       OR (t.score = $16::float8
+           AND (t.views < $17::bigint
+                OR (t.views = $17::bigint AND t.id > $18::uuid))))
 ORDER BY t.score DESC, t.views DESC NULLS LAST, t.id
-LIMIT $16::int
+LIMIT $19::int
 `
 
 type SearchFoodRecipesByScoreParams struct {
 	QueryText        string        `json:"query_text"`
 	IngredientIds    []pgtype.UUID `json:"ingredient_ids"`
 	WorkspaceID      pgtype.UUID   `json:"workspace_id"`
+	FavoritesOnly    bool          `json:"favorites_only"`
+	RatedByMe        bool          `json:"rated_by_me"`
+	CallerID         pgtype.UUID   `json:"caller_id"`
 	Cuisine          string        `json:"cuisine"`
 	MaxMin           *int32        `json:"max_min"`
 	Labels           []string      `json:"labels"`
@@ -867,6 +916,9 @@ func (q *Queries) SearchFoodRecipesByScore(ctx context.Context, arg SearchFoodRe
 		arg.QueryText,
 		arg.IngredientIds,
 		arg.WorkspaceID,
+		arg.FavoritesOnly,
+		arg.RatedByMe,
+		arg.CallerID,
 		arg.Cuisine,
 		arg.MaxMin,
 		arg.Labels,

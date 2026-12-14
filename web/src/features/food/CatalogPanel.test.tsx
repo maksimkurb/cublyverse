@@ -281,6 +281,20 @@ describe("catalog search", () => {
     await waitFor(() =>
       expect(searchMock).toHaveBeenCalledWith("space-1", expect.objectContaining({ labels: "low_fat" }), true),
     );
+
+    fireEvent.click(screen.getByRole("button", { name: "Избранное" }));
+    await waitFor(() =>
+      expect(searchMock).toHaveBeenCalledWith("space-1", expect.objectContaining({ favorites_only: true }), true),
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Оценённые мной" }));
+    await waitFor(() =>
+      expect(searchMock).toHaveBeenCalledWith(
+        "space-1",
+        expect.objectContaining({ favorites_only: true, rated_by_me: true }),
+        true,
+      ),
+    );
   });
 
   it("loads the next page with «Показать ещё»", async () => {
@@ -483,21 +497,38 @@ describe("recipe card from the catalog", () => {
     expect(document.querySelectorAll(".cv-btn--primary")).toHaveLength(1);
   });
 
-  it("saves the rating with a listed reason", async () => {
+  it("saves the rating instantly on a star tap and re-saves with reason/never", async () => {
     const save = vi.fn().mockResolvedValue({});
     vi.mocked(useSetFoodFeedback).mockReturnValue(castMutation(save));
     await openRecipeView(makeCard());
 
+    expect(screen.queryByRole("button", { name: "Сохранить оценку" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Оценить на 5" }));
+    await waitFor(() =>
+      expect(save).toHaveBeenCalledWith({
+        params: { path: { id: "space-1", rid: "recipe-1" } },
+        body: { stars: 5, never_suggest: false, reason: null, note: null },
+      }),
+    );
+
     fireEvent.click(screen.getByRole("checkbox", { name: "Больше не предлагать" }));
     fireEvent.click(screen.getByRole("button", { name: "Жирно" }));
-    fireEvent.click(screen.getByRole("button", { name: "Сохранить оценку" }));
     await waitFor(() =>
       expect(save).toHaveBeenCalledWith({
         params: { path: { id: "space-1", rid: "recipe-1" } },
         body: { stars: 5, never_suggest: true, reason: "fatty", note: null },
       }),
     );
+  });
+
+  it("keeps reason and never local until the first star", async () => {
+    const save = vi.fn().mockResolvedValue({});
+    vi.mocked(useSetFoodFeedback).mockReturnValue(castMutation(save));
+    await openRecipeView(makeCard());
+
+    fireEvent.click(screen.getByRole("checkbox", { name: "Больше не предлагать" }));
+    fireEvent.click(screen.getByRole("button", { name: "Жирно" }));
+    expect(save).not.toHaveBeenCalled();
   });
 
   it("toggles the favourite mark", async () => {

@@ -201,6 +201,139 @@ describe("VoiceSheet", () => {
     installAudio();
   });
 
+  it("streams PCM with live partials when WebAudio is available", async () => {
+    const holder = window as unknown as { AudioContext?: unknown };
+    class FakeProcessor {
+      onaudioprocess: ((event: { inputBuffer: { getChannelData: (ch: number) => Float32Array } }) => void) | null = null;
+      connect() {}
+      disconnect() {}
+    }
+    class FakeAudioContext {
+      static lastProcessor: FakeProcessor | null = null;
+      sampleRate = 48000;
+      destination = {};
+      createMediaStreamSource() {
+        return { connect() {}, disconnect() {} };
+      }
+      createScriptProcessor() {
+        const processor = new FakeProcessor();
+        FakeAudioContext.lastProcessor = processor;
+        return processor;
+      }
+      resume() {
+        return Promise.resolve();
+      }
+      close() {
+        return Promise.resolve();
+      }
+    }
+    holder.AudioContext = FakeAudioContext;
+    const frame = () => {
+      FakeAudioContext.lastProcessor?.onaudioprocess?.({
+        inputBuffer: { getChannelData: () => new Float32Array(4800).fill(0.1) },
+      });
+    };
+
+    const proposal = makeProposal();
+    const releaseRef: { fn: (() => void) | null } = { fn: null };
+    const encoder = new TextEncoder();
+    const fetchMock = vi.fn<(url: string, init: RequestInit) => Promise<Response>>((url) => {
+      if (!url.includes("/food/voice/stream")) {
+        return Promise.reject(new Error(`unexpected url ${url}`));
+      }
+      const body = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(encoder.encode(`${JSON.stringify({ type: "partial", text: "замени пят" })}\n`));
+          releaseRef.fn = () => {
+            controller.enqueue(
+              encoder.encode(
+                [
+                  JSON.stringify({ type: "transcript", text: "замени пятницу" }),
+                  JSON.stringify({ type: "reply_delta", text: "Заменю." }),
+                  JSON.stringify({ type: "done", outcome: { transcript: "замени пятницу", reply: "Заменю.", proposal } }),
+                ].join("\n") + "\n",
+              ),
+            );
+            controller.close();
+          };
+        },
+      });
+      return Promise.resolve(new Response(body, { status: 200, headers: { "Content-Type": "application/x-ndjson" } }));
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      renderWithProviders(<VoiceMic workspaceId="space-1" screen="week" week="2026-12-14" />);
+      fireEvent.click(screen.getByRole("button", { name: "Голосовой ввод" }));
+      expect(await screen.findByText("«замени пят»")).toBeInTheDocument();
+      frame();
+      fireEvent.click(screen.getByRole("button", { name: "Стоп" }));
+      releaseRef.fn?.();
+      expect(await screen.findByText("План, 18 дек. Ужин: пусто → Блюдо recipe-2, 2 порции")).toBeInTheDocument();
+      expect(String(fetchMock.mock.calls[0]?.[0])).toContain("/food/voice/stream");
+    } finally {
+      delete holder.AudioContext;
+    }
+  });
+
+  it("falls back to the one-shot WAV when the stream upload fails", async () => {
+    const holder = window as unknown as { AudioContext?: unknown };
+    class FakeProcessor {
+      onaudioprocess: ((event: { inputBuffer: { getChannelData: (ch: number) => Float32Array } }) => void) | null = null;
+      connect() {}
+      disconnect() {}
+    }
+    class FakeAudioContext {
+      static lastProcessor: FakeProcessor | null = null;
+      sampleRate = 48000;
+      destination = {};
+      createMediaStreamSource() {
+        return { connect() {}, disconnect() {} };
+      }
+      createScriptProcessor() {
+        const processor = new FakeProcessor();
+        FakeAudioContext.lastProcessor = processor;
+        return processor;
+      }
+      resume() {
+        return Promise.resolve();
+      }
+      close() {
+        return Promise.resolve();
+      }
+    }
+    holder.AudioContext = FakeAudioContext;
+
+    const proposal = makeProposal();
+    const fetchMock = vi.fn<(url: string, init: RequestInit) => Promise<Response>>((url) => {
+      if (url.includes("/food/voice/stream")) {
+        return Promise.reject(new TypeError("duplex is not supported"));
+      }
+      return Promise.resolve(
+        sseResponse([
+          `event: transcript\ndata: ${JSON.stringify({ text: "замени пятницу" })}\n\n`,
+          `event: proposal\ndata: ${JSON.stringify(proposal)}\n\n`,
+        ]),
+      );
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      renderWithProviders(<VoiceMic workspaceId="space-1" screen="week" week="2026-12-14" />);
+      fireEvent.click(screen.getByRole("button", { name: "Голосовой ввод" }));
+      expect(await screen.findByRole("button", { name: "Стоп" })).toBeInTheDocument();
+      await waitFor(() => expect(FakeAudioContext.lastProcessor).not.toBeNull());
+      FakeAudioContext.lastProcessor?.onaudioprocess?.({
+        inputBuffer: { getChannelData: () => new Float32Array(4800).fill(0.1) },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Стоп" }));
+      expect(await screen.findByText("План, 18 дек. Ужин: пусто → Блюдо recipe-2, 2 порции")).toBeInTheDocument();
+      const sent = JSON.parse(String(fetchMock.mock.calls[1]?.[1]?.body ?? "{}")) as Record<string, unknown>;
+      expect(sent.mime).toBe("audio/wav");
+      expect(typeof sent.audio_base64).toBe("string");
+    } finally {
+      delete holder.AudioContext;
+    }
+  });
+
   it("shows a Russian text when the server is unreachable", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response("no", { status: 500 })));
     renderWithProviders(

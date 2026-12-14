@@ -187,6 +187,7 @@ function MealsSection({ workspaceId, prefs }: { workspaceId: string; prefs: Food
   const [weekdayMax, setWeekdayMax] = useState(String(prefs.weekday_max_min));
   const [weekendMax, setWeekendMax] = useState(String(prefs.weekend_max_min));
   const [breakfastMax, setBreakfastMax] = useState(String(prefs.breakfast_max_min));
+  const [fiberGoal, setFiberGoal] = useState(prefs.fiber_goal_g === null || prefs.fiber_goal_g === undefined ? "" : String(prefs.fiber_goal_g));
   const [agentPlanner, setAgentPlanner] = useState(prefs.agent_planner ?? false);
   const [error, setError] = useState<string | null>(null);
 
@@ -207,6 +208,12 @@ function MealsSection({ workspaceId, prefs }: { workspaceId: string; prefs: Food
       setError("Время на завтрак — от 1 до 1440 минут.");
       return;
     }
+    const fiberTrimmed = fiberGoal.trim();
+    const fiberNum = fiberTrimmed === "" ? null : Number(fiberTrimmed);
+    if (fiberNum !== null && (!Number.isInteger(fiberNum) || fiberNum < 1 || fiberNum > 200)) {
+      setError("Цель по клетчатке — от 1 до 200 грамм в день, или пусто.");
+      return;
+    }
     try {
       const body: FoodPrefsBody = {
         meals: { days: days.map((day) => [...day]) },
@@ -214,6 +221,7 @@ function MealsSection({ workspaceId, prefs }: { workspaceId: string; prefs: Food
         weekend_max_min: weekendNum,
         breakfast_max_min: breakfastNum,
         agent_planner: agentPlanner,
+        ...(fiberNum === null ? { fiber_goal_clear: true } : { fiber_goal_g: fiberNum }),
       };
       await update.mutateAsync({ params: { path: { id: workspaceId } }, body });
       host.haptic("success");
@@ -234,6 +242,8 @@ function MealsSection({ workspaceId, prefs }: { workspaceId: string; prefs: Food
       <TextField label="Времени на готовку в выходные, минут" inputMode="numeric" value={weekendMax} onChange={(event) => setWeekendMax(event.target.value)} />
       <TextField label="Времени на завтрак, минут" inputMode="numeric" value={breakfastMax} onChange={(event) => setBreakfastMax(event.target.value)} />
       <p className="cv-field__hint">Завтрак — отдельный лимит на будни и выходные: блюда с неизвестным временем приготовления на завтрак не предлагаются.</p>
+      <TextField label="Клетчатки в день, г" inputMode="numeric" value={fiberGoal} onChange={(event) => setFiberGoal(event.target.value)} />
+      <p className="cv-field__hint">Пусто — без цели: подбор не учитывает клетчатку. С целью блюда с клетчаткой поднимаются в подборе, мучных на завтрак становится меньше.</p>
       <div className="food-prefs__group">
         <CheckRow label="ИИ-планировщик (Hermes)" checked={agentPlanner} onChange={() => setAgentPlanner((value) => !value)} />
         <p className="cv-field__hint">

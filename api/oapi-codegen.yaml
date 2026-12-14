@@ -13,3 +13,4 @@ output-options:
   exclude-operation-ids:
     - foodStream
     - foodVoice
+    - foodVoiceStream

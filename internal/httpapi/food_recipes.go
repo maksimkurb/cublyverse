@@ -66,6 +66,12 @@ func (h *handlers) SearchFoodRecipes(ctx context.Context, request gen.SearchFood
 	if p.HaveMin != nil {
 		filter.HaveMin = p.HaveMin
 	}
+	if p.FavoritesOnly != nil {
+		filter.FavoritesOnly = *p.FavoritesOnly
+	}
+	if p.RatedByMe != nil {
+		filter.RatedByMe = *p.RatedByMe
+	}
 	if p.Cursor != nil {
 		filter.Cursor = *p.Cursor
 	}
@@ -285,7 +291,7 @@ func (h *handlers) recipeCardToAPI(card food.RecipeCard) gen.FoodRecipeCard {
 		Equipment: nonNil(card.Equipment), MissingEquipment: nonNil(card.MissingEquipment),
 		Ingredients: ingredients, Steps: steps,
 		ExtraPhotos: food.DisplayExtraPhotos(card.ExtraImageURLs, h.proxied),
-		Variants: variants, VariantsCount: card.VariantsCount,
+		Variants:    variants, VariantsCount: card.VariantsCount,
 		HaveHave: card.Have, HaveTotal: card.HaveTotal, HaveShare: card.HaveShare,
 		UnsafeFor: unsafeFor, Warning: card.Warning,
 		MyStars: card.MyStars, MyNeverSuggest: card.MyNeverSuggest,

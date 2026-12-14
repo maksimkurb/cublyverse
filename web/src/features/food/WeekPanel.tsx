@@ -148,7 +148,7 @@ function DayComments({ workspaceId, day, comments }: { workspaceId: string; day:
 }
 
 /**
- * «Неделя»: compact pager row (pager, voice, actions menu), day strip, dish
+ * «Неделя»: compact head block (pager row over the day strip), dish
  * tiles with photos, summary below the dishes, off-schedule entries and day
  * comments. A tile tap opens the full-screen recipe; the «⋯» menu holds
  * Готовить/Приготовили/Пропустили/Вернуть/Заменить/Перенести/Убрать.
@@ -296,20 +296,27 @@ export function WeekPanel({ workspaceId }: { workspaceId: string }) {
     return null;
   }
 
-  async function handleGenerate(mode: "empty" | "all") {
+  async function handleGenerate(mode: "empty" | "all", balance: "fiber" | null = null) {
     if (generateMode !== null || generate.isPending || trackedJob?.status === "running") {
       return;
     }
     if (
       mode === "all" &&
-      !(await host.showConfirm("«Собрать заново» заменит все запланированные блюда недели с сегодняшнего дня. Продолжить?"))
+      !(await host.showConfirm(
+        balance === "fiber"
+          ? "«Собрать заново с упором на клетчатку» заменит все запланированные блюда недели с сегодняшнего дня. Продолжить?"
+          : "«Собрать заново» заменит все запланированные блюда недели с сегодняшнего дня. Продолжить?",
+      ))
     ) {
       return;
     }
     setGenerateMode(mode);
     setShownProgress(null);
     try {
-      const job = await generate.mutateAsync({ params: { path: { id: workspaceId } }, body: { week: shownWeek, mode } });
+      const job = await generate.mutateAsync({
+        params: { path: { id: workspaceId } },
+        body: { week: shownWeek, mode, ...(balance ? { balance } : {}) },
+      });
       if (job && typeof job === "object" && "status" in job && job.status === "running") {
         setTrackedJob(job);
         setActiveJobId(job.job_id);
@@ -485,63 +492,96 @@ export function WeekPanel({ workspaceId }: { workspaceId: string }) {
       ? (shownProgress ?? 0.05)
       : null;
 
+  function weekActionItems(): MenuItem[] {
+    const hasEntries = entries.length > 0;
+    const mode = hasEntries ? "all" : "empty";
+    return [
+      ...(!weekIsCurrent
+        ? [
+            {
+              label: "Сегодня",
+              onSelect: () => {
+                setWeek(null);
+                setSelectedDay(null);
+              },
+            } satisfies MenuItem,
+          ]
+        : []),
+      {
+        label: hasEntries ? "Собрать заново" : "Собрать неделю",
+        disabled: generating,
+        onSelect: () => void handleGenerate(mode),
+      },
+      {
+        label: hasEntries ? "Заново с упором на клетчатку" : "Неделя с упором на клетчатку",
+        disabled: generating,
+        onSelect: () => void handleGenerate(mode, "fiber"),
+      },
+    ];
+  }
+
   return (
     <div className="food-week">
-      <div className="food-week__pager" role="group" aria-label="Листание недель">
-        <button
-          type="button"
-          className="cv-iconbtn"
-          aria-label="Предыдущая неделя"
-          onClick={() => {
-            setWeek(addWeeksISO(shownWeek, -1));
-            setSelectedDay(null);
-          }}
-        >
-          <span aria-hidden="true">←</span>
-        </button>
-        <p className="food-week__title" aria-live="polite">
-          {weekRangeLabel(shownWeek)}
-        </p>
-        <button
-          type="button"
-          className="cv-iconbtn"
-          aria-label="Следующая неделя"
-          onClick={() => {
-            setWeek(addWeeksISO(shownWeek, 1));
-            setSelectedDay(null);
-          }}
-        >
-          <span aria-hidden="true">→</span>
-        </button>
-        <span className="food-week__tools">
-          <VoiceMic workspaceId={workspaceId} screen="week" week={shownWeek} />
-          <Menu
-            label="Действия недели"
-            items={[
-              ...(!weekIsCurrent
-                ? [
-                    {
-                      label: "Сегодня",
-                      onSelect: () => {
-                        setWeek(null);
-                        setSelectedDay(null);
-                      },
-                    } satisfies MenuItem,
-                  ]
-                : []),
-              {
-                label: plan.data && entries.length > 0 ? "Собрать заново" : "Собрать неделю",
-                disabled: generating,
-                onSelect: () => void handleGenerate(entries.length > 0 ? "all" : "empty"),
-              },
-            ]}
-          />
-        </span>
+      <div className="food-week__head">
+        <div className="food-week__pager" role="group" aria-label="Листание недель">
+          <button
+            type="button"
+            className="cv-iconbtn"
+            aria-label="Предыдущая неделя"
+            onClick={() => {
+              setWeek(addWeeksISO(shownWeek, -1));
+              setSelectedDay(null);
+            }}
+          >
+            <span aria-hidden="true">←</span>
+          </button>
+          <p className="food-week__title" aria-live="polite">
+            {weekRangeLabel(shownWeek)}
+          </p>
+          <button
+            type="button"
+            className="cv-iconbtn"
+            aria-label="Следующая неделя"
+            onClick={() => {
+              setWeek(addWeeksISO(shownWeek, 1));
+              setSelectedDay(null);
+            }}
+          >
+            <span aria-hidden="true">→</span>
+          </button>
+        </div>
+        {plan.isSuccess && (
+          <div className="food-days" role="group" aria-label="Дни недели">
+            {shownDays.map((day) => {
+              const count = entries.filter((entry) => entry.day === day).length;
+              return (
+                <button
+                  key={day}
+                  type="button"
+                  className="food-day"
+                  aria-pressed={day === shownDay}
+                  aria-label={`${dayHeading(day)}${count > 0 ? `, блюд: ${count}` : ""}`}
+                  onClick={() => setSelectedDay(day)}
+                >
+                  <span className="food-day__weekday" aria-hidden="true">
+                    {weekdayShort(day)}
+                  </span>
+                  <span className="food-day__num" aria-hidden="true">
+                    {day.slice(8)}
+                  </span>
+                  {count > 0 && <span className="food-day__dot" aria-hidden="true" />}
+                </button>
+              );
+            })}
+          </div>
+        )}
       </div>
 
-      <div className="food-week__generation">
-        {generating && <GenerationProgress label={generationLabel} progress={generationProgress} />}
-      </div>
+      {generating && (
+        <div className="food-week__generation">
+          <GenerationProgress label={generationLabel} progress={generationProgress} />
+        </div>
+      )}
 
       <ProposalsSection workspaceId={workspaceId} />
 
@@ -567,30 +607,6 @@ export function WeekPanel({ workspaceId }: { workspaceId: string }) {
 
       {plan.isSuccess && (
         <>
-          <div className="food-days" role="group" aria-label="Дни недели">
-            {shownDays.map((day) => {
-              const count = entries.filter((entry) => entry.day === day).length;
-              return (
-                <button
-                  key={day}
-                  type="button"
-                  className="food-day"
-                  aria-pressed={day === shownDay}
-                  aria-label={`${dayHeading(day)}${count > 0 ? `, блюд: ${count}` : ""}`}
-                  onClick={() => setSelectedDay(day)}
-                >
-                  <span className="food-day__weekday" aria-hidden="true">
-                    {weekdayShort(day)}
-                  </span>
-                  <span className="food-day__num" aria-hidden="true">
-                    {day.slice(8)}
-                  </span>
-                  {count > 0 && <span className="food-day__dot" aria-hidden="true" />}
-                </button>
-              );
-            })}
-          </div>
-
           <section aria-label={dayHeading(shownDay)}>
             {!online && <p className="page__state">Отметки слота без сети недоступны: нужна сеть.</p>}
             {dayOff ? (
@@ -638,6 +654,11 @@ export function WeekPanel({ workspaceId }: { workspaceId: string }) {
               </ul>
             </section>
           )}
+
+          <div className="food-week__actions">
+            <VoiceMic workspaceId={workspaceId} screen="week" week={shownWeek} />
+            <Menu label="Действия недели" items={weekActionItems()} />
+          </div>
 
           <DayComments workspaceId={workspaceId} day={shownDay} comments={comments.data?.items ?? []} />
         </>

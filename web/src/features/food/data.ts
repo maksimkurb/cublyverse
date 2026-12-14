@@ -316,12 +316,35 @@ export function newOpId(): string {
   }
 }
 
-/** Fills the week with suggested dishes («Собрать неделю», «Собрать заново»). */
+/** Starts filling the week («Собрать неделю», «Собрать заново»): answers 202 with the job. */
 export function useGenerateFoodPlan() {
-  const queryClient = useQueryClient();
-  return $api.useMutation("post", "/workspaces/{id}/food/plan/generate", {
-    onSuccess: () => invalidateFood(queryClient),
-  });
+  return $api.useMutation("post", "/workspaces/{id}/food/plan/generate", {});
+}
+
+/** One generation job; polls every 1.5 s while it is running. */
+export function useFoodGenerationJob(spaceId: string, jobId: string | null) {
+  return $api.useQuery(
+    "get",
+    "/workspaces/{id}/food/plan/generate/{job_id}",
+    { params: { path: { id: spaceId, job_id: jobId ?? "" } } },
+    {
+      enabled: spaceId !== "" && jobId !== null,
+      refetchInterval: (query) => (query.state.data?.status === "running" ? 1500 : false),
+    },
+  );
+}
+
+/** Latest generation job of a week, to resume polling after a reopen. */
+export function useCurrentFoodGenerationJob(spaceId: string, week: string | null, enabled = true) {
+  return $api.useQuery(
+    "get",
+    "/workspaces/{id}/food/plan/generate/current",
+    { params: { path: { id: spaceId }, query: week ? { week } : {} } },
+    {
+      enabled: spaceId !== "" && week !== null && enabled,
+      refetchInterval: (query) => (query.state.data?.status === "running" ? 1500 : false),
+    },
+  );
 }
 
 /** Puts a recipe into a slot or replaces the standing dish. */

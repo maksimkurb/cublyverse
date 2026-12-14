@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { makeCandidate, makeMember, makeWorkspace } from "../../test/fixtures";
 import { renderWithHost } from "../../test/render";
-import { SpaceButton, SpaceState } from "./SpaceBar";
+import { SpaceButton, SpaceControls, SpaceState } from "./SpaceBar";
 import {
   useAddWorkspaceMember,
   useCreateWorkspace,
@@ -61,6 +61,33 @@ beforeEach(() => {
 function openSheet() {
   fireEvent.click(screen.getByRole("button", { name: /Пространство: Дом/ }));
 }
+
+describe("SpaceControls", () => {
+  it("renders inline without a sheet and switches on select", async () => {
+    const spaces = [
+      makeWorkspace({ id: "space-1", name: "Семья", app: "food" }),
+      makeWorkspace({ id: "space-2", name: "Дача", app: "food" }),
+    ];
+    const space = spaceState(spaces);
+    renderWithHost(<SpaceControls app="food" space={space} />);
+
+    const switcher = screen.getByRole("list", { name: "Мои пространства" });
+    expect(within(switcher).getByRole("button", { name: "Семья" })).toHaveAttribute("aria-pressed", "true");
+    expect(within(switcher).getByRole("button", { name: "Дача" })).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByRole("button", { name: /Новое пространство/ })).toBeInTheDocument();
+    expect(screen.getByText("Иван Петров")).toBeInTheDocument();
+    // Inline: no «Пространство» sheet wraps the controls.
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+    fireEvent.click(within(switcher).getByRole("button", { name: "Дача" }));
+    expect(space.select).toHaveBeenCalledWith("space-2");
+
+    // Create replaces the body with its dialog.
+    fireEvent.click(screen.getByRole("button", { name: /Новое пространство/ }));
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
+    expect(screen.queryByRole("list", { name: "Мои пространства" })).not.toBeInTheDocument();
+  });
+});
 
 describe("SpaceBar", () => {
   it("onboards a new user with a personal space of the mini-app", async () => {

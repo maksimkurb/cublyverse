@@ -2,6 +2,7 @@ package suggest_test
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -628,6 +629,321 @@ func TestIsSandwich(t *testing.T) {
 				t.Fatalf("IsSandwich(%q, %v) = %v, want %v", tc.title, tc.rubrics, got, tc.want)
 			}
 		})
+	}
+}
+
+// titled builds a candidate with an explicit title/rating/time for the
+// weekly-balance tests.
+func titled(id, title, dish string, rating float64, rubrics ...string) suggest.Candidate {
+	c := cand(id, dish, "none")
+	c.Title = title
+	c.RatingBayes = rating
+	c.Rubrics = rubrics
+	min := 10
+	c.TotalMin = &min
+	return c
+}
+
+func placedByID(in suggest.Input) map[string]suggest.Candidate {
+	byID := map[string]suggest.Candidate{}
+	for _, c := range in.Candidates {
+		byID[c.ID] = c
+	}
+	return byID
+}
+
+func TestIsDoughComponent(t *testing.T) {
+	cases := []struct {
+		title string
+		want  bool
+	}{
+		{"Постное тесто для вареников и лапши", true},
+		{"Заварное тесто на пельмени", true},
+		{"Тонкое тесто для пиццы", true},
+		{"Просто тесто", true},
+		{"Тесто для пиццы на сковороде", true},
+		{"Слоёное тесто", true},
+		{"Тесто", true},
+		{"Креветки под слоёным тестом", false},
+		{"Жареное куриное филе с тестом", false},
+		{"Мясной суп с тестом", false},
+		{"Вареники с творогом", false},
+		{"Пицца на тонком тесте", false},
+	}
+	for _, tc := range cases {
+		if got := suggest.IsDoughComponent(tc.title); got != tc.want {
+			t.Errorf("IsDoughComponent(%q) = %v, want %v", tc.title, got, tc.want)
+		}
+	}
+}
+
+func TestFamilyKeysCollideAcrossHeadPosition(t *testing.T) {
+	a := titled("a", "Оладьи на пиве", "breakfast", 4.5, "Завтраки", "Оладьи")
+	b := titled("b", "Кабачковые оладьи", "breakfast", 4.5, "Завтраки", "Овощные оладьи")
+	keysA := map[string]bool{}
+	for _, k := range suggest.FamilyKeys(a) {
+		keysA[k] = true
+	}
+	shared := false
+	for _, k := range suggest.FamilyKeys(b) {
+		if keysA[k] {
+			shared = true
+		}
+	}
+	if !shared {
+		t.Fatalf("оладьи variants share no family key: %v vs %v", suggest.FamilyKeys(a), suggest.FamilyKeys(b))
+	}
+	// Generic dish-type heads are not dish identities: two «Суп …» titles
+	// must not collapse into one family.
+	generic := titled("g", "Суп с фрикадельками", "soup", 4.5)
+	if keys := suggest.FamilyKeys(generic); len(keys) != 0 {
+		t.Fatalf("generic soup head yielded family keys: %v", keys)
+	}
+}
+
+func TestIsFloury(t *testing.T) {
+	cases := []struct {
+		name string
+		cand suggest.Candidate
+		want bool
+	}{
+		{"rubric мучные блюда", titled("a", "Блины с творогом", "main", 4.5, "Горячие блюда", "Мучные блюда", "Блины"), true},
+		{"head пельмени", titled("b", "Пельмени с говядиной", "main", 4.5), true},
+		{"adjective then вареники", titled("c", "Ленивые вареники", "main", 4.5), true},
+		{"head паста", titled("d", "Паста с курицей", "main", 4.5), true},
+		{"leaf rubric пельмени", titled("e", "Кундюмы с грибами", "main", 4.5, "Горячие блюда", "Пельмени, манты, хинкали"), true},
+		{"soup with noodles is a soup", titled("f", "Суп с лапшой", "soup", 4.5), false},
+		{"plain main", titled("g", "Котлеты куриные", "main", 4.5, "Горячие блюда", "Котлеты"), false},
+	}
+	for _, tc := range cases {
+		if got := suggest.IsFloury(tc.cand); got != tc.want {
+			t.Errorf("%s: IsFloury(%q) = %v, want %v", tc.name, tc.cand.Title, got, tc.want)
+		}
+	}
+}
+
+func TestPlanDoughNeverAssignedAndLegitDishPlaced(t *testing.T) {
+	dough := titled("dough", "Постное тесто для вареников и лапши", "main", 5.0,
+		"Горячие блюда", "Мучные блюда", "Вареники")
+	legit := titled("shrimp", "Креветки под слоёным тестом", "main", 4.0)
+	in := baseInput()
+	in.Days = []suggest.MealDay{{Day: monday(), Meals: []string{"dinner"}}}
+	in.Candidates = []suggest.Candidate{dough, legit}
+	got := filled(in)
+	if got[monday().Format("2006-01-02")+" dinner"] != "shrimp" {
+		t.Fatalf("dough component placed or legit dish missed: %v", got)
+	}
+	// Dough alone leaves the slot empty rather than filling it with a component.
+	in.Candidates = []suggest.Candidate{dough}
+	if slots := suggest.Plan(in).Slots; len(slots) != 1 || slots[0].RecipeID != "" {
+		t.Fatalf("dough-only pool filled the slot: %+v", slots)
+	}
+	// Alternatives exclude dough too, but keep the legit dish.
+	legit2 := titled("roast", "Жаркое с овощами", "main", 4.2)
+	legit2.Protein = "beef"
+	alts := suggest.Alternatives(
+		[]suggest.Candidate{dough, legit, legit2}, monday(), "dinner", 45,
+		nil, map[string]bool{}, "", nil, nil, 7)
+	for _, a := range alts {
+		if a.Candidate.ID == "dough" {
+			t.Fatalf("dough component offered as alternative")
+		}
+	}
+}
+
+func TestPlanBreakfastFamilyDiversity(t *testing.T) {
+	var cands []suggest.Candidate
+	oladya := []string{
+		"Оладьи на кефире", "Кабачковые оладьи", "Оладьи на пиве",
+		"Творожные оладьи", "Яблочные оладьи", "Оладьи с бананом",
+	}
+	for i, title := range oladya {
+		cands = append(cands, titled(fmt.Sprintf("ol-%d", i), title, "breakfast", 4.9,
+			"Завтраки", "Оладьи"))
+	}
+	others := []struct{ title, dish string }{
+		{"Овсяная каша с ягодами", "porridge"},
+		{"Сырники из творога", "breakfast"},
+		{"Омлет с сыром и зеленью", "breakfast"},
+		{"Блины на кефире", "breakfast"},
+		{"Яичница с помидорами", "breakfast"},
+		{"Сэндвич с яйцом", "snack"},
+		{"Мюсли с йогуртом", "breakfast"},
+	}
+	for i, o := range others {
+		cands = append(cands, titled(fmt.Sprintf("other-%d", i), o.title, o.dish, 4.2))
+	}
+	in := baseInput()
+	in.Days = weekDays([]string{"breakfast"})
+	in.Candidates = cands
+	out := suggest.Plan(in)
+	byID := placedByID(in)
+	var oladyaCount, filledCount int
+	for _, s := range out.Slots {
+		if s.RecipeID == "" {
+			t.Fatalf("breakfast slot left empty: %+v", s)
+		}
+		filledCount++
+		if strings.Contains(strings.ToLower(byID[s.RecipeID].Title), "оладь") {
+			oladyaCount++
+		}
+	}
+	if filledCount != 7 {
+		t.Fatalf("filled breakfasts = %d, want 7", filledCount)
+	}
+	if oladyaCount > 1 {
+		t.Fatalf("оладьи family repeated in primary week: %d times", oladyaCount)
+	}
+}
+
+func TestPlanBreakfastFillsFromSingleFamilyPool(t *testing.T) {
+	var cands []suggest.Candidate
+	for i := 0; i < 7; i++ {
+		cands = append(cands, titled(fmt.Sprintf("ol-%d", i),
+			fmt.Sprintf("Оладьи вариант %d", i+1), "breakfast", 4.9, "Завтраки", "Оладьи"))
+	}
+	in := baseInput()
+	in.Days = weekDays([]string{"breakfast"})
+	in.Candidates = cands
+	for _, s := range suggest.Plan(in).Slots {
+		if s.RecipeID == "" {
+			t.Fatalf("single-family pool left a slot empty (caps must relax): %+v", s)
+		}
+	}
+}
+
+func TestPlanFavoriteExemptFromFamilyCap(t *testing.T) {
+	favA := titled("fav-a", "Оладьи на кефире", "breakfast", 4.9, "Завтраки", "Оладьи")
+	favA.Favorite = true
+	favB := titled("fav-b", "Кабачковые оладьи", "breakfast", 4.8, "Завтраки", "Оладьи")
+	favB.Favorite = true
+	kasha := titled("kasha", "Овсяная каша", "porridge", 4.0)
+	in := baseInput()
+	in.Days = []suggest.MealDay{
+		{Day: monday(), Meals: []string{"breakfast"}},
+		{Day: monday().AddDate(0, 0, 1), Meals: []string{"breakfast"}},
+	}
+	in.Candidates = []suggest.Candidate{favA, favB, kasha}
+	got := filled(in)
+	// Day 2 must stay in the favourite оладьи family (the same favourite may
+	// repeat under the pre-existing favourite bypass), not fall back to каша.
+	day2 := got[monday().AddDate(0, 0, 1).Format("2006-01-02")+" breakfast"]
+	if day2 != "fav-a" && day2 != "fav-b" {
+		t.Fatalf("favourite оладьи blocked by family cap on day 2: %v", got)
+	}
+}
+
+func TestPlanSameFamilyLunchBlocksDinner(t *testing.T) {
+	varenikiA := titled("var-a", "Вареники с творогом", "main", 4.9,
+		"Горячие блюда", "Мучные блюда", "Вареники")
+	varenikiB := titled("var-b", "Ленивые вареники", "main", 4.8,
+		"Горячие блюда", "Мучные блюда", "Вареники")
+	roast := titled("roast", "Жаркое с овощами", "main", 4.0)
+	in := baseInput()
+	in.Days = []suggest.MealDay{{Day: monday(), Meals: []string{"lunch", "dinner"}}}
+	in.Candidates = []suggest.Candidate{varenikiA, varenikiB, roast}
+	got := filled(in)
+	day := monday().Format("2006-01-02")
+	if got[day+" lunch"] != "var-a" {
+		t.Fatalf("lunch = %v, want var-a", got)
+	}
+	if got[day+" dinner"] == "var-b" || got[day+" dinner"] == "var-a" {
+		t.Fatalf("dinner repeated вареники family in primary stage: %v", got)
+	}
+	if got[day+" dinner"] != "roast" {
+		t.Fatalf("dinner = %v, want roast", got)
+	}
+}
+
+func TestPlanFlourCapAndSoupPresence(t *testing.T) {
+	var cands []suggest.Candidate
+	floury := []string{
+		"Пельмени с говядиной", "Вареники с картофелем",
+		"Паста с курицей", "Пельмени домашние", "Вареники с вишней",
+	}
+	for i, title := range floury {
+		cands = append(cands, titled(fmt.Sprintf("flour-%d", i), title, "main", 4.9))
+	}
+	mains := []string{
+		"Котлеты куриные", "Жаркое с овощами", "Рагу с говядиной", "Курица в сметане",
+		"Гуляш из говядины", "Плов с бараниной", "Бефстроганов с гречкой",
+		"Тефтели в соусе", "Рыба запечённая с лимоном",
+	}
+	for i, title := range mains {
+		c := titled(fmt.Sprintf("main-%d", i), title, "main", 4.4)
+		c.DishType = "main"
+		cands = append(cands, c)
+	}
+	soups := []string{"Борщ классический", "Щи из свежей капусты", "Солянка мясная", "Рассольник с перловкой"}
+	for i, title := range soups {
+		cands = append(cands, titled(fmt.Sprintf("soup-%d", i), title, "soup", 4.3))
+	}
+	in := baseInput()
+	in.Days = weekDays([]string{"lunch", "dinner"})
+	in.Candidates = cands
+	out := suggest.Plan(in)
+	byID := placedByID(in)
+	flouryCooks, soupCooks := 0, 0
+	seenCook := map[string]bool{}
+	for _, s := range out.Slots {
+		if s.RecipeID == "" {
+			t.Fatalf("slot left empty: %+v", s)
+		}
+		if s.Leftover || seenCook[s.RecipeID] {
+			continue
+		}
+		seenCook[s.RecipeID] = true
+		c := byID[s.RecipeID]
+		if (s.Meal == "lunch" || s.Meal == "dinner") && suggest.IsFloury(c) {
+			flouryCooks++
+		}
+		if s.Meal == "lunch" && c.DishType == "soup" {
+			soupCooks++
+		}
+	}
+	if flouryCooks > 2 {
+		t.Fatalf("floury lunch+dinner mains = %d, want at most 2 in primary week", flouryCooks)
+	}
+	if soupCooks < 2 {
+		t.Fatalf("lunch soups = %d, want at least 2", soupCooks)
+	}
+}
+
+func TestPlanSoupGuaranteeReplacesOnlyPlainLunch(t *testing.T) {
+	// Soups rate far below mains, so the in-loop bonus alone cannot win a
+	// lunch; the post-pass must still land two soups, and never by replacing
+	// the favourite lunch.
+	fav := titled("fav-main", "Котлеты домашние", "main", 5.0)
+	fav.Favorite = true
+	cands := []suggest.Candidate{fav}
+	mains := []string{"Жаркое с овощами", "Рагу с говядиной", "Курица в сметане", "Гуляш из говядины"}
+	for i, title := range mains {
+		cands = append(cands, titled(fmt.Sprintf("main-%d", i), title, "main", 5.0))
+	}
+	soups := []string{"Борщ классический", "Щи из свежей капусты", "Солянка мясная"}
+	for i, title := range soups {
+		cands = append(cands, titled(fmt.Sprintf("soup-%d", i), title, "soup", 2.0))
+	}
+	in := baseInput()
+	in.Days = weekDays([]string{"lunch"})
+	in.Candidates = cands
+	out := suggest.Plan(in)
+	byID := placedByID(in)
+	soupCooks := 0
+	favKept := false
+	for _, s := range out.Slots {
+		if s.RecipeID == "fav-main" && !s.Leftover {
+			favKept = true
+		}
+		if !s.Leftover && byID[s.RecipeID].DishType == "soup" {
+			soupCooks++
+		}
+	}
+	if soupCooks < 2 {
+		t.Fatalf("lunch soups = %d, want at least 2 via post-pass", soupCooks)
+	}
+	if !favKept {
+		t.Fatalf("favourite lunch was replaced by a soup: %+v", out.Slots)
 	}
 }
 

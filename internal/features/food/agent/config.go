@@ -15,3 +15,15 @@ func FromConfig(c config.FoodConfig, logger *slog.Logger) (stt *STT, chat *Chat,
 	enrich = NewChat(Config{BaseURL: c.Agent.BaseURL, APIKey: c.Agent.APIKey, Model: c.EnrichModel, Timeout: c.AgentTimeout, Logger: logger})
 	return stt, chat, enrich
 }
+
+// PlannerFromConfig builds the week-planning chat client: the same agent
+// endpoint (Hermes) with the planner timeout (FOOD_AGENT_PLANNER_TIMEOUT,
+// default 120 s — planning prompts are large and the endpoint has a huge
+// baseline prompt, so the 25 s voice timeout is far too short).
+func PlannerFromConfig(c config.FoodConfig, logger *slog.Logger) *Chat {
+	timeout := c.PlannerTimeout
+	if timeout < config.DefaultFoodPlannerTimeout {
+		timeout = config.DefaultFoodPlannerTimeout
+	}
+	return NewChat(Config{BaseURL: c.Agent.BaseURL, APIKey: c.Agent.APIKey, Model: c.Agent.Model, Timeout: timeout, Logger: logger})
+}

@@ -67,6 +67,8 @@ type PrefsPatch struct {
 	AisleOrder      *[]string
 	// Onboarded marks the shared questionnaire as done or skipped.
 	Onboarded bool
+	// AgentPlanner toggles the Hermes-assisted planning («ИИ-планировщик»).
+	AgentPlanner *bool
 }
 
 // NotifyPatch changes the sub-fields of Notify that are not nil.
@@ -180,6 +182,7 @@ func (s *Service) UpdatePrefs(ctx context.Context, userID, workspaceID string, p
 			CuisinesAvoid:   row.CuisinesAvoid,
 			AisleOrder:      row.AisleOrder,
 			OnboardedAt:     row.OnboardedAt,
+			AgentPlanner:    row.AgentPlanner,
 		}
 		if patch.Timezone != nil {
 			arg.Timezone = *patch.Timezone
@@ -220,6 +223,9 @@ func (s *Service) UpdatePrefs(ctx context.Context, userID, workspaceID string, p
 		}
 		if patch.AisleOrder != nil {
 			arg.AisleOrder = *patch.AisleOrder
+		}
+		if patch.AgentPlanner != nil {
+			arg.AgentPlanner = *patch.AgentPlanner
 		}
 		if err := mergeCuisines(ctx, q, &arg, patch); err != nil {
 			return err

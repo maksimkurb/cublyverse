@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/google/uuid"
 	openapi_types "github.com/oapi-codegen/runtime/types"
 
 	"github.com/maksimkurb/cublyverse/internal/features/food"
@@ -26,10 +27,12 @@ func generationToAPI(g food.Generation) gen.FoodPlanGeneration {
 			RecipeId: r.RecipeID, Reasons: append([]string{}, r.Reasons...),
 		})
 	}
-	return gen.FoodPlanGeneration{
+	out := gen.FoodPlanGeneration{
 		Week: openapi_types.Date{Time: week}, Seed: g.Seed,
 		Entries: entries, Reasons: reasons,
+		AgentUsed: &g.AgentUsed, AgentRounds: &g.AgentRounds,
 	}
+	return out
 }
 
 func alternativeToAPI(a food.PlanAlternative) gen.FoodPlanAlternative {
@@ -44,7 +47,21 @@ func alternativeToAPI(a food.PlanAlternative) gen.FoodPlanAlternative {
 	}
 }
 
-// GenerateFoodPlan implements POST /api/v1/workspaces/{id}/food/plan/generate.
+// generationJobToAPI renders one async generation job.
+func generationJobToAPI(j food.GenerationJob) gen.FoodGenerationJob {
+	week, _ := time.Parse("2006-01-02", j.Week)
+	id, _ := uuid.Parse(j.ID)
+	return gen.FoodGenerationJob{
+		JobId: id, Status: gen.FoodGenerationJobStatus(j.Status),
+		Week: openapi_types.Date{Time: week}, Mode: gen.FoodGenerationJobMode(j.Mode),
+		Stage: j.Stage, Progress: float32(j.Progress), Error: j.Error,
+		AgentUsed: j.AgentUsed, AgentRounds: j.AgentRounds,
+		CreatedAt: j.CreatedAt, UpdatedAt: j.UpdatedAt,
+	}
+}
+
+// GenerateFoodPlan implements POST /api/v1/workspaces/{id}/food/plan/generate:
+// starts the async job (or returns the running one) and answers 202.
 func (h *handlers) GenerateFoodPlan(ctx context.Context, request gen.GenerateFoodPlanRequestObject) (gen.GenerateFoodPlanResponseObject, error) {
 	principal, ok := h.principalID(ctx)
 	if !ok {
@@ -54,21 +71,58 @@ func (h *handlers) GenerateFoodPlan(ctx context.Context, request gen.GenerateFoo
 		return gen.GenerateFoodPlan400JSONResponse(errorPayload(codeBadRequest, msgBadRequest)), nil
 	}
 	b := request.Body
-	out, err := h.deps.Food.GeneratePlan(ctx, principal, request.Id, food.GenerateInput{
+	job, _, err := h.deps.Food.StartGenerationJob(ctx, principal, request.Id, food.GenerateInput{
 		Week: b.Week.Format("2006-01-02"), Mode: string(b.Mode), Seed: b.Seed,
 	})
 	if err != nil {
-		switch status, code, message, current := planFailure(err); status {
+		switch status, code, message, _ := planFailure(err); status {
 		case 400:
 			return gen.GenerateFoodPlan400JSONResponse(errorPayload(code, message)), nil
 		case 404:
 			return gen.GenerateFoodPlan404JSONResponse{NotFoundJSONResponse: notFoundFoodCode(code, message)}, nil
-		case 409:
-			return gen.GenerateFoodPlan409JSONResponse{ConflictJSONResponse: planConflict(code, message, current)}, nil
 		}
 		return nil, err
 	}
-	return gen.GenerateFoodPlan200JSONResponse(generationToAPI(out)), nil
+	return gen.GenerateFoodPlan202JSONResponse(generationJobToAPI(job)), nil
+}
+
+// GetFoodPlanGenerationJob implements GET /api/v1/workspaces/{id}/food/plan/generate/{job_id}.
+func (h *handlers) GetFoodPlanGenerationJob(ctx context.Context, request gen.GetFoodPlanGenerationJobRequestObject) (gen.GetFoodPlanGenerationJobResponseObject, error) {
+	principal, ok := h.principalID(ctx)
+	if !ok {
+		return gen.GetFoodPlanGenerationJob401JSONResponse{UnauthorizedJSONResponse: unauthorizedFood()}, nil
+	}
+	job, err := h.deps.Food.GenerationJobByID(ctx, principal, request.Id, request.JobId.String())
+	if err != nil {
+		if status, code, message, _ := planFailure(err); status == 404 {
+			return gen.GetFoodPlanGenerationJob404JSONResponse{NotFoundJSONResponse: notFoundFoodCode(code, message)}, nil
+		}
+		return nil, err
+	}
+	return gen.GetFoodPlanGenerationJob200JSONResponse(generationJobToAPI(job)), nil
+}
+
+// GetCurrentFoodPlanGenerationJob implements GET /api/v1/workspaces/{id}/food/plan/generate/current.
+func (h *handlers) GetCurrentFoodPlanGenerationJob(ctx context.Context, request gen.GetCurrentFoodPlanGenerationJobRequestObject) (gen.GetCurrentFoodPlanGenerationJobResponseObject, error) {
+	principal, ok := h.principalID(ctx)
+	if !ok {
+		return gen.GetCurrentFoodPlanGenerationJob401JSONResponse{UnauthorizedJSONResponse: unauthorizedFood()}, nil
+	}
+	week := ""
+	if request.Params.Week != nil {
+		week = request.Params.Week.Format("2006-01-02")
+	}
+	job, err := h.deps.Food.CurrentGenerationJob(ctx, principal, request.Id, week)
+	if err != nil {
+		switch status, code, message, _ := planFailure(err); status {
+		case 400:
+			return gen.GetCurrentFoodPlanGenerationJob400JSONResponse(errorPayload(code, message)), nil
+		case 404:
+			return gen.GetCurrentFoodPlanGenerationJob404JSONResponse{NotFoundJSONResponse: notFoundFoodCode(code, message)}, nil
+		}
+		return nil, err
+	}
+	return gen.GetCurrentFoodPlanGenerationJob200JSONResponse(generationJobToAPI(job)), nil
 }
 
 // SuggestFoodPlanAlternatives implements POST /api/v1/workspaces/{id}/food/plan/{day}/{slot}/alternatives.

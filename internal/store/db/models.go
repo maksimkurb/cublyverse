@@ -219,6 +219,22 @@ type FoodFavorite struct {
 	AddedAt     time.Time   `json:"added_at"`
 }
 
+type FoodGenerationJob struct {
+	ID          pgtype.UUID `json:"id"`
+	WorkspaceID pgtype.UUID `json:"workspace_id"`
+	UserID      pgtype.UUID `json:"user_id"`
+	Week        pgtype.Date `json:"week"`
+	Mode        string      `json:"mode"`
+	Status      string      `json:"status"`
+	Stage       string      `json:"stage"`
+	Progress    float64     `json:"progress"`
+	Error       *string     `json:"error"`
+	AgentUsed   bool        `json:"agent_used"`
+	AgentRounds int32       `json:"agent_rounds"`
+	CreatedAt   time.Time   `json:"created_at"`
+	UpdatedAt   time.Time   `json:"updated_at"`
+}
+
 type FoodImportRun struct {
 	Source     string             `json:"source"`
 	StartedAt  time.Time          `json:"started_at"`
@@ -340,6 +356,7 @@ type FoodPref struct {
 	OnboardedAt     pgtype.Timestamptz `json:"onboarded_at"`
 	UpdatedAt       time.Time          `json:"updated_at"`
 	BreakfastMaxMin int32              `json:"breakfast_max_min"`
+	AgentPlanner    bool               `json:"agent_planner"`
 }
 
 type FoodPresence struct {

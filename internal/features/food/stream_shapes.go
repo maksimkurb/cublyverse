@@ -228,6 +228,8 @@ func FoodPrefsToAPI(prefs Prefs, diets []MemberDiet) gen.FoodPrefs {
 		CuisinesAvoid:   NonNilStrings(prefs.CuisinesAvoid),
 		AisleOrder:      NonNilStrings(prefs.AisleOrder),
 		OnboardedAt:     prefs.OnboardedAt,
+		AgentPlanner:    prefs.AgentPlanner,
+		AgentConfigured: prefs.AgentConfigured,
 		Members:         make([]gen.FoodMemberDiet, 0, len(diets)),
 	}
 	for _, diet := range diets {

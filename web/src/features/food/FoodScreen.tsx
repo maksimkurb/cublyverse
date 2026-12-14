@@ -6,7 +6,7 @@ import { navigate, usePageTitle, useRoute } from "../../router/router";
 import { Segmented } from "../../ui/controls";
 import { IconSettings } from "../../ui/icons";
 import { useCurrentWorkspace } from "../workspaces/selection";
-import { SpaceButton, SpaceState } from "../workspaces/SpaceBar";
+import { SpaceState } from "../workspaces/SpaceBar";
 import { CatalogPanel } from "./CatalogPanel";
 import { useFoodPlan, useFoodPrefs, useMyFoodPrefs, useUpdateFoodPrefs } from "./data";
 import { Onboarding } from "./Onboarding";
@@ -137,7 +137,6 @@ export default function FoodScreen() {
           <div className="food-tabs">
             <Segmented label="Раздел" value={tab} options={TABS} onChange={setTab} />
           </div>
-          <SpaceButton app="food" space={space} iconOnly />
           <PresenceBar members={presence} selfId={self?.id ?? null} />
           {settingsMatch === null && (
             <button type="button" className="cv-iconbtn" aria-label="Настройки" onClick={() => navigate("/food/settings")}>
@@ -164,7 +163,7 @@ export default function FoodScreen() {
       )}
 
       {current && !showOnboarding && recipeMatch === null && settingsMatch !== null && (
-        <SettingsPanel key={current.id} workspaceId={current.id} section={settingsSection} />
+        <SettingsPanel key={current.id} workspaceId={current.id} section={settingsSection} space={space} />
       )}
 
       {current && !showOnboarding && recipeMatch === null && settingsMatch === null && (

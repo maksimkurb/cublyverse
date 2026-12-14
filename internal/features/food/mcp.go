@@ -531,6 +531,8 @@ type foodPrefsGetOutput struct {
 	WeekdayMaxMin   int              `json:"weekday_max_min" jsonschema:"лимит минут в будни"`
 	WeekendMaxMin   int              `json:"weekend_max_min" jsonschema:"лимит минут в выходные"`
 	BreakfastMaxMin int              `json:"breakfast_max_min" jsonschema:"лимит минут на завтрак; рецепты без известного времени на завтрак не предлагаются"`
+	AgentPlanner    bool             `json:"agent_planner" jsonschema:"ИИ-планировщик включён для пространства: Hermes распределяет блюда по неделе, Go проверяет каждое назначение"`
+	AgentConfigured bool             `json:"agent_configured" jsonschema:"агент настроен на сервере (FOOD_AGENT_*); иначе ИИ-планировщик не действует"`
 	CuisinesPrefer  []string         `json:"cuisines_prefer" jsonschema:"предпочитаемые кухни"`
 	CuisinesAvoid   []string         `json:"cuisines_avoid" jsonschema:"нежелательные кухни"`
 	AisleOrder      []string         `json:"aisle_order" jsonschema:"порядок отделов"`
@@ -948,6 +950,7 @@ func (f *Feature) mcpPrefsGet(ctx context.Context, _ *mcp.CallToolRequest, in fo
 		WeekendMeals: append([]string{}, prefs.Meals.Weekend...),
 		Servings:     prefs.Servings, ServingsAuto: prefs.ServingsAuto,
 		WeekdayMaxMin: prefs.WeekdayMaxMin, WeekendMaxMin: prefs.WeekendMaxMin, BreakfastMaxMin: prefs.BreakfastMaxMin,
+		AgentPlanner: prefs.AgentPlanner, AgentConfigured: prefs.AgentConfigured,
 		CuisinesPrefer: append([]string{}, prefs.CuisinesPrefer...),
 		CuisinesAvoid:  append([]string{}, prefs.CuisinesAvoid...),
 		AisleOrder:     append([]string{}, prefs.AisleOrder...),

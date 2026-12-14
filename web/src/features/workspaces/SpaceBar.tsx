@@ -1,6 +1,5 @@
 import { useState, type FormEvent } from "react";
 
-import type { Workspace } from "../../api/client";
 import { describeApiError } from "../../api/errors";
 import { useAuth } from "../../auth/AuthProvider";
 import { useHost, useHostBackButton } from "../../host/HostContext";
@@ -40,7 +39,7 @@ export function SpaceButton({ app, space, iconOnly = false }: SpaceBarProps & { 
         >
           <IconUsers />
         </button>
-        {open && <SpaceSheet app={app} space={space} current={current} onClose={() => setOpen(false)} />}
+        {open && <SpaceSheet app={app} space={space} onClose={() => setOpen(false)} />}
       </>
     );
   }
@@ -56,7 +55,7 @@ export function SpaceButton({ app, space, iconOnly = false }: SpaceBarProps & { 
         <span className="space-button__name">{current.name}</span>
         <span aria-hidden="true">▾</span>
       </Button>
-      {open && <SpaceSheet app={app} space={space} current={current} onClose={() => setOpen(false)} />}
+      {open && <SpaceSheet app={app} space={space} onClose={() => setOpen(false)} />}
     </>
   );
 }
@@ -132,17 +131,27 @@ function Onboarding({ app, space }: SpaceBarProps) {
   );
 }
 
-/** Switching, members and the settings of the current space. */
-function SpaceSheet({ app, space, current, onClose }: SpaceBarProps & { current: Workspace; onClose: () => void }) {
+/**
+ * Space switching, members and the settings of the current space, without a
+ * chrome of its own. Shared by the space sheet (craft, reminders) and by
+ * pages that host the controls inline (food «Семья и участники»): pass
+ * `onClose` to wrap the body in the «Пространство» sheet and close it after a
+ * deletion; omit it to render the body in place. Create/rename dialogs
+ * replace the body while open either way (one sheet at a time).
+ */
+export function SpaceControls({ app, space, onClose }: SpaceBarProps & { onClose?: () => void }) {
   const host = useHost();
   const { user } = useAuth();
   const remove = useDeleteWorkspace();
   const [dialog, setDialog] = useState<"create" | "rename" | null>(null);
   const [armed, setArmed] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  useHostBackButton(onClose);
+  const current = space.current;
 
   async function handleDelete() {
+    if (!current) {
+      return;
+    }
     if (!armed) {
       host.haptic("selection");
       setArmed(true);
@@ -152,7 +161,7 @@ function SpaceSheet({ app, space, current, onClose }: SpaceBarProps & { current:
     try {
       await remove.mutateAsync({ params: { path: { id: current.id } } });
       host.haptic("success");
-      onClose();
+      onClose?.();
     } catch (cause) {
       host.haptic("error");
       await host.showAlert(`Не удалось удалить пространство: ${describeApiError(cause)}`);
@@ -162,7 +171,11 @@ function SpaceSheet({ app, space, current, onClose }: SpaceBarProps & { current:
     }
   }
 
-  // One sheet at a time: the dialog replaces the space sheet while it is open.
+  if (!current) {
+    return null;
+  }
+
+  // One sheet at a time: the dialog replaces the body while it is open.
   if (dialog === "create") {
     return (
       <CreateWorkspaceDialog
@@ -179,47 +192,59 @@ function SpaceSheet({ app, space, current, onClose }: SpaceBarProps & { current:
     return <RenameWorkspaceDialog workspace={current} onClose={() => setDialog(null)} />;
   }
 
-  return (
-    <Sheet title="Пространство" onClose={onClose}>
-      <div className="cv-form">
-        <ul className="card-list" aria-label="Мои пространства">
-          {space.workspaces.map((item) => (
-            <li key={item.id}>
-              <Button
-                block
-                variant={item.id === current.id ? "solid" : "outline"}
-                aria-pressed={item.id === current.id}
-                onClick={() => {
-                  host.haptic("selection");
-                  setArmed(false);
-                  space.select(item.id);
-                }}
-              >
-                {item.name}
-              </Button>
-            </li>
-          ))}
-        </ul>
-        <Button block onClick={() => setDialog("create")}>
-          <IconPlus />
-          Новое пространство
-        </Button>
+  const body = (
+    <div className="cv-form">
+      <ul className="card-list" aria-label="Мои пространства">
+        {space.workspaces.map((item) => (
+          <li key={item.id}>
+            <Button
+              block
+              variant={item.id === current.id ? "solid" : "outline"}
+              aria-pressed={item.id === current.id}
+              onClick={() => {
+                host.haptic("selection");
+                setArmed(false);
+                space.select(item.id);
+              }}
+            >
+              {item.name}
+            </Button>
+          </li>
+        ))}
+      </ul>
+      <Button block onClick={() => setDialog("create")}>
+        <IconPlus />
+        Новое пространство
+      </Button>
 
-        <section className="page__section" aria-label={`Настройки: ${current.name}`}>
-          <h2 className="page__subtitle">Участники «{current.name}»</h2>
-          <p className="page__state">{SPACE_APPS[app].sharing}</p>
-          <MembersList key={current.id} workspaceId={current.id} currentUserId={user.id} />
-          <CandidatesSection key={`c-${current.id}`} workspaceId={current.id} />
-          <div className="craft-actions">
-            <Button size="s" onClick={() => setDialog("rename")}>
-              Переименовать
-            </Button>
-            <Button size="s" variant="danger" loading={deleting} onClick={() => void handleDelete()}>
-              {armed ? "Подтвердить удаление" : "Удалить пространство"}
-            </Button>
-          </div>
-        </section>
-      </div>
-    </Sheet>
+      <section className="page__section" aria-label={`Настройки: ${current.name}`}>
+        <h2 className="page__subtitle">Участники «{current.name}»</h2>
+        <p className="page__state">{SPACE_APPS[app].sharing}</p>
+        <MembersList key={current.id} workspaceId={current.id} currentUserId={user.id} />
+        <CandidatesSection key={`c-${current.id}`} workspaceId={current.id} />
+        <div className="craft-actions">
+          <Button size="s" onClick={() => setDialog("rename")}>
+            Переименовать
+          </Button>
+          <Button size="s" variant="danger" loading={deleting} onClick={() => void handleDelete()}>
+            {armed ? "Подтвердить удаление" : "Удалить пространство"}
+          </Button>
+        </div>
+      </section>
+    </div>
   );
+
+  return onClose ? (
+    <Sheet title="Пространство" onClose={onClose}>
+      {body}
+    </Sheet>
+  ) : (
+    body
+  );
+}
+
+/** Switching, members and the settings of the current space, in a sheet. */
+function SpaceSheet({ app, space, onClose }: SpaceBarProps & { onClose: () => void }) {
+  useHostBackButton(onClose);
+  return <SpaceControls app={app} space={space} onClose={onClose} />;
 }

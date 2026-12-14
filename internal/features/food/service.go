@@ -47,6 +47,10 @@ type Service struct {
 	// reads as a session-level advisory lock on the hash of the user id.
 	voiceSTT  voiceTranscriber
 	voiceChat voiceAgent
+	// planner is the agent client for Hermes-assisted week planning (the
+	// «ИИ-планировщик» pref). Nil (or unconfigured) means generation stays
+	// purely deterministic. It carries its own, longer timeout.
+	planner   voiceAgent
 	voiceLock func(ctx context.Context, userID string) (release func(), ok bool, err error)
 	// markup is the LLM client for step markup (F2-7); nil means the module
 	// works without markup. markupLimit is the daily cap

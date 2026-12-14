@@ -148,6 +148,7 @@ func foodPrefsPatch(body gen.FoodPrefsPatch) food.PrefsPatch {
 		AisleOrder:      body.AisleOrder,
 		ServingsAuto:    body.ServingsAuto != nil && *body.ServingsAuto,
 		Onboarded:       body.Onboarded != nil && *body.Onboarded,
+		AgentPlanner:    body.AgentPlanner,
 	}
 	if body.Meals != nil {
 		patch.Meals = &food.MealsPatch{Weekday: mealCodes(body.Meals.Weekday), Weekend: mealCodes(body.Meals.Weekend)}

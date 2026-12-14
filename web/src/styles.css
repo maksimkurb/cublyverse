@@ -2081,6 +2081,69 @@ a.wish-link:focus-visible {
   justify-content: flex-end;
 }
 
+/* Generation progress: the slot keeps its height while idle, so the bar
+   appearing under the pager never shifts the week. */
+.food-week__generation {
+  min-height: 26px;
+}
+
+.food-genprogress {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.food-genprogress__label {
+  font-size: 13px;
+  line-height: 16px;
+  color: var(--muted);
+}
+
+.food-genprogress__track {
+  display: block;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--track);
+}
+
+.food-genprogress__fill {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--violet);
+  transition: width 0.2s ease;
+}
+
+.food-genprogress__fill--indeterminate {
+  width: 40%;
+  animation: food-genprogress-slide 1.2s ease-in-out infinite;
+}
+
+@keyframes food-genprogress-slide {
+  0% {
+    transform: translateX(-110%);
+  }
+  100% {
+    transform: translateX(280%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .food-genprogress__fill--indeterminate {
+    width: 100%;
+    animation: none;
+    opacity: 0.6;
+  }
+}
+
+/* Settings root: back header over the grouped rows, one column. */
+.food-settings__root {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
 .food-empty__action {
   display: block;
   margin-top: 12px;

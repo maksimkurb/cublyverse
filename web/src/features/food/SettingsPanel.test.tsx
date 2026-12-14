@@ -2,6 +2,7 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { FoodMemberPrefs, FoodPrefs } from "../../api/client";
+import { makeCandidate, makeMember, makeWorkspace } from "../../test/fixtures";
 import { makeFakeHost } from "../../test/fakeHost";
 import { renderWithHost } from "../../test/render";
 import {
@@ -12,7 +13,34 @@ import {
   useUpdateFoodPrefs,
   useUpdateMyFoodPrefs,
 } from "./data";
+import {
+  useAddWorkspaceMember,
+  useCreateWorkspace,
+  useDeleteWorkspace,
+  useRemoveWorkspaceMember,
+  useWorkspaceCandidates,
+  useWorkspaceMembers,
+} from "../workspaces/data";
+import type { CurrentWorkspace } from "../workspaces/selection";
 import { SettingsPanel } from "./SettingsPanel";
+
+vi.mock("../../auth/AuthProvider", () => ({
+  useAuth: () => ({ user: { id: "99999999-9999-4999-8999-999999999999" }, host: {}, updateUser: vi.fn(), signOut: vi.fn() }),
+}));
+
+vi.mock("../workspaces/data", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../workspaces/data")>();
+  return {
+    ...actual,
+    useWorkspaceMembers: vi.fn(),
+    useWorkspaceCandidates: vi.fn(),
+    useCreateWorkspace: vi.fn(),
+    useRenameWorkspace: vi.fn(),
+    useDeleteWorkspace: vi.fn(),
+    useAddWorkspaceMember: vi.fn(),
+    useRemoveWorkspaceMember: vi.fn(),
+  };
+});
 
 vi.mock("./data", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./data")>();
@@ -58,6 +86,8 @@ function makePrefs(overrides: Partial<FoodPrefs> = {}): FoodPrefs {
     servings_auto: true,
     weekday_max_min: 45,
     breakfast_max_min: 20,
+      agent_planner: false,
+      agent_configured: false,
     weekend_max_min: 90,
     cuisines_prefer: [],
     cuisines_avoid: [],
@@ -92,8 +122,27 @@ function makeMyPrefs(overrides: Partial<FoodMemberPrefs> = {}): FoodMemberPrefs 
   } as unknown as FoodMemberPrefs;
 }
 
+function makeSpace(): CurrentWorkspace {
+  const spaces = [
+    makeWorkspace({ id: "space-1", name: "Семья", app: "food" }),
+    makeWorkspace({ id: "space-2", name: "Дача", app: "food" }),
+  ];
+  return {
+    query: castQuery(spaces) as never,
+    workspaces: spaces,
+    current: spaces[0],
+    select: vi.fn(),
+  };
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.mocked(useWorkspaceMembers).mockReturnValue(castQuery([makeMember()]) as never);
+  vi.mocked(useWorkspaceCandidates).mockReturnValue(castQuery([makeCandidate()]) as never);
+  vi.mocked(useCreateWorkspace).mockReturnValue(castMutation(vi.fn().mockResolvedValue(undefined)));
+  vi.mocked(useDeleteWorkspace).mockReturnValue(castMutation(vi.fn().mockResolvedValue(undefined)));
+  vi.mocked(useAddWorkspaceMember).mockReturnValue(castMutation(vi.fn().mockResolvedValue(undefined)));
+  vi.mocked(useRemoveWorkspaceMember).mockReturnValue(castMutation(vi.fn().mockResolvedValue(undefined)));
   prefsMock.mockReturnValue(castQuery(makePrefs()));
   myPrefsMock.mockReturnValue(castQuery(makeMyPrefs()));
   updatePrefsMock.mockReturnValue(castMutation(vi.fn().mockResolvedValue({})));
@@ -112,6 +161,26 @@ describe("food settings", () => {
     window.history.pushState(null, "", "/app/food/settings");
     fireEvent.click(screen.getByRole("button", { name: /Порядок отделов/ }));
     expect(window.location.pathname).toBe("/app/food/settings/aisles");
+  });
+
+  it("goes back to the week from the settings root header", () => {
+    window.history.pushState(null, "", "/app/food/settings");
+    renderWithHost(<SettingsPanel workspaceId="space-1" />, makeFakeHost());
+
+    expect(screen.getByRole("heading", { name: "Настройки" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Назад" }));
+    expect(window.location.pathname).toBe("/app/food");
+  });
+
+  it("returns to the week on the host back button at the settings root", () => {
+    window.history.pushState(null, "", "/app/food/settings");
+    const host = makeFakeHost();
+    renderWithHost(<SettingsPanel workspaceId="space-1" />, host);
+
+    const onClick = vi.mocked(host.backButton.onClick).mock.calls.at(-1)?.[0];
+    expect(onClick).toBeTypeOf("function");
+    onClick?.();
+    expect(window.location.pathname).toBe("/app/food");
   });
 
   it("shows my remembered note and forgets it", async () => {
@@ -142,6 +211,26 @@ describe("food settings", () => {
     renderWithHost(<SettingsPanel workspaceId="space-1" section="members" />, makeFakeHost());
 
     expect(screen.getByText("Аня")).toBeInTheDocument();
+  });
+
+  it("hosts the space switcher above the members diets", () => {
+    const space = makeSpace();
+    renderWithHost(<SettingsPanel workspaceId="space-1" section="members" space={space} />, makeFakeHost());
+
+    const switcher = screen.getByRole("list", { name: "Мои пространства" });
+    expect(within(switcher).getByRole("button", { name: "Семья" })).toHaveAttribute("aria-pressed", "true");
+    expect(within(switcher).getByRole("button", { name: "Дача" })).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByRole("button", { name: /Новое пространство/ })).toBeInTheDocument();
+    // Space members management is part of the same controls.
+    expect(screen.getByText("Иван Петров")).toBeInTheDocument();
+    // The diet summary stays below the controls.
+    expect(screen.getByText("Аня")).toBeInTheDocument();
+    expect(
+      switcher.compareDocumentPosition(screen.getByText("Аня")) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+
+    fireEvent.click(within(switcher).getByRole("button", { name: "Дача" }));
+    expect(space.select).toHaveBeenCalledWith("space-2");
   });
 
   it("never shows other members' notes", () => {

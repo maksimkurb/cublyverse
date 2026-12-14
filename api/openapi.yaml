@@ -3606,28 +3606,34 @@ paths:
       operationId: generateFoodPlan
       tags:
         - food
-      summary: Fill the week with suggested dishes
+      summary: Start filling the week with suggested dishes (async job)
       description: |
-        Runs the deterministic planner (DESIGN §4) over the week and writes
-        the result into the plan: `mode = empty` fills only empty slots,
-        `mode = all` replaces the planned entries as well. `cooked` and
-        `skipped` entries are never touched, comments stay, past days never
-        change. Lunch soups and stews are cooked ahead: up to two following
-        lunches become leftovers with the portions of all their days in the
-        cooked entry. The planner never places dishes without the equipment of
-        the space, dishes unsafe for somebody (allergens, "never eat",
-        "never suggest"), or repeats within 14 days (7 after the fallback);
-        when even the widened pool (7 days, +50% time) is empty the slot stays
-        as it is with a reason. `seed` makes the run reproducible: the same
-        `seed` gives the same week, "Собрать заново" sends a new one; without
-        `seed` the week is random, and the used `seed` comes back in the
-        answer. Replacing a cooked dish turns its leftovers into ordinary
-        dishes, like a manual replacement. The run has no versions: it
-        replaces the current planned state at once, concurrent single-slot
-        writes still answer `409 plan_changed` on their own. A concurrent
-        insert that wins the race for a leftover day aborts the run with
-        `409 plan_changed` and changes nothing; read the week again.
-        Session only: a personal access token gets `403`.
+        Starts an asynchronous generation job and answers `202` with it; poll
+        `GET /plan/generate/{job_id}` (or `.../generate/current?week=`) for the
+        stage and progress of the run. Generation runs the deterministic
+        planner (DESIGN §4) over the week and writes the result into the plan:
+        `mode = empty` fills only empty slots, `mode = all` replaces the
+        planned entries as well. `cooked` and `skipped` entries are never
+        touched, comments stay, past days never change. Lunch soups and stews
+        are cooked ahead: up to two following lunches become leftovers with
+        the portions of all their days in the cooked entry. The planner never
+        places dishes without the equipment of the space, dishes unsafe for
+        somebody (allergens, "never eat", "never suggest"), or repeats within
+        14 days (7 after the fallback); when even the widened pool (7 days,
+        +50% time) is empty the slot stays as it is with a reason. `seed`
+        makes the run reproducible in the deterministic path: the same `seed`
+        gives the same week (when the agent planner is off). Replacing a
+        cooked dish turns its leftovers into ordinary dishes, like a manual
+        replacement. One running job per workspace and week: a second POST
+        while a job is running returns that running job (idempotent), not a
+        second run. A running job untouched for over 10 minutes reads as
+        `error`. When the space enabled «ИИ-планировщик» (`agent_planner`) and
+        the server agent (Hermes) is configured, the job first asks the agent
+        to distribute dishes from Go-built candidate batches (at most 3
+        rounds); Go validates every assignment and the deterministic planner
+        fills and repairs the rest, so an agent failure leaves today's
+        deterministic week unchanged. Completion fires the usual plan change
+        on the stream. Session only: a personal access token gets `403`.
       security:
         - bearerAuth: []
         - cookieAuth: []
@@ -3638,12 +3644,12 @@ paths:
             schema:
               $ref: "#/components/schemas/FoodPlanGenerate"
       responses:
-        "200":
-          description: The changed entries with the reasons of every touched slot.
+        "202":
+          description: The generation job (new, or the already running one for this workspace and week).
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/FoodPlanGeneration"
+                $ref: "#/components/schemas/FoodGenerationJob"
         "400":
           description: The week, mode or seed is invalid.
           content:
@@ -3656,8 +3662,88 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
-        "409":
-          $ref: "#/components/responses/Conflict"
+
+  /workspaces/{id}/food/plan/generate/current:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+    get:
+      operationId: getCurrentFoodPlanGenerationJob
+      tags:
+        - food
+      summary: Latest generation job of a week (resume polling after reopen)
+      description: |
+        The latest generation job of the week (`running` first, else the
+        newest), so a client reopening the week mid-run can resume polling.
+        A running job untouched for over 10 minutes reads as `error`. `404`
+        when the week never had a job. Session only.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      parameters:
+        - name: week
+          in: query
+          required: false
+          description: Monday of the week (`YYYY-MM-DD`); empty is the current week.
+          schema:
+            type: string
+            format: date
+      responses:
+        "200":
+          description: The latest generation job of the week.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FoodGenerationJob"
+        "400":
+          description: The week is not a Monday.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /workspaces/{id}/food/plan/generate/{job_id}:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+      - name: job_id
+        in: path
+        required: true
+        description: Generation job id (`UUID`).
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: getFoodPlanGenerationJob
+      tags:
+        - food
+      summary: State of a generation job
+      description: |
+        The job's status (`running`, `done`, `error`), current stage text in
+        Russian, progress 0..1, and — when done — whether the agent planner
+        contributed (`agent_used`, `agent_rounds`). A running job untouched
+        for over 10 minutes reads as `error`. A job of another workspace
+        looks unknown (`404`). Session only.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      responses:
+        "200":
+          description: The generation job state.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FoodGenerationJob"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
 
   /workspaces/{id}/food/plan/{day}/{slot}:
     parameters:
@@ -5439,6 +5525,8 @@ components:
       - cuisines_avoid
       - aisle_order
       - onboarded_at
+      - agent_planner
+      - agent_configured
       - members
       properties:
         timezone:
@@ -5496,6 +5584,12 @@ components:
           format: date-time
           nullable: true
           description: When the shared questionnaire was done or skipped; `null` before.
+        agent_planner:
+          type: boolean
+          description: '«ИИ-планировщик»: ask the server agent (Hermes) to distribute dishes over the week during generation. Off by default; Go validates every assignment and the deterministic planner fills the rest.'
+        agent_configured:
+          type: boolean
+          description: 'Derived: the agent endpoint (FOOD_AGENT_*) is configured on this server. When false, agent_planner has no effect and generation is purely deterministic.'
         members:
           type: array
           items:
@@ -5562,6 +5656,9 @@ components:
         onboarded:
           type: boolean
           description: '`true` marks the shared questionnaire as done or skipped.'
+        agent_planner:
+          type: boolean
+          description: '«ИИ-планировщик» on or off for this space.'
 
     FoodNote:
       type: object
@@ -7371,6 +7468,66 @@ components:
             description: A reason line.
           description: One or two lines about the choice, from the features with the biggest score.
 
+    FoodGenerationJob:
+      type: object
+      additionalProperties: false
+      description: "One asynchronous week-generation job (DESIGN §10)."
+      required:
+        - job_id
+        - status
+        - week
+        - mode
+        - stage
+        - progress
+        - error
+        - agent_used
+        - agent_rounds
+        - created_at
+        - updated_at
+      properties:
+        job_id:
+          type: string
+          format: uuid
+          description: Job id.
+        status:
+          type: string
+          enum: [running, done, error]
+          description: Job status.
+        week:
+          type: string
+          format: date
+          description: Monday of the generated week (`YYYY-MM-DD`).
+        mode:
+          type: string
+          enum: [empty, all]
+          description: "`empty` fills only empty slots, `all` also replaces planned entries."
+        stage:
+          type: string
+          description: Current stage text in Russian while running (empty when done or error).
+        progress:
+          type: number
+          minimum: 0
+          maximum: 1
+          description: Progress 0..1, monotonic while running; 1 when done.
+        error:
+          type: string
+          nullable: true
+          description: Why the job failed; `null` unless status is `error`.
+        agent_used:
+          type: boolean
+          description: True when the agent planner contributed at least one usable round.
+        agent_rounds:
+          type: integer
+          description: Number of agent calls made (0..3).
+        created_at:
+          type: string
+          format: date-time
+          description: When the job started.
+        updated_at:
+          type: string
+          format: date-time
+          description: When the job state last changed.
+
     FoodPlanGeneration:
       type: object
       additionalProperties: false
@@ -7399,6 +7556,12 @@ components:
           items:
             $ref: '#/components/schemas/FoodPlanSlotReason'
           description: Reasons of every slot the run touched, including the slots that stayed as they are.
+        agent_used:
+          type: boolean
+          description: True when the agent planner returned a usable round and Go accepted at least the round (the deterministic planner still filled or repaired the rest).
+        agent_rounds:
+          type: integer
+          description: Number of agent calls made (0..3) when the agent planner was on and configured.
 
     FoodPlanAlternative:
       type: object

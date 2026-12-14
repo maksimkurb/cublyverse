@@ -2023,29 +2023,96 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Fill the week with suggested dishes
-         * @description Runs the deterministic planner (DESIGN §4) over the week and writes
-         *     the result into the plan: `mode = empty` fills only empty slots,
-         *     `mode = all` replaces the planned entries as well. `cooked` and
-         *     `skipped` entries are never touched, comments stay, past days never
-         *     change. Lunch soups and stews are cooked ahead: up to two following
-         *     lunches become leftovers with the portions of all their days in the
-         *     cooked entry. The planner never places dishes without the equipment of
-         *     the space, dishes unsafe for somebody (allergens, "never eat",
-         *     "never suggest"), or repeats within 14 days (7 after the fallback);
-         *     when even the widened pool (7 days, +50% time) is empty the slot stays
-         *     as it is with a reason. `seed` makes the run reproducible: the same
-         *     `seed` gives the same week, "Собрать заново" sends a new one; without
-         *     `seed` the week is random, and the used `seed` comes back in the
-         *     answer. Replacing a cooked dish turns its leftovers into ordinary
-         *     dishes, like a manual replacement. The run has no versions: it
-         *     replaces the current planned state at once, concurrent single-slot
-         *     writes still answer `409 plan_changed` on their own. A concurrent
-         *     insert that wins the race for a leftover day aborts the run with
-         *     `409 plan_changed` and changes nothing; read the week again.
-         *     Session only: a personal access token gets `403`.
+         * Start filling the week with suggested dishes (async job)
+         * @description Starts an asynchronous generation job and answers `202` with it; poll
+         *     `GET /plan/generate/{job_id}` (or `.../generate/current?week=`) for the
+         *     stage and progress of the run. Generation runs the deterministic
+         *     planner (DESIGN §4) over the week and writes the result into the plan:
+         *     `mode = empty` fills only empty slots, `mode = all` replaces the
+         *     planned entries as well. `cooked` and `skipped` entries are never
+         *     touched, comments stay, past days never change. Lunch soups and stews
+         *     are cooked ahead: up to two following lunches become leftovers with
+         *     the portions of all their days in the cooked entry. The planner never
+         *     places dishes without the equipment of the space, dishes unsafe for
+         *     somebody (allergens, "never eat", "never suggest"), or repeats within
+         *     14 days (7 after the fallback); when even the widened pool (7 days,
+         *     +50% time) is empty the slot stays as it is with a reason. `seed`
+         *     makes the run reproducible in the deterministic path: the same `seed`
+         *     gives the same week (when the agent planner is off). Replacing a
+         *     cooked dish turns its leftovers into ordinary dishes, like a manual
+         *     replacement. One running job per workspace and week: a second POST
+         *     while a job is running returns that running job (idempotent), not a
+         *     second run. A running job untouched for over 10 minutes reads as
+         *     `error`. When the space enabled «ИИ-планировщик» (`agent_planner`) and
+         *     the server agent (Hermes) is configured, the job first asks the agent
+         *     to distribute dishes from Go-built candidate batches (at most 3
+         *     rounds); Go validates every assignment and the deterministic planner
+         *     fills and repairs the rest, so an agent failure leaves today's
+         *     deterministic week unchanged. Completion fires the usual plan change
+         *     on the stream. Session only: a personal access token gets `403`.
          */
         post: operations["generateFoodPlan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{id}/food/plan/generate/current": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Latest generation job of a week (resume polling after reopen)
+         * @description The latest generation job of the week (`running` first, else the
+         *     newest), so a client reopening the week mid-run can resume polling.
+         *     A running job untouched for over 10 minutes reads as `error`. `404`
+         *     when the week never had a job. Session only.
+         */
+        get: operations["getCurrentFoodPlanGenerationJob"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{id}/food/plan/generate/{job_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+                /** @description Generation job id (`UUID`). */
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * State of a generation job
+         * @description The job's status (`running`, `done`, `error`), current stage text in
+         *     Russian, progress 0..1, and — when done — whether the agent planner
+         *     contributed (`agent_used`, `agent_rounds`). A running job untouched
+         *     for over 10 minutes reads as `error`. A job of another workspace
+         *     looks unknown (`404`). Session only.
+         */
+        get: operations["getFoodPlanGenerationJob"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -3184,6 +3251,10 @@ export interface components {
              * @description When the shared questionnaire was done or skipped; `null` before.
              */
             onboarded_at: string | null;
+            /** @description «ИИ-планировщик»: ask the server agent (Hermes) to distribute dishes over the week during generation. Off by default; Go validates every assignment and the deterministic planner fills the rest. */
+            agent_planner: boolean;
+            /** @description Derived: the agent endpoint (FOOD_AGENT_*) is configured on this server. When false, agent_planner has no effect and generation is purely deterministic. */
+            agent_configured: boolean;
             /** @description Current members and what they do not eat. */
             members: components["schemas"]["FoodMemberDiet"][];
         };
@@ -3212,6 +3283,8 @@ export interface components {
             aisle_order?: string[];
             /** @description `true` marks the shared questionnaire as done or skipped. */
             onboarded?: boolean;
+            /** @description «ИИ-планировщик» on or off for this space. */
+            agent_planner?: boolean;
         };
         /** @description One remembered remark of the caller. */
         FoodNote: {
@@ -4177,6 +4250,49 @@ export interface components {
             /** @description One or two lines about the choice, from the features with the biggest score. */
             reasons: string[];
         };
+        /** @description One asynchronous week-generation job (DESIGN §10). */
+        FoodGenerationJob: {
+            /**
+             * Format: uuid
+             * @description Job id.
+             */
+            job_id: string;
+            /**
+             * @description Job status.
+             * @enum {string}
+             */
+            status: "running" | "done" | "error";
+            /**
+             * Format: date
+             * @description Monday of the generated week (`YYYY-MM-DD`).
+             */
+            week: string;
+            /**
+             * @description `empty` fills only empty slots, `all` also replaces planned entries.
+             * @enum {string}
+             */
+            mode: "empty" | "all";
+            /** @description Current stage text in Russian while running (empty when done or error). */
+            stage: string;
+            /** @description Progress 0..1, monotonic while running; 1 when done. */
+            progress: number;
+            /** @description Why the job failed; `null` unless status is `error`. */
+            error: string | null;
+            /** @description True when the agent planner contributed at least one usable round. */
+            agent_used: boolean;
+            /** @description Number of agent calls made (0..3). */
+            agent_rounds: number;
+            /**
+             * Format: date-time
+             * @description When the job started.
+             */
+            created_at: string;
+            /**
+             * Format: date-time
+             * @description When the job state last changed.
+             */
+            updated_at: string;
+        };
         /** @description The week run: the entries it wrote with the reasons of every touched slot. */
         FoodPlanGeneration: {
             /**
@@ -4193,6 +4309,10 @@ export interface components {
             entries: components["schemas"]["FoodPlanEntry"][];
             /** @description Reasons of every slot the run touched, including the slots that stayed as they are. */
             reasons: components["schemas"]["FoodPlanSlotReason"][];
+            /** @description True when the agent planner returned a usable round and Go accepted at least the round (the deterministic planner still filled or repaired the rest). */
+            agent_used?: boolean;
+            /** @description Number of agent calls made (0..3) when the agent planner was on and configured. */
+            agent_rounds?: number;
         };
         /** @description One replacement candidate for a plan slot with its reasons. */
         FoodPlanAlternative: {
@@ -9538,13 +9658,13 @@ export interface operations {
             };
         };
         responses: {
-            /** @description The changed entries with the reasons of every touched slot. */
-            200: {
+            /** @description The generation job (new, or the already running one for this workspace and week). */
+            202: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["FoodPlanGeneration"];
+                    "application/json": components["schemas"]["FoodGenerationJob"];
                 };
             };
             /** @description The week, mode or seed is invalid. */
@@ -9559,7 +9679,78 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
-            409: components["responses"]["Conflict"];
+        };
+    };
+    getCurrentFoodPlanGenerationJob: {
+        parameters: {
+            query?: {
+                /** @description Monday of the week (`YYYY-MM-DD`); empty is the current week. */
+                week?: string;
+            };
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The latest generation job of the week. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoodGenerationJob"];
+                };
+            };
+            /** @description The week is not a Monday. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getFoodPlanGenerationJob: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+                /** @description Generation job id (`UUID`). */
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The generation job state. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoodGenerationJob"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
         };
     };
     setFoodPlanSlot: {

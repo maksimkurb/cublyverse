@@ -127,12 +127,13 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 	// every message the way the recipient chose in their delivery mode. The
 	// step markup (F2-7) uses the shared agent endpoint with its own model.
 	voiceSTT, voiceChat, enrich := agent.FromConfig(cfg.Food, logger)
+	planner := agent.PlannerFromConfig(cfg.Food, logger)
 	webAppURL := ""
 	if cfg.PublicBaseURL != "" {
 		webAppURL = cfg.PublicBaseURL + "/app/"
 	}
 	foodService := food.New(st, workspaces, food.WithDelivery(delivery), food.WithNotifier(food.NewPgNotifier(st)),
-		food.WithMarkupEnricher(enrich, cfg.Food.EnrichDailyLimit), food.WithResolver(enrich, cfg.Food.ImportSync), food.WithVoice(voiceSTT, voiceChat), food.WithWebAppURL(webAppURL))
+		food.WithMarkupEnricher(enrich, cfg.Food.EnrichDailyLimit), food.WithResolver(enrich, cfg.Food.ImportSync), food.WithVoice(voiceSTT, voiceChat), food.WithPlanner(planner), food.WithWebAppURL(webAppURL))
 	foodHub := food.NewHub(st, workspaces, food.DefaultStreamConfig())
 	foodHub.AttachService(foodService)
 	foodHub.Start(context.Background())

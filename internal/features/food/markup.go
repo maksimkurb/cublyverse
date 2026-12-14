@@ -456,6 +456,9 @@ func (s *Service) enrichRecipeSteps(ctx context.Context, recipeID pgtype.UUID) e
 	if err != nil {
 		return fmt.Errorf("markup call: %w", err)
 	}
+	// Markup is a one-shot call per recipe: delete its Hermes thread so the
+	// profile does not accumulate a session per marked-up recipe.
+	defer deleteAgentSession(ctx, s.markup, resp.SessionID)
 	answer, err := parseMarkupAnswer(resp.Content)
 	if err != nil {
 		return err

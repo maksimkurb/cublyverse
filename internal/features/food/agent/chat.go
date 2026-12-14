@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/url"
 )
 
 // Message is one chat message.
@@ -46,6 +47,11 @@ type ToolCall struct {
 type ChatResponse struct {
 	Content   string
 	ToolCalls []ToolCall
+	// SessionID is the Hermes session this call ran in, from the
+	// X-Hermes-Session-Id response header (empty when the gateway sends
+	// none). Stateless callers delete it via DeleteSession so one-shot
+	// calls (step markup, planner rounds) do not accumulate threads.
+	SessionID string
 }
 
 // Chat calls POST {base}/v1/chat/completions.
@@ -56,6 +62,22 @@ func NewChat(cfg Config) *Chat { return &Chat{b: newBase(cfg)} }
 
 // Configured reports whether the endpoint has an address and a model.
 func (c *Chat) Configured() bool { return c.b.configured() }
+
+// DeleteSession deletes one Hermes session thread created by a stateless
+// call: DELETE {base}/api/sessions/{id} (the profile prefix, when set, is
+// already part of the base URL). Best-effort cleanup — callers ignore the
+// error so a failed delete never fails the meal feature.
+func (c *Chat) DeleteSession(ctx context.Context, id string) error {
+	if id == "" {
+		return nil
+	}
+	req, err := http.NewRequest(http.MethodDelete, c.b.cfg.BaseURL+"/api/sessions/"+url.PathEscape(id), nil)
+	if err != nil {
+		return errors.New("agent chat: bad endpoint address")
+	}
+	_, err = c.b.do(ctx, "session-delete", req)
+	return err
+}
 
 // Complete sends the request and returns the first choice.
 func (c *Chat) Complete(ctx context.Context, r ChatRequest) (ChatResponse, error) {
@@ -98,7 +120,7 @@ func (c *Chat) Complete(ctx context.Context, r ChatRequest) (ChatResponse, error
 		return ChatResponse{}, errors.New("agent chat: bad endpoint address")
 	}
 	req.Header.Set("Content-Type", "application/json")
-	body, err := c.b.do(ctx, "chat", req)
+	body, header, err := c.b.doFull(ctx, "chat", req)
 	if err != nil {
 		return ChatResponse{}, err
 	}
@@ -119,7 +141,7 @@ func (c *Chat) Complete(ctx context.Context, r ChatRequest) (ChatResponse, error
 		return ChatResponse{}, errors.New("agent chat: answer has no choices")
 	}
 	msg := out.Choices[0].Message
-	resp := ChatResponse{}
+	resp := ChatResponse{SessionID: header.Get("X-Hermes-Session-Id")}
 	if msg.Content != nil {
 		resp.Content = *msg.Content
 	}

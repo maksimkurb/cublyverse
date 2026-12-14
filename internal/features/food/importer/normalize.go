@@ -75,6 +75,9 @@ type Normalized struct {
 	// has no photo), nil when the source photos did not map one-to-one.
 	ImageURL   *string
 	StepImages []string
+	// ExtraImages are the photos of the steps dropped by the importer
+	// cleaning (alignSteps); not stored, part of the hash.
+	ExtraImages []string
 
 	Lines     []NormalizedLine
 	Equipment []string
@@ -160,6 +163,7 @@ func (n *Normalizer) NormalizeSource(m Mapped) *Normalized {
 		Course: m.Course, Rubrics: m.Rubrics,
 		Steps:    append([]string{}, m.Steps...),
 		ImageURL: m.ImageURL, StepImages: append([]string{}, m.StepImages...),
+		ExtraImages: append([]string{}, m.ExtraImages...),
 		SrcKcal: m.Kcal, SrcProtein: m.Protein, SrcFat: m.Fat, SrcCarbs: m.Carbs,
 		Labels: []string{}, Allergens: []string{},
 	}
@@ -527,6 +531,7 @@ func (n *Normalized) ComputeHash() {
 		Steps    []string   `json:"steps"`
 		Image    *string    `json:"image_url"`
 		StepImgs []string   `json:"step_images"`
+		Extras   []string   `json:"extra_images"`
 		Dish     string     `json:"dish_type"`
 		Cuisine  string     `json:"cuisine"`
 		Protein  string     `json:"protein_kind"`
@@ -551,7 +556,7 @@ func (n *Normalized) ComputeHash() {
 		n.Source, n.SourceID, n.SourceURL, lastMod, n.Views, n.Likes,
 		n.Title, n.Description, nonNil(n.Course), nonNil(n.Rubrics),
 		n.Servings, n.TotalMin, nonNil(n.Steps),
-		n.ImageURL, nonNil(n.StepImages),
+		n.ImageURL, nonNil(n.StepImages), nonNil(n.ExtraImages),
 		n.DishType, n.Cuisine, n.Protein,
 		n.Kcal, n.ProteinG, n.Fat, n.Carbs, n.Fiber, n.FiberPartial,
 		nonNil(n.Labels), n.NutritionComputed,

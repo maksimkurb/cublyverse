@@ -391,12 +391,24 @@ func (s scaledCardLine) withHave(state Have) RecipeCardIngredient {
 	}
 }
 
+// qtylessDisplay is the screen quantity of a line without a quantity: the
+// amount tail of the raw line after the « — » separator when the source gave
+// one (even unparseable), else «по вкусу» for optional lines, else «—». Never
+// the ingredient name itself. Mirrors qtylessDisplay in
+// web/src/features/food/catalog.ts.
+func qtylessDisplay(raw string, optional bool) string {
+	if _, amount := importer.SplitLine(raw); amount != "" {
+		return amount
+	}
+	if optional {
+		return "по вкусу"
+	}
+	return "—"
+}
+
 func (s scaledCardLine) display() string {
 	if s.Qty == nil && s.QtyMax == nil {
-		if s.line.Optional {
-			return "по вкусу"
-		}
-		return s.line.Raw
+		return qtylessDisplay(s.line.Raw, s.line.Optional)
 	}
 	unit := ""
 	if s.Unit != nil {

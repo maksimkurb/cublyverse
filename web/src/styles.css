@@ -2761,6 +2761,25 @@ a.wish-link:focus-visible {
   overflow-wrap: anywhere;
 }
 
+/* Compact quantity badge of a marked-up step in the card (like the cook
+   mode badge, smaller). */
+.food-step__qty {
+  display: inline-block;
+  padding: 0 6px;
+  border-radius: 6px;
+  background: #c9f23d;
+  color: #15171c;
+  font-weight: 600;
+  font-size: 13px;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.food-steps__time {
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+}
+
 .food-feedback {
   display: flex;
   justify-content: space-between;
@@ -3276,9 +3295,21 @@ a.wish-link:focus-visible {
   z-index: 60;
   display: flex;
   flex-direction: column;
-  overflow-y: auto;
+  height: 100dvh;
+  overflow: hidden;
   background: #101216;
   color: #f3f4ef;
+}
+
+/* Head, banner, progress, servings, timers and dock never scroll away;
+   only the step stage scrolls (see .food-cook__scroll). */
+.food-cook__head,
+.food-cook__banner,
+.food-cook__progress,
+.food-cook__serv,
+.food-cook__active,
+.food-cook__dock {
+  flex: none;
 }
 
 .food-cook--flash {
@@ -3370,10 +3401,20 @@ a.wish-link:focus-visible {
 
 .food-cook__stage {
   position: relative;
-  display: flex;
   flex: 1;
-  min-height: 200px;
+  min-height: 0;
   margin: 8px 0;
+  overflow: hidden;
+}
+
+/* The only scrolling region of the cook mode: a long step (text plus
+   photo) scrolls here while the dock stays visible. The prev/next tap
+   zones are absolute overlays on the stage wrapper, outside this scroller,
+   so they never scroll away and the center stays scrollable. */
+.food-cook__scroll {
+  height: 100%;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
 }
 
 .food-cook__zone {
@@ -3516,8 +3557,6 @@ a.wish-link:focus-visible {
 }
 
 .food-cook__dock {
-  position: sticky;
-  bottom: 0;
   display: grid;
   grid-template-columns: auto auto 1fr auto;
   gap: 8px;
@@ -3543,8 +3582,11 @@ a.wish-link:focus-visible {
 
 .food-cook__rate {
   display: grid;
+  flex: none;
   gap: 8px;
+  max-height: 45dvh;
   padding: 4px 12px 16px;
+  overflow-y: auto;
 }
 
 .food-cook__rate .cv-field__label {

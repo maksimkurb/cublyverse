@@ -3,7 +3,7 @@
 // font size, wake lock/audio/vibration feature detection and the photo service
 // worker contract. No React, no network; covered by cook.test.ts.
 
-import { scaleIngredient } from "./catalog";
+import { qtylessDisplay, scaleIngredient } from "./catalog";
 import type { FoodRecipeIngredient, FoodRecipeStep } from "../../api/client";
 
 /* ---------- Timer text parsing (DESIGN §13) ---------- */
@@ -195,8 +195,11 @@ type StepLine = Pick<FoodRecipeIngredient, "qty" | "qty_max" | "unit" | "grams" 
  * the chosen portions («морковь 150 г» stays correct at any servings).
  */
 export function scaleStepRef(line: StepLine, share: number, factor: number): string {
-  if (!(share > 0) || (line.qty === null && line.qty_max === null)) {
+  if (!(share > 0)) {
     return line.optional ? "по вкусу" : line.raw;
+  }
+  if (line.qty === null && line.qty_max === null) {
+    return qtylessDisplay(line.raw, line.optional);
   }
   return scaleIngredient(
     {

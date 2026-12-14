@@ -82,6 +82,7 @@ func TestMapPovarenokUnparsed(t *testing.T) {
 		{"only nameless ingredients", func(r *PovarenokRecipe) { r.Ingredients = []Ingredient{{Count: ptr("1 г")}} }, ReasonNoIngredients},
 		{"no steps", func(r *PovarenokRecipe) { r.CookingSteps = nil }, ReasonNoSteps},
 		{"only a farewell", func(r *PovarenokRecipe) { r.CookingSteps = []string{"Приятного аппетита!"} }, ReasonNoSteps},
+		{"only chatter", func(r *PovarenokRecipe) { r.CookingSteps = []string{"Они не текут, не плывут. Очень стабильные."} }, ReasonNoSteps},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -173,6 +174,95 @@ func TestMapPovarenokPhotoRejected(t *testing.T) {
 	}
 	if len(got.StepImages) != 2 || got.StepImages[0] != ok || got.StepImages[1] != "" {
 		t.Errorf("step images = %q, want the good address and an empty slot", got.StepImages)
+	}
+}
+
+func TestIsMeaningfulStep(t *testing.T) {
+	tests := []struct {
+		step string
+		want bool
+	}{
+		// Chatter and praise without an action, a number or a marker drop.
+		{"Они не текут, не плывут. Очень стабильные.", false},
+		{"А какой запах на кухне...", false},
+		{"А это с двойным сыром", false},
+		{"Получилось очень вкусно и красиво!", false},
+		{"Обязательно приготовьте, не пожалеете!", false},
+		{"Смотрите, какие румяные!", false},
+		// Real instructions keep: listed stems.
+		{"Тесто должно настояться 10 минут", true},
+		{"Накройте крышкой", true},
+		{"Подавайте со сметаной", true},
+		{"Сварите бульон.", true},
+		{"Обжарьте лук до золотистости.", true},
+		{"Хорошо перемешайте и оставьте на столе.", true},
+		// Numeric fragments keep even with unlisted verbs.
+		{"180 градусов, 25 минут", true},
+		{"Дайте постоять 5 минут", true},
+		{"Выпекайте при 200°C", true},
+		// Spelled time/temperature markers keep without a digit.
+		{"Оставьте через час в покое", true},
+	}
+	for _, tc := range tests {
+		if got := isMeaningfulStep(tc.step); got != tc.want {
+			t.Errorf("isMeaningfulStep(%q) = %v, want %v", tc.step, got, tc.want)
+		}
+	}
+}
+
+func TestIsCloserStep(t *testing.T) {
+	for _, s := range []string{
+		"Приятного аппетита!",
+		"Приятной готовки!",
+		"Надеюсь, вам понравился рецепт",
+		"Объедение!",
+		"Готовьте с удовольствием!",
+		"Bon appetit",
+	} {
+		if !isCloserStep(s) {
+			t.Errorf("isCloserStep(%q) = false, want true", s)
+		}
+	}
+	// A closer drops even with a verb and a number (checked before meaning).
+	steps, _, _ := alignSteps([]string{"Варите 15 минут. Готовьте с удовольствием!"}, nil)
+	if len(steps) != 0 {
+		t.Errorf("closer with verb/number kept: %q", steps)
+	}
+}
+
+func TestAlignStepsDropsChatterAndKeepsPhotos(t *testing.T) {
+	p1 := "https://www.povarenok.ru/data/cache/1.jpg"
+	p2 := "https://www.povarenok.ru/data/cache/2.jpg"
+	p3 := "https://www.povarenok.ru/data/cache/3.jpg"
+	raw := []string{
+		"Сварите бульон.",
+		"Они не текут, не плывут. Очень стабильные.",
+		"Подавайте со сметаной.",
+		"Приятного аппетита!",
+	}
+	steps, images, extras := alignSteps(raw, []string{p1, p2, p3})
+	if want := []string{"Сварите бульон.", "Подавайте со сметаной."}; !reflect.DeepEqual(steps, want) {
+		t.Errorf("steps = %q, want %q", steps, want)
+	}
+	// Photos pair to the steps left after the closer drop; the chatter
+	// step's photo moves to extras, kept steps keep theirs.
+	if want := []string{p1, p3}; !reflect.DeepEqual(images, want) {
+		t.Errorf("step images = %q, want %q", images, want)
+	}
+	if want := []string{p2}; !reflect.DeepEqual(extras, want) {
+		t.Errorf("extra images = %q, want %q", extras, want)
+	}
+
+	// A photo count that does not match stores no step photos at all.
+	steps, images, extras = alignSteps(raw, []string{p1})
+	if len(steps) != 2 || images != nil || extras != nil {
+		t.Errorf("mismatch = (%q, %q, %q), want kept steps without photos", steps, images, extras)
+	}
+
+	// A recipe of pure chatter has no steps left.
+	steps, _, _ = alignSteps([]string{"Как же аппетитно выглядит!", "Приятного аппетита!"}, nil)
+	if len(steps) != 0 {
+		t.Errorf("chatter-only steps = %q, want none", steps)
 	}
 }
 

@@ -333,6 +333,36 @@ describe("recipe card from the catalog", () => {
     expect(screen.getByText("120")).toBeInTheDocument();
   });
 
+  it("renders marked-up step badges scaled to portions and plain steps as-is", async () => {
+    const card = makeCard({
+      steps: [
+        {
+          pos: 0,
+          text: "Добавьте свеклу и варите 15 минут.",
+          text_annotated: "Добавьте свеклу [175 г] и варите 15 минут.",
+          refs: [{ ingredient_pos: 0, share: 0.5, span: [16, 23] }],
+          timers: [{ seconds: 900, span: [33, 41] }],
+          image_url: null,
+          image_proxy_url: null,
+        },
+        { pos: 1, text: "Добавьте овощи.", text_annotated: null, refs: [], timers: [], image_url: null, image_proxy_url: null },
+      ],
+    });
+    await openRecipeView(card);
+    // Half of the 350 g line at the base portions: the badge sits in the step.
+    const badge = screen.getByText("180 г");
+    expect(badge).toHaveClass("food-step__qty");
+    // The timer phrase is highlighted only — no timer button in the card.
+    expect(screen.getByText("15 минут")).toHaveClass("food-steps__time");
+    expect(screen.queryByRole("button", { name: /таймер/i })).not.toBeInTheDocument();
+    expect(screen.getByText("Добавьте овощи.")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Больше порций" }));
+    fireEvent.click(screen.getByRole("button", { name: "Больше порций" }));
+    // 4 → 6 portions: half of 350 г scaled by 1.5 rounds to 260 г.
+    expect(await screen.findByText("260 г")).toHaveClass("food-step__qty");
+  });
+
   it("adds the missing lines to the open week with the chosen portions", async () => {
     const mutateAsync = vi.fn().mockResolvedValue({ items: [] });
     vi.mocked(useAddFoodShoppingManual).mockReturnValue(castMutation(mutateAsync));

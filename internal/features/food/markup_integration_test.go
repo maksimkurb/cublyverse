@@ -3,8 +3,11 @@ package food_test
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -30,6 +33,14 @@ type markupFixture struct {
 	body    *atomic.Value // func() string or string
 	delay   *atomic.Int64 // artificial answer latency, milliseconds
 	timeout time.Duration
+	// bodyFn, when set, produces the answer content (used by the retry
+	// tests, whose answer differs per call).
+	bodyFn atomic.Value // func() string
+	// drop, when set, closes the connection without answering (transport
+	// error); reqs records every request body for the retry assertions.
+	drop atomic.Bool
+	reqMu sync.Mutex
+	reqs  []string
 }
 
 func newMarkupFixture(t *testing.T) *markupFixture {
@@ -59,8 +70,8 @@ func newMarkupFixture(t *testing.T) *markupFixture {
 	if err != nil {
 		t.Fatalf("insert recipe: %v", err)
 	}
-	e.exec(t, `INSERT INTO food_recipe_ingredients (recipe_id, pos, raw) VALUES ($1::uuid, 0, 'крупа 200 г')`, recipe)
-	e.exec(t, `INSERT INTO food_recipe_ingredients (recipe_id, pos, raw) VALUES ($1::uuid, 1, 'молоко 500 мл')`, recipe)
+	e.exec(t, `INSERT INTO food_recipe_ingredients (recipe_id, pos, raw, qty, unit, grams) VALUES ($1::uuid, 0, 'крупа 200 г', 200, 'g', 200)`, recipe)
+	e.exec(t, `INSERT INTO food_recipe_ingredients (recipe_id, pos, raw, qty, unit, grams) VALUES ($1::uuid, 1, 'молоко 500 мл', 500, 'ml', 500)`, recipe)
 	e.exec(t, `INSERT INTO food_recipe_steps (recipe_id, pos, text) VALUES ($1::uuid, 0, 'Всыпьте 200 г крупы.')`, recipe)
 	e.exec(t, `INSERT INTO food_recipe_steps (recipe_id, pos, text) VALUES ($1::uuid, 1, 'Влейте 500 мл молока и варите 15 минут.')`, recipe)
 	f := &markupFixture{env: e, owner: owner, space: space.ID, recipe: recipe,
@@ -68,11 +79,31 @@ func newMarkupFixture(t *testing.T) *markupFixture {
 	f.body.Store("")
 	f.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		f.hits.Add(1)
+		bodyBytes, _ := io.ReadAll(r.Body)
+		f.reqMu.Lock()
+		f.reqs = append(f.reqs, string(bodyBytes))
+		f.reqMu.Unlock()
+		if f.drop.Load() {
+			hj, ok := w.(http.Hijacker)
+			if !ok {
+				t.Error("response writer cannot hijack")
+				return
+			}
+			conn, _, err := hj.Hijack()
+			if err != nil {
+				t.Errorf("hijack: %v", err)
+				return
+			}
+			_ = conn.Close()
+			return
+		}
 		if ms := f.delay.Load(); ms > 0 {
 			time.Sleep(time.Duration(ms) * time.Millisecond)
 		}
 		var content string
-		if fn, ok := f.body.Load().(func() string); ok {
+		if fn, ok := f.bodyFn.Load().(func() string); ok && fn != nil {
+			content = fn()
+		} else if fn, ok := f.body.Load().(func() string); ok {
 			content = fn()
 		} else {
 			content = f.body.Load().(string)
@@ -102,23 +133,24 @@ func (f *markupFixture) markupService(t *testing.T, now time.Time, limit int) *f
 		food.WithMarkupEnricher(chat, limit))
 }
 
-// cannedMarkup is the valid answer for the fixture steps.
+// cannedMarkup is the valid answer for the fixture steps: bracketed badges
+// whose quantities match the ingredient lines.
 func cannedMarkup() string {
 	answer := map[string]any{"steps": []any{
 		map[string]any{
-			"pos": 0, "text_annotated": "Всыпьте 200 г крупы (всю).",
+			"pos": 0, "text_annotated": "Всыпьте [200 г] крупы.",
 			"refs": []any{
-				map[string]any{"ingredient_pos": 0, "share": 1.0, "span": []int{8, 13}},
+				map[string]any{"ingredient_pos": 0, "share": 1.0, "span": []int{8, 15}},
 			},
 			"timers": []any{},
 		},
 		map[string]any{
-			"pos": 1, "text_annotated": "Влейте 500 мл молока (все) и варите 15 минут (таймер).",
+			"pos": 1, "text_annotated": "Влейте [500 мл] молока и варите 15 минут.",
 			"refs": []any{
-				map[string]any{"ingredient_pos": 1, "share": 1.0, "span": []int{7, 13}},
+				map[string]any{"ingredient_pos": 1, "share": 1.0, "span": []int{7, 15}},
 			},
 			"timers": []any{
-				map[string]any{"seconds": 900, "span": []int{35, 43}},
+				map[string]any{"seconds": 900, "span": []int{32, 40}},
 			},
 		},
 	}}
@@ -127,6 +159,13 @@ func cannedMarkup() string {
 		panic(err)
 	}
 	return string(out)
+}
+
+// requests returns the recorded request bodies, in order.
+func (f *markupFixture) requests() []string {
+	f.reqMu.Lock()
+	defer f.reqMu.Unlock()
+	return append([]string{}, f.reqs...)
 }
 
 // waitAnnotated polls the markup stamp until it is set or the timeout ends.
@@ -190,7 +229,7 @@ func TestMarkupOnPlanPlacement(t *testing.T) {
 	if err != nil {
 		t.Fatalf("RecipeCard: %v", err)
 	}
-	if len(card.Steps) != 2 || card.Steps[0].Annotated == nil || *card.Steps[0].Annotated != "Всыпьте 200 г крупы (всю)." {
+	if len(card.Steps) != 2 || card.Steps[0].Annotated == nil || *card.Steps[0].Annotated != "Всыпьте [200 г] крупы." {
 		t.Fatalf("steps = %+v", card.Steps)
 	}
 	if len(card.Steps[0].Refs) != 1 || card.Steps[0].Refs[0].IngredientPos != 0 || card.Steps[0].Refs[0].Share != 1 {
@@ -253,8 +292,8 @@ func TestMarkupLimitDefersToTomorrow(t *testing.T) {
 	if err != nil {
 		t.Fatalf("insert recipe: %v", err)
 	}
-	f.exec(t, `INSERT INTO food_recipe_ingredients (recipe_id, pos, raw) VALUES ($1::uuid, 0, 'крупа 200 г')`, second)
-	f.exec(t, `INSERT INTO food_recipe_ingredients (recipe_id, pos, raw) VALUES ($1::uuid, 1, 'молоко 500 мл')`, second)
+	f.exec(t, `INSERT INTO food_recipe_ingredients (recipe_id, pos, raw, qty, unit, grams) VALUES ($1::uuid, 0, 'крупа 200 г', 200, 'g', 200)`, second)
+	f.exec(t, `INSERT INTO food_recipe_ingredients (recipe_id, pos, raw, qty, unit, grams) VALUES ($1::uuid, 1, 'молоко 500 мл', 500, 'ml', 500)`, second)
 	f.exec(t, `INSERT INTO food_recipe_steps (recipe_id, pos, text) VALUES ($1::uuid, 0, 'Всыпьте 200 г крупы.')`, second)
 	f.exec(t, `INSERT INTO food_recipe_steps (recipe_id, pos, text) VALUES ($1::uuid, 1, 'Влейте 500 мл молока и варите 15 минут.')`, second)
 
@@ -360,6 +399,75 @@ func TestMarkupResetOnOwnRecipeEdit(t *testing.T) {
 	}
 	if card.Steps[0].Annotated != nil {
 		t.Fatalf("annotated = %q, want none after the edit", *card.Steps[0].Annotated)
+	}
+}
+
+// invalidLostNumber is an answer that fails validation (the step numbers
+// are dropped), used by the retry tests.
+const invalidLostNumber = `{"steps":[{"pos":0,"text_annotated":"Всыпьте крупы.","refs":[],"timers":[]},{"pos":1,"text_annotated":"Влейте молока и варите минут.","refs":[],"timers":[]}]}`
+
+func TestMarkupRetryRecovers(t *testing.T) {
+	f := newMarkupFixture(t)
+	ctx := context.Background()
+	f.bodyFn.Store(func() string {
+		if f.hits.Load() <= 1 {
+			return invalidLostNumber
+		}
+		return cannedMarkup()
+	})
+	svc := f.markupService(t, markupDay(2026, 12, 14), 500)
+	if _, err := svc.SetPlanSlot(ctx, f.owner, f.space, "2026-12-14", "lunch", f.recipe, nil, nil, false, nil); err != nil {
+		t.Fatalf("SetPlanSlot: %v", err)
+	}
+	f.waitAnnotated(t, f.recipe, true)
+	if got := f.hits.Load(); got != 2 {
+		t.Fatalf("llm hits = %d, want 2 (one retry)", got)
+	}
+	reqs := f.requests()
+	if len(reqs) != 2 {
+		t.Fatalf("requests = %d, want 2", len(reqs))
+	}
+	// The retry resends the prompt with the rejection reason.
+	if !strings.Contains(reqs[1], "Previous answer rejected") || !strings.Contains(reqs[1], "lost number") {
+		t.Fatalf("second request misses the rejection reason:\n%s", reqs[1])
+	}
+	if got := f.stepAnnotated(t, f.recipe, 0); got == nil || *got != "Всыпьте [200 г] крупы." {
+		t.Fatalf("stored annotated = %v, want the valid retry answer", got)
+	}
+}
+
+func TestMarkupRetryDropsAfterSecondInvalid(t *testing.T) {
+	f := newMarkupFixture(t)
+	ctx := context.Background()
+	f.body.Store(invalidLostNumber)
+	svc := f.markupService(t, markupDay(2026, 12, 14), 500)
+	if _, err := svc.SetPlanSlot(ctx, f.owner, f.space, "2026-12-14", "lunch", f.recipe, nil, nil, false, nil); err != nil {
+		t.Fatalf("SetPlanSlot: %v", err)
+	}
+	f.waitAnnotated(t, f.recipe, false)
+	time.Sleep(500 * time.Millisecond)
+	if got := f.hits.Load(); got != 2 {
+		t.Fatalf("llm hits = %d, want 2 (initial + one retry)", got)
+	}
+	if got := f.stepAnnotated(t, f.recipe, 0); got != nil {
+		t.Fatalf("step markup = %q, want none after two invalid answers", *got)
+	}
+}
+
+func TestMarkupTransportErrorNoRetry(t *testing.T) {
+	f := newMarkupFixture(t)
+	ctx := context.Background()
+	f.drop.Store(true)
+	svc := f.markupService(t, markupDay(2026, 12, 14), 500)
+	if _, err := svc.SetPlanSlot(ctx, f.owner, f.space, "2026-12-14", "lunch", f.recipe, nil, nil, false, nil); err != nil {
+		t.Fatalf("SetPlanSlot: %v", err)
+	}
+	time.Sleep(700 * time.Millisecond)
+	if got := f.hits.Load(); got != 1 {
+		t.Fatalf("llm hits = %d, want 1 (transport errors are not retried)", got)
+	}
+	if got := f.stepAnnotated(t, f.recipe, 0); got != nil {
+		t.Fatalf("step markup = %q, want none", *got)
 	}
 }
 

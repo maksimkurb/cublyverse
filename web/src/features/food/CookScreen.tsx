@@ -175,6 +175,7 @@ export function CookScreen({
   const [flash, setFlash] = useState(false);
   const [wake, setWake] = useState<"unknown" | "on" | "off">("unknown");
   const [cached, setCached] = useState<FoodRecipeCard | null>(null);
+  const scrollRef = useRef<HTMLDivElement | null>(null);
   const audioRef = useRef<AudioContext | null>(null);
   const idRef = useRef(1);
   const flashTimer = useRef<number | null>(null);
@@ -360,6 +361,13 @@ export function CookScreen({
     });
   }
 
+  // A new step starts at the top of its scroll container.
+  useEffect(() => {
+    if (scrollRef.current) {
+      scrollRef.current.scrollTop = 0;
+    }
+  }, [position]);
+
   const canPrev = position > -1;
   const canNext = step !== null && position < steps.length - 1;
   const progress = atEquipment ? "Посуда" : `Шаг ${position + 1} из ${steps.length}`;
@@ -427,13 +435,7 @@ export function CookScreen({
           </div>
 
           <div className="food-cook__stage">
-            <button
-              type="button"
-              className="food-cook__zone food-cook__zone--prev"
-              aria-label="Назад"
-              disabled={!canPrev}
-              onClick={() => setPosition((current) => Math.max(-1, current - 1))}
-            />
+            <div className="food-cook__scroll" ref={scrollRef}>
             <div className="food-cook__text" style={{ ["--cfs" as string]: `${fontSize}px` }}>
               {atEquipment ? (
                 <section aria-label="Посуда">
@@ -497,6 +499,14 @@ export function CookScreen({
                 )
               )}
             </div>
+            </div>
+            <button
+              type="button"
+              className="food-cook__zone food-cook__zone--prev"
+              aria-label="Назад"
+              disabled={!canPrev}
+              onClick={() => setPosition((current) => Math.max(-1, current - 1))}
+            />
             <button
               type="button"
               className="food-cook__zone food-cook__zone--next"

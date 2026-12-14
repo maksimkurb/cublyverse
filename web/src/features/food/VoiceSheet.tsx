@@ -17,6 +17,7 @@ import { useOptionalUser } from "../../auth/AuthProvider";
 import { useHost } from "../../host/HostContext";
 import { Button, Notice, Sheet } from "../../ui/controls";
 import { IconMic } from "../../ui/icons";
+import { playVoiceTone } from "./feedback";
 import { ProposalCard } from "./Proposals";
 import {
   blobToBase64,
@@ -117,13 +118,16 @@ export interface VoiceSheetProps {
   week: string;
   currentUserId: string | null;
   onClose: () => void;
+  /** Starts listening as soon as the sheet opens (the mic button flow);
+   * the text fallback and tests leave it off. */
+  autoStart?: boolean;
 }
 
 /**
  * Voice sheet: records, streams the answer, edits the transcript and confirms
  * the proposal. Closed mid-flight, it stops the capture and aborts the fetch.
  */
-export function VoiceSheet({ workspaceId, screen, week, currentUserId, onClose }: VoiceSheetProps) {
+export function VoiceSheet({ workspaceId, screen, week, currentUserId, onClose, autoStart = false }: VoiceSheetProps) {
   const host = useHost();
   const online = useVoiceOnline();
   const [phase, setPhase] = useState<VoicePhase>(() => (voiceCaptureSupported() ? { name: "idle" } : { name: "edit" }));
@@ -652,7 +656,34 @@ export function VoiceSheet({ workspaceId, screen, week, currentUserId, onClose }
     startTimer();
   }
 
+  const autoStartedRef = useRef(false);
+  useEffect(() => {
+    if (!autoStart || autoStartedRef.current) {
+      return;
+    }
+    if (!online || !voiceCaptureSupported() || phase.name !== "idle") {
+      return;
+    }
+    autoStartedRef.current = true;
+    void startRecording();
+    // Runs once on open: later phases are driven by the controls.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const startingRef = useRef(false);
   async function startRecording() {
+    if (startingRef.current || recordingRef.current) {
+      return;
+    }
+    startingRef.current = true;
+    try {
+      await beginRecording();
+    } finally {
+      startingRef.current = false;
+    }
+  }
+
+  async function beginRecording() {
     setFailure(null);
     setElapsed(0);
     setDraft("");
@@ -669,12 +700,18 @@ export function VoiceSheet({ workspaceId, screen, week, currentUserId, onClose }
       return;
     }
     streamRef.current = stream;
+    host.haptic("selection");
+    playVoiceTone("start");
     if (!(await startWebAudio(stream)) && mountedRef.current) {
       startMediaRecorder(stream);
     }
   }
 
   function stopRecording() {
+    if (recordingRef.current) {
+      host.haptic("selection");
+      playVoiceTone("stop");
+    }
     recordingRef.current = false;
     if (processorRef.current || ctxRef.current) {
       stopTimer();
@@ -951,7 +988,16 @@ export function VoiceMic({ workspaceId, screen, week, variant = "inline" }: Voic
           <IconMic aria-hidden="true" /> Голосом
         </Button>
       )}
-      {open && <VoiceSheet workspaceId={workspaceId} screen={screen} week={week} currentUserId={currentUserId} onClose={() => setOpen(false)} />}
+      {open && (
+        <VoiceSheet
+          workspaceId={workspaceId}
+          screen={screen}
+          week={week}
+          currentUserId={currentUserId}
+          onClose={() => setOpen(false)}
+          autoStart
+        />
+      )}
     </>
   );
 }

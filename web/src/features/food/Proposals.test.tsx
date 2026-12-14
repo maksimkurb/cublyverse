@@ -122,7 +122,13 @@ describe("ProposalCard", () => {
     renderWithProviders(<ProposalCard spaceId="space-1" proposal={makeProposal()} currentUserId="user-1" />);
     expect(await screen.findByText("План, 18 дек. Ужин: Блюдо recipe-1 → Блюдо recipe-2, 4 порции")).toBeInTheDocument();
     expect(screen.getByText("Купить: скрыть name:соль")).toBeInTheDocument();
-    expect(screen.getByText("«замени пятницу на что-то быстрое»")).toBeInTheDocument();
+    // The transcript is collapsed by default and unfolds on demand.
+    const transcript = screen.getByText("Расшифровка").closest("details");
+    expect(transcript).not.toBeNull();
+    expect((transcript as HTMLDetailsElement).open).toBe(false);
+    fireEvent.click(screen.getByText("Расшифровка"));
+    expect((transcript as HTMLDetailsElement).open).toBe(true);
+    expect(screen.getByText("замени пятницу на что-то быстрое")).toBeInTheDocument();
     expect(screen.getByRole("checkbox", { name: "Запомнить: плов нравится" })).toBeChecked();
     expect(screen.getByRole("checkbox", { name: "Запомнить: жирное не предлагать" })).toBeChecked();
   });

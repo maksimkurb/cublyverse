@@ -3189,6 +3189,97 @@ a.wish-link:focus-visible {
   aspect-ratio: 1 / 1;
 }
 
+/* Proposal confirmation card: padded block, collapsible transcript styled
+   as the speaker's own message, ops as compact lines with lime badges. */
+.food-proposal {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+}
+
+.food-proposal__meta {
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.food-proposal__reply {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.food-proposal__transcript {
+  font-size: 13px;
+}
+
+.food-proposal__transcript-summary {
+  cursor: pointer;
+  color: var(--muted);
+  user-select: none;
+}
+
+.food-proposal__said {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  margin-top: 6px;
+}
+
+.food-proposal__avatar {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--track);
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.food-proposal__bubble {
+  flex: 1;
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: var(--radius);
+  background: var(--track);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.food-proposal__ops {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.food-proposal__op {
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.food-proposal__op--shop {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.food-proposal__oplabel {
+  color: var(--muted);
+}
+
+.food-proposal__opfail {
+  color: var(--danger, #d33);
+}
+
 .food-feedback {
   display: flex;
   justify-content: space-between;

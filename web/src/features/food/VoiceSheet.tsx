@@ -1,11 +1,15 @@
-// Voice input sheet (DESIGN §7, story F9-4): the mic button of the «Неделя»,
-// «Купить», «Дома» and «Рецепты» screens. Capture is WebAudio PCM16 (mono
-// 16 kHz, resampled from the context rate) streamed to
-// `POST /food/voice/stream` while talking — partial transcript on screen,
-// streamed reply, then the proposal card. Browsers without streaming
+// Voice input sheet (DESIGN §7, stories F9-4 / voice UX v3): the mic button
+// of the «Неделя», «Купить», «Дома» and «Рецепты» screens opens a full-height
+// Gemini-Live-style conversation: a central orb driven by the live mic level
+// (listening/thinking/answering states), a chat thread (live partials inside
+// the user bubble, activity lines, streamed assistant bubble, proposal card
+// at the turn end), multi-turn by tapping the big mic again. Capture is
+// WebAudio PCM16 (mono 16 kHz, resampled from the context rate) streamed to
+// `POST /food/voice/stream` while talking. Browsers without streaming
 // upload (or a failed stream) fall back to the same PCM as a one-shot WAV
 // through `POST /food/voice`; without WebAudio the older MediaRecorder
-// path remains. The confirmation reuses `ProposalCard`.
+// path remains. The confirmation reuses `ProposalCard` and applying it keeps
+// the sheet (and thread) open for the next turn.
 
 import { useEffect, useRef, useState } from "react";
 
@@ -19,6 +23,7 @@ import {
   canStreamVoiceUpload,
   encodeWAV,
   floatToPCM16,
+  frameRMS,
   pickVoiceMime,
   resampleLinear,
   sendFoodVoiceRequest,
@@ -82,12 +87,28 @@ function voiceCaptureSupported(): boolean {
   return audioContextCtor() !== null || typeof MediaRecorder !== "undefined";
 }
 
+/** One completed conversation turn of the thread (user bubble, the agent
+ * activity lines between the bubbles, the streamed assistant bubble and
+ * the proposal card rendered at the thread end of that turn). */
+interface VoiceTurn {
+  id: number;
+  userText: string;
+  feed: VoiceFeedEntry[];
+  reply: string;
+  proposal: FoodProposal | null;
+  resolved: boolean;
+}
+
+type VoiceFeedEntry = { kind: "reasoning"; text: string } | { kind: "tool"; name: string; args: string };
+
+/** Orb/thread phases: idle between turns (thread persists), recording the
+ * current utterance, the agent working on it, the text fallback editor,
+ * or an error to recover from (edit the transcript or record again). */
 type VoicePhase =
+  | { name: "idle" }
   | { name: "record" }
   | { name: "working" }
   | { name: "edit" }
-  | { name: "proposal" }
-  | { name: "reply" }
   | { name: "error" };
 
 export interface VoiceSheetProps {
@@ -105,17 +126,28 @@ export interface VoiceSheetProps {
 export function VoiceSheet({ workspaceId, screen, week, currentUserId, onClose }: VoiceSheetProps) {
   const host = useHost();
   const online = useVoiceOnline();
-  const [phase, setPhase] = useState<VoicePhase>(() => (voiceCaptureSupported() ? { name: "record" } : { name: "edit" }));
+  const [phase, setPhase] = useState<VoicePhase>(() => (voiceCaptureSupported() ? { name: "idle" } : { name: "edit" }));
   const [elapsed, setElapsed] = useState(0);
   const [transcript, setTranscript] = useState("");
   const [partial, setPartial] = useState("");
   const [draft, setDraft] = useState("");
-  const [proposal, setProposal] = useState<FoodProposal | null>(null);
   const [reply, setReply] = useState<string | null>(null);
-  const [feed, setFeed] = useState<Array<{ kind: "reasoning"; text: string } | { kind: "tool"; name: string; args: string }>>([]);
+  const [feed, setFeed] = useState<VoiceFeedEntry[]>([]);
+  const [turns, setTurns] = useState<VoiceTurn[]>([]);
+  const [showText, setShowText] = useState(false);
+  const [level, setLevel] = useState(0);
   const [failure, setFailure] = useState<string | null>(null);
   const [mime] = useState<string | null>(() => pickVoiceMime());
   const [sending, setSending] = useState(false);
+  // Mirrors of the transient current-turn values: stream callbacks and the
+  // interrupt button read the latest text without stale render closures.
+  const transcriptRef = useRef("");
+  const partialRef = useRef("");
+  const replyRef = useRef("");
+  const feedRef = useRef<VoiceFeedEntry[]>([]);
+  const levelRef = useRef(0);
+  const turnIdRef = useRef(0);
+  const threadRef = useRef<HTMLDivElement | null>(null);
 
   const recorderRef = useRef<MediaRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -124,6 +156,7 @@ export function VoiceSheet({ workspaceId, screen, week, currentUserId, onClose }
   const ctxRef = useRef<AudioContext | null>(null);
   const processorRef = useRef<ScriptProcessorNode | null>(null);
   const sourceRef = useRef<MediaStreamAudioSourceNode | null>(null);
+  const analyserRef = useRef<AnalyserNode | null>(null);
   const pcmChunksRef = useRef<Uint8Array[]>([]);
   const pendingRef = useRef<Uint8Array[]>([]);
   const pendingBytesRef = useRef(0);
@@ -165,12 +198,22 @@ export function VoiceSheet({ workspaceId, screen, week, currentUserId, onClose }
       // Already gone.
     }
     try {
+      analyserRef.current?.disconnect();
+    } catch {
+      // Already gone.
+    }
+    try {
       sourceRef.current?.disconnect();
     } catch {
       // Already gone.
     }
     processorRef.current = null;
+    analyserRef.current = null;
     sourceRef.current = null;
+    levelRef.current = 0;
+    if (mountedRef.current) {
+      setLevel(0);
+    }
     const ctx = ctxRef.current;
     ctxRef.current = null;
     if (ctx) {
@@ -195,15 +238,45 @@ export function VoiceSheet({ workspaceId, screen, week, currentUserId, onClose }
     [],
   );
 
+  function resetTransient() {
+    transcriptRef.current = "";
+    partialRef.current = "";
+    replyRef.current = "";
+    feedRef.current = [];
+    setTranscript("");
+    setPartial("");
+    setReply(null);
+    setFeed([]);
+  }
+
+  function updateFeed(next: VoiceFeedEntry[]) {
+    feedRef.current = next;
+    setFeed(next);
+  }
+
+  /** Closes the current turn into the thread: the latest partial/transcript
+   * becomes the user bubble, the accumulated deltas the assistant bubble,
+   * and the proposal (when any) renders a card at that turn's end. */
+  function finalizeCurrentTurn(proposal: FoodProposal | null, replyOverride?: string) {
+    const userText = (transcriptRef.current || partialRef.current || "").trim();
+    const replyText = replyOverride ?? replyRef.current;
+    const feedNow = feedRef.current;
+    resetTransient();
+    if (!userText && replyText.trim() === "" && !proposal) {
+      return;
+    }
+    turnIdRef.current += 1;
+    const turn: VoiceTurn = { id: turnIdRef.current, userText, feed: feedNow, reply: replyText, proposal, resolved: false };
+    setTurns((prev) => [...prev, turn]);
+  }
+
   async function send(body: FoodVoiceBody) {
     abortRef.current?.abort();
     const aborter = new AbortController();
     abortRef.current = aborter;
     setSending(true);
     setFailure(null);
-    setProposal(null);
-    setReply(null);
-    setFeed([]);
+    resetTransient();
     setPhase({ name: "working" });
     let seenEvent = false;
     const onEvent = (event: import("./voice").FoodVoiceEvent) => {
@@ -213,20 +286,26 @@ export function VoiceSheet({ workspaceId, screen, week, currentUserId, onClose }
       seenEvent = true;
       switch (event.kind) {
         case "transcript":
+          transcriptRef.current = event.text;
+          partialRef.current = "";
           setTranscript(event.text);
+          setPartial("");
           setDraft(event.text);
           break;
         case "proposal":
-          setProposal(event.proposal);
           if (event.proposal.transcript) {
+            transcriptRef.current = event.proposal.transcript;
             setTranscript(event.proposal.transcript);
             setDraft(event.proposal.transcript);
           }
-          setPhase({ name: "proposal" });
+          finalizeCurrentTurn(event.proposal);
+          setPhase({ name: "idle" });
           break;
         case "reply":
+          replyRef.current = event.text;
           setReply(event.text);
-          setPhase({ name: "reply" });
+          finalizeCurrentTurn(null, event.text);
+          setPhase({ name: "idle" });
           break;
         case "error":
           setFailure(voiceErrorText(event.code));
@@ -299,56 +378,55 @@ export function VoiceSheet({ workspaceId, screen, week, currentUserId, onClose }
     }
     switch (event.kind) {
       case "partial":
+        partialRef.current = event.text;
         setPartial(event.text);
         break;
       case "transcript":
+        transcriptRef.current = event.text;
+        partialRef.current = "";
         setTranscript(event.text);
         setDraft(event.text);
         setPartial("");
         break;
-      case "reasoning":
-        setFeed((prev) => {
-          const last = prev[prev.length - 1];
-          if (last?.kind === "reasoning") {
-            return [...prev.slice(0, -1), { kind: "reasoning", text: last.text + event.text }];
-          }
-          return [...prev, { kind: "reasoning", text: event.text }];
-        });
+      case "reasoning": {
+        const prev = feedRef.current;
+        const last = prev[prev.length - 1];
+        updateFeed(last?.kind === "reasoning" ? [...prev.slice(0, -1), { kind: "reasoning", text: last.text + event.text }] : [...prev, { kind: "reasoning", text: event.text }]);
         break;
-      case "tool":
-        setFeed((prev) => {
-          const at = prev.findIndex((entry) => entry.kind === "tool" && entry.name === event.name);
-          if (at >= 0) {
-            const next = [...prev];
-            next[at] = { kind: "tool", name: event.name, args: event.args };
-            return next;
-          }
-          return [...prev, { kind: "tool", name: event.name, args: event.args }];
-        });
+      }
+      case "tool": {
+        const prev = feedRef.current;
+        const at = prev.findIndex((entry) => entry.kind === "tool" && entry.name === event.name);
+        if (at >= 0) {
+          const next = [...prev];
+          next[at] = { kind: "tool", name: event.name, args: event.args };
+          updateFeed(next);
+        } else {
+          updateFeed([...prev, { kind: "tool", name: event.name, args: event.args }]);
+        }
         break;
+      }
       case "reply_delta":
-        setReply((prev) => (prev ?? "") + event.text);
+        replyRef.current += event.text;
+        setReply(replyRef.current);
         break;
       case "done":
         streamDoneRef.current = true;
-        setTranscript(event.transcript);
-        setDraft(event.transcript);
-        setPartial("");
-        if (event.proposal) {
-          setProposal(event.proposal);
-          setPhase({ name: "proposal" });
-        } else {
-          setReply(event.reply);
-          setPhase({ name: "reply" });
+        if (event.transcript) {
+          transcriptRef.current = event.transcript;
+          setDraft(event.transcript);
         }
+        finalizeCurrentTurn(event.proposal, event.reply || replyRef.current);
+        setPhase({ name: "idle" });
         break;
       case "error": {
         streamDoneRef.current = true;
         // A transcript (or a long partial) stays editable after a stream
         // failure: promote the partial so the «Поправить текст» path works.
-        if (transcript.trim() === "" && partial.trim() !== "") {
-          setTranscript(partial);
-          setDraft(partial);
+        if (transcriptRef.current.trim() === "" && partialRef.current.trim() !== "") {
+          transcriptRef.current = partialRef.current;
+          setTranscript(partialRef.current);
+          setDraft(partialRef.current);
         }
         setFailure(`${voiceErrorText(event.code)}${event.stage ? ` Этап: ${stageLabel(event.stage)}.` : ""}`);
         setPhase({ name: "error" });
@@ -450,9 +528,33 @@ export function VoiceSheet({ workspaceId, screen, week, currentUserId, onClose }
     const processor = ctx.createScriptProcessor(4096, 1, 1);
     sourceRef.current = source;
     processorRef.current = processor;
+    // Live mic level for the orb: an AnalyserNode where the engine has one
+    // (fake/minimal contexts fall back to the processor frames themselves).
+    let analyser: AnalyserNode | null = null;
+    if (typeof ctx.createAnalyser === "function") {
+      try {
+        analyser = ctx.createAnalyser();
+        analyser.fftSize = 512;
+        analyserRef.current = analyser;
+      } catch {
+        analyser = null;
+      }
+    }
     silenceTrackerRef.current.reset();
     processor.onaudioprocess = (event: AudioProcessingEvent) => {
       const data = event.inputBuffer.getChannelData(0);
+      if (analyser) {
+        const buffer = new Float32Array(analyser.fftSize);
+        analyser.getFloatTimeDomainData(buffer);
+        const target = Math.min(1, frameRMS(buffer) * 3);
+        levelRef.current += (target - levelRef.current) * 0.45;
+      } else {
+        const target = Math.min(1, frameRMS(data) * 3);
+        levelRef.current += (target - levelRef.current) * 0.45;
+      }
+      if (mountedRef.current) {
+        setLevel(levelRef.current);
+      }
       const samples = resampleLinear(data, ctx.sampleRate, VOICE_SAMPLE_RATE);
       const pcm = floatToPCM16(samples);
       pcmChunksRef.current.push(pcm);
@@ -468,7 +570,12 @@ export function VoiceSheet({ workspaceId, screen, week, currentUserId, onClose }
         stopRecording();
       }
     };
-    source.connect(processor);
+    if (analyser) {
+      source.connect(analyser);
+      analyser.connect(processor);
+    } else {
+      source.connect(processor);
+    }
     processor.connect(ctx.destination);
     try {
       await ctx.resume();
@@ -542,11 +649,8 @@ export function VoiceSheet({ workspaceId, screen, week, currentUserId, onClose }
   async function startRecording() {
     setFailure(null);
     setElapsed(0);
-    setTranscript("");
-    setPartial("");
     setDraft("");
-    setProposal(null);
-    setReply(null);
+    resetTransient();
     streamFaultRef.current = false;
     streamingRef.current = false;
     let stream: MediaStream;
@@ -595,84 +699,136 @@ export function VoiceSheet({ workspaceId, screen, week, currentUserId, onClose }
     }
   }
 
-  function cancelWork() {
+  /** Interrupt while the agent works: abort the fetch/stream, keep whatever
+   * partial transcript (and partial reply) already arrived as thread bubbles,
+   * and return to the idle orb. */
+  function interruptWork() {
     abortRef.current?.abort();
+    finalizeCurrentTurn(null);
     setSending(false);
-    setPhase({ name: "record" });
+    setFailure(null);
+    setPhase({ name: "idle" });
   }
 
-  // Recording starts with the sheet: one tap on the mic opens it and goes.
-  const autoStarted = useRef(false);
-  useEffect(() => {
-    if (!autoStarted.current && phase.name === "record" && voiceCaptureSupported()) {
-      autoStarted.current = true;
-      void startRecording();
-    }
-    // Starts once per sheet; the draft effect below owns the rest.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  function resolveTurn(id: number) {
+    setTurns((prev) => prev.map((turn) => (turn.id === id ? { ...turn, resolved: true } : turn)));
+  }
 
-  const title = phase.name === "record" ? "Слушаю…" : phase.name === "working" ? "Думаю…" : "Голосовой ввод";
+  const orbState = phase.name === "record" ? "listening" : phase.name === "working" ? (replyRef.current || reply ? "answering" : "thinking") : "idle";
+  const orbLabel =
+    orbState === "listening" ? "Слушаю…" : orbState === "thinking" ? "Думаю…" : orbState === "answering" ? "Отвечаю…" : "Нажмите микрофон и говорите";
+  const currentUserText = transcript || partial;
+  const textEditorOpen = phase.name === "edit" || (showText && phase.name !== "record" && phase.name !== "working");
+
+  // Keep the newest bubble in view as partials/replies stream in.
+  useEffect(() => {
+    const node = threadRef.current;
+    if (node) {
+      node.scrollTop = node.scrollHeight;
+    }
+  }, [turns, partial, transcript, reply, feed, phase]);
+
+  /** Agent activity lines between the user and assistant bubbles of a turn:
+   * reasoning muted, tool calls with their (truncated) accumulated args. */
+  function renderFeed(entries: VoiceFeedEntry[]) {
+    if (entries.length === 0) {
+      return null;
+    }
+    return (
+      <ul className="food-voice__feed" aria-label="Ход работы агента">
+        {entries.map((entry, index) =>
+          entry.kind === "reasoning" ? (
+            <li key={index} className="food-voice__feed-reasoning" title={entry.text}>
+              💭 {entry.text}
+            </li>
+          ) : (
+            <li key={index} className="food-voice__feed-tool" title={`${entry.name} ${entry.args}`}>
+              ⚙ {entry.name} {entry.args.slice(0, 80)}
+              {entry.args.length > 80 ? "…" : ""}
+            </li>
+          ),
+        )}
+      </ul>
+    );
+  }
+
+  const micDisabled = (phase.name === "idle" || phase.name === "edit" || phase.name === "error") && !online;
 
   return (
-    <Sheet title={title} onClose={onClose}>
-      <div className="cv-form">
-        {phase.name === "record" && (
-          <>
-            <p className="page__state" role="status">
-              Запись {formatElapsed(elapsed)}. Скажите, что изменить.{" "}
-              <span aria-hidden="true" className="food-voice__dots">
-                {"●".repeat((elapsed % 3) + 1)}
-              </span>
-            </p>
-            {partial && (
-              <p className="food-proposal__transcript" role="status">
-                «{partial}»
-              </p>
-            )}
+    <Sheet title="Голосовой ввод" onClose={onClose} className="cv-sheet--voice">
+      <div className="food-voice">
+        <div className="food-voice__orb-area">
+          <div
+            aria-hidden="true"
+            className={`food-voice__orb food-voice__orb--${orbState}`}
+            style={orbState === "listening" ? { transform: `scale(${1 + level * 0.35})` } : undefined}
+          >
+            <span className="food-voice__orb-ring food-voice__orb-ring--1" />
+            <span className="food-voice__orb-ring food-voice__orb-ring--2" />
+          </div>
+          <p className="food-voice__orb-label" role="status" aria-live="polite">
+            {orbLabel}
+          </p>
+          {phase.name === "record" && <p className="food-voice__timer">{formatElapsed(elapsed)}</p>}
+        </div>
+
+        <div className="food-voice__thread" ref={threadRef}>
+          {turns.map((turn) => (
+            <div key={turn.id} className="food-voice__turn">
+              {turn.userText && <p className="food-voice__bubble food-voice__bubble--user">{turn.userText}</p>}
+              {renderFeed(turn.feed)}
+              {turn.reply && <p className="food-voice__bubble food-voice__bubble--assistant">{turn.reply}</p>}
+              {turn.proposal && !turn.resolved && (
+                <ProposalCard spaceId={workspaceId} proposal={turn.proposal} currentUserId={currentUserId} onResolved={() => resolveTurn(turn.id)} />
+              )}
+              {turn.proposal && turn.resolved && <p className="food-voice__resolved">Предложение обработано</p>}
+            </div>
+          ))}
+
+          {(phase.name === "record" || phase.name === "working" || phase.name === "error") && (
+            <div className="food-voice__turn">
+              {currentUserText && (
+                <p aria-live="polite" className={`food-voice__bubble food-voice__bubble--user${phase.name === "record" ? " food-voice__bubble--live" : ""}`}>
+                  {currentUserText}
+                </p>
+              )}
+              {renderFeed(feed)}
+              {reply && (
+                <p aria-live="polite" className="food-voice__bubble food-voice__bubble--assistant">
+                  {reply}
+                </p>
+              )}
+            </div>
+          )}
+        </div>
+
+        {phase.name === "error" && (
+          <div className="food-voice__error">
+            <Notice tone="error" title="Голос не сработал">
+              <span>{failure ?? "Попробуйте ещё раз."}</span>
+            </Notice>
             <span className="food-dialog__actions">
-              <Button variant="primary" onClick={stopRecording}>
-                Стоп
-              </Button>
-              <Button variant="ghost" onClick={onClose}>
-                Отмена
-              </Button>
+              {(transcript || partial) && (
+                <Button
+                  onClick={() => {
+                    setDraft(transcript || partial);
+                    setPhase({ name: "edit" });
+                  }}
+                >
+                  Поправить текст
+                </Button>
+              )}
+              {voiceCaptureSupported() && (
+                <Button disabled={!online} onClick={() => void startRecording()}>
+                  Записать заново
+                </Button>
+              )}
             </span>
-          </>
+          </div>
         )}
 
-        {phase.name === "working" && (
-          <>
-            <p className="page__state" role="status">
-              {transcript ? `Расшифровка: «${transcript}»` : partial ? `«${partial}»` : sending ? "Распознаю…" : "Отправлено."}
-            </p>
-            {feed.length > 0 && (
-              <ul className="food-voice__feed" aria-label="Ход работы агента">
-                {feed.map((entry, index) =>
-                  entry.kind === "reasoning" ? (
-                    <li key={index} className="food-voice__feed-reasoning">
-                      {entry.text}
-                    </li>
-                  ) : (
-                    <li key={index} className="food-voice__feed-tool">
-                      ⚙ {entry.name} {entry.args.slice(0, 80)}
-                      {entry.args.length > 80 ? "…" : ""}
-                    </li>
-                  ),
-                )}
-              </ul>
-            )}
-            {reply && <p className="food-proposal__reply">{reply}</p>}
-            <span className="food-dialog__actions">
-              <Button variant="ghost" onClick={cancelWork}>
-                Отмена
-              </Button>
-            </span>
-          </>
-        )}
-
-        {phase.name === "edit" && (
-          <>
+        {textEditorOpen && (
+          <div className="food-voice__text-editor">
             {!voiceCaptureSupported() && (
               <p className="page__state">Запись не поддерживается в этом браузере — введите просьбу текстом.</p>
             )}
@@ -696,62 +852,49 @@ export function VoiceSheet({ workspaceId, screen, week, currentUserId, onClose }
               >
                 Отправить
               </Button>
-              {voiceCaptureSupported() && (
-                <Button disabled={!online} onClick={() => void startRecording()}>
-                  Записать заново
-                </Button>
-              )}
-              <Button variant="ghost" onClick={onClose}>
-                Закрыть
-              </Button>
             </span>
-            {!online && <p className="page__state">Нужна сеть.</p>}
-          </>
+          </div>
         )}
 
-        {phase.name === "proposal" && proposal && (
-          <ProposalCard spaceId={workspaceId} proposal={proposal} currentUserId={currentUserId} onResolved={onClose} />
-        )}
-
-        {phase.name === "reply" && (
-          <>
-            {transcript && <p className="food-proposal__transcript">«{transcript}»</p>}
-            <p className="food-proposal__reply">{reply}</p>
-            <span className="food-dialog__actions">
-              <Button onClick={onClose}>Закрыть</Button>
-            </span>
-          </>
-        )}
-
-        {phase.name === "error" && (
-          <>
-            <Notice tone="error" title="Голос не сработал">
-              <span>{failure ?? "Попробуйте ещё раз."}</span>
-            </Notice>
-            {transcript && <p className="food-proposal__transcript">«{transcript}»</p>}
-            <span className="food-dialog__actions">
-              {transcript && (
-                <Button
-                  onClick={() => {
-                    setDraft(transcript);
-                    setPhase({ name: "edit" });
-                  }}
-                >
-                  Поправить текст
-                </Button>
-              )}
-              {voiceCaptureSupported() && (
-                <Button disabled={!online} onClick={() => void startRecording()}>
-                  Записать заново
-                </Button>
-              )}
-              <Button variant="ghost" onClick={onClose}>
-                Закрыть
-              </Button>
-            </span>
-            {!online && <p className="page__state">Нужна сеть.</p>}
-          </>
-        )}
+        <div className="food-voice__controls">
+          {voiceCaptureSupported() && (
+            <button
+              type="button"
+              className={`food-voice__big-mic food-voice__big-mic--${orbState}`}
+              aria-label={phase.name === "record" ? "Стоп" : phase.name === "working" ? "Остановить" : "Начать запись"}
+              disabled={micDisabled}
+              onClick={() => {
+                if (phase.name === "record") {
+                  stopRecording();
+                } else if (phase.name === "working") {
+                  interruptWork();
+                } else {
+                  void startRecording();
+                }
+              }}
+            >
+              {phase.name === "working" ? <span className="food-voice__stop-square" aria-hidden="true" /> : <IconMic size={28} aria-hidden="true" />}
+            </button>
+          )}
+          {voiceCaptureSupported() && (
+            <button
+              type="button"
+              className="food-voice__text-toggle"
+              aria-pressed={textEditorOpen}
+              onClick={() => {
+                if (phase.name === "edit") {
+                  setPhase({ name: "idle" });
+                  setShowText(false);
+                } else {
+                  setShowText((value) => !value);
+                }
+              }}
+            >
+              Текст
+            </button>
+          )}
+        </div>
+        {!online && phase.name !== "record" && phase.name !== "working" && <p className="page__state">Нужна сеть.</p>}
       </div>
     </Sheet>
   );

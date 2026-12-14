@@ -75,7 +75,7 @@ func TestVoiceStreamSegmentedBuffered(t *testing.T) {
 
 	var events []food.VoiceStreamEvent
 	out, err := f.food.VoiceStream(context.Background(), f.owner, f.space, food.VoiceStreamInput{
-		Frames: voiceFrames(5, 7, 4), Screen: "home", Week: f.monday,
+		Frames: voiceFrames(5, 5, 4), Screen: "home", Week: f.monday,
 	}, func(ev food.VoiceStreamEvent) { events = append(events, ev) })
 	if err != nil {
 		t.Fatalf("VoiceStream: %v", err)
@@ -89,8 +89,8 @@ func TestVoiceStreamSegmentedBuffered(t *testing.T) {
 	if calls != 2 || oneuse != 0 {
 		t.Errorf("utterance calls = %d, one-shot calls = %d, want 2 and 0", calls, oneuse)
 	}
-	// Segment 1: 5 speech + 7 hangover frames; segment 2: 4 speech frames.
-	wantSizes := []int{(5 + 7) * 3200, 4 * 3200}
+	// Segment 1: 5 speech + 5 hangover frames; segment 2: 4 speech frames.
+	wantSizes := []int{(5 + 5) * 3200, 4 * 3200}
 	if len(sizes) == 2 && (sizes[0] != wantSizes[0] || sizes[1] != wantSizes[1]) {
 		t.Errorf("segment sizes = %v, want %v", sizes, wantSizes)
 	}

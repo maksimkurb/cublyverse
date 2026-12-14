@@ -7,7 +7,11 @@ package food
 // proposal the one-shot flow stores. Nothing is written before validation
 // passes. There is no duration limit for the speaker: the only bounds are
 // the 900 s overall safety timeout of the HTTP handler and the matching
-// audio cap below.
+// audio cap below. Per-segment inference (after audio-stop) is bounded by
+// that segment's Wyoming connection idle deadline (≥60 s); with the
+// forced 8 s speech cap (voice_segment.go) a segment's inference is
+// seconds, so the idle floor is a slow-engine safety bound, not a budget
+// a normal segment can exhaust.
 //
 // Degradation: an STT without a streaming client segments the buffered
 // stream and transcribes segment by segment; a chat endpoint without SSE

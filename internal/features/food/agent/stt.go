@@ -52,7 +52,7 @@ func (c *STT) Transcribe(ctx context.Context, audio []byte, mimeType string) (st
 // silence-delimited segment, streaming voice v2) and returns its text. For
 // Wyoming it runs one connection (audio-start, chunks, audio-stop, final
 // transcript) under the caller's context — the per-segment inference budget
-// is the STT timeout: the Wyoming idle deadline (max(Timeout, 30 s),
+// is the STT timeout: the Wyoming idle deadline (max(Timeout, 60 s),
 // refreshed by writes and events) bounds the wait for the final transcript
 // after audio-stop; the OpenAI client applies its configured Timeout to the
 // call. An empty result is returned as "" without an error so the caller

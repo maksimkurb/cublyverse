@@ -49,6 +49,10 @@ type TranscriptEvent struct {
 }
 
 // wyomingTranscribe recognises audio in one shot over the streaming client.
+// The context timeout is the configured one-shot budget (cfg.Timeout,
+// default 30 s): a clip longer than that degrades to a deadline error,
+// which the caller surfaces as an stt_failed voice error. Streaming does
+// not use this cap — see streamIdleTimeout.
 func (c *STT) wyomingTranscribe(ctx context.Context, audio []byte, mimeType string) (string, error) {
 	format, pcm, err := pcmOf(audio, mimeType)
 	if err != nil {
@@ -245,10 +249,33 @@ func sendTranscript(ctx context.Context, events chan<- TranscriptEvent, ev Trans
 	}
 }
 
-// refreshDeadline bounds conn by the configured idle timeout and, when the
-// context carries an earlier deadline, by that too.
+// MinStreamIdleTimeout is the floor of the Wyoming streaming idle
+// deadline: the gap between transcript events tolerated while the user is
+// still speaking (gigaam-class engines emit nothing until audio-stop, then
+// need inference time for the final transcript). A one-shot Timeout of
+// 10 s must not kill a 20 s utterance, so the streaming idle budget is at
+// least 30 s regardless of the configured one-shot timeout.
+const MinStreamIdleTimeout = 30 * time.Second
+
+// streamIdleTimeout resolves the effective idle deadline of one streaming
+// utterance: an explicit StreamIdleTimeout wins, otherwise the configured
+// timeout raised to the 30 s floor.
+func (b base) streamIdleTimeout() time.Duration {
+	if b.cfg.StreamIdleTimeout > 0 {
+		return b.cfg.StreamIdleTimeout
+	}
+	if b.cfg.Timeout > MinStreamIdleTimeout {
+		return b.cfg.Timeout
+	}
+	return MinStreamIdleTimeout
+}
+
+// refreshDeadline bounds conn by the streaming idle timeout (refreshed by
+// every server event) and, when the context carries an earlier deadline,
+// by that too — the one-shot path caps the whole utterance through its
+// context, the streaming path through the caller's overall deadline.
 func (c *STT) refreshDeadline(ctx context.Context, conn net.Conn) {
-	deadline := time.Now().Add(c.b.cfg.Timeout)
+	deadline := time.Now().Add(c.b.streamIdleTimeout())
 	if d, ok := ctx.Deadline(); ok && d.Before(deadline) {
 		deadline = d
 	}

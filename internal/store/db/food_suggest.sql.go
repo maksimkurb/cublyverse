@@ -14,11 +14,11 @@ import (
 const listSuggestCandidates = `-- name: ListSuggestCandidates :many
 
 SELECT t.id, t.title, t.dish_type, t.protein_kind, t.cuisine, t.course, t.source_rubrics, t.total_min,
-       t.rating_bayes, t.views, t.labels, t.fat, t.fiber, t.servings,
+       t.rating_bayes, t.views, t.labels, t.fat, t.fiber, t.protein, t.kcal, t.servings,
        t.group_id, t.is_space, t.dedupe_key
 FROM (
     SELECT r.id, r.title, r.dish_type, r.protein_kind, r.cuisine, r.course, r.source_rubrics, r.total_min,
-           r.rating_bayes, r.views, r.labels, r.fat, r.fiber, r.servings,
+           r.rating_bayes, r.views, r.labels, r.fat, r.fiber, r.protein, r.kcal, r.servings,
            coalesce(r.canonical_id, r.id) AS group_id,
            false AS is_space,
            r.dedupe_key
@@ -53,11 +53,11 @@ FROM (
 ) t
 UNION ALL
 SELECT t.id, t.title, t.dish_type, t.protein_kind, t.cuisine, t.course, t.source_rubrics, t.total_min,
-       t.rating_bayes, t.views, t.labels, t.fat, t.fiber, t.servings,
+       t.rating_bayes, t.views, t.labels, t.fat, t.fiber, t.protein, t.kcal, t.servings,
        t.group_id, t.is_space, t.dedupe_key
 FROM (
     SELECT r.id, r.title, r.dish_type, r.protein_kind, r.cuisine, r.course, r.source_rubrics, r.total_min,
-           r.rating_bayes, r.views, r.labels, r.fat, r.fiber, r.servings,
+           r.rating_bayes, r.views, r.labels, r.fat, r.fiber, r.protein, r.kcal, r.servings,
            coalesce(r.canonical_id, r.id) AS group_id,
            true AS is_space,
            r.dedupe_key
@@ -116,6 +116,8 @@ type ListSuggestCandidatesRow struct {
 	Labels        []string    `json:"labels"`
 	Fat           *float64    `json:"fat"`
 	Fiber         *float64    `json:"fiber"`
+	Protein       *float64    `json:"protein"`
+	Kcal          *float64    `json:"kcal"`
 	Servings      *int32      `json:"servings"`
 	GroupID       pgtype.UUID `json:"group_id"`
 	IsSpace       bool        `json:"is_space"`
@@ -165,6 +167,8 @@ func (q *Queries) ListSuggestCandidates(ctx context.Context, arg ListSuggestCand
 			&i.Labels,
 			&i.Fat,
 			&i.Fiber,
+			&i.Protein,
+			&i.Kcal,
 			&i.Servings,
 			&i.GroupID,
 			&i.IsSpace,
@@ -277,11 +281,11 @@ func (q *Queries) ListSuggestKnownDishes(ctx context.Context) ([]ListSuggestKnow
 
 const listSuggestKnownPool = `-- name: ListSuggestKnownPool :many
 SELECT t.id, t.title, t.dish_type, t.protein_kind, t.cuisine, t.course, t.source_rubrics, t.total_min,
-       t.rating_bayes, t.views, t.labels, t.fat, t.fiber, t.servings,
+       t.rating_bayes, t.views, t.labels, t.fat, t.fiber, t.protein, t.kcal, t.servings,
        t.group_id, t.is_space, t.dedupe_key
 FROM (
     SELECT r.id, r.title, r.dish_type, r.protein_kind, r.cuisine, r.course, r.source_rubrics, r.total_min,
-           r.rating_bayes, r.views, r.labels, r.fat, r.fiber, r.servings,
+           r.rating_bayes, r.views, r.labels, r.fat, r.fiber, r.protein, r.kcal, r.servings,
            coalesce(r.canonical_id, r.id) AS group_id,
            false AS is_space,
            r.dedupe_key
@@ -314,11 +318,11 @@ FROM (
 ) t
 UNION ALL
 SELECT t.id, t.title, t.dish_type, t.protein_kind, t.cuisine, t.course, t.source_rubrics, t.total_min,
-       t.rating_bayes, t.views, t.labels, t.fat, t.fiber, t.servings,
+       t.rating_bayes, t.views, t.labels, t.fat, t.fiber, t.protein, t.kcal, t.servings,
        t.group_id, t.is_space, t.dedupe_key
 FROM (
     SELECT r.id, r.title, r.dish_type, r.protein_kind, r.cuisine, r.course, r.source_rubrics, r.total_min,
-           r.rating_bayes, r.views, r.labels, r.fat, r.fiber, r.servings,
+           r.rating_bayes, r.views, r.labels, r.fat, r.fiber, r.protein, r.kcal, r.servings,
            coalesce(r.canonical_id, r.id) AS group_id,
            true AS is_space,
            r.dedupe_key
@@ -374,6 +378,8 @@ type ListSuggestKnownPoolRow struct {
 	Labels        []string    `json:"labels"`
 	Fat           *float64    `json:"fat"`
 	Fiber         *float64    `json:"fiber"`
+	Protein       *float64    `json:"protein"`
+	Kcal          *float64    `json:"kcal"`
 	Servings      *int32      `json:"servings"`
 	GroupID       pgtype.UUID `json:"group_id"`
 	IsSpace       bool        `json:"is_space"`
@@ -415,6 +421,8 @@ func (q *Queries) ListSuggestKnownPool(ctx context.Context, arg ListSuggestKnown
 			&i.Labels,
 			&i.Fat,
 			&i.Fiber,
+			&i.Protein,
+			&i.Kcal,
 			&i.Servings,
 			&i.GroupID,
 			&i.IsSpace,

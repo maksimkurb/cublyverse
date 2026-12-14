@@ -141,6 +141,15 @@ describe("VoiceMic", () => {
   });
 });
 
+describe("VoiceMic fab variant", () => {
+  it("renders a round FAB without the Голосом text", () => {
+    renderWithProviders(<VoiceMic workspaceId="space-1" screen="week" week="2026-12-14" variant="fab" />);
+    const button = screen.getByRole("button", { name: "Голосовой ввод" });
+    expect(button).toHaveClass("voice-mic--fab");
+    expect(button).not.toHaveTextContent("Голосом");
+  });
+});
+
 describe("VoiceSheet", () => {
   it("records, shows the transcript first and confirms the proposal", async () => {
     const proposal = makeProposal();
@@ -270,6 +279,79 @@ describe("VoiceSheet", () => {
       releaseRef.fn?.();
       expect(await screen.findByText("План, 18 дек. Ужин: пусто → Блюдо recipe-2, 2 порции")).toBeInTheDocument();
       expect(String(fetchMock.mock.calls[0]?.[0])).toContain("/food/voice/stream");
+    } finally {
+      delete holder.AudioContext;
+    }
+  });
+
+  it("renders reasoning/tool feed lines and keeps the transcript editable after a stream error", async () => {
+    const holder = window as unknown as { AudioContext?: unknown };
+    class FakeProcessor {
+      onaudioprocess: ((event: { inputBuffer: { getChannelData: (ch: number) => Float32Array } }) => void) | null = null;
+      connect() {}
+      disconnect() {}
+    }
+    class FakeAudioContext {
+      static lastProcessor: FakeProcessor | null = null;
+      sampleRate = 48000;
+      destination = {};
+      createMediaStreamSource() {
+        return { connect() {}, disconnect() {} };
+      }
+      createScriptProcessor() {
+        const processor = new FakeProcessor();
+        FakeAudioContext.lastProcessor = processor;
+        return processor;
+      }
+      resume() {
+        return Promise.resolve();
+      }
+      close() {
+        return Promise.resolve();
+      }
+    }
+    holder.AudioContext = FakeAudioContext;
+    const encoder = new TextEncoder();
+    const releases: Array<() => void> = [];
+    const fetchMock = vi.fn<(url: string, init: RequestInit) => Promise<Response>>((url) => {
+      if (!url.includes("/food/voice/stream")) {
+        return Promise.reject(new Error(`unexpected url ${url}`));
+      }
+      const body = new ReadableStream<Uint8Array>({
+        start(controller) {
+          const emit = (lines: string[]) => controller.enqueue(encoder.encode(lines.join("\n") + "\n"));
+          releases.push(() =>
+            emit([
+              JSON.stringify({ type: "transcript", text: "замени пятницу" }),
+              JSON.stringify({ type: "reasoning", text: "смотрю контекст" }),
+              JSON.stringify({ type: "tool", name: "food_plan", args: `{"day":"2026-12-18"}` }),
+            ]),
+          );
+          releases.push(() => {
+            emit([JSON.stringify({ type: "error", stage: "agent", code: "agent_failed" })]);
+            controller.close();
+          });
+        },
+      });
+      return Promise.resolve(new Response(body, { status: 200, headers: { "Content-Type": "application/x-ndjson" } }));
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      renderWithProviders(<VoiceMic workspaceId="space-1" screen="week" week="2026-12-14" />);
+      fireEvent.click(screen.getByRole("button", { name: "Голосовой ввод" }));
+      expect(await screen.findByRole("button", { name: "Стоп" })).toBeInTheDocument();
+      FakeAudioContext.lastProcessor?.onaudioprocess?.({
+        inputBuffer: { getChannelData: () => new Float32Array(4800).fill(0.1) },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Стоп" }));
+      releases[0]?.();
+      expect(await screen.findByText("смотрю контекст")).toBeInTheDocument();
+      expect(screen.getByText(/⚙ food_plan/)).toBeInTheDocument();
+      releases[1]?.();
+      expect(await screen.findByText(/Этап: агент/)).toBeInTheDocument();
+      // The transcript survived the agent-stage failure and stays editable.
+      fireEvent.click(screen.getByRole("button", { name: "Поправить текст" }));
+      expect(await screen.findByLabelText("Текст просьбы")).toHaveValue("замени пятницу");
     } finally {
       delete holder.AudioContext;
     }

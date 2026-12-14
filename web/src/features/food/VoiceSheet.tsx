@@ -34,6 +34,20 @@ import {
 } from "./voice";
 import type { FoodProposal } from "../../api/client";
 
+/** Russian name of a stream error stage (transcribe/agent/validation). */
+function stageLabel(stage: string): string {
+  switch (stage) {
+    case "transcribe":
+      return "распознавание";
+    case "agent":
+      return "агент";
+    case "validation":
+      return "проверка";
+    default:
+      return stage;
+  }
+}
+
 function formatElapsed(totalSeconds: number): string {
   const minutes = Math.floor(totalSeconds / 60);
   const seconds = totalSeconds % 60;
@@ -98,6 +112,7 @@ export function VoiceSheet({ workspaceId, screen, week, currentUserId, onClose }
   const [draft, setDraft] = useState("");
   const [proposal, setProposal] = useState<FoodProposal | null>(null);
   const [reply, setReply] = useState<string | null>(null);
+  const [feed, setFeed] = useState<Array<{ kind: "reasoning"; text: string } | { kind: "tool"; name: string; args: string }>>([]);
   const [failure, setFailure] = useState<string | null>(null);
   const [mime] = useState<string | null>(() => pickVoiceMime());
   const [sending, setSending] = useState(false);
@@ -187,6 +202,7 @@ export function VoiceSheet({ workspaceId, screen, week, currentUserId, onClose }
     setFailure(null);
     setProposal(null);
     setReply(null);
+    setFeed([]);
     setPhase({ name: "working" });
     let seenEvent = false;
     const onEvent = (event: import("./voice").FoodVoiceEvent) => {
@@ -289,6 +305,26 @@ export function VoiceSheet({ workspaceId, screen, week, currentUserId, onClose }
         setDraft(event.text);
         setPartial("");
         break;
+      case "reasoning":
+        setFeed((prev) => {
+          const last = prev[prev.length - 1];
+          if (last?.kind === "reasoning") {
+            return [...prev.slice(0, -1), { kind: "reasoning", text: last.text + event.text }];
+          }
+          return [...prev, { kind: "reasoning", text: event.text }];
+        });
+        break;
+      case "tool":
+        setFeed((prev) => {
+          const at = prev.findIndex((entry) => entry.kind === "tool" && entry.name === event.name);
+          if (at >= 0) {
+            const next = [...prev];
+            next[at] = { kind: "tool", name: event.name, args: event.args };
+            return next;
+          }
+          return [...prev, { kind: "tool", name: event.name, args: event.args }];
+        });
+        break;
       case "reply_delta":
         setReply((prev) => (prev ?? "") + event.text);
         break;
@@ -305,11 +341,18 @@ export function VoiceSheet({ workspaceId, screen, week, currentUserId, onClose }
           setPhase({ name: "reply" });
         }
         break;
-      case "error":
+      case "error": {
         streamDoneRef.current = true;
-        setFailure(voiceErrorText(event.code));
+        // A transcript (or a long partial) stays editable after a stream
+        // failure: promote the partial so the «Поправить текст» path works.
+        if (transcript.trim() === "" && partial.trim() !== "") {
+          setTranscript(partial);
+          setDraft(partial);
+        }
+        setFailure(`${voiceErrorText(event.code)}${event.stage ? ` Этап: ${stageLabel(event.stage)}.` : ""}`);
         setPhase({ name: "error" });
         break;
+      }
     }
   }
 
@@ -576,7 +619,10 @@ export function VoiceSheet({ workspaceId, screen, week, currentUserId, onClose }
         {phase.name === "record" && (
           <>
             <p className="page__state" role="status">
-              Запись {formatElapsed(elapsed)} / {formatElapsed(MAX_VOICE_SECONDS)}. Скажите, что изменить.
+              Запись {formatElapsed(elapsed)} / {formatElapsed(MAX_VOICE_SECONDS)}. Скажите, что изменить.{" "}
+              <span aria-hidden="true" className="food-voice__dots">
+                {"●".repeat((elapsed % 3) + 1)}
+              </span>
             </p>
             {partial && (
               <p className="food-proposal__transcript" role="status">
@@ -599,6 +645,22 @@ export function VoiceSheet({ workspaceId, screen, week, currentUserId, onClose }
             <p className="page__state" role="status">
               {transcript ? `Расшифровка: «${transcript}»` : partial ? `«${partial}»` : sending ? "Распознаю…" : "Отправлено."}
             </p>
+            {feed.length > 0 && (
+              <ul className="food-voice__feed" aria-label="Ход работы агента">
+                {feed.map((entry, index) =>
+                  entry.kind === "reasoning" ? (
+                    <li key={index} className="food-voice__feed-reasoning">
+                      {entry.text}
+                    </li>
+                  ) : (
+                    <li key={index} className="food-voice__feed-tool">
+                      ⚙ {entry.name} {entry.args.slice(0, 80)}
+                      {entry.args.length > 80 ? "…" : ""}
+                    </li>
+                  ),
+                )}
+              </ul>
+            )}
             {reply && <p className="food-proposal__reply">{reply}</p>}
             <span className="food-dialog__actions">
               <Button variant="ghost" onClick={cancelWork}>
@@ -698,13 +760,15 @@ export interface VoiceMicProps {
   workspaceId: string;
   screen: FoodVoiceScreen;
   week: string;
+  /** `inline` is the text button of the other screens; `fab` is the round 56px floating button of the week cluster. */
+  variant?: "inline" | "fab";
 }
 
 /**
  * Mic button of one food screen. Hidden without `features.food_voice`;
  * disabled offline with a «нужна сеть» note.
  */
-export function VoiceMic({ workspaceId, screen, week }: VoiceMicProps) {
+export function VoiceMic({ workspaceId, screen, week, variant = "inline" }: VoiceMicProps) {
   const available = useFoodVoiceAvailable();
   const online = useVoiceOnline();
   const currentUserId = useOptionalUser()?.id ?? null;
@@ -714,16 +778,29 @@ export function VoiceMic({ workspaceId, screen, week }: VoiceMicProps) {
   }
   return (
     <>
-      <Button
-        size="s"
-        variant="ghost"
-        disabled={!online}
-        title={online ? "Голосовой ввод" : "Нужна сеть"}
-        aria-label={online ? "Голосовой ввод" : "Голосовой ввод (нужна сеть)"}
-        onClick={() => setOpen(true)}
-      >
-        <IconMic aria-hidden="true" /> Голосом
-      </Button>
+      {variant === "fab" ? (
+        <button
+          type="button"
+          className="voice-mic--fab"
+          disabled={!online}
+          title={online ? "Голосовой ввод" : "Нужна сеть"}
+          aria-label={online ? "Голосовой ввод" : "Голосовой ввод (нужна сеть)"}
+          onClick={() => setOpen(true)}
+        >
+          <IconMic size={24} aria-hidden="true" />
+        </button>
+      ) : (
+        <Button
+          size="s"
+          variant="ghost"
+          disabled={!online}
+          title={online ? "Голосовой ввод" : "Нужна сеть"}
+          aria-label={online ? "Голосовой ввод" : "Голосовой ввод (нужна сеть)"}
+          onClick={() => setOpen(true)}
+        >
+          <IconMic aria-hidden="true" /> Голосом
+        </Button>
+      )}
       {open && <VoiceSheet workspaceId={workspaceId} screen={screen} week={week} currentUserId={currentUserId} onClose={() => setOpen(false)} />}
     </>
   );

@@ -7567,8 +7567,8 @@ components:
           description: "Makes the run reproducible: the same `seed` gives the same week. Absent is a random week, and the used `seed` comes back in the answer."
         balance:
           type: string
-          enum: [fiber]
-          description: '`fiber` runs this generation with a fiber goal: the space `fiber_goal_g` when set, otherwise 30 g/day for this run (`FiberRunGoalG`). Absent means the space default balance (the pref alone).'
+          enum: [fiber, protein, light]
+          description: 'Per-run balance preset of this generation. `fiber` runs with a fiber goal: the space `fiber_goal_g` when set, otherwise 30 g/day for this run (`FiberRunGoalG`). `protein` emphasises protein per portion (bonus scaled by protein grams, capped at 40 g). `light` penalises calorie-heavy dishes (kcal per portion above 350, ramping to 800). Absent means the space default balance (the pref alone).'
 
     FoodPlanSlotReason:
       type: object

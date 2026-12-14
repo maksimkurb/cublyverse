@@ -146,3 +146,19 @@ func TestParseVoiceAnswer(t *testing.T) {
 		}
 	}
 }
+
+// The prompt must teach the screen intent matrix and the clarify-don't-guess
+// rule: the snapshot carries screen, but only the prompt makes the agent use it.
+func TestVoiceSystemPromptScreenIntent(t *testing.T) {
+	for _, want := range []string{
+		`screen "home"`, "что приготовить из этого?",
+		`screen "shop"`, "надо купить",
+		`screen "week"`, "что на ужин",
+		`screen "catalog"`, `"cook"`,
+		"уточняющий вопрос", "пустые ops",
+	} {
+		if !strings.Contains(voiceSystemPrompt, want) {
+			t.Errorf("voiceSystemPrompt missing %q", want)
+		}
+	}
+}

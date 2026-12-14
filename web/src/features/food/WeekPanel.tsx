@@ -3,7 +3,8 @@ import { useEffect, useMemo, useState } from "react";
 import type { FoodGenerationJob, FoodMeal, FoodPlanComment, FoodPlanEntry } from "../../api/client";
 import { describeApiError } from "../../api/errors";
 import { useHost } from "../../host/HostContext";
-import { Button, EmptyState, Menu, Notice, type MenuItem } from "../../ui/controls";
+import { Button, EmptyState, Menu, Notice, Sheet, type MenuItem } from "../../ui/controls";
+import { IconEdit } from "../../ui/icons";
 import { Lightbox, Photo } from "../../ui/photo";
 import { pushToast } from "../../ui/toasts";
 import { plural } from "./units";
@@ -148,9 +149,11 @@ function DayComments({ workspaceId, day, comments }: { workspaceId: string; day:
 }
 
 /**
- * «Неделя»: compact head block (pager row over the day strip), dish
- * tiles with photos, summary below the dishes, off-schedule entries and day
- * comments. A tile tap opens the full-screen recipe; the «⋯» menu holds
+ * «Неделя»: one compact head row (week arrows with the day buttons between
+ * them), dish tiles with photos, summary below the dishes and off-schedule
+ * entries. Day comments, the voice FAB and the week actions live in a fixed
+ * bottom-right cluster; the comment button opens its sheet. A tile tap
+ * opens the full-screen recipe; the «⋯» menu holds
  * Готовить/Приготовили/Пропустили/Вернуть/Заменить/Перенести/Убрать.
  * Refreshes on window focus; slot marks need a network connection.
  */
@@ -259,6 +262,7 @@ export function WeekPanel({ workspaceId }: { workspaceId: string }) {
   const [cookMode, setCookMode] = useState<FoodPlanEntry | null>(null);
   const [rating, setRating] = useState<FoodPlanEntry | null>(null);
   const [moving, setMoving] = useState<FoodPlanEntry | null>(null);
+  const [commentsOpen, setCommentsOpen] = useState(false);
   const [zoom, setZoom] = useState<{ url: string; title: string } | null>(null);
   const [viewing, setViewing] = useState<{ recipeId: string; choose: ((recipeId: string) => void) | null } | null>(null);
 
@@ -296,17 +300,21 @@ export function WeekPanel({ workspaceId }: { workspaceId: string }) {
     return null;
   }
 
-  async function handleGenerate(mode: "empty" | "all", balance: "fiber" | null = null) {
+  async function handleGenerate(mode: "empty" | "all", balance: "fiber" | "protein" | "light" | null = null) {
     if (generateMode !== null || generate.isPending || trackedJob?.status === "running") {
       return;
     }
+    const confirmTitle =
+      balance === "fiber"
+        ? "Собрать заново с упором на клетчатку"
+        : balance === "protein"
+          ? "Собрать заново с упором на белок"
+          : balance === "light"
+            ? "Лёгкую неделю заново"
+            : "Собрать заново";
     if (
       mode === "all" &&
-      !(await host.showConfirm(
-        balance === "fiber"
-          ? "«Собрать заново с упором на клетчатку» заменит все запланированные блюда недели с сегодняшнего дня. Продолжить?"
-          : "«Собрать заново» заменит все запланированные блюда недели с сегодняшнего дня. Продолжить?",
-      ))
+      !(await host.showConfirm(`«${confirmTitle}» заменит все запланированные блюда недели с сегодняшнего дня. Продолжить?`))
     ) {
       return;
     }
@@ -517,13 +525,23 @@ export function WeekPanel({ workspaceId }: { workspaceId: string }) {
         disabled: generating,
         onSelect: () => void handleGenerate(mode, "fiber"),
       },
+      {
+        label: hasEntries ? "Заново с упором на белок" : "Неделя с упором на белок",
+        disabled: generating,
+        onSelect: () => void handleGenerate(mode, "protein"),
+      },
+      {
+        label: hasEntries ? "Лёгкую неделю заново" : "Лёгкая неделя",
+        disabled: generating,
+        onSelect: () => void handleGenerate(mode, "light"),
+      },
     ];
   }
 
   return (
     <div className="food-week">
       <div className="food-week__head">
-        <div className="food-week__pager" role="group" aria-label="Листание недель">
+        <div className="food-week__pager" role="group" aria-label={`Неделя: ${weekRangeLabel(shownWeek)}`}>
           <button
             type="button"
             className="cv-iconbtn"
@@ -535,9 +553,31 @@ export function WeekPanel({ workspaceId }: { workspaceId: string }) {
           >
             <span aria-hidden="true">←</span>
           </button>
-          <p className="food-week__title" aria-live="polite">
-            {weekRangeLabel(shownWeek)}
-          </p>
+          {plan.isSuccess && (
+            <div className="food-days" role="group" aria-label="Дни недели">
+              {shownDays.map((day) => {
+                const count = entries.filter((entry) => entry.day === day).length;
+                return (
+                  <button
+                    key={day}
+                    type="button"
+                    className="food-day"
+                    aria-pressed={day === shownDay}
+                    aria-label={`${dayHeading(day)}${count > 0 ? `, блюд: ${count}` : ""}`}
+                    onClick={() => setSelectedDay(day)}
+                  >
+                    <span className="food-day__weekday" aria-hidden="true">
+                      {weekdayShort(day)}
+                    </span>
+                    <span className="food-day__num" aria-hidden="true">
+                      {day.slice(8)}
+                    </span>
+                    {count > 0 && <span className="food-day__dot" aria-hidden="true" />}
+                  </button>
+                );
+              })}
+            </div>
+          )}
           <button
             type="button"
             className="cv-iconbtn"
@@ -550,31 +590,6 @@ export function WeekPanel({ workspaceId }: { workspaceId: string }) {
             <span aria-hidden="true">→</span>
           </button>
         </div>
-        {plan.isSuccess && (
-          <div className="food-days" role="group" aria-label="Дни недели">
-            {shownDays.map((day) => {
-              const count = entries.filter((entry) => entry.day === day).length;
-              return (
-                <button
-                  key={day}
-                  type="button"
-                  className="food-day"
-                  aria-pressed={day === shownDay}
-                  aria-label={`${dayHeading(day)}${count > 0 ? `, блюд: ${count}` : ""}`}
-                  onClick={() => setSelectedDay(day)}
-                >
-                  <span className="food-day__weekday" aria-hidden="true">
-                    {weekdayShort(day)}
-                  </span>
-                  <span className="food-day__num" aria-hidden="true">
-                    {day.slice(8)}
-                  </span>
-                  {count > 0 && <span className="food-day__dot" aria-hidden="true" />}
-                </button>
-              );
-            })}
-          </div>
-        )}
       </div>
 
       {generating && (
@@ -655,12 +670,24 @@ export function WeekPanel({ workspaceId }: { workspaceId: string }) {
             </section>
           )}
 
-          <div className="food-week__actions">
-            <VoiceMic workspaceId={workspaceId} screen="week" week={shownWeek} />
-            <Menu label="Действия недели" items={weekActionItems()} />
+          <div className="food-cluster">
+            <Menu label="Действия недели" items={weekActionItems()} triggerClassName="food-cluster__menu-btn" />
+            <button
+              type="button"
+              className="food-cluster__btn"
+              aria-label="Комментарий к дню"
+              onClick={() => setCommentsOpen(true)}
+            >
+              <IconEdit size={20} aria-hidden="true" />
+            </button>
+            <VoiceMic workspaceId={workspaceId} screen="week" week={shownWeek} variant="fab" />
           </div>
 
-          <DayComments workspaceId={workspaceId} day={shownDay} comments={comments.data?.items ?? []} />
+          {commentsOpen && (
+            <Sheet title={dayHeading(shownDay)} onClose={() => setCommentsOpen(false)}>
+              <DayComments workspaceId={workspaceId} day={shownDay} comments={comments.data?.items ?? []} />
+            </Sheet>
+          )}
         </>
       )}
 

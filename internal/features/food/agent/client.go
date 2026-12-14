@@ -38,6 +38,10 @@ type Config struct {
 	Protocol string
 	// Timeout bounds one call, connection to last byte. Zero means 30 s.
 	Timeout time.Duration
+	// StreamIdleTimeout overrides the Wyoming streaming idle deadline
+	// (the silence gap tolerated between transcript events). Zero means
+	// max(Timeout, MinStreamIdleTimeout).
+	StreamIdleTimeout time.Duration
 	// HTTPClient is optional; tests may inject one.
 	HTTPClient *http.Client
 	Logger     *slog.Logger

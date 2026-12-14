@@ -4291,10 +4291,10 @@ export interface components {
              */
             seed?: number;
             /**
-             * @description `fiber` runs this generation with a fiber goal: the space `fiber_goal_g` when set, otherwise 30 g/day for this run (`FiberRunGoalG`). Absent means the space default balance (the pref alone).
+             * @description Per-run balance preset of this generation. `fiber` runs with a fiber goal: the space `fiber_goal_g` when set, otherwise 30 g/day for this run (`FiberRunGoalG`). `protein` emphasises protein per portion (bonus scaled by protein grams, capped at 40 g). `light` penalises calorie-heavy dishes (kcal per portion above 350, ramping to 800). Absent means the space default balance (the pref alone).
              * @enum {string}
              */
-            balance?: "fiber";
+            balance?: "fiber" | "protein" | "light";
         };
         /** @description Why the planner chose the dish of a slot (or why the slot stayed as it is). */
         FoodPlanSlotReason: {

@@ -266,20 +266,20 @@ func TestFoodConfig(t *testing.T) {
 	}
 	f := cfg.Food
 	if f.VoiceEnabled() || f.EnrichDailyLimit != 500 || f.ImportDelay != 2500*time.Millisecond || f.ImportSync ||
-		f.ImportUserAgent != "CublyverseBot/1.0 (+https://cv.example)" || f.STTTimeout != 10*time.Second || f.AgentTimeout != 25*time.Second {
+		f.ImportUserAgent != "CublyverseBot/1.0 (+https://cv.example)" || f.STTTimeout != 30*time.Second || f.AgentTimeout != 25*time.Second {
 		t.Errorf("defaults = %+v", f)
 	}
 
 	cfg, err = LoadFrom(with(map[string]string{
 		"FOOD_STT_BASE_URL": "http://stt:8000/", "FOOD_STT_MODEL": "w",
 		"FOOD_AGENT_BASE_URL": "http://hermes:9", "FOOD_AGENT_MODEL": "h", "FOOD_AGENT_API_KEY": "k",
-		"FOOD_ENRICH_DAILY_LIMIT": "7", "FOOD_IMPORT_SYNC": "1", "FOOD_IMPORT_DELAY": "3s", "FOOD_AGENT_PROFILE": "food",
+		"FOOD_ENRICH_DAILY_LIMIT": "7", "FOOD_IMPORT_SYNC": "1", "FOOD_IMPORT_DELAY": "3s", "FOOD_AGENT_PROFILE": "food", "FOOD_STT_TIMEOUT": "45s",
 	}))
 	if err != nil {
 		t.Fatal(err)
 	}
 	f = cfg.Food
-	if !f.VoiceEnabled() || f.STT.BaseURL != "http://stt:8000" || f.EnrichModel != "h" || f.EnrichDailyLimit != 7 || !f.ImportSync || f.ImportDelay != 3*time.Second || f.AgentProfile != "food" {
+	if !f.VoiceEnabled() || f.STT.BaseURL != "http://stt:8000" || f.EnrichModel != "h" || f.EnrichDailyLimit != 7 || !f.ImportSync || f.ImportDelay != 3*time.Second || f.AgentProfile != "food" || f.STTTimeout != 45*time.Second {
 		t.Errorf("values = %+v", f)
 	}
 
@@ -310,10 +310,13 @@ func TestFoodConfig(t *testing.T) {
 	}
 
 	for name, extra := range map[string]map[string]string{
-		"delay":      {"FOOD_IMPORT_DELAY": "1s"},
-		"limit":      {"FOOD_ENRICH_DAILY_LIMIT": "x"},
-		"urlbad":     {"FOOD_AGENT_BASE_URL": "not-a-url"},
-		"badprofile": {"FOOD_AGENT_PROFILE": "bad/profile"},
+		"delay":         {"FOOD_IMPORT_DELAY": "1s"},
+		"limit":         {"FOOD_ENRICH_DAILY_LIMIT": "x"},
+		"urlbad":        {"FOOD_AGENT_BASE_URL": "not-a-url"},
+		"badprofile":    {"FOOD_AGENT_PROFILE": "bad/profile"},
+		"stttimeout":    {"FOOD_STT_TIMEOUT": "soon"},
+		"stttimeout0":   {"FOOD_STT_TIMEOUT": "0s"},
+		"stttimeoutneg": {"FOOD_STT_TIMEOUT": "-1s"},
 	} {
 		if _, err := LoadFrom(with(extra)); err == nil {
 			t.Errorf("%s: want error", name)

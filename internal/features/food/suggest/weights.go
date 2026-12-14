@@ -53,6 +53,34 @@ const (
 	// many points; unknown fiber earns nothing and is not punished. Only
 	// applied when a goal is set (Input.FiberGoalG > 0).
 	FiberGoalWeight = 2.0
+	// ProteinGoalWeight scales the protein preset bonus (balance=protein):
+	// a dish earns this many points times clamp(protein/ProteinGoalG, 0, 1);
+	// unknown protein earns nothing and is not punished.
+	ProteinGoalWeight = 2.0
+	// ProteinGoalG is the saturation point of the protein preset: 40 g of
+	// protein per portion is a generous meat/fish main (roughly 150–200 g of
+	// cooked meat), so dishes at or above it get the full bonus and cannot
+	// outrun rating and taste signals by protein alone.
+	ProteinGoalG = 40.0
+	// LightKcalWeight is the magnitude of the light preset penalty
+	// (balance=light): a dish at or above LightKcalFullG kcal per portion
+	// loses this many points; unknown kcal earns no penalty.
+	LightKcalWeight = 2.0
+	// LightKcalFreeG and LightKcalFullG bound the light ramp: at or below
+	// 350 kcal a portion is light enough to escape the penalty, at 800 kcal
+	// (a rich main) the penalty is full. The ramp between them avoids a
+	// cliff where one extra calorie flips a dish in or out.
+	LightKcalFreeG = 350.0
+	LightKcalFullG = 800.0
+)
+
+// Balance presets of one generation run (Input.Balance): the service maps
+// the API enum onto these values.
+const (
+	BalanceDefault = ""
+	BalanceFiber   = "fiber"
+	BalanceProtein = "protein"
+	BalanceLight   = "light"
 )
 
 // Planner limits (DESIGN §4).

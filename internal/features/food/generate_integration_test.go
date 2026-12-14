@@ -82,6 +82,8 @@ type genRecipeOpts struct {
 	TotalMin *int
 	Fat      *float64
 	Fiber    *float64
+	ProteinG *float64
+	Kcal     *float64
 	Allergy  []string
 	Matched  *bool
 	Equip    []string
@@ -105,10 +107,10 @@ func (f *genFixture) recipe(t testing.TB, key string, o genRecipeOpts) {
 	}
 	var id string
 	err := f.st.Pool().QueryRow(context.Background(),
-		`INSERT INTO food_recipes (source, source_id, title, servings, total_min, dish_type, protein_kind, cuisine, course, labels, rating_bayes, rating_count, views, fat, fiber, allergens, all_matched, dedupe_key)
-		 VALUES ('manual', $1, $2, 4, $3, $4, $5, $6, $7, $8, $9, 10, $10, $11, $12, $13, $14, $15) RETURNING id::text`,
+		`INSERT INTO food_recipes (source, source_id, title, servings, total_min, dish_type, protein_kind, cuisine, course, labels, rating_bayes, rating_count, views, fat, fiber, protein, kcal, allergens, all_matched, dedupe_key)
+		 VALUES ('manual', $1, $2, 4, $3, $4, $5, $6, $7, $8, $9, 10, $10, $11, $12, $13, $14, $15, $16, $17) RETURNING id::text`,
 		key, o.Title, o.TotalMin, o.Dish, o.Protein, cuisine, course, orStrings(o.Labels),
-		o.Rating, o.Views, o.Fat, o.Fiber, orStrings(o.Allergy), matched, nullKey(o.Key)).Scan(&id)
+		o.Rating, o.Views, o.Fat, o.Fiber, o.ProteinG, o.Kcal, orStrings(o.Allergy), matched, nullKey(o.Key)).Scan(&id)
 	if err != nil {
 		t.Fatalf("insert recipe %s: %v", key, err)
 	}
@@ -1033,6 +1035,56 @@ func fiberMondayTitle(t *testing.T, balance string) string {
 		Lines: []genLine{{Ing: "овсянка", Raw: "овсянка 80 г"}}, Key: "каша овсяная:f1"})
 	f.recipe(t, "oladya", genRecipeOpts{Title: "Оладьи на молоке", Dish: "breakfast", Protein: "none", Rating: 5.0, Views: 90, TotalMin: &ten, Fiber: floatp(0.5), Equip: []string{"stove"},
 		Lines: []genLine{{Ing: "мука", Raw: "мука 200 г"}}, Key: "оладьи на молоке:f2"})
+	f.meals(t, []string{"breakfast"}, []string{"breakfast"})
+	if _, err := f.svc.GeneratePlan(context.Background(), f.owner, f.space, food.GenerateInput{
+		Week: f.week(), Mode: food.GenerateEmpty, Seed: seed64(7), Balance: balance,
+	}); err != nil {
+		t.Fatalf("GeneratePlan(balance=%q): %v", balance, err)
+	}
+	entry := f.entryAt(t, "2026-12-14", "breakfast")
+	if entry == nil {
+		t.Fatalf("balance=%q: no Monday breakfast entry", balance)
+	}
+	return entry.Title
+}
+
+// TestGenerateProteinLightBalance covers the protein and light presets:
+// the default run picks the higher-rated оладьи, balance=protein picks the
+// high-protein porridge and balance=light picks the low-kcal porridge.
+func TestGenerateProteinLightBalance(t *testing.T) {
+	cases := []struct {
+		balance     string
+		targetTitle string
+		targetProt  float64
+		targetKcal  float64
+		plainProt   float64
+		plainKcal   float64
+		wantDefault string
+		wantPreset  string
+	}{
+		{food.BalanceProtein, "Каша с орехами", 40, 500, 2, 500, "Оладьи на молоке", "Каша с орехами"},
+		{food.BalanceLight, "Овсянка на воде", 10, 300, 10, 800, "Оладьи на молоке", "Овсянка на воде"},
+	}
+	for _, tc := range cases {
+		if title := presetMondayTitle(t, food.BalanceDefault, tc.targetTitle, tc.targetProt, tc.targetKcal, tc.plainProt, tc.plainKcal); title != tc.wantDefault {
+			t.Fatalf("balance=%q default Monday breakfast = %q, want the higher-rated оладьи", tc.balance, title)
+		}
+		if title := presetMondayTitle(t, tc.balance, tc.targetTitle, tc.targetProt, tc.targetKcal, tc.plainProt, tc.plainKcal); title != tc.wantPreset {
+			t.Fatalf("balance=%q Monday breakfast = %q, want %q", tc.balance, title, tc.wantPreset)
+		}
+	}
+}
+
+func presetMondayTitle(t *testing.T, balance, targetTitle string, targetProt, targetKcal, plainProt, plainKcal float64) string {
+	t.Helper()
+	f := newGenFixture(t, time.Date(2026, 12, 14, 9, 0, 0, 0, time.UTC))
+	f.ingredient(t, "овсянка", "grocery", nil, "none", false)
+	f.ingredient(t, "мука", "grocery", nil, "none", false)
+	ten := 10
+	f.recipe(t, "target", genRecipeOpts{Title: targetTitle, Dish: "porridge", Protein: "none", Rating: 4.0, Views: 100, TotalMin: &ten, ProteinG: floatp(targetProt), Kcal: floatp(targetKcal), Equip: []string{"stove"},
+		Lines: []genLine{{Ing: "овсянка", Raw: "овсянка 80 г"}}, Key: "цель:" + targetTitle})
+	f.recipe(t, "plain", genRecipeOpts{Title: "Оладьи на молоке", Dish: "breakfast", Protein: "none", Rating: 5.0, Views: 90, TotalMin: &ten, ProteinG: floatp(plainProt), Kcal: floatp(plainKcal), Equip: []string{"stove"},
+		Lines: []genLine{{Ing: "мука", Raw: "мука 200 г"}}, Key: "оладьи на молоке:preset"})
 	f.meals(t, []string{"breakfast"}, []string{"breakfast"})
 	if _, err := f.svc.GeneratePlan(context.Background(), f.owner, f.space, food.GenerateInput{
 		Week: f.week(), Mode: food.GenerateEmpty, Seed: seed64(7), Balance: balance,

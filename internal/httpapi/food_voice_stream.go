@@ -6,10 +6,30 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/maksimkurb/cublyverse/internal/features/food"
 	"github.com/maksimkurb/cublyverse/internal/workspace"
 )
+
+// voiceErrorStage maps a voice error code to the pipeline stage that
+// failed, so the client can say what died: recognition, the agent
+// (including invalid agent answers) or the request gates.
+func voiceErrorStage(code string) string {
+	switch code {
+	case food.VoiceSTTFailed, food.VoiceTooLong:
+		return "transcribe"
+	case food.VoiceAgentFail, food.VoiceAgentDis:
+		return "agent"
+	default:
+		return "validation"
+	}
+}
+
+// voiceStreamOverallTimeout bounds one whole streaming voice request
+// (audio in + agent answer) independently of the per-call STT idle and
+// agent timeouts inside it.
+const voiceStreamOverallTimeout = 180 * time.Second
 
 // foodVoiceStream serves POST /workspaces/{id}/food/voice/stream: raw
 // PCM16LE mono 16 kHz frames in (Content-Type audio/L16; rate=16000;
@@ -46,8 +66,10 @@ func (h *handlers) foodVoiceStream(w http.ResponseWriter, r *http.Request) {
 		in.Step = &step
 	}
 
-	ctx, cancelCause := context.WithCancelCause(r.Context())
+	parent, cancelCause := context.WithCancelCause(r.Context())
 	defer cancelCause(context.Canceled)
+	ctx, stop := context.WithTimeoutCause(parent, voiceStreamOverallTimeout, context.DeadlineExceeded)
+	defer stop()
 
 	frames := make(chan []byte, 4)
 	go func() {
@@ -116,7 +138,11 @@ func (h *handlers) foodVoiceStream(w http.ResponseWriter, r *http.Request) {
 		select {
 		case ev := <-events:
 			commit()
-			writeLine(map[string]string{"type": ev.Kind, "text": ev.Text})
+			if ev.Kind == "tool" {
+				writeLine(map[string]string{"type": "tool", "name": ev.Name, "args": ev.Text})
+			} else {
+				writeLine(map[string]string{"type": ev.Kind, "text": ev.Text})
+			}
 		case res := <-results:
 			if res.err != nil {
 				var verr *food.VoiceError
@@ -130,14 +156,14 @@ func (h *handlers) foodVoiceStream(w http.ResponseWriter, r *http.Request) {
 					return
 				case errors.As(res.err, &verr):
 					commit()
-					writeLine(map[string]string{"type": "error", "code": verr.Code})
+					writeLine(map[string]string{"type": "error", "stage": voiceErrorStage(verr.Code), "code": verr.Code})
 					return
 				default:
 					if !committed {
 						writeError(w, http.StatusInternalServerError, codeInternal, "Внутренняя ошибка сервера")
 						return
 					}
-					writeLine(map[string]string{"type": "error", "code": food.VoiceAgentFail})
+					writeLine(map[string]string{"type": "error", "stage": "agent", "code": food.VoiceAgentFail})
 					return
 				}
 			}

@@ -27,9 +27,10 @@ const (
 	GenerateAll = "all"
 )
 
-// Generation balances of POST /plan/generate (DESIGN §4): the per-run fiber
-// emphasis the owner picks at generation time ("Неделя с упором на
-// клетчатку"), on top of the space fiber_goal_g pref.
+// Generation balances of POST /plan/generate (DESIGN §4): the per-run
+// presets the owner picks at generation time («Неделя с упором на
+// клетчатку», «…на белок», «Лёгкая неделя»), on top of the space
+// fiber_goal_g pref.
 const (
 	// BalanceDefault is the ordinary run: the space fiber goal (if any)
 	// applies, nothing else changes.
@@ -37,6 +38,10 @@ const (
 	// BalanceFiber emphasises fiber for this run: the effective goal is
 	// the space pref when set, otherwise FiberRunGoalG.
 	BalanceFiber = "fiber"
+	// BalanceProtein emphasises protein per portion for this run.
+	BalanceProtein = "protein"
+	// BalanceLight penalises calorie-heavy dishes for this run.
+	BalanceLight = "light"
 )
 
 // Planner pool sizes (DESIGN §4, §14): the SQL prefilter cuts the catalogue
@@ -55,7 +60,7 @@ type GenerateInput struct {
 	Mode string
 	// Seed makes the run reproducible; nil is a random week.
 	Seed *int64
-	// Balance is BalanceDefault or BalanceFiber ("" = space default).
+	// Balance is one of the Balance* presets ("" = space default).
 	Balance string
 }
 
@@ -75,10 +80,10 @@ func effectiveFiberGoal(prefs Prefs, balance string) int {
 // checkBalance validates the balance of a generation request.
 func checkBalance(balance string) error {
 	switch balance {
-	case BalanceDefault, BalanceFiber:
+	case BalanceDefault, BalanceFiber, BalanceProtein, BalanceLight:
 		return nil
 	}
-	return invalid("Неизвестный баланс «%s»: допустим только «fiber».", balance)
+	return invalid("Неизвестный баланс «%s»: допустимы только «fiber», «protein» и «light».", balance)
 }
 
 // SlotReason is why the planner chose the dish of a slot (or why the slot
@@ -158,6 +163,8 @@ type poolRecipe struct {
 	labels   []string
 	fat      *float64
 	fiber    *float64
+	proteinG *float64
+	kcal     *float64
 	key      string
 	servings *int32
 }
@@ -238,7 +245,7 @@ func (s *Service) loadSuggestPool(ctx context.Context, wid pgtype.UUID, meals []
 				id: r.ID, group: r.GroupID, title: r.Title, dish: r.DishType,
 				protein: r.ProteinKind, cuisine: r.Cuisine, course: r.Course, rubrics: r.SourceRubrics,
 				totalMin: r.TotalMin, rating: r.RatingBayes, views: r.Views,
-				labels: r.Labels, fat: r.Fat, fiber: r.Fiber, servings: r.Servings,
+				labels: r.Labels, fat: r.Fat, fiber: r.Fiber, proteinG: r.Protein, kcal: r.Kcal, servings: r.Servings,
 			}
 			if r.DedupeKey != nil {
 				m.key = *r.DedupeKey
@@ -494,6 +501,7 @@ func (s *Service) scoreCandidates(ctx context.Context, userID, workspaceID strin
 			Course:      orEmptyStrings(r.course),
 			Rubrics:     orEmptyStrings(r.rubrics),
 			RatingBayes: r.rating, Views: r.views, Labels: orEmptyStrings(r.labels), Fiber: r.fiber,
+			ProteinG: r.proteinG, Kcal: r.kcal,
 		}
 		if r.cuisine != nil {
 			c.Cuisine = *r.cuisine
@@ -687,7 +695,7 @@ func (s *Service) generatePlan(ctx context.Context, userID, workspaceID string, 
 		return Generation{}, err
 	}
 	report("Оцениваем блюда…", 0.3)
-	input := s.suggestInput(monday, today, prefs, p, weekRows, recentRows, cands, seed, in.Mode == GenerateAll, effectiveFiberGoal(prefs, in.Balance))
+	input := s.suggestInput(monday, today, prefs, p, weekRows, recentRows, cands, seed, in.Mode == GenerateAll, effectiveFiberGoal(prefs, in.Balance), in.Balance)
 	agentUsed, agentRounds := false, 0
 	if prefs.AgentPlanner && s.agentConfigured() {
 		pinned, used, rounds := s.agentPlan(ctx, input, prefs, cands, progress)
@@ -939,10 +947,10 @@ func (s *Service) slotEmpty(ctx context.Context, wid pgtype.UUID, day time.Time,
 
 // suggestInput maps the week, the standing entries and the scored pool to the
 // pure planner input.
-func (s *Service) suggestInput(monday, today time.Time, prefs Prefs, p *pool, weekRows []db.ListFoodPlanEntriesRow, recentRows []db.ListSuggestRecentEntriesRow, cands []suggest.Candidate, seed int64, replacePlanned bool, fiberGoal int) suggest.Input {
+func (s *Service) suggestInput(monday, today time.Time, prefs Prefs, p *pool, weekRows []db.ListFoodPlanEntriesRow, recentRows []db.ListSuggestRecentEntriesRow, cands []suggest.Candidate, seed int64, replacePlanned bool, fiberGoal int, balance string) suggest.Input {
 	in := suggest.Input{
 		Today: today, Servings: prefs.Servings,
-		WeekdayMaxMin: prefs.WeekdayMaxMin, WeekendMaxMin: prefs.WeekendMaxMin, BreakfastMaxMin: prefs.BreakfastMaxMin, FiberGoalG: fiberGoal,
+		WeekdayMaxMin: prefs.WeekdayMaxMin, WeekendMaxMin: prefs.WeekendMaxMin, BreakfastMaxMin: prefs.BreakfastMaxMin, FiberGoalG: fiberGoal, Balance: balance,
 		CuisinesPrefer: prefs.CuisinesPrefer, CuisinesAvoid: prefs.CuisinesAvoid,
 		Candidates: cands, Seed: seed, ReplacePlanned: replacePlanned,
 	}
@@ -1078,7 +1086,7 @@ func (s *Service) SlotAlternatives(ctx context.Context, userID, workspaceID, day
 	if seed != nil {
 		useSeed = *seed
 	}
-	ranked := suggest.Alternatives(cands, dayTime, slot, slotLimit(dayTime, slot, prefs), recent, taken, exclude, prefs.CuisinesPrefer, prefs.CuisinesAvoid, effectiveFiberGoal(prefs, BalanceDefault), useSeed)
+	ranked := suggest.Alternatives(cands, dayTime, slot, slotLimit(dayTime, slot, prefs), recent, taken, exclude, prefs.CuisinesPrefer, prefs.CuisinesAvoid, effectiveFiberGoal(prefs, BalanceDefault), BalanceDefault, useSeed)
 	out := Alternatives{Entry: entry, Items: []PlanAlternative{}}
 	for _, a := range ranked {
 		var totalMin *int

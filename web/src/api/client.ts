@@ -47,6 +47,7 @@ export type ProjectInput = components["schemas"]["ProjectInput"];
 export type SetProjectMaterialRequest = components["schemas"]["SetProjectMaterialRequest"];
 export type UseProjectMaterialRequest = components["schemas"]["UseProjectMaterialRequest"];
 export type FoodMeal = components["schemas"]["FoodMeal"];
+export type FoodPlannedMeal = components["schemas"]["FoodPlannedMeal"];
 export type FoodPrefs = components["schemas"]["FoodPrefs"];
 export type FoodPrefsPatch = components["schemas"]["FoodPrefsPatch"];
 export type FoodMeals = components["schemas"]["FoodMeals"];

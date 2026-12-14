@@ -35,9 +35,8 @@ import {
   currentMonday,
   dayHeading,
   dayMonthLabel,
-  DEFAULT_MEALS,
-  isWeekendDay,
   mealLabel,
+  mealsForDay,
   summaryItems,
   unsafeLabel,
   weekdayShort,
@@ -174,13 +173,13 @@ export function WeekPanel({ workspaceId }: { workspaceId: string }) {
   const entries = useMemo(() => plan.data?.entries ?? [], [plan.data]);
   const entryBySlot = useMemo(() => new Map(entries.map((entry) => [`${entry.day}|${entry.slot}`, entry])), [entries]);
 
-  const meals = useMemo<ReadonlyArray<FoodMeal>>(() => {
-    const scheduled = prefs.data?.meals;
-    if (!scheduled) {
-      return DEFAULT_MEALS;
-    }
-    return isWeekendDay(shownDay) ? scheduled.weekend : scheduled.weekday;
-  }, [prefs.data, shownDay]);
+  const meals = useMemo<ReadonlyArray<FoodMeal>>(
+    () => mealsForDay(prefs.data?.meals.days, shownDay),
+    [prefs.data, shownDay],
+  );
+  const snackEntry = entryBySlot.get(`${shownDay}|snack`);
+  const dayHasEntries = entries.some((entry) => entry.day === shownDay);
+  const dayOff = meals.length === 0 && !dayHasEntries;
 
   const offSchedule = useMemo(() => entries.filter((entry) => entry.off_schedule), [entries]);
   const slotComments = useMemo(() => (comments.data?.items ?? []).filter((comment) => comment.slot), [comments.data]);
@@ -565,9 +564,27 @@ export function WeekPanel({ workspaceId }: { workspaceId: string }) {
 
           <section aria-label={dayHeading(shownDay)}>
             {!online && <p className="page__state">Отметки слота без сети недоступны: нужна сеть.</p>}
-            <ul className="card-list" aria-label="Приёмы пищи">
-              {meals.map((slot) => renderSlot(shownDay, slot, entryBySlot.get(`${shownDay}|${slot}`), false))}
-            </ul>
+            {dayOff ? (
+              <p className="food-day__off">В этот день готовки нет</p>
+            ) : (
+              <ul className="card-list" aria-label="Приёмы пищи">
+                {meals.map((slot) => renderSlot(shownDay, slot, entryBySlot.get(`${shownDay}|${slot}`), false))}
+                {snackEntry && renderSlot(shownDay, "snack", snackEntry, false)}
+              </ul>
+            )}
+            {!snackEntry && (
+              <button
+                type="button"
+                className="food-snackrow"
+                aria-label={`Перекус: ${dayMonthLabel(shownDay)}`}
+                onClick={() => setReplacing({ day: shownDay, slot: "snack" })}
+              >
+                <span className="food-snackrow__icon" aria-hidden="true">
+                  +
+                </span>
+                <span>Перекус</span>
+              </button>
+            )}
           </section>
 
           {plan.data && entries.length > 0 && (

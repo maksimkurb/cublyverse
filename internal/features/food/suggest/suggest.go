@@ -828,6 +828,15 @@ func Plan(in Input) Output {
 	for _, k := range in.Kept {
 		keptBy[slotKey{day: k.Day, meal: k.Meal}] = k
 	}
+	// scheduled is every slot the week's schedule asks for; nothing may be
+	// placed outside it (cook-ahead leftovers probe future days through
+	// fillMemo, which alone would call an unscheduled empty slot fillable).
+	scheduled := map[slotKey]bool{}
+	for _, d := range in.Days {
+		for _, m := range d.Meals {
+			scheduled[slotKey{day: d.Day, meal: m}] = true
+		}
+	}
 	fillable := map[slotKey]bool{}
 	var fillMemo func(k slotKey) bool
 	fillMemo = func(k slotKey) bool {
@@ -956,7 +965,8 @@ func Plan(in Input) Output {
 			weekProteins[protein]++
 			if m == CookMeal && isCookAheadDish(dishOf(in.Candidates, a.RecipeID)) {
 				targets := leftoverTargets(d.Day, MaxLeftovers, func(t time.Time) bool {
-					return fillMemo(slotKey{day: t, meal: m}) && !consumed[slotKey{day: t, meal: m}]
+					k := slotKey{day: t, meal: m}
+					return scheduled[k] && fillMemo(k) && !consumed[k]
 				})
 				if len(targets) > 0 {
 					a.Cook = true

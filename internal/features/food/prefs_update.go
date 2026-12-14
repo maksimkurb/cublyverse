@@ -45,10 +45,33 @@ var (
 	morningAtRE = regexp.MustCompile(`^([01]\d|2[0-3]):[0-5]\d$`)
 )
 
-// MealsPatch replaces the meal lists that are not nil.
+// MealsPatch replaces the per-day meal schedule. Days is Monday..Sunday:
+// exactly seven lists, each a subset of breakfast/lunch/dinner (snack is
+// invalid in the plan prefs); an empty list is a day off.
 type MealsPatch struct {
-	Weekday *[]string
-	Weekend *[]string
+	Days *[][]string
+}
+
+// checkMealsDays validates a per-day schedule and returns it normalized:
+// exactly seven lists, each only breakfast/lunch/dinner, duplicates
+// dropped, canonical breakfast/lunch/dinner order within a day.
+func checkMealsDays(days [][]string) ([][]string, error) {
+	if len(days) != 7 {
+		return nil, invalid("Приёмов пищи должно быть ровно 7 списков — по одному на каждый день недели (понедельник — воскресенье).")
+	}
+	out := make([][]string, 7)
+	for i, day := range days {
+		for _, code := range day {
+			if code == MealSnack {
+				return nil, invalid("Перекус нельзя планировать расписанием: он ставится вручную по запросу.")
+			}
+			if !slices.Contains(plannedMeals, code) {
+				return nil, invalid("Приём пищи «%s» неизвестен.", code)
+			}
+		}
+		out[i] = canonicalPlannedMeals(day)
+	}
+	return out, nil
 }
 
 // PrefsPatch changes the shared settings. A nil field stays as it is; for one
@@ -191,16 +214,14 @@ func (s *Service) UpdatePrefs(ctx context.Context, userID, workspaceID string, p
 			arg.Equipment = *patch.Equipment
 		}
 		if patch.Meals != nil {
-			var meals Meals
-			if err := json.Unmarshal(row.Meals, &meals); err != nil {
+			meals, err := decodeMeals(row.Meals)
+			if err != nil {
 				return fmt.Errorf("decode meals: %w", err)
 			}
-			if patch.Meals.Weekday != nil {
-				meals.Weekday = *patch.Meals.Weekday
+			if patch.Meals.Days != nil {
+				meals.Days = *patch.Meals.Days
 			}
-			if patch.Meals.Weekend != nil {
-				meals.Weekend = *patch.Meals.Weekend
-			}
+			meals.legacyWD, meals.legacyWE = nil, nil
 			if arg.Meals, err = json.Marshal(meals); err != nil {
 				return fmt.Errorf("encode meals: %w", err)
 			}
@@ -320,17 +341,12 @@ func (s *Service) checkPrefsPatch(ctx context.Context, p PrefsPatch) (PrefsPatch
 	}
 	q := s.st.Queries()
 	var err error
-	if p.Meals != nil {
-		for _, list := range []**[]string{&p.Meals.Weekday, &p.Meals.Weekend} {
-			if *list == nil {
-				continue
-			}
-			meals, err := checkCodes("Приём пищи", **list, []string{MealBreakfast, MealLunch, MealDinner, MealSnack})
-			if err != nil {
-				return p, err
-			}
-			*list = &meals
+	if p.Meals != nil && p.Meals.Days != nil {
+		days, err := checkMealsDays(*p.Meals.Days)
+		if err != nil {
+			return p, err
 		}
+		p.Meals.Days = &days
 	}
 	if p.Equipment != nil {
 		if p.Equipment, err = s.checkReference(ctx, "Посуда", p.Equipment, q.ListFoodEquipmentCodes, false); err != nil {

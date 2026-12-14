@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 
-import type { FoodIngredientRef, FoodMeal, FoodMemberPrefs, FoodPrefs } from "../../api/client";
+import type { FoodIngredientRef, FoodMeal, FoodMemberPrefs, FoodPlannedMeal, FoodPrefs } from "../../api/client";
 import { describeApiError } from "../../api/errors";
 import { useHost, useHostBackButton } from "../../host/HostContext";
 import { navigate } from "../../router/router";
@@ -28,12 +28,15 @@ import {
 import { SpaceControls } from "../workspaces/SpaceBar";
 import type { CurrentWorkspace } from "../workspaces/selection";
 import { IngredientNameField } from "./IngredientField";
+import { MealsByDayEditor } from "./MealsByDay";
 import {
   AISLE_OPTIONS,
   ALLERGEN_CODES,
   CUISINE_OPTIONS,
+  DAY_SHORT_LABELS,
   EQUIPMENT_OPTIONS,
   WEEKDAY_OPTIONS,
+  normalizeMealDays,
   aisleLabel,
   formatWeeklyAt,
   isValidTime,
@@ -180,8 +183,7 @@ function EquipmentSection({ workspaceId, prefs }: { workspaceId: string; prefs: 
 function MealsSection({ workspaceId, prefs }: { workspaceId: string; prefs: FoodPrefs }) {
   const host = useHost();
   const update = useUpdateFoodPrefs();
-  const [weekday, setWeekday] = useState<ReadonlyArray<FoodMeal>>(prefs.meals.weekday);
-  const [weekend, setWeekend] = useState<ReadonlyArray<FoodMeal>>(prefs.meals.weekend);
+  const [days, setDays] = useState<FoodPlannedMeal[][]>(() => normalizeMealDays(prefs.meals.days));
   const [weekdayMax, setWeekdayMax] = useState(String(prefs.weekday_max_min));
   const [weekendMax, setWeekendMax] = useState(String(prefs.weekend_max_min));
   const [breakfastMax, setBreakfastMax] = useState(String(prefs.breakfast_max_min));
@@ -207,7 +209,7 @@ function MealsSection({ workspaceId, prefs }: { workspaceId: string; prefs: Food
     }
     try {
       const body: FoodPrefsBody = {
-        meals: { weekday: [...weekday], weekend: [...weekend] },
+        meals: { days: days.map((day) => [...day]) },
         weekday_max_min: weekdayNum,
         weekend_max_min: weekendNum,
         breakfast_max_min: breakfastNum,
@@ -224,32 +226,11 @@ function MealsSection({ workspaceId, prefs }: { workspaceId: string; prefs: Food
   return (
     <Section title="Приёмы пищи и время" busy={update.isPending} error={error} onSave={() => void save()}>
       <div className="food-prefs__group">
-        <p className="cv-field__label">Будни</p>
-        <div className="food-mealsgrid" role="group" aria-label="Приёмы пищи в будни">
-          {(["breakfast", "lunch", "dinner", "snack"] as const).map((meal) => (
-            <CheckRow
-              key={meal}
-              label={{ breakfast: "Завтрак", lunch: "Обед", dinner: "Ужин", snack: "Перекус" }[meal]}
-              checked={weekday.includes(meal)}
-              onChange={() => setWeekday(toggleCode(weekday, meal))}
-            />
-          ))}
-        </div>
+        <p className="cv-field__label">По дням недели</p>
+        <MealsByDayEditor value={days} onChange={setDays} />
+        <p className="cv-field__hint">Перекуса в расписании нет: его можно добавить вручную в любой день на экране недели.</p>
       </div>
       <TextField label="Времени на готовку в будни, минут" inputMode="numeric" value={weekdayMax} onChange={(event) => setWeekdayMax(event.target.value)} />
-      <div className="food-prefs__group">
-        <p className="cv-field__label">Выходные</p>
-        <div className="food-mealsgrid" role="group" aria-label="Приёмы пищи в выходные">
-          {(["breakfast", "lunch", "dinner", "snack"] as const).map((meal) => (
-            <CheckRow
-              key={meal}
-              label={{ breakfast: "Завтрак", lunch: "Обед", dinner: "Ужин", snack: "Перекус" }[meal]}
-              checked={weekend.includes(meal)}
-              onChange={() => setWeekend(toggleCode(weekend, meal))}
-            />
-          ))}
-        </div>
-      </div>
       <TextField label="Времени на готовку в выходные, минут" inputMode="numeric" value={weekendMax} onChange={(event) => setWeekendMax(event.target.value)} />
       <TextField label="Времени на завтрак, минут" inputMode="numeric" value={breakfastMax} onChange={(event) => setBreakfastMax(event.target.value)} />
       <p className="cv-field__hint">Завтрак — отдельный лимит на будни и выходные: блюда с неизвестным временем приготовления на завтрак не предлагаются.</p>
@@ -692,6 +673,27 @@ function mealShort(meal: FoodMeal): string {
   }
 }
 
+/**
+ * Compact per-day summary for the root row: «пн–пт: завтрак, обед, ужин ·
+ * сб–вс: нет». Consecutive days with the same meals collapse into a range.
+ */
+function mealsSummary(days: ReadonlyArray<ReadonlyArray<FoodMeal>> | undefined): string {
+  const normalized = normalizeMealDays(days);
+  const parts: string[] = [];
+  let start = 0;
+  for (let index = 1; index <= 7; index++) {
+    const same = index < 7 && normalized[index].join(",") === normalized[start].join(",");
+    if (same) {
+      continue;
+    }
+    const label = start === index - 1 ? DAY_SHORT_LABELS[start] : `${DAY_SHORT_LABELS[start]}–${DAY_SHORT_LABELS[index - 1]}`;
+    const meals = normalized[start].map(mealShort).join(", ");
+    parts.push(`${label}: ${meals || "нет"}`);
+    start = index;
+  }
+  return parts.join(" · ");
+}
+
 /** Current value shown in the root row, in one line. */
 function sectionValue(section: FoodSettingsSection, prefs: FoodPrefs, myPrefs: FoodMemberPrefs): string {
   switch (section) {
@@ -702,7 +704,7 @@ function sectionValue(section: FoodSettingsSection, prefs: FoodPrefs, myPrefs: F
     case "equipment":
       return prefs.equipment.length === 0 ? "ничего" : prefs.equipment.map(equipmentLabel).join(", ");
     case "meals":
-      return `будни: ${prefs.meals.weekday.map(mealShort).join(", ") || "—"} · выходные: ${prefs.meals.weekend.map(mealShort).join(", ") || "—"}`;
+      return mealsSummary(prefs.meals.days);
     case "cuisines": {
       const prefer = prefs.cuisines_prefer.length;
       const avoid = prefs.cuisines_avoid.length;

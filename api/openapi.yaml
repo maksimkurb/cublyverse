@@ -5345,21 +5345,20 @@ components:
     FoodMeals:
       type: object
       additionalProperties: false
-      description: Meals planned on weekdays and on weekends.
+      description: Meals planned per day of the week.
       required:
-      - weekday
-      - weekend
+      - days
       properties:
-        weekday:
+        days:
           type: array
+          minItems: 7
+          maxItems: 7
           items:
-            $ref: '#/components/schemas/FoodMeal'
-          description: Meals planned on weekdays.
-        weekend:
-          type: array
-          items:
-            $ref: '#/components/schemas/FoodMeal'
-          description: Meals planned on weekends.
+            type: array
+            description: Scheduled meals of one day of the week.
+            items:
+              $ref: '#/components/schemas/FoodPlannedMeal'
+          description: 'Scheduled meals per day, Monday to Sunday: seven lists, each a subset of breakfast/lunch/dinner (snack is never scheduled; it is placed on demand). An empty list means a day off.'
 
     FoodCookMode:
       type: string
@@ -5377,21 +5376,29 @@ components:
       - snack
       description: Meal slot of a day.
 
+    FoodPlannedMeal:
+      type: string
+      enum:
+      - breakfast
+      - lunch
+      - dinner
+      description: Meal that generation schedules; snack is never scheduled (it is placed on demand).
+
     FoodMealsPatch:
       type: object
       additionalProperties: false
-      description: Meals to replace; an absent list stays as it is.
+      description: Meals to replace; an absent `days` stays as it is.
       properties:
-        weekday:
+        days:
           type: array
+          minItems: 7
+          maxItems: 7
           items:
-            $ref: '#/components/schemas/FoodMeal'
-          description: Meals planned on weekdays.
-        weekend:
-          type: array
-          items:
-            $ref: '#/components/schemas/FoodMeal'
-          description: Meals planned on weekends.
+            type: array
+            description: Scheduled meals of one day of the week.
+            items:
+              $ref: '#/components/schemas/FoodPlannedMeal'
+          description: 'Scheduled meals per day, Monday to Sunday: seven lists, each a subset of breakfast/lunch/dinner (snack is never scheduled; it is placed on demand). An empty list means a day off.'
 
     FoodIngredientRef:
       type: object

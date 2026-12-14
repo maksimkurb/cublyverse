@@ -110,6 +110,81 @@ func TestFoodMigrations(t *testing.T) {
 	}
 }
 
+// TestFoodMealsByDayMigration checks 00041: the old {"weekday","weekend"}
+// meals become the positional {"days":[[...]×7]} schedule (snack dropped,
+// missing weekday defaults to all meals, missing weekend to none), and
+// Down rebuilds weekday from Monday and weekend from Saturday.
+func TestFoodMealsByDayMigration(t *testing.T) {
+	url := testdb.Start(t)
+	ctx := context.Background()
+	sqlDB, err := sql.Open("pgx", url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = sqlDB.Close() })
+	provider, err := goose.NewProvider(goose.DialectPostgres, sqlDB, os.DirFS("migrations"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := provider.UpTo(ctx, 40); err != nil {
+		t.Fatalf("migrate to 40: %v", err)
+	}
+	var userID string
+	if err := sqlDB.QueryRow(`INSERT INTO users (oidc_issuer, oidc_subject) VALUES ('https://idp', 'u41') RETURNING id`).Scan(&userID); err != nil {
+		t.Fatal(err)
+	}
+	insert := func(meals string) string {
+		t.Helper()
+		var ws string
+		if err := sqlDB.QueryRow(`INSERT INTO workspaces (name, created_by, app) VALUES ('Семья', $1, 'food') RETURNING id`, userID).Scan(&ws); err != nil {
+			t.Fatalf("insert workspace: %v", err)
+		}
+		if _, err := sqlDB.Exec(`INSERT INTO food_prefs (workspace_id, meals) VALUES ($1, $2::jsonb)`, ws, meals); err != nil {
+			t.Fatalf("insert prefs: %v", err)
+		}
+		return ws
+	}
+	prod := insert(`{"weekday": ["breakfast", "lunch", "dinner", "snack"], "weekend": []}`)
+	noWeekend := insert(`{"weekday": ["dinner", "breakfast"]}`)
+	noWeekday := insert(`{"weekend": ["lunch"]}`)
+
+	if _, err := provider.UpTo(ctx, 41); err != nil {
+		t.Fatalf("migrate to 41: %v", err)
+	}
+	read := func(ws string) string {
+		t.Helper()
+		var meals string
+		if err := sqlDB.QueryRow(`SELECT meals::text FROM food_prefs WHERE workspace_id = $1`, ws).Scan(&meals); err != nil {
+			t.Fatalf("read meals: %v", err)
+		}
+		return meals
+	}
+	full := `["breakfast", "lunch", "dinner"]`
+	wantProd := `{"days": [` + full + `, ` + full + `, ` + full + `, ` + full + `, ` + full + `, [], []]}`
+	if got := read(prod); got != wantProd {
+		t.Errorf("prod meals = %s, want %s", got, wantProd)
+	}
+	wd := `["breakfast", "dinner"]`
+	wantNoWeekend := `{"days": [` + wd + `, ` + wd + `, ` + wd + `, ` + wd + `, ` + wd + `, [], []]}`
+	if got := read(noWeekend); got != wantNoWeekend {
+		t.Errorf("no-weekend meals = %s, want %s", got, wantNoWeekend)
+	}
+	wantNoWeekday := `{"days": [` + full + `, ` + full + `, ` + full + `, ` + full + `, ` + full + `, ["lunch"], ["lunch"]]}`
+	if got := read(noWeekday); got != wantNoWeekday {
+		t.Errorf("no-weekday meals = %s, want %s", got, wantNoWeekday)
+	}
+
+	if _, err := provider.DownTo(ctx, 40); err != nil {
+		t.Fatalf("down to 40: %v", err)
+	}
+	if got, want := read(prod), `{"weekday": ["breakfast", "lunch", "dinner"], "weekend": []}`; got != want {
+		t.Errorf("down prod meals = %s, want %s", got, want)
+	}
+	if got, want := read(noWeekday), `{"weekday": ["breakfast", "lunch", "dinner"], "weekend": ["lunch"]}`; got != want {
+		t.Errorf("down no-weekday meals = %s, want %s", got, want)
+	}
+}
+
 // TestFoodCatalogQueries runs the sqlc queries that use pg_trgm and full-text
 // search against real rows: they prove sqlc generates code for % and
 // similarity and that the folded search finds ё/е variants and synonyms.

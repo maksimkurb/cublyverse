@@ -182,11 +182,27 @@ func ShoppingManualToAPI(m ShoppingManualLine) gen.FoodShoppingManual {
 	return out
 }
 
-// MealsToAPI renders the weekday/weekend meal grids.
+// MealsToAPI renders one day's scheduled meals.
 func MealsToAPI(meals []string) []gen.FoodMeal {
 	out := make([]gen.FoodMeal, 0, len(meals))
 	for _, meal := range meals {
 		out = append(out, gen.FoodMeal(meal))
+	}
+	return out
+}
+
+// MealsDaysToAPI renders the per-day meal schedule (Monday..Sunday).
+func MealsDaysToAPI(days [][]string) [][]gen.FoodPlannedMeal {
+	out := make([][]gen.FoodPlannedMeal, 0, len(days))
+	for _, day := range days {
+		row := make([]gen.FoodPlannedMeal, 0, len(day))
+		for _, meal := range day {
+			row = append(row, gen.FoodPlannedMeal(meal))
+		}
+		out = append(out, row)
+	}
+	for len(out) < 7 {
+		out = append(out, []gen.FoodPlannedMeal{})
 	}
 	return out
 }
@@ -218,7 +234,7 @@ func FoodPrefsToAPI(prefs Prefs, diets []MemberDiet) gen.FoodPrefs {
 	out := gen.FoodPrefs{
 		Timezone:        prefs.Timezone,
 		Equipment:       NonNilStrings(prefs.Equipment),
-		Meals:           gen.FoodMeals{Weekday: MealsToAPI(prefs.Meals.Weekday), Weekend: MealsToAPI(prefs.Meals.Weekend)},
+		Meals:           gen.FoodMeals{Days: MealsDaysToAPI(prefs.Meals.Days)},
 		Servings:        prefs.Servings,
 		ServingsAuto:    prefs.ServingsAuto,
 		WeekdayMaxMin:   prefs.WeekdayMaxMin,

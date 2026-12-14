@@ -133,13 +133,19 @@ type pool struct {
 	titles  map[pgtype.UUID]string
 }
 
-// suggestMeals lists the distinct scheduled meals of the week.
+// suggestMeals lists the distinct scheduled meals over all days of the
+// week. Snack never appears: it is placed on demand, never generated.
 func suggestMeals(prefs Prefs) []string {
 	seen := map[string]bool{}
 	var out []string
-	for _, m := range append(append([]string{}, prefs.Meals.Weekday...), prefs.Meals.Weekend...) {
-		if !seen[m] {
-			seen[m], out = true, append(out, m)
+	for _, day := range prefs.Meals.Days {
+		for _, m := range day {
+			if m == MealSnack {
+				continue
+			}
+			if !seen[m] {
+				seen[m], out = true, append(out, m)
+			}
 		}
 	}
 	return out
@@ -654,6 +660,50 @@ func (s *Service) generatePlan(ctx context.Context, userID, workspaceID string, 
 	written := map[string]pgtype.UUID{}
 	var wrote bool
 	err = s.st.InTx(ctx, func(q *db.Queries) error {
+		// Phase zero removes the planned entries the schedule no longer
+		// covers: a planned breakfast/lunch/dinner whose day does not
+		// schedule that meal any more (the day was switched off after the
+		// entry was planned) would otherwise live forever, because the
+		// planner only ever writes scheduled slots. Cooked and skipped
+		// entries are history and stay; snack entries are manual on-demand
+		// entries and are never generated or deleted here. Deleting a
+		// planned cook-ahead cook also deletes its still planned leftovers
+		// anywhere in the week; cooked leftovers stay.
+		for _, r := range weekRows {
+			if r.Status != PlanPlanned || r.Slot == MealSnack {
+				continue
+			}
+			if slices.Contains(mealsOfDay(prefs, r.Day.Time), r.Slot) {
+				continue
+			}
+			if r.CookMode == CookModeCook {
+				leftovers, err := q.ListFoodPlanLeftovers(ctx, db.ListFoodPlanLeftoversParams{
+					WorkspaceID: wid, LeftoverOf: r.ID,
+				})
+				if err != nil {
+					return fmt.Errorf("list leftovers of removed cook: %w", err)
+				}
+				for _, l := range leftovers {
+					if l.Status != PlanPlanned {
+						continue
+					}
+					if _, err := q.DeleteFoodPlanLeftover(ctx, db.DeleteFoodPlanLeftoverParams{
+						WorkspaceID: wid, ID: l.ID, LeftoverOf: r.ID,
+					}); err != nil {
+						return fmt.Errorf("delete leftover of removed cook: %w", err)
+					}
+					wrote = true
+				}
+			}
+			if _, err := q.DeleteFoodPlanEntry(ctx, db.DeleteFoodPlanEntryParams{
+				WorkspaceID: wid,
+				Day:         pgtype.Date{Time: r.Day.Time, Valid: true},
+				Slot:        r.Slot,
+			}); err != nil {
+				return fmt.Errorf("delete unscheduled planned entry: %w", err)
+			}
+			wrote = true
+		}
 		// Phase one writes every new or replaced dish with its final
 		// portions; leftovers of a replaced cook are deleted on the days the
 		// planner reuses and promoted elsewhere, so nothing is fixed up

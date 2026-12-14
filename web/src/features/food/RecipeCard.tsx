@@ -35,7 +35,7 @@ import {
   useSetFoodFeedback,
   useSetFoodPlanSlot,
 } from "./data";
-import { browserTimeZone, currentMonday, dayHeading, DEFAULT_MEALS, formatNum, isWeekendDay, mealLabel, unsafeLabel, weekDays } from "./week";
+import { browserTimeZone, currentMonday, dayHeading, formatNum, mealLabel, mealsForDay, unsafeLabel, weekDays } from "./week";
 import { CookScreen } from "./CookScreen";
 import { OwnRecipeForm } from "./OwnRecipeForm";
 import { isPhotoPlaceholder, Lightbox, Photo } from "../../ui/photo";
@@ -121,15 +121,11 @@ function PlanDialog({
   const [failed, setFailed] = useState<string | null>(null);
   const days = useMemo(() => weekDays(week), [week]);
 
-  // The slot list follows the schedule of the chosen day: weekday meals on
-  // weekdays, weekend meals on Saturday and Sunday.
-  const scheduled = useMemo<ReadonlyArray<FoodMeal>>(() => {
-    const meals = prefs.data?.meals;
-    if (!meals) {
-      return DEFAULT_MEALS;
-    }
-    return isWeekendDay(day) ? meals.weekend : meals.weekday;
-  }, [prefs.data, day]);
+  // The slot list follows the per-day schedule of the chosen day.
+  const scheduled = useMemo<ReadonlyArray<FoodMeal>>(
+    () => mealsForDay(prefs.data?.meals.days, day),
+    [prefs.data, day],
+  );
   useEffect(() => {
     if (!scheduled.includes(meal)) {
       setMeal(scheduled[0] ?? "dinner");

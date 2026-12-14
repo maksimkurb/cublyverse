@@ -93,8 +93,9 @@ func TestSlotAlternativesPhotos(t *testing.T) {
 	f.recipeWithPhoto(t, "alt1", "manual", strptr("http://img/alt1.jpg"), "chicken", 5.0, 500)
 	f.recipeWithPhoto(t, "alt2", "povarenok", nil, "turkey", 4.9, 400)
 	f.exec(t, `UPDATE food_recipes SET hidden_at = CURRENT_TIMESTAMP WHERE source = 'manual' AND source_id NOT IN ('alt1', 'alt2')`)
+	dinnerDays := [][]string{{"dinner"}, {"dinner"}, {"dinner"}, {"dinner"}, {"dinner"}, {"dinner"}, {"dinner"}}
 	if _, err := f.signed.UpdatePrefs(ctx, f.owner, f.space, food.PrefsPatch{
-		Meals: &food.MealsPatch{Weekday: &[]string{"dinner"}, Weekend: &[]string{"dinner"}},
+		Meals: &food.MealsPatch{Days: &dinnerDays},
 	}); err != nil {
 		t.Fatalf("set meals: %v", err)
 	}

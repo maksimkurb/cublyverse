@@ -1,20 +1,22 @@
 import { useState } from "react";
 
-import type { FoodMeal, FoodMemberPrefs, FoodPrefs } from "../../api/client";
+import type { FoodMemberPrefs, FoodPlannedMeal, FoodPrefs } from "../../api/client";
 import { describeApiError } from "../../api/errors";
 import { useHost } from "../../host/HostContext";
 import { Button, Checkbox, Notice, TextField } from "../../ui/controls";
 import { allergenLabel, cuisineLabel, equipmentLabel } from "./catalog";
 import { useUpdateFoodPrefs, useUpdateMyFoodPrefs, type FoodMyPrefsBody, type FoodPrefsBody } from "./data";
+import { MealsByDayEditor } from "./MealsByDay";
 import {
   ALLERGEN_CODES,
   CUISINE_OPTIONS,
   EQUIPMENT_OPTIONS,
   needsPersonalOnboarding,
   needsSharedOnboarding,
+  normalizeMealDays,
   toggleCode,
 } from "./prefs";
-import { browserTimeZone, mealLabel, MEAL_ORDER } from "./week";
+import { browserTimeZone } from "./week";
 
 /** One checkbox with a text label; the box itself carries the accessible name. */
 function CheckRow({ label, checked, onChange }: { label: string; checked: boolean; onChange: (next: boolean) => void }) {
@@ -74,8 +76,7 @@ export function Onboarding({
   const [busy, setBusy] = useState(false);
 
   const [equipment, setEquipment] = useState<ReadonlyArray<string>>(prefs.equipment);
-  const [weekdayMeals, setWeekdayMeals] = useState<ReadonlyArray<string>>(prefs.meals.weekday);
-  const [weekendMeals, setWeekendMeals] = useState<ReadonlyArray<string>>(prefs.meals.weekend);
+  const [mealDays, setMealDays] = useState<FoodPlannedMeal[][]>(() => normalizeMealDays(prefs.meals.days));
   const [weekdayMax, setWeekdayMax] = useState(String(prefs.weekday_max_min));
   const [weekendMax, setWeekendMax] = useState(String(prefs.weekend_max_min));
   const [cuisinesPrefer, setCuisinesPrefer] = useState<ReadonlyArray<string>>(prefs.cuisines_prefer);
@@ -118,7 +119,7 @@ export function Onboarding({
           return false;
         }
         const body: FoodPrefsBody = {
-          meals: { weekday: [...weekdayMeals] as FoodMeal[], weekend: [...weekendMeals] as FoodMeal[] },
+          meals: { days: mealDays.map((day) => [...day]) },
           weekday_max_min: weekday,
           weekend_max_min: weekend,
         };
@@ -198,26 +199,9 @@ export function Onboarding({
       {step === "meals" && (
         <>
           <fieldset className="food-prefs__group">
-            <legend className="cv-field__label">Приёмы пищи в будни</legend>
-            {MEAL_ORDER.map((meal) => (
-              <CheckRow
-                key={meal}
-                label={mealLabel(meal)}
-                checked={weekdayMeals.includes(meal)}
-                onChange={() => setWeekdayMeals(toggleCode(weekdayMeals, meal))}
-              />
-            ))}
-          </fieldset>
-          <fieldset className="food-prefs__group">
-            <legend className="cv-field__label">Приёмы пищи в выходные</legend>
-            {MEAL_ORDER.map((meal) => (
-              <CheckRow
-                key={meal}
-                label={mealLabel(meal)}
-                checked={weekendMeals.includes(meal)}
-                onChange={() => setWeekendMeals(toggleCode(weekendMeals, meal))}
-              />
-            ))}
+            <legend className="cv-field__label">Когда готовим по дням недели</legend>
+            <MealsByDayEditor value={mealDays} onChange={setMealDays} />
+            <p className="cv-field__hint">День без единого приёма — выходной: готовки в этот день подбор не планирует.</p>
           </fieldset>
           <TextField
             label="Времени на готовку в будни, минут"

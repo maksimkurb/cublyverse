@@ -52,8 +52,14 @@ func TestPrefsDefaults(t *testing.T) {
 	if !slices.Equal(prefs.Equipment, []string{"stove", "oven", "blender", "mixer"}) {
 		t.Errorf("equipment = %v", prefs.Equipment)
 	}
-	if want := []string{"breakfast", "lunch", "dinner"}; !slices.Equal(prefs.Meals.Weekday, want) || !slices.Equal(prefs.Meals.Weekend, want) {
-		t.Errorf("meals = %+v, want %v on both", prefs.Meals, want)
+	if want := []string{"breakfast", "lunch", "dinner"}; len(prefs.Meals.Days) != 7 {
+		t.Errorf("meals = %+v, want 7 days", prefs.Meals)
+	} else {
+		for i, day := range prefs.Meals.Days {
+			if !slices.Equal(day, want) {
+				t.Errorf("meals day %d = %v, want %v", i, day, want)
+			}
+		}
 	}
 	if !slices.Equal(prefs.CuisinesPrefer, []string{"kazakh", "russian"}) {
 		t.Errorf("cuisines_prefer = %v, want the familiar ones", prefs.CuisinesPrefer)

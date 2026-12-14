@@ -83,6 +83,27 @@ export function weekDays(monday: string): string[] {
   return Array.from({ length: 7 }, (_, index) => addDaysISO(monday, index));
 }
 
+/** Monday-based index (0=Monday..6=Sunday) of a calendar day. */
+export function dayIndexOf(value: string): number {
+  const parsed = parseYMD(value);
+  if (!parsed) {
+    return 0;
+  }
+  const weekday = new Date(Date.UTC(parsed.year, parsed.month - 1, parsed.day)).getUTCDay();
+  return (weekday + 6) % 7;
+}
+
+/** Scheduled meals of one day from the per-day schedule (Monday..Sunday). */
+export function mealsForDay(
+  days: ReadonlyArray<ReadonlyArray<FoodMeal>> | null | undefined,
+  value: string,
+): ReadonlyArray<FoodMeal> {
+  if (!days) {
+    return DEFAULT_MEALS;
+  }
+  return days[dayIndexOf(value)] ?? [];
+}
+
 /** True for Saturday and Sunday; the weekday of a date is the same everywhere. */
 export function isWeekendDay(value: string): boolean {
   const parsed = parseYMD(value);

@@ -193,13 +193,15 @@ func (s *Service) DefaultWeek(ctx context.Context, userID, workspaceID string) (
 	return formatPlanDay(monday), nil
 }
 
-// mealsOfDay returns the scheduled meals for the day: weekends use the weekend
-// list, other days the weekday one.
+// mealsOfDay returns the scheduled meals for the day from the per-day
+// schedule: Days is Monday..Sunday, so the index is (weekday+6)%7 with
+// Go's Sunday=0. A missing or short schedule yields no meals.
 func mealsOfDay(prefs Prefs, day time.Time) []string {
-	if day.Weekday() == time.Saturday || day.Weekday() == time.Sunday {
-		return prefs.Meals.Weekend
+	index := (int(day.Weekday()) + 6) % 7
+	if index < 0 || index >= len(prefs.Meals.Days) {
+		return nil
 	}
-	return prefs.Meals.Weekday
+	return prefs.Meals.Days[index]
 }
 
 // recipeSafety is what the unsafe check needs per recipe.
@@ -445,7 +447,9 @@ func buildEntry(day time.Time, slot string, rowID pgtype.UUID, title string, ser
 		id := workspace.FormatID(leftoverOf)
 		out.LeftoverOf = &id
 	}
-	if !slices.Contains(mealsOfDay(pc.prefs, day), slot) {
+	// Snack is on demand, never scheduled: a snack entry is a normal manual
+	// entry, not an off-schedule one.
+	if slot != MealSnack && !slices.Contains(mealsOfDay(pc.prefs, day), slot) {
 		out.OffSchedule = true
 	}
 	if !recipeID.Valid || dish == nil {

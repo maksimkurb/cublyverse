@@ -27,7 +27,7 @@ function makePrefs(overrides: Partial<FoodPrefs> = {}): FoodPrefs {
   return {
     timezone: "Europe/Moscow",
     equipment: ["stove", "oven", "blender", "mixer"],
-    meals: { weekday: ["breakfast", "lunch", "dinner"], weekend: ["breakfast", "dinner"] },
+    meals: { days: [["breakfast", "lunch", "dinner"], ["breakfast", "lunch", "dinner"], ["breakfast", "lunch", "dinner"], ["breakfast", "lunch", "dinner"], ["breakfast", "lunch", "dinner"], ["breakfast", "dinner"], ["breakfast", "dinner"]] },
     servings: 2,
     servings_auto: true,
     weekday_max_min: 45,

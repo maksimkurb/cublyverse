@@ -81,7 +81,7 @@ function makePrefs(overrides: Partial<FoodPrefs> = {}): FoodPrefs {
   return {
     timezone: "Europe/Moscow",
     equipment: ["stove", "oven"],
-    meals: { weekday: ["breakfast", "lunch", "dinner"], weekend: ["breakfast", "dinner"] },
+    meals: { days: [["breakfast", "lunch", "dinner"], ["breakfast", "lunch", "dinner"], ["breakfast", "lunch", "dinner"], ["breakfast", "lunch", "dinner"], ["breakfast", "lunch", "dinner"], ["breakfast", "dinner"], ["breakfast", "dinner"]] },
     servings: 2,
     servings_auto: true,
     weekday_max_min: 45,
@@ -307,6 +307,51 @@ describe("food settings", () => {
       expect(save).toHaveBeenCalledWith({
         params: { path: { id: "space-1" } },
         body: { aisle_order: ["bread", "dairy", "meat_fish", "grocery", "frozen", "other", "produce"] },
+      }),
+    );
+  });
+
+  it("summarizes the per-day meals in the settings root row", () => {
+    renderWithHost(<SettingsPanel workspaceId="space-1" />, makeFakeHost());
+
+    expect(screen.getByText("пн–пт: завтрак, обед, ужин · сб–вс: завтрак, ужин")).toBeInTheDocument();
+  });
+
+  it("renders seven day rows of meal toggles and saves the days payload", async () => {
+    const save = vi.fn().mockResolvedValue({});
+    updatePrefsMock.mockReturnValue(castMutation(save));
+    renderWithHost(<SettingsPanel workspaceId="space-1" section="meals" />, makeFakeHost());
+
+    const region = screen.getByRole("region", { name: "Приёмы пищи и время" });
+    const toggles = within(region).getAllByRole("button").filter((button) => button.hasAttribute("aria-pressed"));
+    expect(toggles).toHaveLength(21);
+    // Saturday starts without lunch; turning it on saves the exact days shape.
+    const saturdayLunch = within(region).getByRole("button", { name: "суббота: обед" });
+    expect(saturdayLunch).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(saturdayLunch);
+    expect(saturdayLunch).toHaveAttribute("aria-pressed", "true");
+
+    fireEvent.click(within(region).getByRole("button", { name: "Сохранить" }));
+    await waitFor(() =>
+      expect(save).toHaveBeenCalledWith({
+        params: { path: { id: "space-1" } },
+        body: {
+          meals: {
+            days: [
+              ["breakfast", "lunch", "dinner"],
+              ["breakfast", "lunch", "dinner"],
+              ["breakfast", "lunch", "dinner"],
+              ["breakfast", "lunch", "dinner"],
+              ["breakfast", "lunch", "dinner"],
+              ["breakfast", "lunch", "dinner"],
+              ["breakfast", "dinner"],
+            ],
+          },
+          weekday_max_min: 45,
+          weekend_max_min: 90,
+          breakfast_max_min: 20,
+          agent_planner: false,
+        },
       }),
     );
   });

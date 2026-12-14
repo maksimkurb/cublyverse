@@ -5792,6 +5792,22 @@ Change the quantity, priority, note or status of a wish list entry. Omitted fiel
         "array"
       ]
     },
+    "meals_by_day": {
+      "description": "приёмы пищи по дням недели: ровно 7 списков, понедельник..воскресенье, каждый — подмножество breakfast/lunch/dinner; перекус (snack) расписанием не планируется, пустой список — выходной день",
+      "items": {
+        "items": {
+          "type": "string"
+        },
+        "type": [
+          "null",
+          "array"
+        ]
+      },
+      "type": [
+        "null",
+        "array"
+      ]
+    },
     "members": {
       "description": "предпочтения участников без чужих заметок и уведомлений",
       "items": {
@@ -6109,36 +6125,15 @@ Change the quantity, priority, note or status of a wish list entry. Omitted fiel
       "description": "лимит минут в будни",
       "type": "integer"
     },
-    "weekday_meals": {
-      "description": "приёмы будней",
-      "items": {
-        "type": "string"
-      },
-      "type": [
-        "null",
-        "array"
-      ]
-    },
     "weekend_max_min": {
       "description": "лимит минут в выходные",
       "type": "integer"
-    },
-    "weekend_meals": {
-      "description": "приёмы выходных",
-      "items": {
-        "type": "string"
-      },
-      "type": [
-        "null",
-        "array"
-      ]
     }
   },
   "required": [
     "timezone",
     "equipment",
-    "weekday_meals",
-    "weekend_meals",
+    "meals_by_day",
     "servings",
     "servings_auto",
     "weekday_max_min",

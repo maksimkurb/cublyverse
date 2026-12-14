@@ -7,6 +7,7 @@ import (
 	"math"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -51,18 +52,20 @@ type Mapped struct {
 	// Nutrition per serving; all four are set or none.
 	Kcal, Protein, Fat, Carbs *float64
 	// Ingredients are the raw lines, in order; Steps the cleaned step texts.
+	// A step may be a photo-only step: empty text with a photo in the
+	// parallel StepImages slot.
 	Ingredients []string
 	Steps       []string
 	// ImageURL is the main photo of the dataset row, cleaned by photoURL:
 	// nil when the row carries none. StepImages runs parallel to Steps
-	// ("" means that step has no photo); it is nil unless the dataset
-	// step photos map one-to-one to the cleaned steps.
+	// ("" means that step has no photo), aligned by raw index before any
+	// cleaning drops a step (see alignSteps).
 	ImageURL   *string
 	StepImages []string
-	// ExtraImages are the photos of dropped steps (closers and chatter, see
-	// alignSteps), cleaned, in the order their steps appeared. They are not
-	// stored as step photos; the field keeps the alignment auditable and is
-	// part of the hash.
+	// ExtraImages are the article photos that belong to no kept step: photos
+	// of dropped steps (closers and chatter, see alignSteps) and the photos
+	// past the last raw step, in order, without exact repeats. Stored in
+	// food_recipes.extra_image_urls and shown as «Ещё фото».
 	ExtraImages []string
 	// Hash identifies the content: an unchanged hash means nothing to write.
 	Hash string `json:"-"`
@@ -122,8 +125,9 @@ func MapPovarenok(r PovarenokRecipe, likes map[string]int64) (Mapped, error) {
 	if len(out.Ingredients) == 0 {
 		return Mapped{}, &Unparsed{ReasonNoIngredients}
 	}
-	out.Steps, out.StepImages, out.ExtraImages = alignSteps(r.CookingSteps, r.CookingStepsImagesURLs)
-	if len(out.Steps) == 0 {
+	var textSteps int
+	out.Steps, out.StepImages, out.ExtraImages, textSteps = alignSteps(r.CookingSteps, r.CookingStepsImagesURLs)
+	if textSteps == 0 {
 		return Mapped{}, &Unparsed{ReasonNoSteps}
 	}
 	out.ImageURL = photoURL(deref(r.MainImageURL))
@@ -182,56 +186,81 @@ func photoURL(raw string) *string {
 	return &out
 }
 
-// alignSteps cleans the raw dataset steps and aligns their photos.
+// alignSteps pairs the raw dataset steps with the raw step photos BY INDEX
+// before any cleaning drops a step, then builds the stored shape in order:
 //
-// Cleaning, in order:
-//  1. empty steps and closers (farewells and praise sign-offs, see
-//     isCloserStep) are dropped — closers drop regardless of their content;
-//  2. the remaining TEXT steps that are not cooking actions are dropped
-//     (see isMeaningfulStep): author chatter («Они не текут, не плывут»)
-//     used to reach the cook mode as fake steps.
+//   - a closer/farewell step (isCloserStep: «Приятного аппетита!», praise
+//     sign-offs) is dropped; its photo, when valid, becomes an extra
+//     article photo instead of a step;
+//   - an empty step with a valid photo is KEPT as a photo-only step (empty
+//     text, its photo in the parallel images slot); without a valid photo
+//     it is dropped;
+//   - a text step that is not a cooking action (isMeaningfulStep: author
+//     chatter like «Они не текут, не плывут») is dropped; its photo also
+//     becomes an extra;
+//   - any other step is kept with its paired photo ("" when the photo is
+//     missing or rejected by photoURL).
 //
-// Photo pairing keeps the long-standing rule: the dataset photo list is
-// paired to the steps left after stage 1, by position, and only when the
-// counts match one-to-one (over the full dataset about half the recipes
-// with steps match; a mismatch stores no step photos at all rather than
-// photos against the wrong text). A photo paired to a step dropped at
-// stage 2 moves to extraImages, in order; kept steps keep their photo.
-// "" marks a kept step whose address was rejected.
-func alignSteps(rawSteps, rawImages []string) (steps, stepImages, extraImages []string) {
-	var base []string
-	for _, s := range rawSteps {
-		s = strings.TrimSpace(strings.ReplaceAll(s, " ", " "))
-		if s != "" && !isCloserStep(s) {
-			base = append(base, s)
-		}
-	}
-	var paired []string
-	if len(rawImages) == len(base) && len(base) > 0 {
-		paired = make([]string, len(base))
-		for i, r := range rawImages {
-			if p := photoURL(r); p != nil {
-				paired[i] = *p
+// Raw photos past the last raw step are trailing article photos and also go
+// to the extras. The extras keep their order and lose exact repeats (first
+// occurrence wins). textSteps counts the kept text steps: a recipe needs
+// at least one, photo-only steps alone do not make a recipe.
+//
+// The previous rule — photos only when their count matched the cleaned
+// steps one-to-one — dropped every step photo of the many recipes whose
+// counts differ by a farewell step or a photo-only step.
+func alignSteps(rawSteps, rawPhotos []string) (steps, images, extras []string, textSteps int) {
+	photoAt := func(i int) string {
+		if i < len(rawPhotos) {
+			if p := photoURL(rawPhotos[i]); p != nil {
+				return *p
 			}
 		}
+		return ""
 	}
-	for i, s := range base {
-		photo := ""
-		if paired != nil {
-			photo = paired[i]
+	extra := func(photo string) {
+		if photo != "" {
+			extras = append(extras, photo)
 		}
-		if !isMeaningfulStep(s) {
+	}
+	for i, raw := range rawSteps {
+		text := collapse(raw)
+		photo := photoAt(i)
+		switch {
+		case isCloserStep(text):
+			extra(photo)
+		case text == "":
 			if photo != "" {
-				extraImages = append(extraImages, photo)
+				steps = append(steps, "")
+				images = append(images, photo)
 			}
-			continue
-		}
-		steps = append(steps, s)
-		if paired != nil {
-			stepImages = append(stepImages, photo)
+		case !isMeaningfulStep(text):
+			extra(photo)
+		default:
+			steps = append(steps, text)
+			images = append(images, photo)
+			textSteps++
 		}
 	}
-	return steps, stepImages, extraImages
+	for i := len(rawSteps); i < len(rawPhotos); i++ {
+		extra(photoAt(i))
+	}
+	// No valid step photo at all: nil, exactly as a recipe without photos
+	// meant before, so its content hash does not move for nothing.
+	if slices.IndexFunc(images, func(p string) bool { return p != "" }) < 0 {
+		images = nil
+	}
+	return steps, images, distinctOrNil(extras), textSteps
+}
+
+// distinctOrNil is distinct for the extras accumulator: nil stays nil so a
+// recipe without extras hashes and stores like before ([], never null, is
+// enforced at the storage boundary).
+func distinctOrNil(in []string) []string {
+	if in == nil {
+		return nil
+	}
+	return distinct(in)
 }
 
 // isFarewell reports a step that is only "Приятного аппетита!".
@@ -283,60 +312,60 @@ func isCloserStep(s string) bool {
 // false drop loses a real instruction. An ingredient name alone never
 // keeps a step («А это с двойным сыром» has no stem and drops).
 var cookingVerbStems = []string{
-	"жар", // жарить, обжарить
-	"вар", // варить, сварить, проварить
-	"туш", // тушить, потушить
+	"жар",                          // жарить, обжарить
+	"вар",                          // варить, сварить, проварить
+	"туш",                          // тушить, потушить
 	"запек", "печ", "пек", "испеч", // запечь, печь, испечь
 	"нареза", "нареж", "реж", // нарезать, нарезать/режьте
-	"добав",   // добавить
-	"всып",    // всыпать
-	"насып",   // насыпать
-	"вли",     // влить
-	"зали",    // залить, залейте
-	"залей",   // залей
-	"лож",     // положить, выложить, переложить
-	"клад",    // класть forms: кладите, кладут
-	"класть",  // класть
-	"перемеш", // перемешать
-	"помеш",   // помешать, помешивая
+	"добав",       // добавить
+	"всып",        // всыпать
+	"насып",       // насыпать
+	"вли",         // влить
+	"зали",        // залить, залейте
+	"залей",       // залей
+	"лож",         // положить, выложить, переложить
+	"клад",        // класть forms: кладите, кладут
+	"класть",      // класть
+	"перемеш",     // перемешать
+	"помеш",       // помешать, помешивая
 	"смеш", "меш", // смешать, мешать, перемешать
-	"соедини", // соединить
-	"взби",    // взбивать, взбить
-	"взбей",   // взбейте
-	"взбалт",  // взболтать
-	"разогрев", // разогреть
-	"нагре",   // нагреть
-	"постав",  // поставить
-	"убер",    // убрать
-	"достан",  // достать
-	"вынут",   // вынуть
-	"посыпа",  // посыпать
-	"смаз",    // смазать
-	"поли",    // полить
-	"накр",    // накрыть, накройте
-	"измельч", // измельчить
-	"натр",    // натереть, натирать
-	"остуд",   // остудить
-	"охлад",   // охладить
-	"процед",  // процедить
+	"соедини",        // соединить
+	"взби",           // взбивать, взбить
+	"взбей",          // взбейте
+	"взбалт",         // взболтать
+	"разогрев",       // разогреть
+	"нагре",          // нагреть
+	"постав",         // поставить
+	"убер",           // убрать
+	"достан",         // достать
+	"вынут",          // вынуть
+	"посыпа",         // посыпать
+	"смаз",           // смазать
+	"поли",           // полить
+	"накр",           // накрыть, накройте
+	"измельч",        // измельчить
+	"натр",           // натереть, натирать
+	"остуд",          // остудить
+	"охлад",          // охладить
+	"процед",         // процедить
 	"вымес", "вымеш", // вымесить, вымешивать
-	"замес",   // замесить
-	"остав",   // оставить
-	"настоя",  // настояться
-	"подожд",  // подождать
-	"подава",  // подавать
-	"подать",  // подать
-	"украс",   // украсить
-	"сформир", // сформировать
-	"ската",   // скатать
-	"слепи",   // слепить
-	"заверн",  // завернуть
-	"кип",     // кипятить, закипеть
-	"томи",    // томить
-	"сним",    // снять с огня: снимите
-	"сня",     // сняв, сняла
-	"включ",   // включить
-	"выключ",  // выключить
+	"замес",    // замесить
+	"остав",    // оставить
+	"настоя",   // настояться
+	"подожд",   // подождать
+	"подава",   // подавать
+	"подать",   // подать
+	"украс",    // украсить
+	"сформир",  // сформировать
+	"ската",    // скатать
+	"слепи",    // слепить
+	"заверн",   // завернуть
+	"кип",      // кипятить, закипеть
+	"томи",     // томить
+	"сним",     // снять с огня: снимите
+	"сня",      // сняв, сняла
+	"включ",    // включить
+	"выключ",   // выключить
 	"переверн", // перевернуть
 	"попробу",  // попробовать на соль
 	"провер",   // проверить готовность

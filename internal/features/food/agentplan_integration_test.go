@@ -204,10 +204,12 @@ func TestAgentPlannerAssignsAndDropsInvalid(t *testing.T) {
 func TestAgentPlannerNeedMoreRoundTwo(t *testing.T) {
 	f := newGenFixture(t, time.Date(2026, 12, 14, 9, 0, 0, 0, time.UTC))
 	f.ingredient(t, "говядина", "meat_fish", nil, "beef", false)
-	for i := 1; i <= 100; i++ {
+	// Batch 1 holds the top 140 mains (agentBatchMain): recipes past that
+	// carry far lower ratings so jitter cannot lift them into batch 1.
+	for i := 1; i <= 200; i++ {
 		rating := 5.0
-		if i > 90 {
-			rating = float64(100-i) / 10 // 0.9 .. 0.0: far below the top batch
+		if i > 140 {
+			rating = float64(200-i) / 20 // 2.95 .. 0.0: far below the top batch
 		}
 		key := fmt.Sprintf("main-%03d", i)
 		f.recipe(t, key, genRecipeOpts{
@@ -222,7 +224,7 @@ func TestAgentPlannerNeedMoreRoundTwo(t *testing.T) {
 		if call == 1 {
 			return `{"need_more":true,"reason":"too homogeneous"}`, http.StatusOK
 		}
-		lowID = findID(cands, "Горячее 100")
+		lowID = findID(cands, "Горячее 200")
 		return assignmentsJSON([][3]string{{"2026-12-14", "dinner", lowID}}, false), http.StatusOK
 	}}
 	f.withPlanner(t, hermes.chat(t, 10*time.Second))
@@ -230,17 +232,17 @@ func TestAgentPlannerNeedMoreRoundTwo(t *testing.T) {
 	if !g.AgentUsed || g.AgentRounds != 2 {
 		t.Fatalf("agent_used=%v rounds=%d, want used with 2 rounds", g.AgentUsed, g.AgentRounds)
 	}
-	if lowID == "" || lowID != f.recipes["main-100"] {
+	if lowID == "" || lowID != f.recipes["main-200"] {
 		t.Fatalf("round-2 target = %q, want the low-ranked recipe", lowID)
 	}
 	for _, id := range hermes.batchIDs(0) {
-		if id == f.recipes["main-100"] {
+		if id == f.recipes["main-200"] {
 			t.Fatal("the low-ranked candidate leaked into batch 1")
 		}
 	}
 	mon := f.entryAt(t, "2026-12-14", "dinner")
-	if mon == nil || mon.RecipeID == nil || *mon.RecipeID != f.recipes["main-100"] {
-		t.Fatalf("Monday dinner = %+v, want agent-pinned Горячее 100", mon)
+	if mon == nil || mon.RecipeID == nil || *mon.RecipeID != f.recipes["main-200"] {
+		t.Fatalf("Monday dinner = %+v, want agent-pinned Горячее 200", mon)
 	}
 }
 

@@ -129,17 +129,157 @@ func TestMapPovarenokPhotos(t *testing.T) {
 		t.Errorf("step images = %q, want the two addresses in order", got.StepImages)
 	}
 
-	// A step photo count that does not match the cleaned steps stores none.
+	// Fewer photos than steps: the photos pair by raw index, the rest of
+	// the steps simply have none (no all-or-nothing drop).
 	r.CookingStepsImagesURLs = []string{step1}
 	got, err = MapPovarenok(r, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.StepImages != nil {
-		t.Errorf("mismatched step images = %q, want none", got.StepImages)
+	if want := []string{step1, ""}; !reflect.DeepEqual(got.StepImages, want) {
+		t.Errorf("mismatched step images = %q, want %q", got.StepImages, want)
 	}
 	if got.ImageURL == nil || *got.ImageURL != main {
 		t.Errorf("image = %v, want the main photo kept on a step mismatch", got.ImageURL)
+	}
+}
+
+func TestMapPovarenokStepPhotoAlignment(t *testing.T) {
+	p := func(n string) string { return "https://www.povarenok.ru/data/cache/x/" + n + ".jpg" }
+	bad := "https://example.com/not-povarenok.jpg"
+	tests := []struct {
+		name       string
+		steps      []string
+		photos     []string
+		wantSteps  []string
+		wantImages []string
+		wantExtras []string
+	}{
+		{
+			name:       "farewell photo becomes an extra",
+			steps:      []string{"Сварите бульон.", "Нарежьте лук.", "Приятного аппетита!"},
+			photos:     []string{p("1"), p("2"), p("3")},
+			wantSteps:  []string{"Сварите бульон.", "Нарежьте лук."},
+			wantImages: []string{p("1"), p("2")},
+			wantExtras: []string{p("3")},
+		},
+		{
+			name:       "photo-only step is kept in order",
+			steps:      []string{"Сварите бульон.", "  ", "Нарежьте лук."},
+			photos:     []string{p("1"), p("2"), p("3")},
+			wantSteps:  []string{"Сварите бульон.", "", "Нарежьте лук."},
+			wantImages: []string{p("1"), p("2"), p("3")},
+		},
+		{
+			name:       "empty step without a valid photo is dropped",
+			steps:      []string{"Сварите бульон.", "", "Нарежьте лук."},
+			photos:     []string{p("1"), bad, p("3")},
+			wantSteps:  []string{"Сварите бульон.", "Нарежьте лук."},
+			wantImages: []string{p("1"), p("3")},
+		},
+		{
+			name:       "trailing photos become extras, deduped and validated",
+			steps:      []string{"Сварите бульон."},
+			photos:     []string{p("1"), p("2"), p("2"), bad, "", p("3")},
+			wantSteps:  []string{"Сварите бульон."},
+			wantImages: []string{p("1")},
+			wantExtras: []string{p("2"), p("3")},
+		},
+		{
+			name:       "fewer photos than steps pairs by index",
+			steps:      []string{"Сварите бульон.", "Нарежьте лук.", "Пожарьте лук."},
+			photos:     []string{p("1")},
+			wantSteps:  []string{"Сварите бульон.", "Нарежьте лук.", "Пожарьте лук."},
+			wantImages: []string{p("1"), "", ""},
+		},
+		{
+			name:       "invalid step photo becomes an empty slot",
+			steps:      []string{"Сварите бульон.", "Нарежьте лук."},
+			photos:     []string{bad, p("2")},
+			wantSteps:  []string{"Сварите бульон.", "Нарежьте лук."},
+			wantImages: []string{"", p("2")},
+		},
+		{
+			name:      "no valid photos stores no step images",
+			steps:     []string{"Сварите бульон.", "Нарежьте лук."},
+			photos:    []string{bad, ""},
+			wantSteps: []string{"Сварите бульон.", "Нарежьте лук."},
+		},
+		{
+			name:       "repeated extra keeps the first occurrence only",
+			steps:      []string{"Сварите бульон.", "Приятного аппетита!"},
+			photos:     []string{p("1"), p("2"), p("2")},
+			wantSteps:  []string{"Сварите бульон."},
+			wantImages: []string{p("1")},
+			wantExtras: []string{p("2")},
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			r := baseRecipe()
+			r.CookingSteps = tc.steps
+			r.CookingStepsImagesURLs = tc.photos
+			got, err := MapPovarenok(r, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(got.Steps, tc.wantSteps) {
+				t.Errorf("steps = %q, want %q", got.Steps, tc.wantSteps)
+			}
+			if !reflect.DeepEqual(got.StepImages, tc.wantImages) {
+				t.Errorf("step images = %q, want %q", got.StepImages, tc.wantImages)
+			}
+			if !reflect.DeepEqual(got.ExtraImages, tc.wantExtras) {
+				t.Errorf("extra images = %q, want %q", got.ExtraImages, tc.wantExtras)
+			}
+		})
+	}
+}
+
+func TestMapPovarenokPhotoOnlyStepsAreNotARecipe(t *testing.T) {
+	r := baseRecipe()
+	r.CookingSteps = []string{"", "Приятного аппетита!"}
+	r.CookingStepsImagesURLs = []string{
+		"https://www.povarenok.ru/data/cache/x/1.jpg",
+		"https://www.povarenok.ru/data/cache/x/2.jpg",
+	}
+	_, err := MapPovarenok(r, nil)
+	var un *Unparsed
+	if !errors.As(err, &un) || un.Reason != ReasonNoSteps {
+		t.Fatalf("err = %v, want unparsed %s", err, ReasonNoSteps)
+	}
+}
+
+func TestMapPovarenokHashChangesWithPhotos(t *testing.T) {
+	p1 := "https://www.povarenok.ru/data/cache/x/1.jpg"
+	p2 := "https://www.povarenok.ru/data/cache/x/2.jpg"
+	base := baseRecipe()
+	base.CookingSteps = []string{"Сварите бульон."}
+
+	withStep := base
+	withStep.CookingStepsImagesURLs = []string{p1}
+	gotStep, err := MapPovarenok(withStep, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	withExtra := base
+	withExtra.CookingStepsImagesURLs = []string{p1, p2}
+	gotExtra, err := MapPovarenok(withExtra, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if gotExtra.Hash == gotStep.Hash {
+		t.Error("hash must change when only the extra photos change")
+	}
+
+	without := base
+	gotNone, err := MapPovarenok(without, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if gotNone.Hash == gotStep.Hash {
+		t.Error("hash must change when only a step photo appears")
 	}
 }
 
@@ -224,7 +364,7 @@ func TestIsCloserStep(t *testing.T) {
 		}
 	}
 	// A closer drops even with a verb and a number (checked before meaning).
-	steps, _, _ := alignSteps([]string{"Варите 15 минут. Готовьте с удовольствием!"}, nil)
+	steps, _, _, _ := alignSteps([]string{"Варите 15 минут. Готовьте с удовольствием!"}, nil)
 	if len(steps) != 0 {
 		t.Errorf("closer with verb/number kept: %q", steps)
 	}
@@ -240,12 +380,12 @@ func TestAlignStepsDropsChatterAndKeepsPhotos(t *testing.T) {
 		"Подавайте со сметаной.",
 		"Приятного аппетита!",
 	}
-	steps, images, extras := alignSteps(raw, []string{p1, p2, p3})
+	steps, images, extras, _ := alignSteps(raw, []string{p1, p2, p3})
 	if want := []string{"Сварите бульон.", "Подавайте со сметаной."}; !reflect.DeepEqual(steps, want) {
 		t.Errorf("steps = %q, want %q", steps, want)
 	}
-	// Photos pair to the steps left after the closer drop; the chatter
-	// step's photo moves to extras, kept steps keep theirs.
+	// Photos pair to the raw steps by index; the chatter step's photo
+	// moves to extras, kept steps keep theirs.
 	if want := []string{p1, p3}; !reflect.DeepEqual(images, want) {
 		t.Errorf("step images = %q, want %q", images, want)
 	}
@@ -253,14 +393,15 @@ func TestAlignStepsDropsChatterAndKeepsPhotos(t *testing.T) {
 		t.Errorf("extra images = %q, want %q", extras, want)
 	}
 
-	// A photo count that does not match stores no step photos at all.
-	steps, images, extras = alignSteps(raw, []string{p1})
-	if len(steps) != 2 || images != nil || extras != nil {
-		t.Errorf("mismatch = (%q, %q, %q), want kept steps without photos", steps, images, extras)
+	// Fewer photos than steps: kept steps simply have no photo slot filled
+	// beyond the first (raw-index pairing, no all-or-nothing drop).
+	steps, images, extras, _ = alignSteps(raw, []string{p1})
+	if len(steps) != 2 || !reflect.DeepEqual(images, []string{p1, ""}) || extras != nil {
+		t.Errorf("short photos = (%q, %q, %q), want kept steps with the first photo only", steps, images, extras)
 	}
 
 	// A recipe of pure chatter has no steps left.
-	steps, _, _ = alignSteps([]string{"Как же аппетитно выглядит!", "Приятного аппетита!"}, nil)
+	steps, _, _, _ = alignSteps([]string{"Как же аппетитно выглядит!", "Приятного аппетита!"}, nil)
 	if len(steps) != 0 {
 		t.Errorf("chatter-only steps = %q, want none", steps)
 	}

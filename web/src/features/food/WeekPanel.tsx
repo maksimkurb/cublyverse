@@ -165,13 +165,29 @@ export function WeekPanel({ workspaceId }: { workspaceId: string }) {
   const days = useMemo(() => weekDays(shownWeek), [shownWeek]);
   const today = zonedToday(timeZone);
   const [selectedDay, setSelectedDay] = useState<string | null>(null);
-  const shownDay = selectedDay !== null && days.includes(selectedDay) ? selectedDay : days.includes(today) ? today : days[0];
 
   const plan = useFoodPlan(workspaceId, shownWeek);
   const comments = useFoodComments(workspaceId, shownWeek);
   useFoodStream(workspaceId, shownWeek);
   const entries = useMemo(() => plan.data?.entries ?? [], [plan.data]);
   const entryBySlot = useMemo(() => new Map(entries.map((entry) => [`${entry.day}|${entry.slot}`, entry])), [entries]);
+
+  // Days with no scheduled cooking and no entries disappear from the week
+  // entirely (e.g. weekends the space turned off); a day with only history
+  // (cooked/skipped) or a manual snack stays visible. Degenerate all-off
+  // weeks keep the full strip so the screen never goes blank.
+  const shownDays = useMemo(() => {
+    const visible = days.filter(
+      (day) => mealsForDay(prefs.data?.meals.days, day).length > 0 || entries.some((entry) => entry.day === day),
+    );
+    return visible.length > 0 ? visible : days;
+  }, [days, prefs.data, entries]);
+  const shownDay =
+    selectedDay !== null && shownDays.includes(selectedDay)
+      ? selectedDay
+      : shownDays.includes(today)
+        ? today
+        : shownDays[0];
 
   const meals = useMemo<ReadonlyArray<FoodMeal>>(
     () => mealsForDay(prefs.data?.meals.days, shownDay),
@@ -188,6 +204,10 @@ export function WeekPanel({ workspaceId }: { workspaceId: string }) {
   const [generateMode, setGenerateMode] = useState<"empty" | "all" | null>(null);
   const [activeJobId, setActiveJobId] = useState<string | null>(null);
   const [trackedJob, setTrackedJob] = useState<FoodGenerationJob | null>(null);
+  // Highest progress shown for the running job: polls and the two job
+  // sources (POST response, polled job, resumed current job) can momentarily
+  // disagree, and the bar must never jump backwards or blink to the floor.
+  const [shownProgress, setShownProgress] = useState<number | null>(null);
   const currentJob = useCurrentFoodGenerationJob(workspaceId, activeJobId ? null : shownWeek);
   const jobQuery = useFoodGenerationJob(workspaceId, activeJobId);
 
@@ -198,6 +218,7 @@ export function WeekPanel({ workspaceId }: { workspaceId: string }) {
       setActiveJobId(job.job_id);
       setTrackedJob(job);
       setGenerateMode(job.mode);
+      setShownProgress((prev) => Math.max(prev ?? 0, job.progress));
     }
   }, [currentJob.data, shownWeek, activeJobId]);
 
@@ -210,11 +231,13 @@ export function WeekPanel({ workspaceId }: { workspaceId: string }) {
     }
     if (job.status === "running") {
       setTrackedJob(job);
+      setShownProgress((prev) => Math.max(prev ?? 0, job.progress));
       return;
     }
     setActiveJobId(null);
     setTrackedJob(null);
     setGenerateMode(null);
+    setShownProgress(null);
     if (job.status === "done") {
       pushToast(job.agent_used ? "Готово: неделя собрана (ИИ-планировщик участвовал)." : "Готово: неделя собрана.");
       host.haptic("success");
@@ -284,11 +307,13 @@ export function WeekPanel({ workspaceId }: { workspaceId: string }) {
       return;
     }
     setGenerateMode(mode);
+    setShownProgress(null);
     try {
       const job = await generate.mutateAsync({ params: { path: { id: workspaceId } }, body: { week: shownWeek, mode } });
       if (job && typeof job === "object" && "status" in job && job.status === "running") {
         setTrackedJob(job);
         setActiveJobId(job.job_id);
+        setShownProgress(job.progress ?? 0);
         return;
       }
       // A finished response (or a job that already completed): refresh now.
@@ -454,7 +479,11 @@ export function WeekPanel({ workspaceId }: { workspaceId: string }) {
   const generatingMode = liveJob?.mode ?? generateMode ?? (generate.isPending ? entries.length > 0 ? "all" : "empty" : null);
   const generating = generatingMode !== null || liveJob !== null;
   const generationLabel = liveJob?.stage ? liveJob.stage : generatingMode === "all" ? "Переделываем неделю…" : "Собираем неделю…";
-  const generationProgress = liveJob ? liveJob.progress : generate.isPending || generateMode !== null ? 0.05 : null;
+  const generationProgress = liveJob
+    ? (shownProgress ?? liveJob.progress)
+    : generating
+      ? (shownProgress ?? 0.05)
+      : null;
 
   return (
     <div className="food-week">
@@ -539,7 +568,7 @@ export function WeekPanel({ workspaceId }: { workspaceId: string }) {
       {plan.isSuccess && (
         <>
           <div className="food-days" role="group" aria-label="Дни недели">
-            {days.map((day) => {
+            {shownDays.map((day) => {
               const count = entries.filter((entry) => entry.day === day).length;
               return (
                 <button

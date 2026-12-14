@@ -63,3 +63,24 @@ func TestDisplayStepPhoto(t *testing.T) {
 		t.Fatalf("step photo = placeholder, want nil")
 	}
 }
+
+func TestDisplayExtraPhotos(t *testing.T) {
+	one := "https://example.com/extra1.jpg"
+	two := "https://example.com/extra2.jpg"
+	sign := func(raw string) string {
+		if raw == two {
+			return ""
+		}
+		return "/api/v1/images?s=signed-for-" + raw
+	}
+	got := food.DisplayExtraPhotos([]string{one, "", two}, sign)
+	if len(got) != 1 || got[0] != "/api/v1/images?s=signed-for-"+one {
+		t.Fatalf("extra photos = %q, want only the signed first one", got)
+	}
+	if got := food.DisplayExtraPhotos([]string{one}, nil); len(got) != 0 {
+		t.Fatalf("extra photos without a proxy = %q, want none", got)
+	}
+	if got := food.DisplayExtraPhotos(nil, sign); got == nil || len(got) != 0 {
+		t.Fatalf("extra photos nil = %q, want an empty list", got)
+	}
+}

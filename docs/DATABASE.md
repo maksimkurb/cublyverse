@@ -69,8 +69,9 @@ cublyverse migrate status
 | 00039 | `00039_food_breakfast_max_min.sql` | «Покушать»: отдельный лимит времени завтрака `food_prefs.breakfast_max_min integer NOT NULL DEFAULT 20` (проверка `> 0`); будний/выходной лимиты завтрака не касаются. Down удаляет колонку. |
 | 00040 | `00040_food_agent_planner.sql` | «Покушать»: `food_prefs.agent_planner boolean NOT NULL DEFAULT false` («ИИ-планировщик», DESIGN §4) и таблица `food_generation_jobs` (асинхронная генерация недели с прогрессом: `id`, `workspace_id`, `user_id`, `week`, `mode`, `status`, `stage`, `progress`, `error`, `agent_used`, `agent_rounds`, `created_at`, `updated_at`; частичный уникальный индекс — одна `running` на пространство+неделю). Down удаляет таблицу и колонку. |
 | 00041 | `00041_food_meals_by_day.sql` | «Покушать»: `food_prefs.meals` переходит с `{weekday, weekend}` на пословное расписание `{days: [[...]×7]}` (понедельник..воскресенье, только `breakfast`/`lunch`/`dinner`; `snack` из расписания убирается — перекус ставится по запросу). Пн–пт берут старый `weekday`, сб–вс — старый `weekend`; отсутствующий `weekday` — завтрак/обед/ужин, отсутствующий `weekend` — пусто; значение по умолчанию колонки тоже новое. Down собирает `weekday` из понедельника, `weekend` — из субботы. |
+| 00042 | `00042_food_extra_image_urls.sql` | «Покушать»: `food_recipes.extra_image_urls text[] NOT NULL DEFAULT '{}'` — дополнительные фото статьи вне шагов (фото отброшенного шага-прощания и хвостовые фото датасета, DESIGN §3); свои рецепты получают пустой список. Down удаляет колонку. |
 
-Нумерация не переиспользуется: следующая миграция — `00042_<тема>.sql`.
+Нумерация не переиспользуется: следующая миграция — `00043_<тема>.sql`.
 `make check` сверяет, что каждый файл из `internal/store/migrations/*.sql`
 упомянут в этом документе.
 

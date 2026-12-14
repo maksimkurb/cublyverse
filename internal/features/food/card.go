@@ -106,13 +106,16 @@ type RecipeCard struct {
 	MissingEquipment []string
 	Ingredients      []RecipeCardIngredient
 	Steps            []RecipeCardStep
-	Variants         []RecipeCardVariant
-	VariantsCount    int
-	Have             int
-	HaveTotal        int
-	HaveShare        *float64
-	UnsafeFor        []UnsafeMember
-	Warning          *string
+	// ExtraImageURLs are the stored article photos that belong to no step;
+	// the HTTP adapter signs them like step photos (extra_photos).
+	ExtraImageURLs []string
+	Variants       []RecipeCardVariant
+	VariantsCount  int
+	Have           int
+	HaveTotal      int
+	HaveShare      *float64
+	UnsafeFor      []UnsafeMember
+	Warning        *string
 	// MyStars, MyNeverSuggest, MyReason and MyNote are the caller's own
 	// feedback; the reason and the note are visible only to them. Feedback
 	// lists everybody's visible marks (stars and never-suggest with the
@@ -323,7 +326,7 @@ func (s *Service) RecipeCard(ctx context.Context, userID, workspaceID, recipeID 
 		SourceCode: row.Source, SourceName: row.SourceName, SourceURL: row.SourceUrl,
 		SourceDisabled: sourceDisabled, SourceNote: sourceNote,
 		Equipment: orEmpty(equipment), MissingEquipment: orEmpty(missing),
-		Ingredients: ingredients, Steps: cardSteps,
+		Ingredients: ingredients, Steps: cardSteps, ExtraImageURLs: orEmpty(row.ExtraImageUrls),
 		Variants: variants, VariantsCount: len(variants),
 		Have: have, HaveTotal: total, HaveShare: share,
 		UnsafeFor: unsafeFor, Warning: warning,

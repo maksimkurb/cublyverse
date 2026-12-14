@@ -440,6 +440,7 @@ type FoodRecipe struct {
 	StepsAnnotatedAt  pgtype.Timestamptz `json:"steps_annotated_at"`
 	SourceRubrics     []string           `json:"source_rubrics"`
 	NutritionComputed bool               `json:"nutrition_computed"`
+	ExtraImageUrls    []string           `json:"extra_image_urls"`
 }
 
 type FoodRecipeEquipment struct {

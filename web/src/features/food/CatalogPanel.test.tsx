@@ -172,6 +172,7 @@ function makeCard(overrides: Partial<FoodRecipeCard> = {}): FoodRecipeCard {
       makeIngredient({ pos: 1, ingredient_id: "ing-2", ingredient_name: "Морковь", raw: "морковь 180 г", qty: 180, grams: 180, have: "low" }),
       makeIngredient({ pos: 2, ingredient_id: null, ingredient_name: null, raw: "соль по вкусу", qty: null, grams: null, optional: true, have: "none" }),
     ],
+    extra_photos: [],
     steps: [
       { pos: 0, text: "Сварите бульон.", text_annotated: null, refs: [], timers: [], image_url: null, image_proxy_url: null },
       { pos: 1, text: "Добавьте овощи.", text_annotated: null, refs: [], timers: [], image_url: null, image_proxy_url: null },
@@ -331,6 +332,41 @@ describe("recipe card from the catalog", () => {
     expect(fetches[0]).not.toContain("servings");
     // КБЖУ stays per portion.
     expect(screen.getByText("120")).toBeInTheDocument();
+    // No extras section without extra photos.
+    expect(screen.queryByText("Ещё фото")).not.toBeInTheDocument();
+  });
+
+  it("shows step photos, a photo-only step and «Ещё фото» with tap zoom", async () => {
+    const card = makeCard({
+      steps: [
+        { pos: 0, text: "Сварите бульон.", text_annotated: null, refs: [], timers: [], image_url: "https://povarenok.ru/s1.jpg", image_proxy_url: "/api/v1/images?u=step1" },
+        { pos: 1, text: "", text_annotated: null, refs: [], timers: [], image_url: "https://povarenok.ru/s2.jpg", image_proxy_url: "/api/v1/images?u=step2" },
+        { pos: 2, text: "Подать.", text_annotated: null, refs: [], timers: [], image_url: null, image_proxy_url: null },
+      ],
+      extra_photos: ["/api/v1/images?u=extra1", "/api/v1/images?u=extra2"],
+    });
+    await openRecipeView(card);
+
+    // The step photo renders inside its step and zooms on tap.
+    const stepPhoto = screen.getByRole("button", { name: "Увеличить фото: Шаг 1" });
+    expect(stepPhoto.querySelector("img")?.getAttribute("src")).toBe("/api/v1/images?u=step1");
+    expect(screen.getByText("Сварите бульон.")).toBeInTheDocument();
+    fireEvent.click(stepPhoto);
+    const lightbox = screen.getByRole("dialog", { name: "Фото: Шаг 1" });
+    expect(within(lightbox).getByRole("img").getAttribute("src")).toBe("/api/v1/images?u=step1");
+    fireEvent.click(lightbox);
+    expect(screen.queryByRole("dialog", { name: "Фото: Шаг 1" })).not.toBeInTheDocument();
+
+    // The photo-only step renders its photo with no text gap.
+    const photoOnly = screen.getByRole("button", { name: "Увеличить фото: Шаг 2" });
+    expect(photoOnly.closest("li")?.textContent?.trim()).toBe("");
+
+    // Extras form their own section after the steps and zoom the same way.
+    expect(screen.getByRole("heading", { name: "Ещё фото" })).toBeInTheDocument();
+    const extra = screen.getByRole("button", { name: "Увеличить фото: Ещё фото 2" });
+    expect(extra.querySelector("img")?.getAttribute("src")).toBe("/api/v1/images?u=extra2");
+    fireEvent.click(extra);
+    expect(screen.getByRole("dialog", { name: "Фото: Ещё фото 2" })).toBeInTheDocument();
   });
 
   it("renders marked-up step badges scaled to portions and plain steps as-is", async () => {

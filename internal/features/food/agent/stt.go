@@ -48,6 +48,25 @@ func (c *STT) Transcribe(ctx context.Context, audio []byte, mimeType string) (st
 	return c.transcribeOpenAI(ctx, audio, mimeType)
 }
 
+// TranscribeUtterance recognises one complete utterance (the PCM of one
+// silence-delimited segment, streaming voice v2) and returns its text. For
+// Wyoming it runs one connection (audio-start, chunks, audio-stop, final
+// transcript) under the caller's context — the per-segment inference budget
+// is the STT timeout: the Wyoming idle deadline (max(Timeout, 30 s),
+// refreshed by writes and events) bounds the wait for the final transcript
+// after audio-stop; the OpenAI client applies its configured Timeout to the
+// call. An empty result is returned as "" without an error so the caller
+// can skip the segment.
+func (c *STT) TranscribeUtterance(ctx context.Context, format AudioFormat, pcm []byte) (string, error) {
+	if !c.Configured() {
+		return "", ErrNotConfigured
+	}
+	if c.addr != "" {
+		return c.transcribeUtteranceStream(ctx, format, pcm)
+	}
+	return c.transcribeOpenAI(ctx, encodeWAV(format, pcm), "audio/wav")
+}
+
 // TranscribeStream recognises streamed PCM frames: partials arrive on
 // events while frames are still coming, the final transcript last. The
 // Wyoming client streams both ways; the OpenAI HTTP client cannot, so it

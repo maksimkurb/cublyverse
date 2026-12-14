@@ -19,13 +19,13 @@ import {
   canStreamVoiceUpload,
   encodeWAV,
   floatToPCM16,
-  MAX_VOICE_SECONDS,
   pickVoiceMime,
   resampleLinear,
   sendFoodVoiceRequest,
   sendFoodVoiceStream,
   useFoodVoiceAvailable,
   useVoiceOnline,
+  VoiceSilenceTracker,
   voiceErrorText,
   VOICE_SAMPLE_RATE,
   type FoodVoiceBody,
@@ -133,6 +133,7 @@ export function VoiceSheet({ workspaceId, screen, week, currentUserId, onClose }
   const streamDoneRef = useRef(false);
   const fallbackUsedRef = useRef(false);
   const recordingRef = useRef(false);
+  const silenceTrackerRef = useRef(new VoiceSilenceTracker());
   const abortRef = useRef<AbortController | null>(null);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const mountedRef = useRef(true);
@@ -416,20 +417,12 @@ export function VoiceSheet({ workspaceId, screen, week, currentUserId, onClose }
       });
   }
 
-  function startTimer(onCap: () => void) {
+  // Elapsed-only timer (streaming voice v2): no duration cap — recording
+  // ends by the 2 s silence auto-stop or the stop button.
+  function startTimer() {
     stopTimer();
     timerRef.current = setInterval(() => {
-      setElapsed((prev) => {
-        if (prev + 1 >= MAX_VOICE_SECONDS) {
-          try {
-            onCap();
-          } catch {
-            // Already stopped.
-          }
-          return MAX_VOICE_SECONDS;
-        }
-        return prev + 1;
-      });
+      setElapsed((prev) => prev + 1);
     }, 1000);
   }
 
@@ -457,14 +450,22 @@ export function VoiceSheet({ workspaceId, screen, week, currentUserId, onClose }
     const processor = ctx.createScriptProcessor(4096, 1, 1);
     sourceRef.current = source;
     processorRef.current = processor;
+    silenceTrackerRef.current.reset();
     processor.onaudioprocess = (event: AudioProcessingEvent) => {
       const data = event.inputBuffer.getChannelData(0);
-      const pcm = floatToPCM16(resampleLinear(data, ctx.sampleRate, VOICE_SAMPLE_RATE));
+      const samples = resampleLinear(data, ctx.sampleRate, VOICE_SAMPLE_RATE);
+      const pcm = floatToPCM16(samples);
       pcmChunksRef.current.push(pcm);
       pendingRef.current.push(pcm);
       pendingBytesRef.current += pcm.length;
       if (streamingRef.current) {
         flushPending(false);
+      }
+      // Auto-stop on pause: 2 s of silence after speech closes the upload
+      // stream (the server finalises and the agent phase starts). Guarded
+      // by recordingRef so a trailing callback cannot re-stop.
+      if (recordingRef.current && silenceTrackerRef.current.feed(samples)) {
+        stopRecording();
       }
     };
     source.connect(processor);
@@ -485,7 +486,7 @@ export function VoiceSheet({ workspaceId, screen, week, currentUserId, onClose }
       }
     }
     setPhase({ name: "record" });
-    startTimer(() => stopRecording());
+    startTimer();
     return true;
   }
 
@@ -535,7 +536,7 @@ export function VoiceSheet({ workspaceId, screen, week, currentUserId, onClose }
     recordingRef.current = true;
     recorder.start();
     setPhase({ name: "record" });
-    startTimer(() => stopRecording());
+    startTimer();
   }
 
   async function startRecording() {
@@ -619,7 +620,7 @@ export function VoiceSheet({ workspaceId, screen, week, currentUserId, onClose }
         {phase.name === "record" && (
           <>
             <p className="page__state" role="status">
-              Запись {formatElapsed(elapsed)} / {formatElapsed(MAX_VOICE_SECONDS)}. Скажите, что изменить.{" "}
+              Запись {formatElapsed(elapsed)}. Скажите, что изменить.{" "}
               <span aria-hidden="true" className="food-voice__dots">
                 {"●".repeat((elapsed % 3) + 1)}
               </span>

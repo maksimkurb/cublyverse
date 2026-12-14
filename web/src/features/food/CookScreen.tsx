@@ -455,23 +455,29 @@ export function CookScreen({
               ) : (
                 step && (
                   <section aria-label={`Шаг ${position + 1}`}>
-                    <p>
-                      {segments.map((part, index) =>
-                        part.badge !== null ? (
-                          <span key={index} className="food-cook__qty">
-                            {part.badge}
-                          </span>
-                        ) : part.timer ? (
-                          <span key={index} className="food-cook__time">
-                            {part.text}
-                          </span>
-                        ) : (
-                          <span key={index}>{part.text}</span>
-                        ),
-                      )}
-                    </p>
-                    {!rendered?.annotated && multiplier !== null && (
-                      <p className="food-cook__hint">Количества в шаге — на {formatNum(data.base_servings)} порций ({multiplier}).</p>
+                    {/* A photo-only step has no text: no empty paragraph and no
+                        portions hint, only its photo below. */}
+                    {step.text.trim() !== "" && (
+                      <>
+                        <p>
+                          {segments.map((part, index) =>
+                            part.badge !== null ? (
+                              <span key={index} className="food-cook__qty">
+                                {part.badge}
+                              </span>
+                            ) : part.timer ? (
+                              <span key={index} className="food-cook__time">
+                                {part.text}
+                              </span>
+                            ) : (
+                              <span key={index}>{part.text}</span>
+                            ),
+                          )}
+                        </p>
+                        {!rendered?.annotated && multiplier !== null && (
+                          <p className="food-cook__hint">Количества в шаге — на {formatNum(data.base_servings)} порций ({multiplier}).</p>
+                        )}
+                      </>
                     )}
                     {step.image_proxy_url && (
                       <img className="food-cook__photo" src={step.image_proxy_url} alt="" loading="lazy" onError={(event) => {

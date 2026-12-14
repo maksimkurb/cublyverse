@@ -42,7 +42,10 @@ import (
 // Markup bounds (DESIGN §3).
 const (
 	// markupMinRatio and markupMaxRatio bound the annotated text length
-	// against the source step, in runes.
+	// against the source step, in runes. The annotated side is measured
+	// without its bracketed [...] badge segments: badges are insertions by
+	// design, and on a short step two of them legitimately push the full
+	// text past the upper bound (the original «Посолить.» case).
 	markupMinRatio = 0.7
 	markupMaxRatio = 1.5
 	// markupMaxTimer bounds one timer from the step text.
@@ -108,6 +111,30 @@ func isMarkupLetter(r rune) bool { return unicode.IsLetter(r) }
 
 // numbersOf returns every number token of the text, in order.
 func numbersOf(text string) []string { return markupNumber.FindAllString(text, -1) }
+
+// stripMarkupBadges removes the bracketed [...] badge segments from an
+// annotated step. A nested '[' inside a badge keeps the segment open until
+// the matching ']'; an unclosed '[' drops the rest of the text (the badge
+// text is an insertion, never part of the step).
+func stripMarkupBadges(text string) string {
+	if !strings.ContainsRune(text, '[') {
+		return text
+	}
+	var b strings.Builder
+	b.Grow(len(text))
+	depth := 0
+	for _, r := range text {
+		switch {
+		case r == '[':
+			depth++
+		case r == ']' && depth > 0:
+			depth--
+		case depth == 0:
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
+}
 
 // wordsAfterNumbers returns the words that name the units, times and
 // temperatures of the text: the word right after every number ("200 г",
@@ -274,9 +301,10 @@ func validateMarkup(lines []db.FoodRecipeCardLinesRow, steps []db.FoodRecipeCard
 		}
 		origLen := utf8.RuneCountInString(st.Text)
 		annLen := utf8.RuneCountInString(annotated)
-		if origLen > 0 && (float64(annLen) < markupMinRatio*float64(origLen) || float64(annLen) > markupMaxRatio*float64(origLen)) {
+		strippedLen := utf8.RuneCountInString(stripMarkupBadges(annotated))
+		if origLen > 0 && (float64(strippedLen) < markupMinRatio*float64(origLen) || float64(strippedLen) > markupMaxRatio*float64(origLen)) {
 			return nil, fmt.Errorf("food: markup step %d length %d outside %.1f-%.1f of %d",
-				st.Pos, annLen, markupMinRatio, markupMaxRatio, origLen)
+				st.Pos, strippedLen, markupMinRatio, markupMaxRatio, origLen)
 		}
 		lower := strings.ToLower(annotated)
 		for _, n := range numbersOf(st.Text) {
@@ -322,6 +350,17 @@ func validateMarkup(lines []db.FoodRecipeCardLinesRow, steps []db.FoodRecipeCard
 		out = append(out, marked)
 	}
 	return out, nil
+}
+
+// markupTextSteps keeps only the steps that have text to annotate.
+func markupTextSteps(steps []db.FoodRecipeCardStepsRow) []db.FoodRecipeCardStepsRow {
+	out := make([]db.FoodRecipeCardStepsRow, 0, len(steps))
+	for _, st := range steps {
+		if strings.TrimSpace(st.Text) != "" {
+			out = append(out, st)
+		}
+	}
+	return out
 }
 
 // markupDayStart is the UTC midnight the daily counter counts from.
@@ -449,6 +488,10 @@ func (s *Service) enrichRecipeSteps(ctx context.Context, recipeID pgtype.UUID) e
 	if err != nil {
 		return fmt.Errorf("read steps: %w", err)
 	}
+	// Photo-only steps (empty text, kept for their photo by the importer)
+	// carry no text to annotate: excluding them keeps one empty step from
+	// failing the markup of the whole recipe.
+	steps = markupTextSteps(steps)
 	if len(steps) == 0 {
 		return s.writeMarkup(ctx, recipeID, nil)
 	}

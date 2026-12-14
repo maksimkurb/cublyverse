@@ -45,6 +45,7 @@ function card(id: string, title: string): FoodRecipeCard {
     equipment: [],
     missing_equipment: [],
     ingredients: [],
+    extra_photos: [],
     steps: [],
     variants: [],
     variants_count: 0,

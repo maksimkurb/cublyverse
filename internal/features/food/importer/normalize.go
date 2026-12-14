@@ -72,9 +72,11 @@ type Normalized struct {
 	Steps                                 []string
 	// ImageURL is the stored main photo address (nil when the source gave
 	// none usable); StepImages runs parallel to Steps ("" means that step
-	// has no photo), nil when the source photos did not map one-to-one.
-	ImageURL   *string
-	StepImages []string
+	// has no photo), aligned to the raw steps by index before cleaning.
+	// ExtraImages are the article photos that belong to no kept step.
+	ImageURL    *string
+	StepImages  []string
+	ExtraImages []string
 
 	Lines     []NormalizedLine
 	Equipment []string
@@ -160,7 +162,8 @@ func (n *Normalizer) NormalizeSource(m Mapped) *Normalized {
 		Course: m.Course, Rubrics: m.Rubrics,
 		Steps:    append([]string{}, m.Steps...),
 		ImageURL: m.ImageURL, StepImages: append([]string{}, m.StepImages...),
-		SrcKcal: m.Kcal, SrcProtein: m.Protein, SrcFat: m.Fat, SrcCarbs: m.Carbs,
+		ExtraImages: append([]string{}, m.ExtraImages...),
+		SrcKcal:     m.Kcal, SrcProtein: m.Protein, SrcFat: m.Fat, SrcCarbs: m.Carbs,
 		Labels: []string{}, Allergens: []string{},
 	}
 	if m.LastMod != nil {
@@ -512,46 +515,50 @@ func (n *Normalized) ComputeHash() {
 		canonical = &c
 	}
 	body, err := json.Marshal(struct {
-		Source   string     `json:"source"`
-		SourceID string     `json:"source_id"`
-		URL      string     `json:"source_url"`
-		LastMod  *int64     `json:"lastmod"`
-		Views    int64      `json:"views"`
-		Likes    *int32     `json:"likes"`
-		Title    string     `json:"title"`
-		Desc     string     `json:"description"`
-		Course   []string   `json:"course"`
-		Rubrics  []string   `json:"rubrics"`
-		Servings *int32     `json:"servings"`
-		TotalMin *int32     `json:"total_min"`
-		Steps    []string   `json:"steps"`
-		Image    *string    `json:"image_url"`
-		StepImgs []string   `json:"step_images"`
-		Dish     string     `json:"dish_type"`
-		Cuisine  string     `json:"cuisine"`
-		Protein  string     `json:"protein_kind"`
-		Kcal     *float64   `json:"kcal"`
-		Prot     *float64   `json:"protein"`
-		Fat      *float64   `json:"fat"`
-		Carbs    *float64   `json:"carbs"`
-		Fiber    *float64   `json:"fiber"`
-		FibPart  bool       `json:"fiber_partial"`
-		Labels   []string   `json:"labels"`
-		NutComp  bool       `json:"nutrition_computed"`
-		Algs     []string   `json:"allergens"`
-		Matched  bool       `json:"all_matched"`
-		RVal     *float64   `json:"rating_value"`
-		RCount   int32      `json:"rating_count"`
-		RBayes   float64    `json:"rating_bayes"`
-		Key      *string    `json:"dedupe_key"`
-		Canon    *string    `json:"canonical_id"`
-		Lines    []lineHash `json:"lines"`
-		Equip    []string   `json:"equipment"`
+		Source   string   `json:"source"`
+		SourceID string   `json:"source_id"`
+		URL      string   `json:"source_url"`
+		LastMod  *int64   `json:"lastmod"`
+		Views    int64    `json:"views"`
+		Likes    *int32   `json:"likes"`
+		Title    string   `json:"title"`
+		Desc     string   `json:"description"`
+		Course   []string `json:"course"`
+		Rubrics  []string `json:"rubrics"`
+		Servings *int32   `json:"servings"`
+		TotalMin *int32   `json:"total_min"`
+		Steps    []string `json:"steps"`
+		Image    *string  `json:"image_url"`
+		StepImgs []string `json:"step_images"`
+		// omitempty keeps the hash of a recipe without extras identical to
+		// the pre-extras hashes, so only recipes that gain extras (or step
+		// photos) are rewritten by the next import.
+		ExtraImgs []string   `json:"extra_image_urls,omitempty"`
+		Dish      string     `json:"dish_type"`
+		Cuisine   string     `json:"cuisine"`
+		Protein   string     `json:"protein_kind"`
+		Kcal      *float64   `json:"kcal"`
+		Prot      *float64   `json:"protein"`
+		Fat       *float64   `json:"fat"`
+		Carbs     *float64   `json:"carbs"`
+		Fiber     *float64   `json:"fiber"`
+		FibPart   bool       `json:"fiber_partial"`
+		Labels    []string   `json:"labels"`
+		NutComp   bool       `json:"nutrition_computed"`
+		Algs      []string   `json:"allergens"`
+		Matched   bool       `json:"all_matched"`
+		RVal      *float64   `json:"rating_value"`
+		RCount    int32      `json:"rating_count"`
+		RBayes    float64    `json:"rating_bayes"`
+		Key       *string    `json:"dedupe_key"`
+		Canon     *string    `json:"canonical_id"`
+		Lines     []lineHash `json:"lines"`
+		Equip     []string   `json:"equipment"`
 	}{
 		n.Source, n.SourceID, n.SourceURL, lastMod, n.Views, n.Likes,
 		n.Title, n.Description, nonNil(n.Course), nonNil(n.Rubrics),
 		n.Servings, n.TotalMin, nonNil(n.Steps),
-		n.ImageURL, nonNil(n.StepImages),
+		n.ImageURL, nonNil(n.StepImages), nonNil(n.ExtraImages),
 		n.DishType, n.Cuisine, n.Protein,
 		n.Kcal, n.ProteinG, n.Fat, n.Carbs, n.Fiber, n.FiberPartial,
 		nonNil(n.Labels), n.NutritionComputed,

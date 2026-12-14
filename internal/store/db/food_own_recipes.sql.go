@@ -19,7 +19,7 @@ type CopyFoodOwnRecipeEquipmentParams struct {
 const createFoodOwnRecipe = `-- name: CreateFoodOwnRecipe :one
 INSERT INTO food_recipes (workspace_id, source, source_id, title, description, servings, total_min, content_hash)
 VALUES ($1, 'manual', $2, $3, $4, $5, $6, $7)
-RETURNING id, workspace_id, source, source_id, source_url, source_lastmod, content_hash, imported_at, hidden_at, canonical_id, dedupe_key, rating_value, rating_count, views, likes, rating_bayes, title, description, cuisine, course, dish_type, protein_kind, servings, total_min, image_url, kcal, protein, fat, carbs, fiber, fiber_partial, labels, allergens, all_matched, search, steps_annotated_at, source_rubrics, nutrition_computed
+RETURNING id, workspace_id, source, source_id, source_url, source_lastmod, content_hash, imported_at, hidden_at, canonical_id, dedupe_key, rating_value, rating_count, views, likes, rating_bayes, title, description, cuisine, course, dish_type, protein_kind, servings, total_min, image_url, kcal, protein, fat, carbs, fiber, fiber_partial, labels, allergens, all_matched, search, steps_annotated_at, source_rubrics, nutrition_computed, extra_image_urls
 `
 
 type CreateFoodOwnRecipeParams struct {
@@ -87,6 +87,7 @@ func (q *Queries) CreateFoodOwnRecipe(ctx context.Context, arg CreateFoodOwnReci
 		&i.StepsAnnotatedAt,
 		&i.SourceRubrics,
 		&i.NutritionComputed,
+		&i.ExtraImageUrls,
 	)
 	return i, err
 }
@@ -188,7 +189,7 @@ func (q *Queries) FoodUpdateOwnComputed(ctx context.Context, arg FoodUpdateOwnCo
 }
 
 const getFoodRecipeForWrite = `-- name: GetFoodRecipeForWrite :one
-SELECT id, workspace_id, source, source_id, source_url, source_lastmod, content_hash, imported_at, hidden_at, canonical_id, dedupe_key, rating_value, rating_count, views, likes, rating_bayes, title, description, cuisine, course, dish_type, protein_kind, servings, total_min, image_url, kcal, protein, fat, carbs, fiber, fiber_partial, labels, allergens, all_matched, search, steps_annotated_at, source_rubrics, nutrition_computed FROM food_recipes
+SELECT id, workspace_id, source, source_id, source_url, source_lastmod, content_hash, imported_at, hidden_at, canonical_id, dedupe_key, rating_value, rating_count, views, likes, rating_bayes, title, description, cuisine, course, dish_type, protein_kind, servings, total_min, image_url, kcal, protein, fat, carbs, fiber, fiber_partial, labels, allergens, all_matched, search, steps_annotated_at, source_rubrics, nutrition_computed, extra_image_urls FROM food_recipes
 WHERE id = $1
 `
 
@@ -237,6 +238,7 @@ func (q *Queries) GetFoodRecipeForWrite(ctx context.Context, id pgtype.UUID) (Fo
 		&i.StepsAnnotatedAt,
 		&i.SourceRubrics,
 		&i.NutritionComputed,
+		&i.ExtraImageUrls,
 	)
 	return i, err
 }

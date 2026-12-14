@@ -128,17 +128,157 @@ func TestMapPovarenokPhotos(t *testing.T) {
 		t.Errorf("step images = %q, want the two addresses in order", got.StepImages)
 	}
 
-	// A step photo count that does not match the cleaned steps stores none.
+	// Fewer photos than steps: the photos pair by raw index, the rest of
+	// the steps simply have none (no all-or-nothing drop).
 	r.CookingStepsImagesURLs = []string{step1}
 	got, err = MapPovarenok(r, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.StepImages != nil {
-		t.Errorf("mismatched step images = %q, want none", got.StepImages)
+	if want := []string{step1, ""}; !reflect.DeepEqual(got.StepImages, want) {
+		t.Errorf("mismatched step images = %q, want %q", got.StepImages, want)
 	}
 	if got.ImageURL == nil || *got.ImageURL != main {
 		t.Errorf("image = %v, want the main photo kept on a step mismatch", got.ImageURL)
+	}
+}
+
+func TestMapPovarenokStepPhotoAlignment(t *testing.T) {
+	p := func(n string) string { return "https://www.povarenok.ru/data/cache/x/" + n + ".jpg" }
+	bad := "https://example.com/not-povarenok.jpg"
+	tests := []struct {
+		name       string
+		steps      []string
+		photos     []string
+		wantSteps  []string
+		wantImages []string
+		wantExtras []string
+	}{
+		{
+			name:       "farewell photo becomes an extra",
+			steps:      []string{"Шаг один.", "Шаг два.", "Приятного аппетита!"},
+			photos:     []string{p("1"), p("2"), p("3")},
+			wantSteps:  []string{"Шаг один.", "Шаг два."},
+			wantImages: []string{p("1"), p("2")},
+			wantExtras: []string{p("3")},
+		},
+		{
+			name:       "photo-only step is kept in order",
+			steps:      []string{"Шаг один.", "  ", "Шаг два."},
+			photos:     []string{p("1"), p("2"), p("3")},
+			wantSteps:  []string{"Шаг один.", "", "Шаг два."},
+			wantImages: []string{p("1"), p("2"), p("3")},
+		},
+		{
+			name:       "empty step without a valid photo is dropped",
+			steps:      []string{"Шаг один.", "", "Шаг два."},
+			photos:     []string{p("1"), bad, p("3")},
+			wantSteps:  []string{"Шаг один.", "Шаг два."},
+			wantImages: []string{p("1"), p("3")},
+		},
+		{
+			name:       "trailing photos become extras, deduped and validated",
+			steps:      []string{"Шаг один."},
+			photos:     []string{p("1"), p("2"), p("2"), bad, "", p("3")},
+			wantSteps:  []string{"Шаг один."},
+			wantImages: []string{p("1")},
+			wantExtras: []string{p("2"), p("3")},
+		},
+		{
+			name:       "fewer photos than steps pairs by index",
+			steps:      []string{"Шаг один.", "Шаг два.", "Шаг три."},
+			photos:     []string{p("1")},
+			wantSteps:  []string{"Шаг один.", "Шаг два.", "Шаг три."},
+			wantImages: []string{p("1"), "", ""},
+		},
+		{
+			name:       "invalid step photo becomes an empty slot",
+			steps:      []string{"Шаг один.", "Шаг два."},
+			photos:     []string{bad, p("2")},
+			wantSteps:  []string{"Шаг один.", "Шаг два."},
+			wantImages: []string{"", p("2")},
+		},
+		{
+			name:      "no valid photos stores no step images",
+			steps:     []string{"Шаг один.", "Шаг два."},
+			photos:    []string{bad, ""},
+			wantSteps: []string{"Шаг один.", "Шаг два."},
+		},
+		{
+			name:       "repeated extra keeps the first occurrence only",
+			steps:      []string{"Шаг один.", "Приятного аппетита!"},
+			photos:     []string{p("1"), p("2"), p("2")},
+			wantSteps:  []string{"Шаг один."},
+			wantImages: []string{p("1")},
+			wantExtras: []string{p("2")},
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			r := baseRecipe()
+			r.CookingSteps = tc.steps
+			r.CookingStepsImagesURLs = tc.photos
+			got, err := MapPovarenok(r, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(got.Steps, tc.wantSteps) {
+				t.Errorf("steps = %q, want %q", got.Steps, tc.wantSteps)
+			}
+			if !reflect.DeepEqual(got.StepImages, tc.wantImages) {
+				t.Errorf("step images = %q, want %q", got.StepImages, tc.wantImages)
+			}
+			if !reflect.DeepEqual(got.ExtraImages, tc.wantExtras) {
+				t.Errorf("extra images = %q, want %q", got.ExtraImages, tc.wantExtras)
+			}
+		})
+	}
+}
+
+func TestMapPovarenokPhotoOnlyStepsAreNotARecipe(t *testing.T) {
+	r := baseRecipe()
+	r.CookingSteps = []string{"", "Приятного аппетита!"}
+	r.CookingStepsImagesURLs = []string{
+		"https://www.povarenok.ru/data/cache/x/1.jpg",
+		"https://www.povarenok.ru/data/cache/x/2.jpg",
+	}
+	_, err := MapPovarenok(r, nil)
+	var un *Unparsed
+	if !errors.As(err, &un) || un.Reason != ReasonNoSteps {
+		t.Fatalf("err = %v, want unparsed %s", err, ReasonNoSteps)
+	}
+}
+
+func TestMapPovarenokHashChangesWithPhotos(t *testing.T) {
+	p1 := "https://www.povarenok.ru/data/cache/x/1.jpg"
+	p2 := "https://www.povarenok.ru/data/cache/x/2.jpg"
+	base := baseRecipe()
+	base.CookingSteps = []string{"Шаг один."}
+
+	withStep := base
+	withStep.CookingStepsImagesURLs = []string{p1}
+	gotStep, err := MapPovarenok(withStep, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	withExtra := base
+	withExtra.CookingStepsImagesURLs = []string{p1, p2}
+	gotExtra, err := MapPovarenok(withExtra, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if gotExtra.Hash == gotStep.Hash {
+		t.Error("hash must change when only the extra photos change")
+	}
+
+	without := base
+	gotNone, err := MapPovarenok(without, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if gotNone.Hash == gotStep.Hash {
+		t.Error("hash must change when only a step photo appears")
 	}
 }
 

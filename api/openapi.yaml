@@ -6780,7 +6780,7 @@ components:
           description: Position of the step.
         text:
           type: string
-          description: Text of the step.
+          description: Text of the step; empty for a photo-only step (the step carries only its photo).
         text_annotated:
           type: string
           nullable: true
@@ -7012,6 +7012,7 @@ components:
         - missing_equipment
         - ingredients
         - steps
+        - extra_photos
         - variants
         - variants_count
         - have_have
@@ -7174,6 +7175,17 @@ components:
           items:
             $ref: '#/components/schemas/FoodRecipeStep'
           description: Cooking steps in order.
+        extra_photos:
+          type: array
+          items:
+            type: string
+            description: Article photo through this server (a signed `/api/v1/images?u=…&s=…` address).
+          description: |
+            Extra article photos that belong to no step (the photo of a
+            dropped farewell step and trailing source photos), each through
+            this server as a signed imageproxy address; stored photos the
+            proxy refuses to sign are omitted. Empty when the recipe has
+            none. The client shows them after the steps.
         variants:
           type: array
           items:

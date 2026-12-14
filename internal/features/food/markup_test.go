@@ -156,6 +156,72 @@ func TestValidateMarkupRejects(t *testing.T) {
 	}
 }
 
+func TestValidateMarkupBadgesNotCountedInLength(t *testing.T) {
+	// A short step with two inserted badges: the full annotated text is
+	// well over 1.5x the original, the badge-stripped text is not.
+	steps := []db.FoodRecipeCardStepsRow{{Pos: 0, Text: "Посолить."}}
+	annotated := "[соль по вкусу] Посолить. [перец]"
+	body := `{"steps":[{"pos":0,"text_annotated":` + quoteJSON(annotated) +
+		`,"refs":[{"ingredient_pos":0,"share":0.5,"span":[0,15]}],"timers":[]}]}`
+	answer, err := parseMarkupAnswer(body)
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	marked, err := validateMarkup(markupLines(), steps, answer)
+	if err != nil {
+		t.Fatalf("validate short badly badged step: %v", err)
+	}
+	if len(marked) != 1 || marked[0].TextAnnotated != annotated {
+		t.Fatalf("marked = %+v", marked)
+	}
+
+	// Dropping a word of the step still fails on the stripped length.
+	longSteps := []db.FoodRecipeCardStepsRow{{Pos: 0, Text: "Посолить и поперчить по вкусу."}}
+	dropped := "Посолить. [перец]"
+	body = `{"steps":[{"pos":0,"text_annotated":` + quoteJSON(dropped) + `,"refs":[],"timers":[]}]}`
+	answer, err = parseMarkupAnswer(body)
+	if err != nil {
+		t.Fatalf("parse dropped: %v", err)
+	}
+	if _, err := validateMarkup(markupLines(), longSteps, answer); err == nil {
+		t.Fatal("validate accepted a step that dropped a word")
+	}
+}
+
+func TestStripMarkupBadges(t *testing.T) {
+	cases := map[string]string{
+		"no badges":        "Посолить.",
+		"two badges":       " Посолить. ",
+		"nested":           "a  b",
+		"unclosed":         "a ",
+		"stray close kept": "a ] b",
+	}
+	inputs := map[string]string{
+		"no badges":        "Посолить.",
+		"two badges":       "[соль] Посолить. [перец]",
+		"nested":           "a [x [y] z] b",
+		"unclosed":         "a [x y",
+		"stray close kept": "a ] b",
+	}
+	for name, in := range inputs {
+		if got := stripMarkupBadges(in); got != cases[name] {
+			t.Errorf("%s: stripMarkupBadges(%q) = %q, want %q", name, in, got, cases[name])
+		}
+	}
+}
+
+func TestMarkupTextSteps(t *testing.T) {
+	got := markupTextSteps([]db.FoodRecipeCardStepsRow{
+		{Pos: 0, Text: "Шаг."},
+		{Pos: 1, Text: ""},
+		{Pos: 2, Text: "  "},
+		{Pos: 3, Text: "Ещё."},
+	})
+	if len(got) != 2 || got[0].Pos != 0 || got[1].Pos != 3 {
+		t.Fatalf("markupTextSteps = %+v", got)
+	}
+}
+
 func TestWordsAfterNumbers(t *testing.T) {
 	cases := map[string][]string{
 		"Возьмите 200 г муки":                {"г", "муки"},

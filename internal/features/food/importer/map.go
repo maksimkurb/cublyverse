@@ -7,6 +7,7 @@ import (
 	"math"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -50,14 +51,20 @@ type Mapped struct {
 	// Nutrition per serving; all four are set or none.
 	Kcal, Protein, Fat, Carbs *float64
 	// Ingredients are the raw lines, in order; Steps the cleaned step texts.
+	// A step may be a photo-only step: empty text with a photo in the
+	// parallel StepImages slot.
 	Ingredients []string
 	Steps       []string
 	// ImageURL is the main photo of the dataset row, cleaned by photoURL:
 	// nil when the row carries none. StepImages runs parallel to Steps
-	// ("" means that step has no photo); it is nil unless the dataset
-	// step photos map one-to-one to the cleaned steps.
+	// ("" means that step has no photo), aligned by raw index before any
+	// cleaning drops a step (see alignSteps).
 	ImageURL   *string
 	StepImages []string
+	// ExtraImages are the article photos that belong to no kept step: the
+	// photo of a dropped farewell step and the photos past the last raw
+	// step, in order, without exact repeats.
+	ExtraImages []string
 	// Hash identifies the content: an unchanged hash means nothing to write.
 	Hash string `json:"-"`
 }
@@ -116,16 +123,12 @@ func MapPovarenok(r PovarenokRecipe, likes map[string]int64) (Mapped, error) {
 	if len(out.Ingredients) == 0 {
 		return Mapped{}, &Unparsed{ReasonNoIngredients}
 	}
-	for _, s := range r.CookingSteps {
-		if s = strings.TrimSpace(strings.ReplaceAll(s, " ", " ")); s != "" && !isFarewell(s) {
-			out.Steps = append(out.Steps, s)
-		}
-	}
-	if len(out.Steps) == 0 {
+	var textSteps int
+	out.Steps, out.StepImages, out.ExtraImages, textSteps = alignSteps(r.CookingSteps, r.CookingStepsImagesURLs)
+	if textSteps == 0 {
 		return Mapped{}, &Unparsed{ReasonNoSteps}
 	}
 	out.ImageURL = photoURL(deref(r.MainImageURL))
-	out.StepImages = stepImages(out.Steps, r.CookingStepsImagesURLs)
 
 	out.Course = distinct(append(lowerAll(r.Purposes), lowerAll(r.Tags)...))
 	out.Rubrics = distinct(trimAll(r.Kroshki))
@@ -181,26 +184,75 @@ func photoURL(raw string) *string {
 	return &out
 }
 
-// stepImages aligns the dataset step photos to the cleaned steps: the result
-// runs parallel to steps ("" marks a step whose address was rejected), and is
-// nil unless the counts match one-to-one. Over the full d0rj dataset about
-// half the recipes with steps match (the rest carry extra or missing photos,
-// often from the dropped farewell step), so a mismatch stores no step photos
-// at all rather than photos against the wrong text.
-func stepImages(steps []string, raw []string) []string {
-	if len(raw) != len(steps) {
-		return nil
+// alignSteps pairs the raw dataset steps with the raw step photos BY INDEX
+// before any cleaning drops a step, then builds the stored shape in order:
+//
+//   - a farewell («Приятного аппетита!») step is dropped; its photo, when
+//     valid, becomes an extra article photo instead of a step;
+//   - an empty step with a valid photo is KEPT as a photo-only step (empty
+//     text, its photo in the parallel images slot); without a valid photo
+//     it is dropped;
+//   - any other step is kept with its paired photo ("" when the photo is
+//     missing or rejected by photoURL).
+//
+// Raw photos past the last raw step are trailing article photos and also go
+// to the extras. The extras keep their order and lose exact repeats (first
+// occurrence wins). textSteps counts the kept steps with text: a recipe
+// needs at least one, photo-only steps alone do not make a recipe.
+//
+// The previous rule — photos only when their count matched the cleaned
+// steps one-to-one — dropped every step photo of the many recipes whose
+// counts differ by a farewell step or a photo-only step.
+func alignSteps(rawSteps, rawPhotos []string) (steps, images, extras []string, textSteps int) {
+	photoAt := func(i int) string {
+		if i < len(rawPhotos) {
+			if p := photoURL(rawPhotos[i]); p != nil {
+				return *p
+			}
+		}
+		return ""
 	}
-	if len(steps) == 0 {
-		return nil
-	}
-	out := make([]string, len(steps))
-	for i, r := range raw {
-		if p := photoURL(r); p != nil {
-			out[i] = *p
+	extra := func(photo string) {
+		if photo != "" {
+			extras = append(extras, photo)
 		}
 	}
-	return out
+	for i, raw := range rawSteps {
+		text := collapse(raw)
+		photo := photoAt(i)
+		switch {
+		case isFarewell(text):
+			extra(photo)
+		case text == "":
+			if photo != "" {
+				steps = append(steps, "")
+				images = append(images, photo)
+			}
+		default:
+			steps = append(steps, text)
+			images = append(images, photo)
+			textSteps++
+		}
+	}
+	for i := len(rawSteps); i < len(rawPhotos); i++ {
+		extra(photoAt(i))
+	}
+	// No valid step photo at all: nil, exactly as a recipe without photos
+	// meant before, so its content hash does not move for nothing.
+	if slices.IndexFunc(images, func(p string) bool { return p != "" }) < 0 {
+		images = nil
+	}
+	return steps, images, distinctOrNil(extras), textSteps
+}
+
+// distinctOrNil is distinct for the extras accumulator: nil stays nil so a
+// recipe without extras hashes and stores like before ([], never null, is
+// enforced at the storage boundary).
+func distinctOrNil(in []string) []string {
+	if in == nil {
+		return nil
+	}
+	return distinct(in)
 }
 
 // isFarewell reports a step that is only "Приятного аппетита!".

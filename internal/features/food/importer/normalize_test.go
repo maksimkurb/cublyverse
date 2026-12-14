@@ -208,6 +208,13 @@ func TestNormalizedHashCoversPhotos(t *testing.T) {
 	if c.Hash != d.Hash {
 		t.Error("the hash is not stable")
 	}
+	// Extra article photos fingerprint too: a recipe that gains only an
+	// extra photo must be rewritten by the next import.
+	c.ExtraImages = []string{"https://www.povarenok.ru/data/cache/x/extra.jpg"}
+	c.ComputeHash()
+	if d.Hash == c.Hash {
+		t.Error("a new extra photo must change the hash")
+	}
 }
 
 // TestFilledCountsPhoto checks the election tie-break counts a photo like

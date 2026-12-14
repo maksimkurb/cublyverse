@@ -2768,6 +2768,39 @@ a.wish-link:focus-visible {
   overflow-wrap: anywhere;
 }
 
+/* Compact zoomable photos inside a step / the extras strip. */
+.food-zoomphoto__open {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: zoom-in;
+}
+
+.food-zoomphoto {
+  display: block;
+  width: 100%;
+  border-radius: var(--radius);
+  object-fit: cover;
+  background: var(--track);
+}
+
+.food-steps__photo .food-zoomphoto {
+  height: 150px;
+  margin-top: 6px;
+}
+
+.food-extra {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.food-extra__item .food-zoomphoto {
+  aspect-ratio: 1 / 1;
+}
+
 .food-feedback {
   display: flex;
   justify-content: space-between;

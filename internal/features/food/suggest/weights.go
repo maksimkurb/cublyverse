@@ -36,6 +36,18 @@ const (
 	// gets a shift in [-SeedJitter, +SeedJitter] from hash(seed, recipe).
 	// Another seed gives another, equally reasonable week ("Собрать заново").
 	SeedJitter = 0.3
+	// FamilyPenalty punishes every previous dish of the same family in the
+	// week (the maximum count over the candidate's family keys, see
+	// FamilyKeys): the second «оладьи» of the week must beat other families
+	// by this margin even below the stage cap.
+	FamilyPenalty = -1.0
+	// FlourPenalty punishes every floury main already in the lunch+dinner
+	// week (see IsFloury): below the stage cap, variety still wins.
+	FlourPenalty = -1.5
+	// SoupBonus rewards a lunch soup while the week still has fewer than
+	// MinLunchSoups lunch soups (in-loop, DESIGN §4): the first two lunches
+	// prefer a soup candidate over a same-rated main.
+	SoupBonus = 1.5
 )
 
 // Planner limits (DESIGN §4).
@@ -56,6 +68,23 @@ const (
 	MaxLeftovers = 2
 	// CookMeal is the only meal the planner cooks ahead for.
 	CookMeal = "lunch"
+	// FamilyCapPrimary caps one family at one dish per week in the primary
+	// stage, separately for breakfasts and for lunch+dinner (lunch and
+	// dinner share a family, so вареники at lunch block вареники at dinner).
+	FamilyCapPrimary = 1
+	// FamilyCapFallback relaxes the family cap when the primary pool is
+	// empty; the last relaxation stage lifts it entirely so a slot still
+	// fills from a one-family pool (e.g. only «оладьи» for breakfasts).
+	FamilyCapFallback = 2
+	// FlourCapPrimary caps floury mains (see IsFloury) across lunch+dinner
+	// of the week in the primary stage.
+	FlourCapPrimary = 2
+	// FlourCapFallback relaxes the flour cap when the primary pool is
+	// empty; the last relaxation stage lifts it entirely to fill slots.
+	FlourCapFallback = 3
+	// MinLunchSoups is the number of distinct lunch soups the in-loop
+	// SoupBonus steers the week towards.
+	MinLunchSoups = 2
 )
 
 // NeutralCuisine is the cuisine code that is never preferred nor avoided.

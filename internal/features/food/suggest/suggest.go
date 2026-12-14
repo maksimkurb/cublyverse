@@ -7,6 +7,9 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode"
+
+	"github.com/maksimkurb/cublyverse/internal/searchtext"
 )
 
 // Candidate is one recipe the planner may place: the service already applied
@@ -184,6 +187,156 @@ func IsSandwich(title string, rubrics []string) bool {
 	return false
 }
 
+// titleTokens folds a title and splits it into letter tokens (hyphens and
+// punctuation separate words), the form every title rule below works on.
+func titleTokens(title string) []string {
+	return strings.FieldsFunc(searchtext.Fold(title), func(r rune) bool {
+		return !unicode.IsLetter(r)
+	})
+}
+
+// adjectiveTails mirror the adjective endings of the never-eat check in the
+// food package (internal/features/food/never.go): a first title word with
+// such a tail and a root left is a modifier, so the head word follows it.
+var adjectiveTails = []string{
+	"ими", "ыми", "его", "ого", "ему", "ому",
+	"ее", "ие", "ые", "ое", "ей", "ий", "ый", "ой",
+	"ем", "им", "ым", "ом", "их", "ых", "ую", "юю",
+	"ая", "яя", "ою", "ею",
+}
+
+func isAdjectiveToken(folded string) bool {
+	w := []rune(folded)
+	for _, e := range adjectiveTails {
+		er := []rune(e)
+		if len(er) >= len(w) || len(w)-len(er) < 3 {
+			continue
+		}
+		match := true
+		for i, r := range er {
+			if w[len(w)-len(er)+i] != r {
+				match = false
+				break
+			}
+		}
+		if match {
+			return true
+		}
+	}
+	return false
+}
+
+var titlePrepositions = map[string]bool{
+	"на": true, "с": true, "со": true, "в": true, "во": true, "к": true,
+	"по": true, "под": true, "из": true, "над": true, "для": true, "без": true,
+}
+
+// headToken returns the head (dish) word of a title: a leading preposition
+// or adjective is skipped, so «Кабачковые оладьи» and «Оладьи на пиве»
+// share the head «оладьи», as do «Ленивые вареники» and «Вареники с...».
+func headToken(tokens []string) string {
+	if len(tokens) == 0 {
+		return ""
+	}
+	if len(tokens) >= 2 && (titlePrepositions[tokens[0]] || isAdjectiveToken(tokens[0])) {
+		return tokens[1]
+	}
+	return tokens[0]
+}
+
+// headStem is the snowball stem of the head word (searchtext.StemWord, the
+// same stemming as to_tsvector('russian', …) and the known-dish lexemes).
+func headStem(title string) string {
+	return searchtext.StemWord(headToken(titleTokens(title)))
+}
+
+// IsDoughComponent reports whether a recipe is a dough/prep component rather
+// than a dish: the head noun of the title is «тесто». The rule is narrow —
+// after folding, «тесто» (a token with the «тест» prefix) must be the first
+// or second token: «Постное тесто для вареников…», «Заварное тесто на
+// пельмени…», «Тонкое тесто для…», «Просто тесто», «Тесто для пиццы…» are
+// components, while legit dishes where dough is an ingredient have another
+// head word and pass: «Креветки под слоёным тестом», «Жареное куриное филе
+// с тестом», «Мясной суп с тестом». The planner and Alternatives never
+// suggest components; manual placement in the service is unchanged.
+func IsDoughComponent(title string) bool {
+	tokens := titleTokens(title)
+	for i := 0; i < len(tokens) && i < 2; i++ {
+		if strings.HasPrefix(tokens[i], "тест") {
+			return true
+		}
+	}
+	return false
+}
+
+// genericHeadStems are dish-type words, not dish identities: every «Суп …»
+// would otherwise be one family, and two soups a week could never coexist.
+// Specific dish words (оладьи, вареники, борщ, сырники) still form families;
+// a generic leaf rubric alone («Супы») yields no rubric key either.
+var genericHeadStems = map[string]bool{
+	"блюд": true, "суп": true, "салат": true, "каш": true,
+}
+
+// FamilyKeys returns the weekly family keys of a candidate: the stemmed leaf
+// source rubric («r:…», e.g. «Оладьи», «Пельмени, манты, хинкали») and the
+// stemmed head title word («h:…», e.g. «оладь»). Both keys are tracked, so
+// dishes collide across different rubrics when they share a head word, and
+// across different head words when they share the leaf rubric. A generic
+// head («блюдо», «суп») carries no dish identity and yields no head key.
+func FamilyKeys(c Candidate) []string {
+	var out []string
+	if n := len(c.Rubrics); n > 0 {
+		tokens := titleTokens(c.Rubrics[n-1])
+		stems := make([]string, 0, len(tokens))
+		generic := true
+		for _, t := range tokens {
+			s := searchtext.StemWord(t)
+			if s == "" {
+				continue
+			}
+			stems = append(stems, s)
+			if !genericHeadStems[s] {
+				generic = false
+			}
+		}
+		if len(stems) > 0 && !generic {
+			out = append(out, "r:"+strings.Join(stems, " "))
+		}
+	}
+	if s := headStem(c.Title); s != "" && !genericHeadStems[s] {
+		out = append(out, "h:"+s)
+	}
+	return out
+}
+
+// flourStems are the stems of the floury dish words: пельмени, вареники,
+// манты, хинкали, паста, лапша.
+var flourStems = map[string]bool{
+	"пельмен": true, "вареник": true, "мант": true,
+	"хинкал": true, "паст": true, "лапш": true,
+}
+
+// IsFloury reports whether a candidate is a floury (мучное) dish for the
+// lunch+dinner balance. Rubric-primary: a «Мучные блюда» rubric anywhere in
+// the chain, or a floury word among the leaf rubric stems. Title fallback,
+// narrow: the head word itself is a floury dish word (so «Суп с лапшой»,
+// whose head is «суп», is a soup, not floury).
+func IsFloury(c Candidate) bool {
+	for _, r := range c.Rubrics {
+		if strings.Contains(searchtext.Fold(r), "мучные блюда") {
+			return true
+		}
+	}
+	if n := len(c.Rubrics); n > 0 {
+		for _, t := range titleTokens(c.Rubrics[n-1]) {
+			if flourStems[searchtext.StemWord(t)] {
+				return true
+			}
+		}
+	}
+	return flourStems[headStem(c.Title)]
+}
+
 // fitsMeal reports whether the dish type of a candidate fits the meal.
 // At breakfast the snack type is narrowed to sandwiches only.
 func fitsMeal(c Candidate, meal string, types map[string]bool) bool {
@@ -312,17 +465,103 @@ func reasonsOf(all []contrib) []string {
 	return out
 }
 
+// mealCategory groups meals for the weekly family tracking: breakfasts are
+// tracked among themselves, lunch and dinner share one family pool (a
+// вареники lunch blocks a вареники dinner in the primary stage), and other
+// meals keep their own pool.
+func mealCategory(meal string) string {
+	switch meal {
+	case "breakfast":
+		return "breakfast"
+	case "lunch", "dinner":
+		return "main"
+	default:
+		return meal
+	}
+}
+
+// weekState is the weekly balance Plan tracks while filling slots: counts of
+// distinct assigned (and kept standing cook) dishes per family key and meal
+// category, floury lunch+dinner mains, and distinct lunch soups. Leftovers
+// of a cook do not count again — the cook dish was already counted once.
+// A nil state (Alternatives, the protein fixup pool) applies no caps or
+// penalties; a zero cap means unlimited.
+type weekState struct {
+	families    map[string]map[string]int
+	floury      int
+	soupLunches int
+}
+
+func newWeekState() *weekState {
+	return &weekState{families: map[string]map[string]int{}}
+}
+
+func (s *weekState) add(c Candidate, meal string) {
+	cat := mealCategory(meal)
+	if s.families[cat] == nil {
+		s.families[cat] = map[string]int{}
+	}
+	for _, k := range FamilyKeys(c) {
+		s.families[cat][k]++
+	}
+	if meal == "lunch" || meal == "dinner" {
+		if IsFloury(c) {
+			s.floury++
+		}
+	}
+	if meal == "lunch" && c.DishType == "soup" {
+		s.soupLunches++
+	}
+}
+
+func (s *weekState) remove(c Candidate, meal string) {
+	cat := mealCategory(meal)
+	for _, k := range FamilyKeys(c) {
+		if s.families[cat][k] > 0 {
+			s.families[cat][k]--
+		}
+	}
+	if meal == "lunch" || meal == "dinner" {
+		if IsFloury(c) && s.floury > 0 {
+			s.floury--
+		}
+	}
+	if meal == "lunch" && c.DishType == "soup" && s.soupLunches > 0 {
+		s.soupLunches--
+	}
+}
+
+// familyCount is the highest count over the candidate's family keys in its
+// meal category: the rubric and head keys of one previous dish both count
+// that dish, so the maximum (not the sum) measures same-family repeats.
+func (s *weekState) familyCount(c Candidate, meal string) int {
+	best := 0
+	for _, k := range FamilyKeys(c) {
+		if n := s.families[mealCategory(meal)][k]; n > best {
+			best = n
+		}
+	}
+	return best
+}
+
 // rankStage returns the candidates of one meal slot for one stage, best
 // first. It excludes the wrong dish types, dishes over the time limit,
 // repeats in the window (favourites and already exempt), taken groups and
-// the protein of the previous slot; ties break by smaller id.
-func rankStage(cands []Candidate, day time.Time, meal string, limit, window int, excludeProtein string, recent []Recent, taken, assigned map[string]bool, prefer, avoid map[string]bool, seed int64) []ranked {
+// the protein of the previous slot; ties break by smaller id. Dough
+// components are never ranked. With a week state, non-favourite candidates
+// also respect the stage family/flour caps and take the family, flour and
+// lunch-soup adjustments; favourites are exempt from caps and penalties,
+// exactly as they are from the repeat window (DESIGN §4).
+func rankStage(cands []Candidate, day time.Time, meal string, limit, window int, excludeProtein string, recent []Recent, taken, assigned map[string]bool, prefer, avoid map[string]bool, seed int64, state *weekState, familyCap, flourCap int) []ranked {
 	types := map[string]bool{}
 	for _, t := range mealDishTypes(meal) {
 		types[t] = true
 	}
 	var out []ranked
 	for _, c := range cands {
+		if IsDoughComponent(c.Title) {
+			continue
+		}
 		if !fitsMeal(c, meal, types) {
 			continue
 		}
@@ -359,7 +598,38 @@ func rankStage(cands []Candidate, day time.Time, meal string, limit, window int,
 				continue
 			}
 		}
+		isMainMeal := meal == "lunch" || meal == "dinner"
+		if state != nil && !c.Favorite {
+			if familyCap > 0 && state.familyCount(c, meal) >= familyCap {
+				continue
+			}
+			if isMainMeal && flourCap > 0 && state.floury >= flourCap && IsFloury(c) {
+				continue
+			}
+		}
 		score, breakdown := scoreOne(c, day, prefer, avoid, seed)
+		if state != nil {
+			// Weekly adjustments: they steer below the stage caps but do
+			// not restrict favourites. The soup bonus applies to every
+			// lunch soup while the week still lacks lunch soups.
+			if meal == "lunch" && c.DishType == "soup" && state.soupLunches < MinLunchSoups {
+				score += SoupBonus
+				breakdown = append(breakdown, contrib{points: SoupBonus, reason: "суп на обед"})
+			}
+			if !c.Favorite {
+				if n := state.familyCount(c, meal); n > 0 {
+					d := FamilyPenalty * float64(n)
+					score += d
+					breakdown = append(breakdown, contrib{points: d, reason: "похожее блюдо уже на неделе"})
+				}
+				if isMainMeal && state.floury > 0 && IsFloury(c) {
+					d := FlourPenalty * float64(state.floury)
+					score += d
+					breakdown = append(breakdown, contrib{points: d, reason: "много мучного"})
+				}
+			}
+			sort.Slice(breakdown, func(i, j int) bool { return breakdown[i].points > breakdown[j].points })
+		}
 		out = append(out, ranked{cand: c, score: score, breakdown: breakdown})
 	}
 	sort.Slice(out, func(i, j int) bool {
@@ -473,6 +743,29 @@ func Plan(in Input) Output {
 		}
 	}
 
+	// Weekly balance state, seeded with the standing cook dishes that stay
+	// (mode empty, cooked/skipped, past days); fillable kept dishes vacate
+	// their slot and do not count. Kept leftovers add nothing — their cook
+	// was counted. A kept dish absent from the candidate pool (Kept carries
+	// no title or rubrics) cannot contribute family/flour/soup counts.
+	state := newWeekState()
+	candByID := map[string]Candidate{}
+	candByGroup := map[string]Candidate{}
+	for _, c := range in.Candidates {
+		candByID[c.ID] = c
+		if _, ok := candByGroup[c.Group]; !ok && c.Group != "" {
+			candByGroup[c.Group] = c
+		}
+	}
+	for _, k := range in.Kept {
+		if k.Leftover || fillMemo(slotKey{day: k.Day, meal: k.Meal}) {
+			continue
+		}
+		if c, ok := candByGroup[k.Group]; ok {
+			state.add(c, k.Meal)
+		}
+	}
+
 	var out Output
 	assigned := map[string]bool{}
 	consumed := map[slotKey]bool{}
@@ -501,12 +794,17 @@ func Plan(in Input) Output {
 				}
 				continue
 			}
-			a := pick(in, d.Day, m, lastProtein, assigned, prefer, avoid)
+			a := pick(in, d.Day, m, lastProtein, assigned, prefer, avoid, state)
 			a.Servings = in.Servings
 			if a.RecipeID == "" {
 				lastProtein = ""
 				out.Slots = append(out.Slots, a)
 				continue
+			}
+			// Count the new cook dish once; its leftovers (placed below)
+			// do not recount the family/flour/soup balance.
+			if c, ok := candByID[a.RecipeID]; ok {
+				state.add(c, m)
 			}
 			assigned[groupOf(in.Candidates, a.RecipeID)] = true
 			protein := proteinOf(in.Candidates, a.RecipeID)
@@ -539,8 +837,9 @@ func Plan(in Input) Output {
 		}
 	}
 
-	fixProtein(&out, &cooks, in, prefer, avoid, assigned, "fish")
-	fixProtein(&out, &cooks, in, prefer, avoid, assigned, "legume")
+	fixProtein(&out, &cooks, in, prefer, avoid, assigned, "fish", state)
+	fixProtein(&out, &cooks, in, prefer, avoid, assigned, "legume", state)
+	fixSoup(&out, &cooks, in, prefer, avoid, assigned, state)
 	return out
 }
 
@@ -566,9 +865,13 @@ func fillableUncached(in Input, keptBy map[slotKey]Kept, k slotKey, fillMemo fun
 
 // pick chooses the dish of one slot through the fallback chain: the repeat
 // window of RepeatDays, then RepeatDaysFallback, then the widened time
-// limit. Every stage first tries without the protein of the previous slot,
-// then with it; an empty pool leaves the slot empty with the reason.
-func pick(in Input, day time.Time, meal, excludeProtein string, assigned map[string]bool, prefer, avoid map[string]bool) Assignment {
+// limit. The weekly family and flour caps relax along the same chain:
+// primary stage family 1 / flour 2, fallback family 2 / flour 3, widened
+// time flour unlimited, and the last stage family unlimited too, so a slot
+// still fills from a one-family pool. Every stage first tries without the
+// protein of the previous slot, then with it; an empty pool leaves the slot
+// empty with the reason.
+func pick(in Input, day time.Time, meal, excludeProtein string, assigned map[string]bool, prefer, avoid map[string]bool, state *weekState) Assignment {
 	limit := slotLimit(day, meal, in)
 	// The breakfast limit never relaxes: the widened stage keeps it, so a
 	// breakfast demonstrably cooks within BreakfastMaxMin.
@@ -580,13 +883,17 @@ func pick(in Input, day time.Time, meal, excludeProtein string, assigned map[str
 	if excludeProtein != "" && excludeProtein != NoProtein {
 		excludes = append(excludes, "")
 	}
-	for _, st := range []struct{ repeat, limit int }{
-		{RepeatDays, limit},
-		{RepeatDaysFallback, limit},
-		{RepeatDaysFallback, widened},
+	for _, st := range []struct {
+		repeat, limit     int
+		familyCap, flourC int
+	}{
+		{RepeatDays, limit, FamilyCapPrimary, FlourCapPrimary},
+		{RepeatDaysFallback, limit, FamilyCapFallback, FlourCapFallback},
+		{RepeatDaysFallback, widened, FamilyCapFallback, 0},
+		{RepeatDaysFallback, widened, 0, 0},
 	} {
 		for _, excl := range excludes {
-			best := rankStage(in.Candidates, day, meal, st.limit, st.repeat, excl, in.Recent, takenGroups(in.Kept), assigned, prefer, avoid, in.Seed)
+			best := rankStage(in.Candidates, day, meal, st.limit, st.repeat, excl, in.Recent, takenGroups(in.Kept), assigned, prefer, avoid, in.Seed, state, st.familyCap, st.flourC)
 			if len(best) == 0 {
 				continue
 			}
@@ -645,7 +952,7 @@ func dishOf(cands []Candidate, id string) string {
 // among the new plain lunch and dinner cooks becomes the best candidate of
 // its slot with the needed protein. Kept dishes count for the check but are
 // never replaced; without a candidate the rule is skipped.
-func fixProtein(out *Output, cooks *[]cookRef, in Input, prefer, avoid map[string]bool, assigned map[string]bool, protein string) {
+func fixProtein(out *Output, cooks *[]cookRef, in Input, prefer, avoid map[string]bool, assigned map[string]bool, protein string, state *weekState) {
 	for _, p := range weekProteinList(out, in) {
 		if p == protein {
 			return
@@ -668,12 +975,22 @@ func fixProtein(out *Output, cooks *[]cookRef, in Input, prefer, avoid map[strin
 			cands = append(cands, c)
 		}
 	}
-	ranked := rankStage(cands, ref.day, ref.meal, limit, RepeatDaysFallback, "", in.Recent, takenGroups(in.Kept), assigned, prefer, avoid, in.Seed)
+	// The fixup ranks with unlimited caps (it must find its protein), but
+	// the weekly penalties and the soup bonus still steer the choice.
+	ranked := rankStage(cands, ref.day, ref.meal, limit, RepeatDaysFallback, "", in.Recent, takenGroups(in.Kept), assigned, prefer, avoid, in.Seed, state, 0, 0)
 	if len(ranked) == 0 {
 		return
 	}
 	top := ranked[0]
 	a := &out.Slots[ref.idx]
+	if state != nil {
+		for _, c := range in.Candidates {
+			if c.ID == a.RecipeID {
+				state.remove(c, ref.meal)
+			}
+		}
+		state.add(top.cand, ref.meal)
+	}
 	delete(assigned, groupOf(in.Candidates, a.RecipeID))
 	assigned[top.cand.Group] = true
 	a.RecipeID = top.cand.ID
@@ -681,6 +998,71 @@ func fixProtein(out *Output, cooks *[]cookRef, in Input, prefer, avoid map[strin
 	a.Reasons = append([]string{proteinReason(protein)}, reasonsOf(top.breakdown)...)
 	if len(a.Reasons) > 2 {
 		a.Reasons = a.Reasons[:2]
+	}
+}
+
+// fixSoup guarantees the lunch soups the in-loop bonus steers towards: while
+// the week has fewer than MinLunchSoups distinct lunch soups, the lowest-score
+// plain lunch cook becomes the best soup candidate of its slot. Plain means
+// a new non-cook lunch assignment that is neither a favourite nor a
+// known-liked dish, and not the week's fish/legume dish just fixed above —
+// strong user signals are never overridden. Without an eligible cook or a
+// soup candidate the rule is skipped.
+func fixSoup(out *Output, cooks *[]cookRef, in Input, prefer, avoid map[string]bool, assigned map[string]bool, state *weekState) {
+	if state == nil {
+		return
+	}
+	byID := map[string]Candidate{}
+	for _, c := range in.Candidates {
+		byID[c.ID] = c
+	}
+	for state.soupLunches < MinLunchSoups {
+		best := -1
+		for i, ref := range *cooks {
+			if ref.meal != "lunch" {
+				continue
+			}
+			c, ok := byID[out.Slots[ref.idx].RecipeID]
+			if !ok || c.Favorite || c.Known > 0 || c.DishType == "soup" {
+				continue
+			}
+			if c.Protein == "fish" || c.Protein == "legume" {
+				continue
+			}
+			if best == -1 || ref.score < (*cooks)[best].score {
+				best = i
+			}
+		}
+		if best == -1 {
+			return
+		}
+		ref := (*cooks)[best]
+		limit := relaxed(dayLimit(ref.day, in.WeekdayMaxMin, in.WeekendMaxMin))
+		cands := make([]Candidate, 0, len(in.Candidates))
+		for _, c := range in.Candidates {
+			if c.DishType == "soup" {
+				cands = append(cands, c)
+			}
+		}
+		ranked := rankStage(cands, ref.day, ref.meal, limit, RepeatDaysFallback, "", in.Recent, takenGroups(in.Kept), assigned, prefer, avoid, in.Seed, state, 0, 0)
+		if len(ranked) == 0 {
+			return
+		}
+		top := ranked[0]
+		a := &out.Slots[ref.idx]
+		if old, ok := byID[a.RecipeID]; ok {
+			state.remove(old, ref.meal)
+		}
+		state.add(top.cand, ref.meal)
+		delete(assigned, groupOf(in.Candidates, a.RecipeID))
+		assigned[top.cand.Group] = true
+		a.RecipeID = top.cand.ID
+		a.Score = top.score
+		(*cooks)[best].score = top.score
+		a.Reasons = append([]string{"суп на обед"}, reasonsOf(top.breakdown)...)
+		if len(a.Reasons) > 2 {
+			a.Reasons = a.Reasons[:2]
+		}
 	}
 }
 
@@ -759,7 +1141,9 @@ func Alternatives(cands []Candidate, day time.Time, meal string, limit int, rece
 		repeat int
 		limit  int
 	}{{RepeatDays, limit}, {RepeatDaysFallback, limit}, {RepeatDaysFallback, widened}} {
-		ranked = rankStage(pool, day, meal, st.limit, st.repeat, "", recent, taken, map[string]bool{}, prefer, avoid, seed)
+		// No week state: Alternatives do not apply the weekly family/flour
+		// caps (out of scope, DESIGN §4), but dough components stay excluded.
+		ranked = rankStage(pool, day, meal, st.limit, st.repeat, "", recent, taken, map[string]bool{}, prefer, avoid, seed, nil, 0, 0)
 		if len(ranked) >= 3 {
 			break
 		}

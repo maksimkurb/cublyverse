@@ -28,8 +28,11 @@ func voiceErrorStage(code string) string {
 
 // voiceStreamOverallTimeout bounds one whole streaming voice request
 // (audio in + agent answer) independently of the per-call STT idle and
-// agent timeouts inside it.
-const voiceStreamOverallTimeout = 180 * time.Second
+// agent timeouts inside it. 900 s (15 min) is a hard safety bound, not a
+// speaking limit: streaming voice v2 has no duration cap — requests end by
+// the client (2 s pause auto-stop or the stop button), and this only stops
+// a stuck stream. The matching audio cap is food.VoiceStreamMaxAudioBytes.
+const voiceStreamOverallTimeout = 900 * time.Second
 
 // foodVoiceStream serves POST /workspaces/{id}/food/voice/stream: raw
 // PCM16LE mono 16 kHz frames in (Content-Type audio/L16; rate=16000;
@@ -66,6 +69,12 @@ func (h *handlers) foodVoiceStream(w http.ResponseWriter, r *http.Request) {
 		in.Step = &step
 	}
 
+	// Full duplex is required for live partials: without it the HTTP
+	// server drains the unread request body before writing response
+	// headers, so the first partial could never reach a client that is
+	// still uploading (deadlock until the upload ends).
+	_ = http.NewResponseController(w).EnableFullDuplex()
+
 	parent, cancelCause := context.WithCancelCause(r.Context())
 	defer cancelCause(context.Canceled)
 	ctx, stop := context.WithTimeoutCause(parent, voiceStreamOverallTimeout, context.DeadlineExceeded)
@@ -80,7 +89,7 @@ func (h *handlers) foodVoiceStream(w http.ResponseWriter, r *http.Request) {
 			n, err := r.Body.Read(buf)
 			if n > 0 {
 				total += n
-				if total > food.VoiceMaxAudioBytes {
+				if total > food.VoiceStreamMaxAudioBytes {
 					cancelCause(food.ErrVoiceTooLong)
 					return
 				}

@@ -230,6 +230,32 @@ func TestWyomingStreamPartialsBeforeFinal(t *testing.T) {
 	}
 }
 
+// TranscribeUtterance recognises one complete segment over one connection
+// and returns the final transcript (streaming voice v2 segmentation).
+func TestWyomingTranscribeUtterance(t *testing.T) {
+	addr, pcmCh, _ := fakeWyomingServer(t, "ok")
+	pcm := make([]byte, 6400)
+	for i := range pcm {
+		pcm[i] = byte(i % 251)
+	}
+	text, err := wyomingClient(addr, 5*time.Second).TranscribeUtterance(
+		context.Background(), AudioFormat{Rate: 16000, Width: 2, Channels: 1}, pcm)
+	if err != nil {
+		t.Fatalf("TranscribeUtterance: %v", err)
+	}
+	if text != "борщ со сметаной" {
+		t.Fatalf("text = %q, want the final transcript", text)
+	}
+	select {
+	case got := <-pcmCh:
+		if len(got) != len(pcm) {
+			t.Fatalf("reassembled PCM = %d bytes, want %d", len(got), len(pcm))
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("no audio-stop seen")
+	}
+}
+
 func TestStreamIdleTimeoutFloor(t *testing.T) {
 	cases := []struct {
 		cfg  Config

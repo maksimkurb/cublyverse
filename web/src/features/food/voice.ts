@@ -44,6 +44,65 @@ export function resampleLinear(input: Float32Array, fromRate: number, toRate: nu
   return out;
 }
 
+/** RMS level (fraction of full scale) at or above which a frame is speech. */
+export const VOICE_SPEECH_RMS = 0.02;
+
+/** Silence after detected speech that ends the recording automatically (2 s). */
+export const VOICE_AUTO_STOP_SILENCE_MS = 2000;
+
+/** RMS level of float samples in [-1, 1] as a fraction of full scale. */
+export function frameRMS(samples: Float32Array): number {
+  if (samples.length === 0) {
+    return 0;
+  }
+  let sum = 0;
+  for (const sample of samples) {
+    sum += sample * sample;
+  }
+  return Math.sqrt(sum / samples.length);
+}
+
+/**
+ * Energy-VAD tracker of the capture path (streaming voice v2): after the
+ * first speech frame, this many milliseconds of silence end the recording
+ * (auto-stop). Before any speech it never fires, so the user may take their
+ * time starting. Fed with the resampled 16 kHz float frames as captured.
+ */
+export class VoiceSilenceTracker {
+  private speechSeen = false;
+  private silenceMs = 0;
+
+  constructor(
+    private readonly threshold: number = VOICE_SPEECH_RMS,
+    private readonly silenceLimitMs: number = VOICE_AUTO_STOP_SILENCE_MS,
+    private readonly samplesPerMs: number = VOICE_SAMPLE_RATE / 1000,
+  ) {}
+
+  /** Whether any speech frame has been seen since the reset. */
+  get heardSpeech(): boolean {
+    return this.speechSeen;
+  }
+
+  reset(): void {
+    this.speechSeen = false;
+    this.silenceMs = 0;
+  }
+
+  /** Feeds one captured frame; true means stop the recording now. */
+  feed(samples: Float32Array): boolean {
+    if (frameRMS(samples) >= this.threshold) {
+      this.speechSeen = true;
+      this.silenceMs = 0;
+      return false;
+    }
+    if (!this.speechSeen) {
+      return false;
+    }
+    this.silenceMs += samples.length / this.samplesPerMs;
+    return this.silenceMs >= this.silenceLimitMs;
+  }
+}
+
 /** Float samples in [-1, 1] to little-endian PCM16 bytes. */
 export function floatToPCM16(input: Float32Array): Uint8Array {
   const bytes = new Uint8Array(input.length * 2);
@@ -81,8 +140,9 @@ export function encodeWAV(pcm: Uint8Array, sampleRate: number = VOICE_SAMPLE_RAT
   return new Uint8Array(buffer);
 }
 
-/** Recording stops here: the server rejects longer audio (`too_long`). */
-export const MAX_VOICE_SECONDS = 60;
+// Streaming voice v2 has no duration limit: recording ends by the 2 s
+// silence auto-stop (VoiceSilenceTracker) or the stop button. The server
+// keeps only a 900 s hard safety bound on the stream (`too_long` past it).
 
 /** True while the browser reports a network connection. */
 export function useVoiceOnline(): boolean {
@@ -141,7 +201,7 @@ const VOICE_ERROR_TEXT: Record<string, string> = {
   stt_failed: "Не удалось распознать речь. Запишите заново или введите текст.",
   agent_failed: "Ассистент недоступен. Попробуйте позже.",
   agent_invalid: "Ассистент ответил непонятно. Попробуйте переформулировать.",
-  too_long: "Запись длиннее 60 секунд. Запишите короче.",
+  too_long: "Запись слишком длинная. Запишите короче.",
   rate_limited: "Слишком много голосовых запросов. Подождите немного и попробуйте снова.",
   plan_changed: "План изменился, пока предложение ждало. Обновите неделю и попросите ещё раз.",
   shop_changed: "Список «Купить» изменился. Обновите его и попросите ещё раз.",

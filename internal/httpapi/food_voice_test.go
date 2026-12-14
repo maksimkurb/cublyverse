@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/base64"
+	"encoding/binary"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -12,6 +13,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -354,9 +356,93 @@ func newVoiceStreamServer(t *testing.T, chatContent string) (*httptest.Server, s
 	return newVoiceStreamServerWithChat(t, contentHandler)
 }
 
+// fakeWyomingUtteranceServer is a gigaam-like Wyoming peer for the
+// segmentation test: each connection answers on audio-stop with only the
+// final transcript (no transcript-chunk partials, like the real server),
+// taken from texts by connection order. conns counts accepted connections.
+func fakeWyomingUtteranceServer(t *testing.T, texts []string) (string, *atomic.Int32) {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = ln.Close() })
+	var conns atomic.Int32
+	go func() {
+		for {
+			conn, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			idx := int(conns.Add(1) - 1)
+			go func(conn net.Conn, idx int) {
+				defer conn.Close()
+				br := bufio.NewReader(conn)
+				for {
+					line, err := br.ReadBytes('\n')
+					if err != nil {
+						return
+					}
+					var header struct {
+						Type          string `json:"type"`
+						DataLength    int    `json:"data_length"`
+						PayloadLength int    `json:"payload_length"`
+					}
+					if json.Unmarshal(line, &header) != nil {
+						return
+					}
+					if header.DataLength > 0 {
+						if _, err := io.CopyN(io.Discard, br, int64(header.DataLength)); err != nil {
+							return
+						}
+					}
+					if header.PayloadLength > 0 {
+						if _, err := io.CopyN(io.Discard, br, int64(header.PayloadLength)); err != nil {
+							return
+						}
+					}
+					if header.Type != "audio-stop" {
+						continue
+					}
+					text := texts[min(idx, len(texts)-1)]
+					data, _ := json.Marshal(map[string]string{"text": text})
+					head, _ := json.Marshal(map[string]any{"type": "transcript", "version": "1.8.0", "data_length": len(data)})
+					_, _ = conn.Write(append(head, '\n'))
+					_, _ = conn.Write(data)
+					stop, _ := json.Marshal(map[string]any{"type": "transcript-stop", "version": "1.8.0"})
+					_, _ = conn.Write(append(stop, '\n'))
+					return
+				}
+			}(conn, idx)
+		}
+	}()
+	return ln.Addr().String(), &conns
+}
+
+// voicePCM builds nSpeech loud 100 ms frames followed by nSilence silent
+// frames of PCM16 mono 16 kHz (segmentation v2 test audio).
+func voicePCM(nSpeech, nSilence int) []byte {
+	var pcm []byte
+	frame := make([]byte, 3200)
+	for i := 0; i < 3200; i += 2 {
+		binary.LittleEndian.PutUint16(frame[i:], 12000)
+	}
+	for i := 0; i < nSpeech; i++ {
+		pcm = append(pcm, frame...)
+	}
+	pcm = append(pcm, make([]byte, nSilence*3200)...)
+	return pcm
+}
+
 // newVoiceStreamServerWithChat is newVoiceStreamServer with a scripted chat
 // SSE handler (reasoning/tool fixtures).
 func newVoiceStreamServerWithChat(t *testing.T, chatHandler http.HandlerFunc) (*httptest.Server, string, *store.Store) {
+	return newVoiceStreamServerWithChatSTT(t, chatHandler, fakeWyomingStreamServer(t))
+}
+
+// newVoiceStreamServerWithChatSTT is newVoiceStreamServerWithChat over the
+// given Wyoming STT address.
+func newVoiceStreamServerWithChatSTT(t *testing.T, chatHandler http.HandlerFunc, wyomingAddr string) (*httptest.Server, string, *store.Store) {
 	t.Helper()
 	ctx := context.Background()
 	url := testdb.StartMigrated(t)
@@ -394,7 +480,7 @@ func newVoiceStreamServerWithChat(t *testing.T, chatHandler http.HandlerFunc) (*
 	chat := httptest.NewServer(chatHandler)
 	t.Cleanup(chat.Close)
 	svc := food.New(st, wss, food.WithNotifier(food.NewPgNotifier(st)), food.WithVoice(
-		agent.NewSTT(agent.Config{BaseURL: "tcp://" + fakeWyomingStreamServer(t), Protocol: "wyoming", Timeout: 5 * time.Second}),
+		agent.NewSTT(agent.Config{BaseURL: "tcp://" + wyomingAddr, Protocol: "wyoming", Timeout: 5 * time.Second}),
 		agent.NewChat(agent.Config{BaseURL: chat.URL, Model: "agent", Timeout: 5 * time.Second}),
 	))
 	server := httptest.NewServer(New(Deps{
@@ -408,7 +494,7 @@ func newVoiceStreamServerWithChat(t *testing.T, chatHandler http.HandlerFunc) (*
 
 func voiceStreamPost(t *testing.T, url string) []map[string]any {
 	t.Helper()
-	req, err := http.NewRequest(http.MethodPost, url, strings.NewReader(string(make([]byte, 3200))))
+	req, err := http.NewRequest(http.MethodPost, url, strings.NewReader(string(voicePCM(10, 0))))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -553,5 +639,142 @@ func TestFoodVoiceStreamReasoningAndToolEvents(t *testing.T) {
 	}
 	if len(order) == 0 || order[len(order)-1] != "done" {
 		t.Fatalf("event order = %v, want done last", order)
+	}
+}
+
+// TestFoodVoiceStreamSegmentedPartialBeforeEOF is the streaming voice v2
+// core scenario: the STT never emits partials during speech (gigaam), so
+// the server segments by silence — after the first utterance's hangover
+// the client must already hold a cumulative partial while the upload is
+// still open; closing the upload finalises the second segment, the full
+// transcript and the agent answer.
+func TestFoodVoiceStreamSegmentedPartialBeforeEOF(t *testing.T) {
+	chatHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		flusher, _ := w.(http.Flusher)
+		content := `{"reply":"Записала.","ops":[{"op":"shop.add","week":"2026-12-14","name":"молоко"}],"memories":[]}`
+		chunk, _ := json.Marshal(map[string]any{
+			"choices": []any{map[string]any{"delta": map[string]any{"content": content}}},
+		})
+		fmt.Fprintf(w, "data: %s\n\n", chunk)
+		if flusher != nil {
+			flusher.Flush()
+		}
+		_, _ = w.Write([]byte("data: [DONE]\n\n"))
+	})
+	addr, conns := fakeWyomingUtteranceServer(t, []string{"кончилось", "молоко"})
+	server, space, _ := newVoiceStreamServerWithChatSTT(t, chatHandler, addr)
+
+	pr, pw := io.Pipe()
+	url := server.URL + "/api/v1/workspaces/" + space + "/food/voice/stream?screen=home&week=2026-12-14"
+	req, err := http.NewRequest(http.MethodPost, url, pr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "audio/L16; rate=16000; channels=1")
+	req.Header.Set("Authorization", "Bearer good")
+	type respResult struct {
+		resp *http.Response
+		err  error
+	}
+	respCh := make(chan respResult, 1)
+	go func() {
+		resp, err := http.DefaultClient.Do(req)
+		respCh <- respResult{resp: resp, err: err}
+	}()
+	writeErr := make(chan error, 1)
+	go func() {
+		// First utterance: 5 speech frames + 7 hangover silence frames.
+		if _, err := pw.Write(voicePCM(5, 7)); err != nil {
+			writeErr <- err
+			return
+		}
+		writeErr <- nil
+	}()
+	var resp *http.Response
+	select {
+	case res := <-respCh:
+		if res.err != nil {
+			t.Fatalf("POST: %v", res.err)
+		}
+		resp = res.resp
+	case <-time.After(15 * time.Second):
+		t.Fatal("no response headers before upload EOF: partial was not streamed live")
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		raw, _ := io.ReadAll(resp.Body)
+		t.Fatalf("status = %d, want 200: %s", resp.StatusCode, raw)
+	}
+	reader := bufio.NewReader(resp.Body)
+	readLine := func() map[string]any {
+		t.Helper()
+		type lineResult struct {
+			line string
+			err  error
+		}
+		ch := make(chan lineResult, 1)
+		go func() {
+			line, err := reader.ReadString('\n')
+			ch <- lineResult{line: line, err: err}
+		}()
+		select {
+		case res := <-ch:
+			if res.err != nil {
+				t.Fatalf("read NDJSON line: %v (partial %q)", res.err, res.line)
+			}
+			var parsed map[string]any
+			if err := json.Unmarshal([]byte(strings.TrimSpace(res.line)), &parsed); err != nil {
+				t.Fatalf("NDJSON line is not JSON: %q (%v)", res.line, err)
+			}
+			return parsed
+		case <-time.After(15 * time.Second):
+			t.Fatal("timed out waiting for an NDJSON line")
+			return nil
+		}
+	}
+
+	// The cumulative partial for segment 1 arrives while the upload is
+	// still open (pw not closed yet).
+	first := readLine()
+	if first["type"] != "partial" || first["text"] != "кончилось" {
+		t.Fatalf("first line = %v, want cumulative partial of segment 1", first)
+	}
+	if err := <-writeErr; err != nil {
+		t.Fatalf("write segment 1: %v", err)
+	}
+
+	// Second utterance, then EOF finalises it.
+	if _, err := pw.Write(voicePCM(4, 0)); err != nil {
+		t.Fatalf("write segment 2: %v", err)
+	}
+	if err := pw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	var transcript string
+	var sawDone bool
+	for i := 0; i < 10 && !sawDone; i++ {
+		line := readLine()
+		switch line["type"] {
+		case "transcript":
+			transcript, _ = line["text"].(string)
+		case "done":
+			sawDone = true
+			outcome, _ := line["outcome"].(map[string]any)
+			if outcome["transcript"] != "кончилось молоко" {
+				t.Errorf("done transcript = %v, want the cumulative text", outcome["transcript"])
+			}
+		case "error":
+			t.Fatalf("unexpected error line %v", line)
+		}
+	}
+	if !sawDone {
+		t.Fatal("no done line after upload EOF")
+	}
+	if transcript != "кончилось молоко" {
+		t.Errorf("transcript line = %q, want full cumulative text", transcript)
+	}
+	if got := conns.Load(); got != 2 {
+		t.Errorf("Wyoming connections = %d, want one per segment (2)", got)
 	}
 }

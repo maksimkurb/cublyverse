@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactElement } from "react";
 
@@ -102,6 +102,45 @@ function installAudio() {
 
 function dropAudio() {
   delete (window as unknown as { MediaRecorder?: unknown }).MediaRecorder;
+}
+
+/** Installs a fake WebAudio capture (48 kHz); returns its context class. */
+function installFakeAudioContext() {
+  class FakeProcessor {
+    onaudioprocess: ((event: { inputBuffer: { getChannelData: (ch: number) => Float32Array } }) => void) | null = null;
+    connect() {}
+    disconnect() {}
+  }
+  class FakeAudioContext {
+    static lastProcessor: FakeProcessor | null = null;
+    sampleRate = 48000;
+    destination = {};
+    createMediaStreamSource() {
+      return { connect() {}, disconnect() {} };
+    }
+    createScriptProcessor() {
+      const processor = new FakeProcessor();
+      FakeAudioContext.lastProcessor = processor;
+      return processor;
+    }
+    resume() {
+      return Promise.resolve();
+    }
+    close() {
+      return Promise.resolve();
+    }
+  }
+  (window as unknown as { AudioContext?: unknown }).AudioContext = FakeAudioContext;
+  return FakeAudioContext;
+}
+
+/** Feeds one captured frame (4800 samples at 48 kHz = 100 ms at 16 kHz). */
+function feedAudioFrame(ctx: { lastProcessor: { onaudioprocess: ((e: { inputBuffer: { getChannelData: (ch: number) => Float32Array } }) => void) | null } | null }, amplitude: number) {
+  act(() => {
+    ctx.lastProcessor?.onaudioprocess?.({
+      inputBuffer: { getChannelData: () => new Float32Array(4800).fill(amplitude) },
+    });
+  });
 }
 
 function sseResponse(frames: string[]): Response {
@@ -413,6 +452,104 @@ describe("VoiceSheet", () => {
       expect(typeof sent.audio_base64).toBe("string");
     } finally {
       delete holder.AudioContext;
+    }
+  });
+
+  it("auto-stops after 2 s of silence following speech and closes the upload", async () => {
+    const FakeAudioContext = installFakeAudioContext();
+    const holder = window as unknown as { AudioContext?: unknown };
+    const proposal = makeProposal();
+    const encoder = new TextEncoder();
+    const releases: Array<() => void> = [];
+    let uploadClosed = false;
+    const fetchMock = vi.fn<(url: string, init: RequestInit) => Promise<Response>>((url, init) => {
+      if (!url.includes("/food/voice/stream")) {
+        return Promise.reject(new Error(`unexpected url ${url}`));
+      }
+      // Drain the upload body: its close proves the stream was closed.
+      const body = init.body as ReadableStream<Uint8Array>;
+      void (async () => {
+        const reader = body.getReader();
+        for (;;) {
+          const { done } = await reader.read();
+          if (done) {
+            uploadClosed = true;
+            break;
+          }
+        }
+      })();
+      const responseBody = new ReadableStream<Uint8Array>({
+        start(controller) {
+          const emit = (line: unknown) => controller.enqueue(encoder.encode(JSON.stringify(line) + "\n"));
+          emit({ type: "partial", text: "замени" });
+          releases.push(() => emit({ type: "partial", text: "замени пятницу" }));
+          releases.push(() => {
+            emit({ type: "transcript", text: "замени пятницу" });
+            emit({ type: "done", outcome: { transcript: "замени пятницу", reply: "Заменю.", proposal } });
+            controller.close();
+          });
+        },
+      });
+      return Promise.resolve(new Response(responseBody, { status: 200, headers: { "Content-Type": "application/x-ndjson" } }));
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      renderWithProviders(<VoiceMic workspaceId="space-1" screen="week" week="2026-12-14" />);
+      fireEvent.click(screen.getByRole("button", { name: "Голосовой ввод" }));
+      expect(await screen.findByRole("button", { name: "Стоп" })).toBeInTheDocument();
+      // Silence before any speech never auto-stops (2.5 s of it here).
+      for (let i = 0; i < 25; i++) {
+        feedAudioFrame(FakeAudioContext, 0);
+      }
+      expect(screen.getByRole("button", { name: "Стоп" })).toBeInTheDocument();
+      // Speech, then 1.9 s of silence: still recording.
+      feedAudioFrame(FakeAudioContext, 0.5);
+      for (let i = 0; i < 19; i++) {
+        feedAudioFrame(FakeAudioContext, 0);
+      }
+      expect(screen.getByRole("button", { name: "Стоп" })).toBeInTheDocument();
+      // The 20th silent frame completes 2.0 s: auto-stop without a tap.
+      feedAudioFrame(FakeAudioContext, 0);
+      expect(await screen.findByText("Думаю…")).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Стоп" })).not.toBeInTheDocument();
+      await waitFor(() => expect(uploadClosed).toBe(true));
+      // Cumulative partials replace the live line wholesale.
+      expect(await screen.findByText("«замени»")).toBeInTheDocument();
+      act(() => releases[0]?.());
+      expect(await screen.findByText("«замени пятницу»")).toBeInTheDocument();
+      expect(screen.queryByText("«замени»")).not.toBeInTheDocument();
+      act(() => releases[1]?.());
+      expect(await screen.findByText("План, 18 дек. Ужин: пусто → Блюдо recipe-2, 2 порции")).toBeInTheDocument();
+    } finally {
+      delete holder.AudioContext;
+    }
+  });
+
+  it("shows elapsed time beyond 60 seconds and keeps recording (no cap)", async () => {
+    const holder = window as unknown as { AudioContext?: unknown };
+    delete holder.AudioContext;
+    installAudio();
+    const fetchMock = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(async () => {
+      throw new Error("recording must not stop at 60 s");
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    vi.useFakeTimers();
+    try {
+      renderWithProviders(<VoiceMic workspaceId="space-1" screen="week" week="2026-12-14" />);
+      fireEvent.click(screen.getByRole("button", { name: "Голосовой ввод" }));
+      // Let the getUserMedia promise resolve and the recorder start.
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(screen.getByRole("button", { name: "Стоп" })).toBeInTheDocument();
+      act(() => {
+        vi.advanceTimersByTime(61_000);
+      });
+      expect(screen.getByText(/Запись 1:01\./)).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Стоп" })).toBeInTheDocument();
+      expect(fetchMock).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
     }
   });
 

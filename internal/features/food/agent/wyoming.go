@@ -60,6 +60,14 @@ func (c *STT) wyomingTranscribe(ctx context.Context, audio []byte, mimeType stri
 	}
 	ctx, cancel := context.WithTimeout(ctx, c.b.cfg.Timeout)
 	defer cancel()
+	return c.transcribeUtteranceStream(ctx, format, pcm)
+}
+
+// transcribeUtteranceStream runs one utterance over a fresh Wyoming
+// connection through TranscribeStream and collects the final transcript
+// (falling back to the accumulated transcript-chunks). The caller's
+// context bounds the whole utterance.
+func (c *STT) transcribeUtteranceStream(ctx context.Context, format AudioFormat, pcm []byte) (string, error) {
 	frames := make(chan []byte, 4)
 	go func() {
 		defer close(frames)
@@ -162,6 +170,13 @@ func (c *STT) wyomingStream(ctx context.Context, format AudioFormat, frames <-ch
 				writeErr <- err
 				return
 			}
+			// A long utterance still being spoken must not die at the
+			// idle deadline set at connect: streaming voice v2 segments
+			// are pause-bounded, but one long run-on segment may exceed
+			// the idle budget without any server event. Writes refresh
+			// the deadline; after audio-stop no writes happen, so the
+			// inference wait stays bounded by the idle timeout.
+			c.refreshDeadline(ctx, conn)
 		}
 		if !started {
 			if err := writeWyomingEvent(w, "audio-start", audioData(format, 0), nil); err != nil {

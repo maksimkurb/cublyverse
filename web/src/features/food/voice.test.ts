@@ -7,8 +7,8 @@ import {
   canStreamVoiceUpload,
   describeProposalOp,
   encodeWAV,
+  frameRMS,
   floatToPCM16,
-  MAX_VOICE_SECONDS,
   parseVoiceEvent,
   parseVoiceNDJSONBuffer,
   parseVoiceStreamBuffer,
@@ -16,6 +16,7 @@ import {
   resampleLinear,
   sendFoodVoiceRequest,
   sendFoodVoiceStream,
+  VoiceSilenceTracker,
   voiceErrorText,
   voiceHttpError,
 } from "./voice";
@@ -28,10 +29,6 @@ function op(partial: Partial<FoodProposalOp> & { op: string }): FoodProposalOp {
 }
 
 describe("voice MIME probing", () => {
-  it("caps recordings at 60 seconds", () => {
-    expect(MAX_VOICE_SECONDS).toBe(60);
-  });
-
   it("prefers opus in webm, then webm, then mp4", () => {
     expect(pickVoiceMime({ isTypeSupported: (mime) => mime === "audio/webm;codecs=opus" })).toBe("audio/webm;codecs=opus");
     expect(pickVoiceMime({ isTypeSupported: (mime) => mime === "audio/webm" })).toBe("audio/webm");
@@ -68,7 +65,7 @@ describe("voice error texts", () => {
     expect(voiceErrorText("stt_failed")).toMatch("распознать");
     expect(voiceErrorText("agent_failed")).toMatch("недоступен");
     expect(voiceErrorText("agent_invalid")).toMatch("непонятно");
-    expect(voiceErrorText("too_long")).toMatch("60 секунд");
+    expect(voiceErrorText("too_long")).toMatch("слишком длинная");
     expect(voiceErrorText("rate_limited")).toMatch("Слишком много");
     expect(voiceErrorText("plan_changed")).toMatch("План изменился");
     expect(voiceErrorText("shop_changed")).toMatch("«Купить» изменился");
@@ -263,6 +260,58 @@ describe("PCM16 helpers", () => {
     expect(view.getUint16(22, true)).toBe(1);
     expect(view.getUint32(40, true)).toBe(4);
     expect(wav.length).toBe(48);
+  });
+});
+
+describe("silence auto-stop tracker", () => {
+  // One 100 ms frame at 16 kHz.
+  const frame = (amplitude: number) => new Float32Array(1600).fill(amplitude);
+
+  it("computes frame RMS as a fraction of full scale", () => {
+    expect(frameRMS(new Float32Array(0))).toBe(0);
+    expect(frameRMS(frame(0))).toBe(0);
+    expect(frameRMS(frame(0.5))).toBeCloseTo(0.5);
+    expect(frameRMS(new Float32Array([0.3, -0.4]))).toBeCloseTo(Math.sqrt((0.09 + 0.16) / 2));
+  });
+
+  it("never stops before the first speech", () => {
+    const tracker = new VoiceSilenceTracker();
+    for (let i = 0; i < 40; i++) {
+      expect(tracker.feed(frame(0))).toBe(false);
+    }
+    expect(tracker.heardSpeech).toBe(false);
+  });
+
+  it("stops after 2 s of silence following speech, not sooner", () => {
+    const tracker = new VoiceSilenceTracker();
+    expect(tracker.feed(frame(0.5))).toBe(false);
+    for (let i = 0; i < 19; i++) {
+      expect(tracker.feed(frame(0))).toBe(false); // 1.9 s
+    }
+    expect(tracker.feed(frame(0))).toBe(true); // 2.0 s
+  });
+
+  it("resets the silence run when speech resumes below the limit", () => {
+    const tracker = new VoiceSilenceTracker();
+    tracker.feed(frame(0.5));
+    for (let i = 0; i < 15; i++) {
+      tracker.feed(frame(0)); // 1.5 s
+    }
+    tracker.feed(frame(0.5)); // speech again
+    for (let i = 0; i < 19; i++) {
+      expect(tracker.feed(frame(0))).toBe(false);
+    }
+    expect(tracker.feed(frame(0))).toBe(true);
+  });
+
+  it("treats below-threshold hum as silence", () => {
+    const tracker = new VoiceSilenceTracker();
+    tracker.feed(frame(0.5));
+    for (let i = 0; i < 20; i++) {
+      tracker.feed(frame(0.01)); // RMS 0.01 < 0.02 threshold
+    }
+    // The 20th hum frame completed the 2 s run, so it already fired.
+    expect(tracker.heardSpeech).toBe(true);
   });
 });
 

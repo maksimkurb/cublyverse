@@ -1,17 +1,23 @@
 package food
 
-// Streaming voice (owner refinement, DESIGN §7): PCM frames are pumped to
-// the STT while recognition partials stream back, then the agent answer
-// streams reply deltas; the validated result is the same proposal the
-// one-shot flow stores. Nothing is written before validation passes.
+// Streaming voice v2 (owner refinement, DESIGN §7): the PCM stream is
+// split by silence into utterances (voice_segment.go), each utterance runs
+// over its own STT connection and yields a cumulative partial, then the
+// agent answer streams reply deltas; the validated result is the same
+// proposal the one-shot flow stores. Nothing is written before validation
+// passes. There is no duration limit for the speaker: the only bounds are
+// the 900 s overall safety timeout of the HTTP handler and the matching
+// audio cap below.
 //
-// Degradation: an STT that emits no partials yields only the transcript
-// event; a chat endpoint without SSE falls back to the one-shot Complete
-// (single done, no deltas or one extracted delta); an STT without a
-// streaming client buffers the frames and transcribes in one shot.
+// Degradation: an STT without a streaming client segments the buffered
+// stream and transcribes segment by segment; a chat endpoint without SSE
+// falls back to the one-shot Complete (single done, no deltas or one
+// extracted delta).
 
 import (
+	"bytes"
 	"context"
+	"encoding/binary"
 	"errors"
 	"strings"
 	"time"
@@ -21,9 +27,16 @@ import (
 )
 
 // ErrVoiceTooLong is the cancellation cause the HTTP layer uses when the
-// streamed audio exceeds VoiceMaxAudioBytes; the service maps it to the
-// too_long voice error.
+// streamed audio exceeds VoiceStreamMaxAudioBytes; the service maps it to
+// the too_long voice error.
 var ErrVoiceTooLong = errors.New("food voice: audio too long")
+
+// VoiceStreamMaxAudioBytes caps one streamed request at the 900 s hard
+// safety bound (PCM16 mono 16 kHz = 32000 bytes/s), aligned with the HTTP
+// handler's overall stream timeout. It is a safety cap, not a speaking
+// limit: normal requests end by pause (client auto-stop) or the stop
+// button long before it.
+const VoiceStreamMaxAudioBytes = 900 * 16000 * 2
 
 // VoiceStreamInput is one streaming voice request: raw PCM16LE mono
 // 16000 Hz frames until the channel closes, plus the screen context.
@@ -47,6 +60,12 @@ type VoiceStreamEvent struct {
 // streamTranscriber is the streaming STT surface; *agent.STT implements it.
 type streamTranscriber interface {
 	TranscribeStream(ctx context.Context, format agent.AudioFormat, frames <-chan []byte, events chan<- agent.TranscriptEvent) error
+}
+
+// utteranceTranscriber is the one-shot-per-utterance STT surface used by the
+// buffered fallback for clients without streaming; *agent.STT implements it.
+type utteranceTranscriber interface {
+	TranscribeUtterance(ctx context.Context, format agent.AudioFormat, pcm []byte) (string, error)
 }
 
 // streamChat is the streaming chat surface; *agent.Chat implements it.
@@ -118,79 +137,335 @@ func (s *Service) VoiceStream(ctx context.Context, userID, workspaceID string, i
 	return s.storeVoiceProposal(ctx, userID, workspaceID, screen, transcript, answer)
 }
 
-// streamTranscript pumps the frames through the streaming STT (or buffers
-// them for a one-shot client) and forwards partials. The 2 MB cap is
-// enforced by the HTTP pump cancelling the context with ErrVoiceTooLong;
-// the buffer fallback enforces it here too.
+// streamTranscript recognises the streamed audio by silence segmentation
+// (streaming voice v2, DESIGN §7): the cluster STT emits nothing until
+// audio-stop, so the PCM stream is split into utterances by energy VAD and
+// each utterance runs over its own STT connection, forwarded live from the
+// moment the segment qualifies (300 ms of speech). After every segment a
+// cumulative partial is emitted; upload EOF finalises the trailing segment
+// and yields the full transcript. The 900 s / VoiceStreamMaxAudioBytes cap
+// is enforced by the HTTP pump cancelling the context with ErrVoiceTooLong
+// and re-checked here.
 func (s *Service) streamTranscript(ctx context.Context, frames <-chan []byte, emit func(VoiceStreamEvent)) (string, error) {
 	format := agent.AudioFormat{Rate: 16000, Width: 2, Channels: 1}
 	if stt, ok := s.voiceSTT.(streamTranscriber); ok {
-		events := make(chan agent.TranscriptEvent, 8)
-		done := make(chan error, 1)
-		go func() { done <- stt.TranscribeStream(ctx, format, frames, events) }()
-		var final string
-		collect := func(ev agent.TranscriptEvent) {
-			if ev.Final {
-				final = ev.Text
-				emit(VoiceStreamEvent{Kind: "transcript", Text: strings.TrimSpace(ev.Text)})
-			} else if ev.Text != "" {
-				emit(VoiceStreamEvent{Kind: "partial", Text: ev.Text})
-			}
-		}
-		for {
-			select {
-			case ev, open := <-events:
-				if !open {
-					events = nil
-					continue
-				}
-				collect(ev)
-			case err := <-done:
-				if err != nil {
-					if errors.Is(context.Cause(ctx), ErrVoiceTooLong) {
-						return "", voiceErr(VoiceTooLong)
+		return s.segmentedStreamTranscript(ctx, stt, format, frames, emit)
+	}
+	return s.bufferedStreamTranscript(ctx, format, frames, emit)
+}
+
+// streamTranscriptError maps a segmentation failure to a voice error: the
+// too-long cancellation keeps its code, anything else is an STT failure.
+func streamTranscriptError(ctx context.Context, err error) error {
+	if errors.Is(context.Cause(ctx), ErrVoiceTooLong) {
+		return voiceErr(VoiceTooLong)
+	}
+	var verr *VoiceError
+	if errors.As(err, &verr) {
+		return verr
+	}
+	return voiceErr(VoiceSTTFailed)
+}
+
+// eachVoiceFrame slices the incoming chunks into 100 ms frames and calls fn
+// per frame; a trailing partial frame at EOF is delivered as the last short
+// frame, then fn(nil) signals EOF (the flush hook).
+func eachVoiceFrame(ctx context.Context, frames <-chan []byte, fn func(frame []byte) error) error {
+	var carry []byte
+	for {
+		select {
+		case frame, ok := <-frames:
+			if !ok {
+				if len(carry) > 0 {
+					if err := fn(append([]byte(nil), carry...)); err != nil {
+						return err
 					}
-					return "", voiceErr(VoiceSTTFailed)
 				}
-				// The final event may still sit in the buffer when the
-				// stream ends: drain before deciding.
-				for {
-					select {
-					case ev, open := <-events:
-						if !open {
-							events = nil
-						} else {
-							collect(ev)
-							continue
-						}
-					default:
-					}
-					break
-				}
-				if strings.TrimSpace(final) == "" {
-					return "", voiceErr(VoiceSTTFailed)
-				}
-				return strings.TrimSpace(final), nil
+				return fn(nil)
 			}
+			carry = append(carry, frame...)
+			for len(carry) >= VoiceFrameBytes {
+				frame := append([]byte(nil), carry[:VoiceFrameBytes]...)
+				rest := append([]byte(nil), carry[VoiceFrameBytes:]...)
+				carry = rest
+				if err := fn(frame); err != nil {
+					return err
+				}
+				if ctx.Err() != nil {
+					return ctx.Err()
+				}
+			}
+		case <-ctx.Done():
+			return ctx.Err()
 		}
 	}
-	var audio []byte
-	for frame := range frames {
-		audio = append(audio, frame...)
-		if len(audio) > VoiceMaxAudioBytes {
+}
+
+// joinVoiceParts joins recognised segment texts into the cumulative
+// transcript (single spaces, empty segments skipped).
+func joinVoiceParts(parts []string) string {
+	var kept []string
+	for _, part := range parts {
+		if text := strings.TrimSpace(part); text != "" {
+			kept = append(kept, text)
+		}
+	}
+	return strings.Join(kept, " ")
+}
+
+// segmentedStreamTranscript is the live path: one TranscribeStream per
+// qualified utterance, frames forwarded as they arrive, the final
+// transcript collected per segment, cumulative partials emitted after each
+// segment (and on intra-segment transcript-chunk events of engines that
+// emit them).
+func (s *Service) segmentedStreamTranscript(ctx context.Context, stt streamTranscriber, format agent.AudioFormat, frames <-chan []byte, emit func(VoiceStreamEvent)) (string, error) {
+	type segResult struct {
+		final, chunk string
+		chunkEmitted bool
+		err          error
+	}
+	seg := NewSegmenter()
+	var parts []string
+	var pending [][]byte // pre-qualification frames of the current segment
+	inSegment := false
+	var total int64
+	var transcript string
+
+	var segFrames chan []byte
+	var segResultCh chan segResult
+	var segCancel context.CancelFunc
+
+	openSegment := func() {
+		segFrames = make(chan []byte, 64)
+		events := make(chan agent.TranscriptEvent, 8)
+		result := make(chan segResult, 1)
+		segResultCh = result
+		prev := joinVoiceParts(parts)
+		segCtx, cancel := context.WithCancel(ctx)
+		segCancel = cancel
+		done := make(chan error, 1)
+		// Capture the channel locally: the outer variable is cleared by
+		// finishSegment on the feeding goroutine.
+		framesCh := segFrames
+		go func() { done <- stt.TranscribeStream(segCtx, format, framesCh, events) }()
+		go func() {
+			var res segResult
+			for ev := range events {
+				if ev.Final {
+					res.final = ev.Text
+				} else if strings.TrimSpace(ev.Text) != "" {
+					res.chunk = ev.Text
+					res.chunkEmitted = true
+					text := strings.TrimSpace(ev.Text)
+					if prev != "" {
+						text = prev + " " + text
+					}
+					emit(VoiceStreamEvent{Kind: "partial", Text: text})
+				}
+			}
+			res.err = <-done
+			result <- res
+			cancel()
+		}()
+	}
+
+	sendFrame := func(frame []byte) error {
+		select {
+		case segFrames <- append([]byte(nil), frame...):
+			return nil
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+
+	// finishSegment closes the current segment's frame channel (audio-stop)
+	// and waits for its transcript. At hangover it emits the cumulative
+	// partial; at EOF the caller emits the transcript event.
+	finishSegment := func(atHangover bool) error {
+		close(segFrames)
+		segFrames = nil
+		res := <-segResultCh
+		segResultCh = nil
+		if segCancel != nil {
+			segCancel()
+			segCancel = nil
+		}
+		if res.err != nil {
+			return res.err
+		}
+		text := strings.TrimSpace(res.final)
+		if text == "" {
+			text = strings.TrimSpace(res.chunk)
+		}
+		if text == "" {
+			return nil
+		}
+		parts = append(parts, text)
+		if atHangover && !res.chunkEmitted {
+			emit(VoiceStreamEvent{Kind: "partial", Text: joinVoiceParts(parts)})
+		}
+		return nil
+	}
+
+	err := eachVoiceFrame(ctx, frames, func(frame []byte) error {
+		if frame == nil { // upload EOF: finalise the trailing segment
+			seg.Flush()
+			if segFrames != nil {
+				if err := finishSegment(false); err != nil {
+					return err
+				}
+			}
+			transcript = joinVoiceParts(parts)
+			if transcript == "" {
+				return voiceErr(VoiceSTTFailed)
+			}
+			emit(VoiceStreamEvent{Kind: "transcript", Text: transcript})
+			return nil
+		}
+		total += int64(len(frame))
+		if total > VoiceStreamMaxAudioBytes {
+			return voiceErr(VoiceTooLong)
+		}
+		action := seg.Feed(frame)
+		if action.Started {
+			inSegment = true
+			pending = nil
+		}
+		if !inSegment {
+			return nil
+		}
+		if segFrames == nil {
+			pending = append(pending, frame)
+			if action.Qualified {
+				openSegment()
+				for _, buffered := range pending {
+					if err := sendFrame(buffered); err != nil {
+						return err
+					}
+				}
+				pending = nil
+			}
+		} else if err := sendFrame(frame); err != nil {
+			return err
+		}
+		if action.Ended != nil {
+			if err := finishSegment(true); err != nil {
+				return err
+			}
+			inSegment = false
+			pending = nil
+		}
+		if action.Discarded {
+			inSegment = false
+			pending = nil
+		}
+		return nil
+	})
+	if err != nil {
+		if segCancel != nil {
+			segCancel()
+		}
+		// Best-effort decode of the too-long cause.
+		if errors.Is(context.Cause(ctx), ErrVoiceTooLong) {
 			return "", voiceErr(VoiceTooLong)
 		}
+		var verr *VoiceError
+		if errors.As(err, &verr) {
+			return "", verr
+		}
+		return "", streamTranscriptError(ctx, err)
 	}
-	if len(audio) == 0 {
+	return transcript, nil
+}
+
+// bufferedStreamTranscript is the fallback for an STT without a streaming
+// client: the stream is segmented by the same VAD, then each utterance is
+// recognised in one shot (TranscribeUtterance when available, else the
+// one-shot Transcribe of a WAV-wrapped segment). Cumulative partials are
+// emitted after each segment exactly like the live path.
+func (s *Service) bufferedStreamTranscript(ctx context.Context, format agent.AudioFormat, frames <-chan []byte, emit func(VoiceStreamEvent)) (string, error) {
+	seg := NewSegmenter()
+	var allFrames [][]byte
+	var segments []VoiceSegment
+	var total int64
+	err := eachVoiceFrame(ctx, frames, func(frame []byte) error {
+		if frame == nil {
+			if ended := seg.Flush(); ended != nil {
+				segments = append(segments, *ended)
+			}
+			return nil
+		}
+		total += int64(len(frame))
+		if total > VoiceStreamMaxAudioBytes {
+			return voiceErr(VoiceTooLong)
+		}
+		allFrames = append(allFrames, frame)
+		if action := seg.Feed(frame); action.Ended != nil {
+			segments = append(segments, *action.Ended)
+		}
+		return nil
+	})
+	if err != nil {
+		return "", streamTranscriptError(ctx, err)
+	}
+	if len(segments) == 0 {
 		return "", voiceErr(VoiceSTTFailed)
 	}
-	text, err := s.voiceSTT.Transcribe(ctx, audio, "audio/wav")
-	if err != nil || strings.TrimSpace(text) == "" {
+	var parts []string
+	for _, segment := range segments {
+		var pcm []byte
+		for _, frame := range allFrames[segment.StartFrame:segment.EndFrame] {
+			pcm = append(pcm, frame...)
+		}
+		text, err := s.transcribeSegment(ctx, format, pcm)
+		if err != nil {
+			return "", streamTranscriptError(ctx, err)
+		}
+		if strings.TrimSpace(text) == "" {
+			continue
+		}
+		parts = append(parts, text)
+		emit(VoiceStreamEvent{Kind: "partial", Text: joinVoiceParts(parts)})
+	}
+	transcript := joinVoiceParts(parts)
+	if transcript == "" {
 		return "", voiceErr(VoiceSTTFailed)
 	}
-	text = strings.TrimSpace(text)
-	emit(VoiceStreamEvent{Kind: "transcript", Text: text})
-	return text, nil
+	emit(VoiceStreamEvent{Kind: "transcript", Text: transcript})
+	return transcript, nil
+}
+
+// transcribeSegment recognises one utterance on the buffered path.
+func (s *Service) transcribeSegment(ctx context.Context, format agent.AudioFormat, pcm []byte) (string, error) {
+	if utt, ok := s.voiceSTT.(utteranceTranscriber); ok {
+		return utt.TranscribeUtterance(ctx, format, pcm)
+	}
+	return s.voiceSTT.Transcribe(ctx, encodeSegmentWAV(format, pcm), "audio/wav")
+}
+
+// encodeSegmentWAV wraps raw PCM16LE in a minimal WAV container (the
+// buffered fallback's one-shot Transcribe expects a container or a raw
+// stream its client understands; WAV is understood by both clients).
+func encodeSegmentWAV(format agent.AudioFormat, pcm []byte) []byte {
+	if format.Rate <= 0 {
+		format = agent.AudioFormat{Rate: 16000, Width: 2, Channels: 1}
+	}
+	block := format.Width * format.Channels
+	var buf bytes.Buffer
+	buf.WriteString("RIFF")
+	_ = binary.Write(&buf, binary.LittleEndian, uint32(36+len(pcm)))
+	buf.WriteString("WAVEfmt ")
+	_ = binary.Write(&buf, binary.LittleEndian, uint32(16))
+	_ = binary.Write(&buf, binary.LittleEndian, uint16(1))
+	_ = binary.Write(&buf, binary.LittleEndian, uint16(format.Channels))
+	_ = binary.Write(&buf, binary.LittleEndian, uint32(format.Rate))
+	_ = binary.Write(&buf, binary.LittleEndian, uint32(format.Rate*block))
+	_ = binary.Write(&buf, binary.LittleEndian, uint16(block))
+	_ = binary.Write(&buf, binary.LittleEndian, uint16(format.Width*8))
+	buf.WriteString("data")
+	_ = binary.Write(&buf, binary.LittleEndian, uint32(len(pcm)))
+	buf.Write(pcm)
+	return buf.Bytes()
 }
 
 // streamAgentAnswer runs the voice agent, streaming reply deltas when the

@@ -2084,7 +2084,10 @@ a.wish-link:focus-visible {
 /* Generation progress: the slot keeps its height while idle, so the bar
    appearing under the pager never shifts the week. */
 .food-week__generation {
-  min-height: 26px;
+  /* Fixed height (not min-height): a wrapping stage label must never change
+     the slot height between polls, or everything below visibly jumps. */
+  height: 26px;
+  overflow: hidden;
 }
 
 .food-genprogress {
@@ -2097,6 +2100,9 @@ a.wish-link:focus-visible {
   font-size: 13px;
   line-height: 16px;
   color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .food-genprogress__track {
@@ -2112,7 +2118,8 @@ a.wish-link:focus-visible {
   height: 100%;
   border-radius: 3px;
   background: var(--violet);
-  transition: width 0.2s ease;
+  /* Polls land every ~1.5 s: glide between stage values instead of snapping. */
+  transition: width 0.5s ease;
 }
 
 .food-genprogress__fill--indeterminate {

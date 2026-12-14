@@ -27,6 +27,10 @@ var ErrNotConfigured = errors.New("agent: endpoint is not configured")
 type Config struct {
 	// BaseURL is the server address without "/v1".
 	BaseURL string
+	// Profile is an optional Hermes gateway profile (FOOD_AGENT_PROFILE):
+	// requests then go to {BaseURL}/p/{Profile}/v1/... — multiplexed
+	// secondary profiles on one Hermes gateway.
+	Profile string
 	APIKey  string
 	Model   string
 	// Timeout bounds one call, connection to last byte. Zero means 30 s.
@@ -47,6 +51,9 @@ func newBase(cfg Config) base {
 		cfg.Timeout = 30 * time.Second
 	}
 	cfg.BaseURL = strings.TrimRight(cfg.BaseURL, "/")
+	if cfg.Profile != "" {
+		cfg.BaseURL += "/p/" + cfg.Profile
+	}
 	client := cfg.HTTPClient
 	if client == nil {
 		client = &http.Client{}

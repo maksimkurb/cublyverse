@@ -273,13 +273,13 @@ func TestFoodConfig(t *testing.T) {
 	cfg, err = LoadFrom(with(map[string]string{
 		"FOOD_STT_BASE_URL": "http://stt:8000/", "FOOD_STT_MODEL": "w",
 		"FOOD_AGENT_BASE_URL": "http://hermes:9", "FOOD_AGENT_MODEL": "h", "FOOD_AGENT_API_KEY": "k",
-		"FOOD_ENRICH_DAILY_LIMIT": "7", "FOOD_IMPORT_SYNC": "1", "FOOD_IMPORT_DELAY": "3s",
+		"FOOD_ENRICH_DAILY_LIMIT": "7", "FOOD_IMPORT_SYNC": "1", "FOOD_IMPORT_DELAY": "3s", "FOOD_AGENT_PROFILE": "food",
 	}))
 	if err != nil {
 		t.Fatal(err)
 	}
 	f = cfg.Food
-	if !f.VoiceEnabled() || f.STT.BaseURL != "http://stt:8000" || f.EnrichModel != "h" || f.EnrichDailyLimit != 7 || !f.ImportSync || f.ImportDelay != 3*time.Second {
+	if !f.VoiceEnabled() || f.STT.BaseURL != "http://stt:8000" || f.EnrichModel != "h" || f.EnrichDailyLimit != 7 || !f.ImportSync || f.ImportDelay != 3*time.Second || f.AgentProfile != "food" {
 		t.Errorf("values = %+v", f)
 	}
 
@@ -292,6 +292,7 @@ func TestFoodConfig(t *testing.T) {
 		"delay":  {"FOOD_IMPORT_DELAY": "1s"},
 		"limit":  {"FOOD_ENRICH_DAILY_LIMIT": "x"},
 		"urlbad": {"FOOD_AGENT_BASE_URL": "not-a-url"},
+		"badprofile": {"FOOD_AGENT_PROFILE": "bad/profile"},
 	} {
 		if _, err := LoadFrom(with(extra)); err == nil {
 			t.Errorf("%s: want error", name)

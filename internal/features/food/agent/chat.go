@@ -299,6 +299,11 @@ func parseStreamDelta(data string, tools map[int]*streamToolAcc) []StreamDelta {
 		out = append(out, StreamDelta{Content: *delta.Content})
 	}
 	for pos, tc := range delta.ToolCalls {
+		if tc.Function.Name == "" && tc.Function.Arguments == "" {
+			// Placeholder tool-call chunks (some providers send an empty
+			// entry first): nothing to accumulate or emit.
+			continue
+		}
 		index := pos
 		if tc.Index != nil {
 			index = *tc.Index

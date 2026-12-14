@@ -414,7 +414,7 @@ export function EmptyState({ title, children }: { title: string; children?: Reac
  * Modal sheet: slides from the bottom on a phone, sits in the centre on a wide
  * screen. Base UI owns focus trapping, Escape and the backdrop.
  */
-export function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+export function Sheet({ title, onClose, className, children }: { title: string; onClose: () => void; className?: string; children: ReactNode }) {
   return (
     <Dialog.Root
       open
@@ -426,7 +426,7 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
     >
       <Dialog.Portal>
         <Dialog.Backdrop className="cv-sheet__backdrop" />
-        <Dialog.Popup className="cv-sheet">
+        <Dialog.Popup className={className ? `cv-sheet ${className}` : "cv-sheet"}>
           <header className="cv-sheet__head">
             <Dialog.Title className="cv-sheet__title">{title}</Dialog.Title>
             <Dialog.Close className="cv-iconbtn" aria-label="Закрыть">

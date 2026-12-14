@@ -261,10 +261,11 @@ func TestStreamIdleTimeoutFloor(t *testing.T) {
 		cfg  Config
 		want time.Duration
 	}{
-		{Config{Timeout: 10 * time.Second}, 30 * time.Second},
-		{Config{Timeout: 45 * time.Second}, 45 * time.Second},
+		{Config{Timeout: 10 * time.Second}, 60 * time.Second},
+		{Config{Timeout: 45 * time.Second}, 60 * time.Second},
+		{Config{Timeout: 90 * time.Second}, 90 * time.Second},
 		{Config{Timeout: 10 * time.Second, StreamIdleTimeout: 150 * time.Millisecond}, 150 * time.Millisecond},
-		{Config{}, 30 * time.Second},
+		{Config{}, 60 * time.Second},
 	}
 	for _, tc := range cases {
 		if got := newBase(tc.cfg).streamIdleTimeout(); got != tc.want {

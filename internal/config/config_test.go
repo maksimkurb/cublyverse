@@ -266,7 +266,7 @@ func TestFoodConfig(t *testing.T) {
 	}
 	f := cfg.Food
 	if f.VoiceEnabled() || f.EnrichDailyLimit != 500 || f.ImportDelay != 2500*time.Millisecond || f.ImportSync ||
-		f.ImportUserAgent != "CublyverseBot/1.0 (+https://cv.example)" || f.STTTimeout != 30*time.Second || f.AgentTimeout != 25*time.Second {
+		f.ImportUserAgent != "CublyverseBot/1.0 (+https://cv.example)" || f.STTTimeout != 120*time.Second || f.AgentTimeout != 25*time.Second {
 		t.Errorf("defaults = %+v", f)
 	}
 

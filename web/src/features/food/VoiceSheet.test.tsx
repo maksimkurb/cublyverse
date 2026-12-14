@@ -203,10 +203,13 @@ describe("VoiceSheet", () => {
     applyMock.mockReturnValue({ mutateAsync: apply, isPending: false } as unknown as ReturnType<typeof useApplyFoodProposal>);
     renderWithProviders(<VoiceMic workspaceId="space-1" screen="week" week="2026-12-14" />);
     fireEvent.click(screen.getByRole("button", { name: "Голосовой ввод" }));
+    // The sheet opens idle (thread empty, orb hint); the big mic starts the turn.
+    expect(screen.getByText("Нажмите микрофон и говорите")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Начать запись" }));
     expect(await screen.findByRole("button", { name: "Стоп" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Стоп" }));
-    // The transcript arrives with the proposal card (events stream in order).
-    expect(await screen.findByText("«замени пятницу»")).toBeInTheDocument();
+    // The transcript arrives as the user bubble with the proposal card at the turn end.
+    expect((await screen.findAllByText("замени пятницу")).some((node) => node.classList.contains("food-voice__bubble--user"))).toBe(true);
     expect(await screen.findByText("План, 18 дек. Ужин: пусто → Блюдо recipe-2, 2 порции")).toBeInTheDocument();
     const sent = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body ?? "{}")) as Record<string, unknown>;
     expect(typeof sent.audio_base64).toBe("string");
@@ -216,7 +219,11 @@ describe("VoiceSheet", () => {
       params: { path: { id: "space-1", pid: "p-9" } },
       body: { skip_memories: [] },
     }));
+    // Applying the proposal keeps the sheet open (back to the idle orb, ready
+    // for the next turn) instead of closing it.
     await waitFor(() => expect(screen.queryByRole("button", { name: "Стоп" })).not.toBeInTheDocument());
+    expect(screen.getByRole("button", { name: "Начать запись" })).toBeInTheDocument();
+    expect(screen.getByText("Нажмите микрофон и говорите")).toBeInTheDocument();
   });
 
   it("shows recognition errors in Russian and resends corrected text", async () => {
@@ -225,6 +232,7 @@ describe("VoiceSheet", () => {
     renderWithProviders(
       <VoiceSheet workspaceId="space-1" screen="shop" week="2026-12-14" currentUserId="user-1" onClose={() => undefined} />,
     );
+    fireEvent.click(screen.getByRole("button", { name: "Начать запись" }));
     expect(await screen.findByRole("button", { name: "Стоп" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Стоп" }));
     expect(await screen.findByText("Не удалось распознать речь. Запишите заново или введите текст.")).toBeInTheDocument();
@@ -312,7 +320,9 @@ describe("VoiceSheet", () => {
     try {
       renderWithProviders(<VoiceMic workspaceId="space-1" screen="week" week="2026-12-14" />);
       fireEvent.click(screen.getByRole("button", { name: "Голосовой ввод" }));
-      expect(await screen.findByText("«замени пят»")).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Начать запись" }));
+      // The cumulative partial renders inside the live user bubble.
+      expect(await screen.findByText("замени пят")).toBeInTheDocument();
       frame();
       fireEvent.click(screen.getByRole("button", { name: "Стоп" }));
       releaseRef.fn?.();
@@ -378,13 +388,14 @@ describe("VoiceSheet", () => {
     try {
       renderWithProviders(<VoiceMic workspaceId="space-1" screen="week" week="2026-12-14" />);
       fireEvent.click(screen.getByRole("button", { name: "Голосовой ввод" }));
+      fireEvent.click(screen.getByRole("button", { name: "Начать запись" }));
       expect(await screen.findByRole("button", { name: "Стоп" })).toBeInTheDocument();
       FakeAudioContext.lastProcessor?.onaudioprocess?.({
         inputBuffer: { getChannelData: () => new Float32Array(4800).fill(0.1) },
       });
       fireEvent.click(screen.getByRole("button", { name: "Стоп" }));
       releases[0]?.();
-      expect(await screen.findByText("смотрю контекст")).toBeInTheDocument();
+      expect(await screen.findByText(/смотрю контекст/)).toBeInTheDocument();
       expect(screen.getByText(/⚙ food_plan/)).toBeInTheDocument();
       releases[1]?.();
       expect(await screen.findByText(/Этап: агент/)).toBeInTheDocument();
@@ -440,6 +451,7 @@ describe("VoiceSheet", () => {
     try {
       renderWithProviders(<VoiceMic workspaceId="space-1" screen="week" week="2026-12-14" />);
       fireEvent.click(screen.getByRole("button", { name: "Голосовой ввод" }));
+      fireEvent.click(screen.getByRole("button", { name: "Начать запись" }));
       expect(await screen.findByRole("button", { name: "Стоп" })).toBeInTheDocument();
       await waitFor(() => expect(FakeAudioContext.lastProcessor).not.toBeNull());
       FakeAudioContext.lastProcessor?.onaudioprocess?.({
@@ -496,6 +508,7 @@ describe("VoiceSheet", () => {
     try {
       renderWithProviders(<VoiceMic workspaceId="space-1" screen="week" week="2026-12-14" />);
       fireEvent.click(screen.getByRole("button", { name: "Голосовой ввод" }));
+      fireEvent.click(screen.getByRole("button", { name: "Начать запись" }));
       expect(await screen.findByRole("button", { name: "Стоп" })).toBeInTheDocument();
       // Silence before any speech never auto-stops (2.5 s of it here).
       for (let i = 0; i < 25; i++) {
@@ -513,11 +526,11 @@ describe("VoiceSheet", () => {
       expect(await screen.findByText("Думаю…")).toBeInTheDocument();
       expect(screen.queryByRole("button", { name: "Стоп" })).not.toBeInTheDocument();
       await waitFor(() => expect(uploadClosed).toBe(true));
-      // Cumulative partials replace the live line wholesale.
-      expect(await screen.findByText("«замени»")).toBeInTheDocument();
+      // Cumulative partials replace the live bubble wholesale.
+      expect(await screen.findByText("замени")).toBeInTheDocument();
       act(() => releases[0]?.());
-      expect(await screen.findByText("«замени пятницу»")).toBeInTheDocument();
-      expect(screen.queryByText("«замени»")).not.toBeInTheDocument();
+      expect(await screen.findByText("замени пятницу")).toBeInTheDocument();
+      expect(screen.queryByText("замени")).not.toBeInTheDocument();
       act(() => releases[1]?.());
       expect(await screen.findByText("План, 18 дек. Ужин: пусто → Блюдо recipe-2, 2 порции")).toBeInTheDocument();
     } finally {
@@ -537,6 +550,7 @@ describe("VoiceSheet", () => {
     try {
       renderWithProviders(<VoiceMic workspaceId="space-1" screen="week" week="2026-12-14" />);
       fireEvent.click(screen.getByRole("button", { name: "Голосовой ввод" }));
+      fireEvent.click(screen.getByRole("button", { name: "Начать запись" }));
       // Let the getUserMedia promise resolve and the recorder start.
       await act(async () => {
         await vi.advanceTimersByTimeAsync(0);
@@ -545,7 +559,8 @@ describe("VoiceSheet", () => {
       act(() => {
         vi.advanceTimersByTime(61_000);
       });
-      expect(screen.getByText(/Запись 1:01\./)).toBeInTheDocument();
+      // The small timer under the orb shows elapsed time only (no «/ 1:00» cap).
+      expect(screen.getByText("1:01")).toBeInTheDocument();
       expect(screen.getByRole("button", { name: "Стоп" })).toBeInTheDocument();
       expect(fetchMock).not.toHaveBeenCalled();
     } finally {
@@ -558,8 +573,109 @@ describe("VoiceSheet", () => {
     renderWithProviders(
       <VoiceSheet workspaceId="space-1" screen="week" week="2026-12-14" currentUserId="user-1" onClose={() => undefined} />,
     );
+    fireEvent.click(screen.getByRole("button", { name: "Начать запись" }));
     expect(await screen.findByRole("button", { name: "Стоп" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Стоп" }));
     expect(await screen.findByText("Нет связи с сервером. Проверьте сеть и попробуйте снова.")).toBeInTheDocument();
+  });
+
+  it("goes idle → recording with the listening orb state and label", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => sseResponse([`event: reply\ndata: ${JSON.stringify({ text: "Хорошо." })}\n\n`])),
+    );
+    renderWithProviders(
+      <VoiceSheet workspaceId="space-1" screen="week" week="2026-12-14" currentUserId="user-1" onClose={() => undefined} />,
+    );
+    // The sheet renders in a portal: query the document, not the render container.
+    expect(document.querySelector(".food-voice__orb--idle")).not.toBeNull();
+    expect(screen.getByText("Нажмите микрофон и говорите")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Начать запись" }));
+    expect(await screen.findByRole("button", { name: "Стоп" })).toBeInTheDocument();
+    expect(document.querySelector(".food-voice__orb--listening")).not.toBeNull();
+    expect(screen.getByText("Слушаю…")).toBeInTheDocument();
+  });
+
+  it("streams reply_delta into the assistant bubble (answering orb) and interrupt aborts the fetch", async () => {
+    const FakeAudioContext = installFakeAudioContext();
+    const holder = window as unknown as { AudioContext?: unknown };
+    const encoder = new TextEncoder();
+    const releases: Array<() => void> = [];
+    let capturedSignal: AbortSignal | null = null;
+    const fetchMock = vi.fn<(url: string, init: RequestInit) => Promise<Response>>((url, init) => {
+      if (!url.includes("/food/voice/stream")) {
+        return Promise.reject(new Error(`unexpected url ${url}`));
+      }
+      capturedSignal = init.signal ?? null;
+      const body = new ReadableStream<Uint8Array>({
+        start(controller) {
+          const emit = (line: unknown) => controller.enqueue(encoder.encode(JSON.stringify(line) + "\n"));
+          releases.push(() => emit({ type: "transcript", text: "замени пятницу" }));
+          releases.push(() => emit({ type: "reply_delta", text: "Заменю." }));
+        },
+      });
+      return Promise.resolve(new Response(body, { status: 200, headers: { "Content-Type": "application/x-ndjson" } }));
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      renderWithProviders(<VoiceMic workspaceId="space-1" screen="week" week="2026-12-14" />);
+      fireEvent.click(screen.getByRole("button", { name: "Голосовой ввод" }));
+      fireEvent.click(screen.getByRole("button", { name: "Начать запись" }));
+      expect(await screen.findByRole("button", { name: "Стоп" })).toBeInTheDocument();
+      feedAudioFrame(FakeAudioContext, 0.5);
+      fireEvent.click(screen.getByRole("button", { name: "Стоп" }));
+      // Silence-stop moved the orb to the thinking state.
+      expect(await screen.findByText("Думаю…")).toBeInTheDocument();
+      act(() => releases[0]?.());
+      expect(await screen.findByText("замени пятницу")).toBeInTheDocument();
+      act(() => releases[1]?.());
+      // reply_delta streams token-by-token into the assistant bubble.
+      expect(await screen.findByText("Заменю.")).toBeInTheDocument();
+      expect(screen.getByText("Отвечаю…")).toBeInTheDocument();
+      expect(document.querySelector(".food-voice__orb--answering")).not.toBeNull();
+      // Interrupt: the square stop aborts the in-flight fetch and keeps both
+      // bubbles in the thread, back at the idle orb.
+      fireEvent.click(screen.getByRole("button", { name: "Остановить" }));
+      await waitFor(() => expect(capturedSignal?.aborted).toBe(true));
+      expect(screen.getByText("Нажмите микрофон и говорите")).toBeInTheDocument();
+      expect(screen.getByText("замени пятницу")).toBeInTheDocument();
+      expect(screen.getByText("Заменю.")).toBeInTheDocument();
+    } finally {
+      delete holder.AudioContext;
+    }
+  });
+
+  it("keeps the thread across turns: a second utterance appends a new bubble pair", async () => {
+    const proposal = makeProposal();
+    let calls = 0;
+    const fetchMock = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(async () => {
+      calls += 1;
+      if (calls === 1) {
+        return sseResponse([
+          `event: transcript\ndata: ${JSON.stringify({ text: "замени пятницу" })}\n\n`,
+          `event: proposal\ndata: ${JSON.stringify(proposal)}\n\n`,
+        ]);
+      }
+      return sseResponse([
+        `event: transcript\ndata: ${JSON.stringify({ text: "а что купить?" })}\n\n`,
+        `event: reply\ndata: ${JSON.stringify({ text: "Молоко и яйца." })}\n\n`,
+      ]);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    renderWithProviders(<VoiceMic workspaceId="space-1" screen="week" week="2026-12-14" />);
+    fireEvent.click(screen.getByRole("button", { name: "Голосовой ввод" }));
+    fireEvent.click(screen.getByRole("button", { name: "Начать запись" }));
+    expect(await screen.findByRole("button", { name: "Стоп" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Стоп" }));
+    expect(await screen.findByText("План, 18 дек. Ужин: пусто → Блюдо recipe-2, 2 порции")).toBeInTheDocument();
+    // Second turn from the idle orb: new bubbles append, the first turn
+    // (including its proposal card) stays in the thread.
+    fireEvent.click(screen.getByRole("button", { name: "Начать запись" }));
+    expect(await screen.findByRole("button", { name: "Стоп" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Стоп" }));
+    expect((await screen.findAllByText("а что купить?")).some((node) => node.classList.contains("food-voice__bubble--user"))).toBe(true);
+    expect(await screen.findByText("Молоко и яйца.")).toBeInTheDocument();
+    expect(screen.getAllByText("замени пятницу").length).toBeGreaterThan(0);
+    expect(screen.getByText("План, 18 дек. Ужин: пусто → Блюдо recipe-2, 2 порции")).toBeInTheDocument();
   });
 });

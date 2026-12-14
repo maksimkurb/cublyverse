@@ -87,10 +87,14 @@ const (
 	// configuration error, not a setting.
 	MinFoodImportDelay = 2 * time.Second
 	// DefaultFoodSTTTimeout bounds one call to the speech-to-text endpoint
-	// (FOOD_STT_TIMEOUT): 30 s by default, because a streaming utterance
+	// (FOOD_STT_TIMEOUT): 120 s by default, because a streaming utterance
 	// plus the final inference after audio-stop does not fit a one-shot
-	// 10 s budget (prod bug 2026-12-14).
-	DefaultFoodSTTTimeout = 30 * time.Second
+	// 10 s budget, and a longform inference over a long segment exceeded
+	// the former 30 s budget and lost the transcript (prod 2026-12-14).
+	// The streaming path now also forces segmentation at 8 s of speech,
+	// so per-segment inference is seconds; the 120 s budget is the safety
+	// bound for a slow engine.
+	DefaultFoodSTTTimeout = 120 * time.Second
 	// DefaultFoodAgentTimeout bounds one call to the chat endpoint; DESIGN
 	// fixes it at 25 s.
 	DefaultFoodAgentTimeout = 25 * time.Second

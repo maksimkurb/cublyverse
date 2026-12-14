@@ -50,7 +50,7 @@ type TranscriptEvent struct {
 
 // wyomingTranscribe recognises audio in one shot over the streaming client.
 // The context timeout is the configured one-shot budget (cfg.Timeout,
-// default 30 s): a clip longer than that degrades to a deadline error,
+// default 120 s): a clip longer than that degrades to a deadline error,
 // which the caller surfaces as an stt_failed voice error. Streaming does
 // not use this cap — see streamIdleTimeout.
 func (c *STT) wyomingTranscribe(ctx context.Context, audio []byte, mimeType string) (string, error) {
@@ -200,6 +200,7 @@ func (c *STT) wyomingStream(ctx context.Context, format AudioFormat, frames <-ch
 
 	br := bufio.NewReader(conn)
 	finalSeen, chunkSeen := false, false
+	partialText := ""
 	for {
 		typ, data, err := readWyomingEvent(br)
 		if err != nil {
@@ -235,7 +236,19 @@ func (c *STT) wyomingStream(ctx context.Context, format AudioFormat, frames <-ch
 		case "transcript-chunk":
 			chunkSeen = true
 			if text := eventText(data); text != "" {
-				if err := sendTranscript(ctx, events, TranscriptEvent{Text: text}); err != nil {
+				// Server chunk deltas are new words since the previous
+				// window decode; accumulate into the cumulative partial
+				// (a chunk that repeats the prefix replaces it, matching
+				// the one-shot collector semantics).
+				if strings.HasPrefix(text, partialText) {
+					partialText = text
+				} else {
+					if partialText != "" && !strings.HasSuffix(partialText, " ") {
+						partialText += " "
+					}
+					partialText += text
+				}
+				if err := sendTranscript(ctx, events, TranscriptEvent{Text: partialText}); err != nil {
 					return err
 				}
 			}
@@ -269,12 +282,14 @@ func sendTranscript(ctx context.Context, events chan<- TranscriptEvent, ev Trans
 // still speaking (gigaam-class engines emit nothing until audio-stop, then
 // need inference time for the final transcript). A one-shot Timeout of
 // 10 s must not kill a 20 s utterance, so the streaming idle budget is at
-// least 30 s regardless of the configured one-shot timeout.
-const MinStreamIdleTimeout = 30 * time.Second
+// least 60 s regardless of the configured one-shot timeout. For the
+// segmented streaming path each segment is ≤8 s of speech, so its
+// inference is seconds — the 60 s floor only bounds a slow engine.
+const MinStreamIdleTimeout = 60 * time.Second
 
 // streamIdleTimeout resolves the effective idle deadline of one streaming
 // utterance: an explicit StreamIdleTimeout wins, otherwise the configured
-// timeout raised to the 30 s floor.
+// timeout raised to the 60 s floor.
 func (b base) streamIdleTimeout() time.Duration {
 	if b.cfg.StreamIdleTimeout > 0 {
 		return b.cfg.StreamIdleTimeout

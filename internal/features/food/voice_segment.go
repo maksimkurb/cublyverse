@@ -22,12 +22,19 @@ const (
 	// reaches this fraction of full scale counts as speech.
 	voiceSpeechRMS = 0.02
 	// voiceHangoverFrames is the trailing silence that ends a segment:
-	// 700 ms in 100 ms frames. The hangover silence is included in the
+	// 500 ms in 100 ms frames. The hangover silence is included in the
 	// segment audio sent to the STT.
-	voiceHangoverFrames = 7
+	voiceHangoverFrames = 5
 	// voiceMinSpeechFrames is the least speech (300 ms) qualifying a
 	// segment; shorter bursts (clicks, taps) are ignored.
 	voiceMinSpeechFrames = 3
+	// MaxSegmentSpeechFrames is the forced-segmentation cap: a segment is
+	// finalised after this many speech frames (80 × 100 ms = 8 s of
+	// speech) even without a silence pause, cut at the frame boundary.
+	// Without it a continuous utterance with no ≥500 ms pause became one
+	// huge segment whose longform inference could exceed the client
+	// timeout and lose the whole transcript (prod 2026-12-14).
+	MaxSegmentSpeechFrames = 80
 )
 
 // VoiceSegment is one utterance range in 100 ms frame indexes: frames
@@ -44,7 +51,9 @@ type SegmentAction struct {
 	// Qualified: this frame reached the minimum speech of the segment.
 	Qualified bool
 	// Ended: the hangover silence completed a qualified segment at this
-	// frame; EndFrame includes the hangover frames.
+	// frame (EndFrame includes the hangover frames), or the forced
+	// segmentation cap (MaxSegmentSpeechFrames) cut it at this speech
+	// frame boundary.
 	Ended *VoiceSegment
 	// Discarded: a burst below the minimum speech ended at this frame
 	// (click noise); no segment is produced for it.
@@ -96,6 +105,12 @@ func (s *Segmenter) Feed(frame []byte) SegmentAction {
 		s.silenceRun = 0
 		if s.speechFrames == voiceMinSpeechFrames {
 			action.Qualified = true
+		}
+		if s.speechFrames >= MaxSegmentSpeechFrames {
+			ended := s.finish(idx + 1)
+			ended.Started = action.Started
+			ended.Qualified = action.Qualified
+			return ended
 		}
 		return action
 	}

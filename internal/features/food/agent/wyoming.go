@@ -200,6 +200,7 @@ func (c *STT) wyomingStream(ctx context.Context, format AudioFormat, frames <-ch
 
 	br := bufio.NewReader(conn)
 	finalSeen, chunkSeen := false, false
+	partialText := ""
 	for {
 		typ, data, err := readWyomingEvent(br)
 		if err != nil {
@@ -235,7 +236,19 @@ func (c *STT) wyomingStream(ctx context.Context, format AudioFormat, frames <-ch
 		case "transcript-chunk":
 			chunkSeen = true
 			if text := eventText(data); text != "" {
-				if err := sendTranscript(ctx, events, TranscriptEvent{Text: text}); err != nil {
+				// Server chunk deltas are new words since the previous
+				// window decode; accumulate into the cumulative partial
+				// (a chunk that repeats the prefix replaces it, matching
+				// the one-shot collector semantics).
+				if strings.HasPrefix(text, partialText) {
+					partialText = text
+				} else {
+					if partialText != "" && !strings.HasSuffix(partialText, " ") {
+						partialText += " "
+					}
+					partialText += text
+				}
+				if err := sendTranscript(ctx, events, TranscriptEvent{Text: partialText}); err != nil {
 					return err
 				}
 			}

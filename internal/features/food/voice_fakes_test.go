@@ -128,9 +128,9 @@ func voiceAnswer(t testing.TB, reply string, ops []food.ProposalOp, memories []f
 	if err != nil {
 		t.Fatal(err)
 	}
-	return agent.ChatResponse{ToolCalls: []agent.ToolCall{
-		{Name: "submit_proposal", Arguments: args},
-	}}
+	// The production request is JSON mode (Hermes drops client tools); the
+	// parser still accepts the legacy tool call, covered in httpapi tests.
+	return agent.ChatResponse{Content: string(args)}
 }
 
 func voiceReplyOnly(t testing.TB, reply string) agent.ChatResponse {

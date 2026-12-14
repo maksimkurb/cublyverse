@@ -245,13 +245,16 @@ func (s *Service) Voice(ctx context.Context, userID, workspaceID string, in Voic
 	if err != nil {
 		return VoiceOutcome{}, err
 	}
+	// JSON mode, not a tool call: the Hermes gateway does not pass client
+	// OpenAI tools through (its agents only run server-side toolsets), so a
+	// forced submit_proposal call never arrives there. The strict content
+	// parse below accepts either a tool call (other endpoints) or JSON.
 	answer, err := s.voiceChat.Complete(ctx, agent.ChatRequest{
 		Messages: []agent.Message{
 			{Role: "system", Content: voiceSystemPrompt},
 			{Role: "user", Content: "Просьба: " + transcript + "\n\nКонтекст:\n" + snapshot},
 		},
-		Tools:     []agent.Tool{agent.SubmitProposalTool()},
-		ForceTool: true,
+		JSONMode: true,
 	})
 	if err != nil {
 		return VoiceOutcome{}, voiceErr(VoiceAgentFail)
@@ -294,7 +297,7 @@ func (s *Service) Voice(ctx context.Context, userID, workspaceID string, in Voic
 // voiceSystemPrompt bounds the agent: Russian answers, the fixed operation
 // vocabulary, no leaving the module.
 const voiceSystemPrompt = `Ты — помощник семьи по еде. Отвечай по-русски, коротко.
-Разбери просьбу в вызов submit_proposal: reply — короткий ответ человеку, ops — изменения, memories — что запомнить о вкусах говорящего.
+Разбери просьбу и ответь только JSON-объектом вида {"reply": "...", "ops": [...], "memories": [...]}: reply — короткий ответ человеку, ops — изменения, memories — что запомнить о вкусах говорящего. Не вызывай инструменты и не выполняй код — только этот JSON.
 Правила:
 - используй только перечисленные операции, ничего не выдумывай;
 - pantry.upsert ищет строку по названию, pantry.level меняет уровень существующей строки по её id из контекста;
@@ -302,9 +305,26 @@ const voiceSystemPrompt = `Ты — помощник семьи по еде. О�
 - причины «жирно», «долго», «остро», «не люблю продукт» — это memories, а не правки;
 - если просьба непонятна или ничего менять не надо — верни только reply без ops и memories.`
 
-// parseVoiceAnswer strictly decodes the model answer: exactly one
-// submit_proposal call, known top-level fields, decodable operations. Any
-// deviation is garbage: the caller answers agent_invalid and writes nothing.
+// extractJSONObject returns the first {...} span of the model content
+// (code fences and surrounding prose stripped), or "" when there is none.
+func extractJSONObject(content string) string {
+	s := strings.TrimSpace(content)
+	s = strings.TrimPrefix(s, "```json")
+	s = strings.TrimPrefix(s, "```")
+	s = strings.TrimSpace(s)
+	i := strings.Index(s, "{")
+	j := strings.LastIndex(s, "}")
+	if i < 0 || j <= i {
+		return ""
+	}
+	return s[i : j+1]
+}
+
+// parseVoiceAnswer strictly decodes the model answer: either the legacy
+// submit_proposal tool call (endpoints that pass client tools through) or,
+// normally, a JSON object in the content (Hermes gateway drops client
+// tools). Known top-level fields only, decodable operations. Any deviation
+// is garbage: the caller answers agent_invalid and writes nothing.
 func parseVoiceAnswer(answer agent.ChatResponse) (string, []ProposalOp, []ProposalMemory, error) {
 	var args json.RawMessage
 	found := false
@@ -319,7 +339,10 @@ func parseVoiceAnswer(answer agent.ChatResponse) (string, []ProposalOp, []Propos
 		args = tc.Arguments
 	}
 	if !found {
-		return "", nil, nil, errors.New("food voice: no submit_proposal call")
+		args = json.RawMessage(extractJSONObject(answer.Content))
+		if len(args) == 0 {
+			return "", nil, nil, errors.New("food voice: no submit_proposal call")
+		}
 	}
 	var decoded struct {
 		Reply    string           `json:"reply"`

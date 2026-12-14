@@ -386,6 +386,7 @@ export type FoodVoiceStreamEvent =
   | { kind: "reasoning"; text: string }
   | { kind: "tool"; name: string; args: string }
   | { kind: "reply_delta"; text: string }
+  | { kind: "retry" }
   | { kind: "done"; transcript: string; reply: string; proposal: FoodProposal | null }
   | { kind: "error"; code: string; stage?: string };
 
@@ -415,6 +416,8 @@ export function parseVoiceNDJSONLine(line: string): FoodVoiceStreamEvent | null 
     case "tool": {
       return { kind: "tool", name: asText(payload.name) ?? "", args: asText(payload.args) ?? "" };
     }
+    case "retry":
+      return { kind: "retry" };
     case "error": {
       const code = asText(payload.code);
       return code === null ? null : { kind: "error", code, stage: asText(payload.stage) ?? undefined };

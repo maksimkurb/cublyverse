@@ -17,7 +17,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgtype"
+
 	"github.com/maksimkurb/cublyverse/internal/features/food/agent"
+	"github.com/maksimkurb/cublyverse/internal/features/food/suggest"
 	"github.com/maksimkurb/cublyverse/internal/store"
 	"github.com/maksimkurb/cublyverse/internal/store/db"
 	"github.com/maksimkurb/cublyverse/internal/workspace"
@@ -219,17 +222,26 @@ func (s *Service) Voice(ctx context.Context, userID, workspaceID string, in Voic
 	// OpenAI tools through (its agents only run server-side toolsets), so a
 	// forced submit_proposal call never arrives there. The strict content
 	// parse below accepts either a tool call (other endpoints) or JSON.
-	answer, err := s.voiceChat.Complete(ctx, agent.ChatRequest{
-		Messages: []agent.Message{
-			{Role: "system", Content: voiceSystemPrompt},
-			{Role: "user", Content: "Просьба: " + transcript + "\n\nКонтекст:\n" + snapshot},
-		},
-		JSONMode: true,
-	})
+	answer, err := s.voiceChat.Complete(ctx, voiceAgentRequest(transcript, snapshot, nil, ""))
 	if err != nil {
 		return VoiceOutcome{}, voiceErr(VoiceAgentFail)
 	}
-	return s.storeVoiceProposal(ctx, userID, workspaceID, screen, transcript, answer)
+	outcome, reason, err := s.storeVoiceProposalReason(ctx, userID, workspaceID, screen, transcript, answer)
+	if reason == "" {
+		return outcome, err
+	}
+	// One correction round: the model gets its rejected answer and the
+	// validation reason back.
+	corrected, cerr := s.voiceChat.Complete(ctx, voiceAgentRequest(transcript, snapshot, &answer, reason))
+	if cerr != nil {
+		return outcome, err
+	}
+	if out, _, verr := s.storeVoiceProposalReason(ctx, userID, workspaceID, screen, transcript, corrected); verr == nil {
+		return out, nil
+	} else if errors.As(verr, new(*VoiceError)) && errors.Is(verr, voiceErr(VoiceRateLimit)) {
+		return VoiceOutcome{}, verr
+	}
+	return outcome, err
 }
 
 // voiceGate takes the per-user voice lock and applies the pending-proposal
@@ -284,15 +296,23 @@ func (s *Service) voiceGate(ctx context.Context, userID, workspaceID string) (fu
 // pending proposal (or returns a bare reply). Shared by both voice flows:
 // nothing is written when validation fails.
 func (s *Service) storeVoiceProposal(ctx context.Context, userID, workspaceID, screen, transcript string, answer agent.ChatResponse) (VoiceOutcome, error) {
+	out, _, err := s.storeVoiceProposalReason(ctx, userID, workspaceID, screen, transcript, answer)
+	return out, err
+}
+
+// storeVoiceProposalReason is storeVoiceProposal plus the reason an answer
+// was rejected as garbage (empty when it was not): the voice flows resend the
+// reason to the model for one correction round.
+func (s *Service) storeVoiceProposalReason(ctx context.Context, userID, workspaceID, screen, transcript string, answer agent.ChatResponse) (VoiceOutcome, string, error) {
 	reply, ops, memories, err := parseVoiceAnswer(answer)
 	if err != nil {
-		return VoiceOutcome{}, voiceErr(VoiceAgentDis)
+		return VoiceOutcome{}, err.Error(), voiceErr(VoiceAgentDis)
 	}
 	if len(ops) == 0 && len(memories) == 0 {
 		if strings.TrimSpace(reply) == "" {
-			return VoiceOutcome{}, voiceErr(VoiceAgentDis)
+			return VoiceOutcome{}, "пустой ответ: нет ни reply, ни ops, ни memories", voiceErr(VoiceAgentDis)
 		}
-		return VoiceOutcome{Transcript: transcript, Reply: reply}, nil
+		return VoiceOutcome{Transcript: transcript, Reply: reply}, "", nil
 	}
 	proposal, err := s.CreateProposal(ctx, userID, workspaceID, ProposalInput{
 		Source: "voice", Screen: &screen, Transcript: &transcript,
@@ -310,17 +330,38 @@ func (s *Service) storeVoiceProposal(ctx context.Context, userID, workspaceID, s
 				if uid, uerr2 := workspace.ParseID(userID); uerr2 == nil {
 					if wid, werr := workspace.ParseID(workspaceID); werr == nil {
 						if n, cerr := s.st.Queries().CountFoodPendingByAuthor(ctx, db.CountFoodPendingByAuthorParams{WorkspaceID: wid, UserID: uid}); cerr == nil && n >= MaxPendingProposals {
-							return VoiceOutcome{}, voiceErr(VoiceRateLimit)
+							return VoiceOutcome{}, "", voiceErr(VoiceRateLimit)
 						}
 					}
 				}
+				return VoiceOutcome{}, verr.Message, voiceErr(VoiceAgentDis)
 			}
-			return VoiceOutcome{}, voiceErr(VoiceAgentDis)
+			return VoiceOutcome{}, err.Error(), voiceErr(VoiceAgentDis)
 		default:
-			return VoiceOutcome{}, err
+			return VoiceOutcome{}, "", err
 		}
 	}
-	return VoiceOutcome{Transcript: transcript, Proposal: &proposal, Reply: reply}, nil
+	return VoiceOutcome{Transcript: transcript, Proposal: &proposal, Reply: reply}, "", nil
+}
+
+// voiceAgentRequest builds the agent call; prev is the rejected answer of
+// the first round with the reason, appended so the model corrects itself.
+func voiceAgentRequest(transcript, snapshot string, prev *agent.ChatResponse, reason string) agent.ChatRequest {
+	messages := []agent.Message{
+		{Role: "system", Content: voiceSystemPrompt},
+		{Role: "user", Content: "Просьба: " + transcript + "\n\nКонтекст:\n" + snapshot},
+	}
+	if prev != nil {
+		content := prev.Content
+		if r := []rune(content); len(r) > 4000 {
+			content = string(r[:4000])
+		}
+		messages = append(messages,
+			agent.Message{Role: "assistant", Content: content},
+			agent.Message{Role: "user", Content: "Предыдущий ответ отклонён: " + reason + ". Исправь ошибку и верни только JSON по схеме."},
+		)
+	}
+	return agent.ChatRequest{Messages: messages, JSONMode: true}
 }
 
 // voiceSystemPrompt bounds the agent: Russian answers, the fixed operation
@@ -328,7 +369,12 @@ func (s *Service) storeVoiceProposal(ctx context.Context, userID, workspaceID, s
 const voiceSystemPrompt = `Ты — помощник семьи по еде. Отвечай по-русски, коротко.
 Разбери просьбу и ответь только JSON-объектом вида {"reply": "...", "ops": [...], "memories": [...]}: reply — короткий ответ человеку, ops — изменения, memories — что запомнить о вкусах говорящего. Не вызывай инструменты и не выполняй код — только этот JSON.
 Правила:
-- используй только перечисленные операции, ничего не выдумывай;
+- используй только перечисленные операции, ничего не выдумывай. Обязательные поля по операции (week и day — даты YYYY-MM-DD из контекста, week = понедельник недели):
+  plan.set {day, slot, recipe_id}; plan.clear {day, slot};
+  shop.add {week, name}; shop.set_qty {week, product_key, qty}; shop.hide {week, product_key};
+  pantry.upsert {name}; pantry.level {pantry_id, level};
+  feedback.set {recipe_id, stars};
+  в ops клади только операции из этого списка, каждую с её обязательными полями;
 - pantry.upsert ищет строку по названию, pantry.level меняет уровень существующей строки по её id из контекста;
 - «кончилось» — pantry.level out и shop.add; «надо купить» — только shop.add;
 - причины «жирно», «долго», «остро», «не люблю продукт» — это memories, а не правки;
@@ -450,35 +496,84 @@ func (s *Service) voiceSnapshot(ctx context.Context, userID, workspaceID, screen
 	if recipeID != "" {
 		snap.Recipe = &recipeID
 	}
-	snap.Candidates = s.voiceCandidates(ctx, userID, workspaceID, week, prefs)
+	snap.Candidates = s.voiceCandidates(ctx, userID, workspaceID, week, prefs, diets)
 	return snap.render()
 }
 
 // voiceCandidates ranks up to three planner replacements per slot of the
-// week, the same ranking the week planner offers.
-func (s *Service) voiceCandidates(ctx context.Context, userID, workspaceID, week string, prefs Prefs) []voiceSlotCandidates {
+// week, the same ranking the week planner offers. The candidate pool and the
+// scoring inputs load once for the whole week: reloading them per slot cost
+// tens of seconds on the full catalogue and dominated the voice latency.
+func (s *Service) voiceCandidates(ctx context.Context, userID, workspaceID, week string, prefs Prefs, diets []db.ListFoodMemberDietsRow) []voiceSlotCandidates {
 	monday, err := parsePlanDay(week)
 	if err != nil {
 		return nil
 	}
+	wid, err := workspace.ParseID(workspaceID)
+	if err != nil {
+		return nil
+	}
+	q := s.st.Queries()
+	p, err := s.loadSuggestPool(ctx, wid, suggestMeals(prefs), prefs, diets)
+	if err != nil {
+		return nil
+	}
+	cands, err := s.scoreCandidates(ctx, userID, workspaceID, wid, p, diets, prefs.Servings)
+	if err != nil {
+		return nil
+	}
+	weekRows, err := q.ListFoodPlanEntries(ctx, db.ListFoodPlanEntriesParams{
+		WorkspaceID: wid,
+		Day:         pgtype.Date{Time: monday, Valid: true},
+		Day_2:       pgtype.Date{Time: monday.AddDate(0, 0, 6), Valid: true},
+	})
+	if err != nil {
+		return nil
+	}
+	recentRows, err := q.ListSuggestRecentEntries(ctx, db.ListSuggestRecentEntriesParams{
+		WorkspaceID: wid,
+		Day:         pgtype.Date{Time: monday.AddDate(0, 0, -suggest.RepeatDays), Valid: true},
+		Day_2:       pgtype.Date{Time: monday.AddDate(0, 0, 6+suggest.RepeatDays), Valid: true},
+	})
+	if err != nil {
+		return nil
+	}
+	taken := map[string]bool{}
+	excludeBySlot := map[[2]string]string{}
+	for _, r := range weekRows {
+		if !r.RecipeID.Valid {
+			continue
+		}
+		group := workspace.FormatID(r.RecipeID)
+		if i, ok := p.byID[r.RecipeID]; ok {
+			group = cands[i].Group
+		}
+		taken[group] = true
+		excludeBySlot[[2]string{formatPlanDay(r.Day.Time), r.Slot}] = group
+	}
+	recent := make([]suggest.Recent, 0, len(recentRows))
+	for _, r := range recentRows {
+		recent = append(recent, suggest.Recent{Group: workspace.FormatID(r.GroupID), Day: r.Day.Time})
+	}
+	seed := randomSeed()
 	var out []voiceSlotCandidates
 	for d := 0; d < 7; d++ {
 		day := monday.AddDate(0, 0, d)
-		meals := mealsOfDay(prefs, day)
-		for _, slot := range meals {
-			alt, err := s.SlotAlternatives(ctx, userID, workspaceID, formatPlanDay(day), slot, nil)
-			if err != nil || len(alt.Items) == 0 {
-				continue
-			}
-			items := make([]voiceCandidate, 0, len(alt.Items))
-			for _, it := range alt.Items {
+		for _, slot := range mealsOfDay(prefs, day) {
+			ranked := suggest.Alternatives(cands, day, slot, slotLimit(day, slot, prefs), recent, taken,
+				excludeBySlot[[2]string{formatPlanDay(day), slot}], prefs.CuisinesPrefer, prefs.CuisinesAvoid,
+				effectiveFiberGoal(prefs, BalanceDefault), BalanceDefault, seed)
+			items := make([]voiceCandidate, 0, len(ranked))
+			for _, a := range ranked {
 				if len(items) >= 3 {
 					break
 				}
-				items = append(items, voiceCandidate{
-					RecipeID: it.RecipeID, Title: it.Title,
-					TotalMin: it.TotalMin, Reasons: it.Reasons,
-				})
+				var totalMin *int
+				if a.Candidate.TotalMin != nil {
+					v := *a.Candidate.TotalMin
+					totalMin = &v
+				}
+				items = append(items, voiceCandidate{RecipeID: a.Candidate.ID, Title: a.Candidate.Title, TotalMin: totalMin, Reasons: a.Reasons})
 			}
 			if len(items) > 0 {
 				out = append(out, voiceSlotCandidates{Day: formatPlanDay(day), Slot: slot, Items: items})

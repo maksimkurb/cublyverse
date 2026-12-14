@@ -154,7 +154,7 @@ MCP-инструменты с аргументом `space`, свой `Service.Re
 | `food_sources` | `code` (`eda`, `foodru`, `povarenok`, `url`, `manual`), `name`, `enabled`, `attribution` | PK `code`. В первом выпуске рецепты есть у `povarenok` и `manual`; `eda` заведён, но не используется (датасет — после выпуска); `foodru` и `url` заведены сидом заранее и ждут обхода и импорта по ссылке (после выпуска). |
 | `food_recipes` | **источник:** `id`, `workspace_id NULL`, `source`, `source_id`, `source_url`, `source_lastmod`, `content_hash`, `imported_at`, `hidden_at` | Уникальный `(source, source_id, coalesce(workspace_id, '00000000-…'))`. `source_id`: id сайта; для `url` — sha256 нормализованного URL; для `manual` — UUID. |
 | | **дубли и рейтинг:** `canonical_id NULL`, `dedupe_key`, `rating_value`, `rating_count`, `views`, `likes`, `rating_bayes` | `canonical_id → food_recipes(id)`, у главной версии `NULL`. |
-| | **описание:** `title`, `description`, `cuisine`, `course[]`, `dish_type`, `protein_kind`, `servings`, `total_min`, `image_url NULL` | `cuisine` — код из `food_cuisines` (ниже). `dish_type` ∈ `soup`, `stew`, `main`, `side`, `salad`, `porridge`, `breakfast`, `bake`, `dessert`, `drink`, `snack` (закуски и бутерброды), `other`. `protein_kind` — как у ингредиента, по основному ингредиенту. |
+| | **описание:** `title`, `description`, `cuisine`, `course[]`, `dish_type`, `protein_kind`, `servings`, `total_min`, `image_url NULL`, `extra_image_urls[]` | `cuisine` — код из `food_cuisines` (ниже). `dish_type` ∈ `soup`, `stew`, `main`, `side`, `salad`, `porridge`, `breakfast`, `bake`, `dessert`, `drink`, `snack` (закуски и бутерброды), `other`. `protein_kind` — как у ингредиента, по основному ингредиенту. |
 | | **питание на порцию:** `kcal`, `protein`, `fat`, `carbs`, `fiber`, `fiber_partial`, `labels[]` | `labels` ⊂ {`fiber_high`, `low_fat`}. |
 | | **аллергены:** `allergens[]`, `all_matched` | Вычисляются (§4, «Аллергены»); GIN-индекс по `allergens`. |
 | | **поиск и разметка:** `search tsvector`, `steps_annotated_at` | `search` — generated из `title` (вес A) и `description` (вес B) после нормализации `craft_search_text`, конфигурация `russian`. |
@@ -282,9 +282,16 @@ food_import_runs.stats    { seen, upserted, unchanged, failed, last_error? }
   robots.txt, прочитанный с браузерным User-Agent, разрешает пути картинок
   (`/images/`, `/data/cache/`; общий `Allow: /`), поэтому фото берём из
   датасета, а сайт не обходим: импорт хранит главное фото (`image_url`,
-  только https-адреса хоста povarenok.ru, остальное — `NULL`) и фото шагов,
-  когда их число один в один совпадает с числом шагов после чистки (фото
-  получают ~40 % рецептов с шагами; при несовпадении у шагов фото нет).
+  только https-адреса хоста povarenok.ru, остальное — `NULL`) и фото шагов.
+  Фото сопоставляются сырым шагам по индексу ДО чистки (`importer/map.go`,
+  `alignSteps`): у шага-прощания («Приятного аппетита!») фото уходит в
+  дополнительные фото статьи (`extra_image_urls`), пустой шаг с годным фото
+  сохраняется как фото-шаг (пустой текст), иначе отбрасывается, а фото
+  дальше последнего сырого шага — тоже в дополнительные (без точных
+  повторов). Рецепт без текстовых шагов остаётся `no_steps`, даже если
+  фото-шаги есть. Раньше фото брались только при точном совпадении числа
+  фото и очищенных шагов, и несовпадение (шаг-прощание, фото-шаг) лишало
+  фото все шаги рецепта.
   Показ идёт через `imageproxy` подписанным адресом; рецептов без фото
   меньшинство — там WebApp показывает заглушку `food/placeholder.svg`.
 - **eda (после выпуска, F2-11)** — CSV `marlatara/ru_recipes_dataset` (около 2,3 тыс. рецептов eda.ru
@@ -440,8 +447,13 @@ U-2-7). Ссылку даёт пользователь, поэтому:
 - ссылки на существующие позиции, сумма долей по ингредиенту ≤ 1;
 - в `text_annotated` есть все числа, единицы, времена и температуры исходного
   текста;
-- длина `text_annotated` — от 0,7 до 1,5 длины исходного шага;
-- `span` в границах текста.
+- длина `text_annotated` без вставленных плашек `[...]` — от 0,7 до 1,5
+  длины исходного шага (плашки — вставки по построению; без этого снятия
+  короткий шаг с двумя плашками законно превышал 1,5×, и разметка всего
+  рецепта отбрасывалась);
+- `span` в границах текста (полного `text_annotated`, с плашками);
+- фото-шаги (пустой текст) в разметку не входят: размечаются только
+  текстовые шаги.
 
 Не прошёл проверку — разметка отбрасывается. WebApp показывает
 `text_annotated` только как текст (без HTML).

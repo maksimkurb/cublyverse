@@ -33,7 +33,8 @@ func url(id int) string { return fmt.Sprintf("https://www.povarenok.ru/recipes/s
 // rec is a small valid recipe; the title carries the version so a test can
 // change the content of one recipe. Every recipe carries a main photo; odd
 // ids carry one step photo per cleaned step, even ids a single step photo
-// that does not match the two steps and stores none.
+// (paired to the first step by raw index) plus a trailing article photo
+// past the last raw step, stored as an extra.
 func rec(id int, version string) importer.PovarenokRecipe {
 	r := importer.PovarenokRecipe{
 		Title:         ptr(fmt.Sprintf("Блюдо %d %s", id, version)),
@@ -55,7 +56,11 @@ func rec(id int, version string) importer.PovarenokRecipe {
 			fmt.Sprintf("https://www.povarenok.ru/data/cache/%d-b-%s.jpg", id, version),
 		}
 	} else {
-		r.CookingStepsImagesURLs = []string{fmt.Sprintf("https://www.povarenok.ru/data/cache/%d-only-%s.jpg", id, version)}
+		r.CookingStepsImagesURLs = []string{
+			fmt.Sprintf("https://www.povarenok.ru/data/cache/%d-only-%s.jpg", id, version),
+			"", "",
+			fmt.Sprintf("https://www.povarenok.ru/data/cache/%d-trailing-%s.jpg", id, version),
+		}
 	}
 	return r
 }
@@ -197,8 +202,18 @@ func TestImportPovarenok(t *testing.T) {
 	if n := count(t, st, `SELECT count(*) FROM food_recipes WHERE source = 'povarenok' AND image_url IS NOT NULL`); n != 5 {
 		t.Errorf("recipes with a main photo = %d, want 5", n)
 	}
-	if n := count(t, st, `SELECT count(*) FROM food_recipe_steps s JOIN food_recipes r ON r.id = s.recipe_id WHERE r.source = 'povarenok' AND s.image_url IS NOT NULL`); n != 6 {
-		t.Errorf("steps with a photo = %d, want 6 (two per odd recipe, none on a count mismatch)", n)
+	if n := count(t, st, `SELECT count(*) FROM food_recipe_steps s JOIN food_recipes r ON r.id = s.recipe_id WHERE r.source = 'povarenok' AND s.image_url IS NOT NULL`); n != 8 {
+		t.Errorf("steps with a photo = %d, want 8 (two per odd recipe, one paired by index per even recipe)", n)
+	}
+	if n := count(t, st, `SELECT count(*) FROM food_recipes WHERE source = 'povarenok' AND extra_image_urls <> '{}'`); n != 2 {
+		t.Errorf("recipes with extra photos = %d, want 2 (the even ones)", n)
+	}
+	var extras []string
+	if err := st.Pool().QueryRow(ctx, `SELECT extra_image_urls FROM food_recipes WHERE source_id = '2'`).Scan(&extras); err != nil {
+		t.Fatal(err)
+	}
+	if len(extras) != 1 || extras[0] != "https://www.povarenok.ru/data/cache/2-trailing-v1.jpg" {
+		t.Errorf("extra photos of recipe 2 = %q, want the trailing article photo", extras)
 	}
 	if n := count(t, st, `SELECT count(*) FROM food_recipes WHERE hidden_at IS NOT NULL`); n != 0 {
 		t.Errorf("%d recipes hidden by the import, want none", n)
@@ -243,8 +258,8 @@ func TestImportPovarenok(t *testing.T) {
 	if n := count(t, st, `SELECT count(*) FROM food_recipes WHERE image_url LIKE '%-v2.jpg'`); n != 5 {
 		t.Errorf("recipes with a v2 photo = %d, want 5", n)
 	}
-	if n := count(t, st, `SELECT count(*) FROM food_recipe_steps s JOIN food_recipes r ON r.id = s.recipe_id WHERE s.image_url LIKE '%-v2.jpg'`); n != 6 {
-		t.Errorf("steps with a v2 photo = %d, want 6", n)
+	if n := count(t, st, `SELECT count(*) FROM food_recipe_steps s JOIN food_recipes r ON r.id = s.recipe_id WHERE s.image_url LIKE '%-v2.jpg'`); n != 8 {
+		t.Errorf("steps with a v2 photo = %d, want 8", n)
 	}
 	if n := count(t, st, `SELECT count(*) FROM food_recipe_ingredients`); n != 10 {
 		t.Errorf("ingredient rows = %d, want 10 (no duplicates after the update)", n)
@@ -272,7 +287,7 @@ func TestImportFillsMissingPhotos(t *testing.T) {
 	}
 	// Simulate the pre-photo catalogue: no photo anywhere, hashes that the
 	// photo-carrying normalization no longer produces.
-	if _, err := st.Pool().Exec(ctx, `UPDATE food_recipes SET image_url = NULL, content_hash = 'pre-photo' WHERE source = 'povarenok'`); err != nil {
+	if _, err := st.Pool().Exec(ctx, `UPDATE food_recipes SET image_url = NULL, extra_image_urls = '{}', content_hash = 'pre-photo' WHERE source = 'povarenok'`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := st.Pool().Exec(ctx, `UPDATE food_recipe_steps s SET image_url = NULL FROM food_recipes r WHERE r.id = s.recipe_id AND r.source = 'povarenok'`); err != nil {
@@ -289,8 +304,11 @@ func TestImportFillsMissingPhotos(t *testing.T) {
 	if n := count(t, st, `SELECT count(*) FROM food_recipes WHERE source = 'povarenok' AND image_url IS NOT NULL`); n != 5 {
 		t.Errorf("recipes with a main photo = %d, want 5", n)
 	}
-	if n := count(t, st, `SELECT count(*) FROM food_recipe_steps s JOIN food_recipes r ON r.id = s.recipe_id WHERE r.source = 'povarenok' AND s.image_url IS NOT NULL`); n != 6 {
-		t.Errorf("steps with a photo = %d, want 6", n)
+	if n := count(t, st, `SELECT count(*) FROM food_recipe_steps s JOIN food_recipes r ON r.id = s.recipe_id WHERE r.source = 'povarenok' AND s.image_url IS NOT NULL`); n != 8 {
+		t.Errorf("steps with a photo = %d, want 8", n)
+	}
+	if n := count(t, st, `SELECT count(*) FROM food_recipes WHERE source = 'povarenok' AND extra_image_urls <> '{}'`); n != 2 {
+		t.Errorf("recipes with extra photos backfilled = %d, want 2", n)
 	}
 
 	// A third run over the same files changes nothing.

@@ -3898,7 +3898,7 @@ export interface components {
         FoodRecipeStep: {
             /** @description Position of the step. */
             pos: number;
-            /** @description Text of the step. */
+            /** @description Text of the step; empty for a photo-only step (the step carries only its photo). */
             text: string;
             /** @description Step text with quantities kept inline for badges (LLM markup, F2-7); `null` when the recipe is not marked up yet. The client shows it as plain text. */
             text_annotated: string | null;
@@ -4088,6 +4088,14 @@ export interface components {
             ingredients: components["schemas"]["FoodRecipeIngredient"][];
             /** @description Cooking steps in order. */
             steps: components["schemas"]["FoodRecipeStep"][];
+            /**
+             * @description Extra article photos that belong to no step (the photo of a
+             *     dropped farewell step and trailing source photos), each through
+             *     this server as a signed imageproxy address; stored photos the
+             *     proxy refuses to sign are omitted. Empty when the recipe has
+             *     none. The client shows them after the steps.
+             */
+            extra_photos: string[];
             /** @description Other versions of the dish group, best first (without this recipe). */
             variants: components["schemas"]["FoodRecipeVariant"][];
             /** @description Other versions of the dish group ("ещё N варианта"). */

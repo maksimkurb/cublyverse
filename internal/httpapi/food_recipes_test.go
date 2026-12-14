@@ -177,10 +177,12 @@ func TestRecipePhotosToAPI(t *testing.T) {
 		t.Fatalf("proxy without Images = %q, want nil", *naked.ImageProxyUrl)
 	}
 
+	extraPhoto := "https://example.com/extra1.jpg"
 	card := food.RecipeCard{
 		ID: "id", Title: "Борщ", Servings: 4, BaseServings: 4,
 		DishType: "soup", SourceCode: "manual", SourceName: "Свои рецепты",
-		ImageURL: &photo,
+		ImageURL:       &photo,
+		ExtraImageURLs: []string{extraPhoto, ""},
 		Steps: []food.RecipeCardStep{
 			{Pos: 0, Text: "Сварить.", ImageURL: &stepPhoto},
 			{Pos: 1, Text: "Подать."},
@@ -198,6 +200,15 @@ func TestRecipePhotosToAPI(t *testing.T) {
 	}
 	if gotCard.Steps[1].ImageUrl != nil || gotCard.Steps[1].ImageProxyUrl != nil {
 		t.Fatalf("photo-less step = %+v, want nils", gotCard.Steps[1])
+	}
+	// Extra article photos are signed like step photos; an unusable stored
+	// address is omitted rather than served raw.
+	if len(gotCard.ExtraPhotos) != 1 || !strings.HasPrefix(gotCard.ExtraPhotos[0], "/api/v1/images?") {
+		t.Fatalf("extra photos = %q, want one signed address", gotCard.ExtraPhotos)
+	}
+	// Without a proxy no extra photo is served at all.
+	if nakedCard := (&handlers{}).recipeCardToAPI(card); len(nakedCard.ExtraPhotos) != 0 {
+		t.Fatalf("extra photos without Images = %q, want none", nakedCard.ExtraPhotos)
 	}
 }
 

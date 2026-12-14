@@ -52,6 +52,39 @@ function RecipePhoto({ url, title }: { url: string | null; title: string }) {
   );
 }
 
+/**
+ * Compact zoomable photo (a step photo or an extra article photo): tap opens
+ * the same lightbox as the main photo; a broken address hides the photo
+ * instead of leaving a placeholder block in the text flow.
+ */
+function ZoomablePhoto({ url, alt, className = "" }: { url: string | null | undefined; alt: string; className?: string }) {
+  const [zoom, setZoom] = useState(false);
+  const [broken, setBroken] = useState(false);
+  if (isPhotoPlaceholder(url) || broken) {
+    return null;
+  }
+  return (
+    <>
+      <button
+        type="button"
+        className={`food-zoomphoto__open ${className}`}
+        aria-label={`Увеличить фото: ${alt}`}
+        onClick={() => setZoom(true)}
+      >
+        <img
+          className="food-zoomphoto"
+          src={url as string}
+          alt=""
+          loading="lazy"
+          draggable={false}
+          onError={() => setBroken(true)}
+        />
+      </button>
+      {zoom && <Lightbox url={url as string} alt={alt} onClose={() => setZoom(false)} />}
+    </>
+  );
+}
+
 /** «КБЖУ и клетчатка на порцию» grid; values never change with portions. */
 function NutritionGrid({ card }: { card: FoodRecipeCardData }) {
   const cells: Array<{ label: string; value: number | null }> = [
@@ -695,14 +728,28 @@ export function RecipeCardContent({
                 <p className="page__state">Шагов нет — готовьте по списку ингредиентов.</p>
               ) : (
                 <ol className="food-steps">
-                  {data.steps.map((step) => (
+                  {data.steps.map((step, index) => (
                     <li key={step.pos} className="food-steps__item">
-                      {step.text}
+                      {step.text.trim() !== "" && step.text}
+                      {step.image_proxy_url && (
+                        <ZoomablePhoto url={step.image_proxy_url} alt={`Шаг ${index + 1}`} className="food-steps__photo" />
+                      )}
                     </li>
                   ))}
                 </ol>
               )}
             </section>
+
+            {data.extra_photos.length > 0 && (
+              <section aria-label="Ещё фото">
+                <h3 className="page__subtitle">Ещё фото</h3>
+                <div className="food-extra">
+                  {data.extra_photos.map((url, index) => (
+                    <ZoomablePhoto key={`${url}-${index}`} url={url} alt={`Ещё фото ${index + 1}`} className="food-extra__item" />
+                  ))}
+                </div>
+              </section>
+            )}
 
             <p className="food-card__meta">
               Посуда:{" "}

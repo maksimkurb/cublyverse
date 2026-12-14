@@ -109,6 +109,7 @@ function card(): FoodRecipeCard {
     equipment: ["oven", "stove"],
     missing_equipment: ["stove"],
     ingredients: [line()],
+    extra_photos: [],
     steps: [
       {
         pos: 0,
@@ -229,6 +230,43 @@ describe("cook steps and tap zones", () => {
     // Half of the 200 g line at 1.5× portions: 150 g right in the step.
     expect(screen.getByText("150 г")).toBeInTheDocument();
     expect(screen.queryByText(/\(×1,5\)/)).not.toBeInTheDocument();
+  });
+
+  it("shows a photo-only step with its photo and still flips through it", () => {
+    const withPhotoOnly = card();
+    withPhotoOnly.extra_photos = ["/api/v1/images?u=extra"];
+    withPhotoOnly.steps = [
+      withPhotoOnly.steps[0] as FoodRecipeCard["steps"][number],
+      {
+        pos: 1,
+        text: "",
+        text_annotated: null,
+        refs: [],
+        timers: [],
+        image_url: "https://povarenok.ru/photo-only.jpg",
+        image_proxy_url: "/api/v1/images?u=photo-only",
+      },
+      { ...(withPhotoOnly.steps[1] as FoodRecipeCard["steps"][number]), pos: 2 },
+    ];
+    recipeMock.mockReturnValue(query(withPhotoOnly) as never);
+    const { container } = renderWithHost(<CookScreen workspaceId="s" recipeId="r-1" entry={entry()} onClose={() => undefined} />, makeFakeHost());
+
+    const next = () => fireEvent.click(screen.getAllByRole("button", { name: "Вперёд" })[0] as HTMLElement);
+    next(); // equipment → step 1 (the portions hint shows on a text step)
+    expect(screen.getByText(/Шаг 1 из 3/)).toBeInTheDocument();
+    expect(screen.getByText(/\(×1,5\)/)).toBeInTheDocument();
+
+    next(); // → the photo-only step
+    expect(screen.getByText("Шаг 2 из 3")).toBeInTheDocument();
+    expect(container.querySelector("img.food-cook__photo")?.getAttribute("src")).toBe("/api/v1/images?u=photo-only");
+    // No empty text block and no portions hint on a step without text.
+    expect(screen.queryByText(/\(×1,5\)/)).not.toBeInTheDocument();
+    // Extra article photos are not shown in cook mode.
+    expect(container.querySelector('img[src="/api/v1/images?u=extra"]')).toBeNull();
+
+    next(); // → step 3 still works
+    expect(screen.getByText("Шаг 3 из 3")).toBeInTheDocument();
+    expect(screen.getByText("150 г")).toBeInTheDocument();
   });
 
   it("opens the ingredients drawer from any step with scaled quantities", () => {

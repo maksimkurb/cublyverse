@@ -172,7 +172,7 @@ func (q *Queries) FoodIngredientNamesByIDs(ctx context.Context, ids []pgtype.UUI
 }
 
 const foodRecipeCardByID = `-- name: FoodRecipeCardByID :one
-SELECT r.id, r.workspace_id, r.source, r.source_id, r.source_url, r.source_lastmod, r.content_hash, r.imported_at, r.hidden_at, r.canonical_id, r.dedupe_key, r.rating_value, r.rating_count, r.views, r.likes, r.rating_bayes, r.title, r.description, r.cuisine, r.course, r.dish_type, r.protein_kind, r.servings, r.total_min, r.image_url, r.kcal, r.protein, r.fat, r.carbs, r.fiber, r.fiber_partial, r.labels, r.allergens, r.all_matched, r.search, r.steps_annotated_at, r.source_rubrics, r.nutrition_computed, s.name AS source_name, s.enabled AS source_enabled
+SELECT r.id, r.workspace_id, r.source, r.source_id, r.source_url, r.source_lastmod, r.content_hash, r.imported_at, r.hidden_at, r.canonical_id, r.dedupe_key, r.rating_value, r.rating_count, r.views, r.likes, r.rating_bayes, r.title, r.description, r.cuisine, r.course, r.dish_type, r.protein_kind, r.servings, r.total_min, r.image_url, r.kcal, r.protein, r.fat, r.carbs, r.fiber, r.fiber_partial, r.labels, r.allergens, r.all_matched, r.search, r.steps_annotated_at, r.source_rubrics, r.nutrition_computed, r.extra_image_urls, s.name AS source_name, s.enabled AS source_enabled
 FROM food_recipes r
 JOIN food_sources s ON s.code = r.source
 WHERE r.id = $1
@@ -223,6 +223,7 @@ type FoodRecipeCardByIDRow struct {
 	StepsAnnotatedAt  pgtype.Timestamptz `json:"steps_annotated_at"`
 	SourceRubrics     []string           `json:"source_rubrics"`
 	NutritionComputed bool               `json:"nutrition_computed"`
+	ExtraImageUrls    []string           `json:"extra_image_urls"`
 	SourceName        string             `json:"source_name"`
 	SourceEnabled     bool               `json:"source_enabled"`
 }
@@ -271,6 +272,7 @@ func (q *Queries) FoodRecipeCardByID(ctx context.Context, arg FoodRecipeCardByID
 		&i.StepsAnnotatedAt,
 		&i.SourceRubrics,
 		&i.NutritionComputed,
+		&i.ExtraImageUrls,
 		&i.SourceName,
 		&i.SourceEnabled,
 	)

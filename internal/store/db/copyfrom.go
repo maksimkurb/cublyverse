@@ -120,6 +120,7 @@ func (r iteratorForFoodCopyFullRecipes) Values() ([]interface{}, error) {
 		r.rows[0].Servings,
 		r.rows[0].TotalMin,
 		r.rows[0].ImageUrl,
+		r.rows[0].ExtraImageUrls,
 		r.rows[0].Kcal,
 		r.rows[0].Protein,
 		r.rows[0].Fat,
@@ -149,7 +150,7 @@ func (r iteratorForFoodCopyFullRecipes) Err() error {
 // the source fields, the normalized features, nutrition, allergens, rating
 // and duplicates. A re-run updates changed rows with FoodUpdateFullRecipe.
 func (q *Queries) FoodCopyFullRecipes(ctx context.Context, arg []FoodCopyFullRecipesParams) (int64, error) {
-	return q.db.CopyFrom(ctx, []string{"food_recipes"}, []string{"id", "source", "source_id", "source_url", "source_lastmod", "content_hash", "views", "likes", "title", "description", "course", "source_rubrics", "servings", "total_min", "image_url", "kcal", "protein", "fat", "carbs", "fiber", "fiber_partial", "labels", "nutrition_computed", "dish_type", "cuisine", "protein_kind", "allergens", "all_matched", "rating_value", "rating_count", "rating_bayes", "dedupe_key", "canonical_id"}, &iteratorForFoodCopyFullRecipes{rows: arg})
+	return q.db.CopyFrom(ctx, []string{"food_recipes"}, []string{"id", "source", "source_id", "source_url", "source_lastmod", "content_hash", "views", "likes", "title", "description", "course", "source_rubrics", "servings", "total_min", "image_url", "extra_image_urls", "kcal", "protein", "fat", "carbs", "fiber", "fiber_partial", "labels", "nutrition_computed", "dish_type", "cuisine", "protein_kind", "allergens", "all_matched", "rating_value", "rating_count", "rating_bayes", "dedupe_key", "canonical_id"}, &iteratorForFoodCopyFullRecipes{rows: arg})
 }
 
 // iteratorForFoodCopyRecipeSteps implements pgx.CopyFromSource.

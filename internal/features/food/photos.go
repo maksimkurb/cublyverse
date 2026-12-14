@@ -27,6 +27,23 @@ func DisplayPhoto(source string, raw *string, sign func(string) string) *string 
 	return DisplayStepPhoto(raw, sign)
 }
 
+// DisplayExtraPhotos maps the stored article photos to the addresses the
+// client shows, in order: each extra photo is signed like a step photo, and
+// one the proxy refuses (or cannot sign at all) is omitted, so the client
+// never fetches the source site directly.
+func DisplayExtraPhotos(raw []string, sign func(string) string) []string {
+	out := make([]string, 0, len(raw))
+	for _, r := range raw {
+		if r == "" {
+			continue
+		}
+		if p := DisplayStepPhoto(&r, sign); p != nil {
+			out = append(out, *p)
+		}
+	}
+	return out
+}
+
 // DisplayStepPhoto maps a stored step photo to the address the client shows:
 // the proxied address when the step stored one, nil otherwise. Steps never
 // get the recipe placeholder: a step without a photo shows its text only.

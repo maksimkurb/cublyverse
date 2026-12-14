@@ -106,9 +106,9 @@ func mutatesState(method string) bool {
 }
 
 // isSameOriginBinaryUpload reports whether the request is the voice stream's
-// raw PCM upload (application/octet-stream) from our own page. The JSON rule
-// exists because an HTML form cannot send application/json; an HTML form
-// cannot send octet-stream either, and SameSite=Lax keeps the cookie off
+// raw PCM upload from our own page. The JSON rule exists because an HTML form
+// cannot send application/json; a form can only send urlencoded, multipart or
+// text/plain, which stay refused here, and SameSite=Lax keeps the cookie off
 // cross-site POSTs, so the same-origin check is the remaining guard: a
 // cross-site caller (whose Origin is another host) is still refused.
 func isSameOriginBinaryUpload(r *http.Request) bool {
@@ -120,7 +120,13 @@ func isSameOriginBinaryUpload(r *http.Request) bool {
 		return false
 	}
 	mediaType, _, err := mime.ParseMediaType(contentType)
-	if err != nil || mediaType != "application/octet-stream" {
+	if err != nil {
+		return false
+	}
+	// An HTML form can only send these three; everything else (raw PCM as
+	// audio/L16 or octet-stream, ...) is out of a forged form's reach.
+	switch mediaType {
+	case "application/json", "application/x-www-form-urlencoded", "multipart/form-data", "text/plain":
 		return false
 	}
 	origin := r.Header.Get("Origin")

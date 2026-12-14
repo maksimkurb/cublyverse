@@ -149,6 +149,34 @@ export function variantsLine(count: number): string {
   return `ещё ${formatNum(count)} ${plural(count, ["вариант", "варианта", "вариантов"])}`;
 }
 
+/**
+ * Amount tail of a stored raw line: the text after the last « — » separator
+ * («Мука — примерно 2 стакана» → «примерно 2 стакана»). A line without a
+ * separator is only a name, so it has no tail (null).
+ */
+export function rawAmountTail(raw: string): string | null {
+  const index = raw.lastIndexOf(" — ");
+  if (index < 0) {
+    return null;
+  }
+  const tail = raw.slice(index + " — ".length).trim();
+  return tail === "" ? null : tail;
+}
+
+/**
+ * Display of a line without a quantity: the amount tail of the raw line when
+ * the source gave one (even unparseable), else «по вкусу» for optional lines,
+ * else «—». Never the ingredient name itself. Mirrors `qtylessDisplay` in
+ * internal/features/food/card.go.
+ */
+export function qtylessDisplay(raw: string, optional: boolean): string {
+  const tail = rawAmountTail(raw);
+  if (tail !== null) {
+    return tail;
+  }
+  return optional ? "по вкусу" : "—";
+}
+
 /** Units the server renders as plain mass or volume: no weight brackets. */
 const MASS_UNITS: ReadonlySet<string> = new Set(["g", "kg", "ml", "l"]);
 
@@ -165,7 +193,7 @@ export function scaleIngredient(
   const qtyMax = line.qty_max === null ? null : line.qty_max * factor;
   const grams = line.grams === null ? null : line.grams * factor;
   if (qty === null && qtyMax === null) {
-    return { qty, qtyMax, grams, display: line.optional ? "по вкусу" : line.raw };
+    return { qty, qtyMax, grams, display: qtylessDisplay(line.raw, line.optional) };
   }
   const unit = line.unit ?? "";
   const amount: Amount = { kind: "qty", qty: qty ?? 0, qtyMax: qtyMax ?? 0, unit, text: line.raw };

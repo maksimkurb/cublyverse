@@ -73,7 +73,8 @@ type Normalized struct {
 	// ImageURL is the stored main photo address (nil when the source gave
 	// none usable); StepImages runs parallel to Steps ("" means that step
 	// has no photo), aligned to the raw steps by index before cleaning.
-	// ExtraImages are the article photos that belong to no kept step.
+	// ExtraImages are the article photos that belong to no kept step:
+	// photos of dropped closer/chatter steps and trailing article photos.
 	ImageURL    *string
 	StepImages  []string
 	ExtraImages []string

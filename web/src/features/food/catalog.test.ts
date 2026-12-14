@@ -116,6 +116,22 @@ describe("portion scaling", () => {
     expect(scaled.display).toBe("по вкусу");
   });
 
+  it("shows the amount tail, not the name, for quantity-less lines with an unparseable amount", () => {
+    // Regression: «Мука пшеничная» (a bare name) used to be the quantity.
+    expect(
+      scaleIngredient(line({ raw: "Мука пшеничная", optional: false }), 2).display,
+    ).toBe("—");
+    expect(
+      scaleIngredient(line({ raw: "Мука пшеничная — примерно 2 стакана", optional: false }), 2).display,
+    ).toBe("примерно 2 стакана");
+    expect(
+      scaleIngredient(line({ raw: "Мука — Мука", optional: false }), 1).display,
+    ).toBe("Мука");
+    expect(
+      scaleIngredient(line({ raw: "Соль — по вкусу", optional: true }), 2).display,
+    ).toBe("по вкусу");
+  });
+
   it("computes the servings factor and the step multiplier", () => {
     expect(servingsFactor(4, 6)).toBe(1.5);
     expect(servingsFactor(0, 6)).toBe(1);

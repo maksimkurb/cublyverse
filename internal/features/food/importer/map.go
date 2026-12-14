@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 )
 
 // SourcePovarenok is the food_sources code of the povarenok dataset.
@@ -61,9 +62,10 @@ type Mapped struct {
 	// cleaning drops a step (see alignSteps).
 	ImageURL   *string
 	StepImages []string
-	// ExtraImages are the article photos that belong to no kept step: the
-	// photo of a dropped farewell step and the photos past the last raw
-	// step, in order, without exact repeats.
+	// ExtraImages are the article photos that belong to no kept step: photos
+	// of dropped steps (closers and chatter, see alignSteps) and the photos
+	// past the last raw step, in order, without exact repeats. Stored in
+	// food_recipes.extra_image_urls and shown as «Ещё фото».
 	ExtraImages []string
 	// Hash identifies the content: an unchanged hash means nothing to write.
 	Hash string `json:"-"`
@@ -187,18 +189,22 @@ func photoURL(raw string) *string {
 // alignSteps pairs the raw dataset steps with the raw step photos BY INDEX
 // before any cleaning drops a step, then builds the stored shape in order:
 //
-//   - a farewell («Приятного аппетита!») step is dropped; its photo, when
-//     valid, becomes an extra article photo instead of a step;
+//   - a closer/farewell step (isCloserStep: «Приятного аппетита!», praise
+//     sign-offs) is dropped; its photo, when valid, becomes an extra
+//     article photo instead of a step;
 //   - an empty step with a valid photo is KEPT as a photo-only step (empty
 //     text, its photo in the parallel images slot); without a valid photo
 //     it is dropped;
+//   - a text step that is not a cooking action (isMeaningfulStep: author
+//     chatter like «Они не текут, не плывут») is dropped; its photo also
+//     becomes an extra;
 //   - any other step is kept with its paired photo ("" when the photo is
 //     missing or rejected by photoURL).
 //
 // Raw photos past the last raw step are trailing article photos and also go
 // to the extras. The extras keep their order and lose exact repeats (first
-// occurrence wins). textSteps counts the kept steps with text: a recipe
-// needs at least one, photo-only steps alone do not make a recipe.
+// occurrence wins). textSteps counts the kept text steps: a recipe needs
+// at least one, photo-only steps alone do not make a recipe.
 //
 // The previous rule — photos only when their count matched the cleaned
 // steps one-to-one — dropped every step photo of the many recipes whose
@@ -221,13 +227,15 @@ func alignSteps(rawSteps, rawPhotos []string) (steps, images, extras []string, t
 		text := collapse(raw)
 		photo := photoAt(i)
 		switch {
-		case isFarewell(text):
+		case isCloserStep(text):
 			extra(photo)
 		case text == "":
 			if photo != "" {
 				steps = append(steps, "")
 				images = append(images, photo)
 			}
+		case !isMeaningfulStep(text):
+			extra(photo)
 		default:
 			steps = append(steps, text)
 			images = append(images, photo)
@@ -259,6 +267,148 @@ func distinctOrNil(in []string) []string {
 func isFarewell(s string) bool {
 	s = strings.ToLower(strings.Trim(collapse(s), " .!…"))
 	return s == "приятного аппетита" || s == "bon appetit" || s == "bon appétit"
+}
+
+// closerPatterns match praise/farewell sign-offs wherever they stand in the
+// step («Приятного аппетита!», «Надеюсь, вам понравился рецепт»,
+// «Готовьте с удовольствием»). A matched step is dropped even when it also
+// carries a cooking verb or a number.
+var closerPatterns = []*regexp.Regexp{
+	regexp.MustCompile(`приятн[а-яё]*\s+аппетит`),
+	regexp.MustCompile(`приятн[а-яё]*\s+готовк`),
+	regexp.MustCompile(`надеюсь.*понравил`),
+	regexp.MustCompile(`объеден`),
+	regexp.MustCompile(`готов[а-яё]*\s+с\s+удовольствием`),
+}
+
+// normalizeStepText lowercases a step and folds «ё» to «е» for the stem and
+// closer matching.
+func normalizeStepText(s string) string {
+	s = strings.ToLower(s)
+	s = strings.ReplaceAll(s, "ё", "е")
+	return strings.Join(strings.Fields(s), " ")
+}
+
+// isCloserStep reports a farewell/praise step, dropped before any other
+// check.
+func isCloserStep(s string) bool {
+	if isFarewell(s) {
+		return true
+	}
+	norm := normalizeStepText(s)
+	for _, re := range closerPatterns {
+		if re.MatchString(norm) {
+			return true
+		}
+	}
+	return false
+}
+
+// cookingVerbStems are the Russian cooking-action verb stems: a step is an
+// instruction when it contains one, as a substring of the normalized
+// (lower-case, «ё»→«е») text — substring matching catches the prefixed
+// forms («обжарить», «сварить», «накрыть») that a word-prefix rule misses.
+// The list is biased toward keeping: a false keep leaves a chatter step, a
+// false drop loses a real instruction. An ingredient name alone never
+// keeps a step («А это с двойным сыром» has no stem and drops).
+var cookingVerbStems = []string{
+	"жар",                          // жарить, обжарить
+	"вар",                          // варить, сварить, проварить
+	"туш",                          // тушить, потушить
+	"запек", "печ", "пек", "испеч", // запечь, печь, испечь
+	"нареза", "нареж", "реж", // нарезать, нарезать/режьте
+	"добав",       // добавить
+	"всып",        // всыпать
+	"насып",       // насыпать
+	"вли",         // влить
+	"зали",        // залить, залейте
+	"залей",       // залей
+	"лож",         // положить, выложить, переложить
+	"клад",        // класть forms: кладите, кладут
+	"класть",      // класть
+	"перемеш",     // перемешать
+	"помеш",       // помешать, помешивая
+	"смеш", "меш", // смешать, мешать, перемешать
+	"соедини",        // соединить
+	"взби",           // взбивать, взбить
+	"взбей",          // взбейте
+	"взбалт",         // взболтать
+	"разогрев",       // разогреть
+	"нагре",          // нагреть
+	"постав",         // поставить
+	"убер",           // убрать
+	"достан",         // достать
+	"вынут",          // вынуть
+	"посыпа",         // посыпать
+	"смаз",           // смазать
+	"поли",           // полить
+	"накр",           // накрыть, накройте
+	"измельч",        // измельчить
+	"натр",           // натереть, натирать
+	"остуд",          // остудить
+	"охлад",          // охладить
+	"процед",         // процедить
+	"вымес", "вымеш", // вымесить, вымешивать
+	"замес",    // замесить
+	"остав",    // оставить
+	"настоя",   // настояться
+	"подожд",   // подождать
+	"подава",   // подавать
+	"подать",   // подать
+	"украс",    // украсить
+	"сформир",  // сформировать
+	"ската",    // скатать
+	"слепи",    // слепить
+	"заверн",   // завернуть
+	"кип",      // кипятить, закипеть
+	"томи",     // томить
+	"сним",     // снять с огня: снимите
+	"сня",      // сняв, сняла
+	"включ",    // включить
+	"выключ",   // выключить
+	"переверн", // перевернуть
+	"попробу",  // попробовать на соль
+	"провер",   // проверить готовность
+	"отправ",   // отправить в духовку
+	"раскат",   // раскатать
+	"обмак",    // обмакнуть
+	"пассер",   // пассеровать
+	"бланшир",  // бланшировать
+	"марин",    // мариновать, замариновать
+	"размороз", // разморозить
+	"промы",    // промыть
+	"замоч",    // замочить
+	"растол",   // растолочь
+	"отдели",   // отделить белок
+}
+
+// timeTempMarkers keep a step that carries a spelled-out time or
+// temperature even without a digit or a listed verb («через час»,
+// «до 180°»).
+var timeTempMarkers = []string{"минут", "час", "градус", "°", "секунд"}
+
+// isMeaningfulStep reports whether a (non-closer) step is a cooking
+// instruction: a cooking-action verb stem, a digit, or a spelled
+// time/temperature marker. The digit rule keeps fragments whose verb is
+// not listed («180 градусов, 25 минут», «Дайте постоять 5 минут»).
+func isMeaningfulStep(s string) bool {
+	norm := normalizeStepText(s)
+	for _, r := range norm {
+		if unicode.IsDigit(r) {
+			return true
+		}
+	}
+	for _, m := range timeTempMarkers {
+		if strings.Contains(norm, m) {
+			return true
+		}
+	}
+	for _, stem := range cookingVerbStems {
+		if strings.Contains(norm, stem) {
+			return true
+		}
+	}
+	return false
 }
 
 func trimAll(in []string) []string {

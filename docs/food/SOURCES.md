@@ -187,7 +187,7 @@ cublyverse food sample -recipes <каталог d0rj> -likes <каталог dim
 | `ingredients[].name` | `food_recipe_ingredients.raw` и вход сопоставления с `food_ingredients` | закрытый словарь, 1108 названий |
 | `ingredients[].count` | `qty`, `qty_max`, `unit`, `optional` | разбирает `units`; «по вкусу» → `optional`, `qty = NULL`; нет `count` → `qty = NULL` |
 | порядок `ingredients` | `pos` | `group_name = NULL`: групп в данных нет |
-| `cooking_steps` | `food_recipe_steps.text` по `pos` | пустой финальный «Приятного аппетита» убирается |
+| `cooking_steps` | `food_recipe_steps.text` по `pos` | пустые шаги, прощания/похвалы и шаги-«болтовня» без действия, цифры и временной метки убираются при импорте (`alignSteps`, DESIGN §3) |
 | `cooking_steps_images_urls` | `food_recipe_steps.image_url` | только при совпадении числа с числом шагов после чистки один в один, иначе у шагов фото нет; показ — через подписанный адрес `imageproxy` |
 | `cooking_additional_images_urls`, `user_photos_urls`, `recipe_variants_urls` | не используются | |
 | `nae_value.Порции` | `kcal`, `protein`, `fat`, `carbs` (на порцию) | если нет, но есть `Готового блюда` и порции, то делим на порции; проверка на правдоподобие |

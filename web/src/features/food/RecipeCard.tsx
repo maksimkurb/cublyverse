@@ -37,6 +37,7 @@ import {
 } from "./data";
 import { browserTimeZone, currentMonday, dayHeading, formatNum, mealLabel, mealsForDay, unsafeLabel, weekDays } from "./week";
 import { CookScreen } from "./CookScreen";
+import { cookStepMarks, splitAnnotated } from "./cook";
 import { OwnRecipeForm } from "./OwnRecipeForm";
 import { isPhotoPlaceholder, Lightbox, Photo } from "../../ui/photo";
 
@@ -53,7 +54,45 @@ function RecipePhoto({ url, title }: { url: string | null; title: string }) {
 }
 
 /**
- * Compact zoomable photo (a step photo or an extra article photo): tap opens
+ * One step of the card: the marked-up rewrite with scaled quantity badges
+ * when the step has markup (the same rendering as the cook mode, minus the
+ * timer buttons — timer phrases are only highlighted), the plain text
+ * otherwise. Photo-only steps (no text) stay as they are.
+ */
+function CardStepText({
+  step,
+  linesByPos,
+  factor,
+}: {
+  step: FoodRecipeCardData["steps"][number];
+  linesByPos: Map<number, Parameters<typeof scaleIngredient>[0]>;
+  factor: number;
+}) {
+  if (step.text_annotated === null) {
+    return <>{step.text}</>;
+  }
+  const built = cookStepMarks(step, linesByPos, factor);
+  const segments = splitAnnotated(built.text, built.marks);
+  return (
+    <>
+      {segments.map((part, index) =>
+        part.badge !== null ? (
+          <span key={index} className="food-step__qty">
+            {part.badge}
+          </span>
+        ) : part.timer ? (
+          <span key={index} className="food-steps__time">
+            {part.text}
+          </span>
+        ) : (
+          <span key={index}>{part.text}</span>
+        ),
+      )}
+    </>
+  );
+}
+
+/** * Compact zoomable photo (a step photo or an extra article photo): tap opens
  * the same lightbox as the main photo; a broken address hides the photo
  * instead of leaving a placeholder block in the text flow.
  */
@@ -504,6 +543,10 @@ export function RecipeCardContent({
     [data, factor],
   );
 
+  const linesByPos = useMemo(
+    () => new Map((data?.ingredients ?? []).map((line) => [line.pos, line])),
+    [data],
+  );
   const missing = useMemo(() => missingLines(data?.ingredients ?? []), [data]);
   const alreadyPlanned = useMemo(
     () => (data ? isCookPlanned(plan.data?.entries ?? [], data.id) : false),
@@ -730,7 +773,7 @@ export function RecipeCardContent({
                 <ol className="food-steps">
                   {data.steps.map((step, index) => (
                     <li key={step.pos} className="food-steps__item">
-                      {step.text.trim() !== "" && step.text}
+                      <CardStepText step={step} linesByPos={linesByPos} factor={factor} />
                       {step.image_proxy_url && (
                         <ZoomablePhoto url={step.image_proxy_url} alt={`Шаг ${index + 1}`} className="food-steps__photo" />
                       )}

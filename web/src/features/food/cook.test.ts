@@ -137,6 +137,13 @@ describe("annotated step badges", () => {
     expect(scaleStepRef({ ...line, qty: null, qty_max: null, optional: true }, 1, 2)).toBe("по вкусу");
   });
 
+  it("never badges a quantity-less line with the ingredient name", () => {
+    expect(scaleStepRef({ ...line, qty: null, qty_max: null, raw: "Мука пшеничная", optional: false }, 1, 2)).toBe("—");
+    expect(
+      scaleStepRef({ ...line, qty: null, qty_max: null, raw: "Мука — примерно 2 стакана", optional: false }, 1, 2),
+    ).toBe("примерно 2 стакана");
+  });
+
   it("splits the annotated text into plain and badge pieces", () => {
     const built = cookStepMarks(
       {

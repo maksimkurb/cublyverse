@@ -12,10 +12,13 @@ import (
 // Unit tests of the step markup validation (F2-7, DESIGN §3 "Разметка
 // шагов"). Database behaviour lives in markup_integration_test.go.
 
+func markupF64(v float64) *float64 { return &v }
+func markupStr(v string) *string   { return &v }
+
 func markupLines() []db.FoodRecipeCardLinesRow {
 	return []db.FoodRecipeCardLinesRow{
-		{Pos: 0, Raw: "мука 200 г"},
-		{Pos: 1, Raw: "молоко 500 мл"},
+		{Pos: 0, Raw: "мука 200 г", Qty: markupF64(200), Unit: markupStr("g")},
+		{Pos: 1, Raw: "молоко 500 мл", Qty: markupF64(500), Unit: markupStr("ml")},
 	}
 }
 
@@ -51,7 +54,7 @@ func markupJSON(t *testing.T, annotated0, annotated1 string, span0, span1, spanT
 			"refs": []any{
 				map[string]any{
 					"ingredient_pos": 0,
-					"share":          0.5,
+					"share":          1.0,
 					"span":           span(span0),
 				},
 			},
@@ -91,10 +94,12 @@ func quoteJSON(s string) string {
 }
 
 func TestValidateMarkupOK(t *testing.T) {
-	annotated0 := "Всыпьте 200 г муки (100 г)."
-	annotated1 := "Влейте 500 мл молока (все) и варите 15 минут (таймер)."
+	annotated0 := "Всыпьте [200 г] муки."
+	annotated1 := "Влейте [500 мл] молока и варите 15 минут."
+	// The first ref span is garbage on purpose: span repair assigns the
+	// bracketed segment instead of rejecting.
 	answer, err := parseMarkupAnswer(markupJSON(t, annotated0, annotated1,
-		runeSpan(t, annotated0, "200 г"), runeSpan(t, annotated1, "500 мл"), runeSpan(t, annotated1, "15 минут")))
+		[2]int{0, 3}, runeSpan(t, annotated1, "[500 мл]"), runeSpan(t, annotated1, "15 минут")))
 	if err != nil {
 		t.Fatalf("parse: %v", err)
 	}
@@ -105,17 +110,49 @@ func TestValidateMarkupOK(t *testing.T) {
 	if len(marked) != 2 || marked[0].TextAnnotated != annotated0 {
 		t.Fatalf("marked = %+v", marked)
 	}
-	if len(marked[0].Refs) != 1 || marked[0].Refs[0].IngredientPos != 0 || marked[0].Refs[0].Share != 0.5 {
+	if len(marked[0].Refs) != 1 || marked[0].Refs[0].IngredientPos != 0 || marked[0].Refs[0].Share != 1 {
 		t.Fatalf("refs = %+v", marked[0].Refs)
+	}
+	if want := runeSpan(t, annotated0, "[200 г]"); marked[0].Refs[0].Span != want {
+		t.Fatalf("repaired span = %v, want %v", marked[0].Refs[0].Span, want)
 	}
 	if len(marked[1].Timers) != 1 || marked[1].Timers[0].Seconds != 900 {
 		t.Fatalf("timers = %+v", marked[1].Timers)
 	}
 }
 
+func TestValidateMarkupRepairsTwoRefsSameLine(t *testing.T) {
+	annotated := "Всыпьте [100 г] муки и ещё [100 г] сверху — всего 200 г."
+	body := `{"steps":[{"pos":0,"text_annotated":"` + annotated + `","refs":[` +
+		`{"ingredient_pos":0,"share":0.5,"span":[0,2]},` +
+		`{"ingredient_pos":0,"share":0.5,"span":[1,4]}],"timers":[]}]}`
+	answer, err := parseMarkupAnswer(body)
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	steps := []db.FoodRecipeCardStepsRow{{Pos: 0, Text: "Всыпьте 200 г муки в два приёма."}}
+	marked, err := validateMarkup(markupLines(), steps, answer)
+	if err != nil {
+		t.Fatalf("validate: %v", err)
+	}
+	if len(marked[0].Refs) != 2 {
+		t.Fatalf("refs = %+v", marked[0].Refs)
+	}
+	first := runeSpan(t, annotated, "[100 г]")
+	if marked[0].Refs[0].Span != first {
+		t.Errorf("first span = %v, want %v", marked[0].Refs[0].Span, first)
+	}
+	runes := []rune(annotated)
+	rest := string(runes[first[1]:])
+	off := first[1] + len([]rune(rest[:strings.Index(rest, "[")]))
+	if want := [2]int{off, off + len([]rune("[100 г]"))}; marked[0].Refs[1].Span != want {
+		t.Errorf("second span = %v, want %v (distinct later segment)", marked[0].Refs[1].Span, want)
+	}
+}
+
 func TestValidateMarkupRejects(t *testing.T) {
-	annotated1 := "Влейте 500 мл молока (все) и варите 15 минут (таймер)."
-	good0 := "Всыпьте 200 г муки (100 г)."
+	annotated1 := "Влейте [500 мл] молока и варите 15 минут."
+	good0 := "Всыпьте [200 г] муки."
 	cases := map[string]string{
 		"not json":           `{"steps": [`,
 		"step count":         `{"steps":[{"pos":0,"text_annotated":"` + good0 + `","refs":[],"timers":[]}]}`,
@@ -127,9 +164,11 @@ func TestValidateMarkupRejects(t *testing.T) {
 		"zero share":         `{"steps":[{"pos":0,"text_annotated":"` + good0 + `","refs":[{"ingredient_pos":0,"share":0,"span":[0,5]}],"timers":[]},{"pos":1,"text_annotated":"` + annotated1 + `","refs":[],"timers":[]}]}`,
 		"share over one":     `{"steps":[{"pos":0,"text_annotated":"` + good0 + `","refs":[{"ingredient_pos":0,"share":1.5,"span":[0,5]}],"timers":[]},{"pos":1,"text_annotated":"` + annotated1 + `","refs":[],"timers":[]}]}`,
 		"share sum over one": `{"steps":[{"pos":0,"text_annotated":"` + good0 + `","refs":[{"ingredient_pos":0,"share":0.6,"span":[0,5]}],"timers":[]},{"pos":1,"text_annotated":"` + annotated1 + `","refs":[{"ingredient_pos":0,"share":0.6,"span":[0,5]}],"timers":[]}]}`,
-		"span outside":       `{"steps":[{"pos":0,"text_annotated":"` + good0 + `","refs":[{"ingredient_pos":0,"share":1,"span":[0,5000]}],"timers":[]},{"pos":1,"text_annotated":"` + annotated1 + `","refs":[],"timers":[]}]}`,
-		"negative span":      `{"steps":[{"pos":0,"text_annotated":"` + good0 + `","refs":[{"ingredient_pos":0,"share":1,"span":[-2,1]}],"timers":[]},{"pos":1,"text_annotated":"` + annotated1 + `","refs":[],"timers":[]}]}`,
-		"lost number":        `{"steps":[{"pos":0,"text_annotated":"Всыпьте муки (100 г).","refs":[],"timers":[]},{"pos":1,"text_annotated":"` + annotated1 + `","refs":[],"timers":[]}]}`,
+		"span outside no badge": `{"steps":[{"pos":0,"text_annotated":"Всыпьте 200 г муки.","refs":[{"ingredient_pos":0,"share":1,"span":[0,5000]}],"timers":[]},{"pos":1,"text_annotated":"` + annotated1 + `","refs":[],"timers":[]}]}`,
+		"negative span no badge": `{"steps":[{"pos":0,"text_annotated":"Всыпьте 200 г муки.","refs":[{"ingredient_pos":0,"share":1,"span":[-2,1]}],"timers":[]},{"pos":1,"text_annotated":"` + annotated1 + `","refs":[],"timers":[]}]}`,
+		"lost number":        `{"steps":[{"pos":0,"text_annotated":"Всыпьте муки.","refs":[],"timers":[]},{"pos":1,"text_annotated":"` + annotated1 + `","refs":[],"timers":[]}]}`,
+		"invented number":    `{"steps":[{"pos":0,"text_annotated":"Всыпьте [200 г] муки, ещё 3 ложки.","refs":[],"timers":[]},{"pos":1,"text_annotated":"` + annotated1 + `","refs":[],"timers":[]}]}`,
+		"badge qty mismatch": `{"steps":[{"pos":0,"text_annotated":"Всыпьте [300 г] муки.","refs":[{"ingredient_pos":0,"share":1,"span":[8,15]}],"timers":[]},{"pos":1,"text_annotated":"` + annotated1 + `","refs":[],"timers":[]}]}`,
 		"lost unit word":     `{"steps":[{"pos":0,"text_annotated":"Всыпьте 200 муки (100).","refs":[],"timers":[]},{"pos":1,"text_annotated":"` + annotated1 + `","refs":[],"timers":[]}]}`,
 		"lost time word":     `{"steps":[{"pos":0,"text_annotated":"` + good0 + `","refs":[],"timers":[]},{"pos":1,"text_annotated":"Влейте 500 мл молока и варите 15 (таймер).","refs":[],"timers":[]}]}`,
 		"lost degree":        `{"steps":[{"pos":0,"text_annotated":"Нагрейте до 180 градусов.","refs":[],"timers":[]}]}`,
@@ -160,9 +199,9 @@ func TestValidateMarkupBadgesNotCountedInLength(t *testing.T) {
 	// A short step with two inserted badges: the full annotated text is
 	// well over 1.5x the original, the badge-stripped text is not.
 	steps := []db.FoodRecipeCardStepsRow{{Pos: 0, Text: "Посолить."}}
-	annotated := "[соль по вкусу] Посолить. [перец]"
+	annotated := "[200 г] Посолить. [перец]"
 	body := `{"steps":[{"pos":0,"text_annotated":` + quoteJSON(annotated) +
-		`,"refs":[{"ingredient_pos":0,"share":0.5,"span":[0,15]}],"timers":[]}]}`
+		`,"refs":[{"ingredient_pos":0,"share":1,"span":[0,7]}],"timers":[]}]}`
 	answer, err := parseMarkupAnswer(body)
 	if err != nil {
 		t.Fatalf("parse: %v", err)
@@ -204,7 +243,7 @@ func TestStripMarkupBadges(t *testing.T) {
 		"stray close kept": "a ] b",
 	}
 	for name, in := range inputs {
-		if got := stripMarkupBadges(in); got != cases[name] {
+		if got := stripMarkupBadges(in, bracketSegments(in)); got != cases[name] {
 			t.Errorf("%s: stripMarkupBadges(%q) = %q, want %q", name, in, got, cases[name])
 		}
 	}

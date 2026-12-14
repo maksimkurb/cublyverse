@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"math"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -19,6 +20,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/maksimkurb/cublyverse/internal/features/food/agent"
+	"github.com/maksimkurb/cublyverse/internal/features/food/units"
 	"github.com/maksimkurb/cublyverse/internal/store/db"
 	"github.com/maksimkurb/cublyverse/internal/workspace"
 )
@@ -111,30 +113,6 @@ func isMarkupLetter(r rune) bool { return unicode.IsLetter(r) }
 
 // numbersOf returns every number token of the text, in order.
 func numbersOf(text string) []string { return markupNumber.FindAllString(text, -1) }
-
-// stripMarkupBadges removes the bracketed [...] badge segments from an
-// annotated step. A nested '[' inside a badge keeps the segment open until
-// the matching ']'; an unclosed '[' drops the rest of the text (the badge
-// text is an insertion, never part of the step).
-func stripMarkupBadges(text string) string {
-	if !strings.ContainsRune(text, '[') {
-		return text
-	}
-	var b strings.Builder
-	b.Grow(len(text))
-	depth := 0
-	for _, r := range text {
-		switch {
-		case r == '[':
-			depth++
-		case r == ']' && depth > 0:
-			depth--
-		case depth == 0:
-			b.WriteRune(r)
-		}
-	}
-	return b.String()
-}
 
 // wordsAfterNumbers returns the words that name the units, times and
 // temperatures of the text: the word right after every number ("200 г",
@@ -240,8 +218,10 @@ func markupPrompt(lines []db.FoodRecipeCardLinesRow, steps []db.FoodRecipeCardSt
 			{Role: "user", Content: "Recipe ingredients (position: line):\n" + ingredients.String() +
 				"\nRecipe steps (position: text):\n" + texts.String() +
 				"\nFor every step return {\"pos\", \"text_annotated\", \"refs\", \"timers\"}." +
-				" text_annotated keeps the step meaning and order; every number, unit, time and temperature of the step stays in it verbatim (do not rephrase quantities)." +
-				" refs lists the ingredient quantities the step uses: {\"ingredient_pos\" (a position from the ingredient list), \"share\" (the share of that line used here, 0 < share <= 1; the shares of one ingredient across all steps sum to at most 1), \"span\" ([start, end) of the badge text in text_annotated, in Unicode code points)}." +
+				" text_annotated is a REWRITE of the step: a clean imperative instruction. Remove first-person narrative («Я взяла», «У меня ушло»), references to photos («Смотрите фото») and praise or farewells («Ваши сырники готовы!»); keep safety-relevant warnings (meaning preserved, wording may tighten). Keep EVERY fact of the original step: all numbers, units, times and temperatures verbatim; do not rephrase quantities; keep the action order." +
+				" HARD RULES: never invent ingredients, quantities, times, temperatures, equipment or actions that are not in the step text or the ingredient list." +
+				" A quantity badge in square brackets may appear only where that ingredient is actually used in this step, placed grammatically (right: «Все смешиваю: творог [60 г], желток [½ шт]. Хорошо перемешиваю.»; the badge holds only the quantity)." +
+				" refs lists the ingredient quantities the step uses: {\"ingredient_pos\" (a position from the ingredient list), \"share\" (the share of that line used here, 0 < share <= 1; the shares of one ingredient across all steps sum to at most 1), \"span\" ([start, end) of the whole bracketed badge including the brackets in text_annotated, in Unicode code points)}." +
 				" timers lists the cooking times named by the step: {\"seconds\", \"span\" ([start, end) in text_annotated, in Unicode code points)}." +
 				" A step that uses no ingredient has refs []; a step that names no time has timers []." +
 				" Answer schema: {\"steps\": [{\"pos\": <step position>, \"text_annotated\": string, \"refs\": [...], \"timers\": [...]}]}."},
@@ -278,12 +258,196 @@ func parseMarkupAnswer(content string) (markupAnswer, error) {
 	return out, nil
 }
 
+// badgeSegment is one bracketed [...] segment of text_annotated: its span in
+// Unicode code points (brackets included) and the content between them.
+type badgeSegment struct {
+	start, end int
+	content    string
+}
+
+// bracketSegments enumerates the outermost bracketed segments of the text
+// (nesting-aware: brackets inside a segment belong to it).
+func bracketSegments(text string) []badgeSegment {
+	runes := []rune(text)
+	var out []badgeSegment
+	start, depth := -1, 0
+	for i, r := range runes {
+		switch r {
+		case '[':
+			if depth == 0 {
+				start = i
+			}
+			depth++
+		case ']':
+			if depth > 0 {
+				depth--
+				if depth == 0 && start >= 0 {
+					out = append(out, badgeSegment{start: start, end: i + 1, content: string(runes[start+1 : i])})
+					start = -1
+				}
+			}
+		}
+	}
+	if depth > 0 && start >= 0 {
+		// An unclosed '[' runs to the end of the text (the badge is an
+		// insertion, never part of the step).
+		out = append(out, badgeSegment{start: start, end: len(runes), content: string(runes[start+1:])})
+	}
+	return out
+}
+
+// stripMarkupBadges removes the bracketed segments (the given spans) from the
+// text.
+func stripMarkupBadges(text string, segments []badgeSegment) string {
+	if len(segments) == 0 {
+		return text
+	}
+	runes := []rune(text)
+	var b strings.Builder
+	cursor := 0
+	for _, s := range segments {
+		if s.start > cursor {
+			b.WriteString(string(runes[cursor:s.start]))
+		}
+		cursor = max(cursor, s.end)
+	}
+	if cursor < len(runes) {
+		b.WriteString(string(runes[cursor:]))
+	}
+	return b.String()
+}
+
+var vulgarValues = map[string]float64{
+	"½": 0.5, "⅓": 1.0 / 3, "⅔": 2.0 / 3, "¼": 0.25, "¾": 0.75,
+	"⅛": 0.125, "⅜": 0.375, "⅝": 0.625, "⅞": 0.875,
+}
+
+// markupNumberValue parses one number token («0,5», «½») to its value.
+func markupNumberValue(tok string) (float64, bool) {
+	if v, ok := vulgarValues[tok]; ok {
+		return v, true
+	}
+	v, err := strconv.ParseFloat(strings.Replace(tok, ",", ".", 1), 64)
+	return v, err == nil
+}
+
+// inventedNumber reports the first number of `in` (by numeric value) that the
+// multiset of numbers of `of` cannot cover, if any.
+func inventedNumber(in, of string) (float64, bool) {
+	var pool []float64
+	for _, tok := range numbersOf(of) {
+		if v, ok := markupNumberValue(tok); ok {
+			pool = append(pool, v)
+		}
+	}
+	for _, tok := range numbersOf(in) {
+		v, ok := markupNumberValue(tok)
+		if !ok {
+			continue
+		}
+		found := -1
+		for i, p := range pool {
+			if math.Abs(p-v) < 1e-9 {
+				found = i
+				break
+			}
+		}
+		if found < 0 {
+			return v, true
+		}
+		pool = append(pool[:found], pool[found+1:]...)
+	}
+	return 0, false
+}
+
+// parseBadgeAmount reads the leading quantity of a badge content («200 г»,
+// «½ шт (5 г)», «2–3 ст. л.») with the units parser: the parenthetical grams
+// and trailing words are ignored. ok is false for non-quantity badges
+// («по вкусу»).
+func parseBadgeAmount(content string) (qty, qtyMax float64, unit string, ok bool) {
+	s := strings.TrimSpace(content)
+	s = strings.TrimLeft(s, "≈~ ")
+	if i := strings.Index(s, "("); i >= 0 {
+		s = strings.TrimSpace(s[:i])
+	}
+	if s == "" {
+		return 0, 0, "", false
+	}
+	fields := strings.Fields(s)
+	// Longest prefix first, so the unit word is included when present
+	// («200 г» parses with unit g, not as the bare count 200).
+	for k := min(len(fields), 3); k >= 1; k-- {
+		a := units.Parse(strings.Join(fields[:k], " "))
+		if a.Kind == units.KindQty {
+			return a.Qty, a.QtyMax, a.Unit, true
+		}
+	}
+	return 0, 0, "", false
+}
+
+// normalizeBadgeValue folds mass/volume units to the base unit (g, ml) so a
+// badge in kilograms matches a line in grams.
+func normalizeBadgeValue(qty float64, unit string) (float64, string) {
+	switch unit {
+	case "kg":
+		return qty * 1000, "g"
+	case "l":
+		return qty * 1000, "ml"
+	default:
+		return qty, unit
+	}
+}
+
+// badgeMatchesLine reports whether a badge content parses to the referenced
+// line's quantity (share applied) within tolerance: the larger of 1 unit and
+// 5 % of the expected quantity (mass rounding to tens, half-piece counts).
+// A range line accepts any badge inside its scaled range. A quantity-less
+// line («по вкусу») accepts only a non-numeric badge.
+func badgeMatchesLine(content string, line db.FoodRecipeCardLinesRow, share float64) bool {
+	if strings.TrimSpace(content) == "" {
+		return false
+	}
+	qty, qtyMax, unit, ok := parseBadgeAmount(content)
+	if line.Qty == nil && line.QtyMax == nil {
+		return !ok
+	}
+	if !ok || line.Qty == nil {
+		return false
+	}
+	lineUnit := ""
+	if line.Unit != nil {
+		lineUnit = *line.Unit
+	}
+	lo, loUnit := normalizeBadgeValue(*line.Qty*share, lineUnit)
+	hi := lo
+	if line.QtyMax != nil {
+		hi, _ = normalizeBadgeValue(*line.QtyMax*share, lineUnit)
+	}
+	bLo, bUnit := normalizeBadgeValue(qty, unit)
+	if bUnit != loUnit {
+		return false
+	}
+	tol := math.Max(1, 0.05*hi)
+	if bLo < lo-tol || bLo > hi+tol {
+		return false
+	}
+	if qtyMax > 0 {
+		bHi, _ := normalizeBadgeValue(qtyMax, unit)
+		if bHi < lo-tol || bHi > hi+tol {
+			return false
+		}
+	}
+	return true
+}
+
 // validateMarkup checks the decoded answer against DESIGN §3. It reports the
 // positions and the counts only, never the texts.
 func validateMarkup(lines []db.FoodRecipeCardLinesRow, steps []db.FoodRecipeCardStepsRow, answer markupAnswer) ([]MarkedStep, error) {
 	known := make(map[int32]bool, len(lines))
+	byPos := make(map[int32]db.FoodRecipeCardLinesRow, len(lines))
 	for _, l := range lines {
 		known[l.Pos] = true
+		byPos[l.Pos] = l
 	}
 	if len(answer.Steps) != len(steps) {
 		return nil, fmt.Errorf("food: markup covers %d of %d steps", len(answer.Steps), len(steps))
@@ -301,11 +465,7 @@ func validateMarkup(lines []db.FoodRecipeCardLinesRow, steps []db.FoodRecipeCard
 		}
 		origLen := utf8.RuneCountInString(st.Text)
 		annLen := utf8.RuneCountInString(annotated)
-		strippedLen := utf8.RuneCountInString(stripMarkupBadges(annotated))
-		if origLen > 0 && (float64(strippedLen) < markupMinRatio*float64(origLen) || float64(strippedLen) > markupMaxRatio*float64(origLen)) {
-			return nil, fmt.Errorf("food: markup step %d length %d outside %.1f-%.1f of %d",
-				st.Pos, strippedLen, markupMinRatio, markupMaxRatio, origLen)
-		}
+
 		lower := strings.ToLower(annotated)
 		for _, n := range numbersOf(st.Text) {
 			if !strings.Contains(annotated, n) {
@@ -320,7 +480,22 @@ func validateMarkup(lines []db.FoodRecipeCardLinesRow, steps []db.FoodRecipeCard
 				return nil, fmt.Errorf("food: markup step %d lost %q", st.Pos, w)
 			}
 		}
+		// The rewrite length bounds apply to the badge-stripped text: the
+		// badges are added quantities, not rewritten prose.
+		segments := bracketSegments(annotated)
+		stripped := stripMarkupBadges(annotated, segments)
+		strippedLen := utf8.RuneCountInString(stripped)
+		if origLen > 0 && (float64(strippedLen) < markupMinRatio*float64(origLen) || float64(strippedLen) > markupMaxRatio*float64(origLen)) {
+			return nil, fmt.Errorf("food: markup step %d length %d outside %.1f-%.1f of %d",
+				st.Pos, strippedLen, markupMinRatio, markupMaxRatio, origLen)
+		}
+		// Anti-hallucination: no new numbers outside the badges — every
+		// number of the stripped rewrite exists in the original step.
+		if v, bad := inventedNumber(stripped, st.Text); bad {
+			return nil, fmt.Errorf("food: markup step %d invented number %v", st.Pos, v)
+		}
 		marked := MarkedStep{Pos: st.Pos, TextAnnotated: annotated}
+		usedSegment := make([]bool, len(segments))
 		for _, r := range got.Refs {
 			if !known[int32(r.IngredientPos)] {
 				return nil, fmt.Errorf("food: markup step %d names unknown ingredient %d", st.Pos, r.IngredientPos)
@@ -328,15 +503,37 @@ func validateMarkup(lines []db.FoodRecipeCardLinesRow, steps []db.FoodRecipeCard
 			if math.IsNaN(r.Share) || r.Share <= 0 || r.Share > 1 {
 				return nil, fmt.Errorf("food: markup step %d has share %v", st.Pos, r.Share)
 			}
-			if r.Span[0] < 0 || r.Span[1] < r.Span[0] || r.Span[1] > annLen {
-				return nil, fmt.Errorf("food: markup step %d has span %v", st.Pos, r.Span)
-			}
 			pos := int32(r.IngredientPos)
 			shares[pos] += r.Share
 			if shares[pos] > 1+1e-9 {
 				return nil, fmt.Errorf("food: markup shares of ingredient %d exceed 1", pos)
 			}
-			marked.Refs = append(marked.Refs, StepRef{IngredientPos: r.IngredientPos, Share: r.Share, Span: r.Span})
+			// Span repair: cheap models return garbage spans. Assign the
+			// unused bracketed segment whose quantity matches this line
+			// (the model's own span wins when it already matches a
+			// segment); no matching segment rejects the markup.
+			line := byPos[pos]
+			pick := -1
+			for i, seg := range segments {
+				if !usedSegment[i] && seg.start == r.Span[0] && seg.end == r.Span[1] && badgeMatchesLine(seg.content, line, r.Share) {
+					pick = i
+					break
+				}
+			}
+			if pick < 0 {
+				for i, seg := range segments {
+					if !usedSegment[i] && badgeMatchesLine(seg.content, line, r.Share) {
+						pick = i
+						break
+					}
+				}
+			}
+			if pick < 0 {
+				return nil, fmt.Errorf("food: markup step %d has no badge for ingredient %d", st.Pos, r.IngredientPos)
+			}
+			usedSegment[pick] = true
+			span := [2]int{segments[pick].start, segments[pick].end}
+			marked.Refs = append(marked.Refs, StepRef{IngredientPos: r.IngredientPos, Share: r.Share, Span: span})
 		}
 		for _, t := range got.Timers {
 			if t.Seconds <= 0 || t.Seconds > markupMaxTimer {
@@ -495,7 +692,8 @@ func (s *Service) enrichRecipeSteps(ctx context.Context, recipeID pgtype.UUID) e
 	if len(steps) == 0 {
 		return s.writeMarkup(ctx, recipeID, nil)
 	}
-	resp, err := s.markup.Complete(ctx, markupPrompt(lines, steps))
+	req := markupPrompt(lines, steps)
+	resp, err := s.markup.Complete(ctx, req)
 	if err != nil {
 		return fmt.Errorf("markup call: %w", err)
 	}
@@ -503,14 +701,50 @@ func (s *Service) enrichRecipeSteps(ctx context.Context, recipeID pgtype.UUID) e
 	// profile does not accumulate a session per marked-up recipe.
 	defer deleteAgentSession(ctx, s.markup, resp.SessionID)
 	answer, err := parseMarkupAnswer(resp.Content)
-	if err != nil {
-		return err
+	var marked []MarkedStep
+	if err == nil {
+		marked, err = validateMarkup(lines, steps, answer)
 	}
-	marked, err := validateMarkup(lines, steps, answer)
 	if err != nil {
-		return err
+		// Parse/validation failure only (transport errors returned
+		// above): resend the prompt with the rejection reason once. The
+		// reasons carry counts/positions only, safe to send back. A
+		// second failure drops the markup as before.
+		marked, err = s.retryMarkup(ctx, lines, steps, req, resp.Content, err)
+		if err != nil {
+			return err
+		}
 	}
 	return s.writeMarkup(ctx, recipeID, marked)
+}
+
+// retryMarkupLimit bounds the previous answer resent for the retry, in runes.
+const retryMarkupLimit = 4000
+
+// retryMarkup resends the prompt with the model's previous answer and the
+// rejection reason, asking for the corrected JSON only.
+func (s *Service) retryMarkup(ctx context.Context, lines []db.FoodRecipeCardLinesRow, steps []db.FoodRecipeCardStepsRow, req agent.ChatRequest, prevContent string, prevErr error) ([]MarkedStep, error) {
+	prev := []rune(prevContent)
+	if len(prev) > retryMarkupLimit {
+		prev = prev[:retryMarkupLimit]
+	}
+	msgs := append([]agent.Message{}, req.Messages...)
+	msgs = append(msgs,
+		agent.Message{Role: "assistant", Content: string(prev)},
+		agent.Message{Role: "user", Content: fmt.Sprintf("Previous answer rejected: %s. Fix it and return only the corrected JSON.", prevErr.Error())},
+	)
+	retry := req
+	retry.Messages = msgs
+	resp, err := s.markup.Complete(ctx, retry)
+	if err != nil {
+		return nil, fmt.Errorf("markup retry call: %w", err)
+	}
+	defer deleteAgentSession(ctx, s.markup, resp.SessionID)
+	answer, err := parseMarkupAnswer(resp.Content)
+	if err != nil {
+		return nil, err
+	}
+	return validateMarkup(lines, steps, answer)
 }
 
 // writeMarkup stores the validated markup in one transaction: every step row

@@ -204,22 +204,18 @@ func TestWyomingStreamPartialsBeforeFinal(t *testing.T) {
 	close(frames)
 	var kinds []string
 	var joined string
-loop:
-	for {
-		select {
-		case ev := <-events:
-			if ev.Final {
-				kinds = append(kinds, "final")
-			} else {
-				kinds = append(kinds, "partial")
-			}
-			joined += ev.Text
-		case err := <-done:
-			if err != nil {
-				t.Fatalf("TranscribeStream: %v", err)
-			}
-			break loop
+	// The producer closes events on return: drain until closed, then the
+	// done result (selecting on both races the buffered final event).
+	for ev := range events {
+		if ev.Final {
+			kinds = append(kinds, "final")
+		} else {
+			kinds = append(kinds, "partial")
 		}
+		joined += ev.Text
+	}
+	if err := <-done; err != nil {
+		t.Fatalf("TranscribeStream: %v", err)
 	}
 	if len(kinds) != 2 || kinds[0] != "partial" || kinds[1] != "final" {
 		t.Fatalf("events = %v, want partial then final", kinds)

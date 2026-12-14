@@ -23,6 +23,7 @@ import (
 	"context"
 	"encoding/binary"
 	"errors"
+	"log/slog"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -252,6 +253,12 @@ func (s *Service) segmentedStreamTranscript(ctx context.Context, stt streamTrans
 	inSegment := false
 	var total int64
 	var transcript string
+	// Diagnostics for the log (counts only, never the texts): how much
+	// audio arrived, over how long, and what the segmenter made of it.
+	started := time.Now()
+	var firstFrame time.Time
+	var maxRMS float64
+	segments, partials := 0, 0
 
 	var segFrames chan []byte
 	var segResultCh chan segResult
@@ -282,6 +289,7 @@ func (s *Service) segmentedStreamTranscript(ctx context.Context, stt streamTrans
 					if prev != "" {
 						text = prev + " " + text
 					}
+					partials++
 					emit(VoiceStreamEvent{Kind: "partial", Text: text})
 				}
 			}
@@ -323,7 +331,9 @@ func (s *Service) segmentedStreamTranscript(ctx context.Context, stt streamTrans
 			return nil
 		}
 		parts = append(parts, text)
+		segments++
 		if atHangover && !res.chunkEmitted {
+			partials++
 			emit(VoiceStreamEvent{Kind: "partial", Text: joinVoiceParts(parts)})
 		}
 		return nil
@@ -345,6 +355,12 @@ func (s *Service) segmentedStreamTranscript(ctx context.Context, stt streamTrans
 			return nil
 		}
 		total += int64(len(frame))
+		if firstFrame.IsZero() {
+			firstFrame = time.Now()
+		}
+		if rms := FrameRMS(frame); rms > maxRMS {
+			maxRMS = rms
+		}
 		if total > VoiceStreamMaxAudioBytes {
 			return voiceErr(VoiceTooLong)
 		}
@@ -383,6 +399,18 @@ func (s *Service) segmentedStreamTranscript(ctx context.Context, stt streamTrans
 		}
 		return nil
 	})
+	upload := time.Duration(0)
+	if !firstFrame.IsZero() {
+		upload = time.Since(firstFrame)
+	}
+	slog.InfoContext(ctx, "food voice stream",
+		slog.Float64("audio_s", float64(total)/32000),
+		slog.Duration("upload", upload),
+		slog.Int("segments", segments),
+		slog.Int("partials", partials),
+		slog.Float64("max_rms", maxRMS),
+		slog.Int("transcript_chars", len([]rune(transcript))),
+		slog.Duration("transcribe_total", time.Since(started)))
 	if err != nil {
 		if segCancel != nil {
 			segCancel()

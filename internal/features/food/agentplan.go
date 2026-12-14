@@ -26,6 +26,27 @@ func WithPlanner(chat voiceAgent) Option {
 	return func(s *Service) { s.planner = chat }
 }
 
+// sessionDeleter is implemented by clients that can drop a Hermes session
+// thread (*agent.Chat). Stateless one-shot calls (step markup, planner
+// rounds) delete their thread right after the call so the profile does not
+// accumulate a session per recipe/round; failure is logged, never fatal.
+type sessionDeleter interface {
+	DeleteSession(ctx context.Context, id string) error
+}
+
+func deleteAgentSession(ctx context.Context, client any, id string) {
+	if id == "" {
+		return
+	}
+	d, ok := client.(sessionDeleter)
+	if !ok {
+		return
+	}
+	if err := d.DeleteSession(ctx, id); err != nil {
+		slog.WarnContext(ctx, "food agent session delete failed", slog.String("error", err.Error()))
+	}
+}
+
 // agentConfigured reports whether a usable planning client is wired.
 func (s *Service) agentConfigured() bool {
 	if s.planner != nil {
@@ -351,6 +372,9 @@ func (s *Service) agentPlan(ctx context.Context, in suggest.Input, prefs Prefs, 
 			slog.Warn("food agent planner: call failed, deterministic fill", slog.String("reason", err.Error()))
 			break
 		}
+		// Rounds are stateless (constraints are resent each round): drop
+		// this round's thread instead of accumulating one per round.
+		deleteAgentSession(ctx, s.planner, resp.SessionID)
 		reply, err := parseAgentReply(resp.Content)
 		if err != nil {
 			slog.Warn("food agent planner: unparsable answer, deterministic fill")

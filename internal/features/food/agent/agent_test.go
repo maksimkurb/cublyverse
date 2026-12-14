@@ -126,9 +126,15 @@ func TestTimeouts(t *testing.T) {
 // TestChatProfilePrefix: a Hermes profile prefixes every chat path with
 // /p/<profile> (multiplexed secondary profiles on one gateway).
 func TestChatProfilePrefix(t *testing.T) {
-	var path string
+	var path, delPath, delMethod string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodDelete {
+			delPath, delMethod = r.URL.Path, r.Method
+			_, _ = io.WriteString(w, `{"deleted":true}`)
+			return
+		}
 		path = r.URL.Path
+		w.Header().Set("X-Hermes-Session-Id", "sess-1")
 		_, _ = io.WriteString(w, `{"choices":[{"message":{"content":"ok"}}]}`)
 	}))
 	defer srv.Close()
@@ -139,6 +145,15 @@ func TestChatProfilePrefix(t *testing.T) {
 	}
 	if path != "/p/food/v1/chat/completions" {
 		t.Fatalf("path = %q, want /p/food/v1/chat/completions", path)
+	}
+	if resp.SessionID != "sess-1" {
+		t.Fatalf("SessionID = %q, want sess-1", resp.SessionID)
+	}
+	if err := chat.DeleteSession(context.Background(), resp.SessionID); err != nil {
+		t.Fatalf("DeleteSession: %v", err)
+	}
+	if delMethod != http.MethodDelete || delPath != "/p/food/api/sessions/sess-1" {
+		t.Fatalf("delete = %s %q, want DELETE /p/food/api/sessions/sess-1", delMethod, delPath)
 	}
 }
 

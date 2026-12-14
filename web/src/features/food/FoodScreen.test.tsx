@@ -148,6 +148,7 @@ function makePrefs(): FoodPrefs {
     servings: 4,
     servings_auto: false,
     weekday_max_min: 45,
+    breakfast_max_min: 20,
     weekend_max_min: 90,
     cuisines_prefer: [],
     cuisines_avoid: [],

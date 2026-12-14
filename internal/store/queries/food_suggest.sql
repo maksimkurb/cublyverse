@@ -12,11 +12,11 @@
 -- partial rating index in order and stops at the limit; the space branch is
 -- tiny, so the outer sort costs nothing (a single scan over the OR of both
 -- would sort the whole catalogue instead).
-SELECT t.id, t.title, t.dish_type, t.protein_kind, t.cuisine, t.course, t.total_min,
+SELECT t.id, t.title, t.dish_type, t.protein_kind, t.cuisine, t.course, t.source_rubrics, t.total_min,
        t.rating_bayes, t.views, t.labels, t.fat, t.servings,
        t.group_id, t.is_space, t.dedupe_key
 FROM (
-    SELECT r.id, r.title, r.dish_type, r.protein_kind, r.cuisine, r.course, r.total_min,
+    SELECT r.id, r.title, r.dish_type, r.protein_kind, r.cuisine, r.course, r.source_rubrics, r.total_min,
            r.rating_bayes, r.views, r.labels, r.fat, r.servings,
            coalesce(r.canonical_id, r.id) AS group_id,
            false AS is_space,
@@ -51,11 +51,11 @@ FROM (
     LIMIT sqlc.arg(pool_limit)::int
 ) t
 UNION ALL
-SELECT t.id, t.title, t.dish_type, t.protein_kind, t.cuisine, t.course, t.total_min,
+SELECT t.id, t.title, t.dish_type, t.protein_kind, t.cuisine, t.course, t.source_rubrics, t.total_min,
        t.rating_bayes, t.views, t.labels, t.fat, t.servings,
        t.group_id, t.is_space, t.dedupe_key
 FROM (
-    SELECT r.id, r.title, r.dish_type, r.protein_kind, r.cuisine, r.course, r.total_min,
+    SELECT r.id, r.title, r.dish_type, r.protein_kind, r.cuisine, r.course, r.source_rubrics, r.total_min,
            r.rating_bayes, r.views, r.labels, r.fat, r.servings,
            coalesce(r.canonical_id, r.id) AS group_id,
            true AS is_space,
@@ -96,11 +96,11 @@ LIMIT sqlc.arg(pool_limit)::int;
 -- dishes below the per-meal cut still reach the pool (DESIGN §4). Same shape
 -- as ListSuggestCandidates: an index-ordered catalogue branch and a tiny
 -- space branch.
-SELECT t.id, t.title, t.dish_type, t.protein_kind, t.cuisine, t.course, t.total_min,
+SELECT t.id, t.title, t.dish_type, t.protein_kind, t.cuisine, t.course, t.source_rubrics, t.total_min,
        t.rating_bayes, t.views, t.labels, t.fat, t.servings,
        t.group_id, t.is_space, t.dedupe_key
 FROM (
-    SELECT r.id, r.title, r.dish_type, r.protein_kind, r.cuisine, r.course, r.total_min,
+    SELECT r.id, r.title, r.dish_type, r.protein_kind, r.cuisine, r.course, r.source_rubrics, r.total_min,
            r.rating_bayes, r.views, r.labels, r.fat, r.servings,
            coalesce(r.canonical_id, r.id) AS group_id,
            false AS is_space,
@@ -133,11 +133,11 @@ FROM (
     LIMIT sqlc.arg(known_limit)::int
 ) t
 UNION ALL
-SELECT t.id, t.title, t.dish_type, t.protein_kind, t.cuisine, t.course, t.total_min,
+SELECT t.id, t.title, t.dish_type, t.protein_kind, t.cuisine, t.course, t.source_rubrics, t.total_min,
        t.rating_bayes, t.views, t.labels, t.fat, t.servings,
        t.group_id, t.is_space, t.dedupe_key
 FROM (
-    SELECT r.id, r.title, r.dish_type, r.protein_kind, r.cuisine, r.course, r.total_min,
+    SELECT r.id, r.title, r.dish_type, r.protein_kind, r.cuisine, r.course, r.source_rubrics, r.total_min,
            r.rating_bayes, r.views, r.labels, r.fat, r.servings,
            coalesce(r.canonical_id, r.id) AS group_id,
            true AS is_space,

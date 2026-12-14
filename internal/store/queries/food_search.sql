@@ -5,7 +5,7 @@
 -- false. require_equipment false keeps the recipes that miss equipment.
 SELECT r.id, r.workspace_id, r.source, r.source_id, r.source_url,
        r.canonical_id, r.rating_value, r.rating_count, r.views, r.likes, r.rating_bayes,
-       r.title, r.description, r.cuisine, r.course, r.dish_type, r.protein_kind,
+       r.title, r.description, r.cuisine, r.course, r.source_rubrics, r.dish_type, r.protein_kind,
        r.servings, r.total_min, r.image_url,
        r.kcal, r.protein, r.fat, r.carbs, r.fiber, r.fiber_partial, r.labels,
        r.allergens, r.all_matched,
@@ -53,7 +53,7 @@ LIMIT sqlc.arg(page_size)::int;
 -- rating. The cursor is the score and id of the last row seen.
 SELECT t.id, t.workspace_id, t.source, t.source_id, t.source_url,
        t.canonical_id, t.rating_value, t.rating_count, t.views, t.likes, t.rating_bayes,
-       t.title, t.description, t.cuisine, t.course, t.dish_type, t.protein_kind,
+       t.title, t.description, t.cuisine, t.course, t.source_rubrics, t.dish_type, t.protein_kind,
        t.servings, t.total_min, t.image_url,
        t.kcal, t.protein, t.fat, t.carbs, t.fiber, t.fiber_partial, t.labels,
        t.allergens, t.all_matched,
@@ -61,7 +61,7 @@ SELECT t.id, t.workspace_id, t.source, t.source_id, t.source_url,
 FROM (
     SELECT r.id, r.workspace_id, r.source, r.source_id, r.source_url,
            r.canonical_id, r.rating_value, r.rating_count, r.views, r.likes, r.rating_bayes,
-           r.title, r.description, r.cuisine, r.course, r.dish_type, r.protein_kind,
+           r.title, r.description, r.cuisine, r.course, r.source_rubrics, r.dish_type, r.protein_kind,
            r.servings, r.total_min, r.image_url,
            r.kcal, r.protein, r.fat, r.carbs, r.fiber, r.fiber_partial, r.labels,
            r.allergens, r.all_matched,

@@ -522,19 +522,20 @@ type foodMyPrefs struct {
 }
 
 type foodPrefsGetOutput struct {
-	Timezone       string           `json:"timezone" jsonschema:"пояс пространства"`
-	Equipment      []string         `json:"equipment" jsonschema:"посуда пространства"`
-	WeekdayMeals   []string         `json:"weekday_meals" jsonschema:"приёмы будней"`
-	WeekendMeals   []string         `json:"weekend_meals" jsonschema:"приёмы выходных"`
-	Servings       int              `json:"servings" jsonschema:"порций планируется"`
-	ServingsAuto   bool             `json:"servings_auto" jsonschema:"порции равны числу участников"`
-	WeekdayMaxMin  int              `json:"weekday_max_min" jsonschema:"лимит минут в будни"`
-	WeekendMaxMin  int              `json:"weekend_max_min" jsonschema:"лимит минут в выходные"`
-	CuisinesPrefer []string         `json:"cuisines_prefer" jsonschema:"предпочитаемые кухни"`
-	CuisinesAvoid  []string         `json:"cuisines_avoid" jsonschema:"нежелательные кухни"`
-	AisleOrder     []string         `json:"aisle_order" jsonschema:"порядок отделов"`
-	Members        []foodMemberDiet `json:"members" jsonschema:"предпочтения участников без чужих заметок и уведомлений"`
-	Mine           foodMyPrefs      `json:"mine" jsonschema:"личные настройки вызывающего"`
+	Timezone        string           `json:"timezone" jsonschema:"пояс пространства"`
+	Equipment       []string         `json:"equipment" jsonschema:"посуда пространства"`
+	WeekdayMeals    []string         `json:"weekday_meals" jsonschema:"приёмы будней"`
+	WeekendMeals    []string         `json:"weekend_meals" jsonschema:"приёмы выходных"`
+	Servings        int              `json:"servings" jsonschema:"порций планируется"`
+	ServingsAuto    bool             `json:"servings_auto" jsonschema:"порции равны числу участников"`
+	WeekdayMaxMin   int              `json:"weekday_max_min" jsonschema:"лимит минут в будни"`
+	WeekendMaxMin   int              `json:"weekend_max_min" jsonschema:"лимит минут в выходные"`
+	BreakfastMaxMin int              `json:"breakfast_max_min" jsonschema:"лимит минут на завтрак; рецепты без известного времени на завтрак не предлагаются"`
+	CuisinesPrefer  []string         `json:"cuisines_prefer" jsonschema:"предпочитаемые кухни"`
+	CuisinesAvoid   []string         `json:"cuisines_avoid" jsonschema:"нежелательные кухни"`
+	AisleOrder      []string         `json:"aisle_order" jsonschema:"порядок отделов"`
+	Members         []foodMemberDiet `json:"members" jsonschema:"предпочтения участников без чужих заметок и уведомлений"`
+	Mine            foodMyPrefs      `json:"mine" jsonschema:"личные настройки вызывающего"`
 }
 
 // --- propose ----------------------------------------------------------------
@@ -946,7 +947,7 @@ func (f *Feature) mcpPrefsGet(ctx context.Context, _ *mcp.CallToolRequest, in fo
 		WeekdayMeals: append([]string{}, prefs.Meals.Weekday...),
 		WeekendMeals: append([]string{}, prefs.Meals.Weekend...),
 		Servings:     prefs.Servings, ServingsAuto: prefs.ServingsAuto,
-		WeekdayMaxMin: prefs.WeekdayMaxMin, WeekendMaxMin: prefs.WeekendMaxMin,
+		WeekdayMaxMin: prefs.WeekdayMaxMin, WeekendMaxMin: prefs.WeekendMaxMin, BreakfastMaxMin: prefs.BreakfastMaxMin,
 		CuisinesPrefer: append([]string{}, prefs.CuisinesPrefer...),
 		CuisinesAvoid:  append([]string{}, prefs.CuisinesAvoid...),
 		AisleOrder:     append([]string{}, prefs.AisleOrder...),

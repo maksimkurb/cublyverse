@@ -137,16 +137,17 @@ func (h *handlers) DeleteMyFoodNote(ctx context.Context, request gen.DeleteMyFoo
 
 func foodPrefsPatch(body gen.FoodPrefsPatch) food.PrefsPatch {
 	patch := food.PrefsPatch{
-		Timezone:       body.Timezone,
-		Equipment:      body.Equipment,
-		Servings:       body.Servings,
-		WeekdayMaxMin:  body.WeekdayMaxMin,
-		WeekendMaxMin:  body.WeekendMaxMin,
-		CuisinesPrefer: body.CuisinesPrefer,
-		CuisinesAvoid:  body.CuisinesAvoid,
-		AisleOrder:     body.AisleOrder,
-		ServingsAuto:   body.ServingsAuto != nil && *body.ServingsAuto,
-		Onboarded:      body.Onboarded != nil && *body.Onboarded,
+		Timezone:        body.Timezone,
+		Equipment:       body.Equipment,
+		Servings:        body.Servings,
+		WeekdayMaxMin:   body.WeekdayMaxMin,
+		WeekendMaxMin:   body.WeekendMaxMin,
+		BreakfastMaxMin: body.BreakfastMaxMin,
+		CuisinesPrefer:  body.CuisinesPrefer,
+		CuisinesAvoid:   body.CuisinesAvoid,
+		AisleOrder:      body.AisleOrder,
+		ServingsAuto:    body.ServingsAuto != nil && *body.ServingsAuto,
+		Onboarded:       body.Onboarded != nil && *body.Onboarded,
 	}
 	if body.Meals != nil {
 		patch.Meals = &food.MealsPatch{Weekday: mealCodes(body.Meals.Weekday), Weekend: mealCodes(body.Meals.Weekend)}

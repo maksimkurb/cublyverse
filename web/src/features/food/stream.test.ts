@@ -125,6 +125,7 @@ function snapshot(sections: Partial<FoodStreamSnapshot> = {}): FoodStreamSnapsho
       servings: 2,
       servings_auto: true,
       weekday_max_min: 45,
+      breakfast_max_min: 20,
       weekend_max_min: 90,
       cuisines_prefer: [],
       cuisines_avoid: [],

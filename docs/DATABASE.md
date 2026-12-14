@@ -65,9 +65,10 @@ cublyverse migrate status
 | 00035 | `00035_food_presence.sql` | «Покушать», живой поток (F7-1, DESIGN §6): `food_presence` (`workspace_id`, `user_id`, heartbeat открытого потока `last_seen`; PK оба) — «в модуле» значит `last_seen` не старше TTL (75 с). Личные строки уходят с пользователем, всё — с пространством. |
 | 00036 | `00036_food_proposals.sql` | «Покушать», предложения (F9-2, DESIGN §7): `food_proposals` (`workspace_id`, `user_id` автора, `source` ∈ `voice`/`mcp`, `screen`, `transcript`, `explanation`, `ops`/`memories` jsonb, `status` ∈ `pending`/`applied`/`rejected`/`expired`, `personal_status` ∈ `none`/`pending`/`applied`/`dropped`, `error`, `apply_until` 48 ч, `purge_at` 30 дней). Личное уходит с пользователем, всё — с пространством. |
 | 00037 | `00037_food_resolve_runs.sql` | «Покушать», суточный бюджет разбора справочника LLM (F2-10, DESIGN §3): `food_resolve_runs` (`day`, `names`) — сколько неопознанных названий ушло модели за день; задача и команда вместе — не больше 200 в сутки. Down удаляет таблицу.
-| 00038 | `00038_food_share_suggest.sql` | «Покушать», реворк WebApp: `food_rate_events.kind` принимает и `share` (минутный предел повторного тапа «Поделиться списком»); `food_ingredients` получает `suggest_qty`/`suggest_unit` (`NULL` — без пина) — предвыбранная быстрая порция форм «Дома» и «Купить». Down возвращает проверку и удаляет колонки.
+| 00038 | `00038_food_share_suggest.sql` | «Покушать», реворк WebApp: `food_rate_events.kind` принимает и `share` (минутный предел повторного тапа «Поделиться списком»); `food_ingredients` получает `suggest_qty`/`suggest_unit` (`NULL` — без пина) — предвыбранная быстрая порция форм «Дома» и «Купить». Down возвращает проверку и удаляет колонки. |
+| 00039 | `00039_food_breakfast_max_min.sql` | «Покушать»: отдельный лимит времени завтрака `food_prefs.breakfast_max_min integer NOT NULL DEFAULT 20` (проверка `> 0`); будний/выходной лимиты завтрака не касаются. Down удаляет колонку. |
 
-Нумерация не переиспользуется: следующая миграция — `00039_<тема>.sql`.
+Нумерация не переиспользуется: следующая миграция — `00040_<тема>.sql`.
 `make check` сверяет, что каждый файл из `internal/store/migrations/*.sql`
 упомянут в этом документе.
 

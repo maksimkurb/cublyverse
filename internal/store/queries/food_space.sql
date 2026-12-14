@@ -143,6 +143,7 @@ SET timezone        = $2,
     cuisines_avoid  = $9,
     aisle_order     = $10,
     onboarded_at    = $11,
+    breakfast_max_min = $12,
     updated_at      = now()
 WHERE workspace_id = $1;
 

@@ -216,18 +216,19 @@ func IngredientRefsToAPI(refs []IngredientRef) []gen.FoodIngredientRef {
 // FoodPrefsToAPI renders the shared settings like GET /prefs (diets included).
 func FoodPrefsToAPI(prefs Prefs, diets []MemberDiet) gen.FoodPrefs {
 	out := gen.FoodPrefs{
-		Timezone:       prefs.Timezone,
-		Equipment:      NonNilStrings(prefs.Equipment),
-		Meals:          gen.FoodMeals{Weekday: MealsToAPI(prefs.Meals.Weekday), Weekend: MealsToAPI(prefs.Meals.Weekend)},
-		Servings:       prefs.Servings,
-		ServingsAuto:   prefs.ServingsAuto,
-		WeekdayMaxMin:  prefs.WeekdayMaxMin,
-		WeekendMaxMin:  prefs.WeekendMaxMin,
-		CuisinesPrefer: NonNilStrings(prefs.CuisinesPrefer),
-		CuisinesAvoid:  NonNilStrings(prefs.CuisinesAvoid),
-		AisleOrder:     NonNilStrings(prefs.AisleOrder),
-		OnboardedAt:    prefs.OnboardedAt,
-		Members:        make([]gen.FoodMemberDiet, 0, len(diets)),
+		Timezone:        prefs.Timezone,
+		Equipment:       NonNilStrings(prefs.Equipment),
+		Meals:           gen.FoodMeals{Weekday: MealsToAPI(prefs.Meals.Weekday), Weekend: MealsToAPI(prefs.Meals.Weekend)},
+		Servings:        prefs.Servings,
+		ServingsAuto:    prefs.ServingsAuto,
+		WeekdayMaxMin:   prefs.WeekdayMaxMin,
+		WeekendMaxMin:   prefs.WeekendMaxMin,
+		BreakfastMaxMin: prefs.BreakfastMaxMin,
+		CuisinesPrefer:  NonNilStrings(prefs.CuisinesPrefer),
+		CuisinesAvoid:   NonNilStrings(prefs.CuisinesAvoid),
+		AisleOrder:      NonNilStrings(prefs.AisleOrder),
+		OnboardedAt:     prefs.OnboardedAt,
+		Members:         make([]gen.FoodMemberDiet, 0, len(diets)),
 	}
 	for _, diet := range diets {
 		out.Members = append(out.Members, MemberDietToAPI(diet))

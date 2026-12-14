@@ -5750,6 +5750,10 @@ Change the quantity, priority, note or status of a wish list entry. Omitted fiel
         "array"
       ]
     },
+    "breakfast_max_min": {
+      "description": "лимит минут на завтрак; рецепты без известного времени на завтрак не предлагаются",
+      "type": "integer"
+    },
     "cuisines_avoid": {
       "description": "нежелательные кухни",
       "items": {
@@ -6131,6 +6135,7 @@ Change the quantity, priority, note or status of a wish list entry. Omitted fiel
     "servings_auto",
     "weekday_max_min",
     "weekend_max_min",
+    "breakfast_max_min",
     "cuisines_prefer",
     "cuisines_avoid",
     "aisle_order",

@@ -327,18 +327,19 @@ type FoodPlanEntry struct {
 }
 
 type FoodPref struct {
-	WorkspaceID    pgtype.UUID        `json:"workspace_id"`
-	Timezone       string             `json:"timezone"`
-	Equipment      []string           `json:"equipment"`
-	Meals          []byte             `json:"meals"`
-	Servings       *int32             `json:"servings"`
-	WeekdayMaxMin  int32              `json:"weekday_max_min"`
-	WeekendMaxMin  int32              `json:"weekend_max_min"`
-	CuisinesPrefer []string           `json:"cuisines_prefer"`
-	CuisinesAvoid  []string           `json:"cuisines_avoid"`
-	AisleOrder     []string           `json:"aisle_order"`
-	OnboardedAt    pgtype.Timestamptz `json:"onboarded_at"`
-	UpdatedAt      time.Time          `json:"updated_at"`
+	WorkspaceID     pgtype.UUID        `json:"workspace_id"`
+	Timezone        string             `json:"timezone"`
+	Equipment       []string           `json:"equipment"`
+	Meals           []byte             `json:"meals"`
+	Servings        *int32             `json:"servings"`
+	WeekdayMaxMin   int32              `json:"weekday_max_min"`
+	WeekendMaxMin   int32              `json:"weekend_max_min"`
+	CuisinesPrefer  []string           `json:"cuisines_prefer"`
+	CuisinesAvoid   []string           `json:"cuisines_avoid"`
+	AisleOrder      []string           `json:"aisle_order"`
+	OnboardedAt     pgtype.Timestamptz `json:"onboarded_at"`
+	UpdatedAt       time.Time          `json:"updated_at"`
+	BreakfastMaxMin int32              `json:"breakfast_max_min"`
 }
 
 type FoodPresence struct {

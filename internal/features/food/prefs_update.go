@@ -54,16 +54,17 @@ type MealsPatch struct {
 // PrefsPatch changes the shared settings. A nil field stays as it is; for one
 // field the last write wins (DESIGN §2, "Номер версии").
 type PrefsPatch struct {
-	Timezone       *string
-	Equipment      *[]string
-	Meals          *MealsPatch
-	Servings       *int
-	ServingsAuto   bool // return servings to the number of members
-	WeekdayMaxMin  *int
-	WeekendMaxMin  *int
-	CuisinesPrefer *[]string
-	CuisinesAvoid  *[]string
-	AisleOrder     *[]string
+	Timezone        *string
+	Equipment       *[]string
+	Meals           *MealsPatch
+	Servings        *int
+	ServingsAuto    bool // return servings to the number of members
+	WeekdayMaxMin   *int
+	WeekendMaxMin   *int
+	BreakfastMaxMin *int
+	CuisinesPrefer  *[]string
+	CuisinesAvoid   *[]string
+	AisleOrder      *[]string
 	// Onboarded marks the shared questionnaire as done or skipped.
 	Onboarded bool
 }
@@ -167,17 +168,18 @@ func (s *Service) UpdatePrefs(ctx context.Context, userID, workspaceID string, p
 			return fmt.Errorf("lock food prefs: %w", err)
 		}
 		arg := db.UpdateFoodPrefsParams{
-			WorkspaceID:    wid,
-			Timezone:       row.Timezone,
-			Equipment:      row.Equipment,
-			Meals:          row.Meals,
-			Servings:       row.Servings,
-			WeekdayMaxMin:  row.WeekdayMaxMin,
-			WeekendMaxMin:  row.WeekendMaxMin,
-			CuisinesPrefer: row.CuisinesPrefer,
-			CuisinesAvoid:  row.CuisinesAvoid,
-			AisleOrder:     row.AisleOrder,
-			OnboardedAt:    row.OnboardedAt,
+			WorkspaceID:     wid,
+			Timezone:        row.Timezone,
+			Equipment:       row.Equipment,
+			Meals:           row.Meals,
+			Servings:        row.Servings,
+			WeekdayMaxMin:   row.WeekdayMaxMin,
+			WeekendMaxMin:   row.WeekendMaxMin,
+			BreakfastMaxMin: row.BreakfastMaxMin,
+			CuisinesPrefer:  row.CuisinesPrefer,
+			CuisinesAvoid:   row.CuisinesAvoid,
+			AisleOrder:      row.AisleOrder,
+			OnboardedAt:     row.OnboardedAt,
 		}
 		if patch.Timezone != nil {
 			arg.Timezone = *patch.Timezone
@@ -212,6 +214,9 @@ func (s *Service) UpdatePrefs(ctx context.Context, userID, workspaceID string, p
 		}
 		if patch.WeekendMaxMin != nil {
 			arg.WeekendMaxMin = int32(*patch.WeekendMaxMin)
+		}
+		if patch.BreakfastMaxMin != nil {
+			arg.BreakfastMaxMin = int32(*patch.BreakfastMaxMin)
 		}
 		if patch.AisleOrder != nil {
 			arg.AisleOrder = *patch.AisleOrder
@@ -299,7 +304,7 @@ func (s *Service) checkPrefsPatch(ctx context.Context, p PrefsPatch) (PrefsPatch
 	if p.Servings != nil && (*p.Servings < 1 || *p.Servings > maxServings) {
 		return p, invalid("Порций должно быть от 1 до %d.", maxServings)
 	}
-	for _, n := range []*int{p.WeekdayMaxMin, p.WeekendMaxMin} {
+	for _, n := range []*int{p.WeekdayMaxMin, p.WeekendMaxMin, p.BreakfastMaxMin} {
 		if n != nil && (*n < 1 || *n > maxMinutes) {
 			return p, invalid("Лимит времени — от 1 до %d минут.", maxMinutes)
 		}

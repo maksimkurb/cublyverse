@@ -106,6 +106,7 @@ type poolRecipe struct {
 	protein  string
 	cuisine  *string
 	course   []string
+	rubrics  []string
 	totalMin *int32
 	rating   float64
 	views    int64
@@ -183,7 +184,7 @@ func (s *Service) loadSuggestPool(ctx context.Context, wid pgtype.UUID, meals []
 			}
 			m := poolRecipe{
 				id: r.ID, group: r.GroupID, title: r.Title, dish: r.DishType,
-				protein: r.ProteinKind, cuisine: r.Cuisine, course: r.Course,
+				protein: r.ProteinKind, cuisine: r.Cuisine, course: r.Course, rubrics: r.SourceRubrics,
 				totalMin: r.TotalMin, rating: r.RatingBayes, views: r.Views,
 				labels: r.Labels, fat: r.Fat, servings: r.Servings,
 			}
@@ -228,7 +229,7 @@ func (s *Service) loadSuggestPool(ctx context.Context, wid pgtype.UUID, meals []
 		}
 		m := poolRecipe{
 			id: r.ID, group: r.GroupID, title: r.Title, dish: r.DishType,
-			protein: r.ProteinKind, cuisine: r.Cuisine, course: r.Course,
+			protein: r.ProteinKind, cuisine: r.Cuisine, course: r.Course, rubrics: r.SourceRubrics,
 			totalMin: r.TotalMin, rating: r.RatingBayes, views: r.Views,
 			labels: r.Labels, fat: r.Fat, servings: r.Servings,
 		}
@@ -439,6 +440,7 @@ func (s *Service) scoreCandidates(ctx context.Context, userID, workspaceID strin
 			ID: workspace.FormatID(r.id), Group: workspace.FormatID(r.group),
 			Title: r.title, DishType: r.dish, Protein: r.protein,
 			Course:      orEmptyStrings(r.course),
+			Rubrics:     orEmptyStrings(r.rubrics),
 			RatingBayes: r.rating, Views: r.views, Labels: orEmptyStrings(r.labels),
 		}
 		if r.cuisine != nil {
@@ -819,7 +821,7 @@ func (s *Service) slotEmpty(ctx context.Context, wid pgtype.UUID, day time.Time,
 func (s *Service) suggestInput(monday, today time.Time, prefs Prefs, p *pool, weekRows []db.ListFoodPlanEntriesRow, recentRows []db.ListSuggestRecentEntriesRow, cands []suggest.Candidate, seed int64, replacePlanned bool) suggest.Input {
 	in := suggest.Input{
 		Today: today, Servings: prefs.Servings,
-		WeekdayMaxMin: prefs.WeekdayMaxMin, WeekendMaxMin: prefs.WeekendMaxMin,
+		WeekdayMaxMin: prefs.WeekdayMaxMin, WeekendMaxMin: prefs.WeekendMaxMin, BreakfastMaxMin: prefs.BreakfastMaxMin,
 		CuisinesPrefer: prefs.CuisinesPrefer, CuisinesAvoid: prefs.CuisinesAvoid,
 		Candidates: cands, Seed: seed, ReplacePlanned: replacePlanned,
 	}
@@ -955,7 +957,7 @@ func (s *Service) SlotAlternatives(ctx context.Context, userID, workspaceID, day
 	if seed != nil {
 		useSeed = *seed
 	}
-	ranked := suggest.Alternatives(cands, dayTime, slot, dayLimit(dayTime, prefs), recent, taken, exclude, prefs.CuisinesPrefer, prefs.CuisinesAvoid, useSeed)
+	ranked := suggest.Alternatives(cands, dayTime, slot, slotLimit(dayTime, slot, prefs), recent, taken, exclude, prefs.CuisinesPrefer, prefs.CuisinesAvoid, useSeed)
 	out := Alternatives{Entry: entry, Items: []PlanAlternative{}}
 	for _, a := range ranked {
 		var totalMin *int
@@ -1021,4 +1023,16 @@ func dayLimit(day time.Time, prefs Prefs) int {
 		return prefs.WeekendMaxMin
 	}
 	return prefs.WeekdayMaxMin
+}
+
+// slotLimit is the cooking-time limit of one slot: breakfasts always use the
+// breakfast limit, other meals the day limit.
+func slotLimit(day time.Time, slot string, prefs Prefs) int {
+	if slot == MealBreakfast {
+		if prefs.BreakfastMaxMin > 0 {
+			return prefs.BreakfastMaxMin
+		}
+		return DefaultBreakfastMaxMin
+	}
+	return dayLimit(day, prefs)
 }

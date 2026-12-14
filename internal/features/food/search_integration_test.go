@@ -352,7 +352,9 @@ func TestSearchFiltersOrderingAndCursor(t *testing.T) {
 		{"max min", food.SearchFilter{MaxMin: pint(30), Limit: 20}, []string{"Кабачки с курицей", "Кабачковая икра", "Молочная каша", "Оладьи"}},
 		{"labels", food.SearchFilter{Labels: []string{"fiber_high"}, Limit: 20}, []string{"Борщ"}},
 		{"meal lunch", food.SearchFilter{Meal: "lunch", Limit: 20}, []string{"Борщ", "Кабачки с курицей", "Загадочный суп", "Тестовое блюдо"}},
-		{"meal breakfast", food.SearchFilter{Meal: "breakfast", Limit: 20}, []string{"Кабачковая икра", "Молочная каша", "Оладьи"}},
+		// Breakfast: no выпечка and no non-sandwich закуски (Кабачковая икра
+		// is a snack dish, not a sandwich, so it drops out).
+		{"meal breakfast", food.SearchFilter{Meal: "breakfast", Limit: 20}, []string{"Молочная каша", "Оладьи"}},
 		{"query and meal", food.SearchFilter{Q: "кабачок", Meal: "lunch", Limit: 20}, []string{"Кабачки с курицей"}},
 	}
 	for _, tc := range cases {

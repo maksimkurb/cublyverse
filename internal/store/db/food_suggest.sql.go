@@ -13,11 +13,11 @@ import (
 
 const listSuggestCandidates = `-- name: ListSuggestCandidates :many
 
-SELECT t.id, t.title, t.dish_type, t.protein_kind, t.cuisine, t.course, t.total_min,
+SELECT t.id, t.title, t.dish_type, t.protein_kind, t.cuisine, t.course, t.source_rubrics, t.total_min,
        t.rating_bayes, t.views, t.labels, t.fat, t.servings,
        t.group_id, t.is_space, t.dedupe_key
 FROM (
-    SELECT r.id, r.title, r.dish_type, r.protein_kind, r.cuisine, r.course, r.total_min,
+    SELECT r.id, r.title, r.dish_type, r.protein_kind, r.cuisine, r.course, r.source_rubrics, r.total_min,
            r.rating_bayes, r.views, r.labels, r.fat, r.servings,
            coalesce(r.canonical_id, r.id) AS group_id,
            false AS is_space,
@@ -52,11 +52,11 @@ FROM (
     LIMIT $1::int
 ) t
 UNION ALL
-SELECT t.id, t.title, t.dish_type, t.protein_kind, t.cuisine, t.course, t.total_min,
+SELECT t.id, t.title, t.dish_type, t.protein_kind, t.cuisine, t.course, t.source_rubrics, t.total_min,
        t.rating_bayes, t.views, t.labels, t.fat, t.servings,
        t.group_id, t.is_space, t.dedupe_key
 FROM (
-    SELECT r.id, r.title, r.dish_type, r.protein_kind, r.cuisine, r.course, r.total_min,
+    SELECT r.id, r.title, r.dish_type, r.protein_kind, r.cuisine, r.course, r.source_rubrics, r.total_min,
            r.rating_bayes, r.views, r.labels, r.fat, r.servings,
            coalesce(r.canonical_id, r.id) AS group_id,
            true AS is_space,
@@ -103,21 +103,22 @@ type ListSuggestCandidatesParams struct {
 }
 
 type ListSuggestCandidatesRow struct {
-	ID          pgtype.UUID `json:"id"`
-	Title       string      `json:"title"`
-	DishType    string      `json:"dish_type"`
-	ProteinKind string      `json:"protein_kind"`
-	Cuisine     *string     `json:"cuisine"`
-	Course      []string    `json:"course"`
-	TotalMin    *int32      `json:"total_min"`
-	RatingBayes float64     `json:"rating_bayes"`
-	Views       int64       `json:"views"`
-	Labels      []string    `json:"labels"`
-	Fat         *float64    `json:"fat"`
-	Servings    *int32      `json:"servings"`
-	GroupID     pgtype.UUID `json:"group_id"`
-	IsSpace     bool        `json:"is_space"`
-	DedupeKey   *string     `json:"dedupe_key"`
+	ID            pgtype.UUID `json:"id"`
+	Title         string      `json:"title"`
+	DishType      string      `json:"dish_type"`
+	ProteinKind   string      `json:"protein_kind"`
+	Cuisine       *string     `json:"cuisine"`
+	Course        []string    `json:"course"`
+	SourceRubrics []string    `json:"source_rubrics"`
+	TotalMin      *int32      `json:"total_min"`
+	RatingBayes   float64     `json:"rating_bayes"`
+	Views         int64       `json:"views"`
+	Labels        []string    `json:"labels"`
+	Fat           *float64    `json:"fat"`
+	Servings      *int32      `json:"servings"`
+	GroupID       pgtype.UUID `json:"group_id"`
+	IsSpace       bool        `json:"is_space"`
+	DedupeKey     *string     `json:"dedupe_key"`
 }
 
 // Candidate pool of the week planner (docs/food/DESIGN.md §4, story F5-2):
@@ -156,6 +157,7 @@ func (q *Queries) ListSuggestCandidates(ctx context.Context, arg ListSuggestCand
 			&i.ProteinKind,
 			&i.Cuisine,
 			&i.Course,
+			&i.SourceRubrics,
 			&i.TotalMin,
 			&i.RatingBayes,
 			&i.Views,
@@ -272,11 +274,11 @@ func (q *Queries) ListSuggestKnownDishes(ctx context.Context) ([]ListSuggestKnow
 }
 
 const listSuggestKnownPool = `-- name: ListSuggestKnownPool :many
-SELECT t.id, t.title, t.dish_type, t.protein_kind, t.cuisine, t.course, t.total_min,
+SELECT t.id, t.title, t.dish_type, t.protein_kind, t.cuisine, t.course, t.source_rubrics, t.total_min,
        t.rating_bayes, t.views, t.labels, t.fat, t.servings,
        t.group_id, t.is_space, t.dedupe_key
 FROM (
-    SELECT r.id, r.title, r.dish_type, r.protein_kind, r.cuisine, r.course, r.total_min,
+    SELECT r.id, r.title, r.dish_type, r.protein_kind, r.cuisine, r.course, r.source_rubrics, r.total_min,
            r.rating_bayes, r.views, r.labels, r.fat, r.servings,
            coalesce(r.canonical_id, r.id) AS group_id,
            false AS is_space,
@@ -309,11 +311,11 @@ FROM (
     LIMIT $1::int
 ) t
 UNION ALL
-SELECT t.id, t.title, t.dish_type, t.protein_kind, t.cuisine, t.course, t.total_min,
+SELECT t.id, t.title, t.dish_type, t.protein_kind, t.cuisine, t.course, t.source_rubrics, t.total_min,
        t.rating_bayes, t.views, t.labels, t.fat, t.servings,
        t.group_id, t.is_space, t.dedupe_key
 FROM (
-    SELECT r.id, r.title, r.dish_type, r.protein_kind, r.cuisine, r.course, r.total_min,
+    SELECT r.id, r.title, r.dish_type, r.protein_kind, r.cuisine, r.course, r.source_rubrics, r.total_min,
            r.rating_bayes, r.views, r.labels, r.fat, r.servings,
            coalesce(r.canonical_id, r.id) AS group_id,
            true AS is_space,
@@ -357,21 +359,22 @@ type ListSuggestKnownPoolParams struct {
 }
 
 type ListSuggestKnownPoolRow struct {
-	ID          pgtype.UUID `json:"id"`
-	Title       string      `json:"title"`
-	DishType    string      `json:"dish_type"`
-	ProteinKind string      `json:"protein_kind"`
-	Cuisine     *string     `json:"cuisine"`
-	Course      []string    `json:"course"`
-	TotalMin    *int32      `json:"total_min"`
-	RatingBayes float64     `json:"rating_bayes"`
-	Views       int64       `json:"views"`
-	Labels      []string    `json:"labels"`
-	Fat         *float64    `json:"fat"`
-	Servings    *int32      `json:"servings"`
-	GroupID     pgtype.UUID `json:"group_id"`
-	IsSpace     bool        `json:"is_space"`
-	DedupeKey   *string     `json:"dedupe_key"`
+	ID            pgtype.UUID `json:"id"`
+	Title         string      `json:"title"`
+	DishType      string      `json:"dish_type"`
+	ProteinKind   string      `json:"protein_kind"`
+	Cuisine       *string     `json:"cuisine"`
+	Course        []string    `json:"course"`
+	SourceRubrics []string    `json:"source_rubrics"`
+	TotalMin      *int32      `json:"total_min"`
+	RatingBayes   float64     `json:"rating_bayes"`
+	Views         int64       `json:"views"`
+	Labels        []string    `json:"labels"`
+	Fat           *float64    `json:"fat"`
+	Servings      *int32      `json:"servings"`
+	GroupID       pgtype.UUID `json:"group_id"`
+	IsSpace       bool        `json:"is_space"`
+	DedupeKey     *string     `json:"dedupe_key"`
 }
 
 // The best known_limit recipes under the same hard filters, without the dish
@@ -402,6 +405,7 @@ func (q *Queries) ListSuggestKnownPool(ctx context.Context, arg ListSuggestKnown
 			&i.ProteinKind,
 			&i.Cuisine,
 			&i.Course,
+			&i.SourceRubrics,
 			&i.TotalMin,
 			&i.RatingBayes,
 			&i.Views,

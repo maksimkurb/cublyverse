@@ -388,7 +388,7 @@ describe("VoiceSheet", () => {
     try {
       renderWithProviders(<VoiceMic workspaceId="space-1" screen="week" week="2026-12-14" />);
       fireEvent.click(screen.getByRole("button", { name: "Голосовой ввод" }));
-      fireEvent.click(screen.getByRole("button", { name: "Начать запись" }));
+      // The mic flow starts listening as soon as the sheet opens.
       expect(await screen.findByRole("button", { name: "Стоп" })).toBeInTheDocument();
       FakeAudioContext.lastProcessor?.onaudioprocess?.({
         inputBuffer: { getChannelData: () => new Float32Array(4800).fill(0.1) },
@@ -459,7 +459,8 @@ describe("VoiceSheet", () => {
       });
       fireEvent.click(screen.getByRole("button", { name: "Стоп" }));
       expect(await screen.findByText("План, 18 дек. Ужин: пусто → Блюдо recipe-2, 2 порции")).toBeInTheDocument();
-      const sent = JSON.parse(String(fetchMock.mock.calls[1]?.[1]?.body ?? "{}")) as Record<string, unknown>;
+      const oneShot = fetchMock.mock.calls.find(([url]) => url.includes("/food/voice") && !url.includes("/stream"));
+      const sent = JSON.parse(String(oneShot?.[1]?.body ?? "{}")) as Record<string, unknown>;
       expect(sent.mime).toBe("audio/wav");
       expect(typeof sent.audio_base64).toBe("string");
     } finally {

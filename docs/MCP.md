@@ -5740,6 +5740,14 @@ Change the quantity, priority, note or status of a wish list entry. Omitted fiel
 {
   "additionalProperties": false,
   "properties": {
+    "agent_configured": {
+      "description": "агент настроен на сервере (FOOD_AGENT_*); иначе ИИ-планировщик не действует",
+      "type": "boolean"
+    },
+    "agent_planner": {
+      "description": "ИИ-планировщик включён для пространства: Hermes распределяет блюда по неделе, Go проверяет каждое назначение",
+      "type": "boolean"
+    },
     "aisle_order": {
       "description": "порядок отделов",
       "items": {
@@ -6136,6 +6144,8 @@ Change the quantity, priority, note or status of a wish list entry. Omitted fiel
     "weekday_max_min",
     "weekend_max_min",
     "breakfast_max_min",
+    "agent_planner",
+    "agent_configured",
     "cuisines_prefer",
     "cuisines_avoid",
     "aisle_order",

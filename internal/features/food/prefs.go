@@ -61,6 +61,14 @@ type Prefs struct {
 	// skipped.
 	OnboardedAt *time.Time
 	UpdatedAt   *time.Time
+	// AgentPlanner («ИИ-планировщик») asks the configured agent (Hermes) to
+	// distribute dishes over the week during generation; Go validates every
+	// assignment and the deterministic planner fills the rest.
+	AgentPlanner bool
+	// AgentConfigured is derived, not stored: the agent endpoint
+	// (FOOD_AGENT_*) is configured on this server. When false, AgentPlanner
+	// has no effect.
+	AgentConfigured bool
 }
 
 // Note is one remembered remark of a member (DESIGN §2, JSONB shapes).
@@ -122,6 +130,7 @@ func (s *Service) Prefs(ctx context.Context, userID, workspaceID string) (Prefs,
 		BreakfastMaxMin: DefaultBreakfastMaxMin,
 		CuisinesAvoid:   []string{},
 		ServingsAuto:    true,
+		AgentConfigured: s.agentConfigured(),
 	}
 	row, err := q.GetFoodPrefs(ctx, wid)
 	found := err == nil
@@ -141,6 +150,7 @@ func (s *Service) Prefs(ctx context.Context, userID, workspaceID string) (Prefs,
 		out.CuisinesAvoid = row.CuisinesAvoid
 		out.CuisinesPrefer = row.CuisinesPrefer
 		out.AisleOrder = row.AisleOrder
+		out.AgentPlanner = row.AgentPlanner
 		if row.OnboardedAt.Valid {
 			out.OnboardedAt = &row.OnboardedAt.Time
 		}

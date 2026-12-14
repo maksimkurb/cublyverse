@@ -144,6 +144,7 @@ SET timezone        = $2,
     aisle_order     = $10,
     onboarded_at    = $11,
     breakfast_max_min = $12,
+    agent_planner = $13,
     updated_at      = now()
 WHERE workspace_id = $1;
 

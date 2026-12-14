@@ -185,6 +185,7 @@ function MealsSection({ workspaceId, prefs }: { workspaceId: string; prefs: Food
   const [weekdayMax, setWeekdayMax] = useState(String(prefs.weekday_max_min));
   const [weekendMax, setWeekendMax] = useState(String(prefs.weekend_max_min));
   const [breakfastMax, setBreakfastMax] = useState(String(prefs.breakfast_max_min));
+  const [agentPlanner, setAgentPlanner] = useState(prefs.agent_planner ?? false);
   const [error, setError] = useState<string | null>(null);
 
   async function save() {
@@ -210,6 +211,7 @@ function MealsSection({ workspaceId, prefs }: { workspaceId: string; prefs: Food
         weekday_max_min: weekdayNum,
         weekend_max_min: weekendNum,
         breakfast_max_min: breakfastNum,
+        agent_planner: agentPlanner,
       };
       await update.mutateAsync({ params: { path: { id: workspaceId } }, body });
       host.haptic("success");
@@ -251,6 +253,13 @@ function MealsSection({ workspaceId, prefs }: { workspaceId: string; prefs: Food
       <TextField label="Времени на готовку в выходные, минут" inputMode="numeric" value={weekendMax} onChange={(event) => setWeekendMax(event.target.value)} />
       <TextField label="Времени на завтрак, минут" inputMode="numeric" value={breakfastMax} onChange={(event) => setBreakfastMax(event.target.value)} />
       <p className="cv-field__hint">Завтрак — отдельный лимит на будни и выходные: блюда с неизвестным временем приготовления на завтрак не предлагаются.</p>
+      <div className="food-prefs__group">
+        <CheckRow label="ИИ-планировщик (Hermes)" checked={agentPlanner} onChange={() => setAgentPlanner((value) => !value)} />
+        <p className="cv-field__hint">
+          ИИ распределяет блюда по неделе из предложенных кандидатов; сервер проверяет каждое назначение, а обычный подбор доводит неделю до конца.
+          {agentPlanner && !prefs.agent_configured ? " На сервере не настроен, будет обычный подбор." : ""}
+        </p>
+      </div>
     </Section>
   );
 }

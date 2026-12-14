@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 
-import type { FoodMeal, FoodPlanComment, FoodPlanEntry } from "../../api/client";
+import type { FoodGenerationJob, FoodMeal, FoodPlanComment, FoodPlanEntry } from "../../api/client";
 import { describeApiError } from "../../api/errors";
 import { useHost } from "../../host/HostContext";
 import { Button, EmptyState, Menu, Notice, type MenuItem } from "../../ui/controls";
@@ -12,7 +12,9 @@ import {
   useClearFoodPlanSlot,
   useCreateFoodComment,
   useDeleteFoodComment,
+  useCurrentFoodGenerationJob,
   useFoodComments,
+  useFoodGenerationJob,
   useFoodPlan,
   useFoodPrefs,
   useGenerateFoodPlan,
@@ -185,6 +187,47 @@ export function WeekPanel({ workspaceId }: { workspaceId: string }) {
 
   const generate = useGenerateFoodPlan();
   const [generateMode, setGenerateMode] = useState<"empty" | "all" | null>(null);
+  const [activeJobId, setActiveJobId] = useState<string | null>(null);
+  const [trackedJob, setTrackedJob] = useState<FoodGenerationJob | null>(null);
+  const currentJob = useCurrentFoodGenerationJob(workspaceId, activeJobId ? null : shownWeek);
+  const jobQuery = useFoodGenerationJob(workspaceId, activeJobId);
+
+  // Reopen mid-job: resume polling from the week's latest running job.
+  useEffect(() => {
+    const job = currentJob.data;
+    if (job && job.status === "running" && job.week === shownWeek && !activeJobId) {
+      setActiveJobId(job.job_id);
+      setTrackedJob(job);
+      setGenerateMode(job.mode);
+    }
+  }, [currentJob.data, shownWeek, activeJobId]);
+
+  // Job lifecycle: running updates the tracked stage; done refreshes the
+  // week and toasts; error is shown to the user.
+  useEffect(() => {
+    const job = jobQuery.data;
+    if (!job || job.job_id !== activeJobId) {
+      return;
+    }
+    if (job.status === "running") {
+      setTrackedJob(job);
+      return;
+    }
+    setActiveJobId(null);
+    setTrackedJob(null);
+    setGenerateMode(null);
+    if (job.status === "done") {
+      pushToast(job.agent_used ? "Готово: неделя собрана (ИИ-планировщик участвовал)." : "Готово: неделя собрана.");
+      host.haptic("success");
+      void plan.refetch();
+      void comments.refetch();
+    } else {
+      host.haptic("error");
+      void host.showAlert(job.error ?? "Не удалось собрать неделю.");
+    }
+    // plan/comments/host are stable enough for this one-shot transition.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [jobQuery.data, activeJobId]);
   const skipSlot = useSkipFoodPlanSlot();
   const reopenSlot = useReopenFoodPlanSlot();
   const clearSlot = useClearFoodPlanSlot();
@@ -232,7 +275,7 @@ export function WeekPanel({ workspaceId }: { workspaceId: string }) {
   }
 
   async function handleGenerate(mode: "empty" | "all") {
-    if (generateMode !== null || generate.isPending) {
+    if (generateMode !== null || generate.isPending || trackedJob?.status === "running") {
       return;
     }
     if (
@@ -243,14 +286,21 @@ export function WeekPanel({ workspaceId }: { workspaceId: string }) {
     }
     setGenerateMode(mode);
     try {
-      const done = await generate.mutateAsync({ params: { path: { id: workspaceId } }, body: { week: shownWeek, mode } });
-      const count = done.entries.length;
-      pushToast(`Готово: ${count} ${plural(count, ["блюдо", "блюда", "блюд"])}.`);
+      const job = await generate.mutateAsync({ params: { path: { id: workspaceId } }, body: { week: shownWeek, mode } });
+      if (job && typeof job === "object" && "status" in job && job.status === "running") {
+        setTrackedJob(job);
+        setActiveJobId(job.job_id);
+        return;
+      }
+      // A finished response (or a job that already completed): refresh now.
+      const entries = (job as unknown as { entries?: unknown[] }).entries;
+      const count = entries ? entries.length : null;
+      pushToast(count !== null ? `Готово: ${count} ${plural(count, ["блюдо", "блюда", "блюд"])}.` : "Готово: неделя собрана.");
       host.haptic("success");
+      setGenerateMode(null);
     } catch (cause) {
       host.haptic("error");
       await host.showAlert(conflictMessage(cause) ?? `Не удалось собрать неделю: ${describeApiError(cause)}`);
-    } finally {
       setGenerateMode(null);
     }
   }
@@ -401,8 +451,11 @@ export function WeekPanel({ workspaceId }: { workspaceId: string }) {
   }
 
   const weekIsCurrent = shownWeek === currentMonday(timeZone);
-  const generatingMode = generateMode ?? (generate.isPending ? entries.length > 0 ? "all" : "empty" : null);
-  const generating = generatingMode !== null;
+  const liveJob = jobQuery.data?.status === "running" ? jobQuery.data : trackedJob?.status === "running" ? trackedJob : null;
+  const generatingMode = liveJob?.mode ?? generateMode ?? (generate.isPending ? entries.length > 0 ? "all" : "empty" : null);
+  const generating = generatingMode !== null || liveJob !== null;
+  const generationLabel = liveJob?.stage ? liveJob.stage : generatingMode === "all" ? "Переделываем неделю…" : "Собираем неделю…";
+  const generationProgress = liveJob ? liveJob.progress : generate.isPending || generateMode !== null ? 0.05 : null;
 
   return (
     <div className="food-week">
@@ -459,7 +512,7 @@ export function WeekPanel({ workspaceId }: { workspaceId: string }) {
       </div>
 
       <div className="food-week__generation">
-        {generating && <GenerationProgress label={generatingMode === "all" ? "Переделываем неделю…" : "Собираем неделю…"} />}
+        {generating && <GenerationProgress label={generationLabel} progress={generationProgress} />}
       </div>
 
       <ProposalsSection workspaceId={workspaceId} />

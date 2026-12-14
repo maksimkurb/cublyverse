@@ -1,8 +1,6 @@
 /**
- * Progress of a week generation. Today generation is one synchronous
- * mutation, so the bar is indeterminate (no invented percentages); when a
- * future async generator reports real stages, pass `progress` (0..1) and a
- * stage `label` — the determinate width and ARIA values come from the props.
+ * Progress of a week generation: the async job reports a real stage label
+ * and `progress` (0..1); without one the bar stays indeterminate.
  */
 export function GenerationProgress({ label, progress }: { label: string; progress?: number | null }) {
   const determinate = progress !== undefined && progress !== null;

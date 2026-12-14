@@ -61,7 +61,16 @@ type Generation struct {
 	Seed    int64
 	Entries []PlanEntry
 	Reasons []SlotReason
+	// AgentUsed and AgentRounds report the Hermes-assisted planning of the
+	// run: whether at least one agent round returned a usable answer, and
+	// how many agent calls were made (0 when the planner is off).
+	AgentUsed   bool
+	AgentRounds int
 }
+
+// ProgressFunc reports a generation stage (Russian text) and progress
+// 0..1. The async job worker persists it; the sync path passes nil.
+type ProgressFunc func(stage string, progress float64)
 
 // PlanAlternative is one replacement candidate for a plan slot.
 type PlanAlternative struct {
@@ -555,8 +564,21 @@ func matchTag(tag string, r poolRecipe, ings []pgtype.UUID, spicy map[pgtype.UUI
 // GeneratePlan fills the week with the deterministic planner and writes the
 // result: new dishes, replaced dishes and their leftovers, with the final
 // portions computed in Go and written once. Cooked, skipped and past slots
-// are never touched; comments stay.
+// are never touched; comments stay. When the space enabled the agent
+// planner and an agent client is configured, accepted agent assignments are
+// pinned and the deterministic planner fills the rest. The sync entry point
+// used by service-level callers (MCP/bot/tests); the HTTP API runs the same
+// core as an async job (see jobs.go).
 func (s *Service) GeneratePlan(ctx context.Context, userID, workspaceID string, in GenerateInput) (Generation, error) {
+	return s.generatePlan(ctx, userID, workspaceID, in, nil)
+}
+
+func (s *Service) generatePlan(ctx context.Context, userID, workspaceID string, in GenerateInput, progress ProgressFunc) (Generation, error) {
+	report := func(stage string, p float64) {
+		if progress != nil {
+			progress(stage, p)
+		}
+	}
 	if in.Mode != GenerateEmpty && in.Mode != GenerateAll {
 		return Generation{}, invalid("Неизвестный режим «%s».", in.Mode)
 	}
@@ -609,6 +631,7 @@ func (s *Service) GeneratePlan(ctx context.Context, userID, workspaceID string, 
 	if err != nil {
 		return Generation{}, fmt.Errorf("list recent entries: %w", err)
 	}
+	report("Загружаем блюда…", 0.1)
 	p, err := s.loadSuggestPool(ctx, wid, suggestMeals(prefs), prefs, diets)
 	if err != nil {
 		return Generation{}, err
@@ -617,7 +640,15 @@ func (s *Service) GeneratePlan(ctx context.Context, userID, workspaceID string, 
 	if err != nil {
 		return Generation{}, err
 	}
+	report("Оцениваем блюда…", 0.3)
 	input := s.suggestInput(monday, today, prefs, p, weekRows, recentRows, cands, seed, in.Mode == GenerateAll)
+	agentUsed, agentRounds := false, 0
+	if prefs.AgentPlanner && s.agentConfigured() {
+		pinned, used, rounds := s.agentPlan(ctx, input, prefs, cands, progress)
+		input.Kept = append(input.Kept, pinned...)
+		agentUsed, agentRounds = used, rounds
+	}
+	report("Проверяем и записываем…", 0.9)
 	planned := suggest.Plan(input)
 	by := parseUser(userID)
 	written := map[string]pgtype.UUID{}
@@ -758,7 +789,7 @@ func (s *Service) GeneratePlan(ctx context.Context, userID, workspaceID string, 
 	if err != nil {
 		return Generation{}, err
 	}
-	out := Generation{Week: formatPlanDay(monday), Seed: seed, Entries: []PlanEntry{}, Reasons: []SlotReason{}}
+	out := Generation{Week: formatPlanDay(monday), Seed: seed, Entries: []PlanEntry{}, Reasons: []SlotReason{}, AgentUsed: agentUsed, AgentRounds: agentRounds}
 	for _, a := range planned.Slots {
 		if a.RecipeID == "" {
 			// A slot the planner could not fill: report the reason only for

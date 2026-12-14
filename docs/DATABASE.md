@@ -67,8 +67,9 @@ cublyverse migrate status
 | 00037 | `00037_food_resolve_runs.sql` | «Покушать», суточный бюджет разбора справочника LLM (F2-10, DESIGN §3): `food_resolve_runs` (`day`, `names`) — сколько неопознанных названий ушло модели за день; задача и команда вместе — не больше 200 в сутки. Down удаляет таблицу.
 | 00038 | `00038_food_share_suggest.sql` | «Покушать», реворк WebApp: `food_rate_events.kind` принимает и `share` (минутный предел повторного тапа «Поделиться списком»); `food_ingredients` получает `suggest_qty`/`suggest_unit` (`NULL` — без пина) — предвыбранная быстрая порция форм «Дома» и «Купить». Down возвращает проверку и удаляет колонки. |
 | 00039 | `00039_food_breakfast_max_min.sql` | «Покушать»: отдельный лимит времени завтрака `food_prefs.breakfast_max_min integer NOT NULL DEFAULT 20` (проверка `> 0`); будний/выходной лимиты завтрака не касаются. Down удаляет колонку. |
+| 00040 | `00040_food_agent_planner.sql` | «Покушать»: `food_prefs.agent_planner boolean NOT NULL DEFAULT false` («ИИ-планировщик», DESIGN §4) и таблица `food_generation_jobs` (асинхронная генерация недели с прогрессом: `id`, `workspace_id`, `user_id`, `week`, `mode`, `status`, `stage`, `progress`, `error`, `agent_used`, `agent_rounds`, `created_at`, `updated_at`; частичный уникальный индекс — одна `running` на пространство+неделю). Down удаляет таблицу и колонку. |
 
-Нумерация не переиспользуется: следующая миграция — `00040_<тема>.sql`.
+Нумерация не переиспользуется: следующая миграция — `00041_<тема>.sql`.
 `make check` сверяет, что каждый файл из `internal/store/migrations/*.sql`
 упомянут в этом документе.
 

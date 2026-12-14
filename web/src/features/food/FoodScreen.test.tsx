@@ -14,6 +14,8 @@ import {
   useFoodPrefs,
   useMyFoodPrefs,
   useGenerateFoodPlan,
+  useFoodGenerationJob,
+  useCurrentFoodGenerationJob,
   useMoveFoodPlanSlot,
   useReopenFoodPlanSlot,
   useSetFoodFeedback,
@@ -43,6 +45,8 @@ vi.mock("./data", async (importOriginal) => {
     useFoodComments: vi.fn(() => query({ items: [] })),
     useFoodWriteoff: vi.fn(() => query(null)),
     useGenerateFoodPlan: vi.fn(mutation),
+    useFoodGenerationJob: vi.fn(() => query(null)),
+    useCurrentFoodGenerationJob: vi.fn(() => query(undefined)),
     useSetFoodPlanSlot: vi.fn(mutation),
     useClearFoodPlanSlot: vi.fn(mutation),
     useCookFoodPlanSlot: vi.fn(mutation),
@@ -109,6 +113,8 @@ const feedbackMock = vi.mocked(useSetFoodFeedback);
 const createCommentMock = vi.mocked(useCreateFoodComment);
 const deleteCommentMock = vi.mocked(useDeleteFoodComment);
 
+void useFoodGenerationJob;
+void useCurrentFoodGenerationJob;
 void clearSlotMock;
 void skipMock;
 void reopenMock;
@@ -157,6 +163,8 @@ function makePrefs(): FoodPrefs {
     servings_auto: false,
     weekday_max_min: 45,
     breakfast_max_min: 20,
+      agent_planner: false,
+      agent_configured: false,
     weekend_max_min: 90,
     cuisines_prefer: [],
     cuisines_avoid: [],

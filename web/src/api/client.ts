@@ -69,6 +69,7 @@ export type FoodSlotMark = components["schemas"]["FoodSlotMark"];
 export type FoodPlanMove = components["schemas"]["FoodPlanMove"];
 export type FoodPlanGenerate = components["schemas"]["FoodPlanGenerate"];
 export type FoodPlanGeneration = components["schemas"]["FoodPlanGeneration"];
+export type FoodGenerationJob = components["schemas"]["FoodGenerationJob"];
 export type FoodPlanAlternative = components["schemas"]["FoodPlanAlternative"];
 export type FoodPlanAlternatives = components["schemas"]["FoodPlanAlternatives"];
 export type FoodWriteoffAction = components["schemas"]["FoodWriteoffAction"];

@@ -91,6 +91,10 @@ const (
 	// variables: DESIGN fixes them at 10 s and 25 s.
 	DefaultFoodSTTTimeout   = 10 * time.Second
 	DefaultFoodAgentTimeout = 25 * time.Second
+	// DefaultFoodPlannerTimeout bounds one Hermes week-planning call. The
+	// agent endpoint carries a huge baseline prompt (~16k tokens on Hermes),
+	// so planning needs far more than the 25 s voice timeout.
+	DefaultFoodPlannerTimeout = 120 * time.Second
 )
 
 // LLMEndpoint is one OpenAI-compatible endpoint: BaseURL without "/v1".
@@ -124,6 +128,9 @@ type FoodConfig struct {
 	// STTTimeout and AgentTimeout bound one call to each endpoint.
 	STTTimeout   time.Duration
 	AgentTimeout time.Duration
+	// PlannerTimeout bounds one agent-planning call (FOOD_AGENT_PLANNER_TIMEOUT);
+	// zero falls back to DefaultFoodPlannerTimeout in the planner client.
+	PlannerTimeout time.Duration
 }
 
 // VoiceEnabled reports whether both the STT and the agent endpoints are set;
@@ -235,6 +242,11 @@ func foodFromEnv(getenv func(string) string, publicBaseURL string) (FoodConfig, 
 		STTTimeout:   DefaultFoodSTTTimeout,
 		AgentTimeout: DefaultFoodAgentTimeout,
 	}
+	plannerTimeout, err := durationFromEnv(getenv, "FOOD_AGENT_PLANNER_TIMEOUT", DefaultFoodPlannerTimeout)
+	if err != nil {
+		return FoodConfig{}, err
+	}
+	f.PlannerTimeout = plannerTimeout
 	f.EnrichModel = defaultString(getenv("FOOD_ENRICH_MODEL"), f.Agent.Model)
 
 	f.EnrichDailyLimit = DefaultFoodEnrichDailyLimit

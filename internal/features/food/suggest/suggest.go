@@ -75,6 +75,15 @@ type Kept struct {
 	Leftover bool
 	// CookDay is set for leftovers: the day of their cooked dish.
 	CookDay time.Time
+	// RecipeID is set for pinned (agent-accepted) entries: the exact recipe
+	// the agent chose for the slot. Empty for ordinary standing entries.
+	RecipeID string
+	// Pinned marks an agent-accepted assignment (see the agent planner in
+	// the food package): the pass emits it verbatim instead of picking, and
+	// its dish seeds the weekly balance like a standing cook. Pinned slots
+	// are never cook-ahead leftover targets and pinned dishes are never
+	// replaced by the fish/legume/soup fixups (they are not cooks).
+	Pinned bool
 }
 
 // Recent is a planned or cooked entry in the repeat window around the week
@@ -335,6 +344,98 @@ func IsFloury(c Candidate) bool {
 		}
 	}
 	return flourStems[headStem(c.Title)]
+}
+
+// FitsMeal reports whether the dish type of a candidate fits the meal
+// (DESIGN §4 pools; breakfast snack narrowed to sandwiches). Exported for
+// the agent planner validation, which must apply the same pools.
+func FitsMeal(c Candidate, meal string) bool {
+	types := map[string]bool{}
+	for _, t := range mealDishTypes(meal) {
+		types[t] = true
+	}
+	return fitsMeal(c, meal, types)
+}
+
+// RankCandidates ranks a pool for agent batches: candidates fitting any of
+// the meals (dough components, taken groups and repeats in the window
+// excluded; favourites exempt), best deterministic score first, ties by
+// smaller id. limit is the widest slot limit of the meals (per-slot limits
+// are re-checked by the caller). No week state: the caller validates the
+// weekly caps per assignment.
+func RankCandidates(cands []Candidate, day time.Time, meals []string, limit int, recent []Recent, taken map[string]bool, preferList, avoidList []string, seed int64) []Candidate {
+	prefer := map[string]bool{}
+	for _, c := range preferList {
+		prefer[c] = true
+	}
+	avoid := map[string]bool{}
+	for _, c := range avoidList {
+		avoid[c] = true
+	}
+	type scored struct {
+		c     Candidate
+		score float64
+	}
+	var out []scored
+	for _, c := range cands {
+		if IsDoughComponent(c.Title) {
+			continue
+		}
+		fits := false
+		onlyBreakfast := len(meals) > 0
+		for _, m := range meals {
+			if FitsMeal(c, m) {
+				fits = true
+				if m != "breakfast" {
+					onlyBreakfast = false
+				}
+			}
+		}
+		if !fits {
+			continue
+		}
+		if onlyBreakfast && c.TotalMin == nil {
+			continue
+		}
+		if c.TotalMin != nil && limit > 0 && *c.TotalMin > limit {
+			continue
+		}
+		if !c.Favorite {
+			if taken[c.Group] {
+				continue
+			}
+			hit := false
+			for _, r := range recent {
+				if r.Group != c.Group {
+					continue
+				}
+				d := r.Day.Sub(day)
+				if d < 0 {
+					d = -d
+				}
+				if d <= time.Duration(RepeatDays)*24*time.Hour {
+					hit = true
+					break
+				}
+			}
+			if hit {
+				continue
+			}
+		}
+		score, _ := scoreOne(c, day, prefer, avoid, seed)
+		out = append(out, scored{c: c, score: score})
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].score != out[j].score {
+			return out[i].score > out[j].score
+		}
+		return out[i].c.ID < out[j].c.ID
+	})
+	res := make([]Candidate, 0, len(out))
+	for _, s := range out {
+		res = append(res, s.c)
+	}
+	return res
 }
 
 // fitsMeal reports whether the dish type of a candidate fits the meal.
@@ -757,11 +858,28 @@ func Plan(in Input) Output {
 			candByGroup[c.Group] = c
 		}
 	}
+	pinnedSlots := map[slotKey]bool{}
 	for _, k := range in.Kept {
-		if k.Leftover || fillMemo(slotKey{day: k.Day, meal: k.Meal}) {
+		if k.Pinned {
+			pinnedSlots[slotKey{day: k.Day, meal: k.Meal}] = true
+		}
+	}
+	for _, k := range in.Kept {
+		slot := slotKey{day: k.Day, meal: k.Meal}
+		// A pinned entry supersedes the standing entry of its slot: only the
+		// pinned dish seeds the balance, not the dish it replaces.
+		if !k.Pinned && pinnedSlots[slot] {
 			continue
 		}
-		if c, ok := candByGroup[k.Group]; ok {
+		if k.Leftover || fillMemo(slot) {
+			continue
+		}
+		// Pinned entries seed from their exact recipe; ordinary kept dishes
+		// seed from the first candidate of their group (Kept carries no
+		// title or rubrics of its own).
+		if c, ok := candByID[k.RecipeID]; k.RecipeID != "" && ok {
+			state.add(c, k.Meal)
+		} else if c, ok := candByGroup[k.Group]; ok {
 			state.add(c, k.Meal)
 		}
 	}
@@ -779,17 +897,43 @@ func Plan(in Input) Output {
 		for _, m := range d.Meals {
 			k := slotKey{day: d.Day, meal: m}
 			kept, hasKept := keptBy[k]
-			if !fillMemo(k) || consumed[k] {
-				switch {
-				case consumed[k]:
-					// A leftover placed by this pass: its protein counts
-					// and the chain runs through it.
-					lastProtein = consumedProtein[k]
-					weekProteins[lastProtein]++
-				case hasKept && kept.Protein != "":
+			if consumed[k] {
+				// A leftover placed by this pass: its protein counts
+				// and the chain runs through it.
+				lastProtein = consumedProtein[k]
+				weekProteins[lastProtein]++
+				continue
+			}
+			if hasKept && kept.Pinned && kept.RecipeID != "" {
+				// An agent-accepted assignment: emit it verbatim. Its dish
+				// already seeded the week state above, so it is not added
+				// again, and it never becomes a cook-ahead or fixup cook.
+				a := Assignment{
+					Day: d.Day, Meal: m, RecipeID: kept.RecipeID,
+					Reasons:  []string{"ИИ-планировщик"},
+					Servings: in.Servings,
+				}
+				if c, ok := candByID[kept.RecipeID]; ok {
+					score, breakdown := scoreOne(c, d.Day, prefer, avoid, in.Seed)
+					a.Score = score
+					if reasons := reasonsOf(breakdown); len(reasons) > 0 {
+						a.Reasons = append(a.Reasons, reasons[0])
+					}
+					assigned[c.Group] = true
+					lastProtein = c.Protein
+				} else {
+					assigned[kept.Group] = true
+					lastProtein = kept.Protein
+				}
+				weekProteins[lastProtein]++
+				out.Slots = append(out.Slots, a)
+				continue
+			}
+			if !fillMemo(k) {
+				if hasKept && kept.Protein != "" {
 					lastProtein = kept.Protein
 					weekProteins[kept.Protein]++
-				default:
+				} else {
 					lastProtein = ""
 				}
 				continue
@@ -853,6 +997,9 @@ func fillableUncached(in Input, keptBy map[slotKey]Kept, k slotKey, fillMemo fun
 	kept, ok := keptBy[k]
 	if !ok {
 		return true
+	}
+	if kept.Pinned {
+		return false
 	}
 	if kept.Status != "planned" || !in.ReplacePlanned {
 		return false

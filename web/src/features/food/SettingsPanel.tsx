@@ -25,6 +25,8 @@ import {
   type FoodMyPrefsBody,
   type FoodPrefsBody,
 } from "./data";
+import { SpaceControls } from "../workspaces/SpaceBar";
+import type { CurrentWorkspace } from "../workspaces/selection";
 import { IngredientNameField } from "./IngredientField";
 import {
   AISLE_OPTIONS,
@@ -616,14 +618,19 @@ function memberDietText(
   return null;
 }
 
-function MembersSection({ prefs }: { prefs: FoodPrefs }) {
-  if (prefs.members.length === 0) {
-    return null;
-  }
+/**
+ * «Семья и участники»: first the space itself (switch, create, members,
+ * rename, delete — the shared SpaceControls, the same selection object the
+ * screen header uses elsewhere), then who eats what, read-only.
+ */
+function MembersSection({ prefs, space }: { prefs: FoodPrefs; space?: CurrentWorkspace }) {
   return (
-    <section className="page__section" aria-label="Участники">
-      <h2 className="page__subtitle">Участники</h2>
-      <ul className="card-list" aria-label="Что не едят участники">
+    <>
+      {space?.current && <SpaceControls app="food" space={space} />}
+      {prefs.members.length > 0 && (
+        <section className="page__section" aria-label="Участники">
+          <h2 className="page__subtitle">Участники</h2>
+          <ul className="card-list" aria-label="Что не едят участники">
         {prefs.members.map((member) => {
           const diet = [
             memberDietText(member.never_ingredients, member.never, "не ест"),
@@ -638,9 +645,11 @@ function MembersSection({ prefs }: { prefs: FoodPrefs }) {
               </p>
             </li>
           );
-        })}
-      </ul>
-    </section>
+            })}
+          </ul>
+        </section>
+      )}
+    </>
   );
 }
 
@@ -787,9 +796,22 @@ function SectionPage({ title, onBack, children }: { title: string; onBack: () =>
  * notes and notification settings never reach this screen: they are not part
  * of either response the screen reads.
  */
-export function SettingsPanel({ workspaceId, section = null }: { workspaceId: string; section?: FoodSettingsSection | null }) {
+export function SettingsPanel({
+  workspaceId,
+  section = null,
+  space,
+}: {
+  workspaceId: string;
+  section?: FoodSettingsSection | null;
+  /** The screen's space selection, for the «Семья и участники» controls. */
+  space?: CurrentWorkspace;
+}) {
   const prefs = useFoodPrefs(workspaceId);
   const myPrefs = useMyFoodPrefs(workspaceId);
+  // The root goes back to the week; a subpage's SectionPage registers its own
+  // handler afterwards, so it wins while it is mounted.
+  const goHome = () => navigate("/food");
+  useHostBackButton(goHome);
 
   if (prefs.isPending || myPrefs.isPending) {
     return (
@@ -823,7 +845,7 @@ export function SettingsPanel({ workspaceId, section = null }: { workspaceId: st
     const body = (() => {
       switch (section) {
         case "members":
-          return <MembersSection prefs={shared} />;
+          return <MembersSection prefs={shared} space={space} />;
         case "equipment":
           return <EquipmentSection workspaceId={workspaceId} prefs={shared} />;
         case "meals":
@@ -852,8 +874,15 @@ export function SettingsPanel({ workspaceId, section = null }: { workspaceId: st
   }
 
   return (
-    <div className="cv-rows" role="group" aria-label="Настройки">
-      {ROOT_GROUPS.map((group) => (
+    <div className="food-settings__page food-settings__root">
+      <header className="food-recipeview__head">
+        <button type="button" className="cv-iconbtn" aria-label="Назад" onClick={goHome}>
+          <span aria-hidden="true">←</span>
+        </button>
+        <h2 className="food-recipeview__title">Настройки</h2>
+      </header>
+      <div className="cv-rows" role="group" aria-label="Настройки">
+        {ROOT_GROUPS.map((group) => (
         <section key={group.title} aria-label={group.title}>
           <h2 className="cv-rows__title">{group.title}</h2>
           <ul className="cv-rows__group">
@@ -877,8 +906,9 @@ export function SettingsPanel({ workspaceId, section = null }: { workspaceId: st
               );
             })}
           </ul>
-        </section>
-      ))}
+          </section>
+        ))}
+      </div>
     </div>
   );
 }

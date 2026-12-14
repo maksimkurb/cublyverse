@@ -77,7 +77,15 @@ vi.mock("./stream", () => ({
   useFoodToasts: () => [],
   isFoodStreamConnected: () => false,
 }));
-vi.mock("../workspaces/SpaceBar", () => ({ SpaceButton: () => null, SpaceState: () => null }));
+vi.mock("../workspaces/SpaceBar", async () => {
+  const React = await import("react");
+  return {
+    // A marker, so a header that renders the space button again fails loudly.
+    SpaceButton: () => React.createElement("button", { type: "button", "aria-label": "Пространство: Семья" }, "Пространство"),
+    SpaceState: () => null,
+    SpaceControls: () => null,
+  };
+});
 vi.mock("../../api/query", () => ({
   $api: {
     useQuery: () => ({ data: undefined, isPending: false, isError: false, error: null, refetch: vi.fn() }),
@@ -272,6 +280,50 @@ describe("FoodScreen week", () => {
     const tabs = screen.getByRole("group", { name: "Раздел" });
     expect(within(tabs).queryByRole("button", { name: "Настройки" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Настройки" })).toBeInTheDocument();
+    // The space switcher lives in «Семья и участники», not in the header.
+    expect(screen.queryByRole("button", { name: /Пространство/ })).not.toBeInTheDocument();
+  });
+
+  it("shows a progress bar while the week is being generated", async () => {
+    let resolveGenerate: (value: { entries: never[]; reasons: never[]; week: string; seed: number }) => void = () => undefined;
+    const pending = new Promise<{ entries: never[]; reasons: never[]; week: string; seed: number }>((resolve) => {
+      resolveGenerate = resolve;
+    });
+    const mutateAsync = vi.fn().mockReturnValue(pending);
+    generateMock.mockReturnValue(castMutation(mutateAsync));
+    renderScreen();
+
+    fireEvent.click(screen.getByRole("button", { name: "Действия недели" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Собрать неделю" }));
+
+    expect(await screen.findByRole("progressbar", { name: "Собираем неделю…" })).toBeInTheDocument();
+    expect(screen.getByText("Собираем неделю…")).toBeInTheDocument();
+
+    // No double submit while pending.
+    fireEvent.click(screen.getByRole("button", { name: "Действия недели" }));
+    expect(screen.getByRole("menuitem", { name: "Собрать неделю" })).toBeDisabled();
+
+    resolveGenerate({ entries: [], reasons: [], week: MONDAY, seed: 1 });
+    await waitFor(() => expect(screen.queryByRole("progressbar")).not.toBeInTheDocument());
+  });
+
+  it("labels regeneration as rework in the progress bar", async () => {
+    planMock.mockReturnValue(castQuery(makePlan([makeEntry()])));
+    let resolveGenerate: (value: { entries: never[]; reasons: never[]; week: string; seed: number }) => void = () => undefined;
+    const pending = new Promise<{ entries: never[]; reasons: never[]; week: string; seed: number }>((resolve) => {
+      resolveGenerate = resolve;
+    });
+    const mutateAsync = vi.fn().mockReturnValue(pending);
+    generateMock.mockReturnValue(castMutation(mutateAsync));
+    renderScreen();
+
+    fireEvent.click(screen.getByRole("button", { name: "Действия недели" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Собрать заново" }));
+
+    expect(await screen.findByRole("progressbar", { name: "Переделываем неделю…" })).toBeInTheDocument();
+
+    resolveGenerate({ entries: [], reasons: [], week: MONDAY, seed: 2 });
+    await waitFor(() => expect(screen.queryByRole("progressbar")).not.toBeInTheDocument());
   });
 
   it("offers «Собрать неделю» on an empty week", async () => {

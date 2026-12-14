@@ -214,7 +214,7 @@ func markupPrompt(lines []db.FoodRecipeCardLinesRow, steps []db.FoodRecipeCardSt
 		Model:    "",
 		JSONMode: true,
 		Messages: []agent.Message{
-			{Role: "system", Content: "You annotate cooking steps with ingredient quantities and timers. Answer with a single JSON object only."},
+			{Role: "system", Content: "You annotate cooking steps with ingredient quantities and timers. Answer with a single JSON object only. Do not call any tools and do not run code — spans are repaired by the server, approximate spans are fine."},
 			{Role: "user", Content: "Recipe ingredients (position: line):\n" + ingredients.String() +
 				"\nRecipe steps (position: text):\n" + texts.String() +
 				"\nFor every step return {\"pos\", \"text_annotated\", \"refs\", \"timers\"}." +

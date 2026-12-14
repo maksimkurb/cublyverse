@@ -123,6 +123,25 @@ func TestTimeouts(t *testing.T) {
 	}
 }
 
+// TestChatProfilePrefix: a Hermes profile prefixes every chat path with
+// /p/<profile> (multiplexed secondary profiles on one gateway).
+func TestChatProfilePrefix(t *testing.T) {
+	var path string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		path = r.URL.Path
+		_, _ = io.WriteString(w, `{"choices":[{"message":{"content":"ok"}}]}`)
+	}))
+	defer srv.Close()
+	chat := NewChat(Config{BaseURL: srv.URL, Profile: "food", Model: "m", Timeout: time.Second})
+	resp, err := chat.Complete(context.Background(), ChatRequest{Messages: []Message{{Role: "user", Content: "hi"}}})
+	if err != nil || resp.Content != "ok" {
+		t.Fatalf("Complete = %+v, %v", resp, err)
+	}
+	if path != "/p/food/v1/chat/completions" {
+		t.Fatalf("path = %q, want /p/food/v1/chat/completions", path)
+	}
+}
+
 func TestNotConfigured(t *testing.T) {
 	if _, err := NewChat(Config{}).Complete(context.Background(), ChatRequest{}); !errors.Is(err, ErrNotConfigured) {
 		t.Fatalf("err = %v", err)

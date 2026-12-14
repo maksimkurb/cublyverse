@@ -21,6 +21,7 @@ import {
 } from "./data";
 import { isFoodStreamConnected, useFoodStream } from "./stream";
 import { openRecipe } from "./FoodScreen";
+import { GenerationProgress } from "./GenerationProgress";
 import { ProposalsSection } from "./Proposals";
 import { RecipeView } from "./RecipeView";
 import { VoiceMic } from "./VoiceSheet";
@@ -183,6 +184,7 @@ export function WeekPanel({ workspaceId }: { workspaceId: string }) {
   const slotComments = useMemo(() => (comments.data?.items ?? []).filter((comment) => comment.slot), [comments.data]);
 
   const generate = useGenerateFoodPlan();
+  const [generateMode, setGenerateMode] = useState<"empty" | "all" | null>(null);
   const skipSlot = useSkipFoodPlanSlot();
   const reopenSlot = useReopenFoodPlanSlot();
   const clearSlot = useClearFoodPlanSlot();
@@ -230,12 +232,16 @@ export function WeekPanel({ workspaceId }: { workspaceId: string }) {
   }
 
   async function handleGenerate(mode: "empty" | "all") {
+    if (generateMode !== null || generate.isPending) {
+      return;
+    }
     if (
       mode === "all" &&
       !(await host.showConfirm("«Собрать заново» заменит все запланированные блюда недели с сегодняшнего дня. Продолжить?"))
     ) {
       return;
     }
+    setGenerateMode(mode);
     try {
       const done = await generate.mutateAsync({ params: { path: { id: workspaceId } }, body: { week: shownWeek, mode } });
       const count = done.entries.length;
@@ -244,6 +250,8 @@ export function WeekPanel({ workspaceId }: { workspaceId: string }) {
     } catch (cause) {
       host.haptic("error");
       await host.showAlert(conflictMessage(cause) ?? `Не удалось собрать неделю: ${describeApiError(cause)}`);
+    } finally {
+      setGenerateMode(null);
     }
   }
 
@@ -393,6 +401,8 @@ export function WeekPanel({ workspaceId }: { workspaceId: string }) {
   }
 
   const weekIsCurrent = shownWeek === currentMonday(timeZone);
+  const generatingMode = generateMode ?? (generate.isPending ? entries.length > 0 ? "all" : "empty" : null);
+  const generating = generatingMode !== null;
 
   return (
     <div className="food-week">
@@ -440,11 +450,16 @@ export function WeekPanel({ workspaceId }: { workspaceId: string }) {
                 : []),
               {
                 label: plan.data && entries.length > 0 ? "Собрать заново" : "Собрать неделю",
+                disabled: generating,
                 onSelect: () => void handleGenerate(entries.length > 0 ? "all" : "empty"),
               },
             ]}
           />
         </span>
+      </div>
+
+      <div className="food-week__generation">
+        {generating && <GenerationProgress label={generatingMode === "all" ? "Переделываем неделю…" : "Собираем неделю…"} />}
       </div>
 
       <ProposalsSection workspaceId={workspaceId} />

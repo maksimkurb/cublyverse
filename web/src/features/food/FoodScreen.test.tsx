@@ -429,6 +429,19 @@ describe("FoodScreen week", () => {
     );
   });
 
+  it("hides days with no scheduled cooking and no entries from the week strip", async () => {
+    const full = ["breakfast", "lunch", "dinner"];
+    prefsMock.mockReturnValue(
+      castQuery({ ...makePrefs(), meals: { days: [full, full, full, full, full, [], []] } }),
+    );
+    planMock.mockReturnValue(castQuery(makePlan([])));
+    renderScreen();
+
+    expect(await screen.findByRole("button", { name: /Понедельник/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Суббота/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Воскресенье/ })).not.toBeInTheDocument();
+  });
+
   it("shows the no-cooking caption on a day off with the snack button kept", async () => {
     prefsMock.mockReturnValue(
       castQuery({ ...makePrefs(), meals: { days: [[], [], [], [], [], [], []] } }),

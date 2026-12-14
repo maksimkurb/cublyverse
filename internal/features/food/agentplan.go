@@ -62,10 +62,10 @@ const (
 	maxAgentRounds = 3
 	// Candidate batch quotas per round (DESIGN §4): breakfast gets its own
 	// pool, lunch+dinner share the mains pool, snack its own.
-	agentBatchBreakfast = 30
-	agentBatchMain      = 90
+	agentBatchBreakfast = 40
+	agentBatchMain      = 140
 	agentBatchSnack     = 30
-	agentBatchTotal     = 120
+	agentBatchTotal     = 180
 )
 
 // agentAssignment is one slot the agent filled.
@@ -162,7 +162,7 @@ const agentPlannerSystem = `You distribute recipes over week slots. Reply with O
 Assign ONE recipe_id per listed slot, only ids from the candidate list, never invent ids.
 Dish type must fit the slot: breakfast = breakfast/porridge/sandwich-snack only and within the slot limit (unknown minutes never fits breakfast); lunch = soup/stew/main; dinner = main/stew; snack = snack/salad/bake/dessert/drink. Respect each slot limit in minutes.
 Prefer variety: same family at most once if possible, floury lunch+dinner dishes at most 2, at least 2 lunch soups, fish and legume at least once each, higher rating preferred.
-Answer: {"assignments":[{"day":"YYYY-MM-DD","slot":"breakfast","recipe_id":"uuid"}],"need_more":false} or, if these candidates are too homogeneous to fill the slots well, {"need_more":true,"reason":"..."}.`
+Fill EVERY listed slot from this batch whenever any candidate fits it — variety rules above are preferences, not reasons to leave a slot empty. Answer: {"assignments":[{"day":"YYYY-MM-DD","slot":"breakfast","recipe_id":"uuid"}],"need_more":false}. Use {"need_more":true,"reason":"..."} only when some slot has NO fitting candidate in this batch.`
 
 // parseAgentReply parses one agent answer defensively: code fences and
 // surrounding prose (despite JSON mode) are stripped.

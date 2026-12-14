@@ -16,6 +16,31 @@ DELETE FROM food_recipe_steps WHERE recipe_id = ANY(sqlc.arg(recipe_ids)::uuid[]
 -- name: FoodCopyRecipeSteps :copyfrom
 INSERT INTO food_recipe_steps (recipe_id, pos, text, image_url) VALUES ($1, $2, $3, $4);
 
+-- name: FoodCopyRecipeStepsWithMarkup :copyfrom
+-- Import-only step insert carrying the markup columns, so a rewritten
+-- recipe keeps the annotation of steps whose text did not change (markup
+-- persistence across reimports, DESIGN §3). Fresh and non-carried steps
+-- pass NULL / '[]' / '[]', exactly the column defaults the plain copy
+-- above relies on for own recipes.
+INSERT INTO food_recipe_steps (recipe_id, pos, text, text_annotated, refs, timers, image_url) VALUES ($1, $2, $3, $4, $5, $6, $7);
+
+-- name: FoodImportRecipeStamps :many
+-- The steps_annotated_at stamps of the changed recipes of one import
+-- batch, loaded before their rows are rewritten so the update can keep
+-- the stamp of a recipe whose step markup all carries over.
+SELECT id, steps_annotated_at FROM food_recipes
+WHERE id = ANY(sqlc.arg(recipe_ids)::uuid[]);
+
+-- name: FoodImportStepMarkupRows :many
+-- The stored steps of the changed recipes of one import batch, with
+-- their markup, loaded before the steps are deleted and rewritten. The
+-- importer carries text_annotated/refs/timers over to a rewritten step
+-- whose position and text are unchanged.
+SELECT recipe_id, pos, text, text_annotated, refs, timers
+FROM food_recipe_steps
+WHERE recipe_id = ANY(sqlc.arg(recipe_ids)::uuid[])
+ORDER BY recipe_id, pos;
+
 -- name: FoodOpenImportRun :one
 -- The newest unfinished run of a source: an interrupted import to continue.
 SELECT source, started_at, cursor, stats, finished_at
@@ -182,8 +207,11 @@ INSERT INTO food_recipes (
 
 -- name: FoodUpdateFullRecipe :exec
 -- Replaces every imported and computed column of a catalogue recipe whose
--- content hash changed. The annotation of the steps is dropped (the steps may
--- have changed).
+-- content hash changed. steps_annotated_at is kept only when
+-- keep_annotated is set — the importer sets it iff the recipe was stamped
+-- and every new text step carries its markup over unchanged (DESIGN §3,
+-- markup persistence); otherwise the stamp is cleared and the recipe is
+-- marked up again on the next trigger.
 UPDATE food_recipes SET
     source_url = sqlc.arg(source_url), source_lastmod = sqlc.arg(source_lastmod),
     content_hash = sqlc.arg(content_hash), imported_at = now(),
@@ -199,7 +227,7 @@ UPDATE food_recipes SET
     allergens = sqlc.arg(allergens), all_matched = sqlc.arg(all_matched),
     rating_value = sqlc.arg(rating_value), rating_count = sqlc.arg(rating_count), rating_bayes = sqlc.arg(rating_bayes),
     dedupe_key = sqlc.arg(dedupe_key), canonical_id = sqlc.arg(canonical_id),
-    steps_annotated_at = NULL
+    steps_annotated_at = CASE WHEN sqlc.arg(keep_annotated)::bool THEN steps_annotated_at ELSE NULL END
 WHERE id = sqlc.arg(id);
 
 -- name: FoodCopyFullLines :copyfrom

@@ -218,16 +218,96 @@ func (r *Runner) saveError(q *db.Queries, startedAt time.Time, cause error) erro
 	return q.FoodSaveImportRun(ctx, db.FoodSaveImportRunParams{Source: SourcePovarenok, StartedAt: startedAt, Cursor: open.Cursor, Stats: mustJSON(last)})
 }
 
+// emptyStepJSON returns the stored shape of a step without refs or timers:
+// the column default, spelled out for the markup-carrying copy. A fresh
+// slice per call, so step rows never share one.
+func emptyStepJSON() []byte { return []byte("[]") }
+
+// loadImportMarkup reads, for the changed recipes of one batch, their
+// steps_annotated_at stamps and their stored steps with markup. It runs
+// before any row of the batch is rewritten or deleted, inside the same
+// transaction, so the rewrite can carry the annotation over (DESIGN §3,
+// markup persistence) instead of losing it with the deleted step rows.
+func loadImportMarkup(ctx context.Context, q *db.Queries, ids []pgtype.UUID) (map[pgtype.UUID]bool, map[pgtype.UUID]map[int32]db.FoodImportStepMarkupRowsRow, error) {
+	stamped := map[pgtype.UUID]bool{}
+	oldSteps := map[pgtype.UUID]map[int32]db.FoodImportStepMarkupRowsRow{}
+	if len(ids) == 0 {
+		return stamped, oldSteps, nil
+	}
+	stamps, err := q.FoodImportRecipeStamps(ctx, ids)
+	if err != nil {
+		return nil, nil, fmt.Errorf("load annotation stamps: %w", err)
+	}
+	for _, s := range stamps {
+		stamped[s.ID] = s.StepsAnnotatedAt.Valid
+	}
+	rows, err := q.FoodImportStepMarkupRows(ctx, ids)
+	if err != nil {
+		return nil, nil, fmt.Errorf("load step markup: %w", err)
+	}
+	for _, row := range rows {
+		byPos, ok := oldSteps[row.RecipeID]
+		if !ok {
+			byPos = map[int32]db.FoodImportStepMarkupRowsRow{}
+			oldSteps[row.RecipeID] = byPos
+		}
+		byPos[row.Pos] = row
+	}
+	return stamped, oldSteps, nil
+}
+
+// keepAnnotatedStamp reports whether the steps_annotated_at stamp of a
+// rewritten recipe survives the rewrite: the recipe was stamped before and
+// every new text step carries a non-null text_annotated over from the old
+// row at the same position with the exact same text. Photo-only steps
+// (empty text) carry no markup and never block keeping the stamp.
+func keepAnnotatedStamp(n *Normalized, wasStamped bool, old map[int32]db.FoodImportStepMarkupRowsRow) bool {
+	if !wasStamped {
+		return false
+	}
+	for pos, text := range n.Steps {
+		if text == "" {
+			continue
+		}
+		oldRow, ok := old[int32(pos)]
+		if !ok || oldRow.Text != text || oldRow.TextAnnotated == nil {
+			return false
+		}
+	}
+	return true
+}
+
+func jsonOrEmpty(b []byte) []byte {
+	if len(b) == 0 {
+		return emptyStepJSON()
+	}
+	return b
+}
+
 // writeBatch upserts one batch of normalized recipes inside tx. The batch
 // holds every source id at most once (the caller drops repeats).
 func (r *Runner) writeBatch(ctx context.Context, q *db.Queries, batch []*Normalized, stats *Stats) error {
 	if len(batch) == 0 {
 		return nil
 	}
+	// The markup of the changed recipes is loaded before anything is
+	// rewritten or deleted: a changed recipe (any field, views and likes
+	// included) has its step rows deleted and reinserted below, and the
+	// annotation of steps whose text did not change must survive that.
+	var changedIDs []pgtype.UUID
+	for _, n := range batch {
+		if n.hasExisting && n.existingHash != n.Hash {
+			changedIDs = append(changedIDs, n.writeID)
+		}
+	}
+	stamped, oldSteps, err := loadImportMarkup(ctx, q, changedIDs)
+	if err != nil {
+		return err
+	}
 	var fresh []db.FoodCopyFullRecipesParams
 	var changed []pgtype.UUID
 	lineRows := []db.FoodCopyFullLinesParams{}
-	stepRows := []db.FoodCopyRecipeStepsParams{}
+	stepRows := []db.FoodCopyRecipeStepsWithMarkupParams{}
 	equipRows := []db.CopyFoodOwnRecipeEquipmentParams{}
 	for _, n := range batch {
 		if n.hasExisting && n.existingHash == n.Hash {
@@ -236,7 +316,9 @@ func (r *Runner) writeBatch(ctx context.Context, q *db.Queries, batch []*Normali
 		}
 		if n.hasExisting {
 			changed = append(changed, n.writeID)
-			if err := q.FoodUpdateFullRecipe(ctx, updateParams(n)); err != nil {
+			params := updateParams(n)
+			params.KeepAnnotated = keepAnnotatedStamp(n, stamped[n.writeID], oldSteps[n.writeID])
+			if err := q.FoodUpdateFullRecipe(ctx, params); err != nil {
 				return fmt.Errorf("update recipe %s: %w", n.SourceID, err)
 			}
 			stats.Updated++
@@ -264,7 +346,22 @@ func (r *Runner) writeBatch(ctx context.Context, q *db.Queries, batch []*Normali
 			if pos < len(n.StepImages) && n.StepImages[pos] != "" {
 				img = &n.StepImages[pos]
 			}
-			stepRows = append(stepRows, db.FoodCopyRecipeStepsParams{RecipeID: n.writeID, Pos: int32(pos), Text: text, ImageUrl: img})
+			row := db.FoodCopyRecipeStepsWithMarkupParams{
+				RecipeID: n.writeID, Pos: int32(pos), Text: text,
+				Refs: emptyStepJSON(), Timers: emptyStepJSON(), ImageUrl: img,
+			}
+			// Carry the markup over when the step at this position has
+			// the exact same text (a photo-only step carries only when
+			// the old text is empty too, which the same equality
+			// covers; markup never applies to those anyway). The carry
+			// applies per step regardless of the stamp; the stamp
+			// itself is kept only per keepAnnotatedStamp above.
+			if old, ok := oldSteps[n.writeID][int32(pos)]; ok && old.Text == text {
+				row.TextAnnotated = old.TextAnnotated
+				row.Refs = jsonOrEmpty(old.Refs)
+				row.Timers = jsonOrEmpty(old.Timers)
+			}
+			stepRows = append(stepRows, row)
 		}
 		for _, code := range n.Equipment {
 			equipRows = append(equipRows, db.CopyFoodOwnRecipeEquipmentParams{RecipeID: n.writeID, EquipmentCode: code})
@@ -290,7 +387,7 @@ func (r *Runner) writeBatch(ctx context.Context, q *db.Queries, batch []*Normali
 		if _, err := q.FoodCopyFullLines(ctx, lineRows); err != nil {
 			return fmt.Errorf("insert ingredients: %w", err)
 		}
-		if _, err := q.FoodCopyRecipeSteps(ctx, stepRows); err != nil {
+		if _, err := q.FoodCopyRecipeStepsWithMarkup(ctx, stepRows); err != nil {
 			return fmt.Errorf("insert steps: %w", err)
 		}
 	}

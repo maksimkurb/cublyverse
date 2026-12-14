@@ -195,6 +195,16 @@ func (c *STT) wyomingStream(ctx context.Context, format AudioFormat, frames <-ch
 				c.b.logger.WarnContext(ctx, "food llm call failed", slog.String("op", "transcribe"), slog.Duration("duration", time.Since(start)))
 				return fmt.Errorf("agent transcribe: %w", context.DeadlineExceeded)
 			}
+			// The connection idle deadline can fire a hair before the
+			// context's own timer: a net timeout is a deadline too.
+			var netErr net.Error
+			if errors.As(err, &netErr) && netErr.Timeout() {
+				c.b.logger.WarnContext(ctx, "food llm call failed", slog.String("op", "transcribe"), slog.Duration("duration", time.Since(start)))
+				return fmt.Errorf("agent transcribe: %w", context.DeadlineExceeded)
+			}
+			if ctx.Err() != nil {
+				return fmt.Errorf("agent transcribe: %w", ctx.Err())
+			}
 			if (finalSeen || chunkSeen) && errors.Is(err, io.EOF) {
 				c.b.logger.InfoContext(ctx, "food llm call", slog.String("op", "transcribe"), slog.Int("status", 0), slog.Duration("duration", time.Since(start)))
 				return nil

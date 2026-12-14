@@ -57,6 +57,9 @@ func (c *STT) TranscribeStream(ctx context.Context, format AudioFormat, frames <
 	if !c.Configured() {
 		return ErrNotConfigured
 	}
+	// The producer owns the channel: closing it on return lets consumers
+	// drain buffered events deterministically instead of racing done.
+	defer close(events)
 	if c.addr != "" {
 		return c.wyomingStream(ctx, format, frames, events)
 	}

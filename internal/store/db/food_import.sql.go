@@ -176,6 +176,16 @@ type FoodCopyRecipeStepsParams struct {
 	ImageUrl *string     `json:"image_url"`
 }
 
+type FoodCopyRecipeStepsWithMarkupParams struct {
+	RecipeID      pgtype.UUID `json:"recipe_id"`
+	Pos           int32       `json:"pos"`
+	Text          string      `json:"text"`
+	TextAnnotated *string     `json:"text_annotated"`
+	Refs          []byte      `json:"refs"`
+	Timers        []byte      `json:"timers"`
+	ImageUrl      *string     `json:"image_url"`
+}
+
 const foodDeleteRecipeIngredients = `-- name: FoodDeleteRecipeIngredients :exec
 DELETE FROM food_recipe_ingredients WHERE recipe_id = ANY($1::uuid[])
 `
@@ -357,6 +367,86 @@ func (q *Queries) FoodFinishImportRun(ctx context.Context, arg FoodFinishImportR
 		arg.Stats,
 	)
 	return err
+}
+
+const foodImportRecipeStamps = `-- name: FoodImportRecipeStamps :many
+SELECT id, steps_annotated_at FROM food_recipes
+WHERE id = ANY($1::uuid[])
+`
+
+type FoodImportRecipeStampsRow struct {
+	ID               pgtype.UUID        `json:"id"`
+	StepsAnnotatedAt pgtype.Timestamptz `json:"steps_annotated_at"`
+}
+
+// The steps_annotated_at stamps of the changed recipes of one import
+// batch, loaded before their rows are rewritten so the update can keep
+// the stamp of a recipe whose step markup all carries over.
+func (q *Queries) FoodImportRecipeStamps(ctx context.Context, recipeIds []pgtype.UUID) ([]FoodImportRecipeStampsRow, error) {
+	rows, err := q.db.Query(ctx, foodImportRecipeStamps, recipeIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []FoodImportRecipeStampsRow{}
+	for rows.Next() {
+		var i FoodImportRecipeStampsRow
+		if err := rows.Scan(&i.ID, &i.StepsAnnotatedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const foodImportStepMarkupRows = `-- name: FoodImportStepMarkupRows :many
+SELECT recipe_id, pos, text, text_annotated, refs, timers
+FROM food_recipe_steps
+WHERE recipe_id = ANY($1::uuid[])
+ORDER BY recipe_id, pos
+`
+
+type FoodImportStepMarkupRowsRow struct {
+	RecipeID      pgtype.UUID `json:"recipe_id"`
+	Pos           int32       `json:"pos"`
+	Text          string      `json:"text"`
+	TextAnnotated *string     `json:"text_annotated"`
+	Refs          []byte      `json:"refs"`
+	Timers        []byte      `json:"timers"`
+}
+
+// The stored steps of the changed recipes of one import batch, with
+// their markup, loaded before the steps are deleted and rewritten. The
+// importer carries text_annotated/refs/timers over to a rewritten step
+// whose position and text are unchanged.
+func (q *Queries) FoodImportStepMarkupRows(ctx context.Context, recipeIds []pgtype.UUID) ([]FoodImportStepMarkupRowsRow, error) {
+	rows, err := q.db.Query(ctx, foodImportStepMarkupRows, recipeIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []FoodImportStepMarkupRowsRow{}
+	for rows.Next() {
+		var i FoodImportStepMarkupRowsRow
+		if err := rows.Scan(
+			&i.RecipeID,
+			&i.Pos,
+			&i.Text,
+			&i.TextAnnotated,
+			&i.Refs,
+			&i.Timers,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const foodIngredientCatalog = `-- name: FoodIngredientCatalog :many
@@ -797,8 +887,8 @@ UPDATE food_recipes SET
     allergens = $25, all_matched = $26,
     rating_value = $27, rating_count = $28, rating_bayes = $29,
     dedupe_key = $30, canonical_id = $31,
-    steps_annotated_at = NULL
-WHERE id = $32
+    steps_annotated_at = CASE WHEN $32::bool THEN steps_annotated_at ELSE NULL END
+WHERE id = $33
 `
 
 type FoodUpdateFullRecipeParams struct {
@@ -833,12 +923,16 @@ type FoodUpdateFullRecipeParams struct {
 	RatingBayes       float64            `json:"rating_bayes"`
 	DedupeKey         *string            `json:"dedupe_key"`
 	CanonicalID       pgtype.UUID        `json:"canonical_id"`
+	KeepAnnotated     bool               `json:"keep_annotated"`
 	ID                pgtype.UUID        `json:"id"`
 }
 
 // Replaces every imported and computed column of a catalogue recipe whose
-// content hash changed. The annotation of the steps is dropped (the steps may
-// have changed).
+// content hash changed. steps_annotated_at is kept only when
+// keep_annotated is set — the importer sets it iff the recipe was stamped
+// and every new text step carries its markup over unchanged (DESIGN §3,
+// markup persistence); otherwise the stamp is cleared and the recipe is
+// marked up again on the next trigger.
 func (q *Queries) FoodUpdateFullRecipe(ctx context.Context, arg FoodUpdateFullRecipeParams) error {
 	_, err := q.db.Exec(ctx, foodUpdateFullRecipe,
 		arg.SourceUrl,
@@ -872,6 +966,7 @@ func (q *Queries) FoodUpdateFullRecipe(ctx context.Context, arg FoodUpdateFullRe
 		arg.RatingBayes,
 		arg.DedupeKey,
 		arg.CanonicalID,
+		arg.KeepAnnotated,
 		arg.ID,
 	)
 	return err

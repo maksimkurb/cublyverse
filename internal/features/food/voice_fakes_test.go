@@ -69,6 +69,7 @@ type fakeChat struct {
 	mu         sync.Mutex
 	configured bool
 	answer     agent.ChatResponse
+	answers    []agent.ChatResponse
 	err        error
 	calls      int
 	messages   []agent.Message
@@ -87,6 +88,11 @@ func (f *fakeChat) Complete(ctx context.Context, r agent.ChatRequest) (agent.Cha
 	f.mu.Unlock()
 	if f.err != nil {
 		return agent.ChatResponse{}, f.err
+	}
+	if len(f.answers) > 0 {
+		next := f.answers[0]
+		f.answers = f.answers[1:]
+		return next, nil
 	}
 	return f.answer, nil
 }

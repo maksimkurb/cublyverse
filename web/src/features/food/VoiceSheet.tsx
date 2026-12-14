@@ -410,6 +410,12 @@ export function VoiceSheet({ workspaceId, screen, week, currentUserId, onClose }
         replyRef.current += event.text;
         setReply(replyRef.current);
         break;
+      case "retry":
+        // The answer was rejected and is being corrected: clear the
+        // streamed text and start the bubble over.
+        replyRef.current = "";
+        setReply("");
+        break;
       case "done":
         streamDoneRef.current = true;
         if (event.transcript) {

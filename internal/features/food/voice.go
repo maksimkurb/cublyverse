@@ -222,17 +222,26 @@ func (s *Service) Voice(ctx context.Context, userID, workspaceID string, in Voic
 	// OpenAI tools through (its agents only run server-side toolsets), so a
 	// forced submit_proposal call never arrives there. The strict content
 	// parse below accepts either a tool call (other endpoints) or JSON.
-	answer, err := s.voiceChat.Complete(ctx, agent.ChatRequest{
-		Messages: []agent.Message{
-			{Role: "system", Content: voiceSystemPrompt},
-			{Role: "user", Content: "Просьба: " + transcript + "\n\nКонтекст:\n" + snapshot},
-		},
-		JSONMode: true,
-	})
+	answer, err := s.voiceChat.Complete(ctx, voiceAgentRequest(transcript, snapshot, nil, ""))
 	if err != nil {
 		return VoiceOutcome{}, voiceErr(VoiceAgentFail)
 	}
-	return s.storeVoiceProposal(ctx, userID, workspaceID, screen, transcript, answer)
+	outcome, reason, err := s.storeVoiceProposalReason(ctx, userID, workspaceID, screen, transcript, answer)
+	if reason == "" {
+		return outcome, err
+	}
+	// One correction round: the model gets its rejected answer and the
+	// validation reason back.
+	corrected, cerr := s.voiceChat.Complete(ctx, voiceAgentRequest(transcript, snapshot, &answer, reason))
+	if cerr != nil {
+		return outcome, err
+	}
+	if out, _, verr := s.storeVoiceProposalReason(ctx, userID, workspaceID, screen, transcript, corrected); verr == nil {
+		return out, nil
+	} else if errors.As(verr, new(*VoiceError)) && errors.Is(verr, voiceErr(VoiceRateLimit)) {
+		return VoiceOutcome{}, verr
+	}
+	return outcome, err
 }
 
 // voiceGate takes the per-user voice lock and applies the pending-proposal
@@ -287,15 +296,23 @@ func (s *Service) voiceGate(ctx context.Context, userID, workspaceID string) (fu
 // pending proposal (or returns a bare reply). Shared by both voice flows:
 // nothing is written when validation fails.
 func (s *Service) storeVoiceProposal(ctx context.Context, userID, workspaceID, screen, transcript string, answer agent.ChatResponse) (VoiceOutcome, error) {
+	out, _, err := s.storeVoiceProposalReason(ctx, userID, workspaceID, screen, transcript, answer)
+	return out, err
+}
+
+// storeVoiceProposalReason is storeVoiceProposal plus the reason an answer
+// was rejected as garbage (empty when it was not): the voice flows resend the
+// reason to the model for one correction round.
+func (s *Service) storeVoiceProposalReason(ctx context.Context, userID, workspaceID, screen, transcript string, answer agent.ChatResponse) (VoiceOutcome, string, error) {
 	reply, ops, memories, err := parseVoiceAnswer(answer)
 	if err != nil {
-		return VoiceOutcome{}, voiceErr(VoiceAgentDis)
+		return VoiceOutcome{}, err.Error(), voiceErr(VoiceAgentDis)
 	}
 	if len(ops) == 0 && len(memories) == 0 {
 		if strings.TrimSpace(reply) == "" {
-			return VoiceOutcome{}, voiceErr(VoiceAgentDis)
+			return VoiceOutcome{}, "пустой ответ: нет ни reply, ни ops, ни memories", voiceErr(VoiceAgentDis)
 		}
-		return VoiceOutcome{Transcript: transcript, Reply: reply}, nil
+		return VoiceOutcome{Transcript: transcript, Reply: reply}, "", nil
 	}
 	proposal, err := s.CreateProposal(ctx, userID, workspaceID, ProposalInput{
 		Source: "voice", Screen: &screen, Transcript: &transcript,
@@ -313,17 +330,38 @@ func (s *Service) storeVoiceProposal(ctx context.Context, userID, workspaceID, s
 				if uid, uerr2 := workspace.ParseID(userID); uerr2 == nil {
 					if wid, werr := workspace.ParseID(workspaceID); werr == nil {
 						if n, cerr := s.st.Queries().CountFoodPendingByAuthor(ctx, db.CountFoodPendingByAuthorParams{WorkspaceID: wid, UserID: uid}); cerr == nil && n >= MaxPendingProposals {
-							return VoiceOutcome{}, voiceErr(VoiceRateLimit)
+							return VoiceOutcome{}, "", voiceErr(VoiceRateLimit)
 						}
 					}
 				}
+				return VoiceOutcome{}, verr.Message, voiceErr(VoiceAgentDis)
 			}
-			return VoiceOutcome{}, voiceErr(VoiceAgentDis)
+			return VoiceOutcome{}, err.Error(), voiceErr(VoiceAgentDis)
 		default:
-			return VoiceOutcome{}, err
+			return VoiceOutcome{}, "", err
 		}
 	}
-	return VoiceOutcome{Transcript: transcript, Proposal: &proposal, Reply: reply}, nil
+	return VoiceOutcome{Transcript: transcript, Proposal: &proposal, Reply: reply}, "", nil
+}
+
+// voiceAgentRequest builds the agent call; prev is the rejected answer of
+// the first round with the reason, appended so the model corrects itself.
+func voiceAgentRequest(transcript, snapshot string, prev *agent.ChatResponse, reason string) agent.ChatRequest {
+	messages := []agent.Message{
+		{Role: "system", Content: voiceSystemPrompt},
+		{Role: "user", Content: "Просьба: " + transcript + "\n\nКонтекст:\n" + snapshot},
+	}
+	if prev != nil {
+		content := prev.Content
+		if r := []rune(content); len(r) > 4000 {
+			content = string(r[:4000])
+		}
+		messages = append(messages,
+			agent.Message{Role: "assistant", Content: content},
+			agent.Message{Role: "user", Content: "Предыдущий ответ отклонён: " + reason + ". Исправь ошибку и верни только JSON по схеме."},
+		)
+	}
+	return agent.ChatRequest{Messages: messages, JSONMode: true}
 }
 
 // voiceSystemPrompt bounds the agent: Russian answers, the fixed operation
@@ -331,7 +369,12 @@ func (s *Service) storeVoiceProposal(ctx context.Context, userID, workspaceID, s
 const voiceSystemPrompt = `Ты — помощник семьи по еде. Отвечай по-русски, коротко.
 Разбери просьбу и ответь только JSON-объектом вида {"reply": "...", "ops": [...], "memories": [...]}: reply — короткий ответ человеку, ops — изменения, memories — что запомнить о вкусах говорящего. Не вызывай инструменты и не выполняй код — только этот JSON.
 Правила:
-- используй только перечисленные операции, ничего не выдумывай;
+- используй только перечисленные операции, ничего не выдумывай. Обязательные поля по операции (week и day — даты YYYY-MM-DD из контекста, week = понедельник недели):
+  plan.set {day, slot, recipe_id}; plan.clear {day, slot};
+  shop.add {week, name}; shop.set_qty {week, product_key, qty}; shop.hide {week, product_key};
+  pantry.upsert {name}; pantry.level {pantry_id, level};
+  feedback.set {recipe_id, stars};
+  в ops клади только операции из этого списка, каждую с её обязательными полями;
 - pantry.upsert ищет строку по названию, pantry.level меняет уровень существующей строки по её id из контекста;
 - «кончилось» — pantry.level out и shop.add; «надо купить» — только shop.add;
 - причины «жирно», «долго», «остро», «не люблю продукт» — это memories, а не правки;

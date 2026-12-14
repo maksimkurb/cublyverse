@@ -168,6 +168,33 @@ func TestVoiceReplyOnly(t *testing.T) {
 	}
 }
 
+// TestVoiceRetriesOnceWithTheReason: a rejected first answer is resent with
+// the validation reason and the corrected answer is what gets stored.
+func TestVoiceRetriesOnceWithTheReason(t *testing.T) {
+	stt, chat := &fakeSTT{}, &fakeChat{}
+	f := voiceFixture(t, stt, chat)
+	bad := `{"reply":"Добавила.","ops":[{"op":"shop.add","name":"молоко"}]}`
+	good := `{"reply":"Добавила молоко.","ops":[{"op":"shop.add","week":"` + f.monday + `","name":"молоко"}]}`
+	chat.Configure(agent.ChatResponse{Content: good})
+	chat.answers = []agent.ChatResponse{{Content: bad}}
+	ctx := context.Background()
+
+	out, err := f.food.Voice(ctx, f.owner, f.space, food.VoiceInput{Text: "добавь молоко в покупки", Screen: "shop", Week: f.monday})
+	if err != nil {
+		t.Fatalf("Voice: %v", err)
+	}
+	if out.Proposal == nil {
+		t.Fatalf("proposal = nil, want the corrected answer stored; reply %q", out.Reply)
+	}
+	if chat.Calls() != 2 {
+		t.Fatalf("agent calls = %d, want 2 (initial + correction)", chat.Calls())
+	}
+	last := chat.lastUserMessage()
+	if !strings.Contains(last, "нужны week и name") {
+		t.Fatalf("correction prompt = %q, want the validation reason", last)
+	}
+}
+
 // TestVoiceLimits covers the 30-per-hour cap and the single-flight lock.
 func TestVoiceLimits(t *testing.T) {
 	stt, chat := &fakeSTT{}, &fakeChat{}

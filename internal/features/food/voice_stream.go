@@ -134,11 +134,29 @@ func (s *Service) VoiceStream(ctx context.Context, userID, workspaceID string, i
 	if err != nil {
 		return VoiceOutcome{}, err
 	}
-	answer, err := s.streamAgentAnswer(ctx, snapshot, transcript, emit)
+	answer, err := s.streamAgentAnswer(ctx, snapshot, transcript, nil, "", emit)
 	if err != nil {
 		return VoiceOutcome{}, err
 	}
-	return s.storeVoiceProposal(ctx, userID, workspaceID, screen, transcript, answer)
+	outcome, reason, err := s.storeVoiceProposalReason(ctx, userID, workspaceID, screen, transcript, answer)
+	if reason == "" {
+		return outcome, err
+	}
+	// One correction round: clear the streamed answer in the client and
+	// resend the rejected answer with the validation reason.
+	emit(VoiceStreamEvent{Kind: "retry"})
+	corrected, cerr := s.streamAgentAnswer(ctx, snapshot, transcript, &answer, reason, emit)
+	if cerr != nil {
+		return outcome, err
+	}
+	out, _, verr := s.storeVoiceProposalReason(ctx, userID, workspaceID, screen, transcript, corrected)
+	if verr == nil {
+		return out, nil
+	}
+	if errors.Is(verr, voiceErr(VoiceRateLimit)) {
+		return VoiceOutcome{}, verr
+	}
+	return outcome, err
 }
 
 // streamTranscript recognises the streamed audio by silence segmentation
@@ -475,14 +493,8 @@ func encodeSegmentWAV(format agent.AudioFormat, pcm []byte) []byte {
 // streamAgentAnswer runs the voice agent, streaming reply deltas when the
 // chat endpoint supports SSE and falling back to the one-shot Complete
 // when it does not (no deltas, or one extracted from the full answer).
-func (s *Service) streamAgentAnswer(ctx context.Context, snapshot, transcript string, emit func(VoiceStreamEvent)) (agent.ChatResponse, error) {
-	req := agent.ChatRequest{
-		Messages: []agent.Message{
-			{Role: "system", Content: voiceSystemPrompt},
-			{Role: "user", Content: "Просьба: " + transcript + "\n\nКонтекст:\n" + snapshot},
-		},
-		JSONMode: true,
-	}
+func (s *Service) streamAgentAnswer(ctx context.Context, snapshot, transcript string, prev *agent.ChatResponse, reason string, emit func(VoiceStreamEvent)) (agent.ChatResponse, error) {
+	req := voiceAgentRequest(transcript, snapshot, prev, reason)
 	if chat, ok := s.voiceChat.(streamChat); ok {
 		deltas, err := chat.StreamComplete(ctx, req)
 		if err == nil {

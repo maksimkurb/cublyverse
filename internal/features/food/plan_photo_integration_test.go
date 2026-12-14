@@ -87,10 +87,14 @@ func TestPlanEntryPhotoPlaceholder(t *testing.T) {
 func TestSlotAlternativesPhotos(t *testing.T) {
 	f := newPhotoFixture(t)
 	ctx := context.Background()
+	// alt2 gets a protein no seeded recipe has and the space only the stove:
+	// the seeded oven/fish recipes then cannot take its alternatives slot
+	// whatever the seed jitter draws (recipe ids are random UUIDs).
 	f.recipeWithPhoto(t, "alt1", "manual", strptr("http://img/alt1.jpg"), "chicken", 5.0, 500)
-	f.recipeWithPhoto(t, "alt2", "povarenok", nil, "fish", 4.9, 400)
+	f.recipeWithPhoto(t, "alt2", "povarenok", nil, "turkey", 4.9, 400)
 	if _, err := f.signed.UpdatePrefs(ctx, f.owner, f.space, food.PrefsPatch{
-		Meals: &food.MealsPatch{Weekday: &[]string{"dinner"}, Weekend: &[]string{"dinner"}},
+		Meals:     &food.MealsPatch{Weekday: &[]string{"dinner"}, Weekend: &[]string{"dinner"}},
+		Equipment: &[]string{"stove"},
 	}); err != nil {
 		t.Fatalf("set meals: %v", err)
 	}

@@ -153,6 +153,19 @@ func TestAgentPlannerAssignsAndDropsInvalid(t *testing.T) {
 	f.baseWeek(t)
 	f.recipe(t, "dough", genRecipeOpts{Title: "Тесто для пельменей", Dish: "main", Protein: "beef", Rating: 4.9, Views: 10, Equip: []string{"stove"},
 		Lines: []genLine{{Ing: "говядина", Raw: "говядина 200 г"}}, Key: "тесто:x9"})
+	// Spare mains: the base pool holds only four lunch/dinner-capable dishes
+	// for ten slots, so depending on the seed jitter (random recipe ids) the
+	// deterministic fill could starve a late dinner slot entirely.
+	for i, spare := range []string{"Запеканка запасная", "Гуляш запасной", "Жаркое запасное", "Рагу запасное"} {
+		protein := []string{"pork", "beef", "chicken", "legume"}[i]
+		ing := []string{"свинина", "говядина", "курица", "чечевица"}[i]
+		dish := "main"
+		if i == 3 {
+			dish = "stew"
+		}
+		f.recipe(t, fmt.Sprintf("spare-%d", i+1), genRecipeOpts{Title: spare, Dish: dish, Protein: protein, Rating: 3.9, Views: 10, Equip: []string{"stove"},
+			Lines: []genLine{{Ing: ing, Raw: ing + " 200 г"}}})
+	}
 	hermes := &fakeHermes{authKey: "test-key", respond: func(call int, slots []map[string]any, cands []map[string]any) (string, int) {
 		return assignmentsJSON([][3]string{
 			{"2026-12-14", "lunch", f.recipes["soup-chicken"]},              // valid, pinned

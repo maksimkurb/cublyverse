@@ -10,6 +10,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/maksimkurb/cublyverse/internal/features/food/suggest"
 	"github.com/maksimkurb/cublyverse/internal/searchtext"
 	"github.com/maksimkurb/cublyverse/internal/store/db"
 	"github.com/maksimkurb/cublyverse/internal/workspace"
@@ -27,10 +28,14 @@ const (
 )
 
 // MealDishTypes maps a meal slot to the dish types that fit it (DESIGN §4).
+// It is the SQL pool of a meal: for breakfast it still lists snack, because
+// SQL cannot tell sandwiches from the rest of «закуски» — the Go filter in
+// the search and the planner narrows snack at breakfast to sandwiches
+// (suggest.IsSandwich). No выпечка at breakfast, no salads at lunch/dinner.
 var MealDishTypes = map[string][]string{
-	MealBreakfast: {"breakfast", "porridge", "bake", "snack"},
-	MealLunch:     {"soup", "stew", "main", "salad"},
-	MealDinner:    {"main", "stew", "salad"},
+	MealBreakfast: {"breakfast", "porridge", "snack"},
+	MealLunch:     {"soup", "stew", "main"},
+	MealDinner:    {"main", "stew"},
 	MealSnack:     {"snack", "salad", "bake", "dessert", "drink"},
 }
 
@@ -374,7 +379,7 @@ func (s *Service) SearchRecipes(ctx context.Context, userID, workspaceID string,
 		if len(rows) == 0 {
 			break
 		}
-		kept, examined, returned, hasReturned, err := s.filterSearchBatch(ctx, userID, workspaceID, rows, textMode, neverNames, f.HaveMin, limit-len(out.Items))
+		kept, examined, returned, hasReturned, err := s.filterSearchBatch(ctx, userID, workspaceID, rows, textMode, neverNames, f.HaveMin, f.Meal, limit-len(out.Items))
 		if err != nil {
 			return RecipeList{}, err
 		}
@@ -452,6 +457,20 @@ func (r searchRow) title() string {
 	return r.rating.Title
 }
 
+func (r searchRow) dishType() string {
+	if r.row.ID.Valid {
+		return r.row.DishType
+	}
+	return r.rating.DishType
+}
+
+func (r searchRow) rubrics() []string {
+	if r.row.ID.Valid {
+		return r.row.SourceRubrics
+	}
+	return r.rating.SourceRubrics
+}
+
 func (r searchRow) pos() searchPos {
 	key := r.rating.RatingBayes
 	return searchPos{Value: key, Views: r.views(), ID: workspace.FormatID(r.id())}
@@ -465,7 +484,7 @@ func (r searchRow) scorePos(score float64) searchPos {
 // share), builds the summaries of up to want kept rows, and reports the
 // position of the last examined row (to continue the scan) and of the last
 // kept row (the next page starts after it).
-func (s *Service) filterSearchBatch(ctx context.Context, userID, workspaceID string, rows []searchRow, textMode bool, neverNames []string, haveMin *float64, want int) (kept []RecipeSummary, examined, returned searchPos, hasReturned bool, err error) {
+func (s *Service) filterSearchBatch(ctx context.Context, userID, workspaceID string, rows []searchRow, textMode bool, neverNames []string, haveMin *float64, meal string, want int) (kept []RecipeSummary, examined, returned searchPos, hasReturned bool, err error) {
 	ids := make([]pgtype.UUID, 0, len(rows))
 	ids = append(ids, rows[0].id())
 	seen := map[pgtype.UUID]bool{rows[0].id(): true}
@@ -518,6 +537,11 @@ func (s *Service) filterSearchBatch(ctx context.Context, userID, workspaceID str
 		}
 		examined = pos
 		if len(kept) >= want {
+			continue
+		}
+		// At breakfast the snack dish type is sandwiches only, like in the
+		// planner (no other закуски, no выпечка — bake is not in the pool).
+		if meal == MealBreakfast && r.dishType() == "snack" && !suggest.IsSandwich(r.title(), r.rubrics()) {
 			continue
 		}
 		if len(neverNames) > 0 && violatesNever(safety[id], r.title(), neverNames) {

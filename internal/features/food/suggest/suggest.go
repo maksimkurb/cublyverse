@@ -22,7 +22,12 @@ type Candidate struct {
 	Cuisine  string
 	// Course lists the courses of the recipe.
 	Course []string
-	// TotalMin is the cooking time; nil means unknown and passes any limit.
+	// Rubrics is the source rubric chain of the recipe (for povarenok:
+	// "Закуски", "Бутерброды", ...). It identifies sandwiches among the
+	// snack dish type, which mixes закуски and бутерброды.
+	Rubrics []string
+	// TotalMin is the cooking time; nil means unknown. It passes any limit
+	// except at breakfast, where unknown-time recipes are never suggested.
 	TotalMin *int
 	// RatingBayes is the Bayesian rating (0–5), Views the tie-break.
 	RatingBayes float64
@@ -83,9 +88,13 @@ type Input struct {
 	// filled, in any mode.
 	Today    time.Time
 	Servings int
-	// WeekdayMaxMin and WeekendMaxMin are the cooking-time limits.
+	// WeekdayMaxMin and WeekendMaxMin are the cooking-time limits of lunch,
+	// dinner and snack.
 	WeekdayMaxMin int
 	WeekendMaxMin int
+	// BreakfastMaxMin is the cooking-time limit of breakfasts only; zero
+	// means DefaultBreakfastMaxMin.
+	BreakfastMaxMin int
 	// CuisinesPrefer and CuisinesAvoid score cuisines up and down.
 	CuisinesPrefer []string
 	CuisinesAvoid  []string
@@ -128,19 +137,63 @@ type Alternative struct {
 	Score     float64
 }
 
+// DefaultBreakfastMaxMin is the breakfast cooking-time limit used when the
+// input does not carry one.
+const DefaultBreakfastMaxMin = 20
+
 // mealDishTypes maps a meal to the dish types that fit it (DESIGN §4).
+// Breakfast has no выпечка (bake): bread is not a breakfast dish. Lunch and
+// dinner have no salads: a meal slot must hold a filling dish (soup, hot
+// dish or stew). The snack dish type at breakfast is narrowed to sandwiches
+// by fitsMeal; everywhere else it stays the whole «закуски» type.
 func mealDishTypes(meal string) []string {
 	switch meal {
 	case "breakfast":
-		return []string{"breakfast", "porridge", "bake", "snack"}
+		return []string{"breakfast", "porridge", "snack"}
 	case "lunch":
-		return []string{"soup", "stew", "main", "salad"}
+		return []string{"soup", "stew", "main"}
 	case "dinner":
-		return []string{"main", "stew", "salad"}
+		return []string{"main", "stew"}
 	case "snack":
 		return []string{"snack", "salad", "bake", "dessert", "drink"}
 	}
 	return nil
+}
+
+// sandwichStems are the title stems of the sandwich words of the title
+// dictionary (seed/data/title_words.csv: бутерброд, сэндвич, брускетта,
+// канапе all classify as snack). There is no distinct sandwich dish type in
+// the taxonomy: snack mixes all закуски with бутерброды, so a snack recipe
+// is a breakfast sandwich only when its title or its source rubrics say so.
+var sandwichStems = []string{"бутерброд", "сэндвич", "сендвич", "сандвич", "брускетт", "канапе"}
+
+// IsSandwich reports whether a recipe is a sandwich (бутерброд): a sandwich
+// word in the title, or the «Бутерброды» rubric of the source.
+func IsSandwich(title string, rubrics []string) bool {
+	lower := strings.ToLower(title)
+	for _, stem := range sandwichStems {
+		if strings.Contains(lower, stem) {
+			return true
+		}
+	}
+	for _, r := range rubrics {
+		if strings.Contains(strings.ToLower(r), "бутерброд") {
+			return true
+		}
+	}
+	return false
+}
+
+// fitsMeal reports whether the dish type of a candidate fits the meal.
+// At breakfast the snack type is narrowed to sandwiches only.
+func fitsMeal(c Candidate, meal string, types map[string]bool) bool {
+	if !types[c.DishType] {
+		return false
+	}
+	if meal == "breakfast" && c.DishType == "snack" {
+		return IsSandwich(c.Title, c.Rubrics)
+	}
+	return true
 }
 
 // seedShift is the deterministic jitter of one candidate for one seed, in
@@ -270,7 +323,12 @@ func rankStage(cands []Candidate, day time.Time, meal string, limit, window int,
 	}
 	var out []ranked
 	for _, c := range cands {
-		if !types[c.DishType] {
+		if !fitsMeal(c, meal, types) {
+			continue
+		}
+		// Unknown cooking time passes any limit except at breakfast: a
+		// breakfast must demonstrably fit into the breakfast limit.
+		if meal == "breakfast" && c.TotalMin == nil {
 			continue
 		}
 		if c.TotalMin != nil && *c.TotalMin > limit {
@@ -326,6 +384,18 @@ func dayLimit(day time.Time, weekday, weekend int) int {
 		return weekend
 	}
 	return weekday
+}
+
+// slotLimit is the cooking-time limit of one slot: breakfasts always use the
+// breakfast limit (weekday and weekend alike), other meals the day limit.
+func slotLimit(day time.Time, meal string, in Input) int {
+	if meal == "breakfast" {
+		if in.BreakfastMaxMin > 0 {
+			return in.BreakfastMaxMin
+		}
+		return DefaultBreakfastMaxMin
+	}
+	return dayLimit(day, in.WeekdayMaxMin, in.WeekendMaxMin)
 }
 
 // relaxed widens the limit by TimeRelaxNum/TimeRelaxDen (45 becomes 67).
@@ -499,7 +569,13 @@ func fillableUncached(in Input, keptBy map[slotKey]Kept, k slotKey, fillMemo fun
 // limit. Every stage first tries without the protein of the previous slot,
 // then with it; an empty pool leaves the slot empty with the reason.
 func pick(in Input, day time.Time, meal, excludeProtein string, assigned map[string]bool, prefer, avoid map[string]bool) Assignment {
-	limit := dayLimit(day, in.WeekdayMaxMin, in.WeekendMaxMin)
+	limit := slotLimit(day, meal, in)
+	// The breakfast limit never relaxes: the widened stage keeps it, so a
+	// breakfast demonstrably cooks within BreakfastMaxMin.
+	widened := relaxed(limit)
+	if meal == "breakfast" {
+		widened = limit
+	}
 	excludes := []string{excludeProtein}
 	if excludeProtein != "" && excludeProtein != NoProtein {
 		excludes = append(excludes, "")
@@ -507,7 +583,7 @@ func pick(in Input, day time.Time, meal, excludeProtein string, assigned map[str
 	for _, st := range []struct{ repeat, limit int }{
 		{RepeatDays, limit},
 		{RepeatDaysFallback, limit},
-		{RepeatDaysFallback, relaxed(limit)},
+		{RepeatDaysFallback, widened},
 	} {
 		for _, excl := range excludes {
 			best := rankStage(in.Candidates, day, meal, st.limit, st.repeat, excl, in.Recent, takenGroups(in.Kept), assigned, prefer, avoid, in.Seed)
@@ -673,11 +749,16 @@ func Alternatives(cands []Candidate, day time.Time, meal string, limit int, rece
 		}
 		pool = append(pool, c)
 	}
+	// Like pick, the breakfast limit never relaxes.
+	widened := relaxed(limit)
+	if meal == "breakfast" {
+		widened = limit
+	}
 	var ranked []ranked
 	for _, st := range []struct {
 		repeat int
 		limit  int
-	}{{RepeatDays, limit}, {RepeatDaysFallback, limit}, {RepeatDaysFallback, relaxed(limit)}} {
+	}{{RepeatDays, limit}, {RepeatDaysFallback, limit}, {RepeatDaysFallback, widened}} {
 		ranked = rankStage(pool, day, meal, st.limit, st.repeat, "", recent, taken, map[string]bool{}, prefer, avoid, seed)
 		if len(ranked) >= 3 {
 			break

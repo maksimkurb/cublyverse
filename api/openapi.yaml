@@ -5434,6 +5434,7 @@ components:
       - servings_auto
       - weekday_max_min
       - weekend_max_min
+      - breakfast_max_min
       - cuisines_prefer
       - cuisines_avoid
       - aisle_order
@@ -5469,6 +5470,9 @@ components:
         weekend_max_min:
           type: integer
           description: Cooking time limit on weekends, minutes.
+        breakfast_max_min:
+          type: integer
+          description: 'Cooking time limit for breakfasts, minutes (default 20). Recipes with unknown cooking time are never suggested for breakfast.'
         cuisines_prefer:
           type: array
           items:
@@ -5532,6 +5536,11 @@ components:
           minimum: 1
           maximum: 1440
           description: Weekend max min.
+        breakfast_max_min:
+          type: integer
+          minimum: 1
+          maximum: 1440
+          description: Breakfast max min.
         cuisines_prefer:
           type: array
           items:

@@ -327,7 +327,7 @@ func (q *Queries) GetFoodPantryItem(ctx context.Context, arg GetFoodPantryItemPa
 }
 
 const getFoodPrefs = `-- name: GetFoodPrefs :one
-SELECT workspace_id, timezone, equipment, meals, servings, weekday_max_min, weekend_max_min, cuisines_prefer, cuisines_avoid, aisle_order, onboarded_at, updated_at FROM food_prefs
+SELECT workspace_id, timezone, equipment, meals, servings, weekday_max_min, weekend_max_min, cuisines_prefer, cuisines_avoid, aisle_order, onboarded_at, updated_at, breakfast_max_min FROM food_prefs
 WHERE workspace_id = $1
 `
 
@@ -348,6 +348,7 @@ func (q *Queries) GetFoodPrefs(ctx context.Context, workspaceID pgtype.UUID) (Fo
 		&i.AisleOrder,
 		&i.OnboardedAt,
 		&i.UpdatedAt,
+		&i.BreakfastMaxMin,
 	)
 	return i, err
 }
@@ -594,7 +595,7 @@ func (q *Queries) LockFoodMemberPrefs(ctx context.Context, arg LockFoodMemberPre
 }
 
 const lockFoodPrefs = `-- name: LockFoodPrefs :one
-SELECT workspace_id, timezone, equipment, meals, servings, weekday_max_min, weekend_max_min, cuisines_prefer, cuisines_avoid, aisle_order, onboarded_at, updated_at FROM food_prefs
+SELECT workspace_id, timezone, equipment, meals, servings, weekday_max_min, weekend_max_min, cuisines_prefer, cuisines_avoid, aisle_order, onboarded_at, updated_at, breakfast_max_min FROM food_prefs
 WHERE workspace_id = $1
 FOR UPDATE
 `
@@ -615,6 +616,7 @@ func (q *Queries) LockFoodPrefs(ctx context.Context, workspaceID pgtype.UUID) (F
 		&i.AisleOrder,
 		&i.OnboardedAt,
 		&i.UpdatedAt,
+		&i.BreakfastMaxMin,
 	)
 	return i, err
 }
@@ -858,22 +860,24 @@ SET timezone        = $2,
     cuisines_avoid  = $9,
     aisle_order     = $10,
     onboarded_at    = $11,
+    breakfast_max_min = $12,
     updated_at      = now()
 WHERE workspace_id = $1
 `
 
 type UpdateFoodPrefsParams struct {
-	WorkspaceID    pgtype.UUID        `json:"workspace_id"`
-	Timezone       string             `json:"timezone"`
-	Equipment      []string           `json:"equipment"`
-	Meals          []byte             `json:"meals"`
-	Servings       *int32             `json:"servings"`
-	WeekdayMaxMin  int32              `json:"weekday_max_min"`
-	WeekendMaxMin  int32              `json:"weekend_max_min"`
-	CuisinesPrefer []string           `json:"cuisines_prefer"`
-	CuisinesAvoid  []string           `json:"cuisines_avoid"`
-	AisleOrder     []string           `json:"aisle_order"`
-	OnboardedAt    pgtype.Timestamptz `json:"onboarded_at"`
+	WorkspaceID     pgtype.UUID        `json:"workspace_id"`
+	Timezone        string             `json:"timezone"`
+	Equipment       []string           `json:"equipment"`
+	Meals           []byte             `json:"meals"`
+	Servings        *int32             `json:"servings"`
+	WeekdayMaxMin   int32              `json:"weekday_max_min"`
+	WeekendMaxMin   int32              `json:"weekend_max_min"`
+	CuisinesPrefer  []string           `json:"cuisines_prefer"`
+	CuisinesAvoid   []string           `json:"cuisines_avoid"`
+	AisleOrder      []string           `json:"aisle_order"`
+	OnboardedAt     pgtype.Timestamptz `json:"onboarded_at"`
+	BreakfastMaxMin int32              `json:"breakfast_max_min"`
 }
 
 func (q *Queries) UpdateFoodPrefs(ctx context.Context, arg UpdateFoodPrefsParams) error {
@@ -889,6 +893,7 @@ func (q *Queries) UpdateFoodPrefs(ctx context.Context, arg UpdateFoodPrefsParams
 		arg.CuisinesAvoid,
 		arg.AisleOrder,
 		arg.OnboardedAt,
+		arg.BreakfastMaxMin,
 	)
 	return err
 }

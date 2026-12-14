@@ -89,7 +89,7 @@ func TestUpdatePrefsPatchesFieldwise(t *testing.T) {
 	if err != nil {
 		t.Fatalf("UpdatePrefs: %v", err)
 	}
-	if prefs.WeekdayMaxMin != 30 || prefs.WeekendMaxMin != 90 || prefs.Timezone != "Europe/Moscow" ||
+	if prefs.WeekdayMaxMin != 30 || prefs.WeekendMaxMin != 90 || prefs.BreakfastMaxMin != 20 || prefs.Timezone != "Europe/Moscow" ||
 		!slices.Equal(prefs.Equipment, []string{"stove", "oven", "blender", "mixer"}) || prefs.OnboardedAt != nil {
 		t.Fatalf("prefs = %+v, want only weekday_max_min changed", prefs)
 	}
@@ -137,6 +137,7 @@ func TestUpdatePrefsConcurrentPatchesKeepEveryField(t *testing.T) {
 	patches := []food.PrefsPatch{
 		{WeekdayMaxMin: ptr(20)},
 		{WeekendMaxMin: ptr(120)},
+		{BreakfastMaxMin: ptr(15)},
 		{Timezone: ptr("Europe/Berlin")},
 		{Servings: ptr(4)},
 		{Equipment: strs("stove")},
@@ -157,7 +158,7 @@ func TestUpdatePrefsConcurrentPatchesKeepEveryField(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if prefs.WeekdayMaxMin != 20 || prefs.WeekendMaxMin != 120 || prefs.Timezone != "Europe/Berlin" || prefs.Servings != 4 ||
+	if prefs.WeekdayMaxMin != 20 || prefs.WeekendMaxMin != 120 || prefs.BreakfastMaxMin != 15 || prefs.Timezone != "Europe/Berlin" || prefs.Servings != 4 ||
 		!slices.Equal(prefs.Equipment, []string{"stove"}) || !slices.Equal(prefs.AisleOrder, []string{"dairy", "produce"}) {
 		t.Errorf("prefs = %+v, a concurrent patch was lost", prefs)
 	}
@@ -178,6 +179,7 @@ func TestUpdatePrefsValidatesCodes(t *testing.T) {
 		"zero servings":      {Servings: ptr(0)},
 		"huge servings":      {Servings: ptr(1000)},
 		"zero limit":         {WeekdayMaxMin: ptr(0)},
+		"zero breakfast limit": {BreakfastMaxMin: ptr(0)},
 		"servings both ways": {Servings: ptr(3), ServingsAuto: true},
 		"prefer and avoid":   {CuisinesPrefer: strs("russian"), CuisinesAvoid: strs("russian")},
 	}

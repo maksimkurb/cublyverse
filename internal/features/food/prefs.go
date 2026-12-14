@@ -27,8 +27,9 @@ const (
 
 // Defaults of the shared settings (DESIGN §2).
 const (
-	DefaultWeekdayMaxMin = 45
-	DefaultWeekendMaxMin = 90
+	DefaultWeekdayMaxMin   = 45
+	DefaultWeekendMaxMin   = 90
+	DefaultBreakfastMaxMin = 20
 )
 
 // Meals lists the meals planned on weekdays and on weekends.
@@ -48,6 +49,9 @@ type Prefs struct {
 	ServingsAuto  bool
 	WeekdayMaxMin int
 	WeekendMaxMin int
+	// BreakfastMaxMin is the cooking-time limit of breakfasts only, on
+	// weekdays and weekends alike.
+	BreakfastMaxMin int
 	// CuisinesPrefer defaults to every familiar cuisine, AisleOrder to the
 	// order of the aisle table.
 	CuisinesPrefer []string
@@ -110,13 +114,14 @@ func (s *Service) Prefs(ctx context.Context, userID, workspaceID string) (Prefs,
 	q := s.st.Queries()
 
 	out := Prefs{
-		Timezone:      DefaultTimezone,
-		Equipment:     []string{"stove", "oven", "blender", "mixer"},
-		Meals:         Meals{Weekday: defaultMeals(), Weekend: defaultMeals()},
-		WeekdayMaxMin: DefaultWeekdayMaxMin,
-		WeekendMaxMin: DefaultWeekendMaxMin,
-		CuisinesAvoid: []string{},
-		ServingsAuto:  true,
+		Timezone:        DefaultTimezone,
+		Equipment:       []string{"stove", "oven", "blender", "mixer"},
+		Meals:           Meals{Weekday: defaultMeals(), Weekend: defaultMeals()},
+		WeekdayMaxMin:   DefaultWeekdayMaxMin,
+		WeekendMaxMin:   DefaultWeekendMaxMin,
+		BreakfastMaxMin: DefaultBreakfastMaxMin,
+		CuisinesAvoid:   []string{},
+		ServingsAuto:    true,
 	}
 	row, err := q.GetFoodPrefs(ctx, wid)
 	found := err == nil
@@ -132,6 +137,7 @@ func (s *Service) Prefs(ctx context.Context, userID, workspaceID string) (Prefs,
 		}
 		out.WeekdayMaxMin = int(row.WeekdayMaxMin)
 		out.WeekendMaxMin = int(row.WeekendMaxMin)
+		out.BreakfastMaxMin = int(row.BreakfastMaxMin)
 		out.CuisinesAvoid = row.CuisinesAvoid
 		out.CuisinesPrefer = row.CuisinesPrefer
 		out.AisleOrder = row.AisleOrder

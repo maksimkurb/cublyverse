@@ -3171,6 +3171,8 @@ export interface components {
             weekday_max_min: number;
             /** @description Cooking time limit on weekends, minutes. */
             weekend_max_min: number;
+            /** @description Cooking time limit for breakfasts, minutes (default 20). Recipes with unknown cooking time are never suggested for breakfast. */
+            breakfast_max_min: number;
             /** @description Cuisines that are preferred. */
             cuisines_prefer: string[];
             /** @description Cuisines that are not wanted. */
@@ -3200,6 +3202,8 @@ export interface components {
             weekday_max_min?: number;
             /** @description Weekend max min. */
             weekend_max_min?: number;
+            /** @description Breakfast max min. */
+            breakfast_max_min?: number;
             /** @description Cuisines that are preferred. */
             cuisines_prefer?: string[];
             /** @description Cuisines that are not wanted. */

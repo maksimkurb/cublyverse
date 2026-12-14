@@ -461,6 +461,176 @@ func TestAlternativesExcludeStanding(t *testing.T) {
 	}
 }
 
+// TestPlanMealPools pins the meal → dish-type pools: no выпечка at
+// breakfast, no salads at lunch/dinner (a salad there is a snack, not a
+// filling meal), and the snack dish type at breakfast narrowed to
+// sandwiches. Unknown cooking time never reaches a breakfast but still
+// passes for other meals, and the breakfast limit (default 20) never
+// relaxes.
+func TestPlanMealPools(t *testing.T) {
+	minutes := func(n int) *int { return &n }
+	cases := []struct {
+		name       string
+		meal       string
+		cand       suggest.Candidate
+		breakfast  int // BreakfastMaxMin of the input; 0 = default
+		wantPlaced bool
+	}{
+		{"baguette bake is not a breakfast",
+			"breakfast", func() suggest.Candidate {
+				c := cand("baguette", "bake", "none")
+				c.Title = "Багет французский"
+				c.TotalMin = minutes(10)
+				return c
+			}(), 0, false},
+		{"porridge within the default breakfast limit",
+			"breakfast", func() suggest.Candidate {
+				c := cand("porridge", "porridge", "none")
+				c.Title = "Овсяная каша"
+				c.TotalMin = minutes(15)
+				return c
+			}(), 0, true},
+		{"porridge over the default breakfast limit does not relax in",
+			"breakfast", func() suggest.Candidate {
+				c := cand("porridge", "porridge", "none")
+				c.Title = "Овсяная каша"
+				c.TotalMin = minutes(25)
+				return c
+			}(), 0, false},
+		{"custom breakfast limit admits the dish",
+			"breakfast", func() suggest.Candidate {
+				c := cand("porridge", "porridge", "none")
+				c.Title = "Овсяная каша"
+				c.TotalMin = minutes(25)
+				return c
+			}(), 30, true},
+		{"unknown-time breakfast dish is never suggested",
+			"breakfast", func() suggest.Candidate {
+				c := cand("omlet", "breakfast", "egg")
+				c.Title = "Омлет с сыром"
+				return c
+			}(), 0, false},
+		{"unknown-time dish still passes at lunch",
+			"lunch", func() suggest.Candidate {
+				c := cand("main", "main", "beef")
+				c.Title = "Жаркое"
+				return c
+			}(), 0, true},
+		{"sandwich by title at breakfast",
+			"breakfast", func() suggest.Candidate {
+				c := cand("sandwich", "snack", "none")
+				c.Title = "Бутерброды с сыром и помидором"
+				c.TotalMin = minutes(10)
+				return c
+			}(), 0, true},
+		{"sandwich by rubric at breakfast",
+			"breakfast", func() suggest.Candidate {
+				c := cand("toast", "snack", "none")
+				c.Title = "Запечённый батон с сыром и чесноком"
+				c.Rubrics = []string{"Закуски", "Бутерброды"}
+				c.TotalMin = minutes(15)
+				return c
+			}(), 0, true},
+		{"non-sandwich snack is not a breakfast",
+			"breakfast", func() suggest.Candidate {
+				c := cand("carrot", "snack", "none")
+				c.Title = "Морковь по-корейски"
+				c.TotalMin = minutes(10)
+				return c
+			}(), 0, false},
+		{"salad is not a lunch",
+			"lunch", func() suggest.Candidate {
+				c := cand("salad", "salad", "none")
+				c.Title = "Морковь по-корейски"
+				c.TotalMin = minutes(10)
+				return c
+			}(), 0, false},
+		{"salad is not a dinner",
+			"dinner", func() suggest.Candidate {
+				c := cand("salad", "salad", "none")
+				c.Title = "Винегрет"
+				c.TotalMin = minutes(10)
+				return c
+			}(), 0, false},
+		{"salad is a snack",
+			"snack", func() suggest.Candidate {
+				c := cand("salad", "salad", "none")
+				c.Title = "Винегрет"
+				c.TotalMin = minutes(10)
+				return c
+			}(), 0, true},
+		{"bake is a snack",
+			"snack", func() suggest.Candidate {
+				c := cand("baguette", "bake", "none")
+				c.Title = "Багет французский"
+				c.TotalMin = minutes(10)
+				return c
+			}(), 0, true},
+		{"soup is a lunch",
+			"lunch", func() suggest.Candidate {
+				c := cand("soup", "soup", "beef")
+				c.Title = "Борщ"
+				c.TotalMin = minutes(40)
+				return c
+			}(), 0, true},
+		{"stew is a dinner",
+			"dinner", func() suggest.Candidate {
+				c := cand("stew", "stew", "beef")
+				c.Title = "Рагу с овощами"
+				c.TotalMin = minutes(40)
+				return c
+			}(), 0, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			in := baseInput()
+			in.Days = []suggest.MealDay{{Day: monday(), Meals: []string{tc.meal}}}
+			in.BreakfastMaxMin = tc.breakfast
+			in.Candidates = []suggest.Candidate{tc.cand}
+			slots := suggest.Plan(in).Slots
+			var slot *suggest.Assignment
+			for i := range slots {
+				if slots[i].Day.Equal(monday()) && slots[i].Meal == tc.meal && !slots[i].Leftover {
+					slot = &slots[i]
+				}
+			}
+			if slot == nil {
+				t.Fatalf("slots = %+v, want the %s slot", slots, tc.meal)
+			}
+			placed := slot.RecipeID == tc.cand.ID
+			if placed != tc.wantPlaced {
+				t.Fatalf("placed = %v (%+v), want %v", placed, *slot, tc.wantPlaced)
+			}
+		})
+	}
+}
+
+func TestIsSandwich(t *testing.T) {
+	cases := []struct {
+		name    string
+		title   string
+		rubrics []string
+		want    bool
+	}{
+		{"buterbrod", "Бутерброд с колбасой", nil, true},
+		{"buterbrody plural", "Горячие бутерброды с сыром", nil, true},
+		{"sendvich", "Сэндвич с яйцом и беконом", nil, true},
+		{"brusketta", "Брускетта с томатами", nil, true},
+		{"kanape", "Канапе с красной икрой", nil, true},
+		{"rubric only", "Запечённый батон с чесноком", []string{"Закуски", "Бутерброды"}, true},
+		{"plain snack", "Морковь по-корейски", []string{"Закуски"}, false},
+		{"snack without rubrics", "Кабачковая икра", nil, false},
+		{"uppercase", "БУТЕРБРОДЫ С СЫРОМ", nil, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := suggest.IsSandwich(tc.title, tc.rubrics); got != tc.want {
+				t.Fatalf("IsSandwich(%q, %v) = %v, want %v", tc.title, tc.rubrics, got, tc.want)
+			}
+		})
+	}
+}
+
 func TestLeftoverTargetsStopAtMonday(t *testing.T) {
 	sun := monday().AddDate(0, 0, 6)
 	var got []time.Time

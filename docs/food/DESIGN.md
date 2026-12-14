@@ -185,7 +185,7 @@ MCP-инструменты с аргументом `space`, свой `Service.Re
 
 | Таблица | Поля | Ключи и ограничения |
 |---|---|---|
-| `food_prefs` | `workspace_id`, `timezone`, `equipment[]`, `meals jsonb`, `servings`, `weekday_max_min`, `weekend_max_min`, `cuisines_prefer[]`, `cuisines_avoid[]`, `aisle_order[]`, `onboarded_at NULL`, `updated_at` | PK `workspace_id`. Общая часть опроса показывается, пока `onboarded_at` пуст; пройденный или пропущенный опрос его ставит. |
+| `food_prefs` | `workspace_id`, `timezone`, `equipment[]`, `meals jsonb`, `servings`, `weekday_max_min`, `weekend_max_min`, `breakfast_max_min`, `cuisines_prefer[]`, `cuisines_avoid[]`, `aisle_order[]`, `onboarded_at NULL`, `updated_at` | PK `workspace_id`. Общая часть опроса показывается, пока `onboarded_at` пуст; пройденный или пропущенный опрос его ставит. |
 | `food_member_prefs` | `workspace_id`, `user_id`, `allergens[]`, `never_ingredients[]`, `dislike_ingredients[]`, `notes jsonb`, `notify jsonb`, `onboarded_at NULL`, `updated_at` | PK `(workspace_id, user_id)`. Личная часть опроса — пока `onboarded_at` пуст. |
 | `food_recipe_feedback` | `workspace_id`, `recipe_id`, `user_id`, `stars NULL`, `never_suggest`, `reason NULL`, `note NULL`, `updated_at` | PK `(workspace_id, recipe_id, user_id)`. `stars` и `never_suggest` видны всем участникам, `reason` и `note` — только автору (FR-COLLAB-5). |
 | `food_favorites` | `workspace_id`, `recipe_id`, `added_by`, `added_at` | PK `(workspace_id, recipe_id)`. |
@@ -225,6 +225,7 @@ MCP-инструменты с аргументом `space`, свой `Service.Re
 | `meals` | будни и выходные: `breakfast`, `lunch`, `dinner` |
 | `servings` | `NULL` — текущее число участников пространства; число — заданное вручную |
 | `weekday_max_min` / `weekend_max_min` | 45 / 90 |
+| `breakfast_max_min` | 20 (отдельный лимит завтрака, будни и выходные одинаково; рецепты с неизвестным временем на завтрак не предлагаются) |
 | `equipment` | `stove`, `oven`, `blender`, `mixer` |
 | `aisle_order` | порядок `food_aisles.sort` |
 | `cuisines_prefer` | все с `familiar = true` |
@@ -496,10 +497,23 @@ U-2-7). Ссылку даёт пользователь, поэтому:
 
 | Приём | `dish_type` |
 |---|---|
-| `breakfast` | `breakfast`, `porridge`, `bake`, `snack` (бутерброды) |
-| `lunch` | `soup`, `stew`, `main`, `salad` |
-| `dinner` | `main`, `stew`, `salad` |
+| `breakfast` | `breakfast`, `porridge`, `snack` (только бутерброды, см. ниже) |
+| `lunch` | `soup`, `stew`, `main` |
+| `dinner` | `main`, `stew` |
 | `snack` | `snack`, `salad`, `bake`, `dessert`, `drink` |
+
+Выпечки (`bake`) на завтрак нет: хлеб — не завтрак и готовится долго. Салата
+на обеде и ужине нет: слот обеда/ужина занимает сытное блюдо (суп, горячее
+или рагу), а не закуска; салат остаётся перекусом. Отдельного типа
+«бутерброды» в таксономии нет — `snack` смешивает все закуски с
+бутербродами, поэтому на завтрак из `snack` допускаются только рецепты,
+которые опознаны как бутерброды (`suggest.IsSandwich`): слово бутерброда в
+названии (бутерброд, сэндвич, брускетта, канапе) или рубрика «Бутерброды»
+источника (`source_rubrics`). У завтрака свой лимит времени
+`breakfast_max_min` (по умолчанию 20 минут, в настройках «Покушать»):
+он не расширяется на этапе +50 %, а рецепт с неизвестным временем на
+завтрак не предлагается никогда (для остальных приёмов неизвестное время
+проходит любой лимит, как раньше).
 
 `snack` и `side` — не самостоятельный обед или ужин: подбор сам их в `lunch` и
 `dinner` не ставит (вручную поставить можно). Приёму `snack` подходит `snack`,

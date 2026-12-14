@@ -182,12 +182,14 @@ function MealsSection({ workspaceId, prefs }: { workspaceId: string; prefs: Food
   const [weekend, setWeekend] = useState<ReadonlyArray<FoodMeal>>(prefs.meals.weekend);
   const [weekdayMax, setWeekdayMax] = useState(String(prefs.weekday_max_min));
   const [weekendMax, setWeekendMax] = useState(String(prefs.weekend_max_min));
+  const [breakfastMax, setBreakfastMax] = useState(String(prefs.breakfast_max_min));
   const [error, setError] = useState<string | null>(null);
 
   async function save() {
     setError(null);
     const weekdayNum = Number(weekdayMax);
     const weekendNum = Number(weekendMax);
+    const breakfastNum = Number(breakfastMax);
     if (!Number.isInteger(weekdayNum) || weekdayNum < 1 || weekdayNum > 1440) {
       setError("Время в будни — от 1 до 1440 минут.");
       return;
@@ -196,11 +198,16 @@ function MealsSection({ workspaceId, prefs }: { workspaceId: string; prefs: Food
       setError("Время в выходные — от 1 до 1440 минут.");
       return;
     }
+    if (!Number.isInteger(breakfastNum) || breakfastNum < 1 || breakfastNum > 1440) {
+      setError("Время на завтрак — от 1 до 1440 минут.");
+      return;
+    }
     try {
       const body: FoodPrefsBody = {
         meals: { weekday: [...weekday], weekend: [...weekend] },
         weekday_max_min: weekdayNum,
         weekend_max_min: weekendNum,
+        breakfast_max_min: breakfastNum,
       };
       await update.mutateAsync({ params: { path: { id: workspaceId } }, body });
       host.haptic("success");
@@ -240,6 +247,8 @@ function MealsSection({ workspaceId, prefs }: { workspaceId: string; prefs: Food
         </div>
       </div>
       <TextField label="Времени на готовку в выходные, минут" inputMode="numeric" value={weekendMax} onChange={(event) => setWeekendMax(event.target.value)} />
+      <TextField label="Времени на завтрак, минут" inputMode="numeric" value={breakfastMax} onChange={(event) => setBreakfastMax(event.target.value)} />
+      <p className="cv-field__hint">Завтрак — отдельный лимит на будни и выходные: блюда с неизвестным временем приготовления на завтрак не предлагаются.</p>
     </Section>
   );
 }
@@ -683,7 +692,7 @@ function sectionValue(section: FoodSettingsSection, prefs: FoodPrefs, myPrefs: F
     }
     case "servings": {
       const base = prefs.servings_auto ? "по участникам" : formatNum(prefs.servings);
-      return `${base} · ${formatNum(prefs.weekday_max_min)}/${formatNum(prefs.weekend_max_min)} мин`;
+      return `${base} · ${formatNum(prefs.weekday_max_min)}/${formatNum(prefs.weekend_max_min)} мин · завтрак ${formatNum(prefs.breakfast_max_min)} мин`;
     }
     case "aisles": {
       const order = prefs.aisle_order.length > 0 ? prefs.aisle_order : AISLE_OPTIONS;

@@ -85,6 +85,31 @@ function OpLine({ op, titles, failed }: { op: FoodProposalOp; titles: Record<str
   );
 }
 
+type OpLineGroup =
+  | { kind: "single"; op: FoodProposalOp; index: number }
+  | { kind: "shop"; names: string[]; indexes: number[] };
+
+/** Groups consecutive shop.add ops into one «Купить:» line of badges; every
+ * other op keeps its own line. */
+function groupProposalOps(ops: ReadonlyArray<FoodProposalOp>): OpLineGroup[] {
+  const out: OpLineGroup[] = [];
+  ops.forEach((op, index) => {
+    const last = out[out.length - 1];
+    if (op.op === "shop.add") {
+      const name = op.name ?? "позиция";
+      if (last && last.kind === "shop") {
+        last.names.push(name);
+        last.indexes.push(index);
+        return;
+      }
+      out.push({ kind: "shop", names: [name], indexes: [index] });
+      return;
+    }
+    out.push({ kind: "single", op, index });
+  });
+  return out;
+}
+
 export interface ProposalCardProps {
   spaceId: string;
   proposal: FoodProposal;
@@ -196,13 +221,39 @@ export function ProposalCard({ spaceId, proposal, currentUserId, onResolved }: P
         {proposal.author_name || "Участник"} · {sourceLabel(proposal.source)}
       </p>
       <p className="food-proposal__reply">{proposal.explanation}</p>
-      {proposal.transcript && <p className="food-proposal__transcript">«{proposal.transcript}»</p>}
+      {proposal.transcript && (
+        // The transcript is context, not the point: collapsed by default,
+        // unfolded on demand, styled like the speaker's own message.
+        <details className="food-proposal__transcript">
+          <summary className="food-proposal__transcript-summary">Расшифровка</summary>
+          <div className="food-proposal__said">
+            <span className="food-proposal__avatar" aria-hidden="true">
+              {(proposal.author_name || "У").trim().charAt(0).toUpperCase()}
+            </span>
+            <p className="food-proposal__bubble">{proposal.transcript}</p>
+          </div>
+        </details>
+      )}
 
       {proposal.ops.length > 0 && (
         <ul className="food-proposal__ops" aria-label="Было — стало">
-          {proposal.ops.map((op, index) => (
-            <OpLine key={index} op={op} titles={titles} failed={failedIndex === index} />
-          ))}
+          {groupProposalOps(proposal.ops).map((line, index) =>
+            line.kind === "shop" ? (
+              <li key={index} className="food-proposal__op food-proposal__op--shop">
+                <span className="food-proposal__oplabel">Купить:</span>
+                {line.names.map((name, badge) => (
+                  <span key={badge} className="food-step__qty">
+                    {name}
+                  </span>
+                ))}
+                {line.indexes.some((opIndex) => opIndex === failedIndex) && (
+                  <span className="food-proposal__opfail"> — здесь ошибка</span>
+                )}
+              </li>
+            ) : (
+              <OpLine key={index} op={line.op} titles={titles} failed={failedIndex === line.index} />
+            ),
+          )}
         </ul>
       )}
 

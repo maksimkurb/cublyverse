@@ -4,6 +4,7 @@ import (
 	"context"
 	"mime"
 	"net/http"
+	"net/url"
 	"strings"
 
 	"github.com/maksimkurb/cublyverse/internal/auth"
@@ -56,7 +57,7 @@ func (h *handlers) sessionMiddleware(next http.Handler) http.Handler {
 				return
 			}
 		}
-		if session.FromCookie && mutatesState(r.Method) && !isJSONRequest(r) {
+		if session.FromCookie && mutatesState(r.Method) && !isJSONRequest(r) && !isSameOriginBinaryUpload(r) {
 			writeError(w, http.StatusForbidden, codeForbidden,
 				"Изменяющие запросы с cookie-сессией должны быть в формате application/json")
 			return
@@ -102,6 +103,41 @@ func mutatesState(method string) bool {
 	default:
 		return true
 	}
+}
+
+// isSameOriginBinaryUpload reports whether the request is the voice stream's
+// raw PCM upload (application/octet-stream) from our own page. The JSON rule
+// exists because an HTML form cannot send application/json; an HTML form
+// cannot send octet-stream either, and SameSite=Lax keeps the cookie off
+// cross-site POSTs, so the same-origin check is the remaining guard: a
+// cross-site caller (whose Origin is another host) is still refused.
+func isSameOriginBinaryUpload(r *http.Request) bool {
+	if !strings.HasSuffix(r.URL.Path, "/food/voice/stream") {
+		return false
+	}
+	contentType := r.Header.Get("Content-Type")
+	if contentType == "" {
+		return false
+	}
+	mediaType, _, err := mime.ParseMediaType(contentType)
+	if err != nil || mediaType != "application/octet-stream" {
+		return false
+	}
+	origin := r.Header.Get("Origin")
+	if origin == "" {
+		// Browsers always send Origin on a cross-origin POST; without it
+		// only non-browser clients, which carry no cookie session from a
+		// web page, reach here.
+		origin = r.Header.Get("Referer")
+	}
+	if origin == "" {
+		return false
+	}
+	u, err := url.Parse(origin)
+	if err != nil {
+		return false
+	}
+	return strings.EqualFold(u.Host, r.Host)
 }
 
 // isJSONRequest reports whether the request declares a JSON body.

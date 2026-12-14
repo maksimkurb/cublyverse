@@ -468,7 +468,7 @@ func TestAlternativesDifferentProteins(t *testing.T) {
 	alts := suggest.Alternatives(
 		in.Candidates, monday(), "dinner", in.WeekdayMaxMin,
 		nil, map[string]bool{}, "",
-		nil, nil, in.Seed,
+		nil, nil, 0, in.Seed,
 	)
 	if len(alts) != 3 {
 		t.Fatalf("alternatives = %d, want 3", len(alts))
@@ -492,7 +492,7 @@ func TestAlternativesExcludeStanding(t *testing.T) {
 	alts := suggest.Alternatives(
 		in.Candidates, monday(), "dinner", in.WeekdayMaxMin,
 		nil, map[string]bool{}, "g-main-pork",
-		nil, nil, in.Seed,
+		nil, nil, 0, in.Seed,
 	)
 	for _, a := range alts {
 		if a.Candidate.Group == "g-main-pork" {
@@ -782,7 +782,7 @@ func TestPlanDoughNeverAssignedAndLegitDishPlaced(t *testing.T) {
 	legit2.Protein = "beef"
 	alts := suggest.Alternatives(
 		[]suggest.Candidate{dough, legit, legit2}, monday(), "dinner", 45,
-		nil, map[string]bool{}, "", nil, nil, 7)
+		nil, map[string]bool{}, "", nil, nil, 0, 7)
 	for _, a := range alts {
 		if a.Candidate.ID == "dough" {
 			t.Fatalf("dough component offered as alternative")
@@ -983,6 +983,85 @@ func TestPlanSoupGuaranteeReplacesOnlyPlainLunch(t *testing.T) {
 	}
 	if !favKept {
 		t.Fatalf("favourite lunch was replaced by a soup: %+v", out.Slots)
+	}
+}
+
+func fiberPtr(v float64) *float64 { return &v }
+
+// TestFiberGoalBreakfast: with a daily fiber goal the high-fiber porridge
+// beats the higher-rated оладьи; without a goal the rating decides.
+func TestFiberGoalBreakfast(t *testing.T) {
+	porridge := cand("porridge", "porridge", "none")
+	porridge.Title = "Каша овсяная"
+	porridge.RatingBayes = 4.0
+	ten := 10
+	porridge.TotalMin = &ten
+	porridge.Fiber = fiberPtr(12)
+	oladya := cand("oladya", "breakfast", "none")
+	oladya.Title = "Оладьи на молоке"
+	oladya.RatingBayes = 5.0
+	oladya.TotalMin = &ten
+	oladya.Fiber = fiberPtr(0.5)
+
+	base := suggest.Input{
+		Days:          []suggest.MealDay{{Day: monday(), Meals: []string{"breakfast"}}},
+		Today:         monday(),
+		Servings:      2,
+		WeekdayMaxMin: 45, WeekendMaxMin: 90,
+		Candidates: []suggest.Candidate{porridge, oladya},
+		Seed:       7,
+	}
+	withGoal := base
+	withGoal.FiberGoalG = 12
+	out := suggest.Plan(withGoal)
+	if len(out.Slots) != 1 || out.Slots[0].RecipeID != "porridge" {
+		t.Fatalf("with goal slots = %+v, want the porridge", out.Slots)
+	}
+	found := false
+	for _, r := range out.Slots[0].Reasons {
+		if strings.Contains(r, "клетчатка 12 г") {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("reasons = %v, want a клетчатка reason", out.Slots[0].Reasons)
+	}
+
+	without := suggest.Plan(base)
+	if len(without.Slots) != 1 || without.Slots[0].RecipeID != "oladya" {
+		t.Fatalf("without goal slots = %+v, want the higher-rated оладьи", without.Slots)
+	}
+}
+
+// TestFiberGoalUnknownNoPenalty: a dish with unknown fiber scores no bonus
+// but is not punished against a known low-fiber dish at equal rating.
+func TestFiberGoalUnknownNoPenalty(t *testing.T) {
+	known := cand("known", "porridge", "none")
+	known.Title = "Каша гречневая"
+	known.RatingBayes = 4.5
+	ten := 10
+	known.TotalMin = &ten
+	known.Fiber = fiberPtr(0.5)
+	unknown := cand("unknown", "breakfast", "none")
+	unknown.Title = "Сырники"
+	unknown.RatingBayes = 4.5
+	unknown.TotalMin = &ten
+	in := suggest.Input{
+		Days:          []suggest.MealDay{{Day: monday(), Meals: []string{"breakfast"}}},
+		Today:         monday(),
+		Servings:      2,
+		WeekdayMaxMin: 45, WeekendMaxMin: 90,
+		Candidates: []suggest.Candidate{known, unknown},
+		Seed:       7,
+		FiberGoalG: 30,
+	}
+	alts := suggest.Alternatives(in.Candidates, monday(), "breakfast", 20, nil, map[string]bool{}, "", nil, nil, 30, 7)
+	if len(alts) != 2 {
+		t.Fatalf("alternatives = %+v, want both", alts)
+	}
+	// known earns 2*(0.5/30) ≈ 0.03 over unknown; nothing more.
+	if alts[0].Score-alts[1].Score > 0.1 {
+		t.Fatalf("unknown fiber penalised: scores %v vs %v", alts[0].Score, alts[1].Score)
 	}
 }
 

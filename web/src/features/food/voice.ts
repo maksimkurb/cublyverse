@@ -16,7 +16,70 @@ import { plural } from "./units";
 import { dayMonthLabel, formatNeed, mealLabel } from "./week";
 
 /** Screens the voice request may come from (DESIGN §7, `screen` field). */
-export type FoodVoiceScreen = "home" | "week" | "shop";
+export type FoodVoiceScreen = "home" | "week" | "shop" | "catalog";
+
+/** Sample rate of the streamed PCM voice upload (DESIGN §7). */
+export const VOICE_SAMPLE_RATE = 16000;
+
+/**
+ * Linear-interpolation resampling of mono samples to the target rate.
+ * Pure helper of the WebAudio capture path (the Wyoming server accepts the
+ * declared rate too, but the streaming endpoint contract is 16 kHz).
+ */
+export function resampleLinear(input: Float32Array, fromRate: number, toRate: number): Float32Array {
+  if (fromRate === toRate || input.length === 0) {
+    return new Float32Array(input);
+  }
+  const ratio = fromRate / toRate;
+  const outLength = Math.max(1, Math.round(input.length / ratio));
+  const out = new Float32Array(outLength);
+  for (let i = 0; i < outLength; i++) {
+    const pos = i * ratio;
+    const base = Math.floor(pos);
+    const frac = pos - base;
+    const a = input[base] ?? 0;
+    const b = input[Math.min(base + 1, input.length - 1)] ?? a;
+    out[i] = a + (b - a) * frac;
+  }
+  return out;
+}
+
+/** Float samples in [-1, 1] to little-endian PCM16 bytes. */
+export function floatToPCM16(input: Float32Array): Uint8Array {
+  const bytes = new Uint8Array(input.length * 2);
+  const view = new DataView(bytes.buffer);
+  for (let i = 0; i < input.length; i++) {
+    const clamped = Math.max(-1, Math.min(1, input[i] ?? 0));
+    view.setInt16(i * 2, Math.round(clamped * 32767), true);
+  }
+  return bytes;
+}
+
+/** Wraps PCM16LE bytes in a minimal WAV container. */
+export function encodeWAV(pcm: Uint8Array, sampleRate: number = VOICE_SAMPLE_RATE): Uint8Array {
+  const buffer = new ArrayBuffer(44 + pcm.length);
+  const view = new DataView(buffer);
+  const writeText = (offset: number, text: string) => {
+    for (let i = 0; i < text.length; i++) {
+      view.setUint8(offset + i, text.charCodeAt(i));
+    }
+  };
+  writeText(0, "RIFF");
+  view.setUint32(4, 36 + pcm.length, true);
+  writeText(8, "WAVE");
+  writeText(12, "fmt ");
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * 2, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  writeText(36, "data");
+  view.setUint32(40, pcm.length, true);
+  new Uint8Array(buffer, 44).set(pcm);
+  return new Uint8Array(buffer);
+}
 
 /** Recording stops here: the server rejects longer audio (`too_long`). */
 export const MAX_VOICE_SECONDS = 60;
@@ -247,6 +310,157 @@ export async function sendFoodVoiceRequest(options: {
     }
     buffer += decoder.decode(value, { stream: true });
     const { events, rest } = parseVoiceStreamBuffer(buffer);
+    buffer = rest;
+    for (const event of events) {
+      options.onEvent(event);
+    }
+  }
+}
+
+// --- streaming voice (NDJSON) ------------------------------------------------
+
+/** One parsed line of the `POST /food/voice/stream` answer. */
+export type FoodVoiceStreamEvent =
+  | { kind: "partial"; text: string }
+  | { kind: "transcript"; text: string }
+  | { kind: "reply_delta"; text: string }
+  | { kind: "done"; transcript: string; reply: string; proposal: FoodProposal | null }
+  | { kind: "error"; code: string };
+
+/** Parses one NDJSON line of the streaming voice answer. */
+export function parseVoiceNDJSONLine(line: string): FoodVoiceStreamEvent | null {
+  const trimmed = line.trim();
+  if (trimmed === "") {
+    return null;
+  }
+  let payload: unknown;
+  try {
+    payload = JSON.parse(trimmed);
+  } catch {
+    return null;
+  }
+  if (!isRecord(payload)) {
+    return null;
+  }
+  switch (payload.type) {
+    case "partial":
+    case "transcript":
+    case "reply_delta": {
+      const text = asText(payload.text);
+      return text === null ? null : ({ kind: payload.type, text } as FoodVoiceStreamEvent);
+    }
+    case "error": {
+      const code = asText(payload.code);
+      return code === null ? null : { kind: "error", code };
+    }
+    case "done": {
+      const outcome = payload.outcome;
+      if (!isRecord(outcome)) {
+        return null;
+      }
+      const proposal = outcome.proposal;
+      return {
+        kind: "done",
+        transcript: asText(outcome.transcript) ?? "",
+        reply: asText(outcome.reply) ?? "",
+        proposal:
+          isRecord(proposal) && typeof proposal.id === "string" && Array.isArray(proposal.ops)
+            ? (proposal as unknown as FoodProposal)
+            : null,
+      };
+    }
+    default:
+      return null;
+  }
+}
+
+/**
+ * Splits an NDJSON buffer into complete lines, keeping the tail. Frames
+ * may arrive split across chunks.
+ */
+export function parseVoiceNDJSONBuffer(buffer: string): { events: FoodVoiceStreamEvent[]; rest: string } {
+  const events: FoodVoiceStreamEvent[] = [];
+  const parts = buffer.split("\n");
+  const rest = parts.pop() ?? "";
+  for (const part of parts) {
+    const parsed = parseVoiceNDJSONLine(part);
+    if (parsed) {
+      events.push(parsed);
+    }
+  }
+  return { events, rest };
+}
+
+/**
+ * Whether this browser can upload a streaming request body (`fetch` with a
+ * `ReadableStream` body and `duplex: "half"`). Probed by constructing a
+ * Request: engines without upload streaming throw.
+ */
+export function canStreamVoiceUpload(): boolean {
+  try {
+    if (typeof ReadableStream === "undefined") {
+      return false;
+    }
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.close();
+      },
+    });
+    new Request("https://example.com", { method: "POST", body, duplex: "half" } as RequestInit & { duplex: string });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Streams PCM frames to `POST /food/voice/stream` and feeds NDJSON events
+ * to `onEvent`. The body is consumed as the caller enqueues frames; the
+ * caller closes it to end the utterance. No 401 retry: a streamed body
+ * cannot be replayed — the caller falls back to the one-shot endpoint.
+ */
+export async function sendFoodVoiceStream(options: {
+  spaceId: string;
+  screen: FoodVoiceScreen;
+  week: string;
+  body: ReadableStream<Uint8Array>;
+  signal: AbortSignal;
+  onEvent: (event: FoodVoiceStreamEvent) => void;
+}): Promise<void> {
+  const query = new URLSearchParams({ screen: options.screen, week: options.week });
+  const url = `/api/v1/workspaces/${encodeURIComponent(options.spaceId)}/food/voice/stream?${query.toString()}`;
+  const headers: Record<string, string> = {
+    "Content-Type": "audio/L16; rate=16000; channels=1",
+    Accept: "application/x-ndjson",
+  };
+  const token = getSessionToken();
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+  const response = await globalThis.fetch(url, {
+    method: "POST",
+    body: options.body,
+    headers,
+    signal: options.signal,
+    duplex: "half",
+  } as RequestInit & { duplex: string });
+  if (!response.ok || !response.body) {
+    throw new Error(voiceHttpError(response.status));
+  }
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) {
+      const { events } = parseVoiceNDJSONBuffer(`${buffer}\n`);
+      for (const event of events) {
+        options.onEvent(event);
+      }
+      return;
+    }
+    buffer += decoder.decode(value, { stream: true });
+    const { events, rest } = parseVoiceNDJSONBuffer(buffer);
     buffer = rest;
     for (const event of events) {
       options.onEvent(event);

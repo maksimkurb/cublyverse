@@ -143,6 +143,8 @@ func foodPrefsPatch(body gen.FoodPrefsPatch) food.PrefsPatch {
 		WeekdayMaxMin:   body.WeekdayMaxMin,
 		WeekendMaxMin:   body.WeekendMaxMin,
 		BreakfastMaxMin: body.BreakfastMaxMin,
+		FiberGoalG:      body.FiberGoalG,
+		FiberGoalClear:  body.FiberGoalClear != nil && *body.FiberGoalClear,
 		CuisinesPrefer:  body.CuisinesPrefer,
 		CuisinesAvoid:   body.CuisinesAvoid,
 		AisleOrder:      body.AisleOrder,

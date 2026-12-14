@@ -1,12 +1,17 @@
 package agent
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
+	"log/slog"
 	"net/http"
 	"net/url"
+	"strings"
+	"time"
 )
 
 // Message is one chat message.
@@ -149,4 +154,110 @@ func (c *Chat) Complete(ctx context.Context, r ChatRequest) (ChatResponse, error
 		resp.ToolCalls = append(resp.ToolCalls, ToolCall{Name: tc.Function.Name, Arguments: json.RawMessage(tc.Function.Arguments)})
 	}
 	return resp, nil
+}
+
+// StreamComplete sends the request with stream:true and returns a channel
+// of content deltas (choices[0].delta.content) in arrival order; the
+// channel closes when the stream ends ([DONE] or EOF). A non-streaming
+// endpoint (no text/event-stream answer) is an error before any delta, so
+// the caller can fall back to Complete. The configured timeout bounds the
+// whole stream. Texts never reach a log.
+func (c *Chat) StreamComplete(ctx context.Context, r ChatRequest) (<-chan string, error) {
+	if !c.Configured() {
+		return nil, ErrNotConfigured
+	}
+	model := r.Model
+	if model == "" {
+		model = c.b.cfg.Model
+	}
+	payload := map[string]any{"model": model, "messages": r.Messages, "stream": true}
+	if r.Temperature != nil {
+		payload["temperature"] = *r.Temperature
+	}
+	if r.JSONMode {
+		payload["response_format"] = map[string]string{"type": "json_object"}
+	}
+	raw, err := json.Marshal(payload)
+	if err != nil {
+		return nil, errors.New("agent chat: request is not encodable")
+	}
+	ctx, cancel := context.WithTimeout(ctx, c.b.cfg.Timeout)
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.b.cfg.BaseURL+"/v1/chat/completions", bytes.NewReader(raw))
+	if err != nil {
+		cancel()
+		return nil, errors.New("agent chat: bad endpoint address")
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "text/event-stream")
+	start := time.Now()
+	respBody, err := func() (io.ReadCloser, error) {
+		resp, err := c.b.client.Do(req)
+		if err != nil {
+			c.b.logger.WarnContext(ctx, "food llm call failed", slog.String("op", "chat"), slog.Duration("duration", time.Since(start)))
+			cancel()
+			if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+				return nil, context.DeadlineExceeded
+			}
+			return nil, errors.New("agent chat: request failed")
+		}
+		if resp.StatusCode < 200 || resp.StatusCode > 299 {
+			_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, maxResponseBytes))
+			_ = resp.Body.Close()
+			c.b.logger.InfoContext(ctx, "food llm call", slog.String("op", "chat"), slog.Int("status", resp.StatusCode), slog.Duration("duration", time.Since(start)))
+			cancel()
+			return nil, &StatusError{Op: "chat", Status: resp.StatusCode}
+		}
+		c.b.logger.InfoContext(ctx, "food llm call", slog.String("op", "chat"), slog.Int("status", resp.StatusCode), slog.Duration("duration", time.Since(start)))
+		return resp.Body, nil
+	}()
+	if err != nil {
+		return nil, err
+	}
+	out := make(chan string, 8)
+	go func() {
+		defer close(out)
+		defer func() {
+			_ = respBody.Close()
+			cancel()
+		}()
+		scanner := bufio.NewScanner(respBody)
+		scanner.Buffer(make([]byte, 0, 64<<10), 1<<20)
+		for scanner.Scan() {
+			line := strings.TrimSpace(scanner.Text())
+			data, ok := strings.CutPrefix(line, "data:")
+			if !ok {
+				continue
+			}
+			data = strings.TrimSpace(data)
+			if data == "[DONE]" {
+				return
+			}
+			delta := deltaOf(data)
+			if delta == "" {
+				continue
+			}
+			select {
+			case out <- delta:
+			case <-ctx.Done():
+				return
+			}
+		}
+	}()
+	return out, nil
+}
+
+// deltaOf extracts choices[0].delta.content of one SSE chunk; unparseable
+// chunks yield "" (skipped, never fatal).
+func deltaOf(data string) string {
+	var chunk struct {
+		Choices []struct {
+			Delta struct {
+				Content *string `json:"content"`
+			} `json:"delta"`
+		} `json:"choices"`
+	}
+	if err := json.Unmarshal([]byte(data), &chunk); err != nil || len(chunk.Choices) == 0 || chunk.Choices[0].Delta.Content == nil {
+		return ""
+	}
+	return *chunk.Choices[0].Delta.Content
 }

@@ -48,6 +48,11 @@ const (
 	// MinLunchSoups lunch soups (in-loop, DESIGN §4): the first two lunches
 	// prefer a soup candidate over a same-rated main.
 	SoupBonus = 1.5
+	// FiberGoalWeight scales the fiber-goal bonus: a dish whose fiber per
+	// portion reaches the daily goal (clamp(fiber/goal, 0, 1)) earns this
+	// many points; unknown fiber earns nothing and is not punished. Only
+	// applied when a goal is set (Input.FiberGoalG > 0).
+	FiberGoalWeight = 2.0
 )
 
 // Planner limits (DESIGN §4).

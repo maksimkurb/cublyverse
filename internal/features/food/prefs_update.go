@@ -26,6 +26,12 @@ const CuisineOther = "other"
 const (
 	maxServings = 100
 	maxMinutes  = 1440
+	// maxFiberGoalG caps the daily fiber goal of a space, grams.
+	maxFiberGoalG = 200
+	// FiberRunGoalG is the fiber goal of one generation run that asked for
+	// the fiber balance (balance=fiber) in a space without a fiber_goal_g
+	// pref: 30 g/day is a typical daily fiber target.
+	FiberRunGoalG = 30
 )
 
 // ValidationError is a request the service refuses; Message is for the user.
@@ -85,9 +91,14 @@ type PrefsPatch struct {
 	WeekdayMaxMin   *int
 	WeekendMaxMin   *int
 	BreakfastMaxMin *int
-	CuisinesPrefer  *[]string
-	CuisinesAvoid   *[]string
-	AisleOrder      *[]string
+	// FiberGoalG sets the daily fiber goal in grams; FiberGoalClear
+	// removes it (the generated client cannot tell an explicit null from
+	// an absent field, so clearing has its own flag like ServingsAuto).
+	FiberGoalG     *int
+	FiberGoalClear bool
+	CuisinesPrefer *[]string
+	CuisinesAvoid  *[]string
+	AisleOrder     *[]string
 	// Onboarded marks the shared questionnaire as done or skipped.
 	Onboarded bool
 	// AgentPlanner toggles the Hermes-assisted planning («ИИ-планировщик»).
@@ -201,6 +212,7 @@ func (s *Service) UpdatePrefs(ctx context.Context, userID, workspaceID string, p
 			WeekdayMaxMin:   row.WeekdayMaxMin,
 			WeekendMaxMin:   row.WeekendMaxMin,
 			BreakfastMaxMin: row.BreakfastMaxMin,
+			FiberGoalG:      row.FiberGoalG,
 			CuisinesPrefer:  row.CuisinesPrefer,
 			CuisinesAvoid:   row.CuisinesAvoid,
 			AisleOrder:      row.AisleOrder,
@@ -241,6 +253,12 @@ func (s *Service) UpdatePrefs(ctx context.Context, userID, workspaceID string, p
 		}
 		if patch.BreakfastMaxMin != nil {
 			arg.BreakfastMaxMin = int32(*patch.BreakfastMaxMin)
+		}
+		if patch.FiberGoalClear {
+			arg.FiberGoalG = nil
+		} else if patch.FiberGoalG != nil {
+			n := int32(*patch.FiberGoalG)
+			arg.FiberGoalG = &n
 		}
 		if patch.AisleOrder != nil {
 			arg.AisleOrder = *patch.AisleOrder
@@ -338,6 +356,12 @@ func (s *Service) checkPrefsPatch(ctx context.Context, p PrefsPatch) (PrefsPatch
 	}
 	if p.Servings != nil && p.ServingsAuto {
 		return p, invalid("Порции нельзя задать числом и вернуть к числу участников одновременно.")
+	}
+	if p.FiberGoalG != nil && (*p.FiberGoalG < 1 || *p.FiberGoalG > maxFiberGoalG) {
+		return p, invalid("Цель по клетчатке — от 1 до %d грамм в день.", maxFiberGoalG)
+	}
+	if p.FiberGoalG != nil && p.FiberGoalClear {
+		return p, invalid("Цель по клетчатке нельзя задать числом и убрать одновременно.")
 	}
 	q := s.st.Queries()
 	var err error

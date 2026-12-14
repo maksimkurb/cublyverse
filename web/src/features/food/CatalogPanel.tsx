@@ -8,7 +8,8 @@ import { cuisineLabel, equipmentLabel, haveLine, labelName, ratingLine, variants
 import { useFoodSearch } from "./data";
 import { openRecipe } from "./FoodScreen";
 import { OwnRecipeForm } from "./OwnRecipeForm";
-import { formatNum } from "./week";
+import { VoiceMic } from "./VoiceSheet";
+import { browserTimeZone, currentMonday, formatNum } from "./week";
 
 /** Search filters of the catalogue; empty means "no filter". */
 interface Filters {
@@ -19,6 +20,8 @@ interface Filters {
   lowFat: boolean;
   haveHome: boolean;
   showAll: boolean;
+  favoritesOnly: boolean;
+  ratedByMe: boolean;
 }
 
 const EMPTY_FILTERS: Filters = {
@@ -29,6 +32,8 @@ const EMPTY_FILTERS: Filters = {
   lowFat: false,
   haveHome: false,
   showAll: false,
+  favoritesOnly: false,
+  ratedByMe: false,
 };
 
 const TIME_OPTIONS = ["15", "30", "45", "60"] as const;
@@ -184,6 +189,8 @@ export function CatalogPanel({ workspaceId }: { workspaceId: string }) {
     meal: filters.meal,
     haveHome: filters.haveHome,
     showAll: filters.showAll,
+    favoritesOnly: filters.favoritesOnly,
+    ratedByMe: filters.ratedByMe,
   });
 
   // A new query starts from the first page again.
@@ -204,6 +211,8 @@ export function CatalogPanel({ workspaceId }: { workspaceId: string }) {
       ...(filters.meal !== "" ? { meal: filters.meal as FoodMeal } : {}),
       ...(filters.showAll ? { all_equipment: false } : {}),
       ...(filters.haveHome ? { have_min: 0.5 } : {}),
+      ...(filters.favoritesOnly ? { favorites_only: true } : {}),
+      ...(filters.ratedByMe ? { rated_by_me: true } : {}),
       ...(cursor !== undefined ? { cursor } : {}),
       limit: PAGE_SIZE,
     },
@@ -260,6 +269,8 @@ export function CatalogPanel({ workspaceId }: { workspaceId: string }) {
           ))}
         </select>
         <ToggleChip label="Много клетчатки" pressed={filters.fiberHigh} onChange={(pressed) => update({ fiberHigh: pressed })} />
+        <ToggleChip label="Избранное" pressed={filters.favoritesOnly} onChange={(pressed) => update({ favoritesOnly: pressed })} />
+        <ToggleChip label="Оценённые мной" pressed={filters.ratedByMe} onChange={(pressed) => update({ ratedByMe: pressed })} />
         <ToggleChip label="Нежирное" pressed={filters.lowFat} onChange={(pressed) => update({ lowFat: pressed })} />
         <ToggleChip label="Есть дома" pressed={filters.haveHome} onChange={(pressed) => update({ haveHome: pressed })} />
         <ToggleChip label="Показать все" pressed={filters.showAll} onChange={(pressed) => update({ showAll: pressed })} />
@@ -314,6 +325,7 @@ export function CatalogPanel({ workspaceId }: { workspaceId: string }) {
         <Button size="s" onClick={() => setCreating(true)}>
           Новый рецепт
         </Button>
+        <VoiceMic workspaceId={workspaceId} screen="catalog" week={currentMonday(browserTimeZone())} />
       </div>
 
       {creating && (

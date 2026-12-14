@@ -1,11 +1,14 @@
 package httpapi
 
 import (
+	"bufio"
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -264,6 +267,221 @@ func TestFoodVoiceDisabled(t *testing.T) {
 	}
 	if err := json.Unmarshal([]byte(events[0].Data), &failure); err != nil || failure.Code != "voice_disabled" {
 		t.Errorf("error = %q (%v), want voice_disabled", events[0].Data, err)
+	}
+}
+
+// fakeWyomingStreamServer is a minimal Wyoming peer for the stream test:
+// partial, final transcript, stop on audio-stop.
+func fakeWyomingStreamServer(t *testing.T) string {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = ln.Close() })
+	go func() {
+		for {
+			conn, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			go func(conn net.Conn) {
+				defer conn.Close()
+				br := bufio.NewReader(conn)
+				for {
+					line, err := br.ReadBytes('\n')
+					if err != nil {
+						return
+					}
+					var header struct {
+						Type          string `json:"type"`
+						DataLength    int    `json:"data_length"`
+						PayloadLength int    `json:"payload_length"`
+					}
+					if json.Unmarshal(line, &header) != nil {
+						return
+					}
+					if header.DataLength > 0 {
+						if _, err := io.CopyN(io.Discard, br, int64(header.DataLength)); err != nil {
+							return
+						}
+					}
+					if header.PayloadLength > 0 {
+						if _, err := io.CopyN(io.Discard, br, int64(header.PayloadLength)); err != nil {
+							return
+						}
+					}
+					if header.Type != "audio-stop" {
+						continue
+					}
+					write := func(typ, text string) {
+						data, _ := json.Marshal(map[string]string{"text": text})
+						head, _ := json.Marshal(map[string]any{"type": typ, "version": "1.8.0", "data_length": len(data)})
+						_, _ = conn.Write(append(head, '\n'))
+						_, _ = conn.Write(data)
+					}
+					write("transcript-chunk", "кончилось")
+					write("transcript", "кончилось молоко")
+					stop, _ := json.Marshal(map[string]any{"type": "transcript-stop", "version": "1.8.0"})
+					_, _ = conn.Write(append(stop, '\n'))
+					return
+				}
+			}(conn)
+		}
+	}()
+	return ln.Addr().String()
+}
+
+// newVoiceStreamServer wires the API with a Wyoming STT and a chat endpoint
+// that answers the given content as SSE deltas.
+func newVoiceStreamServer(t *testing.T, chatContent string) (*httptest.Server, string, *store.Store) {
+	t.Helper()
+	ctx := context.Background()
+	url := testdb.StartMigrated(t)
+	if err := store.Migrate(ctx, url, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	st, err := store.Open(ctx, url)
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	t.Cleanup(st.Close)
+	wss := workspace.New(st)
+	email := "owner@example.com"
+	dn := "owner"
+	u, err := st.Queries().CreateUser(ctx, db.CreateUserParams{
+		OidcIssuer: "https://idp", OidcSubject: "owner", Email: &email, DisplayName: &dn,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	user := workspace.FormatID(u.ID)
+	space, err := wss.Create(ctx, user, workspace.AppFood, "Семья")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{
+		`INSERT INTO food_sources (code, name) VALUES ('manual', 'Свои рецепты')`,
+		`INSERT INTO food_aisles (code, name, sort) VALUES ('dairy', 'Молочное', 2)`,
+		`INSERT INTO food_cuisines (code, name, familiar) VALUES ('russian', 'Русская', true)`,
+	} {
+		if _, err := st.Pool().Exec(ctx, q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	chat := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		flusher, _ := w.(http.Flusher)
+		runes := []rune(chatContent)
+		for i := 0; i < len(runes); i += 7 {
+			end := min(i+7, len(runes))
+			chunk, _ := json.Marshal(map[string]any{
+				"choices": []any{map[string]any{"delta": map[string]any{"content": string(runes[i:end])}}},
+			})
+			fmt.Fprintf(w, "data: %s\n\n", chunk)
+			if flusher != nil {
+				flusher.Flush()
+			}
+		}
+		_, _ = w.Write([]byte("data: [DONE]\n\n"))
+	}))
+	t.Cleanup(chat.Close)
+	svc := food.New(st, wss, food.WithNotifier(food.NewPgNotifier(st)), food.WithVoice(
+		agent.NewSTT(agent.Config{BaseURL: "tcp://" + fakeWyomingStreamServer(t), Protocol: "wyoming", Timeout: 5 * time.Second}),
+		agent.NewChat(agent.Config{BaseURL: chat.URL, Model: "agent", Timeout: 5 * time.Second}),
+	))
+	server := httptest.NewServer(New(Deps{
+		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Auth:   streamAuth{user: user, stranger: user},
+		Food:   svc,
+	}))
+	t.Cleanup(server.Close)
+	return server, space.ID, st
+}
+
+func voiceStreamPost(t *testing.T, url string) []map[string]any {
+	t.Helper()
+	req, err := http.NewRequest(http.MethodPost, url, strings.NewReader(string(make([]byte, 3200))))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "audio/L16; rate=16000; channels=1")
+	req.Header.Set("Authorization", "Bearer good")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		raw, _ := io.ReadAll(resp.Body)
+		t.Fatalf("status = %d, want 200: %s", resp.StatusCode, raw)
+	}
+	if ct := resp.Header.Get("Content-Type"); ct != "application/x-ndjson" {
+		t.Fatalf("Content-Type = %q, want application/x-ndjson", ct)
+	}
+	raw, err := io.ReadAll(resp.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var lines []map[string]any
+	for _, line := range strings.Split(strings.TrimSpace(string(raw)), "\n") {
+		var parsed map[string]any
+		if err := json.Unmarshal([]byte(line), &parsed); err != nil {
+			t.Fatalf("NDJSON line is not JSON: %q (%v)", line, err)
+		}
+		lines = append(lines, parsed)
+	}
+	return lines
+}
+
+func TestFoodVoiceStreamOrder(t *testing.T) {
+	content, err := json.Marshal(map[string]any{
+		"reply":    "Записала.",
+		"ops":      []any{map[string]any{"op": "shop.add", "week": "2026-12-14", "name": "молоко"}},
+		"memories": []any{},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	server, space, _ := newVoiceStreamServer(t, string(content))
+	lines := voiceStreamPost(t, server.URL+"/api/v1/workspaces/"+space+"/food/voice/stream?screen=home&week=2026-12-14")
+
+	var kinds []string
+	for _, line := range lines {
+		kinds = append(kinds, line["type"].(string))
+	}
+	if len(kinds) < 4 || kinds[0] != "partial" || kinds[1] != "transcript" || kinds[len(kinds)-1] != "done" {
+		t.Fatalf("event order = %v, want partial → transcript → reply_delta… → done", kinds)
+	}
+	partial := lines[0]
+	if partial["text"] != "кончилось" {
+		t.Errorf("partial text = %v", partial["text"])
+	}
+	done := lines[len(lines)-1]
+	outcome, _ := done["outcome"].(map[string]any)
+	if outcome["transcript"] != "кончилось молоко" {
+		t.Errorf("done transcript = %v", outcome["transcript"])
+	}
+	proposal, _ := outcome["proposal"].(map[string]any)
+	ops, _ := proposal["ops"].([]any)
+	if len(ops) != 1 {
+		t.Fatalf("done proposal ops = %v, want one shop.add", proposal["ops"])
+	}
+}
+
+func TestFoodVoiceStreamInvalidWritesNothing(t *testing.T) {
+	server, space, st := newVoiceStreamServer(t, "это вообще не JSON")
+	lines := voiceStreamPost(t, server.URL+"/api/v1/workspaces/"+space+"/food/voice/stream?screen=home&week=2026-12-14")
+	last := lines[len(lines)-1]
+	if last["type"] != "error" || last["code"] != "agent_invalid" {
+		t.Fatalf("last line = %v, want agent_invalid error", last)
+	}
+	var n int
+	if err := st.Pool().QueryRow(context.Background(), `SELECT count(*) FROM food_proposals`).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	if n != 0 {
+		t.Fatalf("proposals written = %d, want 0 on invalid answer", n)
 	}
 }
 

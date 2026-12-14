@@ -97,6 +97,16 @@ const (
 	DefaultFoodPlannerTimeout = 120 * time.Second
 )
 
+// STT wire protocols of FOOD_STT_PROTOCOL (DESIGN §7, §8).
+const (
+	// STTProtocolOpenAI is the OpenAI-compatible HTTP transcription endpoint.
+	STTProtocolOpenAI = "openai"
+	// STTProtocolWyoming is the Wyoming protocol (TCP) of self-hosted
+	// engines like wyoming-gigaam; FOOD_STT_BASE_URL is tcp://host:port and
+	// the model is optional (the server carries its own).
+	STTProtocolWyoming = "wyoming"
+)
+
 // LLMEndpoint is one OpenAI-compatible endpoint: BaseURL without "/v1".
 type LLMEndpoint struct {
 	BaseURL string
@@ -113,6 +123,9 @@ func (e LLMEndpoint) Configured() bool { return e.BaseURL != "" && e.Model != ""
 type FoodConfig struct {
 	// STT is the speech-to-text endpoint (FOOD_STT_*).
 	STT LLMEndpoint
+	// STTProtocol selects the STT wire protocol: STTProtocolOpenAI
+	// (default, HTTP) or STTProtocolWyoming (TCP, tcp://host:port).
+	STTProtocol string
 	// Agent is the chat endpoint for voice requests (FOOD_AGENT_*).
 	Agent LLMEndpoint
 	// EnrichModel is the model for step markup; FOOD_AGENT_MODEL when unset.
@@ -138,8 +151,12 @@ type FoodConfig struct {
 }
 
 // VoiceEnabled reports whether both the STT and the agent endpoints are set;
-// it backs features.food_voice in GET /me.
-func (f FoodConfig) VoiceEnabled() bool { return f.STT.Configured() && f.Agent.Configured() }
+// it backs features.food_voice in GET /me. A Wyoming STT needs only its
+// address: the server carries its own model.
+func (f FoodConfig) VoiceEnabled() bool {
+	sttOK := f.STT.Configured() || (f.STTProtocol == STTProtocolWyoming && f.STT.BaseURL != "")
+	return sttOK && f.Agent.Configured()
+}
 
 // OIDCConfig holds the OpenID Connect client settings used for sign in.
 type OIDCConfig struct {
@@ -243,6 +260,7 @@ func foodFromEnv(getenv func(string) string, publicBaseURL string) (FoodConfig, 
 			Model:   strings.TrimSpace(getenv("FOOD_AGENT_MODEL")),
 		},
 		ImportSync:   strings.TrimSpace(getenv("FOOD_IMPORT_SYNC")) == "1",
+		STTProtocol:  defaultString(strings.ToLower(strings.TrimSpace(getenv("FOOD_STT_PROTOCOL"))), STTProtocolOpenAI),
 		STTTimeout:   DefaultFoodSTTTimeout,
 		AgentTimeout: DefaultFoodAgentTimeout,
 	}
@@ -355,10 +373,20 @@ func (c Config) Validate() error {
 	if c.Reminders.TickInterval < 0 {
 		problems = append(problems, "REMINDERS_TICK_INTERVAL must be positive")
 	}
-	for name, e := range map[string]LLMEndpoint{"FOOD_STT": c.Food.STT, "FOOD_AGENT": c.Food.Agent} {
-		if e.BaseURL != "" && !isAbsoluteHTTPURL(e.BaseURL) {
-			problems = append(problems, name+"_BASE_URL must be an absolute http(s) URL")
+	switch c.Food.STTProtocol {
+	case STTProtocolOpenAI, "":
+		if c.Food.STT.BaseURL != "" && !isAbsoluteHTTPURL(c.Food.STT.BaseURL) {
+			problems = append(problems, "FOOD_STT_BASE_URL must be an absolute http(s) URL")
 		}
+	case STTProtocolWyoming:
+		if c.Food.STT.BaseURL != "" && !isTCPAddress(c.Food.STT.BaseURL) {
+			problems = append(problems, "FOOD_STT_BASE_URL must be a tcp://host:port address for the wyoming protocol")
+		}
+	default:
+		problems = append(problems, fmt.Sprintf("FOOD_STT_PROTOCOL must be %q or %q, got %q", STTProtocolOpenAI, STTProtocolWyoming, c.Food.STTProtocol))
+	}
+	if c.Food.Agent.BaseURL != "" && !isAbsoluteHTTPURL(c.Food.Agent.BaseURL) {
+		problems = append(problems, "FOOD_AGENT_BASE_URL must be an absolute http(s) URL")
 	}
 	if c.Food.AgentProfile != "" && !validAgentProfile(c.Food.AgentProfile) {
 		problems = append(problems, "FOOD_AGENT_PROFILE must be a profile name (a-z, 0-9, -, _) when set")
@@ -440,4 +468,19 @@ func isAbsoluteHTTPURL(value string) bool {
 		return false
 	}
 	return (u.Scheme == "http" || u.Scheme == "https") && u.Host != ""
+}
+
+// isTCPAddress reports whether value is a tcp://host:port address (the port
+// may be omitted, the dial then uses the Wyoming default only through the
+// address the operator wrote).
+func isTCPAddress(value string) bool {
+	u, err := url.Parse(value)
+	if err != nil || u.Scheme != "tcp" || u.Hostname() == "" {
+		return false
+	}
+	if p := u.Port(); p != "" {
+		n, err := strconv.Atoi(p)
+		return err == nil && n >= 1 && n <= 65535
+	}
+	return true
 }

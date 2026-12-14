@@ -1004,6 +1004,48 @@ func TestGeneratePerDaySchedule(t *testing.T) {
 	}
 }
 
+// TestGenerateFiberBalance covers the per-run fiber balance: with no space
+// pref the default run picks the higher-rated оладьи, balance=fiber scores
+// against the 30 g/day run goal and the high-fiber porridge wins Monday.
+func TestGenerateFiberBalance(t *testing.T) {
+	if title := fiberMondayTitle(t, food.BalanceDefault); title != "Оладьи на молоке" {
+		t.Fatalf("default run Monday breakfast = %q, want the higher-rated оладьи", title)
+	}
+	if title := fiberMondayTitle(t, food.BalanceFiber); title != "Каша овсяная" {
+		t.Fatalf("fiber run Monday breakfast = %q, want the high-fiber porridge", title)
+	}
+
+	f := newGenFixture(t, time.Date(2026, 12, 14, 9, 0, 0, 0, time.UTC))
+	if _, err := f.svc.GeneratePlan(context.Background(), f.owner, f.space, food.GenerateInput{
+		Week: f.week(), Mode: food.GenerateEmpty, Balance: "turbo",
+	}); err == nil {
+		t.Fatal("unknown balance accepted, want ValidationError")
+	}
+}
+
+func fiberMondayTitle(t *testing.T, balance string) string {
+	t.Helper()
+	f := newGenFixture(t, time.Date(2026, 12, 14, 9, 0, 0, 0, time.UTC))
+	f.ingredient(t, "овсянка", "grocery", nil, "none", false)
+	f.ingredient(t, "мука", "grocery", nil, "none", false)
+	ten := 10
+	f.recipe(t, "porridge", genRecipeOpts{Title: "Каша овсяная", Dish: "porridge", Protein: "none", Rating: 4.0, Views: 100, TotalMin: &ten, Fiber: floatp(30), Equip: []string{"stove"},
+		Lines: []genLine{{Ing: "овсянка", Raw: "овсянка 80 г"}}, Key: "каша овсяная:f1"})
+	f.recipe(t, "oladya", genRecipeOpts{Title: "Оладьи на молоке", Dish: "breakfast", Protein: "none", Rating: 5.0, Views: 90, TotalMin: &ten, Fiber: floatp(0.5), Equip: []string{"stove"},
+		Lines: []genLine{{Ing: "мука", Raw: "мука 200 г"}}, Key: "оладьи на молоке:f2"})
+	f.meals(t, []string{"breakfast"}, []string{"breakfast"})
+	if _, err := f.svc.GeneratePlan(context.Background(), f.owner, f.space, food.GenerateInput{
+		Week: f.week(), Mode: food.GenerateEmpty, Seed: seed64(7), Balance: balance,
+	}); err != nil {
+		t.Fatalf("GeneratePlan(balance=%q): %v", balance, err)
+	}
+	entry := f.entryAt(t, "2026-12-14", "breakfast")
+	if entry == nil {
+		t.Fatalf("balance=%q: no Monday breakfast entry", balance)
+	}
+	return entry.Title
+}
+
 func floatp(v float64) *float64 { return &v }
 
 func dateOf(day string) (out pgtype.Date) {

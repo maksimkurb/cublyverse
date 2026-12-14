@@ -5792,6 +5792,13 @@ Change the quantity, priority, note or status of a wish list entry. Omitted fiel
         "array"
       ]
     },
+    "fiber_goal_g": {
+      "description": "цель по клетчатке в день, г на порцию; null — цели нет, подбор клетчатку не учитывает",
+      "type": [
+        "null",
+        "integer"
+      ]
+    },
     "meals_by_day": {
       "description": "приёмы пищи по дням недели: ровно 7 списков, понедельник..воскресенье, каждый — подмножество breakfast/lunch/dinner; перекус (snack) расписанием не планируется, пустой список — выходной день",
       "items": {
@@ -6139,6 +6146,7 @@ Change the quantity, priority, note or status of a wish list entry. Omitted fiel
     "weekday_max_min",
     "weekend_max_min",
     "breakfast_max_min",
+    "fiber_goal_g",
     "agent_planner",
     "agent_configured",
     "cuisines_prefer",
@@ -6825,6 +6833,10 @@ Change the quantity, priority, note or status of a wish list entry. Omitted fiel
       "description": "курсор следующей страницы из прошлого ответа; пусто — первая страница",
       "type": "string"
     },
+    "favorites_only": {
+      "description": "только избранное пространства",
+      "type": "boolean"
+    },
     "have_min": {
       "description": "доля продуктов «есть дома» от 0 до 1; пусто — без фильтра",
       "type": [
@@ -6860,6 +6872,10 @@ Change the quantity, priority, note or status of a wish list entry. Omitted fiel
     "query": {
       "description": "слова поиска по названию и продуктам; пусто — лучшие по рейтингу",
       "type": "string"
+    },
+    "rated_by_me": {
+      "description": "только рецепты, которые вызывающий оценил звёздами",
+      "type": "boolean"
     },
     "space": {
       "description": "id или название пространства «Покушать» (см. spaces_list); можно не указывать, если оно одно",

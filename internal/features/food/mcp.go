@@ -135,6 +135,8 @@ type foodRecipeSearchInput struct {
 	Meal             string   `json:"meal,omitempty" jsonschema:"приём пищи: breakfast, lunch, dinner, snack; пусто — любой"`
 	ShowAllEquipment bool     `json:"all_equipment,omitempty" jsonschema:"показать рецепты без нужной посуды с пометкой; по умолчанию скрыты"`
 	HaveMin          *float64 `json:"have_min,omitempty" jsonschema:"доля продуктов «есть дома» от 0 до 1; пусто — без фильтра"`
+	FavoritesOnly    bool     `json:"favorites_only,omitempty" jsonschema:"только избранное пространства"`
+	RatedByMe        bool     `json:"rated_by_me,omitempty" jsonschema:"только рецепты, которые вызывающий оценил звёздами"`
 	Cursor           string   `json:"cursor,omitempty" jsonschema:"курсор следующей страницы из прошлого ответа; пусто — первая страница"`
 	Limit            int      `json:"limit,omitempty" jsonschema:"размер страницы 1..50, по умолчанию 20"`
 }
@@ -530,6 +532,7 @@ type foodPrefsGetOutput struct {
 	WeekdayMaxMin   int              `json:"weekday_max_min" jsonschema:"лимит минут в будни"`
 	WeekendMaxMin   int              `json:"weekend_max_min" jsonschema:"лимит минут в выходные"`
 	BreakfastMaxMin int              `json:"breakfast_max_min" jsonschema:"лимит минут на завтрак; рецепты без известного времени на завтрак не предлагаются"`
+	FiberGoalG      *int             `json:"fiber_goal_g" jsonschema:"цель по клетчатке в день, г на порцию; null — цели нет, подбор клетчатку не учитывает"`
 	AgentPlanner    bool             `json:"agent_planner" jsonschema:"ИИ-планировщик включён для пространства: Hermes распределяет блюда по неделе, Go проверяет каждое назначение"`
 	AgentConfigured bool             `json:"agent_configured" jsonschema:"агент настроен на сервере (FOOD_AGENT_*); иначе ИИ-планировщик не действует"`
 	CuisinesPrefer  []string         `json:"cuisines_prefer" jsonschema:"предпочитаемые кухни"`
@@ -638,6 +641,7 @@ func (f *Feature) mcpRecipeSearch(ctx context.Context, _ *mcp.CallToolRequest, i
 		Q: in.Query, Cuisine: strings.TrimSpace(in.Cuisine), MaxMin: in.MaxMin,
 		Labels: in.Labels, Meal: strings.TrimSpace(in.Meal),
 		ShowAllEquipment: in.ShowAllEquipment, HaveMin: in.HaveMin,
+		FavoritesOnly: in.FavoritesOnly, RatedByMe: in.RatedByMe,
 		Cursor: strings.TrimSpace(in.Cursor), Limit: limit,
 	})
 	if err != nil {
@@ -952,8 +956,8 @@ func (f *Feature) mcpPrefsGet(ctx context.Context, _ *mcp.CallToolRequest, in fo
 			}
 			return out
 		}(),
-		Servings:     prefs.Servings, ServingsAuto: prefs.ServingsAuto,
-		WeekdayMaxMin: prefs.WeekdayMaxMin, WeekendMaxMin: prefs.WeekendMaxMin, BreakfastMaxMin: prefs.BreakfastMaxMin,
+		Servings: prefs.Servings, ServingsAuto: prefs.ServingsAuto,
+		WeekdayMaxMin: prefs.WeekdayMaxMin, WeekendMaxMin: prefs.WeekendMaxMin, BreakfastMaxMin: prefs.BreakfastMaxMin, FiberGoalG: prefs.FiberGoalG,
 		AgentPlanner: prefs.AgentPlanner, AgentConfigured: prefs.AgentConfigured,
 		CuisinesPrefer: append([]string{}, prefs.CuisinesPrefer...),
 		CuisinesAvoid:  append([]string{}, prefs.CuisinesAvoid...),

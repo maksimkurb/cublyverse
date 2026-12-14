@@ -327,7 +327,7 @@ func (q *Queries) GetFoodPantryItem(ctx context.Context, arg GetFoodPantryItemPa
 }
 
 const getFoodPrefs = `-- name: GetFoodPrefs :one
-SELECT workspace_id, timezone, equipment, meals, servings, weekday_max_min, weekend_max_min, cuisines_prefer, cuisines_avoid, aisle_order, onboarded_at, updated_at, breakfast_max_min, agent_planner FROM food_prefs
+SELECT workspace_id, timezone, equipment, meals, servings, weekday_max_min, weekend_max_min, cuisines_prefer, cuisines_avoid, aisle_order, onboarded_at, updated_at, breakfast_max_min, agent_planner, fiber_goal_g FROM food_prefs
 WHERE workspace_id = $1
 `
 
@@ -350,6 +350,7 @@ func (q *Queries) GetFoodPrefs(ctx context.Context, workspaceID pgtype.UUID) (Fo
 		&i.UpdatedAt,
 		&i.BreakfastMaxMin,
 		&i.AgentPlanner,
+		&i.FiberGoalG,
 	)
 	return i, err
 }
@@ -596,7 +597,7 @@ func (q *Queries) LockFoodMemberPrefs(ctx context.Context, arg LockFoodMemberPre
 }
 
 const lockFoodPrefs = `-- name: LockFoodPrefs :one
-SELECT workspace_id, timezone, equipment, meals, servings, weekday_max_min, weekend_max_min, cuisines_prefer, cuisines_avoid, aisle_order, onboarded_at, updated_at, breakfast_max_min, agent_planner FROM food_prefs
+SELECT workspace_id, timezone, equipment, meals, servings, weekday_max_min, weekend_max_min, cuisines_prefer, cuisines_avoid, aisle_order, onboarded_at, updated_at, breakfast_max_min, agent_planner, fiber_goal_g FROM food_prefs
 WHERE workspace_id = $1
 FOR UPDATE
 `
@@ -619,6 +620,7 @@ func (q *Queries) LockFoodPrefs(ctx context.Context, workspaceID pgtype.UUID) (F
 		&i.UpdatedAt,
 		&i.BreakfastMaxMin,
 		&i.AgentPlanner,
+		&i.FiberGoalG,
 	)
 	return i, err
 }
@@ -864,6 +866,7 @@ SET timezone        = $2,
     onboarded_at    = $11,
     breakfast_max_min = $12,
     agent_planner = $13,
+    fiber_goal_g = $14,
     updated_at      = now()
 WHERE workspace_id = $1
 `
@@ -882,6 +885,7 @@ type UpdateFoodPrefsParams struct {
 	OnboardedAt     pgtype.Timestamptz `json:"onboarded_at"`
 	BreakfastMaxMin int32              `json:"breakfast_max_min"`
 	AgentPlanner    bool               `json:"agent_planner"`
+	FiberGoalG      *int32             `json:"fiber_goal_g"`
 }
 
 func (q *Queries) UpdateFoodPrefs(ctx context.Context, arg UpdateFoodPrefsParams) error {
@@ -899,6 +903,7 @@ func (q *Queries) UpdateFoodPrefs(ctx context.Context, arg UpdateFoodPrefsParams
 		arg.OnboardedAt,
 		arg.BreakfastMaxMin,
 		arg.AgentPlanner,
+		arg.FiberGoalG,
 	)
 	return err
 }

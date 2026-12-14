@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import type {
   FoodMeal,
@@ -10,6 +10,7 @@ import { describeApiError } from "../../api/errors";
 import { useHost } from "../../host/HostContext";
 import { Button, Checkbox, Notice, Sheet, TextField } from "../../ui/controls";
 import { Photo } from "../../ui/photo";
+import { pushToast } from "../../ui/toasts";
 import {
   asFoodConflict,
   newOpId,
@@ -461,7 +462,9 @@ export function CookedDialog({
 
 /* ---------- Rating after cooking ---------- */
 
-/** Stars 1–5 prompt after «Приготовили»; skippable, merges into the own row. */
+/** Stars 1–5 prompt after «Приготовили»; skippable. A star tap saves at
+ * once (keeping the caller's stored never/reason/note) and closes on
+ * success; a failure toasts and keeps the stars selected. */
 export function RatingDialog({
   workspaceId,
   recipeId,
@@ -477,32 +480,32 @@ export function RatingDialog({
     { enabled: workspaceId !== "" },
   );
   const [stars, setStars] = useState(0);
-  const [busy, setBusy] = useState(false);
+  const queueRef = useRef<Promise<unknown>>(Promise.resolve());
 
-  async function submit() {
-    if (stars < 1) {
-      return;
-    }
-    setBusy(true);
-    try {
-      const mine = card.data;
-      await feedback.mutateAsync({
-        params: { path: { id: workspaceId, rid: recipeId } },
-        body: {
-          stars,
-          ...(mine && mine.my_never_suggest ? { never_suggest: true } : {}),
-          ...(mine && mine.my_reason ? { reason: mine.my_reason } : {}),
-          ...(mine && mine.my_note ? { note: mine.my_note } : {}),
-        },
-      });
-      host.haptic("success");
-      onClose();
-    } catch (cause) {
-      host.haptic("error");
-      await host.showAlert(`Не удалось сохранить оценку: ${describeApiError(cause)}`);
-    } finally {
-      setBusy(false);
-    }
+  function pickStars(value: number) {
+    setStars(value);
+    const run = async () => {
+      try {
+        const mine = card.data;
+        await feedback.mutateAsync({
+          params: { path: { id: workspaceId, rid: recipeId } },
+          body: {
+            stars: value,
+            ...(mine && mine.my_never_suggest ? { never_suggest: true } : {}),
+            ...(mine && mine.my_reason ? { reason: mine.my_reason } : {}),
+            ...(mine && mine.my_note ? { note: mine.my_note } : {}),
+          },
+        });
+        host.haptic("success");
+        pushToast("Оценка сохранена.");
+        onClose();
+      } catch (cause) {
+        host.haptic("error");
+        pushToast(`Не удалось сохранить оценку: ${describeApiError(cause)}`);
+      }
+    };
+    queueRef.current = queueRef.current.then(run, run);
+    void queueRef.current;
   }
 
   return (
@@ -519,16 +522,13 @@ export function RatingDialog({
               className="food-stars__btn"
               aria-pressed={stars === value}
               aria-label={`Оценить на ${value}`}
-              onClick={() => setStars(value)}
+              onClick={() => pickStars(value)}
             >
               <span aria-hidden="true">{value <= stars ? "★" : "☆"}</span>
             </button>
           ))}
         </div>
         <span className="food-dialog__actions">
-          <Button variant="primary" disabled={stars < 1} loading={busy} onClick={() => void submit()}>
-            Оценить
-          </Button>
           <Button onClick={onClose}>Пропустить</Button>
         </span>
       </div>

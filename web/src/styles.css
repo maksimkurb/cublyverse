@@ -2432,6 +2432,121 @@ a.wish-link:focus-visible {
   font-style: italic;
 }
 
+/* Dialog chat: user rows with avatar (collapsed when completed), the
+   collapsible reasoning block, the persistent text form and the
+   editable proposal card rows. */
+.food-voice__userrow {
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.food-voice__avatar {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: var(--border);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.food-voice__userwrap {
+  align-self: flex-end;
+  max-width: 85%;
+}
+
+.food-voice__usersummary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border: var(--border);
+  border-radius: var(--radius-card);
+  background: var(--lime);
+  color: var(--ink);
+  font-size: 14px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.food-voice__reasoning {
+  align-self: flex-start;
+  max-width: 85%;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.food-voice__reasoning summary {
+  cursor: pointer;
+}
+
+.food-voice__reasoning p {
+  margin: 4px 0 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.food-voice__textform {
+  flex: none;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding-top: 8px;
+}
+
+.food-voice__textinput {
+  flex: 1;
+  min-width: 0;
+}
+
+.food-voice__card-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+}
+
+.food-voice__card-name {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.food-voice__stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.food-voice__step {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: var(--border);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 16px;
+  line-height: 1;
+}
+
+.food-voice__remove {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font-size: 18px;
+  line-height: 1;
+}
+
 .food-voice__error,
 .food-voice__text-editor {
   flex: none;

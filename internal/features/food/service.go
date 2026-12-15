@@ -6,6 +6,7 @@ package food
 import (
 	"context"
 	"errors"
+	"sync"
 	"time"
 
 	"github.com/maksimkurb/cublyverse/internal/store"
@@ -47,6 +48,11 @@ type Service struct {
 	// reads as a session-level advisory lock on the hash of the user id.
 	voiceSTT  voiceTranscriber
 	voiceChat voiceAgent
+	// Voice dialog conversations (WebSocket flow): in-memory histories
+	// keyed by conversation id, one open dialog per user. Guarded by
+	// voiceDialogsMu; entries expire after VoiceDialogTTL of idleness.
+	voiceDialogsMu sync.Mutex
+	voiceDialogs   map[string]*voiceConversation
 	// planner is the agent client for Hermes-assisted week planning (the
 	// «ИИ-планировщик» pref). Nil (or unconfigured) means generation stays
 	// purely deterministic. It carries its own, longer timeout.

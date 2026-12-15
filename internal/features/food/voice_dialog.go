@@ -1,0 +1,594 @@
+package food
+
+// Voice dialog over WebSocket (DESIGN section 7, spec items 1.2–1.5): one
+// conversation lives while the voice sheet is open. The SERVICE keeps the
+// message history in memory (keyed by a conversation id, TTL
+// VoiceDialogTTL of idleness, dropped on close) and sends it with every
+// request in OpenAI chat format — no provider-side (Hermes) sessions, so
+// switching the chat endpoint cannot break the context. The model answers
+// with plain streamed text and calls the food_* tools of voice_tools.go;
+// tool results are compact and summarised into the history. Nothing is
+// written before the user accepts a proposal card.
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/maksimkurb/cublyverse/internal/features/food/agent"
+	"github.com/maksimkurb/cublyverse/internal/workspace"
+)
+
+// VoiceDialogTTL is how long an idle voice conversation is kept in memory.
+const VoiceDialogTTL = 10 * time.Minute
+
+const (
+	// VoiceDialogMaxMessages caps the kept history (oldest turns drop).
+	VoiceDialogMaxMessages = 48
+	// VoiceDialogMaxRounds caps tool-call rounds of one user turn.
+	VoiceDialogMaxRounds = 6
+	// VoiceDialogMaxContentRunes caps one history message.
+	VoiceDialogMaxContentRunes = 3000
+)
+
+// AG-UI event type names (the subset the voice dialog speaks).
+const (
+	EventRunStarted        = "RUN_STARTED"
+	EventRunFinished       = "RUN_FINISHED"
+	EventRunError          = "RUN_ERROR"
+	EventTextStart         = "TEXT_MESSAGE_START"
+	EventTextContent       = "TEXT_MESSAGE_CONTENT"
+	EventTextEnd           = "TEXT_MESSAGE_END"
+	EventToolCallStart     = "TOOL_CALL_START"
+	EventToolCallEnd       = "TOOL_CALL_END"
+	EventCustom            = "CUSTOM"
+	CustomTranscriptPartial = "transcript_partial"
+	CustomTranscriptFinal   = "transcript_final"
+	CustomProposal          = "proposal"
+	CustomReasoning         = "reasoning"
+	CustomProposalResolved  = "proposal_resolved"
+	CustomProposalError     = "proposal_error"
+)
+
+// VoiceDialogEvent is one AG-UI-subset event of a dialog turn. The HTTP
+// layer serialises it; unknown events are ignored by the client.
+type VoiceDialogEvent struct {
+	Type       string // RUN_STARTED | TEXT_MESSAGE_* | TOOL_CALL_* | CUSTOM | RUN_FINISHED | RUN_ERROR
+	ThreadID   string // conversation id (RUN_STARTED/RUN_FINISHED)
+	RunID      string
+	MessageID  string // TEXT_MESSAGE_* identifier
+	Delta      string // TEXT_MESSAGE_CONTENT chunk
+	ToolCallID string
+	ToolName   string
+	Name       string // CUSTOM name
+	Value      any    // CUSTOM value
+	Code       string // RUN_ERROR voice code
+	Message    string // RUN_ERROR human-readable (Russian) text
+}
+
+// voiceConversation is one open voice dialog.
+type voiceConversation struct {
+	id         string
+	userID     string
+	workspace  string
+	screen     string
+	week       string
+	recipeID   string
+	step       *int
+	system     string
+	messages   []agent.Message // history without the system message
+	lastUsed   time.Time
+}
+
+// dialogStore lazily initialises the conversation map.
+func (s *Service) dialogStore() map[string]*voiceConversation {
+	s.voiceDialogsMu.Lock()
+	defer s.voiceDialogsMu.Unlock()
+	if s.voiceDialogs == nil {
+		s.voiceDialogs = map[string]*voiceConversation{}
+	}
+	return s.voiceDialogs
+}
+
+// OpenVoiceDialog starts a conversation for the WebSocket flow: validates
+// the space/screen/week, resolves the default week, builds the stable
+// system prompt and enforces one open dialog per user.
+func (s *Service) OpenVoiceDialog(ctx context.Context, userID, workspaceID, screen, week, recipeID string, step *int) (string, error) {
+	screen = strings.TrimSpace(screen)
+	if screen == "" {
+		screen = VoiceScreenHome
+	}
+	switch screen {
+	case VoiceScreenHome, VoiceScreenWeek, VoiceScreenShop, VoiceScreenCook, VoiceScreenCatalog:
+	default:
+		return "", invalid("Неизвестный экран «%s».", screen)
+	}
+	week = strings.TrimSpace(week)
+	if week != "" {
+		monday, err := parsePlanDay(week)
+		if err != nil {
+			return "", err
+		}
+		if monday.Weekday() != time.Monday {
+			return "", invalid("Неделя должна начинаться с понедельника.")
+		}
+	}
+	if _, err := s.Space(ctx, userID, workspaceID); err != nil {
+		return "", err
+	}
+	if s.voiceChat == nil || !s.voiceChat.Configured() {
+		return "", voiceErr(VoiceDisabled)
+	}
+	if week == "" {
+		def, err := s.DefaultWeek(ctx, userID, workspaceID)
+		if err != nil {
+			return "", err
+		}
+		week = def
+	}
+	speaker := ""
+	if diets, err := s.MemberDiets(ctx, userID, workspaceID); err == nil {
+		for _, d := range diets {
+			if d.UserID == userID {
+				speaker = d.DisplayName
+			}
+		}
+	}
+	conv := &voiceConversation{
+		id: uuid.NewString(), userID: userID, workspace: workspaceID,
+		screen: screen, week: week, recipeID: recipeID, step: step,
+		system:   voiceDialogSystemPrompt(screen, week, speaker),
+		lastUsed: s.now(),
+	}
+	store := s.dialogStore()
+	s.voiceDialogsMu.Lock()
+	defer s.voiceDialogsMu.Unlock()
+	now := s.now()
+	for id, other := range store {
+		if now.Sub(other.lastUsed) > VoiceDialogTTL {
+			delete(store, id)
+			continue
+		}
+		if other.userID == userID {
+			return "", voiceErr(VoiceRateLimit)
+		}
+	}
+	store[conv.id] = conv
+	return conv.id, nil
+}
+
+// CloseVoiceDialog drops a conversation (sheet closed / socket gone).
+func (s *Service) CloseVoiceDialog(userID, conversationID string) {
+	store := s.dialogStore()
+	s.voiceDialogsMu.Lock()
+	defer s.voiceDialogsMu.Unlock()
+	if conv, ok := store[conversationID]; ok && conv.userID == userID {
+		delete(store, conversationID)
+	}
+}
+
+// voiceDialogFor returns the owned conversation, resetting its history
+// when it idled past the TTL.
+func (s *Service) voiceDialogFor(userID, conversationID string) (*voiceConversation, error) {
+	store := s.dialogStore()
+	s.voiceDialogsMu.Lock()
+	defer s.voiceDialogsMu.Unlock()
+	conv, ok := store[conversationID]
+	if !ok || conv.userID != userID {
+		return nil, workspace.ErrNotFound
+	}
+	if s.now().Sub(conv.lastUsed) > VoiceDialogTTL {
+		conv.messages = nil
+	}
+	return conv, nil
+}
+
+func (c *voiceConversation) touch(now time.Time) { c.lastUsed = now }
+
+func (c *voiceConversation) appendMessage(msg agent.Message) {
+	if len([]rune(msg.Content)) > VoiceDialogMaxContentRunes {
+		msg.Content = truncRunes(msg.Content, VoiceDialogMaxContentRunes)
+	}
+	c.messages = append(c.messages, msg)
+	if len(c.messages) > VoiceDialogMaxMessages {
+		c.messages = append([]agent.Message{}, c.messages[len(c.messages)-VoiceDialogMaxMessages:]...)
+	}
+}
+
+func (c *voiceConversation) history() []agent.Message {
+	out := make([]agent.Message, 0, len(c.messages)+1)
+	out = append(out, agent.Message{Role: "system", Content: c.system})
+	out = append(out, c.messages...)
+	return out
+}
+
+// voiceDialogSystemPrompt is stable per screen/recipe (prefix caching).
+func voiceDialogSystemPrompt(screen, week, speaker string) string {
+	who := "пользователь"
+	if strings.TrimSpace(speaker) != "" {
+		who = speaker
+	}
+	base := `Ты — помощник семьи по еде «Покушать». Отвечай по-русски, коротко, обычным текстом. Говорит: ` + who + `. Неделя на экране: ` + week + ` (понедельник).
+Правила:
+- Сначала посмотри нужное инструментами (план, «Дома», «Купить», рецепты, настройки), потом отвечай или предлагай. Id бери только из результатов инструментов, ничего не выдумывай.
+- Ты ничего не записываешь сам: изменения — только через food_propose, и запишутся они лишь когда человек нажмёт «Принять». Не говори «готово», пока карточка не принята.
+- «кончилось» — pantry.level out и shop.add; «надо купить» — только shop.add. Причины «жирно», «долго», «остро», «не люблю продукт» — это memories, а не правки.
+- Если просьба непонятна или намерение неоднозначно — задай ONE короткий уточняющий вопрос текстом и ничего не предлагай: лучше переспросить, чем записать не то.`
+	switch screen {
+	case VoiceScreenHome:
+		return base + "\nЭкран «Дома»: «у нас есть X», «кончилось X» — по умолчанию pantry-операции; вопрос «что приготовить из этого?» — ответь текстом по pantry и рецептам, без предложения, пока человек явно не попросит поставить блюдо."
+	case VoiceScreenShop:
+		return base + "\nЭкран «Купить»: «надо купить X» и количества — по умолчанию shop-операции."
+	case VoiceScreenWeek:
+		return base + "\nЭкран «Неделя»: вопросы и просьбы про план и готовку («что на ужин», «поставь суп в среду») — plan-операции; когда спрашивают совета — варианты из food_plan_suggest обычным текстом."
+	case VoiceScreenCatalog:
+		return base + "\nЭкран «Рецепты»: ответы про рецепты; feedback-операции — только когда прямо просят оценить или отметить."
+	case VoiceScreenCook:
+		return base + "\nЭкран готовки: ответы про открытый рецепт и его шаги (food_recipe_get); feedback — только по прямой просьбе."
+	default:
+		return base
+	}
+}
+
+// VoiceDialogText runs one text user turn of an open conversation.
+func (s *Service) VoiceDialogText(ctx context.Context, userID, conversationID, text string, emit func(VoiceDialogEvent)) error {
+	conv, err := s.voiceDialogFor(userID, conversationID)
+	if err != nil {
+		return err
+	}
+	text = strings.TrimSpace(text)
+	if text == "" {
+		return invalid("Нет текста просьбы.")
+	}
+	if n := len([]rune(text)); n > VoiceMaxTextRunes {
+		return invalid("Текст не длиннее %d символов.", VoiceMaxTextRunes)
+	}
+	release, err := s.voiceGate(ctx, userID, conv.workspace)
+	if err != nil {
+		emitRunError(emit, err)
+		return err
+	}
+	defer release()
+	emit(VoiceDialogEvent{Type: EventCustom, Name: CustomTranscriptFinal, Value: map[string]string{"text": text}})
+	return s.runVoiceDialogTurn(ctx, conv, text, emit)
+}
+
+// VoiceDialogAudio runs one spoken user turn: the PCM frames are
+// segmented and recognised (partials emitted live), then the dialog runs
+// on the transcript.
+func (s *Service) VoiceDialogAudio(ctx context.Context, userID, conversationID string, frames <-chan []byte, emit func(VoiceDialogEvent)) error {
+	conv, err := s.voiceDialogFor(userID, conversationID)
+	if err != nil {
+		return err
+	}
+	if s.voiceSTT == nil || !s.voiceSTT.Configured() {
+		err := voiceErr(VoiceDisabled)
+		emitRunError(emit, err)
+		return err
+	}
+	release, err := s.voiceGate(ctx, userID, conv.workspace)
+	if err != nil {
+		emitRunError(emit, err)
+		return err
+	}
+	defer release()
+	transcript, err := s.streamTranscript(ctx, frames, func(ev VoiceStreamEvent) {
+		switch ev.Kind {
+		case "partial":
+			emit(VoiceDialogEvent{Type: EventCustom, Name: CustomTranscriptPartial, Value: map[string]string{"text": ev.Text}})
+		case "transcript":
+			emit(VoiceDialogEvent{Type: EventCustom, Name: CustomTranscriptFinal, Value: map[string]string{"text": ev.Text}})
+		}
+	})
+	if err != nil {
+		emitRunError(emit, err)
+		return err
+	}
+	return s.runVoiceDialogTurn(ctx, conv, transcript, emit)
+}
+
+func emitRunError(emit func(VoiceDialogEvent), err error) {
+	code := VoiceAgentFail
+	message := "Ассистент недоступен. Попробуйте позже."
+	var verr *VoiceError
+	if errors.As(err, &verr) {
+		code = verr.Code
+		message = voiceDialogErrorText(code)
+	}
+	if errors.Is(err, context.Canceled) {
+		code = "canceled"
+		message = "Отменено."
+	}
+	if emit != nil {
+		emit(VoiceDialogEvent{Type: EventRunError, Code: code, Message: message})
+	}
+}
+
+func voiceDialogErrorText(code string) string {
+	switch code {
+	case VoiceDisabled:
+		return "Голос не настроен на сервере."
+	case VoiceSTTFailed:
+		return "Не удалось распознать речь. Запишите заново или введите текст."
+	case VoiceAgentFail:
+		return "Ассистент недоступен. Попробуйте позже."
+	case VoiceAgentDis:
+		return "Ассистент ответил непонятно. Попробуйте переформулировать."
+	case VoiceTooLong:
+		return "Запись слишком длинная. Запишите короче."
+	case VoiceRateLimit:
+		return "Слишком много голосовых запросов. Подождите немного."
+	default:
+		return "Голос не сработал. Попробуйте ещё раз."
+	}
+}
+
+// runVoiceDialogTurn appends the user turn and drives the model/tool loop
+// until plain text (RUN_FINISHED) or a capped failure (RUN_ERROR).
+func (s *Service) runVoiceDialogTurn(ctx context.Context, conv *voiceConversation, userText string, emit func(VoiceDialogEvent)) error {
+	if emit == nil {
+		emit = func(VoiceDialogEvent) {}
+	}
+	conv.touch(s.now())
+	runID := uuid.NewString()
+	emit(VoiceDialogEvent{Type: EventRunStarted, ThreadID: conv.id, RunID: runID})
+	conv.appendMessage(agent.Message{Role: "user", Content: userText})
+	tools := voiceToolsForScreen(conv.screen)
+	call := &voiceToolCall{
+		svc: s, conv: conv, userText: userText,
+		screen: conv.screen, week: conv.week,
+		userID: conv.userID, workspace: conv.workspace,
+	}
+	for round := 0; round < VoiceDialogMaxRounds; round++ {
+		if ctx.Err() != nil {
+			emitRunError(emit, ctx.Err())
+			return ctx.Err()
+		}
+		toolCalls, err := s.voiceDialogRound(ctx, conv, tools, call, runID, emit)
+		if err != nil {
+			if ctx.Err() != nil {
+				emitRunError(emit, ctx.Err())
+				return ctx.Err()
+			}
+			emitRunError(emit, err)
+			return err
+		}
+		if len(toolCalls) == 0 {
+			emit(VoiceDialogEvent{Type: EventRunFinished, ThreadID: conv.id, RunID: runID})
+			conv.touch(s.now())
+			return nil
+		}
+		for _, tc := range toolCalls {
+			if ctx.Err() != nil {
+				emitRunError(emit, ctx.Err())
+				return ctx.Err()
+			}
+			result, proposal, terr := s.runVoiceTool(ctx, call, tc.Name, tc.Arguments)
+			if terr != nil {
+				result = compactVoiceResult(map[string]any{"error": terr.Error()})
+			}
+			conv.appendMessage(agent.Message{Role: "tool", ToolCallID: tc.ID, Content: result})
+			if proposal != nil {
+				emit(VoiceDialogEvent{Type: EventCustom, Name: CustomProposal, Value: *proposal})
+			}
+		}
+	}
+	err := voiceErr(VoiceAgentDis)
+	emitRunError(emit, err)
+	return err
+}
+
+type voiceRoundToolCall struct {
+	ID        string
+	Name      string
+	Arguments json.RawMessage
+}
+
+// voiceDialogRound runs one streaming (or, failing that, one-shot)
+// completion and appends the assistant message to the history. It returns
+// the tool calls to execute (empty for a plain-text answer).
+func (s *Service) voiceDialogRound(ctx context.Context, conv *voiceConversation, tools []agent.Tool, call *voiceToolCall, runID string, emit func(VoiceDialogEvent)) ([]voiceRoundToolCall, error) {
+	req := agent.ChatRequest{Messages: conv.history(), Tools: tools}
+	if chat, ok := s.voiceChat.(streamChat); ok {
+		deltas, err := chat.StreamComplete(ctx, req)
+		if err == nil {
+			calls, streamed, serr := s.collectVoiceStream(ctx, conv, deltas, runID, emit)
+			if serr == nil && streamed {
+				return calls, nil
+			}
+			if serr != nil && ctx.Err() == nil {
+				// A mid-stream failure with nothing usable falls back
+				// to the one-shot completion below; a partial answer
+				// already emitted stays in the thread (the one-shot
+				// answer is then a correction the client shows after
+				// it — acceptable degradation, as in VoiceStream).
+				if len(calls) > 0 {
+					return calls, nil
+				}
+			}
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
+		}
+	}
+	resp, err := s.voiceChat.Complete(ctx, req)
+	if err != nil {
+		return nil, voiceErr(VoiceAgentFail)
+	}
+	messageID := ""
+	var calls []voiceRoundToolCall
+	if strings.TrimSpace(resp.Content) != "" {
+		messageID = uuid.NewString()
+		emit(VoiceDialogEvent{Type: EventTextStart, MessageID: messageID, RunID: runID})
+		emit(VoiceDialogEvent{Type: EventTextContent, MessageID: messageID, Delta: resp.Content, RunID: runID})
+		emit(VoiceDialogEvent{Type: EventTextEnd, MessageID: messageID, RunID: runID})
+	}
+	for i, tc := range resp.ToolCalls {
+		id := tc.ID
+		if id == "" {
+			id = fmt.Sprintf("call_%d_%d", i, time.Now().UnixNano()%100000)
+		}
+		emit(VoiceDialogEvent{Type: EventToolCallStart, ToolCallID: id, ToolName: tc.Name, RunID: runID})
+		emit(VoiceDialogEvent{Type: EventToolCallEnd, ToolCallID: id, RunID: runID})
+		calls = append(calls, voiceRoundToolCall{ID: id, Name: tc.Name, Arguments: tc.Arguments})
+	}
+	msg := agent.Message{Role: "assistant", Content: resp.Content}
+	for _, tc := range calls {
+		msg.ToolCalls = append(msg.ToolCalls, agent.MessageToolCall{
+			ID: tc.ID, Type: "function",
+			Function: agent.MessageToolFunction{Name: tc.Name, Arguments: string(tc.Arguments)},
+		})
+	}
+	conv.appendMessage(msg)
+	if len(calls) == 0 && strings.TrimSpace(resp.Content) == "" {
+		return nil, voiceErr(VoiceAgentDis)
+	}
+	return calls, nil
+}
+
+// collectVoiceStream consumes streamed deltas, emitting AG-UI text/tool
+// events and the reasoning CUSTOM deltas. streamed reports whether at
+// least one delta (content, reasoning or tool) arrived.
+func (s *Service) collectVoiceStream(ctx context.Context, conv *voiceConversation, deltas <-chan agent.StreamDelta, runID string, emit func(VoiceDialogEvent)) ([]voiceRoundToolCall, bool, error) {
+	var content strings.Builder
+	streamed := false
+	textStarted := false
+	messageID := uuid.NewString()
+	type acc struct {
+		id, name, args string
+	}
+	accs := map[int]*acc{}
+	var order []int
+	for delta := range deltas {
+		streamed = true
+		if delta.Reasoning != "" {
+			emit(VoiceDialogEvent{Type: EventCustom, Name: CustomReasoning, Value: map[string]string{"delta": delta.Reasoning}, RunID: runID})
+		}
+		if delta.Content != "" {
+			if !textStarted {
+				emit(VoiceDialogEvent{Type: EventTextStart, MessageID: messageID, RunID: runID})
+				textStarted = true
+			}
+			content.WriteString(delta.Content)
+			emit(VoiceDialogEvent{Type: EventTextContent, MessageID: messageID, Delta: delta.Content, RunID: runID})
+		}
+		if delta.ToolName != "" || delta.ToolArgsDelta != "" || delta.ToolID != "" {
+			a := accs[delta.ToolIndex]
+			if a == nil {
+				a = &acc{}
+				accs[delta.ToolIndex] = a
+				order = append(order, delta.ToolIndex)
+			}
+			if delta.ToolID != "" {
+				a.id = delta.ToolID
+			}
+			a.name = delta.ToolName
+			a.args += delta.ToolArgsDelta
+			if a.id == "" {
+				a.id = fmt.Sprintf("call_%d_%d", delta.ToolIndex, time.Now().UnixNano()%100000)
+			}
+			if delta.ToolName != "" {
+				emit(VoiceDialogEvent{Type: EventToolCallStart, ToolCallID: a.id, ToolName: a.name, RunID: runID})
+			}
+		}
+		if ctx.Err() != nil {
+			return nil, streamed, ctx.Err()
+		}
+	}
+	if textStarted {
+		emit(VoiceDialogEvent{Type: EventTextEnd, MessageID: messageID, RunID: runID})
+	}
+	sort.Ints(order)
+	var calls []voiceRoundToolCall
+	msg := agent.Message{Role: "assistant", Content: content.String()}
+	for _, idx := range order {
+		a := accs[idx]
+		emit(VoiceDialogEvent{Type: EventToolCallEnd, ToolCallID: a.id, RunID: runID})
+		calls = append(calls, voiceRoundToolCall{ID: a.id, Name: a.name, Arguments: json.RawMessage(a.args)})
+		msg.ToolCalls = append(msg.ToolCalls, agent.MessageToolCall{
+			ID: a.id, Type: "function",
+			Function: agent.MessageToolFunction{Name: a.name, Arguments: a.args},
+		})
+	}
+	if streamed && (content.Len() > 0 || len(calls) > 0) {
+		conv.appendMessage(msg)
+	}
+	return calls, streamed, nil
+}
+
+// ResolveVoiceProposal applies a dialog proposal, optionally edited by the
+// user in the card (quantities changed, rows removed, ops unselected).
+// The edited list is validated again exactly like any proposal: an
+// unchanged list applies the stored proposal; an edited list creates a
+// fresh proposal with the edits, applies it, and only then rejects the
+// original — a failed apply leaves the original pending and untouched.
+func (s *Service) ResolveVoiceProposal(ctx context.Context, userID, workspaceID, proposalID string, ops []ProposalOp, memories []ProposalMemory) (Proposal, error) {
+	stored, err := s.GetProposal(ctx, userID, workspaceID, proposalID)
+	if err != nil {
+		return Proposal{}, err
+	}
+	if stored.AuthorID != userID {
+		return Proposal{}, invalid("Предложение подтверждает только его автор.")
+	}
+	if ops == nil && memories == nil {
+		return s.ApplyProposal(ctx, userID, workspaceID, proposalID, nil)
+	}
+	if ops == nil {
+		ops = stored.Ops
+	}
+	if memories == nil {
+		memories = stored.Memories
+	}
+	if sameProposalOpsMemories(stored.Ops, stored.Memories, ops, memories) {
+		return s.ApplyProposal(ctx, userID, workspaceID, proposalID, nil)
+	}
+	if len(ops) == 0 && len(memories) == 0 {
+		return Proposal{}, invalid("Не выбрано ни одной операции.")
+	}
+	created, err := s.CreateProposal(ctx, userID, workspaceID, ProposalInput{
+		Source: "voice", Screen: stored.Screen, Transcript: stored.Transcript,
+		Explanation: stored.Explanation, Ops: ops, Memories: memories,
+	})
+	if err != nil {
+		return Proposal{}, err
+	}
+	applied, err := s.ApplyProposal(ctx, userID, workspaceID, created.ID, nil)
+	if err != nil {
+		_, _ = s.RejectProposal(ctx, userID, workspaceID, created.ID)
+		return Proposal{}, err
+	}
+	_, _ = s.RejectProposal(ctx, userID, workspaceID, proposalID)
+	return applied, nil
+}
+
+func sameProposalOpsMemories(a []ProposalOp, am []ProposalMemory, b []ProposalOp, bm []ProposalMemory) bool {
+	aj, err1 := json.Marshal(a)
+	bj, err2 := json.Marshal(b)
+	mj, err3 := json.Marshal(am)
+	nj, err4 := json.Marshal(bm)
+	if err1 != nil || err2 != nil || err3 != nil || err4 != nil {
+		return false
+	}
+	return string(aj) == string(bj) && string(mj) == string(nj)
+}
+
+// NoteVoiceProposalResolution records an accept/reject in the dialog
+// history so follow-ups («а ещё молоко», «нет, не туда») keep context.
+func (s *Service) NoteVoiceProposalResolution(userID, conversationID string, proposalID, status string) {
+	conv, err := s.voiceDialogFor(userID, conversationID)
+	if err != nil {
+		return
+	}
+	verb := "принято"
+	if status != "applied" {
+		verb = "отклонено"
+	}
+	conv.appendMessage(agent.Message{Role: "user", Content: fmt.Sprintf("[Предложение %s %s пользователем.]", proposalID, verb)})
+	conv.touch(s.now())
+}

@@ -107,7 +107,7 @@ export default function TokensSection() {
 
       {query.isError && (
         <Notice tone="error">
-          <span>Не удалось загрузить токены: {query.error?.message ?? "неизвестная ошибка"}</span>
+          <span>Не удалось загрузить токены: {describeApiError(query.error)}</span>
           <Button size="s" onClick={() => void query.refetch()}>
             Повторить
           </Button>

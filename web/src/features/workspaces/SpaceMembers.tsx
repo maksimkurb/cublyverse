@@ -53,7 +53,7 @@ export function MembersList({ workspaceId, currentUserId }: { workspaceId: strin
   if (query.isError) {
     return (
       <Notice tone="error">
-        <span>Не удалось загрузить участников: {query.error?.message ?? "неизвестная ошибка"}</span>
+        <span>Не удалось загрузить участников: {describeApiError(query.error)}</span>
         <Button size="s" onClick={() => void query.refetch()}>
           Повторить
         </Button>
@@ -131,7 +131,7 @@ export function CandidatesSection({ workspaceId }: { workspaceId: string }) {
       )}
       {query.isError && (
         <Notice tone="error">
-          <span>Не удалось загрузить список: {query.error?.message ?? "неизвестная ошибка"}</span>
+          <span>Не удалось загрузить список: {describeApiError(query.error)}</span>
           <Button size="s" onClick={() => void query.refetch()}>
             Повторить
           </Button>

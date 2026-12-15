@@ -42,7 +42,7 @@ export function ConnectionsSection() {
   if (query.isError) {
     return (
       <Notice tone="error">
-        <span>Не удалось загрузить подключённые приложения: {query.error?.message ?? "неизвестная ошибка"}</span>
+        <span>Не удалось загрузить подключённые приложения: {describeApiError(query.error)}</span>
         <Button size="s" onClick={() => void query.refetch()}>
           Повторить
         </Button>

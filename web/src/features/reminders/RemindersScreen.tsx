@@ -183,7 +183,7 @@ export default function RemindersScreen() {
 
       {query.isError && (
         <Notice tone="error">
-          <span>Не удалось загрузить напоминания: {query.error?.message ?? "неизвестная ошибка"}</span>
+          <span>Не удалось загрузить напоминания: {describeApiError(query.error)}</span>
           <Button size="s" onClick={() => void query.refetch()}>
             Повторить
           </Button>

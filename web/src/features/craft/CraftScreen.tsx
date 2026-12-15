@@ -153,7 +153,7 @@ function InventoryPanel({ workspaceId }: { workspaceId: string }) {
       )}
       {query.isError && (
         <Notice tone="error">
-          <span>Не удалось загрузить запасы: {query.error?.message ?? "неизвестная ошибка"}</span>
+          <span>Не удалось загрузить запасы: {describeApiError(query.error)}</span>
           <Button size="s" onClick={() => void query.refetch()}>
             Повторить
           </Button>
@@ -305,7 +305,7 @@ function CatalogPanel({ workspaceId }: { workspaceId: string }) {
       )}
       {query.isError && (
         <Notice tone="error">
-          <span>Не удалось загрузить каталог: {query.error?.message ?? "неизвестная ошибка"}</span>
+          <span>Не удалось загрузить каталог: {describeApiError(query.error)}</span>
           <Button size="s" onClick={() => void query.refetch()}>
             Повторить
           </Button>

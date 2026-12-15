@@ -129,7 +129,7 @@ function ProjectDetail({ workspaceId, projectId, onBack }: { workspaceId: string
       )}
       {query.isError && (
         <Notice tone="error">
-          <span>Не удалось загрузить проект: {query.error?.message ?? "неизвестная ошибка"}</span>
+          <span>Не удалось загрузить проект: {describeApiError(query.error)}</span>
           <Button size="s" onClick={() => void query.refetch()}>
             Повторить
           </Button>
@@ -236,7 +236,7 @@ export default function ProjectsPanel({ workspaceId }: { workspaceId: string }) 
       )}
       {query.isError && (
         <Notice tone="error">
-          <span>Не удалось загрузить проекты: {query.error?.message ?? "неизвестная ошибка"}</span>
+          <span>Не удалось загрузить проекты: {describeApiError(query.error)}</span>
           <Button size="s" onClick={() => void query.refetch()}>
             Повторить
           </Button>

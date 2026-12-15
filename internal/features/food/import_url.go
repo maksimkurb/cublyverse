@@ -3,6 +3,8 @@ package food
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -77,6 +79,69 @@ func WithURLImport(fetch pageFetcher, browser browserFetcher, draft markupClient
 		s.importFetch = fetch
 		s.importBrowser = browser
 		s.importDraft = draft
+	}
+}
+
+// photoStore keeps the downloaded photos of imported recipes in an object
+// store (S3); without it the bytes stay in the food_recipe_photos table.
+type photoStore interface {
+	Put(ctx context.Context, key string, data []byte, contentType string) error
+	Get(ctx context.Context, key string) ([]byte, error)
+}
+
+// WithPhotoStore stores imported-recipe photos in the object store.
+func WithPhotoStore(store photoStore) Option {
+	return func(s *Service) { s.photos = store }
+}
+
+// photoObjectKey is the object name of one stored photo.
+func photoObjectKey(workspaceID, recipeID pgtype.UUID, kind string, stepPos int32) (string, error) {
+	var nonce [8]byte
+	if _, err := rand.Read(nonce[:]); err != nil {
+		return "", fmt.Errorf("photo key: %w", err)
+	}
+	return fmt.Sprintf("%s/%s/%s-%d-%s.jpg", workspace.FormatID(workspaceID), workspace.FormatID(recipeID),
+		kind, stepPos, hex.EncodeToString(nonce[:])), nil
+}
+
+// MovePhotosToObjectStore uploads the photos that still live in the table
+// and clears their bytes; it runs once at startup and logs what it did.
+func (s *Service) MovePhotosToObjectStore(ctx context.Context) {
+	if s.photos == nil {
+		return
+	}
+	q := s.st.Queries()
+	moved := 0
+	for {
+		rows, err := q.ListFoodRecipePhotosInDB(ctx, 50)
+		if err != nil || len(rows) == 0 {
+			if err != nil {
+				slog.WarnContext(ctx, "food photos: list failed", slog.String("error", errKind(err)))
+			}
+			break
+		}
+		progressed := false
+		for _, row := range rows {
+			key, err := photoObjectKey(row.WorkspaceID, row.RecipeID, row.Kind, row.StepPos)
+			if err == nil {
+				err = s.photos.Put(ctx, key, row.Data, "image/jpeg")
+			}
+			if err == nil {
+				err = q.SetFoodRecipePhotoObject(ctx, db.SetFoodRecipePhotoObjectParams{ID: row.ID, ObjectKey: &key})
+			}
+			if err != nil {
+				slog.WarnContext(ctx, "food photos: move failed", slog.String("error", errKind(err)))
+				continue
+			}
+			progressed = true
+			moved++
+		}
+		if !progressed {
+			break
+		}
+	}
+	if moved > 0 {
+		slog.InfoContext(ctx, "food photos moved to the object store", slog.Int("count", moved))
 	}
 }
 
@@ -230,14 +295,24 @@ func (s *Service) SignedRecipePhoto(ctx context.Context, workspaceID, photoID st
 	if err != nil {
 		return nil, workspace.ErrNotFound
 	}
-	data, err := s.st.Queries().GetFoodRecipePhoto(ctx, db.GetFoodRecipePhotoParams{ID: pid, WorkspaceID: wid})
+	row, err := s.st.Queries().GetFoodRecipePhoto(ctx, db.GetFoodRecipePhotoParams{ID: pid, WorkspaceID: wid})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, workspace.ErrNotFound
 	}
 	if err != nil {
 		return nil, fmt.Errorf("read recipe photo: %w", err)
 	}
-	return data, nil
+	if row.ObjectKey != nil && s.photos != nil {
+		data, err := s.photos.Get(ctx, *row.ObjectKey)
+		if err != nil {
+			return nil, fmt.Errorf("read recipe photo object: %w", err)
+		}
+		return data, nil
+	}
+	if row.Data == nil {
+		return nil, workspace.ErrNotFound
+	}
+	return row.Data, nil
 }
 
 // attachImportStatuses fills the import label fields of a search page from
@@ -419,9 +494,21 @@ func (s *Service) storeImportPhotos(ctx context.Context, q *db.Queries, job db.F
 		if stepPos >= 0 {
 			kind = "step"
 		}
-		id, err := q.InsertFoodRecipePhoto(ctx, db.InsertFoodRecipePhotoParams{
+		params := db.InsertFoodRecipePhotoParams{
 			WorkspaceID: job.WorkspaceID, RecipeID: job.RecipeID, Kind: kind, StepPos: stepPos, Data: small,
-		})
+		}
+		if s.photos != nil {
+			key, err := photoObjectKey(job.WorkspaceID, job.RecipeID, kind, stepPos)
+			if err == nil {
+				err = s.photos.Put(ctx, key, small, "image/jpeg")
+			}
+			if err != nil {
+				slog.WarnContext(ctx, "food url import: upload photo failed", slog.String("error", errKind(err)))
+				return ""
+			}
+			params.Data, params.ObjectKey = nil, &key
+		}
+		id, err := q.InsertFoodRecipePhoto(ctx, params)
 		if err != nil {
 			slog.WarnContext(ctx, "food url import: store photo failed", slog.String("error", errKind(err)))
 			return ""

@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -96,7 +97,8 @@ func TestFoodRecipeImportOverHTTP(t *testing.T) {
 		fmt.Fprint(w, importHTTPPage)
 	}))
 	t.Cleanup(site.Close)
-	svc := food.New(st, wss, food.WithURLImport(importSiteFetcher{base: site.URL}, nil, nil))
+	store := &memPhotoStore{objects: map[string][]byte{}}
+	svc := food.New(st, wss, food.WithURLImport(importSiteFetcher{base: site.URL}, nil, nil), food.WithPhotoStore(store))
 	server := httptest.NewServer(New(Deps{
 		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
 		Auth:   streamAuth{user: user, stranger: stranger},
@@ -199,6 +201,14 @@ func TestFoodRecipeImportOverHTTP(t *testing.T) {
 	if code, photo := do(http.MethodGet, *card.ImageProxy, "", ""); code != http.StatusOK || len(photo) < 3 || photo[0] != 0xFF {
 		t.Fatalf("signed photo without a session: %d", code)
 	}
+	// The bytes live in the object store, not in the table.
+	if len(store.objects) == 0 {
+		t.Fatal("the photo did not reach the object store")
+	}
+	var inTable int
+	if err := st.Pool().QueryRow(ctx, `SELECT count(*) FROM food_recipe_photos WHERE data IS NOT NULL`).Scan(&inTable); err != nil || inTable != 0 {
+		t.Fatalf("photo bytes left in the table: %d (%v)", inTable, err)
+	}
 	bare, _, _ := strings.Cut(*card.ImageProxy, "?")
 	if code, _ := do(http.MethodGet, bare+"?s=AAAA", "", ""); code != http.StatusUnauthorized {
 		t.Fatalf("tampered signature without a session: %d", code)
@@ -206,4 +216,43 @@ func TestFoodRecipeImportOverHTTP(t *testing.T) {
 	if code, _ := do(http.MethodGet, bare, "good-stranger", ""); code != http.StatusNotFound {
 		t.Fatalf("stranger photo: %d", code)
 	}
+
+	// Rows written before the object store keep their bytes until the
+	// startup mover uploads them.
+	if _, err := st.Pool().Exec(ctx, `INSERT INTO food_recipe_photos (workspace_id, recipe_id, kind, step_pos, data)
+		SELECT workspace_id, recipe_id, 'step', 7, '\xffd8ff'::bytea FROM food_recipe_photos LIMIT 1`); err != nil {
+		t.Fatal(err)
+	}
+	before := len(store.objects)
+	svc.MovePhotosToObjectStore(ctx)
+	var left int
+	if err := st.Pool().QueryRow(ctx, `SELECT count(*) FROM food_recipe_photos WHERE object_key IS NULL OR data IS NOT NULL`).Scan(&left); err != nil || left != 0 {
+		t.Fatalf("rows still holding bytes after the move: %d (%v)", left, err)
+	}
+	if len(store.objects) != before+1 {
+		t.Fatalf("objects = %d, want %d", len(store.objects), before+1)
+	}
+}
+
+// memPhotoStore is an in-memory object store.
+type memPhotoStore struct {
+	mu      sync.Mutex
+	objects map[string][]byte
+}
+
+func (m *memPhotoStore) Put(_ context.Context, key string, data []byte, _ string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.objects[key] = append([]byte(nil), data...)
+	return nil
+}
+
+func (m *memPhotoStore) Get(_ context.Context, key string) ([]byte, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	data, ok := m.objects[key]
+	if !ok {
+		return nil, fmt.Errorf("no object %q", key)
+	}
+	return data, nil
 }

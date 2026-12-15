@@ -173,6 +173,10 @@ type FoodConfig struct {
 	// optional; without the URL the fetch step fails with a clear message.
 	ImportBrowserURL string
 	ImportBrowserKey string
+	// S3 stores the photos downloaded for imported recipes (S3_ENDPOINT,
+	// S3_BUCKET, S3_ACCESS_KEY, S3_SECRET_KEY, optional S3_REGION and
+	// S3_USE_SSL=1). Without it the bytes stay in the database.
+	S3 S3Config
 	// AgentProfile is an optional Hermes gateway profile name
 	// (FOOD_AGENT_PROFILE): the food agent clients then call
 	// {Agent.BaseURL}/p/{profile}/v1/... with the profile-scoped API key.
@@ -335,7 +339,25 @@ func foodFromEnv(getenv func(string) string, publicBaseURL string) (FoodConfig, 
 	f.ImportUserAgent = defaultString(getenv("FOOD_IMPORT_USER_AGENT"), agent)
 	f.ImportBrowserURL = trimBaseURL(getenv("FOOD_IMPORT_BROWSER_URL"))
 	f.ImportBrowserKey = strings.TrimSpace(getenv("FOOD_IMPORT_BROWSER_KEY"))
+	f.S3 = S3Config{
+		Endpoint:  strings.TrimSpace(getenv("S3_ENDPOINT")),
+		Bucket:    strings.TrimSpace(getenv("S3_BUCKET")),
+		AccessKey: strings.TrimSpace(getenv("S3_ACCESS_KEY")),
+		SecretKey: strings.TrimSpace(getenv("S3_SECRET_KEY")),
+		Region:    strings.TrimSpace(getenv("S3_REGION")),
+		UseSSL:    strings.TrimSpace(getenv("S3_USE_SSL")) == "1",
+	}
 	return f, nil
+}
+
+// S3Config is the object store of recipe photos.
+type S3Config struct {
+	Endpoint  string
+	Bucket    string
+	AccessKey string
+	SecretKey string
+	Region    string
+	UseSSL    bool
 }
 
 // trimBaseURL drops spaces and trailing slashes from an endpoint address.

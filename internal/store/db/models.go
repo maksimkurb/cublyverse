@@ -495,6 +495,7 @@ type FoodRecipePhoto struct {
 	StepPos     int32       `json:"step_pos"`
 	Data        []byte      `json:"data"`
 	CreatedAt   time.Time   `json:"created_at"`
+	ObjectKey   *string     `json:"object_key"`
 }
 
 type FoodRecipeStep struct {

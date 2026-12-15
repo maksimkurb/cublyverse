@@ -30,7 +30,8 @@ type Candidate struct {
 	// snack dish type, which mixes закуски and бутерброды.
 	Rubrics []string
 	// TotalMin is the cooking time; nil means unknown. It passes any limit
-	// except at breakfast, where unknown-time recipes are never suggested.
+	// except at breakfast, where unknown-time recipes are suggested only
+	// when they are favourite or known-liked (see breakfastUnknownOK).
 	TotalMin *int
 	// RatingBayes is the Bayesian rating (0–5), Views the tie-break.
 	RatingBayes float64
@@ -173,23 +174,52 @@ type Alternative struct {
 // input does not carry one.
 const DefaultBreakfastMaxMin = 20
 
+// MealDishTypes is the single source of truth mapping a meal to the dish
+// types that fit it (DESIGN §4) — the planner, the agent validation and the
+// food package (recipe search filter, SQL pool) all read it. Breakfast has
+// no выпечка (bake): bread is not a breakfast dish. Lunch and dinner have
+// no salads: a meal slot must hold a filling dish (soup, hot dish or stew).
+// The snack dish type at breakfast is narrowed to sandwiches by fitsMeal;
+// everywhere else it stays the whole «закуски» type.
+var MealDishTypes = map[string][]string{
+	"breakfast": {"breakfast", "porridge", "snack"},
+	"lunch":     {"soup", "stew", "main"},
+	"dinner":    {"main", "stew"},
+	"snack":     {"snack", "salad", "bake", "dessert", "drink"},
+}
+
 // mealDishTypes maps a meal to the dish types that fit it (DESIGN §4).
-// Breakfast has no выпечка (bake): bread is not a breakfast dish. Lunch and
-// dinner have no salads: a meal slot must hold a filling dish (soup, hot
-// dish or stew). The snack dish type at breakfast is narrowed to sandwiches
-// by fitsMeal; everywhere else it stays the whole «закуски» type.
 func mealDishTypes(meal string) []string {
-	switch meal {
-	case "breakfast":
-		return []string{"breakfast", "porridge", "snack"}
-	case "lunch":
-		return []string{"soup", "stew", "main"}
-	case "dinner":
-		return []string{"main", "stew"}
-	case "snack":
-		return []string{"snack", "salad", "bake", "dessert", "drink"}
+	return MealDishTypes[meal]
+}
+
+// breakfastUnknownOK reports whether a recipe with unknown cooking time may
+// still be suggested for breakfast: favourites and explicitly liked known
+// dishes pass, everything else must demonstrably fit the breakfast limit.
+func breakfastUnknownOK(c Candidate) bool {
+	return c.Favorite || c.Known > 0
+}
+
+// unknownTimeReason explains a breakfast pick whose cooking time is unknown
+// (only favourites and known-liked dishes reach it).
+func unknownTimeReason(c Candidate) string {
+	if c.Favorite {
+		return "избранное блюдо без известного времени"
 	}
-	return nil
+	return "любимое блюдо без известного времени"
+}
+
+// withUnknownTimeReason prepends the unknown-time explanation of a breakfast
+// pick to its reasons, keeping at most two.
+func withUnknownTimeReason(c Candidate, meal string, reasons []string) []string {
+	if meal != "breakfast" || c.TotalMin != nil || !breakfastUnknownOK(c) {
+		return reasons
+	}
+	out := append([]string{unknownTimeReason(c)}, reasons...)
+	if len(out) > 2 {
+		out = out[:2]
+	}
+	return out
 }
 
 // sandwichStems are the title stems of the sandwich words of the title
@@ -414,7 +444,7 @@ func RankCandidates(cands []Candidate, day time.Time, meals []string, limit int,
 		if !fits {
 			continue
 		}
-		if onlyBreakfast && c.TotalMin == nil {
+		if onlyBreakfast && c.TotalMin == nil && !breakfastUnknownOK(c) {
 			continue
 		}
 		if c.TotalMin != nil && limit > 0 && *c.TotalMin > limit {
@@ -738,8 +768,9 @@ func rankStage(cands []Candidate, day time.Time, meal string, limit, window int,
 			continue
 		}
 		// Unknown cooking time passes any limit except at breakfast: a
-		// breakfast must demonstrably fit into the breakfast limit.
-		if meal == "breakfast" && c.TotalMin == nil {
+		// breakfast must demonstrably fit into the breakfast limit, unless
+		// the recipe is a favourite or a known-liked dish.
+		if meal == "breakfast" && c.TotalMin == nil && !breakfastUnknownOK(c) {
 			continue
 		}
 		if c.TotalMin != nil && *c.TotalMin > limit {
@@ -1102,7 +1133,9 @@ func fillableUncached(in Input, keptBy map[slotKey]Kept, k slotKey, fillMemo fun
 func pick(in Input, day time.Time, meal, excludeProtein string, assigned map[string]bool, prefer, avoid map[string]bool, state *weekState) Assignment {
 	limit := slotLimit(day, meal, in)
 	// The breakfast limit never relaxes: the widened stage keeps it, so a
-	// breakfast demonstrably cooks within BreakfastMaxMin.
+	// breakfast demonstrably cooks within BreakfastMaxMin (favourites and
+	// known-liked dishes with unknown time are the only exception, and
+	// never widen the limit for a dish with a known time).
 	widened := relaxed(limit)
 	if meal == "breakfast" {
 		widened = limit
@@ -1127,7 +1160,7 @@ func pick(in Input, day time.Time, meal, excludeProtein string, assigned map[str
 			}
 			return Assignment{
 				Day: day, Meal: meal, RecipeID: best[0].cand.ID,
-				Reasons: reasonsOf(best[0].breakdown), Score: best[0].score,
+				Reasons: withUnknownTimeReason(best[0].cand, meal, reasonsOf(best[0].breakdown)), Score: best[0].score,
 			}
 		}
 	}
@@ -1383,7 +1416,7 @@ func Alternatives(cands []Candidate, day time.Time, meal string, limit int, rece
 			continue
 		}
 		seenProtein[r.cand.Protein] = true
-		out = append(out, Alternative{Candidate: r.cand, Reasons: reasonsOf(r.breakdown), Score: r.score})
+		out = append(out, Alternative{Candidate: r.cand, Reasons: withUnknownTimeReason(r.cand, meal, reasonsOf(r.breakdown)), Score: r.score})
 		if len(out) == 3 {
 			return out
 		}
@@ -1400,7 +1433,7 @@ func Alternatives(cands []Candidate, day time.Time, meal string, limit int, rece
 			}
 		}
 		if !dup {
-			out = append(out, Alternative{Candidate: r.cand, Reasons: reasonsOf(r.breakdown), Score: r.score})
+			out = append(out, Alternative{Candidate: r.cand, Reasons: withUnknownTimeReason(r.cand, meal, reasonsOf(r.breakdown)), Score: r.score})
 		}
 	}
 	return out

@@ -241,7 +241,7 @@ function MealsSection({ workspaceId, prefs }: { workspaceId: string; prefs: Food
       <TextField label="Времени на готовку в будни, минут" inputMode="numeric" value={weekdayMax} onChange={(event) => setWeekdayMax(event.target.value)} />
       <TextField label="Времени на готовку в выходные, минут" inputMode="numeric" value={weekendMax} onChange={(event) => setWeekendMax(event.target.value)} />
       <TextField label="Времени на завтрак, минут" inputMode="numeric" value={breakfastMax} onChange={(event) => setBreakfastMax(event.target.value)} />
-      <p className="cv-field__hint">Завтрак — отдельный лимит на будни и выходные: блюда с неизвестным временем приготовления на завтрак не предлагаются.</p>
+      <p className="cv-field__hint">Завтрак — отдельный лимит на будни и выходные: блюда с неизвестным временем приготовления на завтрак не предлагаются, кроме избранных и любимых.</p>
       <TextField label="Клетчатки в день, г" inputMode="numeric" value={fiberGoal} onChange={(event) => setFiberGoal(event.target.value)} />
       <p className="cv-field__hint">Пусто — без цели: подбор не учитывает клетчатку. С целью блюда с клетчаткой поднимаются в подборе, мучных на завтрак становится меньше.</p>
       <div className="food-prefs__group">

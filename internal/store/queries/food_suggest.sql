@@ -7,11 +7,19 @@
 -- name: ListSuggestCandidates :many
 -- The best pool_limit main versions and space recipes of the given dish types,
 -- best rating first. Every filter is a no-op when its "any" value is passed:
--- an empty dish_types list, has_allergy false, empty never_ids. The caller
--- asks once per meal and merges the pools. The catalogue branch reads the
--- partial rating index in order and stops at the limit; the space branch is
--- tiny, so the outer sort costs nothing (a single scan over the OR of both
--- would sort the whole catalogue instead).
+-- an empty dish_types list, has_allergy false, empty never_ids, a NULL
+-- max_min and sandwich_only false. The caller asks once per meal and merges
+-- the pools. For breakfast the caller passes max_min = breakfast_max_min
+-- and sandwich_only true, so the best pool_limit rows are taken AFTER the
+-- breakfast time limit and the sandwich narrowing (a snack recipe counts
+-- as a sandwich when a «Бутерброды» rubric or a sandwich word in the title
+-- says so, mirroring suggest.IsSandwich) instead of being crowded out by
+-- long or non-sandwich rows; favourite recipes keep passing with unknown
+-- or over-limit time (known-liked ones arrive via ListSuggestKnownPool).
+-- The catalogue branch reads the partial rating index in order and stops
+-- at the limit; the space branch is tiny, so the outer sort costs nothing
+-- (a single scan over the OR of both would sort the whole catalogue
+-- instead).
 SELECT t.id, t.title, t.dish_type, t.protein_kind, t.cuisine, t.course, t.source_rubrics, t.total_min,
        t.rating_bayes, t.views, t.labels, t.fat, t.fiber, t.protein, t.kcal, t.servings,
        t.group_id, t.is_space, t.dedupe_key
@@ -27,6 +35,16 @@ FROM (
       AND r.hidden_at IS NULL
       AND (coalesce(array_length(sqlc.arg(dish_types)::text[], 1), 0) = 0
            OR r.dish_type = ANY(sqlc.arg(dish_types)::text[]))
+      AND (NOT sqlc.arg(sandwich_only)::bool
+           OR r.dish_type <> 'snack'
+           OR EXISTS (SELECT 1 FROM unnest(coalesce(r.source_rubrics, '{}'::text[])) AS rb
+                      WHERE lower(rb) LIKE '%бутерброд%')
+           OR lower(r.title) ~ '(бутерброд|сэндвич|сендвич|сандвич|брускетт|канапе)')
+      AND (sqlc.narg(max_min)::int IS NULL
+           OR (r.total_min IS NOT NULL AND r.total_min <= sqlc.narg(max_min)::int)
+           OR EXISTS (SELECT 1 FROM food_favorites fav
+                      WHERE fav.workspace_id = sqlc.arg(workspace_id)::uuid
+                        AND fav.recipe_id = r.id))
       AND (NOT sqlc.arg(has_allergy)::bool OR (r.all_matched AND NOT (r.allergens && sqlc.arg(allergens)::text[])))
       AND (coalesce(array_length(sqlc.arg(never_ids)::uuid[], 1), 0) = 0
            OR NOT EXISTS (
@@ -66,6 +84,16 @@ FROM (
       AND r.hidden_at IS NULL
       AND (coalesce(array_length(sqlc.arg(dish_types)::text[], 1), 0) = 0
            OR r.dish_type = ANY(sqlc.arg(dish_types)::text[]))
+      AND (NOT sqlc.arg(sandwich_only)::bool
+           OR r.dish_type <> 'snack'
+           OR EXISTS (SELECT 1 FROM unnest(coalesce(r.source_rubrics, '{}'::text[])) AS rb
+                      WHERE lower(rb) LIKE '%бутерброд%')
+           OR lower(r.title) ~ '(бутерброд|сэндвич|сендвич|сандвич|брускетт|канапе)')
+      AND (sqlc.narg(max_min)::int IS NULL
+           OR (r.total_min IS NOT NULL AND r.total_min <= sqlc.narg(max_min)::int)
+           OR EXISTS (SELECT 1 FROM food_favorites fav
+                      WHERE fav.workspace_id = sqlc.arg(workspace_id)::uuid
+                        AND fav.recipe_id = r.id))
       AND (NOT sqlc.arg(has_allergy)::bool OR (r.all_matched AND NOT (r.allergens && sqlc.arg(allergens)::text[])))
       AND (coalesce(array_length(sqlc.arg(never_ids)::uuid[], 1), 0) = 0
            OR NOT EXISTS (

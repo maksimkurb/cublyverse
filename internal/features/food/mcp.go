@@ -531,7 +531,7 @@ type foodPrefsGetOutput struct {
 	ServingsAuto    bool             `json:"servings_auto" jsonschema:"порции равны числу участников"`
 	WeekdayMaxMin   int              `json:"weekday_max_min" jsonschema:"лимит минут в будни"`
 	WeekendMaxMin   int              `json:"weekend_max_min" jsonschema:"лимит минут в выходные"`
-	BreakfastMaxMin int              `json:"breakfast_max_min" jsonschema:"лимит минут на завтрак; рецепты без известного времени на завтрак не предлагаются"`
+	BreakfastMaxMin int              `json:"breakfast_max_min" jsonschema:"лимит минут на завтрак; рецепты без известного времени на завтрак предлагаются только если избранные или любимые известные"`
 	FiberGoalG      *int             `json:"fiber_goal_g" jsonschema:"цель по клетчатке в день, г на порцию; null — цели нет, подбор клетчатку не учитывает"`
 	AgentPlanner    bool             `json:"agent_planner" jsonschema:"ИИ-планировщик включён для пространства: Hermes распределяет блюда по неделе, Go проверяет каждое назначение"`
 	AgentConfigured bool             `json:"agent_configured" jsonschema:"агент настроен на сервере (FOOD_AGENT_*); иначе ИИ-планировщик не действует"`

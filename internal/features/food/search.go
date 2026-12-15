@@ -28,16 +28,13 @@ const (
 )
 
 // MealDishTypes maps a meal slot to the dish types that fit it (DESIGN §4).
-// It is the SQL pool of a meal: for breakfast it still lists snack, because
-// SQL cannot tell sandwiches from the rest of «закуски» — the Go filter in
-// the search and the planner narrows snack at breakfast to sandwiches
-// (suggest.IsSandwich). No выпечка at breakfast, no salads at lunch/dinner.
-var MealDishTypes = map[string][]string{
-	MealBreakfast: {"breakfast", "porridge", "snack"},
-	MealLunch:     {"soup", "stew", "main"},
-	MealDinner:    {"main", "stew"},
-	MealSnack:     {"snack", "salad", "bake", "dessert", "drink"},
-}
+// It is an alias of suggest.MealDishTypes, the single source of truth shared
+// with the planner and the search: for breakfast it still lists snack,
+// because the SQL pool cannot tell sandwiches from the rest of «закуски» by
+// dish type alone (the SQL pool narrows it by rubric/title, and the Go
+// filter in the search and the planner narrows it further —
+// suggest.IsSandwich). No выпечка at breakfast, no salads at lunch/dinner.
+var MealDishTypes = suggest.MealDishTypes
 
 // KnownLabels are the recipe labels of DESIGN §2.
 var KnownLabels = []string{"fiber_high", "low_fat"}

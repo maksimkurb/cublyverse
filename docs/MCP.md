@@ -5759,7 +5759,7 @@ Change the quantity, priority, note or status of a wish list entry. Omitted fiel
       ]
     },
     "breakfast_max_min": {
-      "description": "лимит минут на завтрак; рецепты без известного времени на завтрак не предлагаются",
+      "description": "лимит минут на завтрак; рецепты без известного времени на завтрак предлагаются только если избранные или любимые известные",
       "type": "integer"
     },
     "cuisines_avoid": {

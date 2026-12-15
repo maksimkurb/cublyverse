@@ -4497,6 +4497,52 @@ a.wish-link:focus-visible {
   min-width: 0;
 }
 
+/* Choose mode of the catalogue: search + random, rows with «Выбрать». */
+.food-catalog__search {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.food-catalog__field {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+}
+
+.food-catalog__random {
+  flex: none;
+  white-space: nowrap;
+}
+
+.food-recipe--choose {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-right: 10px;
+}
+
+.food-recipe--choose .food-recipe__main {
+  flex: 1;
+  min-width: 0;
+}
+
+.food-recipe--choose > .cv-btn {
+  flex: none;
+}
+
+.food-replace {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.food-candidate__reasons {
+  color: var(--muted);
+  font-size: 13px;
+}
+
 .food-card {
   gap: 12px;
 }

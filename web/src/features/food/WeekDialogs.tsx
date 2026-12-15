@@ -7,9 +7,8 @@ import type {
   FoodWriteoffAction,
 } from "../../api/client";
 import { describeApiError } from "../../api/errors";
-import { useHost } from "../../host/HostContext";
+import { useHost, useHostBackButton } from "../../host/HostContext";
 import { Button, Checkbox, Notice, Sheet, TextField } from "../../ui/controls";
-import { Photo } from "../../ui/photo";
 import { pushToast } from "../../ui/toasts";
 import {
   asFoodConflict,
@@ -23,7 +22,11 @@ import {
   type FoodCookedBody,
 } from "./data";
 import { $api } from "../../api/query";
+import { CatalogPanel } from "./CatalogPanel";
 import { addDaysISO, formatNeed, leftoverLabel, mealLabel, MEAL_ORDER, unsafeLabel, weekDays } from "./week";
+
+/** How many planner candidates the replacement list starts from. */
+const REPLACE_CANDIDATES_LIMIT = 20;
 
 /** Short accessible name of an entry for dialogs and alerts. */
 function entryName(entry: FoodPlanEntry): string {
@@ -38,89 +41,14 @@ interface CloseProps {
 
 const LEFTOVER_CHOICES = [0, 1, 2, 3] as const;
 
-/** One replacement candidate: tap opens the full recipe, «Выбрать» applies it. */
-function AlternativeRow({
-  item,
-  busy,
-  onOpen,
-  onPick,
-}: {
-  item: FoodPlanAlternative;
-  busy: boolean;
-  onOpen: (item: FoodPlanAlternative) => void;
-  onPick: (item: FoodPlanAlternative) => void;
-}) {
-  const reasons = item.reasons.join(" · ");
-  return (
-    <li className="card food-alt">
-      <div className="food-tile">
-        <span className="food-tile__thumb">
-          <Photo url={item.photo} alt={item.title} />
-        </span>
-        <button
-          type="button"
-          className="food-tile__body"
-          disabled={busy}
-          aria-label={`Открыть рецепт: ${item.title}`}
-          onClick={() => onOpen(item)}
-        >
-          <span className="food-tile__title">{item.title}</span>
-          <span className="food-tile__meta">
-            {item.total_min !== null && item.total_min !== undefined ? `${item.total_min} мин · ` : ""}
-            {mealProteinLabel(item.protein_kind)}
-          </span>
-          {reasons !== "" && <span className="food-tile__sub">{reasons}</span>}
-        </button>
-        <Button size="s" disabled={busy} aria-label={`Выбрать: ${item.title}`} onClick={() => onPick(item)}>
-          Выбрать
-        </Button>
-      </div>
-    </li>
-  );
-}
-
-/** Protein kind in Russian for the replacement list. */
-function mealProteinLabel(kind: string): string {
-  switch (kind) {
-    case "chicken":
-      return "курица";
-    case "turkey":
-      return "индейка";
-    case "duck":
-      return "утка";
-    case "goose":
-      return "гусь";
-    case "beef":
-      return "говядина";
-    case "pork":
-      return "свинина";
-    case "lamb":
-      return "баранина";
-    case "rabbit":
-      return "кролик";
-    case "game":
-      return "дичь";
-    case "fish":
-      return "рыба";
-    case "legume":
-      return "бобовые";
-    case "dairy":
-      return "молочное";
-    case "egg":
-      return "яйцо";
-    case "none":
-      return "без мяса";
-    default:
-      return kind;
-  }
-}
-
 /**
- * Replacement sheet of a slot: three candidates with photos and reasons (tap
- * opens the recipe, «Выбрать» applies), plus «Варим ещё на N дней» for the
- * new dish.
+ * Replacement of a slot by searching: the catalogue screen in choose mode
+ * (meal preset for the slot, search focused, planner candidates first,
+ * «Случайные» next to the field). Tapping a dish opens it with «Выбрать» as
+ * the primary action, «Выбрать» in the list applies at once; «Варим ещё на
+ * N дней» applies to the new dish. Back returns to the week.
  */
-export function ReplaceDialog({
+export function ReplaceSearch({
   workspaceId,
   day,
   slot,
@@ -135,10 +63,11 @@ export function ReplaceDialog({
   onOpenRecipe: (recipeId: string, choose: (recipeId: string) => void) => void;
 }) {
   const host = useHost();
+  useHostBackButton(onClose);
   const alternatives = useSuggestFoodAlternatives();
   const setSlot = useSetFoodPlanSlot();
-  const [items, setItems] = useState<FoodPlanAlternative[] | null>(null);
-  const [failed, setFailed] = useState<string | null>(null);
+  const [candidates, setCandidates] = useState<FoodPlanAlternative[] | null>(null);
+  const [candidatesError, setCandidatesError] = useState<string | null>(null);
   const [leftoverDays, setLeftoverDays] = useState(0);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [unsafe, setUnsafe] = useState<{ recipeId: string; message: string } | null>(null);
@@ -146,15 +75,15 @@ export function ReplaceDialog({
   useEffect(() => {
     let alive = true;
     alternatives
-      .mutateAsync({ params: { path: { id: workspaceId, day, slot } }, body: {} })
+      .mutateAsync({ params: { path: { id: workspaceId, day, slot } }, body: { limit: REPLACE_CANDIDATES_LIMIT } })
       .then((result) => {
         if (alive) {
-          setItems(result.items);
+          setCandidates(result.items);
         }
       })
       .catch((cause: unknown) => {
         if (alive) {
-          setFailed(describeApiError(cause));
+          setCandidatesError(describeApiError(cause));
         }
       });
     return () => {
@@ -198,72 +127,60 @@ export function ReplaceDialog({
   }
 
   return (
-    <Sheet title={`Заменить: ${mealLabel(slot).toLowerCase()}`} onClose={onClose}>
-      <div className="cv-form">
-        {unsafe ? (
-          <Notice tone="error" title="Блюдо небезопасно">
-            <span>{unsafe.message} Всё равно поставить?</span>
-            <span className="food-dialog__actions">
-              <Button size="s" variant="primary" disabled={busyId !== null} onClick={() => void apply(unsafe.recipeId, true)}>
-                Всё равно поставить
-              </Button>
-              <Button size="s" onClick={() => setUnsafe(null)}>
-                Назад
-              </Button>
-            </span>
-          </Notice>
-        ) : (
-          <>
-            <fieldset className="food-leftover">
-              <legend className="cv-field__label">Варим впрок</legend>
-              <div className="food-leftover__row" role="group" aria-label="Варим ещё на N дней">
-                {LEFTOVER_CHOICES.map((days) => (
-                  <button
-                    key={days}
-                    type="button"
-                    className="cv-btn cv-btn--s"
-                    aria-pressed={leftoverDays === days}
-                    aria-label={leftoverLabel(days)}
-                    onClick={() => setLeftoverDays(days)}
-                  >
-                    {days === 0 ? "0" : `+${days}`}
-                  </button>
-                ))}
-              </div>
-              <p className="cv-field__hint">{leftoverLabel(leftoverDays)}: остатки займут следующие пустые слоты того же приёма.</p>
-            </fieldset>
+    <div className="food-replace">
+      <header className="food-recipeview__head">
+        <button type="button" className="cv-iconbtn" aria-label="Назад" onClick={onClose}>
+          <span aria-hidden="true">←</span>
+        </button>
+        <h2 className="food-recipeview__title">{`Заменить: ${mealLabel(slot).toLowerCase()}`}</h2>
+      </header>
+      {unsafe ? (
+        <Notice tone="error" title="Блюдо небезопасно">
+          <span>{unsafe.message} Всё равно поставить?</span>
+          <span className="food-dialog__actions">
+            <Button size="s" variant="primary" disabled={busyId !== null} onClick={() => void apply(unsafe.recipeId, true)}>
+              Всё равно поставить
+            </Button>
+            <Button size="s" onClick={() => setUnsafe(null)}>
+              Назад
+            </Button>
+          </span>
+        </Notice>
+      ) : (
+        <>
+          <fieldset className="food-leftover">
+            <legend className="cv-field__label">Варим впрок</legend>
+            <div className="food-leftover__row" role="group" aria-label="Варим ещё на N дней">
+              {LEFTOVER_CHOICES.map((days) => (
+                <button
+                  key={days}
+                  type="button"
+                  className="cv-btn cv-btn--s"
+                  aria-pressed={leftoverDays === days}
+                  aria-label={leftoverLabel(days)}
+                  onClick={() => setLeftoverDays(days)}
+                >
+                  {days === 0 ? "0" : `+${days}`}
+                </button>
+              ))}
+            </div>
+            <p className="cv-field__hint">{leftoverLabel(leftoverDays)}: остатки займут следующие пустые слоты того же приёма.</p>
+          </fieldset>
 
-            {items === null && failed === null && (
-              <p className="page__state" role="status">
-                Подбираю замены…
-              </p>
-            )}
-            {failed !== null && (
-              <Notice tone="error">
-                <span>Не удалось подобрать замены: {failed}</span>
-                <Button size="s" onClick={onClose}>
-                  Закрыть
-                </Button>
-              </Notice>
-            )}
-            {items !== null && items.length === 0 && <p className="page__state">Подходящих замен нет.</p>}
-            {items !== null && items.length > 0 && (
-              <ul className="card-list" aria-label="Варианты замены">
-                {items.map((item) => (
-                  <AlternativeRow
-                    key={item.recipe_id}
-                    item={item}
-                    busy={busyId !== null}
-                    onOpen={(opened) => onOpenRecipe(opened.recipe_id, (chosen) => void apply(chosen, false))}
-                    onPick={(picked) => void apply(picked.recipe_id, false)}
-                  />
-                ))}
-              </ul>
-            )}
-          </>
-        )}
-      </div>
-    </Sheet>
+          <CatalogPanel
+            workspaceId={workspaceId}
+            choose={{
+              slot,
+              candidates,
+              candidatesError,
+              busy: busyId !== null,
+              onChoose: (recipeId) => void apply(recipeId, false),
+              onOpen: (recipeId) => onOpenRecipe(recipeId, (chosen) => void apply(chosen, false)),
+            }}
+          />
+        </>
+      )}
+    </div>
   );
 }
 

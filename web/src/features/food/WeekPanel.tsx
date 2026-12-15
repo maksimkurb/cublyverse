@@ -28,7 +28,7 @@ import { GenerationProgress } from "./GenerationProgress";
 import { ProposalsSection } from "./Proposals";
 import { RecipeView } from "./RecipeView";
 import { VoiceMic } from "./VoiceSheet";
-import { CookedDialog, MoveDialog, RatingDialog, ReplaceDialog } from "./WeekDialogs";
+import { CookedDialog, MoveDialog, RatingDialog, ReplaceSearch } from "./WeekDialogs";
 import { CookScreen } from "./CookScreen";
 import {
   addWeeksISO,
@@ -540,6 +540,17 @@ export function WeekPanel({ workspaceId }: { workspaceId: string }) {
 
   return (
     <div className="food-week">
+      {replacing ? (
+        <ReplaceSearch
+          workspaceId={workspaceId}
+          day={replacing.day}
+          slot={replacing.slot}
+          entry={entryBySlot.get(`${replacing.day}|${replacing.slot}`)}
+          onClose={closeDialogs}
+          onOpenRecipe={(recipeId, choose) => setViewing({ recipeId, choose })}
+        />
+      ) : (
+        <>
       <div className="food-week__head">
         <div className="food-week__pager" role="group" aria-label={`Неделя: ${weekRangeLabel(shownWeek)}`}>
           <button
@@ -691,15 +702,7 @@ export function WeekPanel({ workspaceId }: { workspaceId: string }) {
         </>
       )}
 
-      {replacing && (
-        <ReplaceDialog
-          workspaceId={workspaceId}
-          day={replacing.day}
-          slot={replacing.slot}
-          entry={entryBySlot.get(`${replacing.day}|${replacing.slot}`)}
-          onClose={closeDialogs}
-          onOpenRecipe={(recipeId, choose) => setViewing({ recipeId, choose })}
-        />
+        </>
       )}
       {cooking && <CookedDialog workspaceId={workspaceId} entry={cooking} onClose={closeDialogs} onCooked={(done) => {
         setCooking(null);
@@ -719,7 +722,7 @@ export function WeekPanel({ workspaceId }: { workspaceId: string }) {
         <RecipeView
           workspaceId={workspaceId}
           recipeId={viewing.recipeId}
-          chooseLabel="Поставить в слот"
+          chooseLabel="Выбрать"
           onChoose={(chosen) => {
             const choose = viewing.choose;
             setViewing(null);

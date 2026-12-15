@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"math/rand"
 	"slices"
 	"strings"
 
@@ -25,6 +26,9 @@ const (
 	// searchBatchSize is how many catalogue rows one SQL round reads while
 	// the Go filters (never-eat text, have share) fill the page.
 	searchBatchSize = 100
+	// randomPoolSize bounds the rating-ordered pool `sort=random` shuffles:
+	// one indexed page of the best matches, never a scan of the catalogue.
+	randomPoolSize = 500
 )
 
 // MealDishTypes maps a meal slot to the dish types that fit it (DESIGN §4).
@@ -65,6 +69,12 @@ type SearchFilter struct {
 	// RatedByMe keeps only recipes the caller rated with stars (a feedback
 	// row of the caller with non-null stars, any value).
 	RatedByMe bool
+	// Sort is the order: empty keeps the default (rating without text, text
+	// score with text), "random" shuffles a bounded pool of that order.
+	Sort string
+	// Seed is the deterministic shuffle seed of Sort "random"; nil draws a
+	// fresh one (the cursor then carries it to the next pages).
+	Seed *int64
 	// Cursor is the opaque cursor of the previous page, empty for the first.
 	Cursor string
 	// Limit is the page size.
@@ -115,12 +125,15 @@ type RecipeList struct {
 
 // searchCursor is the keyset of the last row: the order key (rating_bayes or
 // text score), the tie-break views, and the id. Kind is "r" for the rating
-// order and "s" for the text-score order.
+// order, "s" for the text-score order and "x" for the random shuffle, whose
+// Value is the offset into the shuffled pool and whose Seed carries the
+// shuffle to the next pages.
 type searchCursor struct {
 	Kind  string  `json:"k"`
 	Value float64 `json:"v"`
 	Views int64   `json:"w"`
-	ID    string  `json:"id"`
+	ID    string  `json:"id,omitempty"`
+	Seed  int64   `json:"seed,omitempty"`
 }
 
 func encodeSearchCursor(c searchCursor) string {
@@ -143,7 +156,18 @@ func decodeSearchCursor(raw, wantKind string) (searchCursor, error) {
 	if err := json.Unmarshal(parsed, &c); err != nil {
 		return c, invalid("Некорректный курсор.")
 	}
-	if c.Kind != wantKind || c.ID == "" {
+	if c.Kind != wantKind {
+		return c, invalid("Некорректный курсор.")
+	}
+	if wantKind == "x" {
+		// The random cursor is an offset into the shuffled pool plus its
+		// seed; it names no row.
+		if c.Value < 0 || c.Value != float64(int64(c.Value)) {
+			return c, invalid("Некорректный курсор.")
+		}
+		return c, nil
+	}
+	if c.ID == "" {
 		return c, invalid("Некорректный курсор.")
 	}
 	if _, err := workspace.ParseID(c.ID); err != nil {
@@ -287,10 +311,16 @@ func (s *Service) SearchRecipes(ctx context.Context, userID, workspaceID string,
 	if err != nil {
 		return RecipeList{}, err
 	}
+	if f.Sort != "" && f.Sort != "random" {
+		return RecipeList{}, invalid("Неизвестный порядок поиска «%s».", f.Sort)
+	}
 	textMode := textPart != ""
 	kind := "r"
 	if textMode {
 		kind = "s"
+	}
+	if f.Sort == "random" {
+		kind = "x"
 	}
 	cursor, err := decodeSearchCursor(f.Cursor, kind)
 	if err != nil {
@@ -337,6 +367,14 @@ func (s *Service) SearchRecipes(ctx context.Context, userID, workspaceID string,
 	}
 
 	out := RecipeList{Items: []RecipeSummary{}, HiddenByEquipment: hidden, HasHiddenEquipment: hidden > 0}
+	if f.Sort == "random" {
+		return s.searchRandom(ctx, userID, workspaceID, wid, callerID, f, searchRandomInput{
+			labels: labels, dishTypes: dishTypes, allergens: allergens, neverIDs: neverIDs,
+			neverNames: neverNames, textMode: textMode, textPart: textPart, prefs: prefs,
+			ingredientIDs: ingredientIDs,
+			hasAllergy:    hasAllergy, limit: limit, cursor: cursor, out: out,
+		})
+	}
 	cursorPos := searchPos{Value: cursor.Value, Views: cursor.Views, ID: cursor.ID}
 	var lastReturned searchPos
 	var haveReturned bool
@@ -408,6 +446,105 @@ func (s *Service) SearchRecipes(ctx context.Context, userID, workspaceID string,
 	if len(out.Items) == limit && haveReturned {
 		// There may be more: the last batch was full or rows were skipped.
 		out.NextCursor = encodeSearchCursor(searchCursor{Kind: kind, Value: lastReturned.Value, Views: lastReturned.Views, ID: lastReturned.ID})
+	}
+	return out, nil
+}
+
+// searchRandomInput carries the already-resolved filters of one random
+// search into searchRandom.
+type searchRandomInput struct {
+	labels        []string
+	dishTypes     []string
+	allergens     []string
+	neverIDs      []pgtype.UUID
+	neverNames    []string
+	textMode      bool
+	textPart      string
+	prefs         Prefs
+	ingredientIDs []pgtype.UUID
+	hasAllergy    bool
+	limit         int
+	cursor        searchCursor
+	out           RecipeList
+}
+
+// searchRandom serves `sort=random`: one bounded pool in the default order
+// (the rating index, or the text score with text) is shuffled with the seed
+// in Go — the catalogue is never scanned with ORDER BY random() — and the
+// usual Go filters fill the page from the shuffle. The cursor is the offset
+// of the next row in that same shuffle, so pages of one press never repeat.
+func (s *Service) searchRandom(ctx context.Context, userID, workspaceID string, wid, callerID pgtype.UUID, f SearchFilter, in searchRandomInput) (RecipeList, error) {
+	seed := randomSeed()
+	if in.cursor.Seed != 0 {
+		seed = in.cursor.Seed
+	}
+	if f.Seed != nil {
+		seed = *f.Seed
+	}
+	q := s.st.Queries()
+	ingredientIDs := in.ingredientIDs
+	var pool []searchRow
+	if in.textMode {
+		dbRows, err := q.SearchFoodRecipesByScore(ctx, db.SearchFoodRecipesByScoreParams{
+			WorkspaceID: wid, QueryText: in.textPart, Cuisine: f.Cuisine, MaxMin: maxMinParam(f.MaxMin),
+			Labels: orEmpty(in.labels), DishTypes: orEmpty(in.dishTypes),
+			HasAllergy: in.hasAllergy, Allergens: orEmpty(in.allergens), NeverIds: orEmpty(in.neverIDs),
+			IngredientIds: orEmpty(ingredientIDs), Equipment: orEmpty(in.prefs.Equipment),
+			FavoritesOnly: f.FavoritesOnly, RatedByMe: f.RatedByMe, CallerID: callerID,
+			RequireEquipment: !f.ShowAllEquipment,
+			PageSize:         randomPoolSize,
+		})
+		if err != nil {
+			return RecipeList{}, fmt.Errorf("search recipes: %w", err)
+		}
+		for _, r := range dbRows {
+			pool = append(pool, searchRow{row: r, score: r.Score})
+		}
+	} else {
+		dbRows, err := q.SearchFoodRecipesByRating(ctx, db.SearchFoodRecipesByRatingParams{
+			WorkspaceID: wid, Cuisine: f.Cuisine, MaxMin: maxMinParam(f.MaxMin),
+			Labels: orEmpty(in.labels), DishTypes: orEmpty(in.dishTypes),
+			HasAllergy: in.hasAllergy, Allergens: orEmpty(in.allergens), NeverIds: orEmpty(in.neverIDs),
+			IngredientIds: orEmpty(ingredientIDs), Equipment: orEmpty(in.prefs.Equipment),
+			FavoritesOnly: f.FavoritesOnly, RatedByMe: f.RatedByMe, CallerID: callerID,
+			RequireEquipment: !f.ShowAllEquipment,
+			PageSize:         randomPoolSize,
+		})
+		if err != nil {
+			return RecipeList{}, fmt.Errorf("search recipes: %w", err)
+		}
+		for _, r := range dbRows {
+			pool = append(pool, searchRow{rating: r})
+		}
+	}
+	rand.New(rand.NewSource(seed)).Shuffle(len(pool), func(i, j int) { pool[i], pool[j] = pool[j], pool[i] })
+	indexByID := make(map[string]int, len(pool))
+	for i, r := range pool {
+		indexByID[workspace.FormatID(r.id())] = i
+	}
+	out := in.out
+	start := int(in.cursor.Value)
+	if start > len(pool) {
+		start = len(pool)
+	}
+	var lastReturned searchPos
+	haveReturned := false
+	for examined := start; len(out.Items) < in.limit && examined < len(pool); {
+		end := min(examined+searchBatchSize, len(pool))
+		kept, _, returned, hasReturned, err := s.filterSearchBatch(ctx, userID, workspaceID, pool[examined:end], in.textMode, in.neverNames, f.HaveMin, f.Meal, in.limit-len(out.Items))
+		if err != nil {
+			return RecipeList{}, err
+		}
+		out.Items = append(out.Items, kept...)
+		if hasReturned {
+			lastReturned, haveReturned = returned, true
+		}
+		examined = end
+	}
+	if len(out.Items) == in.limit && haveReturned {
+		if next := indexByID[lastReturned.ID] + 1; next < len(pool) {
+			out.NextCursor = encodeSearchCursor(searchCursor{Kind: "x", Value: float64(next), Seed: seed})
+		}
 	}
 	return out, nil
 }

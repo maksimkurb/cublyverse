@@ -488,6 +488,34 @@ func TestAlternativesDifferentProteins(t *testing.T) {
 	}
 }
 
+func TestAlternativesNCount(t *testing.T) {
+	in := baseInput()
+	alts := suggest.AlternativesN(
+		in.Candidates, monday(), "dinner", in.WeekdayMaxMin,
+		nil, map[string]bool{}, "",
+		nil, nil, 0, "", in.Seed, 8,
+	)
+	if len(alts) != 8 {
+		t.Fatalf("alternatives = %d, want 8", len(alts))
+	}
+	seenIDs := map[string]bool{}
+	seenProteins := map[string]bool{}
+	for i, a := range alts {
+		if seenIDs[a.Candidate.ID] {
+			t.Fatalf("candidate %q twice in alternatives", a.Candidate.ID)
+		}
+		seenIDs[a.Candidate.ID] = true
+		// Different proteins come first: the head of the list never repeats
+		// a protein before every protein was offered once.
+		if i < 6 {
+			if seenProteins[a.Candidate.Protein] {
+				t.Fatalf("protein %q twice in the head of alternatives", a.Candidate.Protein)
+			}
+			seenProteins[a.Candidate.Protein] = true
+		}
+	}
+}
+
 func TestAlternativesExcludeStanding(t *testing.T) {
 	in := baseInput()
 	alts := suggest.Alternatives(

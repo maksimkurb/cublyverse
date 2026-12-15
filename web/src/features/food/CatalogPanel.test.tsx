@@ -1,7 +1,7 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { FoodRecipeCard, FoodRecipeIngredient, FoodRecipeSummary } from "../../api/client";
+import type { FoodMeal, FoodPlanAlternative, FoodRecipeCard, FoodRecipeIngredient, FoodRecipeSummary } from "../../api/client";
 import { makeFakeHost } from "../../test/fakeHost";
 import { renderWithHost } from "../../test/render";
 import {
@@ -222,6 +222,37 @@ function renderPanel() {
   return { host, ...rendered };
 }
 
+function makeCandidate(overrides: Partial<FoodPlanAlternative> = {}): FoodPlanAlternative {
+  return {
+    recipe_id: "recipe-2",
+    title: "Щи",
+    total_min: 30,
+    servings: 4,
+    dish_type: "soup",
+    protein_kind: "beef",
+    cuisine: null,
+    course: [],
+    labels: [],
+    rating_bayes: 4.5,
+    views: 100,
+    reasons: ["есть капуста, срок до пт"],
+    photo: null,
+    ...overrides,
+  };
+}
+
+function renderChoosePanel(slot: FoodMeal = "lunch", onChoose = vi.fn(), onOpen = vi.fn()) {
+  const host = makeFakeHost();
+  const rendered = renderWithHost(
+    <CatalogPanel
+      workspaceId="space-1"
+      choose={{ slot, candidates: [makeCandidate()], candidatesError: null, onChoose, onOpen }}
+    />,
+    host,
+  );
+  return { host, onChoose, onOpen, ...rendered };
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
   vi.useRealTimers();
@@ -310,6 +341,69 @@ describe("catalog search", () => {
     fireEvent.click(screen.getByRole("button", { name: "Показать ещё" }));
     expect(await screen.findByText("Щи")).toBeInTheDocument();
     expect(screen.getByText("Борщ")).toBeInTheDocument();
+  });
+});
+
+describe("catalog in choose mode", () => {
+  it("presets the meal filter, focuses the search and lists planner candidates first", async () => {
+    const onChoose = vi.fn();
+    const onOpen = vi.fn();
+    renderChoosePanel("lunch", onChoose, onOpen);
+
+    expect(screen.getByLabelText("Поиск")).toBe(document.activeElement);
+    expect(screen.getByRole("button", { name: "Приём пищи: Обед" })).toHaveAttribute("aria-pressed", "true");
+    expect(await screen.findByText("Щи")).toBeInTheDocument();
+    expect(screen.getByText(/есть капуста, срок до пт/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Выбрать: Щи" }));
+    expect(onChoose).toHaveBeenCalledWith("recipe-2");
+    fireEvent.click(screen.getByRole("button", { name: "Открыть рецепт: Щи" }));
+    expect(onOpen).toHaveBeenCalledWith("recipe-2");
+  });
+
+  it("«Случайные» loads a new random list over the active filters on every press", async () => {
+    renderChoosePanel("dinner");
+    expect(await screen.findByText("Щи")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /Случайные/ }));
+    await waitFor(() =>
+      expect(searchMock).toHaveBeenCalledWith(
+        "space-1",
+        expect.objectContaining({ sort: "random", seed: expect.any(Number), meal: "dinner" }),
+        true,
+      ),
+    );
+    const firstSeed = (searchMock.mock.calls.at(-1)?.[1] as { seed?: number }).seed;
+
+    fireEvent.click(screen.getByRole("button", { name: /Случайные/ }));
+    await waitFor(() => {
+      const seed = (searchMock.mock.calls.at(-1)?.[1] as { seed?: number }).seed;
+      expect(seed).not.toBe(firstSeed);
+    });
+    // The random list replaces the planner candidates.
+    expect(screen.queryByText("Щи")).not.toBeInTheDocument();
+  });
+
+  it("typing switches from candidates to the search with the preset meal", async () => {
+    vi.useFakeTimers();
+    renderChoosePanel("breakfast");
+    expect(screen.getByText("Щи")).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("Поиск"), { target: { value: "каша" } });
+    act(() => {
+      vi.advanceTimersByTime(300);
+    });
+    expect(searchMock).toHaveBeenCalledWith(
+      "space-1",
+      expect.objectContaining({ q: "каша", meal: "breakfast" }),
+      true,
+    );
+    expect(screen.queryByText("Щи")).not.toBeInTheDocument();
+  });
+
+  it("has no random button in the plain catalogue", () => {
+    renderPanel();
+    expect(screen.queryByRole("button", { name: /Случайные/ })).not.toBeInTheDocument();
   });
 });
 

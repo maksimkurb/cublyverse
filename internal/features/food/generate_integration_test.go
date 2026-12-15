@@ -733,6 +733,26 @@ func TestGenerateAlternatives(t *testing.T) {
 			seen[a.ProteinKind] = true
 		}
 	}
+	// A larger limit returns more than the classic three, without repeats.
+	many, err := f.svc.SlotAlternativesWithLimit(ctx, f.owner, f.space, "2026-12-14", "dinner", seed64(91), 8)
+	if err != nil {
+		t.Fatalf("alternatives with limit: %v", err)
+	}
+	if len(many.Items) <= 3 || len(many.Items) > 8 {
+		t.Fatalf("alternatives with limit = %d, want more than 3 and at most 8", len(many.Items))
+	}
+	seenMany := map[string]bool{}
+	for _, a := range many.Items {
+		if seenMany[a.RecipeID] {
+			t.Fatalf("candidate %q twice with a larger limit", a.RecipeID)
+		}
+		seenMany[a.RecipeID] = true
+	}
+	for _, bad := range []int{-1, 51} {
+		if _, err := f.svc.SlotAlternativesWithLimit(ctx, f.owner, f.space, "2026-12-14", "dinner", seed64(91), bad); err == nil {
+			t.Errorf("alternatives with limit %d = nil error, want invalid", bad)
+		}
+	}
 	// The standing dish is excluded from its own replacements.
 	if _, err := f.svc.SetPlanSlot(ctx, f.owner, f.space, "2026-12-14", "dinner", f.recipes["main-pork"], nil, nil, false, nil); err != nil {
 		t.Fatal(err)

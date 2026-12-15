@@ -110,6 +110,7 @@ func (h *handlers) foodVoiceWs(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	handlerRan := false
 	server := websocket.Server{
 		Handshake: func(cfg *websocket.Config, req *http.Request) error {
 			// Strict origin: browsers send Origin on the handshake; it
@@ -129,10 +130,16 @@ func (h *handlers) foodVoiceWs(w http.ResponseWriter, r *http.Request) {
 			return nil
 		},
 		Handler: websocket.Handler(func(conn *websocket.Conn) {
+			handlerRan = true
 			h.serveFoodVoiceWs(conn, principal, workspaceID, conversationID, r.Context())
 		}),
 	}
 	server.ServeHTTP(w, r)
+	// A refused handshake never reaches the handler: free the dialog slot
+	// the failed upgrade was holding.
+	if !handlerRan {
+		h.deps.Food.CloseVoiceDialog(principal, conversationID)
+	}
 }
 
 // voiceWsWriter serialises event writes from the dialog goroutine and the

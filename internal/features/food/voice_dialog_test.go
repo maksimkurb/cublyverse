@@ -1,0 +1,346 @@
+package food_test
+
+import (
+	"context"
+	"encoding/json"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/maksimkurb/cublyverse/internal/features/food"
+	"github.com/maksimkurb/cublyverse/internal/features/food/agent"
+)
+
+// dialogFakeChat is a scripted streaming chat for the voice dialog tests:
+// each round is a fixed delta sequence; requests are recorded.
+type dialogFakeChat struct {
+	mu        sync.Mutex
+	rounds    [][]agent.StreamDelta
+	requests  []agent.ChatRequest
+	complete  agent.ChatResponse
+	completeE error
+}
+
+func (f *dialogFakeChat) Configured() bool { return true }
+
+func (f *dialogFakeChat) Complete(_ context.Context, r agent.ChatRequest) (agent.ChatResponse, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.requests = append(f.requests, r)
+	if f.completeE != nil {
+		return agent.ChatResponse{}, f.completeE
+	}
+	return f.complete, nil
+}
+
+func (f *dialogFakeChat) StreamComplete(_ context.Context, r agent.ChatRequest) (<-chan agent.StreamDelta, error) {
+	f.mu.Lock()
+	f.requests = append(f.requests, r)
+	var round []agent.StreamDelta
+	if len(f.rounds) > 0 {
+		round = f.rounds[0]
+		f.rounds = f.rounds[1:]
+	}
+	f.mu.Unlock()
+	out := make(chan agent.StreamDelta, len(round))
+	for _, d := range round {
+		out <- d
+	}
+	close(out)
+	return out, nil
+}
+
+func (f *dialogFakeChat) request(i int) agent.ChatRequest {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.requests[i]
+}
+
+func (f *dialogFakeChat) requestCount() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return len(f.requests)
+}
+
+func toolDelta(id, name, args string) []agent.StreamDelta {
+	return []agent.StreamDelta{{ToolIndex: 0, ToolID: id, ToolName: name, ToolArgsDelta: args}}
+}
+
+func dialogFixture(t *testing.T, chat *dialogFakeChat) *proposalFixture {
+	t.Helper()
+	f := newProposalFixture(t)
+	stt := &utteranceSTT{texts: []string{"кончилось молоко", "а ещё хлеб"}}
+	f.food = food.New(f.st, f.workspaces, food.WithVoice(stt, chat))
+	return f
+}
+
+func openDialog(t *testing.T, f *proposalFixture, screen string) string {
+	t.Helper()
+	id, err := f.food.OpenVoiceDialog(context.Background(), f.owner, f.space, screen, f.monday, "", nil)
+	if err != nil {
+		t.Fatalf("OpenVoiceDialog: %v", err)
+	}
+	return id
+}
+
+func eventTypes(events []food.VoiceDialogEvent) []string {
+	out := make([]string, 0, len(events))
+	for _, e := range events {
+		out = append(out, e.Type)
+	}
+	return out
+}
+
+// TestVoiceDialogToolLoopAndHistory: a tool round then a text round, and
+// the history (user turn, tool call + result, assistant text) is resent
+// on the next user turn.
+func TestVoiceDialogToolLoopAndHistory(t *testing.T) {
+	chat := &dialogFakeChat{rounds: [][]agent.StreamDelta{
+		toolDelta("call_1", "food_pantry_list", `{}`),
+		{{Content: "Дома "}, {Content: "молока нет."}},
+		{{Content: "Хлеб тоже кончился, добавила бы?"}},
+	}}
+	f := dialogFixture(t, chat)
+	convID := openDialog(t, f, "home")
+	var events []food.VoiceDialogEvent
+	emit := func(e food.VoiceDialogEvent) { events = append(events, e) }
+	ctx := context.Background()
+	if err := f.food.VoiceDialogText(ctx, f.owner, convID, "что дома?", emit); err != nil {
+		t.Fatalf("turn 1: %v", err)
+	}
+	types := eventTypes(events)
+	joined := strings.Join(types, ",")
+	for _, want := range []string{"CUSTOM", "RUN_STARTED", "TOOL_CALL_START", "TOOL_CALL_END", "TEXT_MESSAGE_CONTENT", "RUN_FINISHED"} {
+		if !strings.Contains(joined, want) {
+			t.Errorf("events = %v, want %s among them", types, want)
+		}
+	}
+	if types[len(types)-1] != "RUN_FINISHED" {
+		t.Errorf("last event = %s, want RUN_FINISHED", types[len(types)-1])
+	}
+	// Round 2 of turn 1 must carry the tool call and its result.
+	round2 := chat.request(1)
+	var toolMsg *agent.Message
+	for i := range round2.Messages {
+		if round2.Messages[i].Role == "tool" {
+			toolMsg = &round2.Messages[i]
+		}
+	}
+	if toolMsg == nil || toolMsg.ToolCallID != "call_1" {
+		t.Fatalf("round 2 messages = %+v, want a tool result for call_1", round2.Messages)
+	}
+	calls := chat.requestCount()
+	if err := f.food.VoiceDialogText(ctx, f.owner, convID, "а ещё хлеб?", emit); err != nil {
+		t.Fatalf("turn 2: %v", err)
+	}
+	last := chat.request(calls)
+	var contents []string
+	for _, m := range last.Messages {
+		contents = append(contents, m.Role+":"+m.Content)
+	}
+	joinedMsgs := strings.Join(contents, "|")
+	if !strings.Contains(joinedMsgs, "user:что дома?") || !strings.Contains(joinedMsgs, "молока нет") {
+		t.Errorf("turn 2 history = %v, want turn 1 user+assistant carried over", contents)
+	}
+	// System prompt + per-screen tools are stable across requests.
+	first := chat.request(0)
+	if len(first.Tools) == 0 {
+		t.Fatal("no tools offered")
+	}
+	if len(first.Tools) != len(last.Tools) || first.Messages[0].Content != last.Messages[0].Content {
+		t.Errorf("tools/system changed between requests: %d vs %d tools", len(first.Tools), len(last.Tools))
+	}
+	f.food.CloseVoiceDialog(f.owner, convID)
+}
+
+// TestVoiceDialogProposeAndEditedAccept: food_propose stores a pending
+// proposal and writes nothing; accepting with an edited quantity applies
+// the edit and rejects the original.
+func TestVoiceDialogProposeAndEditedAccept(t *testing.T) {
+	args, _ := json.Marshal(map[string]any{
+		"explanation": "Добавлю молоко.",
+		"ops": []any{map[string]any{"op": "shop.add", "week": "2026-12-14", "name": "молоко", "qty": 2}},
+	})
+	chat := &dialogFakeChat{rounds: [][]agent.StreamDelta{
+		toolDelta("call_1", "food_propose", string(args)),
+		{{Content: "Нажми «Принять»."}},
+	}}
+	f := dialogFixture(t, chat)
+	convID := openDialog(t, f, "shop")
+	defer f.food.CloseVoiceDialog(f.owner, convID)
+	var events []food.VoiceDialogEvent
+	err := f.food.VoiceDialogText(context.Background(), f.owner, convID, "надо купить молоко", func(e food.VoiceDialogEvent) { events = append(events, e) })
+	if err != nil {
+		t.Fatalf("turn: %v", err)
+	}
+	var proposal *food.Proposal
+	for _, e := range events {
+		if e.Type == food.EventCustom && e.Name == food.CustomProposal {
+			p := e.Value.(food.Proposal)
+			proposal = &p
+		}
+	}
+	if proposal == nil {
+		t.Fatalf("no proposal event in %v", eventTypes(events))
+	}
+	if proposalCount(t, f) != 1 {
+		t.Fatalf("proposals = %d, want 1 pending", proposalCount(t, f))
+	}
+	// Nothing written before accept.
+	list, err := f.food.ShoppingList(context.Background(), f.owner, f.space, f.monday)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, l := range list.Lines {
+		if strings.EqualFold(l.Name, "молоко") && l.Manual != nil {
+			t.Errorf("shopping already contains the proposed manual line: %+v", l)
+		}
+	}
+	// Accept with an edited quantity.
+	edited := []food.ProposalOp{{Op: food.OpShopAdd, Week: pStr(f.monday), Name: pStr("молоко"), Qty: floatp(5)}}
+	applied, err := f.food.ResolveVoiceProposal(context.Background(), f.owner, f.space, proposal.ID, edited, []food.ProposalMemory{})
+	if err != nil {
+		t.Fatalf("resolve: %v", err)
+	}
+	if applied.ID == proposal.ID || applied.Status != "applied" {
+		t.Errorf("applied = %+v, want a fresh applied proposal", applied)
+	}
+	original, err := f.food.GetProposal(context.Background(), f.owner, f.space, proposal.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if original.Status != "rejected" {
+		t.Errorf("original status = %s, want rejected after edited apply", original.Status)
+	}
+	list, err = f.food.ShoppingList(context.Background(), f.owner, f.space, f.monday)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, l := range list.Lines {
+		if l.Name == "молоко" && l.Qty != nil && *l.Qty == 5 {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("shopping after edited accept = %+v, want молоко qty 5", list.Lines)
+	}
+}
+
+// TestVoiceDialogInvalidProposeCorrected: a food_propose with an unknown
+// recipe is rejected as a tool result the model can correct; nothing is
+// stored and the turn still finishes with text.
+func TestVoiceDialogInvalidProposeCorrected(t *testing.T) {
+	args, _ := json.Marshal(map[string]any{
+		"explanation": "Поставлю блюдо.",
+		"ops": []any{map[string]any{"op": "plan.set", "day": "2026-12-14", "slot": "dinner", "recipe_id": "00000000-0000-0000-0000-000000000099"}},
+	})
+	chat := &dialogFakeChat{rounds: [][]agent.StreamDelta{
+		toolDelta("call_1", "food_propose", string(args)),
+		{{Content: "Такого рецепта нет, уточните."}},
+	}}
+	f := dialogFixture(t, chat)
+	convID := openDialog(t, f, "week")
+	defer f.food.CloseVoiceDialog(f.owner, convID)
+	var events []food.VoiceDialogEvent
+	err := f.food.VoiceDialogText(context.Background(), f.owner, convID, "поставь что-нибудь на ужин", func(e food.VoiceDialogEvent) { events = append(events, e) })
+	if err != nil {
+		t.Fatalf("turn: %v", err)
+	}
+	if proposalCount(t, f) != 0 {
+		t.Fatalf("proposals = %d, want 0 (invalid ops wrote nothing)", proposalCount(t, f))
+	}
+	round2 := chat.request(1)
+	var toolContent string
+	for _, m := range round2.Messages {
+		if m.Role == "tool" {
+			toolContent = m.Content
+		}
+	}
+	if !strings.Contains(toolContent, "error") {
+		t.Errorf("tool result = %q, want an error the model can correct", toolContent)
+	}
+	if types := eventTypes(events); types[len(types)-1] != "RUN_FINISHED" {
+		t.Errorf("events = %v, want RUN_FINISHED last", types)
+	}
+}
+
+// TestVoiceDialogHistoryTTL: after 10 idle minutes the history resets.
+func TestVoiceDialogHistoryTTL(t *testing.T) {
+	chat := &dialogFakeChat{rounds: [][]agent.StreamDelta{
+		{{Content: "Привет."}},
+		{{Content: "Снова привет."}},
+	}}
+	f := newProposalFixture(t)
+	stt := &utteranceSTT{texts: []string{"привет"}}
+	now := time.Date(2026, 12, 14, 10, 0, 0, 0, time.UTC)
+	f.food = food.New(f.st, f.workspaces,
+		food.WithVoice(stt, chat),
+		food.WithClock(func() time.Time { return now }))
+	convID := openDialog(t, f, "home")
+	defer f.food.CloseVoiceDialog(f.owner, convID)
+	ctx := context.Background()
+	noop := func(food.VoiceDialogEvent) {}
+	if err := f.food.VoiceDialogText(ctx, f.owner, convID, "первая реплика", noop); err != nil {
+		t.Fatalf("turn 1: %v", err)
+	}
+	now = now.Add(11 * time.Minute)
+	if err := f.food.VoiceDialogText(ctx, f.owner, convID, "вторая реплика", noop); err != nil {
+		t.Fatalf("turn 2: %v", err)
+	}
+	last := chat.request(chat.requestCount() - 1)
+	for _, m := range last.Messages {
+		if strings.Contains(m.Content, "первая реплика") {
+			t.Errorf("history survived the TTL: %+v", last.Messages)
+		}
+	}
+	if len(last.Messages) != 2 {
+		t.Errorf("messages after TTL = %d, want system+user", len(last.Messages))
+	}
+}
+
+// TestVoiceDialogAudioTurn: a spoken turn is segmented, partials stream,
+// the transcript becomes the user turn.
+func TestVoiceDialogAudioTurn(t *testing.T) {
+	chat := &dialogFakeChat{rounds: [][]agent.StreamDelta{
+		{{Content: "Записала."}},
+	}}
+	f := dialogFixture(t, chat)
+	convID := openDialog(t, f, "home")
+	defer f.food.CloseVoiceDialog(f.owner, convID)
+	var events []food.VoiceDialogEvent
+	err := f.food.VoiceDialogAudio(context.Background(), f.owner, convID, voiceFrames(5, 5, 4), func(e food.VoiceDialogEvent) { events = append(events, e) })
+	if err != nil {
+		t.Fatalf("audio turn: %v", err)
+	}
+	var sawFinal string
+	for _, e := range events {
+		if e.Type == food.EventCustom && e.Name == food.CustomTranscriptFinal {
+			sawFinal = e.Value.(map[string]string)["text"]
+		}
+	}
+	if sawFinal != "кончилось молоко а ещё хлеб" {
+		t.Errorf("transcript_final = %q, events = %v", sawFinal, eventTypes(events))
+	}
+	if types := eventTypes(events); types[len(types)-1] != "RUN_FINISHED" {
+		t.Errorf("events = %v, want RUN_FINISHED last", types)
+	}
+}
+
+// TestVoiceDialogOnePerUser: a second open dialog of the same user is
+// refused until the first closes.
+func TestVoiceDialogOnePerUser(t *testing.T) {
+	chat := &dialogFakeChat{}
+	f := dialogFixture(t, chat)
+	convID := openDialog(t, f, "home")
+	if _, err := f.food.OpenVoiceDialog(context.Background(), f.owner, f.space, "home", f.monday, "", nil); err == nil {
+		t.Fatal("second dialog opened, want refusal")
+	} else if code := voiceErrCode(t, err); code != food.VoiceRateLimit {
+		t.Errorf("code = %s, want rate_limited", code)
+	}
+	f.food.CloseVoiceDialog(f.owner, convID)
+	if _, err := f.food.OpenVoiceDialog(context.Background(), f.owner, f.space, "home", f.monday, "", nil); err != nil {
+		t.Fatalf("open after close: %v", err)
+	}
+}

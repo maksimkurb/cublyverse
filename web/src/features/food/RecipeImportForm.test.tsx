@@ -2,7 +2,7 @@ import { fireEvent, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { renderWithHost } from "../../test/render";
-import { useCreateRecipeImport, useRecipeImport } from "./data";
+import { useRecipeImport } from "./data";
 import { importStatusLabel } from "./catalog";
 import { RecipeImportForm } from "./RecipeImportForm";
 

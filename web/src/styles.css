@@ -4152,6 +4152,24 @@ a.wish-link:focus-visible {
   font-size: 15px;
 }
 
+.food-onboarding__progress {
+  display: flex;
+  gap: 4px;
+  margin: 4px 0 2px;
+}
+
+.food-onboarding__seg {
+  flex: 1;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--track);
+}
+
+.food-onboarding__seg.is-done {
+  background: var(--lime);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
 .food-prefs__actions {
   display: flex;
   flex-wrap: wrap;

@@ -4,8 +4,9 @@ import type { FoodIngredientRef, FoodMeal, FoodMemberPrefs, FoodPlannedMeal, Foo
 import { describeApiError } from "../../api/errors";
 import { useHost, useHostBackButton } from "../../host/HostContext";
 import { navigate } from "../../router/router";
-import { Button, Checkbox, Notice, SelectField, Switch, TextField } from "../../ui/controls";
+import { Button, Checkbox, Notice, SelectField, Skeleton, Switch, TextField } from "../../ui/controls";
 import {
+  IconBack,
   IconBell,
   IconBox,
   IconEdit,
@@ -798,12 +799,15 @@ export const SECTION_TITLES: Record<FoodSettingsSection, string> = {
 /** One subpage: a back row with the host back button and the section. */
 function SectionPage({ title, onBack, children }: { title: string; onBack: () => void; children: ReactNode }) {
   useHostBackButton(onBack);
+  const host = useHost();
   return (
     <div className="food-settings__page">
       <header className="food-recipeview__head">
-        <button type="button" className="cv-iconbtn" aria-label="Назад к настройкам" onClick={onBack}>
-          <span aria-hidden="true">←</span>
-        </button>
+        {!host.isTelegram && (
+          <button type="button" className="cv-iconbtn" aria-label="Назад к настройкам" onClick={onBack}>
+            <IconBack />
+          </button>
+        )}
         <h2 className="food-recipeview__title">{title}</h2>
       </header>
       {children}
@@ -833,13 +837,10 @@ export function SettingsPanel({
   // handler afterwards, so it wins while it is mounted.
   const goHome = () => navigate("/food");
   useHostBackButton(goHome);
+  const host = useHost();
 
   if (prefs.isPending || myPrefs.isPending) {
-    return (
-      <p className="page__state" role="status">
-        Загрузка…
-      </p>
-    );
+    return <Skeleton rows={4} />;
   }
   if (prefs.isError || myPrefs.isError || !prefs.data || !myPrefs.data) {
     return (
@@ -897,9 +898,11 @@ export function SettingsPanel({
   return (
     <div className="food-settings__page food-settings__root">
       <header className="food-recipeview__head">
-        <button type="button" className="cv-iconbtn" aria-label="Назад" onClick={goHome}>
-          <span aria-hidden="true">←</span>
-        </button>
+        {!host.isTelegram && (
+          <button type="button" className="cv-iconbtn" aria-label="Назад" onClick={goHome}>
+            <IconBack />
+          </button>
+        )}
         <h2 className="food-recipeview__title">Настройки</h2>
       </header>
       <div className="cv-rows" role="group" aria-label="Настройки">

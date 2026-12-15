@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useState } from "react";
 
 import type { FoodMeal, FoodPlanAlternative, FoodRecipeSummary } from "../../api/client";
 import { describeApiError } from "../../api/errors";
-import { Button, EmptyState, Notice, TextField } from "../../ui/controls";
+import { Button, EmptyState, Notice, Skeleton, TextField } from "../../ui/controls";
 import { Photo } from "../../ui/photo";
 import { cuisineLabel, equipmentLabel, haveLine, importStatusLabel, labelName, proteinLabel, ratingLine, variantsLine } from "./catalog";
 import { useFoodRecipe, useFoodSearch } from "./data";
@@ -445,11 +445,7 @@ export function CatalogPanel({ workspaceId, choose = null }: { workspaceId: stri
         </ul>
       )}
 
-      {!showCandidates && !candidatesLoading && search.isPending && items.length === 0 && (
-        <p className="page__state" role="status">
-          Ищем рецепты…
-        </p>
-      )}
+      {!showCandidates && !candidatesLoading && search.isPending && items.length === 0 && <Skeleton rows={3} card />}
       {!showCandidates && !candidatesLoading && search.isError && (
         <Notice tone="error">
           <span>Не удалось найти рецепты: {describeApiError(search.error)}</span>

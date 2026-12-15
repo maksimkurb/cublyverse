@@ -1,8 +1,9 @@
 import { useState } from "react";
 
 import type { FoodMeal, FoodPlanEntry } from "../../api/client";
-import { useHostBackButton } from "../../host/HostContext";
+import { useHost, useHostBackButton } from "../../host/HostContext";
 import { usePageTitle } from "../../router/router";
+import { IconBack } from "../../ui/icons";
 import type { CardPlanEntry } from "./RecipeCard";
 import { RecipeCardContent } from "./RecipeCard";
 
@@ -39,6 +40,7 @@ export function RecipeView({
   onClose: () => void;
 }) {
   useHostBackButton(onClose);
+  const host = useHost();
   const [title, setTitle] = useState("Рецепт");
   usePageTitle(title);
 
@@ -50,9 +52,11 @@ export function RecipeView({
   return (
     <div className="page food-recipeview">
       <header className="food-recipeview__head">
-        <button type="button" className="cv-iconbtn" aria-label="Назад" onClick={onClose}>
-          <span aria-hidden="true">←</span>
-        </button>
+        {!host.isTelegram && (
+          <button type="button" className="cv-iconbtn" aria-label="Назад" onClick={onClose}>
+            <IconBack />
+          </button>
+        )}
         <h2 className="food-recipeview__title">{title}</h2>
       </header>
       <div className="food-recipeview__hero">

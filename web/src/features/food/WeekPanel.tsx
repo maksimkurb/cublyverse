@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { FoodGenerationJob, FoodMeal, FoodPlanEntry } from "../../api/client";
 import { describeApiError } from "../../api/errors";
 import { useHost } from "../../host/HostContext";
-import { Button, EmptyState, Menu, Notice, Segmented, Sheet, type MenuItem } from "../../ui/controls";
+import { Button, EmptyState, Menu, Notice, Segmented, Sheet, Skeleton, type MenuItem } from "../../ui/controls";
 import { Lightbox, Photo } from "../../ui/photo";
 import { pushToast } from "../../ui/toasts";
 import { plural } from "./units";
@@ -603,11 +603,7 @@ export function WeekPanel({
 
       <ProposalsSection workspaceId={workspaceId} />
 
-      {plan.isPending && (
-        <p className="page__state" role="status">
-          Загрузка…
-        </p>
-      )}
+      {plan.isPending && <Skeleton rows={3} />}
       {plan.isError && (
         <Notice tone="error">
           <span>Не удалось загрузить неделю: {plan.error?.message ?? "неизвестная ошибка"}</span>

@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { FoodIngredientRef, FoodPantryItem } from "../../api/client";
 import { describeApiError } from "../../api/errors";
 import { useHost } from "../../host/HostContext";
-import { Button, EmptyState, Notice, SelectField, Sheet, TextField } from "../../ui/controls";
+import { Button, EmptyState, Notice, SelectField, Sheet, Skeleton, TextField } from "../../ui/controls";
 import {
   useAdjustFoodPantry,
   useCreateFoodPantry,
@@ -538,11 +538,7 @@ export function PantryPanel({ workspaceId }: { workspaceId: string }) {
           </Button>
         </Notice>
       )}
-      {pantry.isPending && (
-        <p className="page__state" role="status">
-          Загрузка…
-        </p>
-      )}
+      {pantry.isPending && <Skeleton rows={4} />}
       {pantry.isError && (
         <Notice tone="error">
           <span>Не удалось загрузить «Дома»: {describeApiError(pantry.error)}</span>

@@ -9,6 +9,7 @@ import type {
 import { describeApiError } from "../../api/errors";
 import { useHost, useHostBackButton } from "../../host/HostContext";
 import { Button, Checkbox, Notice, Sheet, TextField } from "../../ui/controls";
+import { IconBack } from "../../ui/icons";
 import { pushToast } from "../../ui/toasts";
 import {
   asFoodConflict,
@@ -129,9 +130,11 @@ export function ReplaceSearch({
   return (
     <div className="food-replace">
       <header className="food-recipeview__head">
-        <button type="button" className="cv-iconbtn" aria-label="Назад" onClick={onClose}>
-          <span aria-hidden="true">←</span>
-        </button>
+        {!host.isTelegram && (
+          <button type="button" className="cv-iconbtn" aria-label="Назад" onClick={onClose}>
+            <IconBack />
+          </button>
+        )}
         <h2 className="food-recipeview__title">{`Заменить: ${mealLabel(slot).toLowerCase()}`}</h2>
       </header>
       {unsafe ? (

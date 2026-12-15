@@ -37,6 +37,14 @@ export function Logo({ size = 30 }: { size?: number }) {
   );
 }
 
+export function IconBack(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M19 12H5m6-6-6 6 6 6" />
+    </Icon>
+  );
+}
+
 export function IconBell(props: IconProps) {
   return (
     <Icon {...props}>

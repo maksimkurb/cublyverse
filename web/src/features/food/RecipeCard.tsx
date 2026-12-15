@@ -7,7 +7,7 @@ import type {
 } from "../../api/client";
 import { describeApiError } from "../../api/errors";
 import { useHost } from "../../host/HostContext";
-import { Button, Checkbox, Notice, Sheet, TextField } from "../../ui/controls";
+import { Button, Checkbox, Notice, Sheet, Skeleton, TextField } from "../../ui/controls";
 import { pushToast } from "../../ui/toasts";
 import {
   allergenLabel,
@@ -677,11 +677,7 @@ export function RecipeCardContent({
   return (
     <>
       <div className="cv-form food-card">
-        {card.isPending && (
-          <p className="page__state" role="status">
-            Открываем рецепт…
-          </p>
-        )}
+        {card.isPending && <Skeleton rows={2} card />}
         {card.isError && (
           <Notice tone="error">
             <span>Не удалось открыть рецепт: {card.error?.message ?? "неизвестная ошибка"}</span>

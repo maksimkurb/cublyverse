@@ -9,6 +9,7 @@ import type { HostBridge } from "./host/types";
 import ProfileScreen from "./profile/ProfileScreen";
 import { useRoute } from "./router/router";
 import { AppShell, homeRoute } from "./ui/AppShell";
+import { Skeleton } from "./ui/controls";
 import { ToastHost } from "./ui/toasts";
 
 /** Query client shared by every screen. */
@@ -47,13 +48,7 @@ function RoutedScreen() {
 
   return (
     <AppShell route={route === "/tokens" ? "/profile" : route}>
-      <Suspense
-        fallback={
-          <p className="page__state" role="status">
-            Загрузка…
-          </p>
-        }
-      >
+      <Suspense fallback={<Skeleton rows={4} />}>
         <Screen />
       </Suspense>
     </AppShell>

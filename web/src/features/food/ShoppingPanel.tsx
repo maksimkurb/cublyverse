@@ -4,7 +4,7 @@ import type { FoodIngredientRef, FoodShoppingLine, FoodShoppingManualCreate } fr
 import { api } from "../../api/client";
 import { describeApiError } from "../../api/errors";
 import { useHost } from "../../host/HostContext";
-import { Button, Checkbox, EmptyState, Menu, Notice, Sheet, TextField } from "../../ui/controls";
+import { Button, Checkbox, EmptyState, Menu, Notice, Sheet, Skeleton, TextField } from "../../ui/controls";
 import { pushToast } from "../../ui/toasts";
 import { IngredientNameField, parseQtyInput, QtyChips, UnitField } from "./IngredientField";
 import {
@@ -536,11 +536,7 @@ export function ShoppingPanel({
         </Notice>
       )}
 
-      {shopping.isPending && (
-        <p className="page__state" role="status">
-          Загрузка…
-        </p>
-      )}
+      {shopping.isPending && <Skeleton rows={4} />}
       {shopping.isError && (
         <Notice tone="error">
           <span>Не удалось загрузить «Купить»: {describeApiError(shopping.error)}</span>

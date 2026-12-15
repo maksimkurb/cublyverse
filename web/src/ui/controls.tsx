@@ -416,6 +416,20 @@ export function Notice({
   );
 }
 
+/** Loading placeholder echoing real rows/cards; announced once, sr-only. */
+export function Skeleton({ rows = 3, card = false }: { rows?: number; card?: boolean }) {
+  return (
+    <div className="cv-skel-list" aria-busy="true">
+      <span className="cv-sr-only" role="status">
+        Загрузка…
+      </span>
+      {Array.from({ length: rows }, (_, index) => (
+        <span key={index} className={card ? "cv-skel cv-skel--card" : "cv-skel cv-skel--row"} aria-hidden="true" />
+      ))}
+    </div>
+  );
+}
+
 /** What a list shows when it has nothing to show. */
 export function EmptyState({ title, children }: { title: string; children?: ReactNode }) {
   return (

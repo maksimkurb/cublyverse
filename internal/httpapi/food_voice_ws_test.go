@@ -208,11 +208,13 @@ func TestFoodVoiceWsDialog(t *testing.T) {
 	}
 	defer conn.Close()
 
-	// One dialog per user: a second socket is refused while this one lives.
-	if conn2, err := voiceWsDial(t, server.URL, space, host, "good"); err == nil {
-		_ = conn2.Close()
-		t.Error("second dialog: dial succeeded, want refusal")
+	// A second socket of the same user is accepted (phone + desktop, a
+	// reconnect after a silent drop); the dialog cap evicts the oldest.
+	conn2, err := voiceWsDial(t, server.URL, space, host, "good")
+	if err != nil {
+		t.Fatalf("second dialog: %v", err)
 	}
+	_ = conn2.Close()
 
 	voiceWsSend(t, conn, map[string]any{"type": "text", "text": "надо купить молоко"})
 	var proposalID string

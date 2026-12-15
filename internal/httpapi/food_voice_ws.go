@@ -99,7 +99,7 @@ func (h *handlers) foodVoiceWs(w http.ResponseWriter, r *http.Request) {
 		case errors.Is(err, workspace.ErrNotFound):
 			writeError(w, http.StatusNotFound, codeNotFound, msgWorkspaceNotFound)
 		case errors.As(err, &verr) && verr.Code == food.VoiceRateLimit:
-			writeError(w, http.StatusConflict, codeConflict, "Голосовой диалог уже открыт")
+			writeError(w, http.StatusConflict, codeConflict, "Слишком много голосовых диалогов")
 		case errors.As(err, &verr):
 			writeError(w, http.StatusServiceUnavailable, codeUnavailable, "Голос не настроен на сервере")
 		case errors.As(err, &invalid):

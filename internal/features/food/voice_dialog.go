@@ -28,6 +28,10 @@ import (
 	"github.com/maksimkurb/cublyverse/internal/workspace"
 )
 
+// MaxVoiceDialogsPerUser caps the open voice dialogs of one user; the least
+// recently used one is evicted when a new dialog would exceed it.
+const MaxVoiceDialogsPerUser = 3
+
 // VoiceDialogTTL is how long an idle voice conversation is kept in memory.
 const VoiceDialogTTL = 10 * time.Minute
 
@@ -193,14 +197,29 @@ func (s *Service) OpenVoiceDialog(ctx context.Context, userID, workspaceID, scre
 	s.voiceDialogsMu.Lock()
 	defer s.voiceDialogsMu.Unlock()
 	now := s.now()
+	// A user may keep a few dialogs (phone + desktop, a reload). A socket
+	// that died silently (network switch) stays here until the TTL, so a
+	// new dialog beyond the cap evicts the least recently used one rather
+	// than being refused.
+	var own []string
 	for id, other := range store {
 		if now.Sub(other.lastUsed) > VoiceDialogTTL {
 			delete(store, id)
 			continue
 		}
 		if other.userID == userID {
-			return "", voiceErr(VoiceRateLimit)
+			own = append(own, id)
 		}
+	}
+	for len(own) >= MaxVoiceDialogsPerUser {
+		oldest := 0
+		for i, id := range own {
+			if store[id].lastUsed.Before(store[own[oldest]].lastUsed) {
+				oldest = i
+			}
+		}
+		delete(store, own[oldest])
+		own = append(own[:oldest], own[oldest+1:]...)
 	}
 	store[conv.id] = conv
 	return conv.id, nil

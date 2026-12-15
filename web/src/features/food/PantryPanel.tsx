@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { FoodIngredientRef, FoodPantryItem } from "../../api/client";
 import { describeApiError } from "../../api/errors";
 import { useHost } from "../../host/HostContext";
-import { Button, EmptyState, Menu, Notice, SelectField, Sheet, TextField } from "../../ui/controls";
+import { Button, EmptyState, Notice, SelectField, Sheet, TextField } from "../../ui/controls";
 import {
   useAdjustFoodPantry,
   useCreateFoodPantry,
@@ -49,12 +49,10 @@ type Level = "have" | "low" | "out";
 
 interface PantryActions {
   mark: (item: FoodPantryItem, level: Level) => void;
-  step: (item: FoodPantryItem, delta: number) => void;
-  erase: (item: FoodPantryItem) => void;
   onEdit: (item: FoodPantryItem) => void;
 }
 
-/** One «Дома» row: name, quantity, a level chip that cycles, and a menu. */
+/** One «Дома» row: name, quantity and a level chip that cycles on tap. */
 function PantryRow({ item, today, actions }: { item: FoodPantryItem; today: string; actions: PantryActions }) {
   const badge = expiryBadge(item.expires_on, today);
   const unrecognised = isUnrecognisedPantry(item);
@@ -80,15 +78,6 @@ function PantryRow({ item, today, actions }: { item: FoodPantryItem; today: stri
         >
           {LEVEL_NAMES[item.level] ?? item.level}
         </button>
-        <Menu
-          label={`Действия: ${item.name}`}
-          items={[
-            { label: "−1", onSelect: () => actions.step(item, -1) },
-            { label: "+1", onSelect: () => actions.step(item, 1) },
-            { label: "Изменить", onSelect: () => actions.onEdit(item) },
-            { label: "Убрать из «Дома»", danger: true, onSelect: () => actions.erase(item) },
-          ]}
-        />
       </div>
       {(unrecognised || badge || item.expires_on) && (
         <p className="food-pantry__sub">
@@ -117,10 +106,54 @@ function EditPantrySheet({
 }) {
   const host = useHost();
   const update = useUpdateFoodPantry();
+  const remove = useDeleteFoodPantry();
   const [qty, setQty] = useState(item.qty === null ? "" : String(item.qty));
   const [unit, setUnit] = useState(item.unit ?? "");
   const [location, setLocation] = useState<string>(item.location);
   const [expires, setExpires] = useState(item.expires_on ?? "");
+
+  /** The stepper edits the quantity field; «Сохранить» writes it. */
+  async function stepQty(delta: number) {
+    const trimmed = qty.trim();
+    const parsed = trimmed === "" ? 0 : Number(trimmed.replace(",", "."));
+    if (!(Number.isFinite(parsed) && parsed >= 0)) {
+      await host.showAlert("Количество — число от 0.");
+      return;
+    }
+    setQty(String(Math.max(0, parsed + delta)));
+  }
+
+  async function erase() {
+    if (!(await host.showConfirm(`Убрать «${item.name}» из «Дома»?`))) {
+      return;
+    }
+    if (!online) {
+      await enqueueFoodOp({
+        opId: newOpId(),
+        at: Date.now(),
+        kind: "pantry.delete",
+        label: `${item.name}: убрать`,
+        spaceId: workspaceId,
+        targetId: item.id,
+      });
+      onQueued("Без сети: удаление уйдёт, когда появится связь.");
+      onClose();
+      return;
+    }
+    try {
+      await remove.mutateAsync({ params: { path: { id: workspaceId, pid: item.id } } });
+      host.haptic("success");
+      onClose();
+    } catch (cause) {
+      host.haptic("error");
+      if (isRowDeletedError(cause)) {
+        onQueued("Строка удалена.");
+        onClose();
+        return;
+      }
+      await host.showAlert(`Не удалось убрать: ${describeApiError(cause)}`);
+    }
+  }
 
   async function save() {
     const trimmedQty = qty.trim();
@@ -168,9 +201,26 @@ function EditPantrySheet({
     }
   }
 
+  const stepperNum = qty.trim() === "" ? null : Number(qty.trim().replace(",", "."));
+  const stepperLabel =
+    stepperNum !== null && Number.isFinite(stepperNum) && stepperNum >= 0
+      ? formatNeed(stepperNum, unit || null)
+      : qty.trim() === ""
+        ? "без количества"
+        : qty.trim();
+
   return (
     <Sheet title={`Изменить: ${item.name}`} onClose={onClose}>
       <TextField label="Количество" inputMode="decimal" value={qty} placeholder="Без количества — пусто" onChange={(event) => setQty(event.target.value)} />
+      <div className="food-pantry__stepper" role="group" aria-label={`Количество: ${item.name}`}>
+        <Button size="s" variant="ghost" aria-label={`Меньше: ${item.name}`} onClick={() => void stepQty(-1)}>
+          −1
+        </Button>
+        <span className="food-pantry__stepper-value">{stepperLabel}</span>
+        <Button size="s" variant="ghost" aria-label={`Больше: ${item.name}`} onClick={() => void stepQty(1)}>
+          +1
+        </Button>
+      </div>
       <UnitField label="Единица" value={unit} onChange={setUnit} />
       <SelectField label="Место" value={location} onChange={(event) => setLocation(event.target.value)}>
         {(Object.keys(LOCATION_NAMES) as Array<keyof typeof LOCATION_NAMES>).map((code) => (
@@ -183,6 +233,9 @@ function EditPantrySheet({
       <div className="food-dialog__actions">
         <Button variant="primary" loading={update.isPending} onClick={() => void save()}>
           Сохранить
+        </Button>
+        <Button variant="danger" loading={remove.isPending} onClick={() => void erase()}>
+          Убрать из «Дома»
         </Button>
       </div>
     </Sheet>
@@ -467,51 +520,6 @@ export function PantryPanel({ workspaceId }: { workspaceId: string }) {
     }
   }
 
-  async function step(item: FoodPantryItem, delta: number) {
-    if (!online) {
-      await enqueueFoodOp({
-        opId: newOpId(),
-        at: Date.now(),
-        kind: "pantry.adjust",
-        label: `${item.name} ${delta > 0 ? "+1" : "−1"}`,
-        spaceId: workspaceId,
-        targetId: item.id,
-        delta,
-      });
-      setMessage("Без сети: изменение уйдёт, когда появится связь.");
-      const ops = await listFoodOps();
-      setQueued(ops.filter((op) => op.spaceId === workspaceId).length);
-      return;
-    }
-    try {
-      await adjust.mutateAsync({
-        params: { path: { id: workspaceId, pid: item.id } },
-        body: { op_id: newOpId(), delta },
-      });
-      host.haptic("selection");
-    } catch (cause) {
-      host.haptic("error");
-      if (isRowDeletedError(cause)) {
-        setMessage("Строка удалена.");
-        return;
-      }
-      await host.showAlert(`Не удалось изменить количество: ${describeApiError(cause)}`);
-    }
-  }
-
-  async function erase(item: FoodPantryItem) {
-    if (!(await host.showConfirm(`Убрать «${item.name}» из «Дома»?`))) {
-      return;
-    }
-    try {
-      await remove.mutateAsync({ params: { path: { id: workspaceId, pid: item.id } } });
-      host.haptic("success");
-    } catch (cause) {
-      host.haptic("error");
-      await host.showAlert(`Не удалось убрать: ${describeApiError(cause)}`);
-    }
-  }
-
   return (
     <div className="food-pantry">
       <AddPantryForm workspaceId={workspaceId} online={online} onQueued={setMessage} />
@@ -553,7 +561,7 @@ export function PantryPanel({ workspaceId }: { workspaceId: string }) {
             <h2 className="page__subtitle">{group.title}</h2>
             <ul className="card-list" aria-label={`Дома: ${group.title}`}>
               {group.items.map((item) => (
-                <PantryRow key={item.id} item={item} today={today} actions={{ mark, step, erase, onEdit: setEditing }} />
+                <PantryRow key={item.id} item={item} today={today} actions={{ mark, onEdit: setEditing }} />
               ))}
             </ul>
           </section>

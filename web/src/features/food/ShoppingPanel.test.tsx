@@ -186,7 +186,7 @@ describe("ShoppingPanel", () => {
     expect(typeof call.body.op_id).toBe("string");
   });
 
-  it("hides a row and restores it from «Показать скрытые»", async () => {
+  it("has no per-row menu: the row itself opens the edit sheet, which hides the row", async () => {
     shoppingMock.mockReturnValue(
       castQuery({ week: WEEK, lines: [line({ name: "Морковь" })] }),
     );
@@ -195,11 +195,32 @@ describe("ShoppingPanel", () => {
     const host = makeFakeHost();
     renderWithHost(<ShoppingPanel workspaceId="space-1" />, host);
 
-    fireEvent.click(screen.getByRole("button", { name: "Действия: Морковь" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: "Скрыть" }));
+    expect(screen.queryByRole("button", { name: "Действия: Морковь" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Исправить: Морковь" }));
+    fireEvent.click(screen.getByRole("button", { name: "Скрыть строку" }));
     await waitFor(() => expect(override).toHaveBeenCalledTimes(1));
     const call = override.mock.calls[0]?.[0] as { body: { hidden: boolean; week: string } };
     expect(call.body.hidden).toBe(true);
+    expect(call.body.week).toBe(WEEK);
+  });
+
+  it("returns a hidden row to the list from the edit sheet", async () => {
+    shoppingMock.mockReturnValue(
+      castQuery({ week: WEEK, lines: [line({ name: "Морковь", hidden: true })] }),
+    );
+    const override = vi.fn().mockResolvedValue({});
+    overrideMock.mockReturnValue(castMutation(override));
+    const host = makeFakeHost();
+    renderWithHost(<ShoppingPanel workspaceId="space-1" />, host);
+
+    fireEvent.click(screen.getByRole("button", { name: "Действия списка" }));
+    fireEvent.click(screen.getByRole("menuitemcheckbox", { name: /Показать скрытые/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Исправить: Морковь" }));
+    expect(screen.queryByRole("button", { name: "Скрыть строку" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Вернуть в список" }));
+    await waitFor(() => expect(override).toHaveBeenCalledTimes(1));
+    const call = override.mock.calls[0]?.[0] as { body: { hidden: boolean; week: string } };
+    expect(call.body.hidden).toBe(false);
     expect(call.body.week).toBe(WEEK);
   });
 

@@ -106,7 +106,6 @@ function ToastItem({ toast }: { toast: Toast }) {
   return (
     <li
       className="cv-toast"
-      role="status"
       data-toast-id={toast.id}
       onTouchStart={(event) => {
         const touch = event.touches[0];

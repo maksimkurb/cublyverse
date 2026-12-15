@@ -55,6 +55,7 @@ export function Button({
       aria-busy={loading || undefined}
       {...rest}
     >
+      {loading && <span className="cv-btn__spinner" aria-hidden="true" />}
       {children}
     </button>
   );

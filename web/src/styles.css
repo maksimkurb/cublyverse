@@ -80,6 +80,7 @@
   --side-text: #ffffff;
   --violet-soft: #e9e6ff;
   --violet-ink: #3b2fb8;
+  --focus: var(--violet);
   --danger: #b3261e;
   --backdrop: rgb(21 23 28 / 55%);
 
@@ -133,6 +134,7 @@
   --side-text: #f3f4ef;
   --violet-soft: #2a2660;
   --violet-ink: #cfcaff;
+  --focus: var(--violet-ink);
   --danger: #ff8a80;
   --backdrop: rgb(0 0 0 / 65%);
 }
@@ -187,7 +189,7 @@ ul {
 }
 
 :focus-visible {
-  outline: 3px solid var(--violet);
+  outline: 3px solid var(--focus);
   outline-offset: 2px;
 }
 
@@ -263,7 +265,8 @@ ul {
   white-space: nowrap;
   transition:
     transform 80ms ease,
-    box-shadow 80ms ease;
+    box-shadow 80ms ease,
+    background-color 120ms ease;
 }
 
 .cv-btn--s {
@@ -317,6 +320,49 @@ ul {
   cursor: default;
 }
 
+/* Pressed feedback beyond the primary lift (see .cv-btn--primary above). */
+.cv-btn:not(.cv-btn--primary):active:not(:disabled) {
+  background: var(--track);
+}
+
+.cv-btn--solid:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+/* Loading keeps its label; the ring sits before it without resizing a
+   block button. Reduced motion stops the spin (static ring). */
+.cv-btn__spinner {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: cv-spin 700ms linear infinite;
+}
+
+@keyframes cv-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (hover: hover) {
+  .cv-btn:not(:disabled):hover {
+    background: var(--track);
+  }
+
+  .cv-btn--primary:not(:disabled):hover {
+    background: var(--lime);
+    filter: brightness(0.96);
+  }
+
+  .cv-btn--solid:not(:disabled):hover {
+    background: var(--solid-bg);
+    filter: brightness(1.25);
+  }
+}
+
 .cv-iconbtn {
   display: inline-flex;
   flex: none;
@@ -329,11 +375,22 @@ ul {
   border-radius: var(--radius);
   background: var(--surface);
   color: var(--text);
+  transition: background-color 120ms ease;
 }
 
 .cv-iconbtn:disabled {
   opacity: 0.4;
   cursor: default;
+}
+
+.cv-iconbtn:active:not(:disabled) {
+  background: var(--track);
+}
+
+@media (hover: hover) {
+  .cv-iconbtn:not(:disabled):hover {
+    background: var(--track);
+  }
 }
 
 /* ---------- Fields ---------- */
@@ -461,7 +518,7 @@ ul {
 .cv-segmented__item {
   position: relative;
   flex: 1 1 0;
-  min-height: 34px;
+  min-height: 40px;
   padding: 0 8px;
   border: 1.5px solid transparent;
   border-radius: 7px;
@@ -545,6 +602,12 @@ ul {
   inset: 0;
   z-index: var(--z-sheet-backdrop);
   background: var(--backdrop);
+  transition: opacity 220ms ease;
+}
+
+.cv-sheet__backdrop[data-starting-style],
+.cv-sheet__backdrop[data-ending-style] {
+  opacity: 0;
 }
 
 .cv-sheet {
@@ -561,6 +624,29 @@ ul {
   background: var(--bg);
   color: var(--text);
   font-family: var(--font-text);
+  transition:
+    transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    opacity 220ms ease;
+}
+
+/* Grab handle on phone sheets; hidden on the centred wide dialog. */
+.cv-sheet::before {
+  content: "";
+  position: absolute;
+  top: 6px;
+  left: 50%;
+  z-index: 1;
+  width: 36px;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--line-soft);
+  transform: translateX(-50%);
+}
+
+.cv-sheet[data-starting-style],
+.cv-sheet[data-ending-style] {
+  opacity: 0;
+  transform: translateY(28px);
 }
 
 .cv-sheet__head {
@@ -569,7 +655,7 @@ ul {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 10px 12px 8px;
+  padding: 16px 12px 8px;
 }
 
 .cv-sheet__title {
@@ -599,6 +685,15 @@ ul {
     transform: translate(-50%, -50%);
   }
 
+  .cv-sheet::before {
+    display: none;
+  }
+
+  .cv-sheet[data-starting-style],
+  .cv-sheet[data-ending-style] {
+    transform: translate(-50%, -46%) scale(0.98);
+  }
+
   .cv-sheet__head {
     padding: 18px 20px 10px;
   }
@@ -606,6 +701,48 @@ ul {
   .cv-sheet__body {
     padding: 6px 20px 20px;
   }
+}
+
+/* Loading skeletons: shapes echo the real rows/cards; the shimmer is a
+   gradient sweep, stilled by the global reduced-motion rule. */
+.cv-skel {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--radius);
+  background: var(--track);
+}
+
+.cv-skel::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--surface) 60%, transparent), transparent);
+  transform: translateX(-100%);
+  animation: cv-skel-sweep 1.4s ease-in-out infinite;
+}
+
+@keyframes cv-skel-sweep {
+  to {
+    transform: translateX(100%);
+  }
+}
+
+.cv-skel-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cv-skel--row {
+  height: 52px;
+}
+
+.cv-skel--card {
+  height: 120px;
+  border-radius: var(--radius-card);
 }
 
 /* ---------- Shell and navigation ---------- */
@@ -675,6 +812,15 @@ ul {
   border-color: var(--line-strong);
   background: var(--lime);
   color: var(--ink);
+}
+
+.cv-nav__item:active .cv-nav__icon {
+  background: var(--track);
+}
+
+.cv-nav__item[aria-current="page"]:active .cv-nav__icon {
+  background: var(--lime);
+  filter: brightness(0.94);
 }
 
 @media (min-width: 860px) {
@@ -1031,8 +1177,9 @@ ul {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  min-height: 44px;
+  min-height: 48px;
   font-weight: 600;
+  cursor: pointer;
 }
 
 /* ---------- Tokens ---------- */
@@ -1121,14 +1268,19 @@ ul {
   font-size: 12px;
 }
 
-.badge {
+.badge,
+.pill {
   flex: none;
   padding: 3px 8px;
   border: 1px solid var(--line-soft);
-  border-radius: 6px;
+  border-radius: 999px;
   color: var(--muted);
   font-size: 12px;
   font-weight: 500;
+}
+
+.badge {
+  border-radius: 6px;
 }
 
 .badge--on {
@@ -1605,8 +1757,13 @@ button.craft-swatch--photo {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  * {
+  *,
+  *::before,
+  *::after {
     transition: none !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
   }
 }
 
@@ -1896,6 +2053,7 @@ button.craft-swatch--photo {
 }
 
 .wish-link {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -1909,6 +2067,14 @@ button.craft-swatch--photo {
   font-size: 12px;
   text-decoration: none;
   overflow-wrap: anywhere;
+}
+
+/* Compact visual; the hit area reaches 44px without growing the chip. */
+.wish-link::after,
+.wish-link__remove::after {
+  content: "";
+  position: absolute;
+  inset: -6px 0;
 }
 
 a.wish-link:hover,
@@ -1932,6 +2098,7 @@ a.wish-link:focus-visible {
 }
 
 .wish-link__remove {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -3036,9 +3203,9 @@ a.wish-link:focus-visible {
 .food-filters__select {
   flex: none;
   width: auto;
-  min-height: 36px;
+  min-height: 44px;
   padding: 0 8px;
-  font-size: 13px;
+  font-size: 16px;
 }
 
 .food-filters .cv-btn[aria-pressed="true"] {
@@ -3286,7 +3453,7 @@ a.wish-link:focus-visible {
   align-items: center;
   gap: 10px;
   padding: 9px 0;
-  border-bottom: 1px solid var(--soft);
+  border-bottom: 1px solid var(--line-soft);
 }
 
 .food-dot {
@@ -3560,7 +3727,7 @@ a.wish-link:focus-visible {
   display: flex;
   align-items: center;
   gap: 8px;
-  min-height: 34px;
+  min-height: 44px;
 }
 
 .food-pantry__text,
@@ -3580,14 +3747,20 @@ a.wish-link:focus-visible {
   cursor: pointer;
 }
 
-/* The row is compact; the hit area stays 44 px. */
+/* The row is compact; the hit area stays 44 px. The 24px box grows by
+   10px on every side inside the now-44px row, so neighbours keep theirs. */
 .food-pantry__text::after,
-.food-shop__text::after,
+.food-shop__text::after {
+  content: "";
+  position: absolute;
+  inset: -5px 0;
+}
+
 .food-shop__main .cv-check::after,
 .food-pantry__main .cv-check::after {
   content: "";
   position: absolute;
-  inset: -4px 0;
+  inset: -10px;
 }
 
 .food-pantry__main .cv-check,
@@ -3640,7 +3813,7 @@ a.wish-link:focus-visible {
   display: flex;
   align-items: center;
   gap: 8px;
-  min-height: 40px;
+  min-height: 44px;
 }
 
 .food-pantry__name {
@@ -3660,11 +3833,24 @@ a.wish-link:focus-visible {
   white-space: nowrap;
 }
 
-/* Group headers inside the dense lists. */
+/* Group headers inside the dense lists: sticky while their group scrolls,
+   with the position count drawn by CSS (the heading text stays clean). */
 .food-shop .page__subtitle,
 .food-pantry .page__subtitle {
+  position: sticky;
+  top: 0;
+  z-index: 2;
   margin: 2px 0;
+  padding: 6px 2px;
+  background: var(--bg);
   font-size: 13px;
+}
+
+.food-shop .page__subtitle[data-count]::after,
+.food-pantry .page__subtitle[data-count]::after {
+  color: var(--muted);
+  font-weight: 400;
+  content: " · " attr(data-count);
 }
 
 .food-pantry__meta {
@@ -3795,6 +3981,11 @@ a.wish-link:focus-visible {
   padding: 14px;
 }
 
+.food-shop--store .food-shop__name,
+.food-shop--store .food-shop__qty {
+  font-size: 18px;
+}
+
 .food-shop--store .food-shop__row--bought {
   display: none;
 }
@@ -3865,8 +4056,9 @@ a.wish-link:focus-visible {
   min-width: 0;
 }
 
+/* 36px visual; the shared ::after hit expansion (-5px) brings it to 46px. */
 .food-mealsday .cv-segmented__item {
-  min-height: 30px;
+  min-height: 36px;
 }
 
 .food-mealsday__off {
@@ -3881,7 +4073,7 @@ a.wish-link:focus-visible {
   align-items: center;
   gap: 8px;
   width: 100%;
-  min-height: 36px;
+  min-height: 44px;
   margin-top: 8px;
   padding: 8px 12px;
   border: 1.5px dashed var(--line);
@@ -3942,6 +4134,7 @@ a.wish-link:focus-visible {
   padding: 4px 0;
   border-bottom: 1px solid var(--line-soft);
   font-size: 15px;
+  cursor: pointer;
 }
 
 .food-switchrow:last-child {
@@ -4032,7 +4225,7 @@ a.wish-link:focus-visible {
   justify-content: center;
   width: 28px;
   height: 28px;
-  border: 1.5px solid var(--border);
+  border: var(--border);
   border-radius: 50%;
   background: var(--surface);
   color: var(--ink);
@@ -4055,7 +4248,7 @@ a.wish-link:focus-visible {
   justify-content: space-between;
   gap: 8px;
   padding: 8px 12px;
-  border: 1.5px solid var(--border);
+  border: var(--border);
   border-radius: 10px;
   background: var(--surface);
   box-shadow: var(--lift);
@@ -4104,7 +4297,7 @@ a.wish-link:focus-visible {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 12px 12px 8px;
+  padding: calc(12px + env(safe-area-inset-top)) 12px 8px;
 }
 
 .food-cook__title {
@@ -4335,7 +4528,7 @@ a.wish-link:focus-visible {
   grid-template-columns: auto auto 1fr auto;
   gap: 8px;
   align-items: end;
-  padding: 10px 12px 16px;
+  padding: 10px 12px calc(16px + env(safe-area-inset-bottom));
   background: linear-gradient(transparent, #101216 25%);
 }
 
@@ -4404,7 +4597,7 @@ a.wish-link:focus-visible {
   align-items: center;
   gap: 8px;
   padding: 9px 0;
-  border-bottom: 1px solid var(--soft);
+  border-bottom: 1px solid var(--line-soft);
 }
 
 .food-cook__ingname {
@@ -4470,40 +4663,55 @@ a.wish-link:focus-visible {
   border-radius: var(--radius-card);
   background: var(--surface);
   box-shadow: var(--lift);
+  animation: cv-menu-in 120ms ease;
 }
 
 .cv-menu__item {
   display: flex;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
   min-height: 44px;
-  padding: 0 24px;
+  padding: 0 24px 0 14px;
   border: 0;
   border-radius: var(--radius);
   background: transparent;
   color: var(--text);
   font-size: 14px;
   font-weight: 500;
-  text-align: center;
+  text-align: left;
   white-space: nowrap;
+}
+
+.cv-menu__item:active:not(:disabled) {
+  background: var(--track);
+}
+
+@media (hover: hover) {
+  .cv-menu__item:not(:disabled):hover {
+    background: var(--track);
+  }
+}
+
+@keyframes cv-menu-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
 }
 
 .cv-menu__item[data-danger] {
   color: var(--danger);
 }
 
-/* The label owns the centre of the item; the check of a ticked item is taken
-   out of the flow and drawn just left of the text, so the label never moves
-   whether the item is ticked or not. */
+/* Left-aligned item: the check (when present) sits inline before the text. */
 .cv-menu__label {
-  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .cv-menu__check {
-  position: absolute;
-  top: 50%;
-  right: calc(100% + 6px);
-  transform: translateY(-50%);
+  flex: none;
   color: var(--text);
   font-weight: 700;
 }
@@ -4516,7 +4724,7 @@ a.wish-link:focus-visible {
 .cv-toasts {
   position: fixed;
   right: 12px;
-  bottom: calc(76px + env(safe-area-inset-bottom));
+  bottom: calc(var(--food-tabbar-height) + env(safe-area-inset-bottom));
   left: 12px;
   z-index: var(--z-toast);
   display: flex;
@@ -4536,6 +4744,14 @@ a.wish-link:focus-visible {
   background: var(--surface);
   box-shadow: var(--lift);
   font-size: 14px;
+  animation: cv-toast-in 180ms ease;
+}
+
+@keyframes cv-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
 }
 
 .cv-toast__text {
@@ -4694,6 +4910,18 @@ body:has(.food-voice-fab) .cv-toasts {
   overflow-wrap: anywhere;
 }
 
+.food-tile:active,
+.food-recipe__main:active {
+  background: var(--track);
+}
+
+@media (hover: hover) {
+  .food-tile:hover,
+  .food-recipe__main:hover {
+    background: var(--track);
+  }
+}
+
 /* Week screen, compact: one pager row, inline summary below the days. */
 .food-week {
   gap: 8px;
@@ -4761,7 +4989,7 @@ body:has(.food-voice-fab) .cv-toasts {
 }
 
 .food-tabs .cv-segmented__item {
-  min-height: 40px;
+  min-height: 44px;
   font-size: 13px;
 }
 
@@ -4973,6 +5201,16 @@ button.cv-row {
   cursor: pointer;
 }
 
+button.cv-row:active {
+  background: var(--track);
+}
+
+@media (hover: hover) {
+  button.cv-row:hover {
+    background: var(--track);
+  }
+}
+
 .cv-row__icon {
   display: grid;
   flex: none;
@@ -5036,8 +5274,9 @@ button.cv-row {
 .cv-chip__x {
   display: grid;
   place-items: center;
-  width: 32px;
-  height: 32px;
+  width: 44px;
+  height: 44px;
+  margin: -4px -6px -4px 0;
   border: 0;
   border-radius: 50%;
   background: transparent;
@@ -5136,7 +5375,9 @@ button.cv-row {
 .food-recipeview .food-dock {
   display: flex;
   gap: 8px;
-  bottom: calc(63px + env(safe-area-inset-bottom));
+  /* The sticky nav box measures 63px + safe-area (6+8 padding, 48px item,
+     border); the 76px token carries the FAB gap, hence the offset. */
+  bottom: calc(var(--food-tabbar-height) - 13px + env(safe-area-inset-bottom));
 }
 
 .food-recipeview .food-dock > .cv-btn--primary {

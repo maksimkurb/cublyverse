@@ -72,6 +72,12 @@ func (h *handlers) SearchFoodRecipes(ctx context.Context, request gen.SearchFood
 	if p.RatedByMe != nil {
 		filter.RatedByMe = *p.RatedByMe
 	}
+	if p.Sort != nil {
+		filter.Sort = string(*p.Sort)
+	}
+	if p.Seed != nil {
+		filter.Seed = p.Seed
+	}
 	if p.Cursor != nil {
 		filter.Cursor = *p.Cursor
 	}

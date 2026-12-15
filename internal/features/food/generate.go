@@ -1056,10 +1056,29 @@ func (s *Service) suggestInput(monday, today time.Time, prefs Prefs, p *pool, we
 	return in
 }
 
+// DefaultAlternativesLimit is the classic three replacement candidates.
+const DefaultAlternativesLimit = 3
+
+// MaxAlternativesLimit caps the requested candidate count.
+const MaxAlternativesLimit = 50
+
 // SlotAlternatives ranks the replacements of one slot: the same pool the
 // week planner uses, the standing dish excluded, the best three with
 // different proteins when possible. Nothing is written.
 func (s *Service) SlotAlternatives(ctx context.Context, userID, workspaceID, day, slot string, seed *int64) (Alternatives, error) {
+	return s.SlotAlternativesWithLimit(ctx, userID, workspaceID, day, slot, seed, DefaultAlternativesLimit)
+}
+
+// SlotAlternativesWithLimit is SlotAlternatives with a caller-chosen count
+// (the scrollable replacement list); a count outside 1..MaxAlternativesLimit
+// is invalid, 0 keeps the classic three.
+func (s *Service) SlotAlternativesWithLimit(ctx context.Context, userID, workspaceID, day, slot string, seed *int64, limit int) (Alternatives, error) {
+	if limit == 0 {
+		limit = DefaultAlternativesLimit
+	}
+	if limit < 1 || limit > MaxAlternativesLimit {
+		return Alternatives{}, invalid("Число кандидатов — от 1 до %d.", MaxAlternativesLimit)
+	}
 	if _, err := s.Space(ctx, userID, workspaceID); err != nil {
 		return Alternatives{}, err
 	}
@@ -1143,7 +1162,7 @@ func (s *Service) SlotAlternatives(ctx context.Context, userID, workspaceID, day
 	if seed != nil {
 		useSeed = *seed
 	}
-	ranked := suggest.Alternatives(cands, dayTime, slot, slotLimit(dayTime, slot, prefs), recent, taken, exclude, prefs.CuisinesPrefer, prefs.CuisinesAvoid, effectiveFiberGoal(prefs, BalanceDefault), BalanceDefault, useSeed)
+	ranked := suggest.AlternativesN(cands, dayTime, slot, slotLimit(dayTime, slot, prefs), recent, taken, exclude, prefs.CuisinesPrefer, prefs.CuisinesAvoid, effectiveFiberGoal(prefs, BalanceDefault), BalanceDefault, useSeed, limit)
 	out := Alternatives{Entry: entry, Items: []PlanAlternative{}}
 	for _, a := range ranked {
 		var totalMin *int

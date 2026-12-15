@@ -47,6 +47,42 @@ export function ratingLine(source: RatingSource): string {
   return `${compactCount(source.views)} ${plural(source.views, ["просмотр", "просмотра", "просмотров"])}`;
 }
 
+/** Russian name of a protein kind («курица», «без мяса», …). */
+export function proteinLabel(kind: string): string {
+  switch (kind) {
+    case "chicken":
+      return "курица";
+    case "turkey":
+      return "индейка";
+    case "duck":
+      return "утка";
+    case "goose":
+      return "гусь";
+    case "beef":
+      return "говядина";
+    case "pork":
+      return "свинина";
+    case "lamb":
+      return "баранина";
+    case "rabbit":
+      return "кролик";
+    case "game":
+      return "дичь";
+    case "fish":
+      return "рыба";
+    case "legume":
+      return "бобовые";
+    case "dairy":
+      return "молочное";
+    case "egg":
+      return "яйцо";
+    case "none":
+      return "без мяса";
+    default:
+      return kind;
+  }
+}
+
 /** Russian name of a nutrition label. */
 export function labelName(code: string): string {
   switch (code) {

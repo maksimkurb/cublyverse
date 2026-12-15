@@ -411,8 +411,9 @@ func TestGenerateDayScope(t *testing.T) {
 	if wedLunch == nil {
 		t.Fatal("no Wednesday lunch after the week run")
 	}
-	// Wednesday dinner is cooked history; Tuesday dinner is a planned pork
-	// the scoped run may replace.
+	// Wednesday dinner is cooked history; Tuesday dinner is a planned soup (not
+	// in the dinner pool, so a rewrite always changes it) the scoped run may
+	// replace.
 	if _, err := f.svc.CookPlanSlot(ctx, f.owner, f.space, "2026-12-16", "dinner", food.CookInput{}); err != nil {
 		t.Fatalf("cook Wednesday dinner: %v", err)
 	}
@@ -421,7 +422,7 @@ func TestGenerateDayScope(t *testing.T) {
 	if existingTueDinner == nil {
 		t.Fatal("no Tuesday dinner after the week run")
 	}
-	tueDinner, err := f.svc.SetPlanSlot(ctx, f.owner, f.space, "2026-12-15", "dinner", f.recipes["main-pork"], nil, &existingTueDinner.Version, false, nil)
+	tueDinner, err := f.svc.SetPlanSlot(ctx, f.owner, f.space, "2026-12-15", "dinner", f.recipes["soup-beef"], nil, &existingTueDinner.Version, false, nil)
 	if err != nil {
 		t.Fatalf("prefill Tuesday dinner: %v", err)
 	}
@@ -570,7 +571,7 @@ func TestGenerateSafety(t *testing.T) {
 			t.Fatalf("unsafe dish placed at %s %s", e.Day, e.Slot)
 		}
 	}
-	alts, err := f.svc.SlotAlternatives(ctx, f.owner, f.space, "2026-12-14", "breakfast", seed64(31))
+	alts, err := f.svc.SlotAlternativesWithLimit(ctx, f.owner, f.space, "2026-12-14", "breakfast", seed64(31), 10)
 	if err != nil {
 		t.Fatalf("alternatives: %v", err)
 	}
@@ -816,6 +817,26 @@ func TestGenerateAlternatives(t *testing.T) {
 				t.Errorf("protein %q twice in alternatives", a.ProteinKind)
 			}
 			seen[a.ProteinKind] = true
+		}
+	}
+	// A larger limit returns more than the classic three, without repeats.
+	many, err := f.svc.SlotAlternativesWithLimit(ctx, f.owner, f.space, "2026-12-14", "dinner", seed64(91), 8)
+	if err != nil {
+		t.Fatalf("alternatives with limit: %v", err)
+	}
+	if len(many.Items) <= 3 || len(many.Items) > 8 {
+		t.Fatalf("alternatives with limit = %d, want more than 3 and at most 8", len(many.Items))
+	}
+	seenMany := map[string]bool{}
+	for _, a := range many.Items {
+		if seenMany[a.RecipeID] {
+			t.Fatalf("candidate %q twice with a larger limit", a.RecipeID)
+		}
+		seenMany[a.RecipeID] = true
+	}
+	for _, bad := range []int{-1, 51} {
+		if _, err := f.svc.SlotAlternativesWithLimit(ctx, f.owner, f.space, "2026-12-14", "dinner", seed64(91), bad); err == nil {
+			t.Errorf("alternatives with limit %d = nil error, want invalid", bad)
 		}
 	}
 	// The standing dish is excluded from its own replacements.
@@ -1207,7 +1228,7 @@ func TestBreakfastAlternativesPoolRules(t *testing.T) {
 		t.Fatal(err)
 	}
 	altIDs := func() (map[string]food.PlanAlternative, map[string]bool) {
-		alts, err := f.svc.SlotAlternatives(ctx, f.owner, f.space, "2026-12-14", "breakfast", seed64(31))
+		alts, err := f.svc.SlotAlternativesWithLimit(ctx, f.owner, f.space, "2026-12-14", "breakfast", seed64(31), 10)
 		if err != nil {
 			t.Fatalf("SlotAlternatives: %v", err)
 		}

@@ -3280,7 +3280,11 @@ paths:
         query of several products finds recipes containing all of them, so
         `свекла`, `свёкла` and `буряк` find the same recipes. Without `q` the
         order is `rating_bayes` first; with `q` the score mixes the full-text
-        rank, the share of recognised products and `rating_bayes`. One card per
+        rank, the share of recognised products and `rating_bayes`.
+        `sort=random` shuffles a bounded pool taken in that same order
+        (never `ORDER BY random()` over the whole catalogue): every press
+        with a new `seed` gives a new list from the same filters, and the
+        returned cursor keeps the shuffle for the next pages. One card per
         dish group, with `variants_count` ("ещё N варианта"). Recipes without
         the equipment of the space are hidden by default and counted in
         `hidden_by_equipment`; `all_equipment=false` shows them with
@@ -3356,6 +3360,20 @@ paths:
             format: double
             minimum: 0
             maximum: 1
+        - name: sort
+          in: query
+          required: false
+          description: "`random` shuffles a bounded pool taken in the default order (rating without `q`, text score with `q`) with `seed`; absent keeps the default order."
+          schema:
+            type: string
+            enum: [random]
+        - name: seed
+          in: query
+          required: false
+          description: Deterministic shuffle seed for `sort=random`; the same seed and filters give the same list and pages. Absent draws a fresh seed, which the returned cursor then carries.
+          schema:
+            type: integer
+            format: int64
         - name: cursor
           in: query
           required: false
@@ -4301,11 +4319,12 @@ paths:
       summary: Suggest replacements for a plan slot
       description: |
         Ranks the same candidate pool the week planner uses for one slot and
-        returns the best three with different proteins when possible, each with
-        1–2 reason lines. Unsafe dishes never appear; the standing dish is
-        excluded. Nothing is written, so there is no `409`. `seed` shuffles
-        ties the same way as in the week run; without it the order is random.
-        Session only: a personal access token gets `403`.
+        returns the best candidates (three by default, `limit` up to 50 for
+        the scrollable replacement list) with different proteins first, each
+        with 1–2 reason lines. Unsafe dishes never appear; the standing dish
+        is excluded. Nothing is written, so there is no `409`. `seed`
+        shuffles ties the same way as in the week run; without it the order
+        is random. Session only: a personal access token gets `403`.
       security:
         - bearerAuth: []
         - cookieAuth: []
@@ -7792,7 +7811,7 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/FoodPlanAlternative'
-          description: Up to three replacement candidates with different proteins when possible.
+          description: The ranked replacement candidates (three by default, up to `limit`), different proteins first.
     FoodPlanAlternativesRequest:
       type: object
       additionalProperties: false
@@ -7802,6 +7821,12 @@ components:
           type: integer
           format: int64
           description: Shuffles score ties the same way as in the week run; absent is a random order.
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 50
+          default: 3
+          description: How many candidates to return, best first (different proteins first); absent is the classic three.
 
     FoodWriteoffAction:
       type: string

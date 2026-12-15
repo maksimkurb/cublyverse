@@ -637,6 +637,84 @@ func TestSearchFavoritesOnlyAndRatedByMe(t *testing.T) {
 	}
 }
 
+func TestSearchRandomOrder(t *testing.T) {
+	f := newSearchFixture(t)
+	ctx := context.Background()
+	owner, space := f.space(t)
+
+	full, err := f.svc.SearchRecipes(ctx, owner, space, food.SearchFilter{Limit: 50})
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantSet := titles(full)
+	slices.Sort(wantSet)
+
+	seed := seed64(42)
+	first, err := f.svc.SearchRecipes(ctx, owner, space, food.SearchFilter{Sort: "random", Seed: seed, Limit: 3})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(first.Items) != 3 || first.NextCursor == "" {
+		t.Fatalf("random page 1 = %d items, cursor %q, want a full page with a cursor", len(first.Items), first.NextCursor)
+	}
+	// The same seed and filters give the same shuffle.
+	again, err := f.svc.SearchRecipes(ctx, owner, space, food.SearchFilter{Sort: "random", Seed: seed, Limit: 3})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(titles(first), titles(again)) {
+		t.Fatalf("same seed = %v, want %v", titles(again), titles(first))
+	}
+	// The cursor carries the seed and the offset: the next pages continue
+	// the same shuffle without repeats and cover the whole filtered set.
+	paged := titles(first)
+	cursor := first.NextCursor
+	for cursor != "" {
+		page, err := f.svc.SearchRecipes(ctx, owner, space, food.SearchFilter{Sort: "random", Limit: 3, Cursor: cursor})
+		if err != nil {
+			t.Fatal(err)
+		}
+		paged = append(paged, titles(page)...)
+		cursor = page.NextCursor
+	}
+	if len(paged) != len(setOf(paged)) {
+		t.Fatalf("random pages repeat dishes: %v", paged)
+	}
+	gotSet := append([]string{}, paged...)
+	slices.Sort(gotSet)
+	if !slices.Equal(gotSet, wantSet) {
+		t.Fatalf("random set = %v, want %v (all filters, shuffled)", gotSet, wantSet)
+	}
+
+	// Filters still apply inside the shuffle.
+	lunch, err := f.svc.SearchRecipes(ctx, owner, space, food.SearchFilter{Sort: "random", Seed: seed64(9), Meal: "lunch", Limit: 50})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := sortedTitles(lunch); !slices.Equal(got, []string{"Борщ", "Загадочный суп", "Кабачки с курицей", "Тестовое блюдо"}) {
+		t.Fatalf("random lunch = %v, want the lunch pool only", got)
+	}
+
+	// An unknown sort is invalid.
+	if _, err := f.svc.SearchRecipes(ctx, owner, space, food.SearchFilter{Sort: "newest"}); err == nil {
+		t.Fatal("unknown sort = nil error, want invalid")
+	}
+}
+
+func setOf(in []string) map[string]bool {
+	out := make(map[string]bool, len(in))
+	for _, s := range in {
+		out[s] = true
+	}
+	return out
+}
+
+func sortedTitles(list food.RecipeList) []string {
+	out := titles(list)
+	slices.Sort(out)
+	return out
+}
+
 func TestSearchForeignSpace(t *testing.T) {
 	f := newSearchFixture(t)
 	ctx := context.Background()

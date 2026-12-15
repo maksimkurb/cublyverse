@@ -385,7 +385,7 @@ describe("FoodScreen week", () => {
     expect(screen.getByText(/1\s000 из 1\s049/)).toBeInTheDocument();
   });
 
-  it("replaces a slot from the actions menu", async () => {
+  it("replaces a slot from the actions menu via the recipe search in choose mode", async () => {
     planMock.mockReturnValue(castQuery(makePlan([makeEntry()])));
     const suggest = vi.fn().mockResolvedValue({ entry: makeEntry(), items: [makeAlternative()] });
     suggestMock.mockReturnValue(castMutation(suggest));
@@ -395,16 +395,44 @@ describe("FoodScreen week", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Действия: Борщ" }));
     fireEvent.click(screen.getByRole("menuitem", { name: "Заменить" }));
-    await waitFor(() => expect(screen.getByText("Щи")).toBeInTheDocument());
-    expect(screen.getByText("есть капуста, срок до пт")).toBeInTheDocument();
 
+    // The week gives way to the catalogue search in choose mode: heading,
+    // focused field, the popular candidates first with their reasons.
+    expect(await screen.findByRole("heading", { name: "Заменить: ужин" })).toBeInTheDocument();
+    expect(suggest).toHaveBeenCalledWith({
+      params: { path: { id: "space-1", day: TODAY, slot: "dinner" } },
+      body: { limit: 20 },
+    });
+    expect(screen.getByLabelText("Поиск")).toBe(document.activeElement);
+    expect(screen.getByRole("button", { name: /Случайные/ })).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText("Щи")).toBeInTheDocument());
+    expect(screen.getByText(/есть капуста, срок до пт/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Открыть рецепт: Ужин: Борщ" })).not.toBeInTheDocument();
+
+    // «Варим ещё на N дней» still applies to the new dish.
+    fireEvent.click(screen.getByRole("button", { name: "Варим ещё на 2 дня" }));
     fireEvent.click(screen.getByRole("button", { name: "Выбрать: Щи" }));
     await waitFor(() =>
       expect(apply).toHaveBeenCalledWith({
         params: { path: { id: "space-1", day: TODAY, slot: "dinner" } },
-        body: { recipe_id: "recipe-2", leftover_days: 0, version: 3 },
+        body: { recipe_id: "recipe-2", leftover_days: 2, version: 3 },
       }),
     );
+  });
+
+  it("returns from the replace search to the week with the back button", async () => {
+    planMock.mockReturnValue(castQuery(makePlan([makeEntry()])));
+    const suggest = vi.fn().mockResolvedValue({ entry: makeEntry(), items: [makeAlternative()] });
+    suggestMock.mockReturnValue(castMutation(suggest));
+    renderScreen();
+
+    fireEvent.click(screen.getByRole("button", { name: "Действия: Борщ" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Заменить" }));
+    expect(await screen.findByRole("heading", { name: "Заменить: ужин" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Назад" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Открыть рецепт: Ужин: Борщ" })).toBeInTheDocument());
+    expect(screen.queryByRole("heading", { name: "Заменить: ужин" })).not.toBeInTheDocument();
   });
 
   it("places a snack on demand from the day's snack button", async () => {
@@ -419,7 +447,7 @@ describe("FoodScreen week", () => {
     await waitFor(() => expect(screen.getByText("Щи")).toBeInTheDocument());
     expect(suggest).toHaveBeenCalledWith({
       params: { path: { id: "space-1", day: TODAY, slot: "snack" } },
-      body: {},
+      body: { limit: 20 },
     });
 
     fireEvent.click(screen.getByRole("button", { name: "Выбрать: Щи" }));

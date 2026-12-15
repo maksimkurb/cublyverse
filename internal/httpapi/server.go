@@ -154,6 +154,7 @@ type FoodService interface {
 	GenerationJobByID(ctx context.Context, userID, workspaceID, jobID string) (food.GenerationJob, error)
 	CurrentGenerationJob(ctx context.Context, userID, workspaceID, week string) (food.GenerationJob, error)
 	SlotAlternatives(ctx context.Context, userID, workspaceID, day, slot string, seed *int64) (food.Alternatives, error)
+	SlotAlternativesWithLimit(ctx context.Context, userID, workspaceID, day, slot string, seed *int64, limit int) (food.Alternatives, error)
 	// Shopping list (F6-2): the list is computed on read; only manual
 	// lines and overrides are stored.
 	ShoppingList(ctx context.Context, userID, workspaceID, week string) (food.ShoppingList, error)

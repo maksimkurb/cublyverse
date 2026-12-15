@@ -1886,7 +1886,11 @@ export interface paths {
          *     query of several products finds recipes containing all of them, so
          *     `свекла`, `свёкла` and `буряк` find the same recipes. Without `q` the
          *     order is `rating_bayes` first; with `q` the score mixes the full-text
-         *     rank, the share of recognised products and `rating_bayes`. One card per
+         *     rank, the share of recognised products and `rating_bayes`.
+         *     `sort=random` shuffles a bounded pool taken in that same order
+         *     (never `ORDER BY random()` over the whole catalogue): every press
+         *     with a new `seed` gives a new list from the same filters, and the
+         *     returned cursor keeps the shuffle for the next pages. One card per
          *     dish group, with `variants_count` ("ещё N варианта"). Recipes without
          *     the equipment of the space are hidden by default and counted in
          *     `hidden_by_equipment`; `all_equipment=false` shows them with
@@ -2448,11 +2452,12 @@ export interface paths {
         /**
          * Suggest replacements for a plan slot
          * @description Ranks the same candidate pool the week planner uses for one slot and
-         *     returns the best three with different proteins when possible, each with
-         *     1–2 reason lines. Unsafe dishes never appear; the standing dish is
-         *     excluded. Nothing is written, so there is no `409`. `seed` shuffles
-         *     ties the same way as in the week run; without it the order is random.
-         *     Session only: a personal access token gets `403`.
+         *     returns the best candidates (three by default, `limit` up to 50 for
+         *     the scrollable replacement list) with different proteins first, each
+         *     with 1–2 reason lines. Unsafe dishes never appear; the standing dish
+         *     is excluded. Nothing is written, so there is no `409`. `seed`
+         *     shuffles ties the same way as in the week run; without it the order
+         *     is random. Session only: a personal access token gets `403`.
          */
         post: operations["suggestFoodPlanAlternatives"];
         delete?: never;
@@ -4426,7 +4431,7 @@ export interface components {
         FoodPlanAlternatives: {
             /** @description The standing entry; absent when the slot is empty. */
             entry?: components["schemas"]["FoodPlanEntry"];
-            /** @description Up to three replacement candidates with different proteins when possible. */
+            /** @description The ranked replacement candidates (three by default, up to `limit`), different proteins first. */
             items: components["schemas"]["FoodPlanAlternative"][];
         };
         /** @description Asks for slot replacements; everything is optional. */
@@ -4436,6 +4441,11 @@ export interface components {
              * @description Shuffles score ties the same way as in the week run; absent is a random order.
              */
             seed?: number;
+            /**
+             * @description How many candidates to return, best first (different proteins first); absent is the classic three.
+             * @default 3
+             */
+            limit: number;
         };
         /**
          * @description Write-off action of one "Дома" row; `subtract` deducts the amount, `low` and `out` mark the row, `remove` deletes it.
@@ -9457,6 +9467,10 @@ export interface operations {
                 rated_by_me?: boolean;
                 /** @description Minimum share of ingredients at home, 0 to 1. */
                 have_min?: number;
+                /** @description `random` shuffles a bounded pool taken in the default order (rating without `q`, text score with `q`) with `seed`; absent keeps the default order. */
+                sort?: "random";
+                /** @description Deterministic shuffle seed for `sort=random`; the same seed and filters give the same list and pages. Absent draws a fresh seed, which the returned cursor then carries. */
+                seed?: number;
                 /** @description Opaque cursor from the previous page; absent for the first page. */
                 cursor?: string;
                 /** @description Page size, 1 to 50. */

@@ -1377,6 +1377,15 @@ func weekProteinList(out *Output, in Input) []string {
 // pass, without the fallback chain at first, the standing dish excluded, the
 // best three with different proteins when possible.
 func Alternatives(cands []Candidate, day time.Time, meal string, limit int, recent []Recent, taken map[string]bool, excludeGroup string, preferList, avoidList []string, fiberGoal int, balance string, seed int64) []Alternative {
+	return AlternativesN(cands, day, meal, limit, recent, taken, excludeGroup, preferList, avoidList, fiberGoal, balance, seed, 3)
+}
+
+// AlternativesN is Alternatives with a caller-chosen count: different
+// proteins first, then the rest in ranked order, up to count.
+func AlternativesN(cands []Candidate, day time.Time, meal string, limit int, recent []Recent, taken map[string]bool, excludeGroup string, preferList, avoidList []string, fiberGoal int, balance string, seed int64, count int) []Alternative {
+	if count <= 0 {
+		count = 3
+	}
 	prefer := map[string]bool{}
 	for _, c := range preferList {
 		prefer[c] = true
@@ -1405,7 +1414,7 @@ func Alternatives(cands []Candidate, day time.Time, meal string, limit int, rece
 		// No week state: Alternatives do not apply the weekly family/flour
 		// caps (out of scope, DESIGN §4), but dough components stay excluded.
 		ranked = rankStage(pool, day, meal, st.limit, st.repeat, "", recent, taken, map[string]bool{}, prefer, avoid, fiberGoal, balance, seed, nil, 0, 0)
-		if len(ranked) >= 3 {
+		if len(ranked) >= count {
 			break
 		}
 	}
@@ -1417,12 +1426,12 @@ func Alternatives(cands []Candidate, day time.Time, meal string, limit int, rece
 		}
 		seenProtein[r.cand.Protein] = true
 		out = append(out, Alternative{Candidate: r.cand, Reasons: withUnknownTimeReason(r.cand, meal, reasonsOf(r.breakdown)), Score: r.score})
-		if len(out) == 3 {
+		if len(out) == count {
 			return out
 		}
 	}
 	for _, r := range ranked {
-		if len(out) == 3 {
+		if len(out) == count {
 			break
 		}
 		dup := false

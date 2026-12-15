@@ -134,6 +134,10 @@ export function useFoodSearch(
     meal?: FoodMeal;
     all_equipment?: boolean;
     have_min?: number;
+    favorites_only?: boolean;
+    rated_by_me?: boolean;
+    sort?: "random";
+    seed?: number;
     cursor?: string;
     limit?: number;
   },

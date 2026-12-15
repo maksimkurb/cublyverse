@@ -460,16 +460,7 @@ export function CatalogPanel({ workspaceId, choose = null }: { workspaceId: stri
       )}
 
       {!showCandidates && !candidatesLoading && search.isSuccess && items.length === 0 && (
-        <EmptyState title="Ничего не нашлось">
-          Попробуйте другой запрос или уберите фильтры.
-          {choose === null && (
-            <span className="food-empty__action">
-              <Button size="s" variant="primary" onClick={() => setCreating(true)}>
-                Новый рецепт
-              </Button>
-            </span>
-          )}
-        </EmptyState>
+        <EmptyState title="Ничего не нашлось">Попробуйте другой запрос или уберите фильтры.</EmptyState>
       )}
 
       {!showCandidates && items.length > 0 && (

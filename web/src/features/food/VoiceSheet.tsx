@@ -949,13 +949,15 @@ export interface VoiceMicProps {
   week: string;
   /** `inline` is the text button of the other screens; `fab` is the round 56px floating button of the week cluster. */
   variant?: "inline" | "fab";
+  /** FAB only: slides the button away (scrolling down) without unmounting the sheet. */
+  hidden?: boolean;
 }
 
 /**
  * Mic button of one food screen. Hidden without `features.food_voice`;
  * disabled offline with a «нужна сеть» note.
  */
-export function VoiceMic({ workspaceId, screen, week, variant = "inline" }: VoiceMicProps) {
+export function VoiceMic({ workspaceId, screen, week, variant = "inline", hidden = false }: VoiceMicProps) {
   const available = useFoodVoiceAvailable();
   const online = useVoiceOnline();
   const currentUserId = useOptionalUser()?.id ?? null;
@@ -968,8 +970,10 @@ export function VoiceMic({ workspaceId, screen, week, variant = "inline" }: Voic
       {variant === "fab" ? (
         <button
           type="button"
-          className="voice-mic--fab"
+          className={hidden ? "voice-mic--fab voice-mic--fab--hidden" : "voice-mic--fab"}
           disabled={!online}
+          tabIndex={hidden ? -1 : undefined}
+          aria-hidden={hidden || undefined}
           title={online ? "Голосовой ввод" : "Нужна сеть"}
           aria-label={online ? "Голосовой ввод" : "Голосовой ввод (нужна сеть)"}
           onClick={() => setOpen(true)}

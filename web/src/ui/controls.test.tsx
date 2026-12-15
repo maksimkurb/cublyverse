@@ -103,6 +103,51 @@ describe("Menu", () => {
     }
   });
 
+  it("draws the red dot on the trigger only while active", () => {
+    const items = [{ label: "В магазине", checked: false, onSelect: () => undefined }];
+    const { rerender } = render(<Menu label="Действия списка" items={items} />);
+    const trigger = screen.getByRole("button", { name: "Действия списка" });
+    expect(screen.queryByTestId("menu-active-dot")).not.toBeInTheDocument();
+    expect(trigger).not.toHaveAttribute("data-active");
+
+    rerender(<Menu label="Действия списка" items={items} active />);
+    expect(screen.getByTestId("menu-active-dot")).toBeInTheDocument();
+    expect(trigger).toHaveAttribute("data-active", "true");
+
+    rerender(<Menu label="Действия списка" items={items} active={false} />);
+    expect(screen.queryByTestId("menu-active-dot")).not.toBeInTheDocument();
+  });
+
+  it("renders a backdrop above the page while open and closes on it", () => {
+    const { container } = render(
+      <Menu label="Действия" items={[{ label: "Пункт", onSelect: () => undefined }]} />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Действия" }));
+    const backdrop = container.querySelector(".cv-menu__backdrop");
+    expect(backdrop).not.toBeNull();
+    fireEvent.pointerDown(backdrop as Element);
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+  });
+
+  it("centers the label and draws the check only on a ticked item", () => {
+    const { container } = render(
+      <Menu
+        label="Действия списка"
+        items={[
+          { label: "В магазине", checked: true, onSelect: () => undefined },
+          { label: "Показать скрытые", checked: false, onSelect: () => undefined },
+        ]}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Действия списка" }));
+    const ticked = screen.getByRole("menuitemcheckbox", { name: "В магазине" });
+    expect(ticked.querySelector(".cv-menu__label")).not.toBeNull();
+    expect(ticked.querySelector(".cv-menu__check")).toHaveTextContent("✓");
+    const unticked = screen.getByRole("menuitemcheckbox", { name: "Показать скрытые" });
+    expect(unticked.querySelector(".cv-menu__check")).toBeNull();
+    expect(container.querySelectorAll(".cv-menu__label")).toHaveLength(2);
+  });
+
   it("closes on Escape", () => {
     render(<Menu label="Действия" items={[{ label: "Пункт", onSelect: () => undefined }]} />);
     fireEvent.click(screen.getByRole("button", { name: "Действия" }));

@@ -27,7 +27,6 @@ import { openRecipe } from "./FoodScreen";
 import { GenerationProgress } from "./GenerationProgress";
 import { ProposalsSection } from "./Proposals";
 import { RecipeView } from "./RecipeView";
-import { VoiceMic } from "./VoiceSheet";
 import { CookedDialog, MoveDialog, RatingDialog, ReplaceDialog } from "./WeekDialogs";
 import { CookScreen } from "./CookScreen";
 import {
@@ -151,13 +150,20 @@ function DayComments({ workspaceId, day, comments }: { workspaceId: string; day:
 /**
  * «Неделя»: one compact head row (week arrows with the day buttons between
  * them), dish tiles with photos, summary below the dishes and off-schedule
- * entries. Day comments, the voice FAB and the week actions live in a fixed
- * bottom-right cluster; the comment button opens its sheet. A tile tap
- * opens the full-screen recipe; the «⋯» menu holds
+ * entries. Day comments and the week actions live in a fixed bottom-right
+ * cluster above the shell voice FAB; the comment button opens its sheet. A
+ * tile tap opens the full-screen recipe; the «⋯» menu holds
  * Готовить/Приготовили/Пропустили/Вернуть/Заменить/Перенести/Убрать.
  * Refreshes on window focus; slot marks need a network connection.
  */
-export function WeekPanel({ workspaceId }: { workspaceId: string }) {
+export function WeekPanel({
+  workspaceId,
+  onShownWeekChange,
+}: {
+  workspaceId: string;
+  /** Reports the paged week to the shell, whose voice FAB speaks for it. */
+  onShownWeekChange?: (week: string) => void;
+}) {
   const host = useHost();
   const online = useOnline();
   const prefs = useFoodPrefs(workspaceId);
@@ -165,6 +171,10 @@ export function WeekPanel({ workspaceId }: { workspaceId: string }) {
 
   const [week, setWeek] = useState<string | null>(null);
   const shownWeek = week ?? currentMonday(timeZone);
+
+  useEffect(() => {
+    onShownWeekChange?.(shownWeek);
+  }, [shownWeek, onShownWeekChange]);
   const days = useMemo(() => weekDays(shownWeek), [shownWeek]);
   const today = zonedToday(timeZone);
   const [selectedDay, setSelectedDay] = useState<string | null>(null);
@@ -680,7 +690,6 @@ export function WeekPanel({ workspaceId }: { workspaceId: string }) {
             >
               <IconEdit size={20} aria-hidden="true" />
             </button>
-            <VoiceMic workspaceId={workspaceId} screen="week" week={shownWeek} variant="fab" />
           </div>
 
           {commentsOpen && (

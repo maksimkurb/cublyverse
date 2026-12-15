@@ -61,6 +61,11 @@ function CheckRow({ label, checked, onChange }: { label: string; checked: boolea
   );
 }
 
+/** Shared wording of a failed settings save. */
+function saveFailedText(cause: unknown): string {
+  return `Не удалось сохранить: ${describeApiError(cause)}`;
+}
+
 /** A settings block with its own save button and error line. */
 function Section({
   title,
@@ -148,7 +153,7 @@ function GeneralSection({ workspaceId, prefs }: { workspaceId: string; prefs: Fo
       return true;
     } catch (cause) {
       host.haptic("error");
-      setError(`Не удалось сохранить: ${describeApiError(cause)}`);
+      setError(saveFailedText(cause));
       return false;
     }
   }
@@ -181,7 +186,7 @@ function EquipmentSection({ workspaceId, prefs }: { workspaceId: string; prefs: 
       return true;
     } catch (cause) {
       host.haptic("error");
-      setError(`Не удалось сохранить: ${describeApiError(cause)}`);
+      setError(saveFailedText(cause));
       return false;
     }
   }
@@ -245,7 +250,7 @@ function MealsSection({ workspaceId, prefs }: { workspaceId: string; prefs: Food
       return true;
     } catch (cause) {
       host.haptic("error");
-      setError(`Не удалось сохранить: ${describeApiError(cause)}`);
+      setError(saveFailedText(cause));
       return false;
     }
   }
@@ -290,7 +295,7 @@ function CuisinesSection({ workspaceId, prefs }: { workspaceId: string; prefs: F
       return true;
     } catch (cause) {
       host.haptic("error");
-      setError(`Не удалось сохранить: ${describeApiError(cause)}`);
+      setError(saveFailedText(cause));
       return false;
     }
   }
@@ -328,7 +333,7 @@ function AislesSection({ workspaceId, prefs }: { workspaceId: string; prefs: Foo
       return true;
     } catch (cause) {
       host.haptic("error");
-      setError(`Не удалось сохранить: ${describeApiError(cause)}`);
+      setError(saveFailedText(cause));
       return false;
     }
   }
@@ -379,7 +384,7 @@ function AllergiesSection({ workspaceId, myPrefs }: { workspaceId: string; myPre
       return true;
     } catch (cause) {
       host.haptic("error");
-      setError(`Не удалось сохранить: ${describeApiError(cause)}`);
+      setError(saveFailedText(cause));
       return false;
     }
   }
@@ -438,7 +443,7 @@ function DietListEditor({
       return true;
     } catch (cause) {
       host.haptic("error");
-      setError(`Не удалось сохранить: ${describeApiError(cause)}`);
+      setError(saveFailedText(cause));
       return false;
     }
   }
@@ -595,7 +600,7 @@ function NotifySection({ workspaceId, myPrefs }: { workspaceId: string; myPrefs:
       return true;
     } catch (cause) {
       host.haptic("error");
-      setError(`Не удалось сохранить: ${describeApiError(cause)}`);
+      setError(saveFailedText(cause));
       return false;
     }
   }

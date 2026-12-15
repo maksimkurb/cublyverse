@@ -3794,6 +3794,20 @@ a.wish-link:focus-visible {
   flex: none;
 }
 
+.food-pantry__level[data-level="have"] {
+  background: var(--lime);
+  color: var(--ink);
+}
+
+.food-pantry__level[data-level="low"] {
+  background: var(--amber);
+  color: var(--ink);
+}
+
+.food-pantry__level[data-level="out"] {
+  color: var(--muted);
+}
+
 .food-pantry__sub {
   margin: 0;
   color: var(--muted);
@@ -4883,6 +4897,20 @@ body:has(.food-voice-fab) .cv-toasts {
   object-fit: contain;
 }
 
+.cv-lightbox__close {
+  position: absolute;
+  top: calc(12px + env(safe-area-inset-top));
+  right: 12px;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+}
+
 /* Week tile: one dense row — thumbnail, title, menu. */
 .food-tile {
   display: flex;
@@ -5147,8 +5175,10 @@ body:has(.food-voice-fab) .cv-toasts {
   overflow: hidden;
   font-size: 17px;
   font-weight: 700;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.25;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
 .food-recipeview__hero .cv-photo {

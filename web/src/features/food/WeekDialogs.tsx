@@ -24,7 +24,7 @@ import {
 } from "./data";
 import { $api } from "../../api/query";
 import { CatalogPanel } from "./CatalogPanel";
-import { addDaysISO, formatNeed, leftoverLabel, mealLabel, MEAL_ORDER, unsafeLabel, weekDays } from "./week";
+import { addDaysISO, dayHeading, formatNeed, leftoverLabel, mealLabel, MEAL_ORDER, unsafeLabel, weekDays } from "./week";
 
 /** How many planner candidates the replacement list starts from. */
 const REPLACE_CANDIDATES_LIMIT = 20;
@@ -527,7 +527,7 @@ export function MoveDialog({
           <select className="cv-input cv-input--select" value={toDay} onChange={(event) => setToDay(event.target.value)}>
             {days.map((day) => (
               <option key={day} value={day}>
-                {day}
+                {dayHeading(day)}
               </option>
             ))}
           </select>

@@ -44,6 +44,19 @@ import {
 import { formatNeed } from "./week";
 import type { FoodProposal, FoodProposalOp } from "../../api/client";
 
+/** Human label for an agent tool step; unknown tools stay unnamed jargon-free. */
+const TOOL_STEP_LABELS: Record<string, string> = {
+  food_propose: "Предлагаю изменения",
+  food_plan_suggest: "Подбираю блюда",
+  food_recipe_search: "Ищу рецепты",
+  food_pantry_list: "Смотрю дом",
+  food_shopping_list: "Смотрю покупки",
+};
+
+function toolStepLabel(name: string): string {
+  return TOOL_STEP_LABELS[name] ?? "Шаг работы";
+}
+
 function formatElapsed(totalSeconds: number): string {
   const minutes = Math.floor(totalSeconds / 60);
   const seconds = totalSeconds % 60;
@@ -978,7 +991,7 @@ export function VoiceSheet({ workspaceId, screen, week, currentUserId, onClose, 
           <ul className="food-voice__feed" aria-label="Ход работы агента">
             {turn.tools.map((tool) => (
               <li key={tool.id} className="food-voice__feed-tool">
-                ⚙ {tool.name} {tool.done ? "✓" : "…"}
+                {toolStepLabel(tool.name)} {tool.done ? "✓" : "…"}
               </li>
             ))}
           </ul>

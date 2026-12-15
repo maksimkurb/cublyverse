@@ -26,6 +26,7 @@ import { ProposalsSection } from "./Proposals";
 import { RecipeView } from "./RecipeView";
 import { CookedDialog, MoveDialog, RatingDialog, ReplaceSearch } from "./WeekDialogs";
 import { CookScreen } from "./CookScreen";
+import { useOnline } from "./online";
 import {
   addWeeksISO,
   browserTimeZone,
@@ -41,22 +42,6 @@ import {
   weekRangeLabel,
   zonedToday,
 } from "./week";
-
-/** True while the browser reports a network connection. */
-function useOnline(): boolean {
-  const [online, setOnline] = useState(() => (typeof navigator === "undefined" ? true : navigator.onLine));
-  useEffect(() => {
-    const down = () => setOnline(false);
-    const up = () => setOnline(true);
-    window.addEventListener("offline", down);
-    window.addEventListener("online", up);
-    return () => {
-      window.removeEventListener("offline", down);
-      window.removeEventListener("online", up);
-    };
-  }, []);
-  return online;
-}
 
 interface SlotTarget {
   day: string;

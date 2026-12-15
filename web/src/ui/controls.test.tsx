@@ -163,6 +163,39 @@ describe("Menu", () => {
     expect(container.querySelectorAll(".cv-menu__label")).toHaveLength(2);
   });
 
+  it("moves focus with arrows/Home/End and returns it to the trigger on Escape", () => {
+    const noop = () => undefined;
+    render(
+      <Menu
+        label="Действия"
+        items={[
+          { label: "Первый", onSelect: noop },
+          { label: "Второй", onSelect: noop },
+          { label: "Третий", onSelect: noop },
+        ]}
+      />,
+    );
+    const trigger = screen.getByRole("button", { name: "Действия" });
+    fireEvent.click(trigger);
+
+    expect(document.activeElement).toBe(screen.getByRole("menuitem", { name: "Первый" }));
+    fireEvent.keyDown(window, { key: "ArrowDown" });
+    expect(document.activeElement).toBe(screen.getByRole("menuitem", { name: "Второй" }));
+    fireEvent.keyDown(window, { key: "ArrowDown" });
+    fireEvent.keyDown(window, { key: "ArrowDown" });
+    expect(document.activeElement).toBe(screen.getByRole("menuitem", { name: "Первый" }));
+    fireEvent.keyDown(window, { key: "End" });
+    expect(document.activeElement).toBe(screen.getByRole("menuitem", { name: "Третий" }));
+    fireEvent.keyDown(window, { key: "Home" });
+    expect(document.activeElement).toBe(screen.getByRole("menuitem", { name: "Первый" }));
+    fireEvent.keyDown(window, { key: "ArrowUp" });
+    expect(document.activeElement).toBe(screen.getByRole("menuitem", { name: "Третий" }));
+
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    expect(document.activeElement).toBe(trigger);
+  });
+
   it("closes on Escape", () => {
     render(<Menu label="Действия" items={[{ label: "Пункт", onSelect: () => undefined }]} />);
     fireEvent.click(screen.getByRole("button", { name: "Действия" }));

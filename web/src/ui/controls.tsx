@@ -288,6 +288,8 @@ export function Menu({
   const [open, setOpen] = useState(false);
   const [placement, setPlacement] = useState<(MenuPlacement & { anchorLeft: number }) | null>(null);
   const boxRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
   const buttonId = useId();
 
   function toggle() {
@@ -307,6 +309,10 @@ export function Menu({
     if (!open) {
       return;
     }
+    const enabledItems = () =>
+      Array.from(listRef.current?.querySelectorAll<HTMLButtonElement>(".cv-menu__item:not(:disabled)") ?? []);
+    enabledItems()[0]?.focus();
+
     function onPointer(event: PointerEvent) {
       if (boxRef.current && !boxRef.current.contains(event.target as Node)) {
         setOpen(false);
@@ -315,7 +321,21 @@ export function Menu({
     function onKey(event: KeyboardEvent) {
       if (event.key === "Escape") {
         setOpen(false);
+        triggerRef.current?.focus();
+        return;
       }
+      if (event.key !== "ArrowDown" && event.key !== "ArrowUp" && event.key !== "Home" && event.key !== "End") {
+        return;
+      }
+      const items = enabledItems();
+      if (items.length === 0) {
+        return;
+      }
+      event.preventDefault();
+      const index = items.indexOf(document.activeElement as HTMLButtonElement);
+      const next =
+        event.key === "Home" ? 0 : event.key === "End" ? items.length - 1 : event.key === "ArrowDown" ? (index + 1) % items.length : (index - 1 + items.length) % items.length;
+      items[next]?.focus();
     }
     window.addEventListener("pointerdown", onPointer);
     window.addEventListener("keydown", onKey);
@@ -329,6 +349,7 @@ export function Menu({
     <div className="cv-menu" ref={boxRef}>
       <button
         type="button"
+        ref={triggerRef}
         id={buttonId}
         className={cx("cv-iconbtn", "cv-menu__trigger", triggerClassName)}
         aria-haspopup="menu"
@@ -349,6 +370,7 @@ export function Menu({
             onPointerDown={() => setOpen(false)}
           />
         <ul
+          ref={listRef}
           className="cv-menu__list"
           role="menu"
           aria-labelledby={buttonId}
@@ -379,6 +401,7 @@ export function Menu({
                 disabled={item.disabled}
                 onClick={() => {
                   setOpen(false);
+                  triggerRef.current?.focus();
                   item.onSelect();
                 }}
               >

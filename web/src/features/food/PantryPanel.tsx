@@ -17,6 +17,7 @@ import {
   type FoodPantryPatchBody,
 } from "./data";
 import { IngredientNameField, parseQtyInput, QtyChips, UnitField } from "./IngredientField";
+import { useOnline, useStreamResync } from "./online";
 import {
   expiryBadge,
   expiryLabel,
@@ -25,24 +26,8 @@ import {
   LEVEL_NAMES,
   LOCATION_NAMES,
 } from "./lists";
-import { enqueueFoodOp, flushFoodQueue, isRowDeletedError, listFoodOps, type StoredFoodOp } from "./offline";
+import { countQueuedOps, enqueueFoodOp, flushFoodQueue, isRowDeletedError, OFFLINE_MARKS_TEXT, OFFLINE_QUEUE_TEXT, type StoredFoodOp } from "./offline";
 import { browserTimeZone, formatNeed, zonedToday } from "./week";
-
-/** True while the browser reports a network connection. */
-export function useOnline(): boolean {
-  const [online, setOnline] = useState(() => (typeof navigator === "undefined" ? true : navigator.onLine));
-  useEffect(() => {
-    const down = () => setOnline(false);
-    const up = () => setOnline(true);
-    window.addEventListener("offline", down);
-    window.addEventListener("online", up);
-    return () => {
-      window.removeEventListener("offline", down);
-      window.removeEventListener("online", up);
-    };
-  }, []);
-  return online;
-}
 
 type Level = "have" | "low" | "out";
 
@@ -72,9 +57,11 @@ function PantryRow({ item, today, actions }: { item: FoodPantryItem; today: stri
         <button
           type="button"
           className="cv-btn cv-btn--s food-pantry__level"
+          data-level={item.level}
           aria-label={`Отметка: ${LEVEL_NAMES[item.level] ?? item.level}. Нажать, чтобы сменить`}
           onClick={cycleLevel}
         >
+          <span aria-hidden="true">{item.level === "have" ? "● " : item.level === "low" ? "◐ " : "○ "}</span>
           {LEVEL_NAMES[item.level] ?? item.level}
         </button>
       </div>
@@ -457,8 +444,7 @@ export function PantryPanel({ workspaceId }: { workspaceId: string }) {
   async function flushNow(): Promise<void> {
     try {
       await flushFoodQueue({ run: runStored, notify: (text) => setMessage(String(text)) });
-      const ops = await listFoodOps();
-      setQueued(ops.filter((op) => op.spaceId === workspaceId).length);
+      setQueued(await countQueuedOps(workspaceId));
     } catch (cause) {
       if (isRowDeletedError(cause)) {
         setMessage("Строка удалена.");
@@ -470,7 +456,7 @@ export function PantryPanel({ workspaceId }: { workspaceId: string }) {
   }
 
   useEffect(() => {
-    void listFoodOps().then((ops) => setQueued(ops.filter((op) => op.spaceId === workspaceId).length));
+    void countQueuedOps(workspaceId).then(setQueued);
   }, [workspaceId, message, pantry.dataUpdatedAt]);
 
   useEffect(() => {
@@ -481,16 +467,7 @@ export function PantryPanel({ workspaceId }: { workspaceId: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [online]);
 
-  useEffect(() => {
-    // A fresh snapshot just replaced the cache: queued ops are newer than
-    // it, so send them now; the flush refetches and the screen converges.
-    const resync = () => {
-      void flushNow();
-    };
-    window.addEventListener("food:stream-resync", resync);
-    return () => window.removeEventListener("food:stream-resync", resync);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  useStreamResync(() => void flushNow());
 
   const items = useMemo(() => pantry.data?.items ?? [], [pantry.data]);
 
@@ -506,8 +483,7 @@ export function PantryPanel({ workspaceId }: { workspaceId: string }) {
         body: { level },
       });
       setMessage("Без сети: отметка уйдёт, когда появится связь.");
-      const ops = await listFoodOps();
-      setQueued(ops.filter((op) => op.spaceId === workspaceId).length);
+      setQueued(await countQueuedOps(workspaceId));
       return;
     }
     try {
@@ -529,10 +505,10 @@ export function PantryPanel({ workspaceId }: { workspaceId: string }) {
   return (
     <div className="food-pantry">
       <AddPantryForm workspaceId={workspaceId} online={online} onQueued={setMessage} />
-      {!online && <p className="page__state">Без сети: отметки сохраняются и отправятся, когда появится связь.</p>}
+      {!online && <p className="page__state">{OFFLINE_MARKS_TEXT}</p>}
       {queued > 0 && (
         <Notice title={`В очереди: ${queued}`}>
-          <span>Отметки уйдут по порядку, старше 7 дней — с сообщением.</span>
+          <span>{OFFLINE_QUEUE_TEXT}</span>
           <Button size="s" onClick={() => void flushNow()}>
             Проверить очередь
           </Button>
@@ -560,7 +536,9 @@ export function PantryPanel({ workspaceId }: { workspaceId: string }) {
         items.length > 0 &&
         groupPantry(items).map((group) => (
           <section key={group.location} aria-label={group.title}>
-            <h2 className="page__subtitle">{group.title}</h2>
+            <h2 className="page__subtitle" data-count={group.items.length}>
+              {group.title}
+            </h2>
             <ul className="card-list" aria-label={`Дома: ${group.title}`}>
               {group.items.map((item) => (
                 <PantryRow key={item.id} item={item} today={today} actions={{ mark, onEdit: setEditing }} />

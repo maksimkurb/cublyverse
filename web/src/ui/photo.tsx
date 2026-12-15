@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { useHostBackButton } from "../host/HostContext";
+import { IconClose } from "./icons";
 
 /**
  * Dish photos (WebApp rework, item 4): a fixed-aspect thumbnail that never
@@ -66,6 +67,10 @@ export function Photo({
 /** Full-screen photo: tap or swipe anywhere, Escape, or the host back button closes it. */
 export function Lightbox({ url, alt, onClose }: { url: string; alt: string; onClose: () => void }) {
   useHostBackButton(onClose);
+  const closeRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    closeRef.current?.focus();
+  }, []);
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
       if (event.key === "Escape") {
@@ -99,6 +104,9 @@ export function Lightbox({ url, alt, onClose }: { url: string; alt: string; onCl
       }}
     >
       <img className="cv-lightbox__img" src={url} alt={alt} draggable={false} />
+      <button type="button" ref={closeRef} className="cv-lightbox__close" aria-label="Закрыть фото" onClick={close}>
+        <IconClose />
+      </button>
     </div>
   );
 }

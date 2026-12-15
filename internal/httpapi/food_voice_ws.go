@@ -312,6 +312,12 @@ func (h *handlers) serveFoodVoiceWs(conn *websocket.Conn, principal, workspaceID
 		}():
 			turnDone = nil
 			turnCancel = nil
+			if frames != nil {
+				// The turn ended while audio was still coming (error,
+				// cancel): drop the rest of the recording.
+				close(frames)
+				frames = nil
+			}
 		case in, ok := <-inbound:
 			if !ok || in.err != nil {
 				if turnCancel != nil {
@@ -320,7 +326,7 @@ func (h *handlers) serveFoodVoiceWs(conn *websocket.Conn, principal, workspaceID
 				return
 			}
 			if in.frame.binary {
-				if frames != nil && turnDone == nil {
+				if frames != nil {
 					select {
 					case frames <- append([]byte(nil), in.frame.data...):
 					default:
@@ -337,18 +343,19 @@ func (h *handlers) serveFoodVoiceWs(conn *websocket.Conn, principal, workspaceID
 			switch ctrl.Type {
 			case "start":
 				if frames == nil && turnDone == nil {
-					frames = make(chan []byte, 64)
+					// The turn starts with the recording, not at «stop»:
+					// the speech-to-text stream consumes frames as they
+					// arrive, so partial transcripts are live.
+					audioFrames := make(chan []byte, 256)
+					frames = audioFrames
+					launchTurn(func(turnCtx context.Context) error {
+						return h.deps.Food.VoiceDialogAudio(turnCtx, principal, conversationID, audioFrames, emit)
+					})
 				}
 			case "stop":
 				if frames != nil {
-					audioFrames := frames
+					close(frames)
 					frames = nil
-					close(audioFrames)
-					if turnDone == nil {
-						launchTurn(func(turnCtx context.Context) error {
-							return h.deps.Food.VoiceDialogAudio(turnCtx, principal, conversationID, audioFrames, emit)
-						})
-					}
 				}
 			case "text":
 				if turnDone == nil && strings.TrimSpace(ctrl.Text) != "" {

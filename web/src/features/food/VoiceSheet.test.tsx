@@ -265,7 +265,8 @@ describe("VoiceSheet dialog over WebSocket", () => {
 
       expect(await screen.findByText("Добавлю молоко.")).toBeInTheDocument();
       expect(screen.getByText("Размышления")).toBeInTheDocument();
-      expect(screen.getByText(/⚙ food_propose/)).toBeInTheDocument();
+      expect(screen.getByText(/Предлагаю изменения/)).toBeInTheDocument();
+      expect(screen.queryByText(/food_propose/)).not.toBeInTheDocument();
       const badge = document.querySelector(".food-step__qty");
       expect(badge?.textContent).toContain("2");
       fireEvent.click(screen.getByRole("button", { name: "Увеличить: молоко" }));

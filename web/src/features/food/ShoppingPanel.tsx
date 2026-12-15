@@ -4,7 +4,7 @@ import type { FoodIngredientRef, FoodShoppingLine, FoodShoppingManualCreate } fr
 import { api } from "../../api/client";
 import { describeApiError } from "../../api/errors";
 import { useHost } from "../../host/HostContext";
-import { Button, Checkbox, EmptyState, Menu, Notice, Sheet, TextField } from "../../ui/controls";
+import { Button, Checkbox, EmptyState, Menu, Notice, Sheet, Skeleton, TextField } from "../../ui/controls";
 import { pushToast } from "../../ui/toasts";
 import { IngredientNameField, parseQtyInput, QtyChips, UnitField } from "./IngredientField";
 import {
@@ -20,8 +20,8 @@ import {
   type FoodShoppingBoughtBody,
 } from "./data";
 import { buildShoppingExport, groupShopping, shoppingLineQty, storeLines } from "./lists";
-import { enqueueFoodOp, flushFoodQueue, isRowDeletedError, listFoodOps, type StoredFoodOp } from "./offline";
-import { useOnline } from "./PantryPanel";
+import { countQueuedOps, enqueueFoodOp, flushFoodQueue, isRowDeletedError, OFFLINE_MARKS_TEXT, OFFLINE_QUEUE_TEXT, type StoredFoodOp } from "./offline";
+import { useOnline, useStreamResync } from "./online";
 import { useFoodStream } from "./stream";
 import { addWeeksISO, browserTimeZone, currentMonday, formatNeed, weekRangeLabel } from "./week";
 
@@ -31,7 +31,6 @@ function ShoppingRow({
   storeMode,
   workspaceId,
   week,
-  online,
   onBought,
   onEdit,
 }: {
@@ -39,7 +38,6 @@ function ShoppingRow({
   storeMode: boolean;
   workspaceId: string;
   week: string;
-  online: boolean;
   onBought: (line: FoodShoppingLine, bought: boolean) => void;
   onEdit: (line: FoodShoppingLine) => void;
 }) {
@@ -123,7 +121,6 @@ function ShoppingRow({
           ))}
         </span>
       )}
-      {!online && <span className="pill">без сети</span>}
       <span className="food-shop__week" hidden>
         {week}
       </span>
@@ -270,7 +267,13 @@ function AddShoppingForm({ workspaceId, week, online }: { workspaceId: string; w
 
   return (
     <section aria-label="Добавить в «Купить»">
-      <div className="food-shop__add">
+      <form
+        className="food-shop__add"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void submit();
+        }}
+      >
         <div className="food-addrow">
           <IngredientNameField
             workspaceId={workspaceId}
@@ -287,6 +290,8 @@ function AddShoppingForm({ workspaceId, week, online }: { workspaceId: string; w
             {picked && picked.suggestions.length > 0 && (
               <QtyChips
                 suggestions={picked.suggestions}
+                qty={qty}
+                unit={unit}
                 onPick={(chip) => {
                   setQty(String(chip.qty));
                   setUnit(chip.unit);
@@ -297,12 +302,12 @@ function AddShoppingForm({ workspaceId, week, online }: { workspaceId: string; w
               <TextField label="Количество" inputMode="decimal" value={qty} placeholder="Необязательно" onChange={(event) => setQty(event.target.value)} />
               <UnitField label="Единица" value={unit} onChange={setUnit} />
             </div>
-            <Button variant="primary" loading={add.isPending} onClick={() => void submit()}>
+            <Button variant="primary" type="submit" loading={add.isPending}>
               Добавить в «Купить»
             </Button>
           </>
         )}
-      </div>
+      </form>
     </section>
   );
 }
@@ -361,8 +366,7 @@ export function ShoppingPanel({
   async function flushNow(): Promise<void> {
     try {
       await flushFoodQueue({ run: runStored, notify: (text) => setMessage(String(text)) });
-      const ops = await listFoodOps();
-      setQueued(ops.filter((op) => op.spaceId === workspaceId).length);
+      setQueued(await countQueuedOps(workspaceId));
     } catch (cause) {
       if (isRowDeletedError(cause)) {
         setMessage("Строка удалена.");
@@ -374,7 +378,7 @@ export function ShoppingPanel({
   }
 
   useEffect(() => {
-    void listFoodOps().then((ops) => setQueued(ops.filter((op) => op.spaceId === workspaceId).length));
+    void countQueuedOps(workspaceId).then(setQueued);
   }, [workspaceId, message, shopping.dataUpdatedAt]);
 
   useEffect(() => {
@@ -384,16 +388,7 @@ export function ShoppingPanel({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [online]);
 
-  useEffect(() => {
-    // A fresh snapshot just replaced the cache: queued ops are newer than
-    // it, so send them now; the flush refetches and the screen converges.
-    const resync = () => {
-      void flushNow();
-    };
-    window.addEventListener("food:stream-resync", resync);
-    return () => window.removeEventListener("food:stream-resync", resync);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  useStreamResync(() => void flushNow());
 
   async function toggleBought(line: FoodShoppingLine, next: boolean) {
     const body = { week: shownWeek, bought: next, op_id: newOpId() };
@@ -409,13 +404,18 @@ export function ShoppingPanel({
         body: { week: shownWeek, bought: next },
       });
       setMessage("Без сети: отметка уйдёт, когда появится связь.");
-      const ops = await listFoodOps();
-      setQueued(ops.filter((op) => op.spaceId === workspaceId).length);
+      setQueued(await countQueuedOps(workspaceId));
       return;
     }
     try {
       await bought.mutateAsync({ params: { path: { id: workspaceId, key: line.product_key } }, body });
       host.haptic("selection");
+      if (storeMode && next) {
+        const qty = shoppingLineQty(line);
+        pushToast(`Куплено: ${line.name}${qty === "" ? "" : ` · ${qty}`}`, {
+          action: { label: "Вернуть", onPress: () => void toggleBought(line, false) },
+        });
+      }
     } catch (cause) {
       host.haptic("error");
       await host.showAlert(`Не удалось отметить: ${describeApiError(cause)}`);
@@ -518,10 +518,14 @@ export function ShoppingPanel({
       </div>
 
       {storeMode && <p className="page__state">В магазине: купленное скрыто, отделы в порядке вашего магазина, строки крупные.</p>}
-      {!online && <p className="page__state">Без сети: отметки сохраняются и отправятся, когда появится связь.</p>}
+      {!online && (
+        <Notice>
+          <span>{OFFLINE_MARKS_TEXT}</span>
+        </Notice>
+      )}
       {queued > 0 && (
         <Notice title={`В очереди: ${queued}`}>
-          <span>Отметки уйдут по порядку, старше 7 дней — с сообщением.</span>
+          <span>{OFFLINE_QUEUE_TEXT}</span>
           <Button size="s" onClick={() => void flushNow()}>
             Проверить очередь
           </Button>
@@ -536,11 +540,7 @@ export function ShoppingPanel({
         </Notice>
       )}
 
-      {shopping.isPending && (
-        <p className="page__state" role="status">
-          Загрузка…
-        </p>
-      )}
+      {shopping.isPending && <Skeleton rows={4} />}
       {shopping.isError && (
         <Notice tone="error">
           <span>Не удалось загрузить «Купить»: {describeApiError(shopping.error)}</span>
@@ -556,7 +556,9 @@ export function ShoppingPanel({
         lines.length > 0 &&
         groups.map((group) => (
           <section key={group.aisle} aria-label={group.title}>
-            <h2 className="page__subtitle">{group.title}</h2>
+            <h2 className="page__subtitle" data-count={group.lines.length}>
+              {group.title}
+            </h2>
             <ul className="card-list" aria-label={`Купить: ${group.title}`}>
               {group.lines.map((line) => (
                 <ShoppingRow
@@ -565,7 +567,6 @@ export function ShoppingPanel({
                   storeMode={storeMode}
                   workspaceId={workspaceId}
                   week={shownWeek}
-                  online={online}
                   onBought={(row, next) => void toggleBought(row, next)}
                   onEdit={setEditing}
                 />

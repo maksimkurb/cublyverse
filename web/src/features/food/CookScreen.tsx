@@ -34,6 +34,7 @@ import {
   type CookSegment,
 } from "./cook";
 import { loadCookRecipe, saveCookRecipe } from "./cookCache";
+import { useOnline } from "./online";
 import { useFoodRecipe, useSetFoodFeedback } from "./data";
 import { formatNum } from "./week";
 import { CookedDialog, RatingDialog } from "./WeekDialogs";
@@ -45,22 +46,6 @@ interface CookTimer {
   seconds: number;
   endsAt: number;
   fired: boolean;
-}
-
-/** True while the browser reports a network connection. */
-function useOnline(): boolean {
-  const [online, setOnline] = useState(() => (typeof navigator === "undefined" ? true : navigator.onLine));
-  useEffect(() => {
-    const down = () => setOnline(false);
-    const up = () => setOnline(true);
-    window.addEventListener("offline", down);
-    window.addEventListener("online", up);
-    return () => {
-      window.removeEventListener("offline", down);
-      window.removeEventListener("online", up);
-    };
-  }, []);
-  return online;
 }
 
 /** Stars and a reason (F3-3) for a recipe cooked outside the plan. */
@@ -169,6 +154,7 @@ export function CookScreen({
   const [ingredientsOpen, setIngredientsOpen] = useState(false);
   const [fontSize, setFontSize] = useState(loadCookFont);
   const [timers, setTimers] = useState<CookTimer[]>([]);
+  const [timerAlert, setTimerAlert] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const [flow, setFlow] = useState<"idle" | "writeoff" | "rate">("idle");
   const [rated, setRated] = useState(false);
@@ -276,6 +262,7 @@ export function CookScreen({
         return current.map((timer) => {
           if (!timer.fired && remainingSeconds(timer.endsAt, at) <= 0) {
             fire();
+            setTimerAlert(`Таймер готов: ${timer.label}`);
             return { ...timer, fired: true };
           }
           return timer;
@@ -403,7 +390,7 @@ export function CookScreen({
       {card.isError && !data && (
         <div className="food-cook__state">
           <Notice tone="error">
-            <span>Не удалось открыть рецепт: {card.error?.message ?? "неизвестная ошибка"}</span>
+            <span>Не удалось открыть рецепт: {describeApiError(card.error)}</span>
             <Button size="s" onClick={() => void card.refetch()}>
               Повторить
             </Button>
@@ -522,8 +509,13 @@ export function CookScreen({
             />
           </div>
 
+          {timerAlert && (
+            <span className="cv-sr-only" role="alert">
+              {timerAlert}
+            </span>
+          )}
           {timers.length > 0 && (
-            <ul className="food-cook__active" aria-live="polite" aria-label="Запущенные таймеры">
+            <ul className="food-cook__active" aria-label="Запущенные таймеры">
               {timers.map((timer) => {
                 const left = remainingSeconds(timer.endsAt, now);
                 return (

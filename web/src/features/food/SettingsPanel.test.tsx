@@ -22,6 +22,7 @@ import {
   useWorkspaceMembers,
 } from "../workspaces/data";
 import type { CurrentWorkspace } from "../workspaces/selection";
+import { ToastHost, resetToastsForTests } from "../../ui/toasts";
 import { SettingsPanel } from "./SettingsPanel";
 
 vi.mock("../../auth/AuthProvider", () => ({
@@ -249,10 +250,25 @@ describe("food settings", () => {
     expect(within(notes).getAllByRole("listitem")).toHaveLength(1);
   });
 
+  it("toggles a switch by tapping its row label text", () => {
+    renderWithHost(<SettingsPanel workspaceId="space-1" section="notify" />, makeFakeHost());
+
+    fireEvent.click(screen.getByText("План на неделю готов"));
+
+    expect(screen.getByLabelText("День недели")).toBeInTheDocument();
+  });
+
   it("keeps notifications off by default and saves the weekday and time", async () => {
+    resetToastsForTests();
     const save = vi.fn().mockResolvedValue({});
     updateMyPrefsMock.mockReturnValue(castMutation(save));
-    renderWithHost(<SettingsPanel workspaceId="space-1" section="notify" />, makeFakeHost());
+    renderWithHost(
+      <>
+        <SettingsPanel workspaceId="space-1" section="notify" />
+        <ToastHost />
+      </>,
+      makeFakeHost(),
+    );
 
     expect(screen.getByText("Оба напоминания выключены.")).toBeInTheDocument();
 
@@ -269,6 +285,7 @@ describe("food settings", () => {
         body: { notify: { weekly: true, weekly_at: "wed 19:30", morning: false, morning_at: "08:00" } },
       }),
     );
+    expect(await screen.findByText("Сохранено")).toBeInTheDocument();
   });
 
   it("saves the morning time", async () => {

@@ -103,6 +103,15 @@ export async function listFoodOps(): Promise<StoredFoodOp[]> {
   return all.sort((a, b) => a.at - b.at);
 }
 
+/** How many queued entries belong to one space. */
+export async function countQueuedOps(spaceId: string): Promise<number> {
+  return (await listFoodOps()).filter((op) => op.spaceId === spaceId).length;
+}
+
+/** Shared offline wording of the «Дома» and «Купить» panels. */
+export const OFFLINE_MARKS_TEXT = "Без сети: отметки сохраняются и отправятся, когда появится связь.";
+export const OFFLINE_QUEUE_TEXT = "Отметки уйдут по порядку, старше 7 дней — с сообщением.";
+
 /** Drops one entry after it was sent (or dropped as stale). */
 export async function removeFoodOp(opId: string): Promise<void> {
   const db = await queueDB();

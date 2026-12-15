@@ -145,6 +145,7 @@ export default function FoodScreen() {
   function changeTab(next: FoodTab) {
     setPanelWeek(null);
     setTab(next);
+    window.scrollTo(0, 0);
   }
 
   // The shell voice FAB (spec 1.1/7): every food screen except settings —
@@ -160,13 +161,18 @@ export default function FoodScreen() {
     <div className="page food-page">
       {recipeMatch === null && settingsMatch === null && (
         <header className="page__head page__head--food">
-          <div className="food-tabs">
-            <Segmented label="Раздел" value={tab} options={TABS} onChange={changeTab} />
-          </div>
+          {/* During onboarding the tabs and gear would only pretend to work. */}
+          {!showOnboarding && (
+            <div className="food-tabs">
+              <Segmented label="Раздел" value={tab} options={TABS} onChange={changeTab} />
+            </div>
+          )}
           <PresenceBar members={presence} selfId={self?.id ?? null} />
-          <button type="button" className="cv-iconbtn" aria-label="Настройки" onClick={() => navigate("/food/settings")}>
-            <IconSettings />
-          </button>
+          {!showOnboarding && (
+            <button type="button" className="cv-iconbtn" aria-label="Настройки" onClick={() => navigate("/food/settings")}>
+              <IconSettings />
+            </button>
+          )}
         </header>
       )}
 

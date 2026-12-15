@@ -1,6 +1,7 @@
 import { useState } from "react";
 
 import { api, type DeliveryMode, type Me } from "../api/client";
+import { describeApiError } from "../api/errors";
 import { useAuth } from "../auth/AuthProvider";
 import TokensSection from "../features/tokens/TokensSection";
 import { usePageTitle } from "../router/router";
@@ -36,7 +37,7 @@ export default function ProfileScreen() {
         setError(apiError?.message ?? `Сервер ответил ошибкой ${response.status}`);
       }
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
+      setError(describeApiError(cause));
     } finally {
       setBusy(false);
     }
@@ -48,7 +49,7 @@ export default function ProfileScreen() {
     try {
       await signOut();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
+      setError(describeApiError(cause));
       setBusy(false);
     }
   }

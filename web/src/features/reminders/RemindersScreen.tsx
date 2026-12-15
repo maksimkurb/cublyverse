@@ -183,7 +183,7 @@ export default function RemindersScreen() {
 
       {query.isError && (
         <Notice tone="error">
-          <span>Не удалось загрузить напоминания: {query.error?.message ?? "неизвестная ошибка"}</span>
+          <span>Не удалось загрузить напоминания: {describeApiError(query.error)}</span>
           <Button size="s" onClick={() => void query.refetch()}>
             Повторить
           </Button>
@@ -219,14 +219,14 @@ export default function RemindersScreen() {
                     {reminderStatusLine(reminder)}
                   </span>
                 </button>
-                <span className="reminder__switch">
+                <label className="reminder__switch">
                   <Switch
                     aria-label={`Включить напоминание: ${reminder.message}`}
                     checked={reminder.enabled}
                     disabled={Boolean(toggling[reminder.id]) || reminder.finished}
                     onCheckedChange={(checked) => void toggle(reminder, checked)}
                   />
-                </span>
+                </label>
               </li>
             ))}
           </ul>

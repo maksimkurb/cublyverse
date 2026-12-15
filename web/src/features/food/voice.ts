@@ -6,8 +6,6 @@
 // stream in `stream.ts`, because the generated client cannot read
 // `text/event-stream`.
 
-import { useEffect, useState } from "react";
-
 import { useOptionalUser } from "../../auth/AuthProvider";
 import { getSessionToken, refreshSessionToken } from "../../auth/session";
 import type { FoodMeal, FoodProposal, FoodProposalOp } from "../../api/client";
@@ -144,22 +142,8 @@ export function encodeWAV(pcm: Uint8Array, sampleRate: number = VOICE_SAMPLE_RAT
 // silence auto-stop (VoiceSilenceTracker) or the stop button. The server
 // keeps only a 900 s hard safety bound on the stream (`too_long` past it).
 
-/** True while the browser reports a network connection. */
-export function useVoiceOnline(): boolean {
-  // Panels keep their own copies; the mic needs one without importing panels.
-  const [online, setOnline] = useState(() => (typeof navigator === "undefined" ? true : navigator.onLine));
-  useEffect(() => {
-    const down = () => setOnline(false);
-    const up = () => setOnline(true);
-    window.addEventListener("offline", down);
-    window.addEventListener("online", up);
-    return () => {
-      window.removeEventListener("offline", down);
-      window.removeEventListener("online", up);
-    };
-  }, []);
-  return online;
-}
+/** True while the browser reports a network connection (shared hook). */
+export { useOnline as useVoiceOnline } from "./online";
 
 /** Voice is available when the server configured STT and the agent (`GET /me`). */
 export function useFoodVoiceAvailable(): boolean {

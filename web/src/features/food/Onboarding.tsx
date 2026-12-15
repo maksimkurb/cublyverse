@@ -53,7 +53,7 @@ function stepsFor(prefs: FoodPrefs, myPrefs: FoodMemberPrefs | null): StepId[] {
  * show only while the shared part waits, so a second member answers just the
  * personal questions. Finishing (even by skipping everything) writes the
  * browser time zone and marks the questionnaire done; afterwards the screen
- * offers «Собрать неделю».
+ * offers «Перейти к неделе».
  */
 export function Onboarding({
   workspaceId,
@@ -89,7 +89,7 @@ export function Onboarding({
         <section aria-label="Настройка завершена">
           <p className="page__state">Готово! Ответы сохранены, их можно изменить в настройках.</p>
           <Button variant="primary" block onClick={onDone}>
-            Собрать неделю
+            Перейти к неделе
           </Button>
         </section>
       );
@@ -177,9 +177,19 @@ export function Onboarding({
 
   return (
     <section aria-label="Первый запуск: настройка">
-      <p className="page__state">
-        Расскажите о своей кухне — первая неделя подойдёт сразу. Шаг {index + 1} из {steps.length}.
-      </p>
+      <p className="page__state">Расскажите о своей кухне — первая неделя подойдёт сразу.</p>
+      <div
+        className="food-onboarding__progress"
+        role="progressbar"
+        aria-valuenow={index + 1}
+        aria-valuemin={1}
+        aria-valuemax={steps.length}
+        aria-label={`Шаг ${index + 1} из ${steps.length}`}
+      >
+        {steps.map((stepId, stepIndex) => (
+          <span key={stepId} className={`food-onboarding__seg${stepIndex <= index ? " is-done" : ""}`} aria-hidden="true" />
+        ))}
+      </div>
       <h2 className="page__subtitle">{STEP_TITLES[step]}</h2>
 
       {step === "equipment" && (
@@ -255,7 +265,7 @@ export function Onboarding({
       )}
 
       <div className="food-prefs__actions">
-        <Button loading={busy} onClick={() => void next(true)}>
+        <Button variant="primary" loading={busy} onClick={() => void next(true)}>
           {last ? "Готово" : "Продолжить"}
         </Button>
         <Button variant="ghost" disabled={busy} onClick={() => void next(false)}>

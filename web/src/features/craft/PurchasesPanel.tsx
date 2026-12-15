@@ -1,6 +1,7 @@
 import { useState } from "react";
 
 import type { Wish } from "../../api/client";
+import { describeApiError } from "../../api/errors";
 import { Button, EmptyState, Notice } from "../../ui/controls";
 import { IconPlus } from "../../ui/icons";
 import { useWishes } from "./data";
@@ -88,7 +89,7 @@ export default function PurchasesPanel({ workspaceId }: { workspaceId: string })
       )}
       {query.isError && (
         <Notice tone="error">
-          <span>Не удалось загрузить закупки: {query.error?.message ?? "неизвестная ошибка"}</span>
+          <span>Не удалось загрузить закупки: {describeApiError(query.error)}</span>
           <Button size="s" onClick={() => void query.refetch()}>
             Повторить
           </Button>

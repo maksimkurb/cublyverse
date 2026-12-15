@@ -276,6 +276,10 @@ describe("catalog search", () => {
     expect(screen.queryByRole("button", { name: "Найти" })).toBeNull();
 
     fireEvent.change(screen.getByLabelText("Поиск"), { target: { value: "борщ" } });
+    fireEvent.click(screen.getByRole("button", { name: "Очистить поиск" }));
+    expect(screen.getByLabelText("Поиск")).toHaveValue("");
+    expect(screen.queryByRole("button", { name: "Очистить поиск" })).toBeNull();
+    fireEvent.change(screen.getByLabelText("Поиск"), { target: { value: "борщ" } });
     // The request waits for the typing to pause.
     expect(searchMock).not.toHaveBeenCalledWith("space-1", expect.objectContaining({ q: "борщ" }), true);
     act(() => {
@@ -586,6 +590,40 @@ describe("recipe card from the catalog", () => {
     await waitFor(() => expect(setSlot).toHaveBeenCalledTimes(1));
   });
 
+  it("warns that placing replaces the dish in an occupied slot", async () => {
+    const monday = currentMonday(TZ);
+    planMock.mockReturnValue(
+      castQuery({
+        week: monday,
+        entries: [
+          {
+            id: "entry-1",
+            day: monday,
+            slot: "dinner",
+            recipe_id: "recipe-2",
+            title: "Плов",
+            servings: 4,
+            cook_mode: "cook",
+            leftover_of: null,
+            status: "planned",
+            version: 1,
+            off_schedule: false,
+            unsafe_for: [],
+            missing_equipment: [],
+            warning: null,
+          },
+        ],
+        summary: { total: 1, fiber_high: 1, low_fat: 0, fish: 0, legume: 0 },
+      }),
+    );
+    await openRecipeView(makeCard());
+
+    fireEvent.click(screen.getByRole("button", { name: "В план" }));
+    const planDialog = await screen.findByRole("dialog", { name: "В план: Борщ" });
+    expect(within(planDialog).getByText(/Сейчас здесь «Плов»/)).toBeInTheDocument();
+    expect(within(planDialog).getByRole("button", { name: "Заменить" })).toBeInTheDocument();
+  });
+
   it("keeps a single lime button on the card", async () => {
     await openRecipeView(makeCard());
     expect(document.querySelectorAll(".cv-btn--primary")).toHaveLength(1);
@@ -615,14 +653,19 @@ describe("recipe card from the catalog", () => {
     );
   });
 
-  it("keeps reason and never local until the first star", async () => {
+  it("disables reason and never until the first star", async () => {
     const save = vi.fn().mockResolvedValue({});
     vi.mocked(useSetFoodFeedback).mockReturnValue(castMutation(save));
     await openRecipeView(makeCard());
 
-    fireEvent.click(screen.getByRole("checkbox", { name: "Больше не предлагать" }));
-    fireEvent.click(screen.getByRole("button", { name: "Жирно" }));
-    expect(save).not.toHaveBeenCalled();
+    expect(screen.getByText(/Сначала поставьте оценку/)).toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: "Больше не предлагать" })).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByRole("button", { name: "Жирно" })).toBeDisabled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Оценить на 5" }));
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+    expect(screen.getByRole("checkbox", { name: "Больше не предлагать" })).not.toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByRole("button", { name: "Жирно" })).not.toBeDisabled();
   });
 
   it("toggles the favourite mark", async () => {

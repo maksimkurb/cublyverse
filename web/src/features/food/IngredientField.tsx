@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
 import type { FoodIngredientRef, FoodIngredientSuggestion } from "../../api/client";
 import { Segmented, TextField } from "../../ui/controls";
@@ -42,13 +42,17 @@ export function suggestionLabel(chip: Pick<FoodIngredientSuggestion, "qty" | "un
   return shown !== "" ? `${formatNum(chip.qty)} ${shown}` : formatNum(chip.qty);
 }
 
-/** Quick quantity chips of the picked product; the first is the default. */
+/** Quick quantity chips of the picked product; pressed follows the actual amount. */
 export function QtyChips({
   suggestions,
   onPick,
+  qty,
+  unit,
 }: {
   suggestions: FoodIngredientSuggestion[];
   onPick: (chip: FoodIngredientSuggestion) => void;
+  qty?: string;
+  unit?: string;
 }) {
   if (suggestions.length === 0) {
     return null;
@@ -60,7 +64,7 @@ export function QtyChips({
           key={`${chip.qty}-${chip.unit}-${index}`}
           type="button"
           className="cv-btn cv-btn--s"
-          aria-pressed={index === 0}
+          aria-pressed={qty !== undefined && Number(qty) === chip.qty && unit === chip.unit}
           aria-label={`Взять ${suggestionLabel(chip)}`}
           onClick={() => onPick(chip)}
         >
@@ -73,9 +77,10 @@ export function QtyChips({
 
 /** Unit group button: г/кг/мл/л/шт plus the row's unit when it is another one. */
 export function UnitField({ label, value, onChange }: { label: string; value: string; onChange: (code: string) => void }) {
+  const labelId = useId();
   return (
     <div className="cv-field">
-      <span className="cv-field__label" id="unit-field-label">
+      <span className="cv-field__label" id={labelId}>
         {label}
       </span>
       <Segmented label={label} value={value} options={unitOptions(value)} onChange={onChange} />
@@ -106,6 +111,7 @@ export function IngredientNameField({
   hideLabel?: boolean;
 }) {
   const { refs, loading } = useIngredientSuggest(workspaceId, name);
+  const listId = `${useId()}-suggest`;
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
   const boxRef = useRef<HTMLDivElement>(null);
@@ -144,8 +150,8 @@ export function IngredientNameField({
         autoComplete="off"
         role="combobox"
         aria-expanded={shown}
-        aria-controls="ingredient-suggest"
-        aria-activedescendant={shown ? `ingredient-suggest-${active}` : undefined}
+        aria-controls={listId}
+        aria-activedescendant={shown ? `${listId}-${active}` : undefined}
         onChange={(event) => onName(event.target.value)}
         onFocus={() => {
           if (refs.length > 0) {
@@ -171,9 +177,9 @@ export function IngredientNameField({
         }}
       />
       {shown && (
-        <ul className="cv-combo__list" id="ingredient-suggest" role="listbox" aria-label="Подсказки продуктов">
+        <ul className="cv-combo__list" id={listId} role="listbox" aria-label="Подсказки продуктов">
           {refs.map((ref, index) => (
-            <li key={ref.id} role="option" id={`ingredient-suggest-${index}`} aria-selected={index === active}>
+            <li key={ref.id} role="option" id={`${listId}-${index}`} aria-selected={index === active}>
               <button
                 type="button"
                 className="cv-combo__item"

@@ -55,6 +55,7 @@ export function Button({
       aria-busy={loading || undefined}
       {...rest}
     >
+      {loading && <span className="cv-btn__spinner" aria-hidden="true" />}
       {children}
     </button>
   );
@@ -79,8 +80,9 @@ interface FieldProps {
   mono?: boolean;
 }
 
-export function TextField({ label, hint, mono, className, hideLabel, ...rest }: FieldProps & InputHTMLAttributes<HTMLInputElement> & { hideLabel?: boolean }) {
-  const id = useId();
+export function TextField({ label, hint, mono, className, hideLabel, id: idProp, ...rest }: FieldProps & InputHTMLAttributes<HTMLInputElement> & { hideLabel?: boolean }) {
+  const generatedId = useId();
+  const id = idProp ?? generatedId;
   return (
     <FieldShell id={id} label={label} hint={hint} hideLabel={hideLabel}>
       <input id={id} className={cx("cv-input", mono && "cv-input--mono", className)} {...rest} />
@@ -143,13 +145,14 @@ export function Switch({ checked, onCheckedChange, disabled, ...rest }: SwitchPr
 export interface CheckboxProps {
   checked: boolean;
   onCheckedChange: (checked: boolean) => void;
+  disabled?: boolean;
   /** Accessible name; the box itself carries no text. */
   "aria-label"?: string;
 }
 
-export function Checkbox({ checked, onCheckedChange, ...rest }: CheckboxProps) {
+export function Checkbox({ checked, onCheckedChange, disabled, ...rest }: CheckboxProps) {
   return (
-    <BaseCheckbox.Root className="cv-check" checked={checked} onCheckedChange={(next) => onCheckedChange(next)} {...rest}>
+    <BaseCheckbox.Root className="cv-check" checked={checked} disabled={disabled} onCheckedChange={(next) => onCheckedChange(next)} {...rest}>
       <BaseCheckbox.Indicator className="cv-check__mark">
         <IconCheck size={14} />
       </BaseCheckbox.Indicator>
@@ -285,6 +288,8 @@ export function Menu({
   const [open, setOpen] = useState(false);
   const [placement, setPlacement] = useState<(MenuPlacement & { anchorLeft: number }) | null>(null);
   const boxRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
   const buttonId = useId();
 
   function toggle() {
@@ -304,6 +309,10 @@ export function Menu({
     if (!open) {
       return;
     }
+    const enabledItems = () =>
+      Array.from(listRef.current?.querySelectorAll<HTMLButtonElement>(".cv-menu__item:not(:disabled)") ?? []);
+    enabledItems()[0]?.focus();
+
     function onPointer(event: PointerEvent) {
       if (boxRef.current && !boxRef.current.contains(event.target as Node)) {
         setOpen(false);
@@ -312,7 +321,21 @@ export function Menu({
     function onKey(event: KeyboardEvent) {
       if (event.key === "Escape") {
         setOpen(false);
+        triggerRef.current?.focus();
+        return;
       }
+      if (event.key !== "ArrowDown" && event.key !== "ArrowUp" && event.key !== "Home" && event.key !== "End") {
+        return;
+      }
+      const items = enabledItems();
+      if (items.length === 0) {
+        return;
+      }
+      event.preventDefault();
+      const index = items.indexOf(document.activeElement as HTMLButtonElement);
+      const next =
+        event.key === "Home" ? 0 : event.key === "End" ? items.length - 1 : event.key === "ArrowDown" ? (index + 1) % items.length : (index - 1 + items.length) % items.length;
+      items[next]?.focus();
     }
     window.addEventListener("pointerdown", onPointer);
     window.addEventListener("keydown", onKey);
@@ -326,6 +349,7 @@ export function Menu({
     <div className="cv-menu" ref={boxRef}>
       <button
         type="button"
+        ref={triggerRef}
         id={buttonId}
         className={cx("cv-iconbtn", "cv-menu__trigger", triggerClassName)}
         aria-haspopup="menu"
@@ -346,6 +370,7 @@ export function Menu({
             onPointerDown={() => setOpen(false)}
           />
         <ul
+          ref={listRef}
           className="cv-menu__list"
           role="menu"
           aria-labelledby={buttonId}
@@ -376,6 +401,7 @@ export function Menu({
                 disabled={item.disabled}
                 onClick={() => {
                   setOpen(false);
+                  triggerRef.current?.focus();
                   item.onSelect();
                 }}
               >
@@ -411,6 +437,20 @@ export function Notice({
     <div className={cx("cv-notice", tone === "error" && "cv-notice--error")} role={tone === "error" ? "alert" : undefined}>
       {title && <strong className="cv-notice__title">{title}</strong>}
       <span>{children}</span>
+    </div>
+  );
+}
+
+/** Loading placeholder echoing real rows/cards; announced once, sr-only. */
+export function Skeleton({ rows = 3, card = false }: { rows?: number; card?: boolean }) {
+  return (
+    <div className="cv-skel-list" aria-busy="true">
+      <span className="cv-sr-only" role="status">
+        Загрузка…
+      </span>
+      {Array.from({ length: rows }, (_, index) => (
+        <span key={index} className={card ? "cv-skel cv-skel--card" : "cv-skel cv-skel--row"} aria-hidden="true" />
+      ))}
     </div>
   );
 }

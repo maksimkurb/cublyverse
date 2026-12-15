@@ -52,9 +52,9 @@ describe("VoiceFab", () => {
     Object.defineProperty(window, "scrollY", { value: 0, configurable: true });
   });
 
-  it("renders one round FAB in the shell wrapper", () => {
+  it("renders one round FAB in the shell wrapper", async () => {
     const { container } = render(<VoiceFab workspaceId="space-1" screen="week" week="2026-12-14" />);
-    const button = screen.getByRole("button", { name: "Голосовой ввод" });
+    const button = await screen.findByRole("button", { name: "Голосовой ввод" });
     expect(button).toHaveClass("voice-mic--fab");
     expect(button).not.toHaveClass("voice-mic--fab--hidden");
     expect(container.querySelector(".food-voice-fab")).not.toBeNull();
@@ -66,9 +66,9 @@ describe("VoiceFab", () => {
     expect(screen.queryByRole("button", { name: /Голосовой ввод/ })).not.toBeInTheDocument();
   });
 
-  it("hides the FAB on scroll down and returns it on scroll up", () => {
+  it("hides the FAB on scroll down and returns it on scroll up", async () => {
     render(<VoiceFab workspaceId="space-1" screen="shop" week="2026-12-14" />);
-    const button = screen.getByRole("button", { name: "Голосовой ввод" });
+    const button = await screen.findByRole("button", { name: "Голосовой ввод" });
 
     scrollToY(300);
     expect(button).toHaveClass("voice-mic--fab--hidden");

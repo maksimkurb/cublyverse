@@ -1,7 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 
 import { useFoodVoiceAvailable, type FoodVoiceScreen } from "./voice";
-import { VoiceMic } from "./VoiceSheet";
+
+// The sheet is heavy and opens only on tap: load it on demand, like the
+// link-import form, to keep the food chunk small.
+const VoiceMic = lazy(() => import("./VoiceSheet").then((module) => ({ default: module.VoiceMic })));
 
 /**
  * The one voice button of the food shell (spec 1.1/7): a round FAB in the
@@ -89,7 +92,9 @@ export function VoiceFab({
   }
   return (
     <div className="food-voice-fab">
-      <VoiceMic workspaceId={workspaceId} screen={screen} week={week} variant="fab" hidden={hidden} />
+      <Suspense fallback={null}>
+        <VoiceMic workspaceId={workspaceId} screen={screen} week={week} variant="fab" hidden={hidden} />
+      </Suspense>
     </div>
   );
 }

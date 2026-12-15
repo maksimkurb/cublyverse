@@ -82,7 +82,7 @@ describe("food onboarding", () => {
       fireEvent.click(screen.getByRole("button", { name: "Пропустить" }));
     }
 
-    await waitFor(() => expect(screen.getByRole("button", { name: "Собрать неделю" })).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole("button", { name: "Перейти к неделе" })).toBeInTheDocument());
 
     expect(savePrefs).toHaveBeenCalledTimes(1);
     expect(savePrefs).toHaveBeenCalledWith({
@@ -95,7 +95,7 @@ describe("food onboarding", () => {
       body: { onboarded: true },
     });
 
-    fireEvent.click(screen.getByRole("button", { name: "Собрать неделю" }));
+    fireEvent.click(screen.getByRole("button", { name: "Перейти к неделе" }));
     expect(onDone).toHaveBeenCalledTimes(1);
   });
 
@@ -136,7 +136,10 @@ describe("food onboarding", () => {
 
     expect(screen.getByText("Ваши аллергии")).toBeInTheDocument();
     expect(screen.queryByText("Что на кухне")).not.toBeInTheDocument();
-    expect(screen.getByText(/Шаг 1 из 1\./)).toBeInTheDocument();
+    const progress = screen.getByRole("progressbar");
+    expect(progress).toHaveAttribute("aria-valuenow", "1");
+    expect(progress).toHaveAttribute("aria-valuemax", "1");
+    expect(progress).toHaveAttribute("aria-label", "Шаг 1 из 1");
 
     fireEvent.click(screen.getByRole("checkbox", { name: "молоко" }));
     fireEvent.click(screen.getByRole("button", { name: "Готово" }));
@@ -154,6 +157,6 @@ describe("food onboarding", () => {
       }),
     );
     expect(savePrefs).not.toHaveBeenCalled();
-    expect(await screen.findByRole("button", { name: "Собрать неделю" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Перейти к неделе" })).toBeInTheDocument();
   });
 });

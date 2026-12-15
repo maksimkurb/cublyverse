@@ -10,6 +10,7 @@
 
 import { useEffect, useReducer, useRef, useState } from "react";
 
+import { describeApiError } from "../../api/errors";
 import { useOptionalUser } from "../../auth/AuthProvider";
 import { getSessionToken } from "../../auth/session";
 import { useHost } from "../../host/HostContext";
@@ -42,6 +43,19 @@ import {
 } from "./voice";
 import { formatNeed } from "./week";
 import type { FoodProposal, FoodProposalOp } from "../../api/client";
+
+/** Human label for an agent tool step; unknown tools stay unnamed jargon-free. */
+const TOOL_STEP_LABELS: Record<string, string> = {
+  food_propose: "Предлагаю изменения",
+  food_plan_suggest: "Подбираю блюда",
+  food_recipe_search: "Ищу рецепты",
+  food_pantry_list: "Смотрю дом",
+  food_shopping_list: "Смотрю покупки",
+};
+
+function toolStepLabel(name: string): string {
+  return TOOL_STEP_LABELS[name] ?? "Шаг работы";
+}
 
 function formatElapsed(totalSeconds: number): string {
   const minutes = Math.floor(totalSeconds / 60);
@@ -162,7 +176,7 @@ function EditableProposalCard({
       // The server confirms with proposal_resolved; the card unmounts.
     } catch (cause) {
       host.haptic("error");
-      setLocalError(cause instanceof Error ? cause.message : "Не удалось обработать предложение.");
+      setLocalError(describeApiError(cause));
     } finally {
       setBusy(false);
     }
@@ -598,7 +612,7 @@ export function VoiceSheet({ workspaceId, screen, week, currentUserId, onClose, 
         return;
       }
       host.haptic("error");
-      setFailure(cause instanceof Error ? cause.message : "Нет связи с сервером. Проверьте сеть и попробуйте снова.");
+      setFailure(describeApiError(cause));
       setPhase({ name: "error" });
       return;
     }
@@ -977,7 +991,7 @@ export function VoiceSheet({ workspaceId, screen, week, currentUserId, onClose, 
           <ul className="food-voice__feed" aria-label="Ход работы агента">
             {turn.tools.map((tool) => (
               <li key={tool.id} className="food-voice__feed-tool">
-                ⚙ {tool.name} {tool.done ? "✓" : "…"}
+                {toolStepLabel(tool.name)} {tool.done ? "✓" : "…"}
               </li>
             ))}
           </ul>

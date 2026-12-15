@@ -1,7 +1,22 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-import { Menu, computeMenuPlacement } from "./controls";
+import { Button, Menu, computeMenuPlacement } from "./controls";
+
+describe("Button loading", () => {
+  it("shows a decorative spinner and keeps the label while busy", () => {
+    const { container } = render(<Button loading>Сохранить</Button>);
+    const button = screen.getByRole("button", { name: "Сохранить" });
+    expect(button).toBeDisabled();
+    expect(button).toHaveAttribute("aria-busy", "true");
+    expect(container.querySelector(".cv-btn__spinner")).not.toBeNull();
+  });
+
+  it("renders no spinner when not loading", () => {
+    const { container } = render(<Button>Сохранить</Button>);
+    expect(container.querySelector(".cv-btn__spinner")).toBeNull();
+  });
+});
 
 describe("computeMenuPlacement", () => {
   it("keeps the default below-anchor placement with room to spare", () => {
@@ -129,7 +144,7 @@ describe("Menu", () => {
     expect(screen.queryByRole("menu")).not.toBeInTheDocument();
   });
 
-  it("centers the label and draws the check only on a ticked item", () => {
+  it("draws the check only on a ticked item", () => {
     const { container } = render(
       <Menu
         label="Действия списка"
@@ -146,6 +161,39 @@ describe("Menu", () => {
     const unticked = screen.getByRole("menuitemcheckbox", { name: "Показать скрытые" });
     expect(unticked.querySelector(".cv-menu__check")).toBeNull();
     expect(container.querySelectorAll(".cv-menu__label")).toHaveLength(2);
+  });
+
+  it("moves focus with arrows/Home/End and returns it to the trigger on Escape", () => {
+    const noop = () => undefined;
+    render(
+      <Menu
+        label="Действия"
+        items={[
+          { label: "Первый", onSelect: noop },
+          { label: "Второй", onSelect: noop },
+          { label: "Третий", onSelect: noop },
+        ]}
+      />,
+    );
+    const trigger = screen.getByRole("button", { name: "Действия" });
+    fireEvent.click(trigger);
+
+    expect(document.activeElement).toBe(screen.getByRole("menuitem", { name: "Первый" }));
+    fireEvent.keyDown(window, { key: "ArrowDown" });
+    expect(document.activeElement).toBe(screen.getByRole("menuitem", { name: "Второй" }));
+    fireEvent.keyDown(window, { key: "ArrowDown" });
+    fireEvent.keyDown(window, { key: "ArrowDown" });
+    expect(document.activeElement).toBe(screen.getByRole("menuitem", { name: "Первый" }));
+    fireEvent.keyDown(window, { key: "End" });
+    expect(document.activeElement).toBe(screen.getByRole("menuitem", { name: "Третий" }));
+    fireEvent.keyDown(window, { key: "Home" });
+    expect(document.activeElement).toBe(screen.getByRole("menuitem", { name: "Первый" }));
+    fireEvent.keyDown(window, { key: "ArrowUp" });
+    expect(document.activeElement).toBe(screen.getByRole("menuitem", { name: "Третий" }));
+
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    expect(document.activeElement).toBe(trigger);
   });
 
   it("closes on Escape", () => {

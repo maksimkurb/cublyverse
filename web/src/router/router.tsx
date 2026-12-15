@@ -25,11 +25,24 @@ function readRoute(): string {
   return HOME_ROUTE;
 }
 
+/** Scroll offsets by route, restored on back/forward navigation. */
+const scrollByRoute = new Map<string, number>();
+
+function scrollToY(y: number): void {
+  window.scrollTo(0, y);
+}
+
 function subscribe(listener: () => void): () => void {
-  window.addEventListener("popstate", listener);
+  function onPopState() {
+    listener();
+    const y = scrollByRoute.get(readRoute()) ?? 0;
+    // After the new screen paints, its height can take the restored offset.
+    requestAnimationFrame(() => scrollToY(y));
+  }
+  window.addEventListener("popstate", onPopState);
   window.addEventListener(NAVIGATE_EVENT, listener);
   return () => {
-    window.removeEventListener("popstate", listener);
+    window.removeEventListener("popstate", onPopState);
     window.removeEventListener(NAVIGATE_EVENT, listener);
   };
 }
@@ -42,12 +55,16 @@ export function useRoute(): string {
 /** Navigates to a route by pushing a browser history entry. */
 export function navigate(route: string): void {
   const target = route.startsWith("/") ? route : `/${route}`;
-  if (readRoute() === target) {
+  const current = readRoute();
+  if (current === target) {
     return;
   }
+  scrollByRoute.set(current, window.scrollY);
   window.history.pushState(null, "", `${BASE}${target === "/" ? "/" : target}`);
   // pushState does not fire popstate, so tell the router that it changed.
   window.dispatchEvent(new Event(NAVIGATE_EVENT));
+  // Forward navigation starts at the top; only back/forward restores.
+  scrollToY(0);
 }
 
 /** Props of an in-app link. */

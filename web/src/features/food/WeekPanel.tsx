@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { FoodGenerationJob, FoodMeal, FoodPlanEntry } from "../../api/client";
 import { describeApiError } from "../../api/errors";
 import { useHost } from "../../host/HostContext";
-import { Button, EmptyState, Menu, Notice, Segmented, Sheet, type MenuItem } from "../../ui/controls";
+import { Button, EmptyState, Menu, Notice, Segmented, Sheet, Skeleton, type MenuItem } from "../../ui/controls";
 import { Lightbox, Photo } from "../../ui/photo";
 import { pushToast } from "../../ui/toasts";
 import { plural } from "./units";
@@ -26,6 +26,7 @@ import { ProposalsSection } from "./Proposals";
 import { RecipeView } from "./RecipeView";
 import { CookedDialog, MoveDialog, RatingDialog, ReplaceSearch } from "./WeekDialogs";
 import { CookScreen } from "./CookScreen";
+import { useOnline } from "./online";
 import {
   addWeeksISO,
   browserTimeZone,
@@ -41,22 +42,6 @@ import {
   weekRangeLabel,
   zonedToday,
 } from "./week";
-
-/** True while the browser reports a network connection. */
-function useOnline(): boolean {
-  const [online, setOnline] = useState(() => (typeof navigator === "undefined" ? true : navigator.onLine));
-  useEffect(() => {
-    const down = () => setOnline(false);
-    const up = () => setOnline(true);
-    window.addEventListener("offline", down);
-    window.addEventListener("online", up);
-    return () => {
-      window.removeEventListener("offline", down);
-      window.removeEventListener("online", up);
-    };
-  }, []);
-  return online;
-}
 
 interface SlotTarget {
   day: string;
@@ -555,31 +540,7 @@ export function WeekPanel({
           >
             <span aria-hidden="true">←</span>
           </button>
-          {plan.isSuccess && (
-            <div className="food-days" role="group" aria-label="Дни недели">
-              {shownDays.map((day) => {
-                const count = entries.filter((entry) => entry.day === day).length;
-                return (
-                  <button
-                    key={day}
-                    type="button"
-                    className="food-day"
-                    aria-pressed={day === shownDay}
-                    aria-label={`${dayHeading(day)}${count > 0 ? `, блюд: ${count}` : ""}`}
-                    onClick={() => setSelectedDay(day)}
-                  >
-                    <span className="food-day__weekday" aria-hidden="true">
-                      {weekdayShort(day)}
-                    </span>
-                    <span className="food-day__num" aria-hidden="true">
-                      {day.slice(8)}
-                    </span>
-                    {count > 0 && <span className="food-day__dot" aria-hidden="true" />}
-                  </button>
-                );
-              })}
-            </div>
-          )}
+          <p className="food-week__range">{weekRangeLabel(shownWeek)}</p>
           <button
             type="button"
             className="cv-iconbtn"
@@ -592,6 +553,31 @@ export function WeekPanel({
             <span aria-hidden="true">→</span>
           </button>
         </div>
+        {plan.isSuccess && (
+          <div className="food-days" role="group" aria-label="Дни недели">
+            {shownDays.map((day) => {
+              const count = entries.filter((entry) => entry.day === day).length;
+              return (
+                <button
+                  key={day}
+                  type="button"
+                  className="food-day"
+                  aria-pressed={day === shownDay}
+                  aria-label={`${dayHeading(day)}${count > 0 ? `, блюд: ${count}` : ""}`}
+                  onClick={() => setSelectedDay(day)}
+                >
+                  <span className="food-day__weekday" aria-hidden="true">
+                    {weekdayShort(day)}
+                  </span>
+                  <span className="food-day__num" aria-hidden="true">
+                    {day.slice(8)}
+                  </span>
+                  {count > 0 && <span className="food-day__dot" aria-hidden="true" />}
+                </button>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       {generating && (
@@ -602,14 +588,10 @@ export function WeekPanel({
 
       <ProposalsSection workspaceId={workspaceId} />
 
-      {plan.isPending && (
-        <p className="page__state" role="status">
-          Загрузка…
-        </p>
-      )}
+      {plan.isPending && <Skeleton rows={3} />}
       {plan.isError && (
         <Notice tone="error">
-          <span>Не удалось загрузить неделю: {plan.error?.message ?? "неизвестная ошибка"}</span>
+          <span>Не удалось загрузить неделю: {describeApiError(plan.error)}</span>
           <Button size="s" onClick={() => void plan.refetch()}>
             Повторить
           </Button>

@@ -90,6 +90,7 @@ export function RecipeImportForm({
           </Notice>
         )}
         <TextField
+          id="recipe-import-url"
           label="Ссылка на рецепт"
           placeholder="https://example.ru/recipe/…"
           inputMode="url"
@@ -129,9 +130,22 @@ export function RecipeImportForm({
               </Button>
             )}
             {state === "failed" && (
-              <Button variant="primary" block onClick={onManual}>
-                Вставить текст вручную
-              </Button>
+              <>
+                <Button
+                  variant="primary"
+                  block
+                  onClick={() => {
+                    setJobId(null);
+                    setFailed(null);
+                    document.getElementById("recipe-import-url")?.focus();
+                  }}
+                >
+                  Попробовать ещё раз
+                </Button>
+                <Button block onClick={onManual}>
+                  Вставить текст вручную
+                </Button>
+              </>
             )}
             {(state === "pending" || state === "running" || state === undefined) && (
               <p className="cv-field__hint">Можно закрыть окно и вернуться позже — рецепт уже в списке «Рецепты».</p>

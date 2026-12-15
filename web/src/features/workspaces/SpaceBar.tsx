@@ -77,7 +77,7 @@ export function SpaceState({ app, space }: SpaceBarProps) {
   if (query.isError) {
     return (
       <Notice tone="error">
-        <span>Не удалось загрузить пространства: {query.error?.message ?? "неизвестная ошибка"}</span>
+        <span>Не удалось загрузить пространства: {describeApiError(query.error)}</span>
         <Button size="s" onClick={() => void query.refetch()}>
           Повторить
         </Button>

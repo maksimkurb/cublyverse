@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   clearFoodQueueForTests,
+  countQueuedOps,
   enqueueFoodOp,
   flushFoodQueue,
   isFoodOpStale,
@@ -16,6 +17,17 @@ beforeEach(async () => {
 });
 
 describe("food offline queue", () => {
+  it("counts queued entries per space", async () => {
+    const now = Date.now();
+    await enqueueFoodOp({ opId: "op-1", at: now, kind: "shopping.bought", label: "морковь", spaceId: "s" });
+    await enqueueFoodOp({ opId: "op-2", at: now, kind: "shopping.bought", label: "хлеб", spaceId: "other" });
+    await enqueueFoodOp({ opId: "op-3", at: now, kind: "pantry.adjust", label: "молоко", spaceId: "s" });
+
+    expect(await countQueuedOps("s")).toBe(2);
+    expect(await countQueuedOps("other")).toBe(1);
+    expect(await countQueuedOps("missing")).toBe(0);
+  });
+
   it("applies marks after reconnect in queue order", async () => {
     const now = Date.now();
     await enqueueFoodOp({ opId: "op-1", at: now - 2000, kind: "shopping.bought", label: "морковь", spaceId: "s" });

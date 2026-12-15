@@ -309,6 +309,8 @@ describe("cook timers", () => {
         vi.advanceTimersByTime(6 * 60 * 1000);
       });
       expect(screen.getByText("Готов!")).toBeInTheDocument();
+      expect(screen.getByRole("alert")).toHaveTextContent("Таймер готов:");
+      expect(screen.getByRole("list", { name: "Запущенные таймеры" })).not.toHaveAttribute("aria-live");
     } finally {
       vi.useRealTimers();
     }

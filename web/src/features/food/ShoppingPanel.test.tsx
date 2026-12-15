@@ -188,6 +188,36 @@ describe("ShoppingPanel", () => {
     expect(typeof call.body.op_id).toBe("string");
   });
 
+  it("toasts «Куплено» with an undo action in the store mode", async () => {
+    shoppingMock.mockReturnValue(
+      castQuery({
+        week: WEEK,
+        lines: [line({ product_key: "ing:1", name: "Морковь" })],
+      }),
+    );
+    const bought = vi.fn().mockResolvedValue({});
+    boughtMock.mockReturnValue(castMutation(bought));
+    const host = makeFakeHost();
+    renderWithHost(
+      <>
+        <ShoppingPanel workspaceId="space-1" />
+        <ToastHost />
+      </>,
+      host,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Действия списка" }));
+    fireEvent.click(screen.getByRole("menuitemcheckbox", { name: "В магазине" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Куплено: Морковь" }));
+    await waitFor(() => expect(bought).toHaveBeenCalledTimes(1));
+    expect(await screen.findByText(/Куплено: Морковь/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Вернуть" }));
+    await waitFor(() => expect(bought).toHaveBeenCalledTimes(2));
+    const second = bought.mock.calls[1]?.[0] as { body: { bought: boolean } };
+    expect(second.body.bought).toBe(false);
+  });
+
   it("has no per-row menu: the row itself opens the edit sheet, which hides the row", async () => {
     shoppingMock.mockReturnValue(
       castQuery({ week: WEEK, lines: [line({ name: "Морковь" })] }),

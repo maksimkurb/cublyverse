@@ -301,21 +301,19 @@ describe("FoodScreen week", () => {
     generateMock.mockReturnValue(castMutation(mutateAsync));
     renderScreen();
 
-    fireEvent.click(screen.getByRole("button", { name: "Действия недели" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: "Собрать неделю" }));
+    fireEvent.click(screen.getByRole("button", { name: "Собрать неделю" }));
 
     expect(await screen.findByRole("progressbar", { name: "Собираем неделю…" })).toBeInTheDocument();
     expect(screen.getByText("Собираем неделю…")).toBeInTheDocument();
 
     // No double submit while pending.
-    fireEvent.click(screen.getByRole("button", { name: "Действия недели" }));
-    expect(screen.getByRole("menuitem", { name: "Собрать неделю" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Собрать неделю" })).toBeDisabled();
 
     resolveGenerate({ entries: [], reasons: [], week: MONDAY, seed: 1 });
     await waitFor(() => expect(screen.queryByRole("progressbar")).not.toBeInTheDocument());
   });
 
-  it("labels regeneration as rework in the progress bar", async () => {
+  it("labels a day rebuild as rework in the progress bar", async () => {
     planMock.mockReturnValue(castQuery(makePlan([makeEntry()])));
     let resolveGenerate: (value: { entries: never[]; reasons: never[]; week: string; seed: number }) => void = () => undefined;
     const pending = new Promise<{ entries: never[]; reasons: never[]; week: string; seed: number }>((resolve) => {
@@ -325,10 +323,11 @@ describe("FoodScreen week", () => {
     generateMock.mockReturnValue(castMutation(mutateAsync));
     renderScreen();
 
-    fireEvent.click(screen.getByRole("button", { name: "Действия недели" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: "Собрать заново" }));
+    fireEvent.click(screen.getByRole("button", { name: /Пересобрать/ }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Пересобрать день" }));
 
-    expect(await screen.findByRole("progressbar", { name: "Переделываем неделю…" })).toBeInTheDocument();
+    expect(await screen.findByRole("progressbar", { name: "Переделываем день…" })).toBeInTheDocument();
 
     resolveGenerate({ entries: [], reasons: [], week: MONDAY, seed: 2 });
     await waitFor(() => expect(screen.queryByRole("progressbar")).not.toBeInTheDocument());
@@ -340,8 +339,7 @@ describe("FoodScreen week", () => {
     renderScreen();
 
     expect(screen.getByText("Неделя пустая")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Действия недели" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: "Собрать неделю" }));
+    fireEvent.click(screen.getByRole("button", { name: "Собрать неделю" }));
 
     await waitFor(() =>
       expect(mutateAsync).toHaveBeenCalledWith({
@@ -351,18 +349,22 @@ describe("FoodScreen week", () => {
     );
   });
 
-  it("shows the summary and asks before «Собрать заново»", async () => {
+  it("shows the summary and rebuilds the week from the sheet", async () => {
     planMock.mockReturnValue(castQuery(makePlan([makeEntry()])));
     const mutateAsync = vi.fn().mockResolvedValue({ entries: [], reasons: [], week: MONDAY, seed: 2 });
     generateMock.mockReturnValue(castMutation(mutateAsync));
-    const host = renderScreen();
+    renderScreen();
 
     expect(screen.getByRole("button", { name: "Открыть рецепт: Ужин: Борщ" })).toBeInTheDocument();
     expect(screen.getByText("15 из 21")).toBeInTheDocument();
+    // Rebuilding no longer lives in the week «⋯» menu.
+    expect(screen.queryByRole("button", { name: "Действия недели" })).not.toBeInTheDocument();
+    expect(screen.queryByText("Собрать заново")).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Действия недели" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: "Собрать заново" }));
-    expect(host.showConfirm).toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: /Пересобрать/ }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Неделю" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Пересобрать неделю" }));
     await waitFor(() =>
       expect(mutateAsync).toHaveBeenCalledWith({
         params: { path: { id: "space-1" } },
@@ -504,7 +506,7 @@ describe("FoodScreen week", () => {
     expect(call.body.confirm_unsafe).toBe(true);
   });
 
-  it("leaves and shows day comments in the cluster sheet", async () => {
+  it("has no day-comment field or sheet on the week screen", async () => {
     planMock.mockReturnValue(castQuery(makePlan([makeEntry()])));
     commentsMock.mockReturnValue(
       castQuery({
@@ -519,25 +521,13 @@ describe("FoodScreen week", () => {
         ],
       }),
     );
-    const created = vi.fn().mockResolvedValue({});
-    createCommentMock.mockReturnValue(castMutation(created));
     renderScreen();
 
-    // Comments live in the modal sheet, not in the week flow.
+    // The «Пожелание к дню» field (and its sheet) is gone; stored day
+    // comments stay in the base but are not shown here any more.
+    expect(screen.queryByLabelText("Пожелание к дню")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Комментарий к дню" })).not.toBeInTheDocument();
     expect(screen.queryByText("в пятницу что-нибудь побыстрее")).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Комментарий к дню" }));
-    const dialog = await screen.findByRole("dialog");
-    expect(within(dialog).getByText("в пятницу что-нибудь побыстрее")).toBeInTheDocument();
-    expect(within(dialog).getByText("Аня")).toBeInTheDocument();
-
-    fireEvent.change(within(dialog).getByLabelText("Пожелание к дню"), { target: { value: "а в субботу — плов" } });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Отправить" }));
-    await waitFor(() =>
-      expect(created).toHaveBeenCalledWith({
-        params: { path: { id: "space-1" } },
-        body: { day: TODAY, text: "а в субботу — плов" },
-      }),
-    );
   });
 
   it("puts the day buttons in the single pager row without a week-range text", async () => {
@@ -555,21 +545,36 @@ describe("FoodScreen week", () => {
     planMock.mockReturnValue(castQuery(makePlan([makeEntry()])));
     renderScreen();
 
-    expect(screen.getByRole("button", { name: "Комментарий к дню" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Действия недели" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Комментарий к дню" })).not.toBeInTheDocument();
+    // The current week's «⋯» menu holds nothing any more, so it is not rendered.
+    expect(screen.queryByRole("button", { name: "Действия недели" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Голосовой ввод/ })).not.toBeInTheDocument();
     expect(screen.queryByText("Голосом")).not.toBeInTheDocument();
   });
 
-  it("posts the protein and light presets from the actions menu", async () => {
+  it("keeps «Сегодня» as the only week-menu item away from the current week", async () => {
+    planMock.mockReturnValue(castQuery(makePlan([makeEntry()])));
+    renderScreen();
+
+    fireEvent.click(screen.getByRole("button", { name: "Следующая неделя" }));
+    fireEvent.click(screen.getByRole("button", { name: "Действия недели" }));
+    const list = screen.getByRole("menu");
+    expect(within(list).getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Сегодня"]);
+
+    fireEvent.click(within(list).getByRole("menuitem", { name: "Сегодня" }));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Действия недели" })).not.toBeInTheDocument());
+  });
+
+  it("posts the protein and light presets from the rebuild sheet", async () => {
     const mutateAsync = vi.fn().mockResolvedValue({ entries: [], reasons: [], week: MONDAY, seed: 1 });
     generateMock.mockReturnValue(castMutation(mutateAsync));
     renderScreen();
 
-    fireEvent.click(screen.getByRole("button", { name: "Действия недели" }));
-    const list = screen.getByRole("menu");
-    expect(list.style.maxWidth).not.toBe("");
-    fireEvent.click(screen.getByRole("menuitem", { name: "Неделя с упором на белок" }));
+    fireEvent.click(screen.getByRole("button", { name: /Пересобрать/ }));
+    let dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Неделю" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Белок" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Пересобрать неделю" }));
     await waitFor(() =>
       expect(mutateAsync).toHaveBeenCalledWith({
         params: { path: { id: "space-1" } },
@@ -577,12 +582,35 @@ describe("FoodScreen week", () => {
       }),
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "Действия недели" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: "Лёгкая неделя" }));
+    fireEvent.click(screen.getByRole("button", { name: /Пересобрать/ }));
+    dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Лёгкий" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Пересобрать день" }));
     await waitFor(() =>
       expect(mutateAsync).toHaveBeenCalledWith({
         params: { path: { id: "space-1" } },
-        body: { week: MONDAY, mode: "empty", balance: "light" },
+        body: { week: MONDAY, mode: "all", balance: "light", day: TODAY },
+      }),
+    );
+  });
+
+  it("rebuilds one day with a balance preset from the sheet", async () => {
+    planMock.mockReturnValue(castQuery(makePlan([makeEntry()])));
+    const mutateAsync = vi.fn().mockResolvedValue({ entries: [], reasons: [], week: MONDAY, seed: 3 });
+    generateMock.mockReturnValue(castMutation(mutateAsync));
+    renderScreen();
+
+    fireEvent.click(screen.getByRole("button", { name: /Пересобрать/ }));
+    const dialog = await screen.findByRole("dialog");
+    // The primary label follows the scope, day first.
+    expect(within(dialog).getByRole("button", { name: "Этот день" })).toHaveAttribute("aria-pressed", "true");
+    expect(within(dialog).getByRole("button", { name: "Пересобрать день" })).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Клетчатка" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Пересобрать день" }));
+    await waitFor(() =>
+      expect(mutateAsync).toHaveBeenCalledWith({
+        params: { path: { id: "space-1" } },
+        body: { week: MONDAY, mode: "all", balance: "fiber", day: TODAY },
       }),
     );
   });

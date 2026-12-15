@@ -3753,6 +3753,38 @@ a.wish-link:focus-visible {
   display: inline-flex;
 }
 
+/* «Собрать неделю» of the empty week and «↻ Пересобрать…» at the bottom of
+   the day («Неделя»). */
+.food-emptygen__text {
+  display: block;
+}
+
+.food-emptygen {
+  margin-top: 10px;
+}
+
+.food-rebuild-btn {
+  margin-top: 8px;
+}
+
+/* Rebuild sheet of a day: scope segmented, balance chips, one primary. */
+.food-rebuild {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.food-rebuild__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.food-rebuild .cv-field__label {
+  display: block;
+  margin-bottom: 6px;
+}
+
 .food-day__off {
   color: var(--muted);
   font-size: 14px;

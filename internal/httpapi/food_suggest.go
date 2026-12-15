@@ -75,8 +75,12 @@ func (h *handlers) GenerateFoodPlan(ctx context.Context, request gen.GenerateFoo
 	if b.Balance != nil {
 		balance = string(*b.Balance)
 	}
+	day := ""
+	if b.Day != nil {
+		day = b.Day.Format("2006-01-02")
+	}
 	job, _, err := h.deps.Food.StartGenerationJob(ctx, principal, request.Id, food.GenerateInput{
-		Week: b.Week.Format("2006-01-02"), Mode: string(b.Mode), Seed: b.Seed, Balance: balance,
+		Week: b.Week.Format("2006-01-02"), Mode: string(b.Mode), Seed: b.Seed, Balance: balance, Day: day,
 	})
 	if err != nil {
 		switch status, code, message, _ := planFailure(err); status {

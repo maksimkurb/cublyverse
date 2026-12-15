@@ -2030,7 +2030,11 @@ export interface paths {
          *     planner (DESIGN §4) over the week and writes the result into the plan:
          *     `mode = empty` fills only empty slots, `mode = all` replaces the
          *     planned entries as well. `cooked` and `skipped` entries are never
-         *     touched, comments stay, past days never change. Lunch soups and stews
+         *     touched, comments stay, past days never change. An optional `day`
+         *     scopes the run to that single day of the week (it must lie inside
+         *     `week`): only its slots are filled or replaced, the other days keep
+         *     their entries untouched — including a leftover of that day whose
+         *     cook sits on another day. Lunch soups and stews
          *     are cooked ahead: up to two following lunches become leftovers with
          *     the portions of all their days in the cooked entry. The planner never
          *     places dishes without the equipment of the space, dishes unsafe for
@@ -4273,7 +4277,7 @@ export interface components {
             /** @description Move the dish even though it is unsafe for somebody ("всё равно поставить", people only). */
             confirm_unsafe?: boolean;
         };
-        /** @description Asks the planner to fill a week; "Собрать неделю" sends `empty`, "Собрать заново" sends `all` with a new `seed`. */
+        /** @description Asks the planner to fill a week (or, with `day`, a single day of it); "Собрать неделю" sends `empty`, "Собрать заново" sends `all` with a new `seed`. */
         FoodPlanGenerate: {
             /**
              * Format: date
@@ -4285,6 +4289,11 @@ export interface components {
              * @enum {string}
              */
             mode: "empty" | "all";
+            /**
+             * Format: date
+             * @description `YYYY-MM-DD` of the single day of `week` to (re)build ("Пересобрать день"); absent builds the whole week. A day outside `week` is `400`. `cooked`/`skipped` entries (and a leftover whose cook is on another day) stay intact in either mode.
+             */
+            day?: string;
             /**
              * Format: int64
              * @description Makes the run reproducible: the same `seed` gives the same week. Absent is a random week, and the used `seed` comes back in the answer.

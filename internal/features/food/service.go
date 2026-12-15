@@ -48,6 +48,9 @@ type Service struct {
 	// reads as a session-level advisory lock on the hash of the user id.
 	voiceSTT  voiceTranscriber
 	voiceChat voiceAgent
+	// voiceToolsProtocol selects the dialog tool protocol ("text" default
+	// or "openai", FOOD_AGENT_TOOLS); empty reads as text.
+	voiceToolsProtocol string
 	// Voice dialog conversations (WebSocket flow): in-memory histories
 	// keyed by conversation id, one open dialog per user. Guarded by
 	// voiceDialogsMu; entries expire after VoiceDialogTTL of idleness.

@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"encoding/binary"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -87,6 +88,18 @@ func newVoiceWsServer(t *testing.T) (*httptest.Server, string) {
 
 func newVoiceWsServerWith(t *testing.T, agentURL, protocol string) (*httptest.Server, string) {
 	t.Helper()
+	sttURL, _ := voiceServers(t, "2026-12-14")
+	return newVoiceWsServerSTT(t, agentURL, protocol, agent.NewSTT(agent.Config{BaseURL: sttURL, Model: "stt", Timeout: 5 * time.Second}))
+}
+
+// wsSTT is the speech-to-text surface the service accepts.
+type wsSTT interface {
+	Transcribe(ctx context.Context, audio []byte, mimeType string) (string, error)
+	Configured() bool
+}
+
+func newVoiceWsServerSTT(t *testing.T, agentURL, protocol string, stt wsSTT) (*httptest.Server, string) {
+	t.Helper()
 	ctx := context.Background()
 	url := testdb.StartMigrated(t)
 	if err := store.Migrate(ctx, url, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
@@ -123,9 +136,8 @@ func newVoiceWsServerWith(t *testing.T, agentURL, protocol string) (*httptest.Se
 			t.Fatal(err)
 		}
 	}
-	sttURL, _ := voiceServers(t, "2026-12-14")
 	svc := food.New(st, wss, food.WithNotifier(food.NewPgNotifier(st)), food.WithVoice(
-		agent.NewSTT(agent.Config{BaseURL: sttURL, Model: "stt", Timeout: 5 * time.Second}),
+		stt,
 		agent.NewChat(agent.Config{BaseURL: agentURL, Model: "agent", Timeout: 5 * time.Second}),
 	), food.WithVoiceToolsProtocol(protocol))
 	server := httptest.NewServer(New(Deps{
@@ -469,4 +481,78 @@ func TestFoodVoiceWsHeartbeat(t *testing.T) {
 			t.Fatalf("silent socket closed after %v, want about voiceWsDeadAfter", took)
 		}
 	})
+}
+
+// liveSTT is a streaming engine that reports a partial as soon as audio
+// arrives, long before the frames channel closes.
+type liveSTT struct{}
+
+func (liveSTT) Configured() bool { return true }
+func (liveSTT) Transcribe(context.Context, []byte, string) (string, error) {
+	return "", nil
+}
+func (liveSTT) TranscribeStream(ctx context.Context, _ agent.AudioFormat, frames <-chan []byte, events chan<- agent.TranscriptEvent) error {
+	// The contract: the engine closes events when it returns.
+	defer close(events)
+	sent := false
+	for {
+		select {
+		case _, ok := <-frames:
+			if !ok {
+				events <- agent.TranscriptEvent{Text: "надо купить молоко", Final: true}
+				return nil
+			}
+			if !sent {
+				sent = true
+				events <- agent.TranscriptEvent{Text: "надо купить"}
+			}
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+}
+
+// TestFoodVoiceWsLivePartials: the turn starts with «start», so a partial
+// transcript reaches the client while it is still recording (before «stop»).
+func TestFoodVoiceWsLivePartials(t *testing.T) {
+	server, space := newVoiceWsServerSTT(t, voiceWsAgentServer(t), food.VoiceToolsOpenAI, liveSTT{})
+	host := strings.TrimPrefix(server.URL, "http://")
+	conn, err := voiceWsDial(t, server.URL, space, host, "good")
+	if err != nil {
+		t.Fatalf("dial: %v", err)
+	}
+	defer conn.Close()
+
+	voiceWsSend(t, conn, map[string]any{"type": "start"})
+	loud := make([]byte, 3200)
+	for i := 0; i < len(loud); i += 2 {
+		binary.LittleEndian.PutUint16(loud[i:], 12000)
+	}
+	for i := 0; i < 8; i++ {
+		if err := websocket.Message.Send(conn, loud); err != nil {
+			t.Fatalf("send audio: %v", err)
+		}
+	}
+	// No «stop» yet: the partial must arrive on its own.
+	gotPartial := false
+	for i := 0; i < 20 && !gotPartial; i++ {
+		ev := voiceWsReadEvent(t, conn)
+		if ev["type"] == "CUSTOM" && ev["name"] == "transcript_partial" {
+			gotPartial = true
+		}
+	}
+	if !gotPartial {
+		t.Fatal("no transcript_partial before stop")
+	}
+	voiceWsSend(t, conn, map[string]any{"type": "stop"})
+	gotFinal := false
+	for i := 0; i < 20 && !gotFinal; i++ {
+		ev := voiceWsReadEvent(t, conn)
+		if ev["type"] == "CUSTOM" && ev["name"] == "transcript_final" {
+			gotFinal = true
+		}
+	}
+	if !gotFinal {
+		t.Fatal("no transcript_final after stop")
+	}
 }

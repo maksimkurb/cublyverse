@@ -2437,6 +2437,16 @@ a.wish-link:focus-visible {
   border-radius: 0;
 }
 
+/* The full-height voice sheet slides a short way only, and has no handle. */
+.cv-sheet--voice::before {
+  display: none;
+}
+
+.cv-sheet--voice[data-starting-style],
+.cv-sheet--voice[data-ending-style] {
+  transform: translateY(16px);
+}
+
 .cv-sheet--voice .cv-sheet__body {
   display: flex;
   flex: 1;
@@ -2458,6 +2468,11 @@ a.wish-link:focus-visible {
     border-left: var(--border);
     border-radius: 0;
     transform: translateX(-50%);
+  }
+
+  .cv-sheet--voice[data-starting-style],
+  .cv-sheet--voice[data-ending-style] {
+    transform: translateX(-50%) translateY(16px);
   }
 }
 

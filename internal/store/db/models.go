@@ -460,6 +460,19 @@ type FoodRecipeFeedback struct {
 	UpdatedAt    time.Time   `json:"updated_at"`
 }
 
+type FoodRecipeImport struct {
+	ID          pgtype.UUID `json:"id"`
+	WorkspaceID pgtype.UUID `json:"workspace_id"`
+	UserID      pgtype.UUID `json:"user_id"`
+	Url         string      `json:"url"`
+	State       string      `json:"state"`
+	Step        string      `json:"step"`
+	Error       string      `json:"error"`
+	RecipeID    pgtype.UUID `json:"recipe_id"`
+	CreatedAt   time.Time   `json:"created_at"`
+	UpdatedAt   time.Time   `json:"updated_at"`
+}
+
 type FoodRecipeIngredient struct {
 	RecipeID     pgtype.UUID `json:"recipe_id"`
 	Pos          int32       `json:"pos"`
@@ -472,6 +485,16 @@ type FoodRecipeIngredient struct {
 	Grams        *float64    `json:"grams"`
 	Optional     bool        `json:"optional"`
 	IsMain       bool        `json:"is_main"`
+}
+
+type FoodRecipePhoto struct {
+	ID          pgtype.UUID `json:"id"`
+	WorkspaceID pgtype.UUID `json:"workspace_id"`
+	RecipeID    pgtype.UUID `json:"recipe_id"`
+	Kind        string      `json:"kind"`
+	StepPos     int32       `json:"step_pos"`
+	Data        []byte      `json:"data"`
+	CreatedAt   time.Time   `json:"created_at"`
 }
 
 type FoodRecipeStep struct {

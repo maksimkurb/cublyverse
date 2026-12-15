@@ -63,6 +63,15 @@ type Service struct {
 	// daily job stays idle and only `food ingredients resolve` works.
 	resolve     markupClient
 	resolveSync bool
+	// importFetch/importBrowser/importDraft serve recipe-from-link imports
+	// (import_url.go): the SSRF-safe fetcher, the optional Camofox browser
+	// and the agent chat for pages without recipe markup. importAsync
+	// launches the pipeline goroutine; tests turn it off and drive
+	// processImportJob themselves.
+	importFetch   pageFetcher
+	importBrowser browserFetcher
+	importDraft   markupClient
+	importAsync   bool
 	// photoSign maps a stored recipe photo to the address the client shows
 	// (nil reads as no proxy: entries still carry the placeholder of sources
 	// without photos, and nil otherwise).
@@ -111,7 +120,7 @@ func WithPhotoSign(sign func(string) string) Option {
 // read as defaults, so nothing is registered with workspaces.OnCreate. It
 // registers the cleanup for members who leave (workspaces.OnMemberRemoved).
 func New(st *store.Store, workspaces *workspace.Service, opts ...Option) *Service {
-	s := &Service{st: st, workspaces: workspaces, notifier: NopNotifier{}, now: time.Now}
+	s := &Service{st: st, workspaces: workspaces, notifier: NopNotifier{}, now: time.Now, importAsync: true}
 	for _, opt := range opts {
 		opt(s)
 	}

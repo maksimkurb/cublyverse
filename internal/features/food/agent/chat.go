@@ -26,9 +26,9 @@ type Message struct {
 
 // MessageToolCall is one assistant tool call inside a history Message.
 type MessageToolCall struct {
-	ID       string               `json:"id"`
-	Type     string               `json:"type"`
-	Function MessageToolFunction  `json:"function"`
+	ID       string              `json:"id"`
+	Type     string              `json:"type"`
+	Function MessageToolFunction `json:"function"`
 }
 
 // MessageToolFunction is the function payload of a MessageToolCall.
@@ -355,4 +355,39 @@ func parseStreamDelta(data string, tools map[int]*streamToolAcc) []StreamDelta {
 		out = append(out, StreamDelta{ToolIndex: index, ToolID: acc.id, ToolName: acc.name, ToolArgsDelta: tc.Function.Arguments})
 	}
 	return out
+}
+
+// ClientToolsSupport reports whether the endpoint passes client OpenAI tools
+// through. It reads {base}/v1/capabilities, which Hermes serves: a server
+// that runs tools itself (runtime.tool_execution "server") ignores client
+// tools. A plain OpenAI-compatible provider has no such route (404/405), so
+// its tools work. known is false when the answer says nothing (network
+// error, auth failure, unparsable body); callers keep the safe text mode.
+func (c *Chat) ClientToolsSupport(ctx context.Context) (supported, known bool) {
+	req, err := http.NewRequest(http.MethodGet, c.b.cfg.BaseURL+"/v1/capabilities", nil)
+	if err != nil {
+		return false, false
+	}
+	body, err := c.b.do(ctx, "capabilities", req)
+	if err != nil {
+		var se *StatusError
+		if errors.As(err, &se) && (se.Status == http.StatusNotFound || se.Status == http.StatusMethodNotAllowed) {
+			return true, true
+		}
+		return false, false
+	}
+	var caps struct {
+		Runtime struct {
+			ToolExecution string `json:"tool_execution"`
+		} `json:"runtime"`
+	}
+	if json.Unmarshal(body, &caps) != nil {
+		return false, false
+	}
+	// A capabilities document without a tool_execution field is not
+	// Hermes' (or says nothing about tools): do not guess.
+	if caps.Runtime.ToolExecution == "" {
+		return false, false
+	}
+	return caps.Runtime.ToolExecution != "server", true
 }

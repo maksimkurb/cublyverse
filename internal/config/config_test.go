@@ -42,14 +42,15 @@ func TestLoadFromDefaults(t *testing.T) {
 	if got, want := cfg.Reminders.TickInterval, DefaultRemindersTickInterval; got != want {
 		t.Errorf("Reminders.TickInterval = %v, want %v", got, want)
 	}
-	if got, want := cfg.Food.AgentTools, FoodAgentToolsText; got != want {
-		t.Errorf("Food.AgentTools = %q, want %q (the text default)", got, want)
+	if got, want := cfg.Food.AgentTools, FoodAgentToolsAuto; got != want {
+		t.Errorf("Food.AgentTools = %q, want %q (the auto default)", got, want)
 	}
 }
 
 func TestFoodAgentTools(t *testing.T) {
 	for value, want := range map[string]string{
-		"":       FoodAgentToolsText,
+		"":       FoodAgentToolsAuto,
+		"auto":   FoodAgentToolsAuto,
 		"text":   FoodAgentToolsText,
 		"TEXT":   FoodAgentToolsText,
 		"openai": FoodAgentToolsOpenAI,
@@ -69,7 +70,7 @@ func TestFoodAgentTools(t *testing.T) {
 	if _, err := LoadFrom(env(map[string]string{
 		"DATABASE_URL":     "postgres://localhost/cublyverse",
 		"FOOD_AGENT_TOOLS": "xml",
-	})); err == nil || !strings.Contains(err.Error(), `FOOD_AGENT_TOOLS must be "text" or "openai"`) {
+	})); err == nil || !strings.Contains(err.Error(), `FOOD_AGENT_TOOLS must be "auto", "text" or "openai"`) {
 		t.Errorf("bad FOOD_AGENT_TOOLS: err = %v, want a validation error", err)
 	}
 }

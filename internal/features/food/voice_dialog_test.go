@@ -602,3 +602,66 @@ func TestVoiceDialogOnePerUser(t *testing.T) {
 		t.Fatalf("open after close: %v", err)
 	}
 }
+
+// probingChat is a dialogFakeChat that answers the auto-protocol probe.
+type probingChat struct {
+	*dialogFakeChat
+	mu        sync.Mutex
+	supported bool
+	known     bool
+	probes    int
+}
+
+func (p *probingChat) ClientToolsSupport(context.Context) (bool, bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.probes++
+	return p.supported, p.known
+}
+
+// TestVoiceDialogAutoProtocol: auto uses OpenAI tools where the endpoint
+// passes them through, the text protocol where it does not or where the
+// probe is inconclusive, and caches only a conclusive answer.
+func TestVoiceDialogAutoProtocol(t *testing.T) {
+	tests := []struct {
+		name      string
+		supported bool
+		known     bool
+		wantTools bool
+	}{
+		{"plain provider", true, true, true},
+		{"hermes", false, true, false},
+		{"unknown", false, false, false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			fake := &dialogFakeChat{rounds: [][]agent.StreamDelta{{{Content: "Привет."}}, {{Content: "Снова."}}}}
+			chat := &probingChat{dialogFakeChat: fake, supported: tc.supported, known: tc.known}
+			f := newProposalFixture(t)
+			stt := &utteranceSTT{texts: []string{"привет"}}
+			f.food = food.New(f.st, f.workspaces, food.WithVoice(stt, chat), food.WithVoiceToolsProtocol(food.VoiceToolsAuto))
+			convID := openDialog(t, f, "home")
+			defer f.food.CloseVoiceDialog(f.owner, convID)
+			noop := func(food.VoiceDialogEvent) {}
+			ctx := context.Background()
+			if err := f.food.VoiceDialogText(ctx, f.owner, convID, "первая", noop); err != nil {
+				t.Fatalf("turn 1: %v", err)
+			}
+			if err := f.food.VoiceDialogText(ctx, f.owner, convID, "вторая", noop); err != nil {
+				t.Fatalf("turn 2: %v", err)
+			}
+			if got := len(fake.request(0).Tools) > 0; got != tc.wantTools {
+				t.Fatalf("tools sent = %v, want %v", got, tc.wantTools)
+			}
+			chat.mu.Lock()
+			probes := chat.probes
+			chat.mu.Unlock()
+			if tc.known && probes != 1 {
+				t.Fatalf("conclusive answer must be cached: %d probes", probes)
+			}
+			if !tc.known && probes < 2 {
+				t.Fatalf("inconclusive answer must be retried: %d probes", probes)
+			}
+		})
+	}
+}

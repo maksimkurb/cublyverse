@@ -116,7 +116,11 @@ const (
 
 // Tool protocols of FOOD_AGENT_TOOLS (the WebSocket voice dialog, DESIGN §7).
 const (
-	// FoodAgentToolsText is the default: the model answers in plain streamed
+	// FoodAgentToolsAuto is the default: the service reads the endpoint's
+	// /v1/capabilities and uses OpenAI tools only where client tools are
+	// passed through (a plain OpenAI-compatible provider), else text.
+	FoodAgentToolsAuto = "auto"
+	// FoodAgentToolsText: the model answers in plain streamed
 	// text and proposes changes in a fenced ```proposal block. Providers
 	// like the Hermes gateway stream text but ignore client OpenAI tools.
 	FoodAgentToolsText = "text"
@@ -290,7 +294,7 @@ func foodFromEnv(getenv func(string) string, publicBaseURL string) (FoodConfig, 
 		},
 		ImportSync:   strings.TrimSpace(getenv("FOOD_IMPORT_SYNC")) == "1",
 		STTProtocol:  defaultString(strings.ToLower(strings.TrimSpace(getenv("FOOD_STT_PROTOCOL"))), STTProtocolOpenAI),
-		AgentTools:   defaultString(strings.ToLower(strings.TrimSpace(getenv("FOOD_AGENT_TOOLS"))), FoodAgentToolsText),
+		AgentTools:   defaultString(strings.ToLower(strings.TrimSpace(getenv("FOOD_AGENT_TOOLS"))), FoodAgentToolsAuto),
 		AgentTimeout: DefaultFoodAgentTimeout,
 	}
 	sttTimeout, err := durationFromEnv(getenv, "FOOD_STT_TIMEOUT", DefaultFoodSTTTimeout)
@@ -431,9 +435,9 @@ func (c Config) Validate() error {
 		problems = append(problems, "FOOD_AGENT_PROFILE must be a profile name (a-z, 0-9, -, _) when set")
 	}
 	switch c.Food.AgentTools {
-	case FoodAgentToolsText, FoodAgentToolsOpenAI, "":
+	case FoodAgentToolsAuto, FoodAgentToolsText, FoodAgentToolsOpenAI, "":
 	default:
-		problems = append(problems, fmt.Sprintf("FOOD_AGENT_TOOLS must be %q or %q, got %q", FoodAgentToolsText, FoodAgentToolsOpenAI, c.Food.AgentTools))
+		problems = append(problems, fmt.Sprintf("FOOD_AGENT_TOOLS must be %q, %q or %q, got %q", FoodAgentToolsAuto, FoodAgentToolsText, FoodAgentToolsOpenAI, c.Food.AgentTools))
 	}
 	if c.Food.ImportBrowserURL != "" && !isAbsoluteHTTPURL(c.Food.ImportBrowserURL) {
 		problems = append(problems, "FOOD_IMPORT_BROWSER_URL must be an absolute http(s) URL")

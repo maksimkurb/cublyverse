@@ -17,6 +17,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"sort"
 	"strings"
 	"time"
@@ -38,6 +39,11 @@ const (
 	// VoiceToolsOpenAI: OpenAI client tools (food_*), for providers that
 	// pass client tools through.
 	VoiceToolsOpenAI = "openai"
+	// VoiceToolsAuto picks per endpoint: it reads the endpoint's
+	// capabilities and uses OpenAI tools only where client tools are passed
+	// through, otherwise the text protocol (also while the probe is
+	// inconclusive).
+	VoiceToolsAuto = "auto"
 )
 
 // WithVoiceToolsProtocol selects the dialog tool protocol. The empty value
@@ -48,6 +54,8 @@ func WithVoiceToolsProtocol(protocol string) Option {
 		switch protocol {
 		case VoiceToolsOpenAI:
 			s.voiceToolsProtocol = VoiceToolsOpenAI
+		case VoiceToolsAuto:
+			s.voiceToolsProtocol = VoiceToolsAuto
 		default:
 			s.voiceToolsProtocol = VoiceToolsText
 		}
@@ -65,15 +73,15 @@ const (
 
 // AG-UI event type names (the subset the voice dialog speaks).
 const (
-	EventRunStarted        = "RUN_STARTED"
-	EventRunFinished       = "RUN_FINISHED"
-	EventRunError          = "RUN_ERROR"
-	EventTextStart         = "TEXT_MESSAGE_START"
-	EventTextContent       = "TEXT_MESSAGE_CONTENT"
-	EventTextEnd           = "TEXT_MESSAGE_END"
-	EventToolCallStart     = "TOOL_CALL_START"
-	EventToolCallEnd       = "TOOL_CALL_END"
-	EventCustom            = "CUSTOM"
+	EventRunStarted         = "RUN_STARTED"
+	EventRunFinished        = "RUN_FINISHED"
+	EventRunError           = "RUN_ERROR"
+	EventTextStart          = "TEXT_MESSAGE_START"
+	EventTextContent        = "TEXT_MESSAGE_CONTENT"
+	EventTextEnd            = "TEXT_MESSAGE_END"
+	EventToolCallStart      = "TOOL_CALL_START"
+	EventToolCallEnd        = "TOOL_CALL_END"
+	EventCustom             = "CUSTOM"
 	CustomTranscriptPartial = "transcript_partial"
 	CustomTranscriptFinal   = "transcript_final"
 	CustomProposal          = "proposal"
@@ -100,17 +108,17 @@ type VoiceDialogEvent struct {
 
 // voiceConversation is one open voice dialog.
 type voiceConversation struct {
-	id         string
-	userID     string
-	workspace  string
-	screen     string
-	week       string
-	recipeID   string
-	step       *int
-	system     string
-	messages   []agent.Message // history without the system message
-	lastUsed   time.Time
-	snapshot   string // text protocol: last snapshot sent to the model
+	id        string
+	userID    string
+	workspace string
+	screen    string
+	week      string
+	recipeID  string
+	step      *int
+	system    string
+	messages  []agent.Message // history without the system message
+	lastUsed  time.Time
+	snapshot  string // text protocol: last snapshot sent to the model
 }
 
 // dialogStore lazily initialises the conversation map.
@@ -173,7 +181,7 @@ func (s *Service) OpenVoiceDialog(ctx context.Context, userID, workspaceID, scre
 		system:   voiceDialogSystemPrompt(screen, week, speaker),
 		lastUsed: s.now(),
 	}
-	if s.voiceToolsProtocol != VoiceToolsOpenAI {
+	if !s.useOpenAITools(ctx) {
 		// Text protocol: no read tools to pull from, so the snapshot goes
 		// into the (stable) system prompt once; later changes arrive as an
 		// ephemeral user message per turn (runTextDialogTurn).
@@ -374,7 +382,7 @@ func (s *Service) runVoiceDialogTurn(ctx context.Context, conv *voiceConversatio
 	runID := uuid.NewString()
 	emit(VoiceDialogEvent{Type: EventRunStarted, ThreadID: conv.id, RunID: runID})
 	conv.appendMessage(agent.Message{Role: "user", Content: userText})
-	if s.voiceToolsProtocol != VoiceToolsOpenAI {
+	if !s.useOpenAITools(ctx) {
 		return s.runTextDialogTurn(ctx, conv, userText, runID, emit)
 	}
 	tools := voiceToolsForScreen(conv.screen)
@@ -629,4 +637,41 @@ func (s *Service) NoteVoiceProposalResolution(userID, conversationID string, pro
 	}
 	conv.appendMessage(agent.Message{Role: "user", Content: fmt.Sprintf("[Предложение %s %s пользователем.]", proposalID, verb)})
 	conv.touch(s.now())
+}
+
+// clientToolsProber is implemented by chat clients that can tell whether
+// their endpoint passes client OpenAI tools through (agent.Chat).
+type clientToolsProber interface {
+	ClientToolsSupport(ctx context.Context) (supported, known bool)
+}
+
+// useOpenAITools resolves the dialog protocol of one call. "openai" and
+// "text" are fixed; "auto" probes the endpoint once and caches a conclusive
+// answer (an inconclusive probe reads as text and is retried next time).
+func (s *Service) useOpenAITools(ctx context.Context) bool {
+	switch s.voiceToolsProtocol {
+	case VoiceToolsOpenAI:
+		return true
+	case VoiceToolsAuto:
+	default:
+		return false
+	}
+	s.voiceAutoMu.Lock()
+	defer s.voiceAutoMu.Unlock()
+	if s.voiceAutoKnown {
+		return s.voiceAutoOpenAI
+	}
+	p, ok := s.voiceChat.(clientToolsProber)
+	if !ok {
+		return false
+	}
+	pctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	supported, known := p.ClientToolsSupport(pctx)
+	if !known {
+		return false
+	}
+	s.voiceAutoKnown, s.voiceAutoOpenAI = true, supported
+	slog.Info("food voice tools protocol resolved", slog.Bool("openai_tools", supported))
+	return supported
 }

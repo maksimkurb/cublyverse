@@ -51,6 +51,10 @@ type Service struct {
 	// voiceToolsProtocol selects the dialog tool protocol ("text" default
 	// or "openai", FOOD_AGENT_TOOLS); empty reads as text.
 	voiceToolsProtocol string
+	// voiceAuto* cache the "auto" probe (useOpenAITools).
+	voiceAutoMu     sync.Mutex
+	voiceAutoKnown  bool
+	voiceAutoOpenAI bool
 	// Voice dialog conversations (WebSocket flow): in-memory histories
 	// keyed by conversation id, one open dialog per user. Guarded by
 	// voiceDialogsMu; entries expire after VoiceDialogTTL of idleness.

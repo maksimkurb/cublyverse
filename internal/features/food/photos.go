@@ -1,5 +1,7 @@
 package food
 
+import "strings"
+
 // PhotoPlaceholder is the stable photo marker the API returns for catalogue
 // recipes that carry no photo. Catalogue photos come from the dataset
 // (povarenok `main_image_url`, an https address on the povarenok.ru host;
@@ -55,4 +57,19 @@ func DisplayStepPhoto(raw *string, sign func(string) string) *string {
 		return &proxied
 	}
 	return nil
+}
+
+// StoredPhotoURL maps a stored-photo sentinel (recipe-photo:<workspace>:<id>,
+// written by the URL importer) to the scoped endpoint address the client
+// shows. It returns "" for anything that is not a sentinel.
+func StoredPhotoURL(raw string) string {
+	rest, ok := strings.CutPrefix(raw, StoredPhotoPrefix)
+	if !ok {
+		return ""
+	}
+	ws, id, found := strings.Cut(rest, ":")
+	if !found || ws == "" || id == "" {
+		return ""
+	}
+	return "/api/v1/workspaces/" + ws + "/food/recipe-photos/" + id
 }

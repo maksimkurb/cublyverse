@@ -485,7 +485,7 @@ func (s *Service) applyImportDraft(ctx context.Context, q *db.Queries, job db.Fo
 	hash := ownContentHash(title, description, servings, totalMin, stored, steps, nil)
 	var mainImage *string
 	if mainPhotoID != "" {
-		v := StoredPhotoPrefix + mainPhotoID
+		v := StoredPhotoPrefix + workspace.FormatID(job.WorkspaceID) + ":" + mainPhotoID
 		mainImage = &v
 	}
 	return s.st.InTx(ctx, func(tx *db.Queries) error {
@@ -508,7 +508,7 @@ func (s *Service) applyImportDraft(ctx context.Context, q *db.Queries, job db.Fo
 		// wrote the steps without images).
 		for pos, photoID := range stepPhotoIDs {
 			if err := tx.SetFoodRecipeStepImage(ctx, db.SetFoodRecipeStepImageParams{
-				RecipeID: rid, Pos: int32(pos), ImageUrl: recipePhotoPtr(photoID),
+				RecipeID: rid, Pos: int32(pos), ImageUrl: recipePhotoPtr(workspace.FormatID(job.WorkspaceID), photoID),
 			}); err != nil {
 				return fmt.Errorf("set step photo: %w", err)
 			}
@@ -531,7 +531,10 @@ func (s *Service) applyImportDraft(ctx context.Context, q *db.Queries, job db.Fo
 	})
 }
 
-func recipePhotoPtr(id string) *string { v := StoredPhotoPrefix + id; return &v }
+func recipePhotoPtr(workspaceID, id string) *string {
+	v := StoredPhotoPrefix + workspaceID + ":" + id
+	return &v
+}
 
 // prefsServingsFallback reads the space servings for the imported recipe
 // when the page named none (the draft servings win when present).

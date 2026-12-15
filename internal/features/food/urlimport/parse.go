@@ -195,9 +195,10 @@ func ParseISODurationMinutes(s string) int {
 		return 0
 	}
 	num := func(g string) int { n, _ := strconv.Atoi(g); return n }
-	minutes := num(m[1])*24*60 + num(m[2])*60 + num(m[3])
-	if num(m[4]) > 0 {
-		minutes++
+	seconds := num(m[1])*86400 + num(m[2])*3600 + num(m[3])*60 + num(m[4])
+	minutes := seconds / 60
+	if seconds%60 > 0 {
+		minutes++ // a started minute counts
 	}
 	return minutes
 }
@@ -312,7 +313,7 @@ func draftFromNode(node map[string]any, base string) Draft {
 // --- microdata ---------------------------------------------------------------
 
 var (
-	tagRe        = regexp.MustCompile(`(?s)<([a-zA-Z][a-zA-Z0-9-]*)\b([^>]*)>(.*?)</\1\s*>`)
+	openTagRe    = regexp.MustCompile(`(?i)<([a-zA-Z][a-zA-Z0-9-]*)\b([^>]*)>`)
 	attrRe       = regexp.MustCompile(`(?i)([a-zA-Z-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))`)
 	metaImageRe  = regexp.MustCompile(`(?i)<meta[^>]*property\s*=\s*["']og:image["'][^>]*content\s*=\s*["']([^"']+)["']`)
 	metaImageRe2 = regexp.MustCompile(`(?i)<meta[^>]*content\s*=\s*["']([^"']+)["'][^>]*property\s*=\s*["']og:image["']`)
@@ -357,13 +358,21 @@ func parseMicrodata(page []byte, base string) (Draft, bool) {
 	var ingredients, steps []string
 	var stepImages []string
 	found := false
-	for _, m := range tagRe.FindAllStringSubmatch(rest, -1) {
-		attrs := parseAttrs(m[2])
+	lowerRest := strings.ToLower(rest)
+	for _, m := range openTagRe.FindAllStringSubmatchIndex(rest, -1) {
+		tagName := strings.ToLower(rest[m[2]:m[3]])
+		attrs := parseAttrs(rest[m[4]:m[5]])
 		prop := attrs["itemprop"]
 		if prop == "" {
 			continue
 		}
-		value := strings.TrimSpace(stripTags(m[3]))
+		inner := ""
+		if !strings.HasSuffix(strings.TrimSpace(rest[m[0]:m[1]]), "/>") {
+			if closeIdx := strings.Index(lowerRest[m[1]:], "</"+tagName); closeIdx >= 0 {
+				inner = rest[m[1] : m[1]+closeIdx]
+			}
+		}
+		value := strings.TrimSpace(stripTags(inner))
 		if value == "" {
 			if attrs["content"] != "" {
 				value = attrs["content"]
@@ -448,17 +457,20 @@ func PageImages(page []byte, base string) []string {
 }
 
 var (
-	scriptStyleRe = regexp.MustCompile(`(?is)<(script|style|noscript|svg)[^>]*>.*?</\1\s*>`)
-	blockTagRe    = regexp.MustCompile(`(?i)</?(?:p|div|li|tr|h[1-6]|section|article|br|ul|ol|table|header|footer|nav|main)[^>]*>`)
-	anyTagRe      = regexp.MustCompile(`(?s)<[^>]*>`)
-	blankLinesRe  = regexp.MustCompile(`\n\s*\n+`)
+	scriptRe     = regexp.MustCompile(`(?is)<script[^>]*>.*?</script\s*>`)
+	styleRe      = regexp.MustCompile(`(?is)<style[^>]*>.*?</style\s*>`)
+	noscriptRe   = regexp.MustCompile(`(?is)<noscript[^>]*>.*?</noscript\s*>`)
+	svgRe        = regexp.MustCompile(`(?is)<svg[^>]*>.*?</svg\s*>`)
+	blockTagRe   = regexp.MustCompile(`(?i)</?(?:p|div|li|tr|h[1-6]|section|article|br|ul|ol|table|header|footer|nav|main)[^>]*>`)
+	anyTagRe     = regexp.MustCompile(`(?s)<[^>]*>`)
+	blankLinesRe = regexp.MustCompile(`\n\s*\n+`)
 )
 
 // CleanText reduces a page to readable text for the agent fallback: scripts,
 // styles and markup go away, block boundaries become lines, whitespace is
 // collapsed. Capped so one page cannot eat the whole prompt.
 func CleanText(page []byte) string {
-	s := scriptStyleRe.ReplaceAllString(string(page), " ")
+	s := svgRe.ReplaceAllString(styleRe.ReplaceAllString(noscriptRe.ReplaceAllString(scriptRe.ReplaceAllString(string(page), " "), " "), " "), " ")
 	s = blockTagRe.ReplaceAllString(s, "\n")
 	s = anyTagRe.ReplaceAllString(s, " ")
 	s = html.UnescapeString(s)

@@ -3562,6 +3562,131 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
 
+  /workspaces/{id}/food/recipe-imports:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+    post:
+      operationId: createFoodRecipeImport
+      tags:
+        - food
+      summary: Import a recipe from a link
+      description: |
+        Starts importing a recipe of the space from a URL: a private recipe
+        (source `manual`, the source name «Свой рецепт», `source_url` kept)
+        appears in the search at once with the import label, and a background
+        job downloads the page (plain HTTP under SSRF protections, a Camofox
+        browser when the site refuses robots), parses schema.org/Recipe
+        markup or falls back to the agent over the cleaned page text, stores
+        the photos downscaled in our database, and matches the ingredients
+        against the dictionary. Poll `GET …/recipe-imports/{jid}` for the
+        progress steps; when the job reaches `awaiting_review` the recipe is
+        edited and confirmed through the ordinary own-recipe form (PATCH).
+        Safe to close the screen and come back later. Session only: a
+        personal access token gets `403`.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FoodRecipeImportCreate"
+      responses:
+        "201":
+          description: The started import job.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FoodRecipeImport"
+        "400":
+          description: The URL is not an http(s) address.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /workspaces/{id}/food/recipe-imports/{jid}:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+      - name: jid
+        in: path
+        required: true
+        description: Id of the import job.
+        schema:
+          type: string
+    get:
+      operationId: getFoodRecipeImport
+      tags:
+        - food
+      summary: Import job state
+      description: |
+        The state of one URL import job of the space: `pending`/`running`
+        while the steps run (`fetch`, `parse`, `photos`, `match`),
+        `awaiting_review` when the recipe waits for the check screen,
+        `failed` with `error` and the `step` it stopped at, `done` after the
+        review saved. Session only: a personal access token gets `403`.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      responses:
+        "200":
+          description: The import job.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FoodRecipeImport"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /workspaces/{id}/food/recipe-photos/{pid}:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+      - name: pid
+        in: path
+        required: true
+        description: Id of the stored photo.
+        schema:
+          type: string
+    get:
+      operationId: getFoodRecipePhoto
+      tags:
+        - food
+      summary: Stored photo of an own recipe
+      description: |
+        Serves one photo downloaded for an imported recipe of the space:
+        downscaled to at most 1280 px and re-encoded as JPEG (at most
+        300 KB), cached privately by the browser. Membership of the space is
+        required; a foreign or unknown photo answers `404`. Session only: a
+        personal access token gets `403`.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      responses:
+        "200":
+          description: The photo as JPEG.
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
   /workspaces/{id}/food/plan:
     parameters:
       - $ref: "#/components/parameters/WorkspaceID"
@@ -6684,6 +6809,23 @@ components:
         variants_count:
           type: integer
           description: Other versions of the dish group ("ещё N варианта").
+        import_status:
+          type: string
+          nullable: true
+          enum: [running, awaiting_review, failed]
+          description: |
+            URL-import label of a recipe imported from a link: `running`
+            ("Импорт…"), `awaiting_review` ("Ждёт проверки") or `failed`
+            ("Не удалось"); absent for recipes not imported from a link.
+        import_step:
+          type: string
+          nullable: true
+          enum: [fetch, parse, photos, match, review]
+          description: Import step the job is at (or stopped at when failed); absent without an import.
+        import_error:
+          type: string
+          nullable: true
+          description: Why the import failed, in user words; present only when `import_status` is `failed`.
 
     FoodOwnRecipeCreate:
       type: object
@@ -7346,6 +7488,87 @@ components:
         favorite:
           type: boolean
           description: True when the recipe is marked as a favourite of the space.
+        import_status:
+          type: string
+          nullable: true
+          enum: [running, awaiting_review, failed]
+          description: |
+            URL-import label of a recipe imported from a link: `running`
+            ("Импорт…"), `awaiting_review` ("Ждёт проверки") or `failed`
+            ("Не удалось"); absent for recipes not imported from a link.
+        import_step:
+          type: string
+          nullable: true
+          enum: [fetch, parse, photos, match, review]
+          description: Import step the job is at (or stopped at when failed); absent without an import.
+        import_error:
+          type: string
+          nullable: true
+          description: Why the import failed, in user words; present only when `import_status` is `failed`.
+
+    FoodRecipeImportCreate:
+      type: object
+      additionalProperties: false
+      description: A recipe to import from a link.
+      required:
+        - url
+      properties:
+        url:
+          type: string
+          format: uri
+          maxLength: 2000
+          description: "The recipe page address (http or https, without userinfo)."
+
+    FoodRecipeImport:
+      type: object
+      additionalProperties: false
+      description: One URL-import job of the space and its progress.
+      required:
+        - id
+        - workspace_id
+        - url
+        - state
+        - step
+        - error
+        - recipe_id
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: string
+          description: Id of the import job.
+        workspace_id:
+          type: string
+          description: Id of the food space the job belongs to.
+        url:
+          type: string
+          description: The imported page address.
+        state:
+          type: string
+          enum: [pending, running, awaiting_review, failed, done]
+          description: |
+            Job state: `pending`/`running` while the steps run,
+            `awaiting_review` when the recipe waits for the check screen,
+            `failed` (see `error` and `step`), `done` after the review saved.
+        step:
+          type: string
+          enum: [fetch, parse, photos, match, review]
+          description: Current import step ("Загрузили страницу", "Нашли рецепт", "Достали фото", "Привязали ингредиенты", then the review).
+        error:
+          type: string
+          description: Why the import failed, in user words; empty unless `state` is `failed`.
+        recipe_id:
+          type: string
+          nullable: true
+          description: Id of the private recipe created for the import; `null` only if it was deleted.
+        created_at:
+          type: string
+          format: date-time
+          description: When the import was started.
+        updated_at:
+          type: string
+          format: date-time
+          description: When the job state last changed.
 
     FoodPlanEntry:
       type: object

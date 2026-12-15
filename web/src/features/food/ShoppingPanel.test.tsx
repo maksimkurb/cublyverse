@@ -159,8 +159,10 @@ describe("ShoppingPanel", () => {
     renderWithHost(<ShoppingPanel workspaceId="space-1" />, host);
 
     expect(screen.getByText("Хлеб")).toBeInTheDocument();
+    expect(screen.queryByTestId("menu-active-dot")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Действия списка" }));
     fireEvent.click(screen.getByRole("menuitemcheckbox", { name: "В магазине" }));
+    expect(screen.getByTestId("menu-active-dot")).toBeInTheDocument();
     expect(screen.queryByText("Хлеб")).not.toBeInTheDocument();
     expect(screen.getByText("Морковь")).toBeInTheDocument();
     expect(screen.getByText(/купленное скрыто/)).toBeInTheDocument();

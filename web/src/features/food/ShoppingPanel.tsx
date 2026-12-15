@@ -23,7 +23,6 @@ import { buildShoppingExport, groupShopping, shoppingLineQty, storeLines } from 
 import { enqueueFoodOp, flushFoodQueue, isRowDeletedError, listFoodOps, type StoredFoodOp } from "./offline";
 import { useOnline } from "./PantryPanel";
 import { useFoodStream } from "./stream";
-import { VoiceMic } from "./VoiceSheet";
 import { addWeeksISO, browserTimeZone, currentMonday, formatNeed, weekRangeLabel } from "./week";
 
 /** One computed row: bought mark, sources, hand-added parts, edits. */
@@ -293,7 +292,6 @@ function AddShoppingForm({ workspaceId, week, online }: { workspaceId: string; w
             onName={changeName}
             onPick={pick}
           />
-          <VoiceMic workspaceId={workspaceId} screen="shop" week={week} />
         </div>
         {name.trim() !== "" && (
           <>
@@ -325,13 +323,24 @@ function AddShoppingForm({ workspaceId, week, online }: { workspaceId: string; w
  * (bought hidden, large rows), marks, quantities, hide/restore and the share
  * text. Offline marks wait in the queue and apply after reconnect in order.
  */
-export function ShoppingPanel({ workspaceId }: { workspaceId: string }) {
+export function ShoppingPanel({
+  workspaceId,
+  onShownWeekChange,
+}: {
+  workspaceId: string;
+  /** Reports the paged week to the shell, whose voice FAB speaks for it. */
+  onShownWeekChange?: (week: string) => void;
+}) {
   const host = useHost();
   const online = useOnline();
   const prefs = useFoodPrefs(workspaceId);
   const timeZone = prefs.data?.timezone ?? browserTimeZone();
   const [week, setWeek] = useState<string | null>(null);
   const shownWeek = week ?? currentMonday(timeZone);
+
+  useEffect(() => {
+    onShownWeekChange?.(shownWeek);
+  }, [shownWeek, onShownWeekChange]);
   const shopping = useFoodShopping(workspaceId, shownWeek);
   useFoodStream(workspaceId, shownWeek);
   const bought = useSetFoodShoppingBought();
@@ -511,6 +520,7 @@ export function ShoppingPanel({ workspaceId }: { workspaceId: string }) {
         <span className="food-week__tools">
           <Menu
             label="Действия списка"
+            active={storeMode || showHidden}
             items={[
               ...(shownWeek !== currentMonday(timeZone)
                 ? [

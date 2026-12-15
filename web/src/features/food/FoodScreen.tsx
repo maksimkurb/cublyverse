@@ -17,7 +17,9 @@ import { type FoodSettingsSection, SECTION_TITLES, SettingsPanel } from "./Setti
 import { ShoppingPanel } from "./ShoppingPanel";
 import { useFoodPresence, useFoodStream } from "./stream";
 import type { FoodPresenceMember } from "./stream";
-import { browserTimeZone, currentMonday } from "./week";
+import { browserTimeZone, currentMonday, mondayOfISO } from "./week";
+import { VoiceFab } from "./VoiceFab";
+import type { FoodVoiceScreen } from "./voice";
 import { WeekPanel } from "./WeekPanel";
 
 export type FoodTab = "week" | "recipes" | "shopping" | "pantry";
@@ -61,6 +63,13 @@ function PresenceBar({ members, selfId }: { members: FoodPresenceMember[]; selfI
   );
 }
 
+const TAB_VOICE_SCREEN: Record<FoodTab, FoodVoiceScreen> = {
+  week: "week",
+  recipes: "catalog",
+  shopping: "shop",
+  pantry: "home",
+};
+
 /**
  * «Покушать»: week plan, catalogue, «Дома» and «Купить», onboarding and
  * settings. The week tab is the home; a dish opens the full-screen recipe
@@ -70,6 +79,9 @@ function PresenceBar({ members, selfId }: { members: FoodPresenceMember[]; selfI
  */
 export default function FoodScreen() {
   const [tab, setTab] = useState<FoodTab>("week");
+  // Week the week/shopping panel currently shows (it pages on its own); the
+  // voice FAB of the shell speaks for that week. Reset on tab switches.
+  const [panelWeek, setPanelWeek] = useState<string | null>(null);
   const route = useRoute();
   usePageTitle("Покушать");
 
@@ -130,12 +142,26 @@ export default function FoodScreen() {
     navigate("/food");
   }
 
+  function changeTab(next: FoodTab) {
+    setPanelWeek(null);
+    setTab(next);
+  }
+
+  // The shell voice FAB (spec 1.1/7): every food screen except settings —
+  // cooking mode is a fixed overlay above the FAB layer, so it covers the
+  // button while open. A recipe opened from a plan slot speaks for the
+  // week, any other recipe for the catalogue.
+  const voiceScreen: FoodVoiceScreen =
+    recipeMatch !== null ? (recipeDay && recipeSlot ? "week" : "catalog") : TAB_VOICE_SCREEN[tab];
+  const voiceWeek =
+    recipeMatch !== null ? (recipeDay ? mondayOfISO(recipeDay) : week) : (panelWeek ?? week);
+
   return (
-    <div className="page">
+    <div className="page food-page">
       {recipeMatch === null && settingsMatch === null && (
         <header className="page__head page__head--food">
           <div className="food-tabs">
-            <Segmented label="Раздел" value={tab} options={TABS} onChange={setTab} />
+            <Segmented label="Раздел" value={tab} options={TABS} onChange={changeTab} />
           </div>
           <PresenceBar members={presence} selfId={self?.id ?? null} />
           <button type="button" className="cv-iconbtn" aria-label="Настройки" onClick={() => navigate("/food/settings")}>
@@ -166,11 +192,19 @@ export default function FoodScreen() {
 
       {current && !showOnboarding && recipeMatch === null && settingsMatch === null && (
         <>
-          {tab === "week" && <WeekPanel key={current.id} workspaceId={current.id} />}
+          {tab === "week" && (
+            <WeekPanel key={current.id} workspaceId={current.id} onShownWeekChange={setPanelWeek} />
+          )}
           {tab === "recipes" && <CatalogPanel key={current.id} workspaceId={current.id} />}
-          {tab === "shopping" && <ShoppingPanel key={current.id} workspaceId={current.id} />}
+          {tab === "shopping" && (
+            <ShoppingPanel key={current.id} workspaceId={current.id} onShownWeekChange={setPanelWeek} />
+          )}
           {tab === "pantry" && <PantryPanel key={current.id} workspaceId={current.id} />}
         </>
+      )}
+
+      {current && !showOnboarding && settingsMatch === null && (
+        <VoiceFab workspaceId={current.id} screen={voiceScreen} week={voiceWeek} />
       )}
     </div>
   );

@@ -88,6 +88,26 @@
   --border: 1.5px solid var(--line);
   --lift: 3px 3px 0 var(--line);
 
+  /* One stacking scale for floating layers: FAB below cook mode below the
+     sheets; menus above every floating button; toasts and the lightbox on
+     top. Never compare raw numbers from different features again. */
+  --z-nav: 1;
+  --z-fab: 40;
+  --z-cluster: 50;
+  --z-cook: 60;
+  --z-menu-backdrop: 64;
+  --z-menu: 65;
+  --z-sheet-backdrop: 70;
+  --z-sheet: 71;
+  --z-toast: 80;
+  --z-lightbox: 90;
+
+  /* Voice FAB of the food shell: 56px round button, 16px from the edge and
+     from the bottom tab bar (the .cv-nav box is 76px + safe-area tall). */
+  --food-fab-size: 56px;
+  --food-fab-gap: 16px;
+  --food-tabbar-height: 76px;
+
   --font-display: "Unbounded", "Onest", system-ui, sans-serif;
   --font-text: "Onest", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
@@ -523,13 +543,13 @@ ul {
 .cv-sheet__backdrop {
   position: fixed;
   inset: 0;
-  z-index: 70;
+  z-index: var(--z-sheet-backdrop);
   background: var(--backdrop);
 }
 
 .cv-sheet {
   position: fixed;
-  z-index: 71;
+  z-index: var(--z-sheet);
   right: 0;
   bottom: 0;
   left: 0;
@@ -612,7 +632,7 @@ ul {
 .cv-nav {
   position: sticky;
   bottom: 0;
-  z-index: 1;
+  z-index: var(--z-nav);
   display: flex;
   order: 3;
   padding: 6px 8px calc(8px + env(safe-area-inset-bottom));
@@ -2098,12 +2118,17 @@ a.wish-link:focus-visible {
 }
 
 /* Floating week cluster: fixed above the app tab bar (the .cv-nav box is
-   76px + safe-area tall), below the cook screen (60) and the sheets (70+). */
+   76px + safe-area tall), below the cook screen and the sheets. It carries
+   the week menu and the day-comment button; the voice FAB of the food shell
+   sits below it in the same corner (see .food-voice-fab), so the cluster is
+   lifted by the FAB size plus its gap. */
 .food-cluster {
   position: fixed;
-  right: 16px;
-  bottom: calc(76px + env(safe-area-inset-bottom) + 16px);
-  z-index: 50;
+  right: var(--food-fab-gap);
+  bottom: calc(
+    var(--food-tabbar-height) + env(safe-area-inset-bottom) + var(--food-fab-gap) + var(--food-fab-size) + 10px
+  );
+  z-index: var(--z-cluster);
   display: flex;
   flex-direction: column;
   align-items: flex-end;
@@ -2133,22 +2158,61 @@ a.wish-link:focus-visible {
   box-shadow: var(--lift);
 }
 
-/* Voice FAB of the week cluster: round primary mic button. */
+/* Voice FAB of the food shell: round primary mic button in the bottom-right
+   corner above the tab bar, the same place on every food screen. */
+.food-voice-fab {
+  position: fixed;
+  right: var(--food-fab-gap);
+  bottom: calc(var(--food-tabbar-height) + env(safe-area-inset-bottom) + var(--food-fab-gap));
+  z-index: var(--z-fab);
+}
+
+@media (min-width: 860px) {
+  .food-voice-fab {
+    right: 24px;
+    bottom: 24px;
+  }
+
+  .food-cluster {
+    bottom: calc(24px + var(--food-fab-size) + 10px);
+  }
+}
+
+/* Food screens reserve room for the FAB so the last list row is never under
+   it; the week adds the height of its cluster above the FAB. */
+.food-page {
+  padding-bottom: calc(var(--food-fab-size) + var(--food-fab-gap));
+}
+
+.food-week {
+  padding-bottom: 116px;
+}
+
+/* Voice FAB: round primary mic button; hidden by the shell on scroll down. */
 .voice-mic--fab {
   display: grid;
   place-items: center;
-  width: 56px;
-  height: 56px;
+  width: var(--food-fab-size);
+  height: var(--food-fab-size);
   padding: 0;
   border: var(--border);
   border-radius: 50%;
   background: var(--lime);
   color: var(--ink);
   box-shadow: var(--lift);
+  transition:
+    transform 160ms ease,
+    opacity 160ms ease;
 }
 
 .voice-mic--fab:disabled {
   opacity: 0.45;
+}
+
+.voice-mic--fab--hidden {
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(calc(var(--food-fab-size) + var(--food-fab-gap)));
 }
 
 /* Live agent activity feed of the voice sheet. */
@@ -3805,7 +3869,7 @@ a.wish-link:focus-visible {
 .food-cook {
   position: fixed;
   inset: 0;
-  z-index: 60;
+  z-index: var(--z-cook);
   display: flex;
   flex-direction: column;
   height: 100dvh;
@@ -4176,11 +4240,30 @@ a.wish-link:focus-visible {
   flex: none;
 }
 
+/* The backdrop and the list sit above every floating button (the voice FAB
+   included) but below the sheets, so a sheet still covers an open menu. */
+.cv-menu__backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-menu-backdrop);
+}
+
+.cv-menu__dot {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--danger);
+  pointer-events: none;
+}
+
 .cv-menu__list {
   position: absolute;
   top: calc(100% + 4px);
   right: 0;
-  z-index: 30;
+  z-index: var(--z-menu);
   display: flex;
   flex-direction: column;
   min-width: 180px;
@@ -4195,15 +4278,16 @@ a.wish-link:focus-visible {
 .cv-menu__item {
   display: flex;
   align-items: center;
+  justify-content: center;
   min-height: 44px;
-  padding: 0 12px;
+  padding: 0 24px;
   border: 0;
   border-radius: var(--radius);
   background: transparent;
   color: var(--text);
   font-size: 14px;
   font-weight: 500;
-  text-align: left;
+  text-align: center;
   white-space: nowrap;
 }
 
@@ -4211,11 +4295,18 @@ a.wish-link:focus-visible {
   color: var(--danger);
 }
 
+/* The label owns the centre of the item; the check of a ticked item is taken
+   out of the flow and drawn just left of the text, so the label never moves
+   whether the item is ticked or not. */
+.cv-menu__label {
+  position: relative;
+}
+
 .cv-menu__check {
-  display: inline-grid;
-  flex: none;
-  place-items: center;
-  width: 20px;
+  position: absolute;
+  top: 50%;
+  right: calc(100% + 6px);
+  transform: translateY(-50%);
   color: var(--text);
   font-weight: 700;
 }
@@ -4230,7 +4321,7 @@ a.wish-link:focus-visible {
   right: 12px;
   bottom: calc(76px + env(safe-area-inset-bottom));
   left: 12px;
-  z-index: 80;
+  z-index: var(--z-toast);
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -4283,6 +4374,14 @@ a.wish-link:focus-visible {
   line-height: 1;
 }
 
+/* On food screens the voice FAB owns the bottom-right corner: toasts stack
+   above it instead of under it. */
+body:has(.food-voice-fab) .cv-toasts {
+  bottom: calc(
+    var(--food-tabbar-height) + env(safe-area-inset-bottom) + var(--food-fab-gap) + var(--food-fab-size) + 4px
+  );
+}
+
 @media (min-width: 860px) {
   .cv-toasts {
     right: auto;
@@ -4290,6 +4389,10 @@ a.wish-link:focus-visible {
     left: 244px;
     width: min(420px, calc(100vw - 260px));
     margin: 0;
+  }
+
+  body:has(.food-voice-fab) .cv-toasts {
+    bottom: 88px;
   }
 }
 
@@ -4322,7 +4425,7 @@ a.wish-link:focus-visible {
 .cv-lightbox {
   position: fixed;
   inset: 0;
-  z-index: 90;
+  z-index: var(--z-lightbox);
   display: grid;
   place-items: center;
   padding: 16px;
@@ -4699,7 +4802,7 @@ button.cv-row {
   top: calc(100% + 4px);
   right: 0;
   left: 0;
-  z-index: 30;
+  z-index: var(--z-menu);
   max-height: 264px;
   padding: 4px;
   overflow-y: auto;

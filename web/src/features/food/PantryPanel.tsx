@@ -26,8 +26,7 @@ import {
   LOCATION_NAMES,
 } from "./lists";
 import { enqueueFoodOp, flushFoodQueue, isRowDeletedError, listFoodOps, type StoredFoodOp } from "./offline";
-import { VoiceMic } from "./VoiceSheet";
-import { browserTimeZone, currentMonday, formatNeed, zonedToday } from "./week";
+import { browserTimeZone, formatNeed, zonedToday } from "./week";
 
 /** True while the browser reports a network connection. */
 export function useOnline(): boolean {
@@ -308,7 +307,6 @@ function AddPantryForm({
             onName={changeName}
             onPick={pick}
           />
-          <VoiceMic workspaceId={workspaceId} screen="home" week={currentMonday(browserTimeZone())} />
         </div>
         {name.trim() !== "" && (
           <>

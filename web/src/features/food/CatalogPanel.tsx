@@ -8,8 +8,7 @@ import { cuisineLabel, equipmentLabel, haveLine, labelName, ratingLine, variants
 import { useFoodSearch } from "./data";
 import { openRecipe } from "./FoodScreen";
 import { OwnRecipeForm } from "./OwnRecipeForm";
-import { VoiceMic } from "./VoiceSheet";
-import { browserTimeZone, currentMonday, formatNum } from "./week";
+import { formatNum } from "./week";
 
 /** Search filters of the catalogue; empty means "no filter". */
 interface Filters {
@@ -325,7 +324,6 @@ export function CatalogPanel({ workspaceId }: { workspaceId: string }) {
         <Button size="s" onClick={() => setCreating(true)}>
           Новый рецепт
         </Button>
-        <VoiceMic workspaceId={workspaceId} screen="catalog" week={currentMonday(browserTimeZone())} />
       </div>
 
       {creating && (

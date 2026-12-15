@@ -273,11 +273,14 @@ export function Menu({
   label,
   items,
   triggerClassName,
+  active = false,
 }: {
   label: string;
   items: MenuItem[];
   /** Extra class on the trigger button (e.g. a round FAB-sized variant). */
   triggerClassName?: string;
+  /** A filter-like toggle is on: the trigger carries a red dot. */
+  active?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [placement, setPlacement] = useState<(MenuPlacement & { anchorLeft: number }) | null>(null);
@@ -328,11 +331,20 @@ export function Menu({
         aria-haspopup="menu"
         aria-expanded={open}
         aria-label={label}
+        data-active={active || undefined}
         onClick={toggle}
       >
         <span aria-hidden="true">⋯</span>
+        {active && <span className="cv-menu__dot" aria-hidden="true" data-testid="menu-active-dot" />}
       </button>
       {open && (
+        <>
+          {/* Transparent backdrop above floating buttons: an outside tap closes. */}
+          <span
+            className="cv-menu__backdrop"
+            aria-hidden="true"
+            onPointerDown={() => setOpen(false)}
+          />
         <ul
           className="cv-menu__list"
           role="menu"
@@ -367,16 +379,19 @@ export function Menu({
                   item.onSelect();
                 }}
               >
-                {item.checked !== undefined && (
-                  <span className="cv-menu__check" aria-hidden="true">
-                    {item.checked ? "✓" : ""}
-                  </span>
-                )}
-                {item.label}
+                <span className="cv-menu__label">
+                  {item.checked ? (
+                    <span className="cv-menu__check" aria-hidden="true">
+                      ✓
+                    </span>
+                  ) : null}
+                  {item.label}
+                </span>
               </button>
             </li>
           ))}
         </ul>
+        </>
       )}
     </div>
   );

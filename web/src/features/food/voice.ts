@@ -16,7 +16,7 @@ import { plural } from "./units";
 import { dayMonthLabel, formatNeed, mealLabel } from "./week";
 
 /** Screens the voice request may come from (DESIGN §7, `screen` field). */
-export type FoodVoiceScreen = "home" | "week" | "shop" | "catalog";
+export type FoodVoiceScreen = "home" | "week" | "shop" | "catalog" | "cook";
 
 /** Sample rate of the streamed PCM voice upload (DESIGN §7). */
 export const VOICE_SAMPLE_RATE = 16000;
@@ -679,3 +679,292 @@ export function describeProposalOp(op: FoodProposalOp, titles: Record<string, st
       return op.op || "изменение";
   }
 }
+
+// --- voice dialog WebSocket (AG-UI subset) ------------------------------------
+
+/** One event of the dialog socket: an AG-UI-subset event (DESIGN §7). */
+export type FoodVoiceWsEvent =
+  | { type: "RUN_STARTED"; threadId?: string; runId?: string }
+  | { type: "RUN_FINISHED"; threadId?: string; runId?: string }
+  | { type: "RUN_ERROR"; message: string; code?: string }
+  | { type: "TEXT_MESSAGE_START"; messageId: string }
+  | { type: "TEXT_MESSAGE_CONTENT"; messageId: string; delta: string }
+  | { type: "TEXT_MESSAGE_END"; messageId: string }
+  | { type: "TOOL_CALL_START"; toolCallId: string; toolCallName: string }
+  | { type: "TOOL_CALL_END"; toolCallId: string }
+  | { type: "CUSTOM"; name: string; value: unknown };
+
+function wsText(record: Record<string, unknown>, key: string): string | undefined {
+  const value = record[key];
+  return typeof value === "string" ? value : undefined;
+}
+
+/**
+ * Parses one dialog socket frame. Unknown event types and malformed
+ * payloads return null — the client ignores events it does not know, so
+ * the protocol can grow without breaking older clients.
+ */
+export function parseVoiceWsEvent(data: string): FoodVoiceWsEvent | null {
+  let payload: unknown;
+  try {
+    payload = JSON.parse(data);
+  } catch {
+    return null;
+  }
+  if (!isRecord(payload)) {
+    return null;
+  }
+  switch (payload.type) {
+    case "RUN_STARTED":
+    case "RUN_FINISHED":
+      return { type: payload.type, threadId: wsText(payload, "threadId"), runId: wsText(payload, "runId") };
+    case "RUN_ERROR": {
+      const message = wsText(payload, "message");
+      return message === undefined ? null : { type: "RUN_ERROR", message, code: wsText(payload, "code") };
+    }
+    case "TEXT_MESSAGE_START":
+    case "TEXT_MESSAGE_END": {
+      const messageId = wsText(payload, "messageId");
+      return messageId === undefined ? null : { type: payload.type, messageId };
+    }
+    case "TEXT_MESSAGE_CONTENT": {
+      const messageId = wsText(payload, "messageId");
+      const delta = wsText(payload, "delta");
+      return messageId === undefined || delta === undefined ? null : { type: "TEXT_MESSAGE_CONTENT", messageId, delta };
+    }
+    case "TOOL_CALL_START": {
+      const toolCallId = wsText(payload, "toolCallId");
+      const toolCallName = wsText(payload, "toolCallName");
+      return toolCallId === undefined || toolCallName === undefined ? null : { type: "TOOL_CALL_START", toolCallId, toolCallName };
+    }
+    case "TOOL_CALL_END": {
+      const toolCallId = wsText(payload, "toolCallId");
+      return toolCallId === undefined ? null : { type: "TOOL_CALL_END", toolCallId };
+    }
+    case "CUSTOM": {
+      const name = wsText(payload, "name");
+      return name === undefined ? null : { type: "CUSTOM", name, value: payload.value };
+    }
+    default:
+      return null;
+  }
+}
+
+// --- dialog chat state ---------------------------------------------------------
+
+export interface VoiceChatToolCall {
+  id: string;
+  name: string;
+  done: boolean;
+}
+
+/** One conversation turn: user bubble, activity, assistant bubble, cards. */
+export interface VoiceChatTurn {
+  id: number;
+  userText: string;
+  assistantText: string;
+  reasoning: string;
+  tools: VoiceChatToolCall[];
+  proposals: FoodProposal[];
+  error?: string;
+}
+
+export interface VoiceChatState {
+  turns: VoiceChatTurn[];
+  live: VoiceChatTurn | null;
+  livePartial: string;
+  resolvedProposalIds: string[];
+  proposalErrors: Record<string, string>;
+  nextId: number;
+}
+
+/** Fresh dialog state (one per open voice sheet). */
+export function initialVoiceChatState(): VoiceChatState {
+  return { turns: [], live: null, livePartial: "", resolvedProposalIds: [], proposalErrors: {}, nextId: 1 };
+}
+
+function newLiveTurn(state: VoiceChatState, userText: string): VoiceChatTurn {
+  return { id: state.nextId, userText, assistantText: "", reasoning: "", tools: [], proposals: [] };
+}
+
+function ensureLive(state: VoiceChatState): { live: VoiceChatTurn; nextId: number } {
+  if (state.live) {
+    return { live: state.live, nextId: state.nextId };
+  }
+  return { live: newLiveTurn(state, state.livePartial), nextId: state.nextId + 1 };
+}
+
+function turnHasContent(turn: VoiceChatTurn): boolean {
+  return (
+    turn.userText.trim() !== "" ||
+    turn.assistantText.trim() !== "" ||
+    turn.reasoning.trim() !== "" ||
+    turn.tools.length > 0 ||
+    turn.proposals.length > 0
+  );
+}
+
+function finalizeLive(state: VoiceChatState, error?: string): VoiceChatState {
+  const extras: VoiceChatTurn[] = [];
+  let live = state.live;
+  if (!live && state.livePartial.trim() !== "") {
+    live = { ...newLiveTurn(state, state.livePartial) };
+  }
+  if (live) {
+    const done: VoiceChatTurn = error ? { ...live, error } : live;
+    if (turnHasContent(done)) {
+      extras.push(done);
+    }
+  }
+  return {
+    ...state,
+    turns: extras.length > 0 ? [...state.turns, ...extras] : state.turns,
+    live: null,
+    livePartial: "",
+    nextId: live && !state.live ? state.nextId + 1 : state.nextId,
+  };
+}
+
+function customText(value: unknown, key: string): string {
+  return isRecord(value) ? (wsText(value, key) ?? "") : "";
+}
+
+function asProposal(value: unknown): FoodProposal | null {
+  return isRecord(value) && typeof value.id === "string" && Array.isArray(value.ops) ? (value as unknown as FoodProposal) : null;
+}
+
+/**
+ * Pure reducer of the dialog socket events into chat state. Live partials
+ * replace the live user bubble wholesale; RUN_FINISHED/RUN_ERROR seal the
+ * live turn into the thread; proposal cards leave the turn once resolved.
+ */
+export function reduceVoiceChat(state: VoiceChatState, event: FoodVoiceWsEvent): VoiceChatState {
+  switch (event.type) {
+    case "RUN_STARTED": {
+      // The transcript events precede RUN_STARTED, so a live turn may
+      // already hold the user text: it IS this run's turn — keep it
+      // (its partial becomes the final user text) instead of sealing it.
+      if (state.live) {
+        const live = state.live.userText.trim() !== "" || state.livePartial === "" ? state.live : { ...state.live, userText: state.livePartial };
+        return { ...state, live, livePartial: "" };
+      }
+      const live = newLiveTurn(state, state.livePartial);
+      return { ...state, live, livePartial: "", nextId: state.nextId + 1 };
+    }
+    case "TEXT_MESSAGE_START": {
+      if (state.live) {
+        return state;
+      }
+      const { live, nextId } = ensureLive(state);
+      return { ...state, live, nextId };
+    }
+    case "TEXT_MESSAGE_CONTENT": {
+      const { live, nextId } = state.live
+        ? { live: state.live, nextId: state.nextId }
+        : ensureLive(state);
+      return { ...state, live: { ...live, assistantText: live.assistantText + event.delta }, nextId };
+    }
+    case "TEXT_MESSAGE_END":
+      return state;
+    case "TOOL_CALL_START": {
+      const { live, nextId } = state.live ? { live: state.live, nextId: state.nextId } : ensureLive(state);
+      const at = live.tools.findIndex((tool) => tool.id === event.toolCallId);
+      const tools =
+        at >= 0
+          ? live.tools.map((tool, i) => (i === at ? { ...tool, name: event.toolCallName || tool.name } : tool))
+          : [...live.tools, { id: event.toolCallId, name: event.toolCallName, done: false }];
+      return { ...state, live: { ...live, tools }, nextId };
+    }
+    case "TOOL_CALL_END": {
+      if (!state.live) {
+        return state;
+      }
+      const tools = state.live.tools.map((tool) => (tool.id === event.toolCallId ? { ...tool, done: true } : tool));
+      return { ...state, live: { ...state.live, tools } };
+    }
+    case "RUN_FINISHED":
+      return finalizeLive(state);
+    case "RUN_ERROR": {
+      if (event.code === "canceled") {
+        return finalizeLive(state);
+      }
+      return finalizeLive(state, event.message);
+    }
+    case "CUSTOM": {
+      switch (event.name) {
+        case "transcript_partial": {
+          const text = customText(event.value, "text");
+          if (!state.live) {
+            const { live, nextId } = ensureLive(state);
+            return { ...state, live: { ...live, userText: text }, livePartial: text, nextId };
+          }
+          return { ...state, livePartial: text };
+        }
+        case "transcript_final": {
+          const text = customText(event.value, "text");
+          const { live, nextId } = state.live ? { live: state.live, nextId: state.nextId } : ensureLive(state);
+          return { ...state, live: { ...live, userText: text }, livePartial: "", nextId };
+        }
+        case "reasoning": {
+          const delta = customText(event.value, "delta") || customText(event.value, "text");
+          if (delta === "") {
+            return state;
+          }
+          const { live, nextId } = state.live ? { live: state.live, nextId: state.nextId } : ensureLive(state);
+          return { ...state, live: { ...live, reasoning: live.reasoning + delta }, nextId };
+        }
+        case "proposal": {
+          const proposal = asProposal(event.value);
+          if (!proposal) {
+            return state;
+          }
+          const { live, nextId } = state.live ? { live: state.live, nextId: state.nextId } : ensureLive(state);
+          if (live.proposals.some((p) => p.id === proposal.id)) {
+            return state;
+          }
+          return { ...state, live: { ...live, proposals: [...live.proposals, proposal] }, nextId };
+        }
+        case "proposal_resolved": {
+          const id = customText(event.value, "proposal_id");
+          if (id === "") {
+            return state;
+          }
+          const drop = (turn: VoiceChatTurn): VoiceChatTurn => ({ ...turn, proposals: turn.proposals.filter((p) => p.id !== id) });
+          return {
+            ...state,
+            turns: state.turns.map(drop),
+            live: state.live ? drop(state.live) : null,
+            resolvedProposalIds: state.resolvedProposalIds.includes(id) ? state.resolvedProposalIds : [...state.resolvedProposalIds, id],
+          };
+        }
+        case "proposal_error": {
+          const id = customText(event.value, "proposal_id");
+          const message = customText(event.value, "message") || "Не удалось обработать предложение.";
+          if (id === "") {
+            return state;
+          }
+          return { ...state, proposalErrors: { ...state.proposalErrors, [id]: message } };
+        }
+        default:
+          return state;
+      }
+    }
+    default:
+      return state;
+  }
+}
+
+// --- editable proposal card helpers ---------------------------------------------
+
+/** Step of the quantity stepper: halves below 1, whole numbers otherwise. */
+export function voiceQtyStep(qty: number | null | undefined): number {
+  return qty !== null && qty !== undefined && qty > 0 && qty < 1 ? 0.5 : 1;
+}
+
+/** Quantity after one stepper tap; never below zero, null reads as 0. */
+export function applyVoiceQtyDelta(qty: number | null | undefined, sign: 1 | -1): number {
+  const current = qty ?? 0;
+  const next = Math.round((current + sign * voiceQtyStep(qty)) * 100) / 100;
+  return Math.max(0, next);
+}
+

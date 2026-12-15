@@ -87,6 +87,7 @@ type Service struct {
 	importFetch   pageFetcher
 	importBrowser browserFetcher
 	importDraft   markupClient
+	photos        photoStore // optional S3 store of imported-recipe photos
 	importAsync   bool
 	// photoSign maps a stored recipe photo to the address the client shows
 	// (nil reads as no proxy: entries still carry the placeholder of sources

@@ -32,6 +32,8 @@ func TestRecipeFailureStatus(t *testing.T) {
 type stubImages struct{ calls *int }
 
 func (s stubImages) ServeHTTP(http.ResponseWriter, *http.Request) {}
+func (s stubImages) SignedPath(path string) string                { return path + "?s=ok" }
+func (s stubImages) ValidPath(path, sig string) bool              { return sig == "ok" }
 func (s stubImages) URL(raw string) string {
 	*s.calls++
 	if raw == "" {

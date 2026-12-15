@@ -215,7 +215,7 @@ func (q *Queries) GetFoodRecipeImport(ctx context.Context, arg GetFoodRecipeImpo
 }
 
 const getFoodRecipePhoto = `-- name: GetFoodRecipePhoto :one
-SELECT data FROM food_recipe_photos
+SELECT data, object_key FROM food_recipe_photos
 WHERE id = $1 AND workspace_id = $2
 `
 
@@ -224,17 +224,22 @@ type GetFoodRecipePhotoParams struct {
 	WorkspaceID pgtype.UUID `json:"workspace_id"`
 }
 
-func (q *Queries) GetFoodRecipePhoto(ctx context.Context, arg GetFoodRecipePhotoParams) ([]byte, error) {
+type GetFoodRecipePhotoRow struct {
+	Data      []byte  `json:"data"`
+	ObjectKey *string `json:"object_key"`
+}
+
+func (q *Queries) GetFoodRecipePhoto(ctx context.Context, arg GetFoodRecipePhotoParams) (GetFoodRecipePhotoRow, error) {
 	row := q.db.QueryRow(ctx, getFoodRecipePhoto, arg.ID, arg.WorkspaceID)
-	var data []byte
-	err := row.Scan(&data)
-	return data, err
+	var i GetFoodRecipePhotoRow
+	err := row.Scan(&i.Data, &i.ObjectKey)
+	return i, err
 }
 
 const insertFoodRecipePhoto = `-- name: InsertFoodRecipePhoto :one
-INSERT INTO food_recipe_photos (workspace_id, recipe_id, kind, step_pos, data)
-VALUES ($1, $2, $3, $4, $5)
-ON CONFLICT (recipe_id, kind, step_pos) DO UPDATE SET data = EXCLUDED.data
+INSERT INTO food_recipe_photos (workspace_id, recipe_id, kind, step_pos, data, object_key)
+VALUES ($1, $2, $3, $4, $5, $6)
+ON CONFLICT (recipe_id, kind, step_pos) DO UPDATE SET data = EXCLUDED.data, object_key = EXCLUDED.object_key
 RETURNING id
 `
 
@@ -244,6 +249,7 @@ type InsertFoodRecipePhotoParams struct {
 	Kind        string      `json:"kind"`
 	StepPos     int32       `json:"step_pos"`
 	Data        []byte      `json:"data"`
+	ObjectKey   *string     `json:"object_key"`
 }
 
 func (q *Queries) InsertFoodRecipePhoto(ctx context.Context, arg InsertFoodRecipePhotoParams) (pgtype.UUID, error) {
@@ -253,6 +259,7 @@ func (q *Queries) InsertFoodRecipePhoto(ctx context.Context, arg InsertFoodRecip
 		arg.Kind,
 		arg.StepPos,
 		arg.Data,
+		arg.ObjectKey,
 	)
 	var id pgtype.UUID
 	err := row.Scan(&id)
@@ -281,6 +288,50 @@ func (q *Queries) ListFoodRecipePhotoIDs(ctx context.Context, recipeID pgtype.UU
 	for rows.Next() {
 		var i ListFoodRecipePhotoIDsRow
 		if err := rows.Scan(&i.ID, &i.Kind, &i.StepPos); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listFoodRecipePhotosInDB = `-- name: ListFoodRecipePhotosInDB :many
+SELECT id, workspace_id, recipe_id, kind, step_pos, data FROM food_recipe_photos
+WHERE object_key IS NULL
+ORDER BY created_at
+LIMIT $1
+`
+
+type ListFoodRecipePhotosInDBRow struct {
+	ID          pgtype.UUID `json:"id"`
+	WorkspaceID pgtype.UUID `json:"workspace_id"`
+	RecipeID    pgtype.UUID `json:"recipe_id"`
+	Kind        string      `json:"kind"`
+	StepPos     int32       `json:"step_pos"`
+	Data        []byte      `json:"data"`
+}
+
+// Photos whose bytes still live in the table (the startup mover uploads them).
+func (q *Queries) ListFoodRecipePhotosInDB(ctx context.Context, limit int32) ([]ListFoodRecipePhotosInDBRow, error) {
+	rows, err := q.db.Query(ctx, listFoodRecipePhotosInDB, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListFoodRecipePhotosInDBRow{}
+	for rows.Next() {
+		var i ListFoodRecipePhotosInDBRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.WorkspaceID,
+			&i.RecipeID,
+			&i.Kind,
+			&i.StepPos,
+			&i.Data,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -368,6 +419,20 @@ func (q *Queries) SetFoodRecipeNutritionIfMissing(ctx context.Context, arg SetFo
 		arg.Carbs,
 		arg.Fiber,
 	)
+	return err
+}
+
+const setFoodRecipePhotoObject = `-- name: SetFoodRecipePhotoObject :exec
+UPDATE food_recipe_photos SET object_key = $2, data = NULL WHERE id = $1 AND object_key IS NULL
+`
+
+type SetFoodRecipePhotoObjectParams struct {
+	ID        pgtype.UUID `json:"id"`
+	ObjectKey *string     `json:"object_key"`
+}
+
+func (q *Queries) SetFoodRecipePhotoObject(ctx context.Context, arg SetFoodRecipePhotoObjectParams) error {
+	_, err := q.db.Exec(ctx, setFoodRecipePhotoObject, arg.ID, arg.ObjectKey)
 	return err
 }
 

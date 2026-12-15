@@ -221,7 +221,7 @@ func (h *handlers) recipeListToAPI(list food.RecipeList) gen.FoodRecipeList {
 
 func (h *handlers) recipeSummaryToAPI(it food.RecipeSummary) gen.FoodRecipeSummary {
 	return gen.FoodRecipeSummary{
-		Id: it.ID, Title: it.Title, ImageUrl: it.ImageURL, ImageProxyUrl: displayRecipePhoto(it.SourceCode, it.ImageURL, h.proxied), TotalMin: it.TotalMin,
+		Id: it.ID, Title: it.Title, ImageUrl: it.ImageURL, ImageProxyUrl: displayRecipePhoto(it.SourceCode, it.ImageURL, h.proxied, h.signedPath), TotalMin: it.TotalMin,
 		Servings: it.Servings, Cuisine: it.Cuisine, Course: nonNil(it.Course),
 		DishType: it.DishType, ProteinKind: it.ProteinKind,
 		RatingValue: it.RatingValue, RatingCount: it.RatingCount, Views: int(it.Views), Likes: it.Likes,
@@ -264,7 +264,7 @@ func (h *handlers) recipeCardToAPI(card food.RecipeCard) gen.FoodRecipeCard {
 		steps = append(steps, gen.FoodRecipeStep{
 			Pos: st.Pos, Text: st.Text, TextAnnotated: st.Annotated,
 			Refs: refs, Timers: timers,
-			ImageUrl: st.ImageURL, ImageProxyUrl: displayStepStoredPhoto(st.ImageURL, h.proxied),
+			ImageUrl: st.ImageURL, ImageProxyUrl: displayStepStoredPhoto(st.ImageURL, h.proxied, h.signedPath),
 		})
 	}
 	variants := make([]gen.FoodRecipeVariant, 0, len(card.Variants))
@@ -284,7 +284,7 @@ func (h *handlers) recipeCardToAPI(card food.RecipeCard) gen.FoodRecipeCard {
 	}
 	return gen.FoodRecipeCard{
 		Id: card.ID, Title: card.Title, Description: card.Description,
-		ImageUrl: card.ImageURL, ImageProxyUrl: displayRecipePhoto(card.SourceCode, card.ImageURL, h.proxied), TotalMin: card.TotalMin,
+		ImageUrl: card.ImageURL, ImageProxyUrl: displayRecipePhoto(card.SourceCode, card.ImageURL, h.proxied, h.signedPath), TotalMin: card.TotalMin,
 		Servings: card.Servings, BaseServings: card.BaseServings,
 		Cuisine: card.Cuisine, Course: nonNil(card.Course),
 		DishType: card.DishType, ProteinKind: card.ProteinKind,
@@ -375,18 +375,20 @@ func recipeImportToAPI(job food.RecipeImport) gen.FoodRecipeImport {
 // displayRecipePhoto maps a stored recipe photo to the address the client
 // shows: the scoped stored-photo endpoint for an imported recipe, otherwise
 // the imageproxy/placeholder rules of DisplayPhoto.
-func displayRecipePhoto(source string, raw *string, sign func(string) string) *string {
+func displayRecipePhoto(source string, raw *string, sign, signPath func(string) string) *string {
 	if raw != nil {
 		if path := food.StoredPhotoURL(*raw); path != "" {
+			path = signPath(path)
 			return &path
 		}
 	}
 	return food.DisplayPhoto(source, raw, sign)
 }
 
-func displayStepStoredPhoto(raw *string, sign func(string) string) *string {
+func displayStepStoredPhoto(raw *string, sign, signPath func(string) string) *string {
 	if raw != nil {
 		if path := food.StoredPhotoURL(*raw); path != "" {
+			path = signPath(path)
 			return &path
 		}
 	}
@@ -407,4 +409,13 @@ func importStepPtr(step *string) *gen.FoodRecipeSummaryImportStep {
 	}
 	v := gen.FoodRecipeSummaryImportStep(*step)
 	return &v
+}
+
+// signedPath signs a local API path for an <img> that cannot send the Mini
+// App token; without the image proxy the bare path is kept (cookie sessions).
+func (h *handlers) signedPath(path string) string {
+	if h.deps.Images == nil {
+		return path
+	}
+	return h.deps.Images.SignedPath(path)
 }

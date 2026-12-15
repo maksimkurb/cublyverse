@@ -27,6 +27,7 @@ import (
 	"github.com/maksimkurb/cublyverse/internal/interaction/postgres"
 	"github.com/maksimkurb/cublyverse/internal/mcpserver"
 	"github.com/maksimkurb/cublyverse/internal/oauthserver"
+	"github.com/maksimkurb/cublyverse/internal/objectstore"
 	"github.com/maksimkurb/cublyverse/internal/store"
 	"github.com/maksimkurb/cublyverse/internal/version"
 	"github.com/maksimkurb/cublyverse/internal/workspace"
@@ -134,9 +135,23 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 		webAppURL = cfg.PublicBaseURL + "/app/"
 	}
 	importBrowser := &urlimport.Browser{BaseURL: cfg.Food.ImportBrowserURL, APIKey: cfg.Food.ImportBrowserKey}
+	foodOpts := []food.Option{}
+	if s3 := cfg.Food.S3; (objectstore.Config{Endpoint: s3.Endpoint, Bucket: s3.Bucket, AccessKey: s3.AccessKey, SecretKey: s3.SecretKey}).Enabled() {
+		photoStore, err := objectstore.New(objectstore.Config{Endpoint: s3.Endpoint, Bucket: s3.Bucket,
+			AccessKey: s3.AccessKey, SecretKey: s3.SecretKey, Region: s3.Region, UseSSL: s3.UseSSL})
+		if err != nil {
+			return nil, fmt.Errorf("food photo store: %w", err)
+		}
+		foodOpts = append(foodOpts, food.WithPhotoStore(photoStore))
+		logger.Info("food recipe photos go to the object store", slog.String("bucket", s3.Bucket))
+	}
 	foodService := food.New(st, workspaces, food.WithDelivery(delivery), food.WithNotifier(food.NewPgNotifier(st)),
 		food.WithMarkupEnricher(enrich, cfg.Food.EnrichDailyLimit), food.WithResolver(enrich, cfg.Food.ImportSync), food.WithVoice(voiceSTT, voiceChat), food.WithVoiceToolsProtocol(cfg.Food.AgentTools), food.WithPlanner(planner), food.WithWebAppURL(webAppURL),
 		food.WithURLImport(urlimport.NewFetcher(), importBrowser, planner))
+	for _, opt := range foodOpts {
+		opt(foodService)
+	}
+	go foodService.MovePhotosToObjectStore(context.Background())
 	foodHub := food.NewHub(st, workspaces, food.DefaultStreamConfig())
 	foodHub.AttachService(foodService)
 	foodHub.Start(context.Background())

@@ -64,14 +64,24 @@ ORDER BY created_at DESC
 LIMIT 1;
 
 -- name: InsertFoodRecipePhoto :one
-INSERT INTO food_recipe_photos (workspace_id, recipe_id, kind, step_pos, data)
-VALUES ($1, $2, $3, $4, $5)
-ON CONFLICT (recipe_id, kind, step_pos) DO UPDATE SET data = EXCLUDED.data
+INSERT INTO food_recipe_photos (workspace_id, recipe_id, kind, step_pos, data, object_key)
+VALUES ($1, $2, $3, $4, $5, $6)
+ON CONFLICT (recipe_id, kind, step_pos) DO UPDATE SET data = EXCLUDED.data, object_key = EXCLUDED.object_key
 RETURNING id;
 
 -- name: GetFoodRecipePhoto :one
-SELECT data FROM food_recipe_photos
+SELECT data, object_key FROM food_recipe_photos
 WHERE id = $1 AND workspace_id = $2;
+
+-- name: ListFoodRecipePhotosInDB :many
+-- Photos whose bytes still live in the table (the startup mover uploads them).
+SELECT id, workspace_id, recipe_id, kind, step_pos, data FROM food_recipe_photos
+WHERE object_key IS NULL
+ORDER BY created_at
+LIMIT $1;
+
+-- name: SetFoodRecipePhotoObject :exec
+UPDATE food_recipe_photos SET object_key = $2, data = NULL WHERE id = $1 AND object_key IS NULL;
 
 -- name: ListFoodRecipePhotoIDs :many
 SELECT id, kind, step_pos FROM food_recipe_photos

@@ -71,8 +71,9 @@ cublyverse migrate status
 | 00041 | `00041_food_meals_by_day.sql` | «Покушать»: `food_prefs.meals` переходит с `{weekday, weekend}` на пословное расписание `{days: [[...]×7]}` (понедельник..воскресенье, только `breakfast`/`lunch`/`dinner`; `snack` из расписания убирается — перекус ставится по запросу). Пн–пт берут старый `weekday`, сб–вс — старый `weekend`; отсутствующий `weekday` — завтрак/обед/ужин, отсутствующий `weekend` — пусто; значение по умолчанию колонки тоже новое. Down собирает `weekday` из понедельника, `weekend` — из субботы. |
 | 00042 | `00042_food_extra_image_urls.sql` | «Покушать»: `food_recipes.extra_image_urls text[] NOT NULL DEFAULT '{}'` — дополнительные фото статьи вне шагов (фото отброшенного шага-прощания и хвостовые фото датасета, DESIGN §3); свои рецепты получают пустой список. Down удаляет колонку. |
 | 00043 | `00043_food_fiber_goal.sql` | «Покушать»: `food_prefs.fiber_goal_g integer NULL` (проверка `> 0` или `NULL`) — суточная цель по клетчатке для скоринга подборщика (DESIGN §4); `NULL` — цели нет. Down удаляет колонку. |
+| 00044 | `00044_food_url_import.sql` | «Покушать», рецепт по ссылке: `food_recipe_imports` (задание импорта: `workspace_id`, `user_id`, `url`, `state` ∈ `pending`/`running`/`awaiting_review`/`failed`/`done`, `step` ∈ `fetch`/`parse`/`photos`/`match`/`review`, `error`, `recipe_id`) и `food_recipe_photos` (скачанные фото своих рецептов в базе: `workspace_id`, `recipe_id`, `kind` ∈ `main`/`step`, `step_pos` (`-1` для главного), `data bytea` — JPEG ≤1280 px и ≤300 КБ; уникальный `(recipe_id, kind, step_pos)`). Down удаляет обе таблицы. |
 
-Нумерация не переиспользуется: следующая миграция — `00044_<тема>.sql`.
+Нумерация не переиспользуется: следующая миграция — `00045_<тема>.sql`.
 `make check` сверяет, что каждый файл из `internal/store/migrations/*.sql`
 упомянут в этом документе.
 

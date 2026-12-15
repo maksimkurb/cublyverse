@@ -2964,6 +2964,36 @@ a.wish-link:focus-visible {
   font-weight: 600;
 }
 
+.food-import__label {
+  display: inline-block;
+  margin-top: 2px;
+  color: var(--violet-ink);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.food-import__steps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 4px;
+  font-size: 14px;
+}
+
+.food-import__steps .is-done {
+  color: var(--open-text, inherit);
+}
+
+.food-import__steps .is-current {
+  font-weight: 700;
+}
+
+.food-import__steps .is-failed {
+  color: var(--danger, #9b1c1c);
+  font-weight: 700;
+}
+
 .food-recipe__warn {
   color: var(--danger, #9b1c1c);
   font-size: 13px;

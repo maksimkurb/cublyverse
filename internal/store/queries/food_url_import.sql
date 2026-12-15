@@ -45,7 +45,7 @@ WHERE id = $1;
 -- own recipe and its import label goes away.
 UPDATE food_recipe_imports
 SET state = 'done', updated_at = now()
-WHERE recipe_id = $1 AND state = 'awaiting_review';
+WHERE recipe_id = $1 AND state IN ('awaiting_review', 'failed');
 
 -- name: FoodRecipeImportStatuses :many
 -- The visible import state of recipes (the list/card label), newest job wins.

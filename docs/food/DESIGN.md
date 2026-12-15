@@ -199,6 +199,8 @@ MCP-инструменты с аргументом `space`, свой `Service.Re
 | `food_applied_ops` | `workspace_id`, `op_id`, `kind`, `applied_at` | PK `(workspace_id, op_id)`. `kind` — имя операции; тот же `op_id` с другой операцией → `409`. |
 | `food_presence` | `workspace_id`, `user_id`, `last_seen` | PK `(workspace_id, user_id)`. |
 | `food_proposals` | `id`, `workspace_id`, `user_id`, `source`, `screen NULL`, `transcript NULL`, `explanation`, `ops jsonb`, `memories jsonb`, `status`, `personal_status`, `error jsonb NULL`, `created_at`, `apply_until`, `purge_at`, `updated_at` | `source` ∈ `voice`, `mcp`. `screen` — `NULL` у MCP. `status` ∈ `pending`, `applied`, `rejected`, `expired`. `personal_status` ∈ `none`, `pending`, `applied`, `dropped` — личная часть (§7). |
+| `food_recipe_imports` | `id`, `workspace_id`, `user_id`, `url`, `state`, `step`, `error`, `recipe_id NULL`, `created_at`, `updated_at` | Задание импорта рецепта по ссылке (00044). `state` ∈ `pending`, `running`, `awaiting_review`, `failed`, `done`; `step` ∈ `fetch`, `parse`, `photos`, `match`, `review`. Рецепт-заглушка создаётся сразу (`source_url` — ссылка), задание переживает рестарт: `pending` и протухшие `running` подбирает фоновый подбор. |
+| `food_recipe_photos` | `id`, `workspace_id`, `recipe_id`, `kind`, `step_pos`, `data bytea`, `created_at` | Скачанные фото своих (импортированных) рецептов (00044): JPEG ≤1280 px и ≤300 КБ, главное (`step_pos` = −1) и по шагам; уникальный `(recipe_id, kind, step_pos)`. Отдаёт `GET …/food/recipe-photos/{pid}` по членству в пространстве. |
 | `food_notifications_sent` | `workspace_id`, `user_id`, `kind`, `for_date` | PK все четыре поля. `kind` ∈ `weekly`, `morning`. `for_date` — местная дата отправки. |
 | `food_rate_events` | `user_id`, `kind`, `at` | Индекс `(user_id, kind, at)`. `kind` ∈ `voice`, `import` (`import` — импорт по ссылке, после выпуска), `share` (минутный предел «Поделиться списком»). Строка пишется до вызова внешнего сервиса (для `share` — до отправки); задача удаляет строки старше суток. |
 
@@ -1441,6 +1443,34 @@ STT и паре агента. Параметры потоковой сегмен
 - **Удержание экрана** в режиме готовки: Screen Wake Lock API, повторный
   запрос при `visibilitychange`. Нет API или отказ — баннер «экран может
   погаснуть».
+
+### Рецепт по ссылке
+
+«Новый рецепт → Из ссылки» (и инструмент MCP `food_import_url`) запускает
+задание импорта (`food_recipe_imports`): личный рецепт пространства
+(`source = manual`, имя источника «Свой рецепт», `source_url` сохранён)
+появляется в «Рецептах» сразу с меткой «Импорт…», а шаги
+«Загрузили страницу → Нашли рецепт → Достали фото → Привязали ингредиенты»
+идут в фоне и переживают закрытие экрана и рестарт сервера.
+
+- Загрузка — обычный HTTP с теми же SSRF-защитами, что у прокси картинок
+  (только публичные адреса на веб-портах, лимиты размера/времени/редиректов,
+  только http/https без userinfo); сайт, закрытый от роботов, открывается
+  заново через Camofox REST, когда задан (`FOOD_IMPORT_BROWSER_URL/_KEY`),
+  иначе шаг честно падает с подсказкой вставить текст вручную.
+- Разбор — сначала разметка schema.org/Recipe (JSON-LD, затем microdata:
+  название, описание, порции, времена, строки ингредиентов, шаги с
+  `HowToStep`/`HowToSection`, фото, питание при наличии); без разметки
+  очищенный текст страницы уходит агенту с одним обязательным инструментом
+  `food_recipe_draft` (строгая схема, проверка в Go, ничего не выдумывается:
+  нет количества — пустое поле). Текст системного сообщения — скилл
+  `docs/hermes-skills/recipe-extract/SKILL.md`.
+- Фото скачиваются, ужимаются (stdlib: ≤1280 px, JPEG ≤300 КБ) и хранятся у
+  нас (`food_recipe_photos`), а не по внешней ссылке.
+- Ингредиенты привязываются к справочнику тем же нормализатором, что у
+  ручной формы; готовый черновик ждёт экрана проверки (та же форма, метка
+  «Ждёт проверки»), сохранение формы — обычный рецепт и метка гаснет;
+  при неудаче метка «Не удалось» с шагом, на котором импорт остановился.
 
 ### Поиск
 

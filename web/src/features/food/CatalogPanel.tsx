@@ -1,13 +1,37 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 
 import type { FoodMeal, FoodRecipeSummary } from "../../api/client";
 import { describeApiError } from "../../api/errors";
 import { Button, EmptyState, Notice, TextField } from "../../ui/controls";
 import { Photo } from "../../ui/photo";
-import { cuisineLabel, equipmentLabel, haveLine, labelName, ratingLine, variantsLine } from "./catalog";
-import { useFoodSearch } from "./data";
+import { cuisineLabel, equipmentLabel, haveLine, importStatusLabel, labelName, ratingLine, variantsLine } from "./catalog";
+import { useFoodRecipe, useFoodSearch } from "./data";
 import { openRecipe } from "./FoodScreen";
 import { OwnRecipeForm } from "./OwnRecipeForm";
+
+// The link-import sheet is lazy: it only loads with «Из ссылки» (food chunk budget).
+const RecipeImportForm = lazy(() =>
+  import("./RecipeImportForm").then((m) => ({ default: m.RecipeImportForm })),
+);
+
+/** Loads a recipe card and opens the check screen (own-recipe form) for it. */
+function RecipeReviewForm({
+  workspaceId,
+  recipeId,
+  onClose,
+  onSaved,
+}: {
+  workspaceId: string;
+  recipeId: string;
+  onClose: () => void;
+  onSaved: (recipeId: string) => void;
+}) {
+  const card = useFoodRecipe(workspaceId, recipeId);
+  if (card.data) {
+    return <OwnRecipeForm workspaceId={workspaceId} recipe={card.data} onClose={onClose} onSaved={onSaved} />;
+  }
+  return null;
+}
 import { VoiceMic } from "./VoiceSheet";
 import { browserTimeZone, currentMonday, formatNum } from "./week";
 
@@ -97,6 +121,9 @@ function RecipeRow({ item, onOpen }: { item: FoodRecipeSummary; onOpen: () => vo
         <span className="food-recipe__body">
           <span className="food-recipe__title">{item.title}</span>
           <span className="food-recipe__meta">{meta}</span>
+          {importStatusLabel(item.import_status, item.import_step) !== null && (
+            <span className="food-import__label">{importStatusLabel(item.import_status, item.import_step)}</span>
+          )}
           {item.missing_equipment.length > 0 && (
             <span className="food-recipe__warn">
               Нет посуды: {item.missing_equipment.map(equipmentLabel).join(", ")}
@@ -171,6 +198,8 @@ export function CatalogPanel({ workspaceId }: { workspaceId: string }) {
   const [cursor, setCursor] = useState<string | undefined>(undefined);
   const [items, setItems] = useState<FoodRecipeSummary[]>([]);
   const [creating, setCreating] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const [reviewingId, setReviewingId] = useState<string | null>(null);
 
   // The list updates while typing; the request waits 300 ms after a keystroke.
   useEffect(() => {
@@ -310,7 +339,13 @@ export function CatalogPanel({ workspaceId }: { workspaceId: string }) {
       {items.length > 0 && (
         <ul className="card-list" aria-label="Найденные рецепты">
           {items.map((item) => (
-            <RecipeRow key={item.id} item={item} onOpen={() => openRecipe(item.id)} />
+            <RecipeRow
+              key={item.id}
+              item={item}
+              onOpen={() =>
+                item.import_status === "awaiting_review" ? setReviewingId(item.id) : openRecipe(item.id)
+              }
+            />
           ))}
         </ul>
       )}
@@ -325,6 +360,9 @@ export function CatalogPanel({ workspaceId }: { workspaceId: string }) {
         <Button size="s" onClick={() => setCreating(true)}>
           Новый рецепт
         </Button>
+        <Button size="s" onClick={() => setImporting(true)}>
+          Из ссылки
+        </Button>
         <VoiceMic workspaceId={workspaceId} screen="catalog" week={currentMonday(browserTimeZone())} />
       </div>
 
@@ -334,6 +372,33 @@ export function CatalogPanel({ workspaceId }: { workspaceId: string }) {
           onClose={() => setCreating(false)}
           onSaved={(recipeId) => {
             setCreating(false);
+            openRecipe(recipeId);
+          }}
+        />
+      )}
+      {importing && (
+        <Suspense fallback={null}>
+          <RecipeImportForm
+            workspaceId={workspaceId}
+            onClose={() => setImporting(false)}
+            onReview={(recipeId) => {
+              setImporting(false);
+              setReviewingId(recipeId);
+            }}
+            onManual={() => {
+              setImporting(false);
+              setCreating(true);
+            }}
+          />
+        </Suspense>
+      )}
+      {reviewingId !== null && (
+        <RecipeReviewForm
+          workspaceId={workspaceId}
+          recipeId={reviewingId}
+          onClose={() => setReviewingId(null)}
+          onSaved={(recipeId) => {
+            setReviewingId(null);
             openRecipe(recipeId);
           }}
         />

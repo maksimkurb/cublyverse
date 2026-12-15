@@ -86,7 +86,7 @@ func (q *Queries) CreateFoodRecipeImport(ctx context.Context, arg CreateFoodReci
 const doneFoodRecipeImportByRecipe = `-- name: DoneFoodRecipeImportByRecipe :exec
 UPDATE food_recipe_imports
 SET state = 'done', updated_at = now()
-WHERE recipe_id = $1 AND state = 'awaiting_review'
+WHERE recipe_id = $1 AND state IN ('awaiting_review', 'failed')
 `
 
 // Saving the review form finishes the import: the recipe becomes a normal

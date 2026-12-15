@@ -394,6 +394,89 @@ func TestGenerateModes(t *testing.T) {
 	}
 }
 
+func TestGenerateDayScope(t *testing.T) {
+	f := newGenFixture(t, time.Date(2026, 12, 14, 9, 0, 0, 0, time.UTC)) // Monday
+	f.baseWeek(t)
+	ctx := context.Background()
+	// A full week first: Monday lunch is a soup cook-ahead, Tuesday lunch
+	// one of its leftovers.
+	f.generate(t, food.GenerateEmpty, seed64(7))
+	tueLunch := f.entryAt(t, "2026-12-15", "lunch")
+	if tueLunch == nil || tueLunch.CookMode != food.CookModeLeftover {
+		t.Fatalf("Tuesday lunch = %+v, want a leftover of Monday", tueLunch)
+	}
+	wedLunch := f.entryAt(t, "2026-12-16", "lunch")
+	if wedLunch == nil {
+		t.Fatal("no Wednesday lunch after the week run")
+	}
+	// Wednesday dinner is cooked history; Tuesday dinner is a planned pork
+	// the scoped run may replace.
+	if _, err := f.svc.CookPlanSlot(ctx, f.owner, f.space, "2026-12-16", "dinner", food.CookInput{}); err != nil {
+		t.Fatalf("cook Wednesday dinner: %v", err)
+	}
+	cookedWed := f.entryAt(t, "2026-12-16", "dinner")
+	existingTueDinner := f.entryAt(t, "2026-12-15", "dinner")
+	if existingTueDinner == nil {
+		t.Fatal("no Tuesday dinner after the week run")
+	}
+	tueDinner, err := f.svc.SetPlanSlot(ctx, f.owner, f.space, "2026-12-15", "dinner", f.recipes["main-pork"], nil, &existingTueDinner.Version, false, nil)
+	if err != nil {
+		t.Fatalf("prefill Tuesday dinner: %v", err)
+	}
+	// A day outside the week is a client error, sync and async alike.
+	for _, day := range []string{"2026-12-13", "2026-12-21"} {
+		_, err := f.svc.GeneratePlan(ctx, f.owner, f.space, food.GenerateInput{Week: f.week(), Day: day, Mode: food.GenerateAll})
+		var ve *food.ValidationError
+		if !errors.As(err, &ve) {
+			t.Errorf("day %s: err = %v, want a validation error", day, err)
+		}
+	}
+	if _, _, err := f.svc.StartGenerationJob(ctx, f.owner, f.space, food.GenerateInput{Week: f.week(), Day: "2026-12-21", Mode: food.GenerateAll}); err == nil {
+		t.Error("StartGenerationJob accepted a day outside the week")
+	}
+	// Mode empty scoped to Tuesday fills its empty slots but keeps the
+	// planned Tuesday dinner.
+	g, err := f.svc.GeneratePlan(ctx, f.owner, f.space, food.GenerateInput{Week: f.week(), Day: "2026-12-15", Mode: food.GenerateEmpty, Seed: seed64(11)})
+	if err != nil {
+		t.Fatalf("day-scoped empty run: %v", err)
+	}
+	for _, e := range g.Entries {
+		if e.Day != "2026-12-15" {
+			t.Errorf("day-scoped run wrote %s %s, want Tuesday only", e.Day, e.Slot)
+		}
+	}
+	if got := f.entryAt(t, "2026-12-15", "dinner"); got == nil || got.RecipeID == nil || *got.RecipeID != *tueDinner.RecipeID {
+		t.Errorf("day-scoped empty run replaced the planned Tuesday dinner: %+v", got)
+	}
+	// Mode all scoped to Tuesday rewrites its planned dinner but leaves the
+	// leftover lunch (its cook is Monday) and every other day untouched.
+	g, err = f.svc.GeneratePlan(ctx, f.owner, f.space, food.GenerateInput{Week: f.week(), Day: "2026-12-15", Mode: food.GenerateAll, Seed: seed64(12)})
+	if err != nil {
+		t.Fatalf("day-scoped all run: %v", err)
+	}
+	for _, e := range g.Entries {
+		if e.Day != "2026-12-15" {
+			t.Errorf("day-scoped run wrote %s %s, want Tuesday only", e.Day, e.Slot)
+		}
+		if e.Slot == "lunch" {
+			t.Errorf("day-scoped run rewrote the Tuesday leftover lunch: %+v", e)
+		}
+	}
+	if got := f.entryAt(t, "2026-12-15", "dinner"); got == nil || got.Version <= tueDinner.Version {
+		t.Errorf("mode all did not rewrite the planned Tuesday dinner: %+v (was version %d)", got, tueDinner.Version)
+	}
+	if got := f.entryAt(t, "2026-12-15", "lunch"); got == nil || got.CookMode != food.CookModeLeftover || got.Version != tueLunch.Version ||
+		got.RecipeID == nil || tueLunch.RecipeID == nil || *got.RecipeID != *tueLunch.RecipeID {
+		t.Errorf("day-scoped run touched the leftover Tuesday lunch: %+v (was %+v)", got, tueLunch)
+	}
+	if got := f.entryAt(t, "2026-12-16", "lunch"); got == nil || got.Version != wedLunch.Version {
+		t.Errorf("day-scoped run touched Wednesday lunch: %+v", got)
+	}
+	if got := f.entryAt(t, "2026-12-16", "dinner"); got == nil || got.Status != food.PlanCooked || got.Version != cookedWed.Version {
+		t.Errorf("day-scoped run touched the cooked Wednesday dinner: %+v", got)
+	}
+}
+
 func TestGenerateNoRepeats(t *testing.T) {
 	f := newGenFixture(t, time.Date(2026, 12, 14, 9, 0, 0, 0, time.UTC))
 	f.ingredient(t, "говядина", "meat_fish", nil, "beef", false)

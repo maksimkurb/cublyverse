@@ -84,6 +84,9 @@ func (s *Service) StartGenerationJob(ctx context.Context, userID, workspaceID st
 	if err != nil {
 		return GenerationJob{}, false, err
 	}
+	if _, err := generateDayOf(monday, in.Day); err != nil {
+		return GenerationJob{}, false, err
+	}
 	uid, err := workspace.ParseID(userID)
 	if err != nil {
 		return GenerationJob{}, false, workspace.ErrNotFound

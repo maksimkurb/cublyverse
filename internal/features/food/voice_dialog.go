@@ -6,9 +6,11 @@ package food
 // VoiceDialogTTL of idleness, dropped on close) and sends it with every
 // request in OpenAI chat format — no provider-side (Hermes) sessions, so
 // switching the chat endpoint cannot break the context. The model answers
-// with plain streamed text and calls the food_* tools of voice_tools.go;
-// tool results are compact and summarised into the history. Nothing is
-// written before the user accepts a proposal card.
+// with plain streamed text in both protocols: by default (text) it proposes
+// changes in a fenced ```proposal block over a snapshot prompt
+// (voice_dialog_text.go), or (openai) it calls the food_* tools of
+// voice_tools.go; tool results are compact and summarised into the history.
+// Nothing is written before the user accepts a proposal card.
 
 import (
 	"context"
@@ -27,6 +29,30 @@ import (
 
 // VoiceDialogTTL is how long an idle voice conversation is kept in memory.
 const VoiceDialogTTL = 10 * time.Minute
+
+// Tool protocols of the voice dialog (FOOD_AGENT_TOOLS).
+const (
+	// VoiceToolsText: plain streamed text plus a ```proposal block (default;
+	// works with gateways that ignore client OpenAI tools, e.g. Hermes).
+	VoiceToolsText = "text"
+	// VoiceToolsOpenAI: OpenAI client tools (food_*), for providers that
+	// pass client tools through.
+	VoiceToolsOpenAI = "openai"
+)
+
+// WithVoiceToolsProtocol selects the dialog tool protocol. The empty value
+// (and an unknown one) reads as the text default; the process configuration
+// validates FOOD_AGENT_TOOLS before wiring.
+func WithVoiceToolsProtocol(protocol string) Option {
+	return func(s *Service) {
+		switch protocol {
+		case VoiceToolsOpenAI:
+			s.voiceToolsProtocol = VoiceToolsOpenAI
+		default:
+			s.voiceToolsProtocol = VoiceToolsText
+		}
+	}
+}
 
 const (
 	// VoiceDialogMaxMessages caps the kept history (oldest turns drop).
@@ -84,6 +110,7 @@ type voiceConversation struct {
 	system     string
 	messages   []agent.Message // history without the system message
 	lastUsed   time.Time
+	snapshot   string // text protocol: last snapshot sent to the model
 }
 
 // dialogStore lazily initialises the conversation map.
@@ -145,6 +172,14 @@ func (s *Service) OpenVoiceDialog(ctx context.Context, userID, workspaceID, scre
 		screen: screen, week: week, recipeID: recipeID, step: step,
 		system:   voiceDialogSystemPrompt(screen, week, speaker),
 		lastUsed: s.now(),
+	}
+	if s.voiceToolsProtocol != VoiceToolsOpenAI {
+		// Text protocol: no read tools to pull from, so the snapshot goes
+		// into the (stable) system prompt once; later changes arrive as an
+		// ephemeral user message per turn (runTextDialogTurn).
+		snapshot, _ := s.voiceSnapshot(ctx, userID, workspaceID, screen, week, recipeID)
+		conv.snapshot = snapshot
+		conv.system = voiceDialogTextSystemPrompt(screen, week, speaker, snapshot)
 	}
 	store := s.dialogStore()
 	s.voiceDialogsMu.Lock()
@@ -339,6 +374,9 @@ func (s *Service) runVoiceDialogTurn(ctx context.Context, conv *voiceConversatio
 	runID := uuid.NewString()
 	emit(VoiceDialogEvent{Type: EventRunStarted, ThreadID: conv.id, RunID: runID})
 	conv.appendMessage(agent.Message{Role: "user", Content: userText})
+	if s.voiceToolsProtocol != VoiceToolsOpenAI {
+		return s.runTextDialogTurn(ctx, conv, userText, runID, emit)
+	}
 	tools := voiceToolsForScreen(conv.screen)
 	call := &voiceToolCall{
 		svc: s, conv: conv, userText: userText,

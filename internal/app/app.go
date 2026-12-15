@@ -135,7 +135,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 	}
 	importBrowser := &urlimport.Browser{BaseURL: cfg.Food.ImportBrowserURL, APIKey: cfg.Food.ImportBrowserKey}
 	foodService := food.New(st, workspaces, food.WithDelivery(delivery), food.WithNotifier(food.NewPgNotifier(st)),
-		food.WithMarkupEnricher(enrich, cfg.Food.EnrichDailyLimit), food.WithResolver(enrich, cfg.Food.ImportSync), food.WithVoice(voiceSTT, voiceChat), food.WithPlanner(planner), food.WithWebAppURL(webAppURL),
+		food.WithMarkupEnricher(enrich, cfg.Food.EnrichDailyLimit), food.WithResolver(enrich, cfg.Food.ImportSync), food.WithVoice(voiceSTT, voiceChat), food.WithVoiceToolsProtocol(cfg.Food.AgentTools), food.WithPlanner(planner), food.WithWebAppURL(webAppURL),
 		food.WithURLImport(urlimport.NewFetcher(), importBrowser, planner))
 	foodHub := food.NewHub(st, workspaces, food.DefaultStreamConfig())
 	foodHub.AttachService(foodService)

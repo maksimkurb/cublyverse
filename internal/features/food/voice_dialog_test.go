@@ -71,6 +71,18 @@ func dialogFixture(t *testing.T, chat *dialogFakeChat) *proposalFixture {
 	t.Helper()
 	f := newProposalFixture(t)
 	stt := &utteranceSTT{texts: []string{"кончилось молоко", "а ещё хлеб"}}
+	// The tool-loop tests exercise the OpenAI tools protocol explicitly; the
+	// text protocol is the service default (see the text tests below).
+	f.food = food.New(f.st, f.workspaces, food.WithVoice(stt, chat), food.WithVoiceToolsProtocol(food.VoiceToolsOpenAI))
+	return f
+}
+
+// textDialogFixture is dialogFixture without a protocol option: the text
+// protocol is the default.
+func textDialogFixture(t *testing.T, chat *dialogFakeChat) *proposalFixture {
+	t.Helper()
+	f := newProposalFixture(t)
+	stt := &utteranceSTT{texts: []string{"кончилось молоко", "а ещё хлеб"}}
 	f.food = food.New(f.st, f.workspaces, food.WithVoice(stt, chat))
 	return f
 }
@@ -277,6 +289,7 @@ func TestVoiceDialogHistoryTTL(t *testing.T) {
 	now := time.Date(2026, 12, 14, 10, 0, 0, 0, time.UTC)
 	f.food = food.New(f.st, f.workspaces,
 		food.WithVoice(stt, chat),
+		food.WithVoiceToolsProtocol(food.VoiceToolsOpenAI),
 		food.WithClock(func() time.Time { return now }))
 	convID := openDialog(t, f, "home")
 	defer f.food.CloseVoiceDialog(f.owner, convID)
@@ -325,6 +338,251 @@ func TestVoiceDialogAudioTurn(t *testing.T) {
 	}
 	if types := eventTypes(events); types[len(types)-1] != "RUN_FINISHED" {
 		t.Errorf("events = %v, want RUN_FINISHED last", types)
+	}
+}
+
+func contentDeltas(chunks ...string) []agent.StreamDelta {
+	out := make([]agent.StreamDelta, 0, len(chunks))
+	for _, c := range chunks {
+		out = append(out, agent.StreamDelta{Content: c})
+	}
+	return out
+}
+
+func visibleText(events []food.VoiceDialogEvent) string {
+	var b strings.Builder
+	for _, e := range events {
+		if e.Type == food.EventTextContent {
+			b.WriteString(e.Delta)
+		}
+	}
+	return b.String()
+}
+
+func findDialogProposal(events []food.VoiceDialogEvent) *food.Proposal {
+	for _, e := range events {
+		if e.Type == food.EventCustom && e.Name == food.CustomProposal {
+			p := e.Value.(food.Proposal)
+			return &p
+		}
+	}
+	return nil
+}
+
+// TestVoiceTextDialogPlainAnswer: text mode (the default) sends no tools,
+// puts the snapshot into the system prompt, and a plain answer just streams.
+func TestVoiceTextDialogPlainAnswer(t *testing.T) {
+	chat := &dialogFakeChat{rounds: [][]agent.StreamDelta{
+		contentDeltas("Дома ", "молока ", "нет."),
+	}}
+	f := textDialogFixture(t, chat)
+	convID := openDialog(t, f, "home")
+	defer f.food.CloseVoiceDialog(f.owner, convID)
+	var events []food.VoiceDialogEvent
+	if err := f.food.VoiceDialogText(context.Background(), f.owner, convID, "что дома?", func(e food.VoiceDialogEvent) { events = append(events, e) }); err != nil {
+		t.Fatalf("turn: %v", err)
+	}
+	if got := visibleText(events); got != "Дома молока нет." {
+		t.Errorf("visible = %q, want the plain answer", got)
+	}
+	if types := eventTypes(events); types[len(types)-1] != "RUN_FINISHED" {
+		t.Errorf("events = %v, want RUN_FINISHED last", types)
+	}
+	if proposalCount(t, f) != 0 {
+		t.Errorf("proposals = %d, want 0", proposalCount(t, f))
+	}
+	req := chat.request(0)
+	if len(req.Tools) != 0 {
+		t.Errorf("tools offered in text mode: %v", req.Tools)
+	}
+	system := req.Messages[0].Content
+	if !strings.Contains(system, "```proposal") || !strings.Contains(system, "Снимок экрана") {
+		t.Errorf("system prompt = %q, want proposal instructions and the snapshot", system)
+	}
+}
+
+// TestVoiceTextDialogProposal: answer text plus a fenced proposal split
+// across chunks (inside the opening fence) creates a pending proposal,
+// writes nothing, and never shows the block.
+func TestVoiceTextDialogProposal(t *testing.T) {
+	answer := "Добавлю молоко.\n```proposal\n{\"ops\":[{\"op\":\"shop.add\",\"week\":\"2026-12-14\",\"name\":\"молоко\",\"qty\":2}],\"memories\":[]}\n```"
+	// Split inside the opening fence and inside the JSON.
+	cut1 := strings.Index(answer, "```prop") + len("```prop")
+	cut2 := strings.Index(answer, "\"name\"")
+	chat := &dialogFakeChat{rounds: [][]agent.StreamDelta{
+		contentDeltas(answer[:cut1], answer[cut1:cut2], answer[cut2:]),
+	}}
+	f := textDialogFixture(t, chat)
+	convID := openDialog(t, f, "shop")
+	defer f.food.CloseVoiceDialog(f.owner, convID)
+	var events []food.VoiceDialogEvent
+	if err := f.food.VoiceDialogText(context.Background(), f.owner, convID, "надо купить молоко", func(e food.VoiceDialogEvent) { events = append(events, e) }); err != nil {
+		t.Fatalf("turn: %v", err)
+	}
+	visible := visibleText(events)
+	if strings.Contains(visible, "ops") || strings.Contains(visible, "proposal") || strings.Contains(visible, "```") {
+		t.Errorf("visible leaked the proposal block: %q", visible)
+	}
+	if !strings.Contains(visible, "Добавлю молоко.") {
+		t.Errorf("visible = %q, want the answer text", visible)
+	}
+	proposal := findDialogProposal(events)
+	if proposal == nil {
+		t.Fatalf("no proposal event in %v", eventTypes(events))
+	}
+	if len(proposal.Ops) != 1 || proposal.Ops[0].Op != food.OpShopAdd {
+		t.Errorf("proposal ops = %+v, want one shop.add", proposal.Ops)
+	}
+	if proposalCount(t, f) != 1 {
+		t.Fatalf("proposals = %d, want 1 pending", proposalCount(t, f))
+	}
+	list, err := f.food.ShoppingList(context.Background(), f.owner, f.space, f.monday)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, l := range list.Lines {
+		if strings.EqualFold(l.Name, "молоко") && l.Manual != nil {
+			t.Errorf("shopping already contains the proposed line: %+v", l)
+		}
+	}
+}
+
+// TestVoiceTextDialogInvalidThenCorrected: a validly fenced but invalid
+// proposal gets one correction round with the exact validation error, and
+// the corrected block creates the proposal.
+func TestVoiceTextDialogInvalidThenCorrected(t *testing.T) {
+	bad := "Поставлю блюдо.\n```proposal\n{\"ops\":[{\"op\":\"plan.set\",\"day\":\"2026-12-14\",\"slot\":\"dinner\",\"recipe_id\":\"00000000-0000-0000-0000-000000000099\"}]}\n```"
+	good := "Хорошо, поставлю другое.\n```proposal\n{\"ops\":[{\"op\":\"shop.add\",\"week\":\"2026-12-14\",\"name\":\"молоко\"}]}\n```"
+	chat := &dialogFakeChat{rounds: [][]agent.StreamDelta{
+		contentDeltas(bad),
+		contentDeltas(good),
+	}}
+	f := textDialogFixture(t, chat)
+	convID := openDialog(t, f, "week")
+	defer f.food.CloseVoiceDialog(f.owner, convID)
+	var events []food.VoiceDialogEvent
+	if err := f.food.VoiceDialogText(context.Background(), f.owner, convID, "поставь что-нибудь на ужин", func(e food.VoiceDialogEvent) { events = append(events, e) }); err != nil {
+		t.Fatalf("turn: %v", err)
+	}
+	if chat.requestCount() != 2 {
+		t.Fatalf("requests = %d, want the answer plus one correction round", chat.requestCount())
+	}
+	second := chat.request(1)
+	var correction string
+	for _, m := range second.Messages {
+		if strings.Contains(m.Content, "отклонён") {
+			correction = m.Content
+		}
+	}
+	if !strings.Contains(correction, "рецепт не найден") {
+		t.Errorf("correction message %q does not carry the exact validation error", correction)
+	}
+	proposal := findDialogProposal(events)
+	if proposal == nil || len(proposal.Ops) != 1 || proposal.Ops[0].Op != food.OpShopAdd {
+		t.Fatalf("proposal = %+v, want the corrected shop.add", proposal)
+	}
+	if proposalCount(t, f) != 1 {
+		t.Errorf("proposals = %d, want 1 (the corrected one)", proposalCount(t, f))
+	}
+	if strings.Contains(visibleText(events), "Не получилось оформить предложение") {
+		t.Errorf("error note shown after a successful correction: %q", visibleText(events))
+	}
+}
+
+// TestVoiceTextDialogUnterminatedBlock: an unclosed block is filtered out
+// and replaced by a visible Russian error note; nothing is stored.
+func TestVoiceTextDialogUnterminatedBlock(t *testing.T) {
+	answer := "Добавлю.\n```proposal\n{\"ops\":[{\"op\":\"shop.add\",\"name\":\"молоко\""
+	chat := &dialogFakeChat{rounds: [][]agent.StreamDelta{contentDeltas(answer)}}
+	f := textDialogFixture(t, chat)
+	convID := openDialog(t, f, "shop")
+	defer f.food.CloseVoiceDialog(f.owner, convID)
+	var events []food.VoiceDialogEvent
+	if err := f.food.VoiceDialogText(context.Background(), f.owner, convID, "надо купить молоко", func(e food.VoiceDialogEvent) { events = append(events, e) }); err != nil {
+		t.Fatalf("turn: %v", err)
+	}
+	visible := visibleText(events)
+	if !strings.Contains(visible, "Не получилось оформить предложение") {
+		t.Errorf("visible = %q, want the Russian error note", visible)
+	}
+	if strings.Contains(visible, "ops") || strings.Contains(visible, "shop.add") {
+		t.Errorf("visible leaked raw proposal JSON: %q", visible)
+	}
+	if proposalCount(t, f) != 0 {
+		t.Errorf("proposals = %d, want 0", proposalCount(t, f))
+	}
+	if types := eventTypes(events); types[len(types)-1] != "RUN_FINISHED" {
+		t.Errorf("events = %v, want RUN_FINISHED last", types)
+	}
+}
+
+// TestVoiceTextDialogMalformedBlock: a closed block with broken JSON shows
+// the error note without a correction round.
+func TestVoiceTextDialogMalformedBlock(t *testing.T) {
+	chat := &dialogFakeChat{rounds: [][]agent.StreamDelta{
+		contentDeltas("Добавлю.\n```proposal\n{oops}\n```"),
+	}}
+	f := textDialogFixture(t, chat)
+	convID := openDialog(t, f, "shop")
+	defer f.food.CloseVoiceDialog(f.owner, convID)
+	var events []food.VoiceDialogEvent
+	if err := f.food.VoiceDialogText(context.Background(), f.owner, convID, "надо купить молоко", func(e food.VoiceDialogEvent) { events = append(events, e) }); err != nil {
+		t.Fatalf("turn: %v", err)
+	}
+	if !strings.Contains(visibleText(events), "Не получилось оформить предложение") {
+		t.Errorf("visible = %q, want the Russian error note", visibleText(events))
+	}
+	if chat.requestCount() != 1 {
+		t.Errorf("requests = %d, want 1 (no correction round for malformed JSON)", chat.requestCount())
+	}
+	if proposalCount(t, f) != 0 {
+		t.Errorf("proposals = %d, want 0", proposalCount(t, f))
+	}
+}
+
+// TestVoiceTextDialogSnapshotRefresh: a changed snapshot arrives once as an
+// ephemeral user message (not in the system prompt, not resent afterwards).
+func TestVoiceTextDialogSnapshotRefresh(t *testing.T) {
+	chat := &dialogFakeChat{rounds: [][]agent.StreamDelta{
+		contentDeltas("Хорошо."),
+		contentDeltas("Записала."),
+		contentDeltas("Ещё записала."),
+	}}
+	f := textDialogFixture(t, chat)
+	convID := openDialog(t, f, "home")
+	defer f.food.CloseVoiceDialog(f.owner, convID)
+	ctx := context.Background()
+	noop := func(food.VoiceDialogEvent) {}
+	if err := f.food.VoiceDialogText(ctx, f.owner, convID, "привет", noop); err != nil {
+		t.Fatalf("turn 1: %v", err)
+	}
+	if _, err := f.food.AddPantryItem(ctx, f.owner, f.space, food.PantryInput{Name: "маркергречка"}); err != nil {
+		t.Fatalf("add pantry marker: %v", err)
+	}
+	if err := f.food.VoiceDialogText(ctx, f.owner, convID, "а теперь?", noop); err != nil {
+		t.Fatalf("turn 2: %v", err)
+	}
+	second := chat.request(1)
+	if strings.Contains(second.Messages[0].Content, "маркергречка") {
+		t.Error("system prompt changed mid-dialog (prefix cache broken)")
+	}
+	found := false
+	for _, m := range second.Messages {
+		if m.Role == "user" && strings.Contains(m.Content, "Актуальный снимок") && strings.Contains(m.Content, "маркергречка") {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("turn 2 messages = %+v, want the ephemeral snapshot refresh", second.Messages)
+	}
+	if err := f.food.VoiceDialogText(ctx, f.owner, convID, "третья", noop); err != nil {
+		t.Fatalf("turn 3: %v", err)
+	}
+	third := chat.request(2)
+	for _, m := range third.Messages {
+		if strings.Contains(m.Content, "Актуальный снимок") {
+			t.Errorf("snapshot refresh resent as history: %+v", third.Messages)
+		}
 	}
 }
 

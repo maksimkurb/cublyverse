@@ -81,6 +81,11 @@ func voiceWsAgentServer(t *testing.T) string {
 // newVoiceWsServer wires the API like newVoiceServer but with the
 // streaming dialog agent above (and a dummy STT the text turns skip).
 func newVoiceWsServer(t *testing.T) (*httptest.Server, string) {
+	srv, space := newVoiceWsServerWith(t, voiceWsAgentServer(t), food.VoiceToolsOpenAI)
+	return srv, space
+}
+
+func newVoiceWsServerWith(t *testing.T, agentURL, protocol string) (*httptest.Server, string) {
 	t.Helper()
 	ctx := context.Background()
 	url := testdb.StartMigrated(t)
@@ -121,8 +126,8 @@ func newVoiceWsServer(t *testing.T) (*httptest.Server, string) {
 	sttURL, _ := voiceServers(t, "2026-12-14")
 	svc := food.New(st, wss, food.WithNotifier(food.NewPgNotifier(st)), food.WithVoice(
 		agent.NewSTT(agent.Config{BaseURL: sttURL, Model: "stt", Timeout: 5 * time.Second}),
-		agent.NewChat(agent.Config{BaseURL: voiceWsAgentServer(t), Model: "agent", Timeout: 5 * time.Second}),
-	))
+		agent.NewChat(agent.Config{BaseURL: agentURL, Model: "agent", Timeout: 5 * time.Second}),
+	), food.WithVoiceToolsProtocol(protocol))
 	server := httptest.NewServer(New(Deps{
 		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
 		Auth:   streamAuth{user: user, stranger: stranger},
@@ -284,5 +289,107 @@ func TestFoodVoiceWsDialog(t *testing.T) {
 			t.Fatalf("redial after close: %v", err)
 		}
 		time.Sleep(100 * time.Millisecond)
+	}
+}
+
+// voiceWsTextAgentServer is a Hermes-like endpoint: streaming is fine but
+// client tools are ignored — the answer is plain text ending with a
+// ```proposal block, split across chunks inside both fences.
+func voiceWsTextAgentServer(t *testing.T) string {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/chat/completions" {
+			http.NotFound(w, r)
+			return
+		}
+		raw, _ := io.ReadAll(r.Body)
+		var req struct {
+			Stream bool  `json:"stream"`
+			Tools  []any `json:"tools"`
+		}
+		_ = json.Unmarshal(raw, &req)
+		if !req.Stream {
+			t.Errorf("voice dialog must stream: body = %s", raw)
+		}
+		if len(req.Tools) > 0 {
+			t.Errorf("text protocol must not send tools: body = %s", raw)
+		}
+		w.Header().Set("Content-Type", "text/event-stream")
+		flusher, _ := w.(http.Flusher)
+		for _, chunk := range []string{
+			"Добавлю молоко.\n``",
+			"`proposal\n{\"ops\":[{\"op\":\"shop.add\",\"week\":\"2026-12-14\",\"name\":\"молоко\",\"qty\":2}]}\n``",
+			"`",
+		} {
+			delta, _ := json.Marshal(map[string]any{"content": chunk})
+			_, _ = fmt.Fprintf(w, "data: {\"choices\":[{\"delta\":%s}]}\n\n", delta)
+			if flusher != nil {
+				flusher.Flush()
+			}
+		}
+		_, _ = w.Write([]byte("data: [DONE]\n\n"))
+	}))
+	t.Cleanup(srv.Close)
+	return srv.URL
+}
+
+// TestFoodVoiceWsTextDialog drives the text protocol (FOOD_AGENT_TOOLS=text,
+// the default) over the socket: streamed visible text without the block, a
+// proposal card, and an unedited accept applying it.
+func TestFoodVoiceWsTextDialog(t *testing.T) {
+	server, space := newVoiceWsServerWith(t, voiceWsTextAgentServer(t), food.VoiceToolsText)
+	host := strings.TrimPrefix(server.URL, "http://")
+	conn, err := voiceWsDial(t, server.URL, space, host, "good")
+	if err != nil {
+		t.Fatalf("dial: %v", err)
+	}
+	defer conn.Close()
+
+	voiceWsSend(t, conn, map[string]any{"type": "text", "text": "надо купить молоко"})
+	var proposalID, visible string
+	for i := 0; i < 30; i++ {
+		ev := voiceWsReadEvent(t, conn)
+		switch ev["type"] {
+		case "TEXT_MESSAGE_CONTENT":
+			visible += ev["delta"].(string)
+		case "TOOL_CALL_START":
+			t.Errorf("unexpected tool call in text mode: %v", ev)
+		case "CUSTOM":
+			if ev["name"] == "proposal" {
+				value, _ := ev["value"].(map[string]any)
+				proposalID, _ = value["id"].(string)
+			}
+		case "RUN_ERROR":
+			t.Fatalf("unexpected RUN_ERROR: %v", ev)
+		}
+		if ev["type"] == "RUN_FINISHED" {
+			break
+		}
+	}
+	if visible != "Добавлю молоко.\n" {
+		t.Errorf("visible = %q, want only the answer text (no block)", visible)
+	}
+	if strings.Contains(visible, "ops") {
+		t.Errorf("visible leaked proposal JSON: %q", visible)
+	}
+	if proposalID == "" {
+		t.Fatal("no proposal CUSTOM event")
+	}
+
+	// Unedited accept applies the stored proposal.
+	voiceWsSend(t, conn, map[string]any{"type": "accept", "proposal_id": proposalID})
+	resolved := false
+	for i := 0; i < 10 && !resolved; i++ {
+		ev := voiceWsReadEvent(t, conn)
+		if ev["type"] == "CUSTOM" && ev["name"] == "proposal_resolved" {
+			value, _ := ev["value"].(map[string]any)
+			if value["status"] != "applied" {
+				t.Errorf("resolved = %v, want applied", value)
+			}
+			resolved = true
+		}
+	}
+	if !resolved {
+		t.Fatal("no proposal_resolved event")
 	}
 }

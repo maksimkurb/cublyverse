@@ -34,7 +34,6 @@ function ShoppingRow({
   week,
   online,
   onBought,
-  onHidden,
   onEdit,
 }: {
   line: FoodShoppingLine;
@@ -43,7 +42,6 @@ function ShoppingRow({
   week: string;
   online: boolean;
   onBought: (line: FoodShoppingLine, bought: boolean) => void;
-  onHidden: (line: FoodShoppingLine, hidden: boolean) => void;
   onEdit: (line: FoodShoppingLine) => void;
 }) {
   const removeManual = useDeleteFoodShoppingManual();
@@ -101,15 +99,6 @@ function ShoppingRow({
           </span>
           <span className="food-shop__qty">{qty === "" ? "по вкусу" : qty}</span>
         </button>
-        <Menu
-          label={`Действия: ${line.name}`}
-          items={[
-            { label: "Исправить", onSelect: () => onEdit(line) },
-            line.hidden
-              ? { label: "Вернуть", onSelect: () => onHidden(line, false) }
-              : { label: "Скрыть", onSelect: () => onHidden(line, true) },
-          ]}
-        />
       </div>
       {line.manual.length > 0 && (
         <span className="food-shop__manual">
@@ -195,11 +184,13 @@ function EditShoppingSheet({
       <UnitField label="Единица" value={unit} onChange={setUnit} />
       <div className="food-dialog__actions">
         <Button variant="primary" loading={override.isPending} onClick={() => void save(false)}>
-          Сохранить
+          {line.hidden ? "Вернуть в список" : "Сохранить"}
         </Button>
-        <Button variant="ghost" onClick={() => void save(true)}>
-          Скрыть строку
-        </Button>
+        {!line.hidden && (
+          <Button variant="ghost" onClick={() => void save(true)}>
+            Скрыть строку
+          </Button>
+        )}
       </div>
     </Sheet>
   );
@@ -335,7 +326,6 @@ export function ShoppingPanel({ workspaceId }: { workspaceId: string }) {
   const shopping = useFoodShopping(workspaceId, shownWeek);
   useFoodStream(workspaceId, shownWeek);
   const bought = useSetFoodShoppingBought();
-  const override = useSetFoodShoppingOverride();
   const addManual = useAddFoodShoppingManual();
   const [storeMode, setStoreMode] = useState(false);
   const [showHidden, setShowHidden] = useState(false);
@@ -422,19 +412,6 @@ export function ShoppingPanel({ workspaceId }: { workspaceId: string }) {
     } catch (cause) {
       host.haptic("error");
       await host.showAlert(`Не удалось отметить: ${describeApiError(cause)}`);
-    }
-  }
-
-  async function toggleHidden(line: FoodShoppingLine, hidden: boolean) {
-    try {
-      await override.mutateAsync({
-        params: { path: { id: workspaceId, key: line.product_key } },
-        body: hidden ? { week: shownWeek, hidden: true } : { week: shownWeek, hidden: false },
-      });
-      host.haptic("selection");
-    } catch (cause) {
-      host.haptic("error");
-      await host.showAlert(`Не удалось ${hidden ? "скрыть" : "вернуть"}: ${describeApiError(cause)}`);
     }
   }
 
@@ -582,7 +559,6 @@ export function ShoppingPanel({ workspaceId }: { workspaceId: string }) {
                   week={shownWeek}
                   online={online}
                   onBought={(row, next) => void toggleBought(row, next)}
-                  onHidden={(row, next) => void toggleHidden(row, next)}
                   onEdit={setEditing}
                 />
               ))}

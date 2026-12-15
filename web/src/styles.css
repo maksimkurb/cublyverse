@@ -3526,6 +3526,24 @@ a.wish-link:focus-visible {
   gap: 2px;
 }
 
+/* Quantity stepper of the pantry edit sheet: −1, the current amount, +1. */
+.food-pantry__stepper {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.food-pantry__stepper-value {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 600;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .food-pantry,
 .food-shop {
   display: flex;
@@ -4509,9 +4527,24 @@ a.wish-link:focus-visible {
   min-width: 0;
 }
 
-/* Settings subpages: the page header already names the section. */
+/*
+ * Settings subpages share one vertical rhythm: a fixed gap under the page
+ * header and between sibling blocks (sections, the space controls). The
+ * header already names the section, so the section subtitles stay hidden,
+ * and .page__section drops its own top margin here — the page gap governs.
+ */
+.food-settings__page {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
 .food-settings__page .page__subtitle {
   display: none;
+}
+
+.food-settings__page .page__section {
+  margin-top: 0;
 }
 
 .food-recipeview__head {

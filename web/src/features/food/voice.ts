@@ -551,6 +551,14 @@ export function blobToBase64(blob: Blob): Promise<string> {
   });
 }
 
+/** A shopping product key shown to people: «name:соль» is just «соль»; id keys stay as they are. */
+function productKeyLabel(key: string | null | undefined, fallback: string): string {
+  if (!key) {
+    return fallback;
+  }
+  return key.startsWith("name:") ? key.slice(5) : key;
+}
+
 // --- «было → стало» lines ----------------------------------------------------
 
 const MEAL_FALLBACK: Record<string, string> = {
@@ -648,10 +656,10 @@ export function describeProposalOp(op: FoodProposalOp, titles: Record<string, st
     case "shop.set_qty": {
       const qty = op.qty ?? null;
       const shown = qty === null ? "?" : formatNeed(qty, op.unit ?? null);
-      return `Купить, ${op.product_key ?? "позиция"}: ${shown}`;
+      return `Купить, ${productKeyLabel(op.product_key, "позиция")}: ${shown}`;
     }
     case "shop.hide":
-      return `Купить: скрыть ${op.product_key ?? "позицию"}`;
+      return `Купить: скрыть ${productKeyLabel(op.product_key, "позицию")}`;
     case "pantry.upsert": {
       const level = op.level ? (LEVEL_NAMES[op.level] ?? op.level) : null;
       return `Дома: ${op.name ?? "позиция"}${qtyText(op.qty, op.unit)}${level ? ` — ${level}` : ""}`;

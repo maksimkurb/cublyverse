@@ -157,7 +157,7 @@ describe("«было → стало» lines", () => {
   it("describes shopping rows", () => {
     expect(describeProposalOp(op({ op: "shop.add", name: "хлеб", qty: 1, unit: "шт" }), titles)).toBe("Купить: + хлеб 1 шт");
     expect(describeProposalOp(op({ op: "shop.set_qty", product_key: "ing:7", qty: 450, unit: "г" }), titles)).toBe("Купить, ing:7: 450 г");
-    expect(describeProposalOp(op({ op: "shop.hide", product_key: "name:соль" }), titles)).toBe("Купить: скрыть name:соль");
+    expect(describeProposalOp(op({ op: "shop.hide", product_key: "name:соль" }), titles)).toBe("Купить: скрыть соль");
   });
 
   it("describes «Дома» marks", () => {

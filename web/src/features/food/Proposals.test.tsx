@@ -104,6 +104,7 @@ function renderWithProviders(ui: ReactElement) {
   const host = makeFakeHost();
   return {
     host,
+    client,
     ...render(
       <QueryClientProvider client={client}>
         <HostContext.Provider value={host}>{ui}</HostContext.Provider>
@@ -121,7 +122,7 @@ describe("ProposalCard", () => {
     proposalsMock.mockReturnValue(pendingQuery([makeProposal()]));
     renderWithProviders(<ProposalCard spaceId="space-1" proposal={makeProposal()} currentUserId="user-1" />);
     expect(await screen.findByText("План, 18 дек. Ужин: Блюдо recipe-1 → Блюдо recipe-2, 4 порции")).toBeInTheDocument();
-    expect(screen.getByText("Купить: скрыть name:соль")).toBeInTheDocument();
+    expect(screen.getByText("Купить: скрыть соль")).toBeInTheDocument();
     // The transcript is collapsed by default and unfolds on demand.
     const transcript = screen.getByText("Расшифровка").closest("details");
     expect(transcript).not.toBeNull();
@@ -131,6 +132,15 @@ describe("ProposalCard", () => {
     expect(screen.getByText("замени пятницу на что-то быстрое")).toBeInTheDocument();
     expect(screen.getByRole("checkbox", { name: "Запомнить: плов нравится" })).toBeChecked();
     expect(screen.getByRole("checkbox", { name: "Запомнить: жирное не предлагать" })).toBeChecked();
+  });
+
+  it("keeps recipe titles out of the recipe card query cache", async () => {
+    proposalsMock.mockReturnValue(pendingQuery([makeProposal()]));
+    const { client } = renderWithProviders(<ProposalCard spaceId="space-1" proposal={makeProposal()} currentUserId="user-1" />);
+    await screen.findByText("План, 18 дек. Ужин: Блюдо recipe-1 → Блюдо recipe-2, 4 порции");
+    // A title string under the generated ["get", path, …] key would be read as a full card and crash the recipe view.
+    const keys = client.getQueryCache().getAll().map((q) => q.queryKey);
+    expect(keys.some((key) => key[0] === "get")).toBe(false);
   });
 
   it("sends unchecked memories as skip_memories on apply", async () => {

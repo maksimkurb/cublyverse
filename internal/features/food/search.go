@@ -47,6 +47,9 @@ var KnownLabels = []string{"fiber_high", "low_fat"}
 type SearchFilter struct {
 	// Q is the free text; product words must all be in the recipe.
 	Q string
+	// allText makes every word of Q a text word, even those that name a
+	// product (the fallback of an empty search, see SearchRecipes).
+	allText bool
 	// Cuisine is a cuisine code, empty for any.
 	Cuisine string
 	// MaxMin keeps recipes within the minutes; nil for any.
@@ -280,7 +283,28 @@ func (s *Service) spaceDiets(ctx context.Context, wid pgtype.UUID) (allergens []
 
 // SearchRecipes runs GET /recipes: one card per dish group, best first,
 // unsafe recipes hidden, missing equipment hidden or marked.
+//
+// A word that names a product ("салат" is a synonym of lettuce) becomes a
+// must-have product, so a title like "Салат Оливье" would match nothing when
+// the recipe has no lettuce. When the first page is empty and some word was
+// taken for a product, the search runs again with every word as text.
 func (s *Service) SearchRecipes(ctx context.Context, userID, workspaceID string, f SearchFilter) (RecipeList, error) {
+	var usedProducts bool
+	out, err := s.searchRecipes(ctx, userID, workspaceID, f, &usedProducts)
+	if err != nil || !usedProducts || len(out.Items) > 0 || f.Cursor != "" || f.allText {
+		return out, err
+	}
+	f.allText = true
+	again, err := s.searchRecipes(ctx, userID, workspaceID, f, new(bool))
+	if err != nil || len(again.Items) == 0 {
+		return out, err
+	}
+	return again, nil
+}
+
+// searchRecipes is SearchRecipes without the fallback; usedProducts tells
+// whether some word of the query was taken for a product.
+func (s *Service) searchRecipes(ctx context.Context, userID, workspaceID string, f SearchFilter, usedProducts *bool) (RecipeList, error) {
 	if _, err := s.Space(ctx, userID, workspaceID); err != nil {
 		return RecipeList{}, err
 	}
@@ -313,6 +337,10 @@ func (s *Service) SearchRecipes(ctx context.Context, userID, workspaceID string,
 	ingredientIDs, textPart, err := s.splitQuery(ctx, f.Q)
 	if err != nil {
 		return RecipeList{}, err
+	}
+	*usedProducts = len(ingredientIDs) > 0
+	if f.allText {
+		ingredientIDs, textPart = nil, strings.Join(strings.Fields(searchtext.Fold(f.Q)), " ")
 	}
 	if f.Sort != "" && f.Sort != "random" {
 		return RecipeList{}, invalid("Неизвестный порядок поиска «%s».", f.Sort)

@@ -10,6 +10,7 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/maksimkurb/cublyverse/internal/auth"
@@ -134,6 +135,7 @@ type FoodService interface {
 	ImportRecipeURL(ctx context.Context, userID, workspaceID, rawURL string) (food.RecipeImport, error)
 	GetRecipeImport(ctx context.Context, userID, workspaceID, jobID string) (food.RecipeImport, error)
 	RecipePhoto(ctx context.Context, userID, workspaceID, photoID string) ([]byte, error)
+	SignedRecipePhoto(ctx context.Context, workspaceID, photoID string) ([]byte, error)
 	// Plan reading and edits (F5-1).
 	WeekPlan(ctx context.Context, userID, workspaceID, week string) (food.WeekPlan, error)
 	SetPlanSlot(ctx context.Context, userID, workspaceID, day, slot, recipeID string, servings *int, version *int, allowAllergen bool, leftoverDays *int) (food.PlanEntry, error)
@@ -332,6 +334,10 @@ type Deps struct {
 type ImageProxy interface {
 	http.Handler
 	URL(raw string) string
+	// SignedPath signs a local API path for an <img> without a session.
+	SignedPath(path string) string
+	// ValidPath checks the signature SignedPath issued for the path.
+	ValidPath(path, signature string) bool
 }
 
 // New builds the root HTTP handler: API, probes, documentation and the WebApp.
@@ -388,7 +394,23 @@ func New(deps Deps) http.Handler {
 	// Keep the JSON error contract for API paths the specification does not
 	// describe.
 	apiMux.HandleFunc("/", notFound)
-	mux.Handle("/api/v1/", http.StripPrefix(apiBaseURL, cacheRecipePhotos(h.sessionMiddleware(apiMux))))
+	apiChain := http.StripPrefix(apiBaseURL, cacheRecipePhotos(h.sessionMiddleware(apiMux)))
+	mux.Handle("/api/v1/", apiChain)
+	// A stored recipe photo with the signature issued next to the card needs
+	// no session; without a valid signature the usual session rules apply.
+	mux.HandleFunc("GET "+apiBaseURL+"/workspaces/{id}/food/recipe-photos/{pid}", func(w http.ResponseWriter, r *http.Request) {
+		if deps.Images != nil && deps.Images.ValidPath(r.URL.Path, r.URL.Query().Get("s")) {
+			if data, err := deps.Food.SignedRecipePhoto(r.Context(), r.PathValue("id"), r.PathValue("pid")); err == nil {
+				w.Header().Set("Content-Type", "image/jpeg")
+				w.Header().Set("Cache-Control", "private, max-age=86400")
+				w.Header().Set("X-Content-Type-Options", "nosniff")
+				w.Header().Set("Content-Length", strconv.Itoa(len(data)))
+				_, _ = w.Write(data)
+				return
+			}
+		}
+		apiChain.ServeHTTP(w, r)
+	})
 	if deps.Images != nil {
 		mux.Handle("GET "+imageproxy.Path, deps.Images)
 	}

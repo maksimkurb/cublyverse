@@ -173,6 +173,18 @@ func (p *Proxy) URL(raw string) string {
 	}.Encode()
 }
 
+// SignedPath returns a local API path with a signature, so an <img> can load
+// it without a session (the Mini App's Bearer token cannot ride on it).
+func (p *Proxy) SignedPath(path string) string {
+	return path + "?" + url.Values{"s": {base64.RawURLEncoding.EncodeToString(p.sign("path:" + path))}}.Encode()
+}
+
+// ValidPath reports whether signature is the one SignedPath issued for path.
+func (p *Proxy) ValidPath(path, signature string) bool {
+	got, err := base64.RawURLEncoding.DecodeString(signature)
+	return err == nil && hmac.Equal(got, p.sign("path:"+path))
+}
+
 func (p *Proxy) sign(raw string) []byte {
 	mac := hmac.New(sha256.New, p.key)
 	mac.Write([]byte(raw))

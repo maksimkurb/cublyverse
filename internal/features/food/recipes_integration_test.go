@@ -550,3 +550,32 @@ func TestCreateOwnRecipeValidation(t *testing.T) {
 		t.Errorf("create in a foreign space = %v, want ErrNotFound", err)
 	}
 }
+
+// TestSearchTitleWithProductWord pins the fallback of a title search whose
+// word names a product: "салат" is a synonym of lettuce, but the recipe
+// "Салат Оливье" has no lettuce and must still be found by its title.
+func TestSearchTitleWithProductWord(t *testing.T) {
+	f := newOwnFixture(t)
+	ctx := context.Background()
+	f.ingredient(t, "листья салата", "produce", []string{"салат"}, nil, nil, 15, 1.4, 0.2, 2.9, 1.3)
+	card, err := f.food.CreateOwnRecipe(ctx, f.owner, f.space, food.OwnRecipeInput{
+		Title: "Салат Оливье классический советский", Servings: ptrInt(4),
+		Ingredients: []string{"свёкла 300 г", "соль"},
+	})
+	if err != nil {
+		t.Fatalf("CreateOwnRecipe: %v", err)
+	}
+	for _, q := range []string{"Салат Оливье классический советский", "оливье салат", "салат"} {
+		list, err := f.food.SearchRecipes(ctx, f.owner, f.space, food.SearchFilter{Q: q})
+		if err != nil {
+			t.Fatalf("SearchRecipes(%q): %v", q, err)
+		}
+		found := false
+		for _, it := range list.Items {
+			found = found || it.ID == card.ID
+		}
+		if !found {
+			t.Errorf("search %q does not find the recipe (%d items)", q, len(list.Items))
+		}
+	}
+}

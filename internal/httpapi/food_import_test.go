@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/maksimkurb/cublyverse/internal/features/food"
+	"github.com/maksimkurb/cublyverse/internal/imageproxy"
 	"github.com/maksimkurb/cublyverse/internal/store"
 	"github.com/maksimkurb/cublyverse/internal/store/db"
 	"github.com/maksimkurb/cublyverse/internal/store/testdb"
@@ -100,6 +101,7 @@ func TestFoodRecipeImportOverHTTP(t *testing.T) {
 		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
 		Auth:   streamAuth{user: user, stranger: stranger},
 		Food:   svc,
+		Images: imageproxy.New([]byte("test-key"), slog.New(slog.NewTextHandler(io.Discard, nil))),
 	}))
 	t.Cleanup(server.Close)
 
@@ -188,7 +190,20 @@ func TestFoodRecipeImportOverHTTP(t *testing.T) {
 	if code != http.StatusOK || len(photo) < 3 || photo[0] != 0xFF || photo[1] != 0xD8 {
 		t.Fatalf("photo: %d %q", code, photo[:min(8, len(photo))])
 	}
-	if code, _ := do(http.MethodGet, *card.ImageProxy, "good-stranger", ""); code != http.StatusNotFound {
+	// The signature rides in the address, so an <img> without any token
+	// (the Mini App Bearer session) loads it; a tampered or missing
+	// signature falls back to the session rules.
+	if !strings.Contains(*card.ImageProxy, "?s=") {
+		t.Fatalf("stored photo address is not signed: %s", *card.ImageProxy)
+	}
+	if code, photo := do(http.MethodGet, *card.ImageProxy, "", ""); code != http.StatusOK || len(photo) < 3 || photo[0] != 0xFF {
+		t.Fatalf("signed photo without a session: %d", code)
+	}
+	bare, _, _ := strings.Cut(*card.ImageProxy, "?")
+	if code, _ := do(http.MethodGet, bare+"?s=AAAA", "", ""); code != http.StatusUnauthorized {
+		t.Fatalf("tampered signature without a session: %d", code)
+	}
+	if code, _ := do(http.MethodGet, bare, "good-stranger", ""); code != http.StatusNotFound {
 		t.Fatalf("stranger photo: %d", code)
 	}
 }

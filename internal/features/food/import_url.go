@@ -214,6 +214,14 @@ func (s *Service) RecipePhoto(ctx context.Context, userID, workspaceID, photoID 
 	if _, err := s.Space(ctx, userID, workspaceID); err != nil {
 		return nil, err
 	}
+	return s.SignedRecipePhoto(ctx, workspaceID, photoID)
+}
+
+// SignedRecipePhoto returns the stored bytes of a downloaded recipe photo
+// without checking membership: the caller proved access with a signature the
+// server issued together with the card (an <img> cannot send the Mini App
+// token). The photo must belong to the workspace of the address.
+func (s *Service) SignedRecipePhoto(ctx context.Context, workspaceID, photoID string) ([]byte, error) {
 	wid, err := workspace.ParseID(workspaceID)
 	if err != nil {
 		return nil, workspace.ErrNotFound

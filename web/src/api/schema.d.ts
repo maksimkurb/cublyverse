@@ -3279,7 +3279,7 @@ export interface components {
             weekday_max_min: number;
             /** @description Cooking time limit on weekends, minutes. */
             weekend_max_min: number;
-            /** @description Cooking time limit for breakfasts, minutes (default 20). Recipes with unknown cooking time are never suggested for breakfast. */
+            /** @description Cooking time limit for breakfasts, minutes (default 20). Recipes with unknown cooking time are not suggested for breakfast, unless they are favourites or known liked dishes. */
             breakfast_max_min: number;
             /** @description Daily fiber goal in grams per portion-day for planner scoring; `null` means no goal (no fiber bonus, no breakfast flour penalty). */
             fiber_goal_g: number | null;

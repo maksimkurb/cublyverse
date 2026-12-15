@@ -45,8 +45,9 @@ const (
 )
 
 // Planner pool sizes (DESIGN §4, §14): the SQL prefilter cuts the catalogue
-// to the best pool_limit rows per meal, the known pool keeps liked dishes
-// below the per-meal cut within reach.
+// to the best pool_limit rows per meal (for breakfast after its time limit
+// and the sandwich narrowing, so quick breakfasts are not crowded out),
+// the known pool keeps liked dishes below the per-meal cut within reach.
 const (
 	suggestPoolPerMeal = 2000
 	suggestKnownPool   = 20000
@@ -258,11 +259,25 @@ func (s *Service) loadSuggestPool(ctx context.Context, wid pgtype.UUID, meals []
 		if err != nil {
 			return nil, err
 		}
+		// Breakfast cuts its pool in SQL: only recipes within the breakfast
+		// limit (favourites excepted) and sandwiches among snacks reach the
+		// best-2000 cut, so quick breakfasts are not crowded out by long or
+		// non-sandwich rows. Other meals keep the plain rating cut — their
+		// limits relax by stages in the planner.
+		var maxMin *int32
+		sandwichOnly := false
+		if meal == MealBreakfast {
+			v := int32(prefs.BreakfastMaxMin)
+			if v <= 0 {
+				v = int32(DefaultBreakfastMaxMin)
+			}
+			maxMin, sandwichOnly = &v, true
+		}
 		rows, err := q.ListSuggestCandidates(ctx, db.ListSuggestCandidatesParams{
 			WorkspaceID: wid, DishTypes: types,
 			HasAllergy: len(allergens) > 0, Allergens: orEmptyStrings(allergens),
 			NeverIds: orEmptyUUIDs(neverIDs), Equipment: orEmptyStrings(prefs.Equipment),
-			PoolLimit: suggestPoolPerMeal,
+			PoolLimit: suggestPoolPerMeal, MaxMin: maxMin, SandwichOnly: sandwichOnly,
 		})
 		if err != nil {
 			return nil, fmt.Errorf("list suggest candidates: %w", err)

@@ -5661,7 +5661,7 @@ components:
           description: Cooking time limit on weekends, minutes.
         breakfast_max_min:
           type: integer
-          description: 'Cooking time limit for breakfasts, minutes (default 20). Recipes with unknown cooking time are never suggested for breakfast.'
+          description: 'Cooking time limit for breakfasts, minutes (default 20). Recipes with unknown cooking time are not suggested for breakfast, unless they are favourites or known liked dishes.'
         fiber_goal_g:
           type: integer
           nullable: true

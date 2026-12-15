@@ -505,9 +505,9 @@ func TestAlternativesExcludeStanding(t *testing.T) {
 // TestPlanMealPools pins the meal → dish-type pools: no выпечка at
 // breakfast, no salads at lunch/dinner (a salad there is a snack, not a
 // filling meal), and the snack dish type at breakfast narrowed to
-// sandwiches. Unknown cooking time never reaches a breakfast but still
-// passes for other meals, and the breakfast limit (default 20) never
-// relaxes.
+// sandwiches. Unknown cooking time reaches a breakfast only for favourites
+// and known-liked dishes but still passes for other meals, and the
+// breakfast limit (default 20) never relaxes.
 func TestPlanMealPools(t *testing.T) {
 	minutes := func(n int) *int { return &n }
 	cases := []struct {
@@ -545,10 +545,39 @@ func TestPlanMealPools(t *testing.T) {
 				c.TotalMin = minutes(25)
 				return c
 			}(), 30, true},
-		{"unknown-time breakfast dish is never suggested",
+		{"unknown-time breakfast dish is not suggested",
 			"breakfast", func() suggest.Candidate {
 				c := cand("omlet", "breakfast", "egg")
 				c.Title = "Омлет с сыром"
+				return c
+			}(), 0, false},
+		{"unknown-time favourite breakfast dish is suggested",
+			"breakfast", func() suggest.Candidate {
+				c := cand("omlet", "breakfast", "egg")
+				c.Title = "Омлет с сыром"
+				c.Favorite = true
+				return c
+			}(), 0, true},
+		{"unknown-time known-liked breakfast dish is suggested",
+			"breakfast", func() suggest.Candidate {
+				c := cand("omlet", "breakfast", "egg")
+				c.Title = "Омлет с сыром"
+				c.Known = 1
+				return c
+			}(), 0, true},
+		{"favourite does not rescue bake at breakfast",
+			"breakfast", func() suggest.Candidate {
+				c := cand("baguette", "bake", "none")
+				c.Title = "Багет французский"
+				c.Favorite = true
+				return c
+			}(), 0, false},
+		{"favourite does not rescue a salad at lunch",
+			"lunch", func() suggest.Candidate {
+				c := cand("salad", "salad", "none")
+				c.Title = "Винегрет"
+				c.Favorite = true
+				c.TotalMin = minutes(10)
 				return c
 			}(), 0, false},
 		{"unknown-time dish still passes at lunch",
@@ -643,6 +672,93 @@ func TestPlanMealPools(t *testing.T) {
 				t.Fatalf("placed = %v (%+v), want %v", placed, *slot, tc.wantPlaced)
 			}
 		})
+	}
+}
+
+// TestPlanBreakfastUnknownTimeReasons pins the explanation of a breakfast
+// pick with unknown cooking time: only a favourite or a known-liked dish
+// reaches the slot, and its reasons say why the unknown time passed.
+func TestPlanBreakfastUnknownTimeReasons(t *testing.T) {
+	cases := []struct {
+		name string
+		cand suggest.Candidate
+		want string
+	}{
+		{"favourite", func() suggest.Candidate {
+			c := cand("fav-omlet", "breakfast", "egg")
+			c.Title = "Омлет с сыром"
+			c.Favorite = true
+			return c
+		}(), "избранное блюдо без известного времени"},
+		{"known liked", func() suggest.Candidate {
+			c := cand("liked-omlet", "breakfast", "egg")
+			c.Title = "Омлет с сыром"
+			c.Known = 1
+			return c
+		}(), "любимое блюдо без известного времени"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			in := baseInput()
+			in.Days = []suggest.MealDay{{Day: monday(), Meals: []string{"breakfast"}}}
+			in.Candidates = []suggest.Candidate{tc.cand}
+			slots := suggest.Plan(in).Slots
+			if len(slots) != 1 || slots[0].RecipeID != tc.cand.ID {
+				t.Fatalf("slots = %+v, want the %s dish placed", slots, tc.cand.ID)
+			}
+			found := false
+			for _, r := range slots[0].Reasons {
+				if r == tc.want {
+					found = true
+				}
+			}
+			if !found {
+				t.Fatalf("reasons = %v, want %q explained", slots[0].Reasons, tc.want)
+			}
+			// The same explanation rides on the alternatives ranking.
+			alts := suggest.Alternatives(in.Candidates, monday(), "breakfast", 20, nil, map[string]bool{}, "", nil, nil, 0, "", 7)
+			if len(alts) != 1 || alts[0].Candidate.ID != tc.cand.ID {
+				t.Fatalf("alternatives = %+v, want the %s dish", alts, tc.cand.ID)
+			}
+			found = false
+			for _, r := range alts[0].Reasons {
+				if r == tc.want {
+					found = true
+				}
+			}
+			if !found {
+				t.Fatalf("alternative reasons = %v, want %q explained", alts[0].Reasons, tc.want)
+			}
+		})
+	}
+}
+
+// TestRankCandidatesBreakfastUnknownTime pins the agent-batch ranking: a
+// breakfast-only pool drops unknown-time dishes unless they are favourites
+// or known-liked.
+func TestRankCandidatesBreakfastUnknownTime(t *testing.T) {
+	plain := cand("plain", "breakfast", "egg")
+	plain.Title = "Омлет"
+	fav := cand("fav", "breakfast", "egg")
+	fav.Title = "Омлет домашний"
+	fav.Favorite = true
+	liked := cand("liked", "porridge", "none")
+	liked.Known = 1
+	known := cand("known", "porridge", "none")
+	known.TotalMin = func() *int { v := 10; return &v }()
+	got := suggest.RankCandidates([]suggest.Candidate{plain, fav, liked, known},
+		monday(), []string{"breakfast"}, 20, nil, map[string]bool{}, nil, nil, 0, "", 7)
+	ids := map[string]bool{}
+	for _, c := range got {
+		ids[c.ID] = true
+	}
+	if ids["plain"] {
+		t.Fatalf("plain unknown-time dish ranked for breakfast: %v", ids)
+	}
+	for _, id := range []string{"fav", "liked", "known"} {
+		if !ids[id] {
+			t.Fatalf("%s dish missing from the breakfast ranking: %v", id, ids)
+		}
 	}
 }
 

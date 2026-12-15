@@ -28,24 +28,34 @@ FROM (
       AND r.hidden_at IS NULL
       AND (coalesce(array_length($2::text[], 1), 0) = 0
            OR r.dish_type = ANY($2::text[]))
-      AND (NOT $3::bool OR (r.all_matched AND NOT (r.allergens && $4::text[])))
-      AND (coalesce(array_length($5::uuid[], 1), 0) = 0
+      AND (NOT $3::bool
+           OR r.dish_type <> 'snack'
+           OR EXISTS (SELECT 1 FROM unnest(coalesce(r.source_rubrics, '{}'::text[])) AS rb
+                      WHERE lower(rb) LIKE '%бутерброд%')
+           OR lower(r.title) ~ '(бутерброд|сэндвич|сендвич|сандвич|брускетт|канапе)')
+      AND ($4::int IS NULL
+           OR (r.total_min IS NOT NULL AND r.total_min <= $4::int)
+           OR EXISTS (SELECT 1 FROM food_favorites fav
+                      WHERE fav.workspace_id = $5::uuid
+                        AND fav.recipe_id = r.id))
+      AND (NOT $6::bool OR (r.all_matched AND NOT (r.allergens && $7::text[])))
+      AND (coalesce(array_length($8::uuid[], 1), 0) = 0
            OR NOT EXISTS (
                SELECT 1
                FROM food_recipe_ingredients ri
                WHERE ri.recipe_id = r.id
-                 AND ri.ingredient_id = ANY($5::uuid[])))
+                 AND ri.ingredient_id = ANY($8::uuid[])))
       AND NOT EXISTS (
           SELECT 1
           FROM food_recipe_equipment e
           WHERE e.recipe_id = r.id
-            AND NOT (e.equipment_code = ANY($6::text[])))
+            AND NOT (e.equipment_code = ANY($9::text[])))
       AND NOT EXISTS (
           SELECT 1
           FROM food_recipe_feedback f
           JOIN food_recipes r2 ON r2.id = f.recipe_id
           JOIN workspace_members m ON m.workspace_id = f.workspace_id AND m.user_id = f.user_id
-          WHERE f.workspace_id = $7::uuid
+          WHERE f.workspace_id = $5::uuid
             AND f.never_suggest
             AND coalesce(r2.canonical_id, r2.id) = r.id)
     ORDER BY r.rating_bayes DESC, r.views DESC NULLS LAST, r.id
@@ -62,29 +72,39 @@ FROM (
            true AS is_space,
            r.dedupe_key
     FROM food_recipes r
-    WHERE r.workspace_id = $7::uuid
+    WHERE r.workspace_id = $5::uuid
       AND r.canonical_id IS NULL
       AND r.hidden_at IS NULL
       AND (coalesce(array_length($2::text[], 1), 0) = 0
            OR r.dish_type = ANY($2::text[]))
-      AND (NOT $3::bool OR (r.all_matched AND NOT (r.allergens && $4::text[])))
-      AND (coalesce(array_length($5::uuid[], 1), 0) = 0
+      AND (NOT $3::bool
+           OR r.dish_type <> 'snack'
+           OR EXISTS (SELECT 1 FROM unnest(coalesce(r.source_rubrics, '{}'::text[])) AS rb
+                      WHERE lower(rb) LIKE '%бутерброд%')
+           OR lower(r.title) ~ '(бутерброд|сэндвич|сендвич|сандвич|брускетт|канапе)')
+      AND ($4::int IS NULL
+           OR (r.total_min IS NOT NULL AND r.total_min <= $4::int)
+           OR EXISTS (SELECT 1 FROM food_favorites fav
+                      WHERE fav.workspace_id = $5::uuid
+                        AND fav.recipe_id = r.id))
+      AND (NOT $6::bool OR (r.all_matched AND NOT (r.allergens && $7::text[])))
+      AND (coalesce(array_length($8::uuid[], 1), 0) = 0
            OR NOT EXISTS (
                SELECT 1
                FROM food_recipe_ingredients ri
                WHERE ri.recipe_id = r.id
-                 AND ri.ingredient_id = ANY($5::uuid[])))
+                 AND ri.ingredient_id = ANY($8::uuid[])))
       AND NOT EXISTS (
           SELECT 1
           FROM food_recipe_equipment e
           WHERE e.recipe_id = r.id
-            AND NOT (e.equipment_code = ANY($6::text[])))
+            AND NOT (e.equipment_code = ANY($9::text[])))
       AND NOT EXISTS (
           SELECT 1
           FROM food_recipe_feedback f
           JOIN food_recipes r2 ON r2.id = f.recipe_id
           JOIN workspace_members m ON m.workspace_id = f.workspace_id AND m.user_id = f.user_id
-          WHERE f.workspace_id = $7::uuid
+          WHERE f.workspace_id = $5::uuid
             AND f.never_suggest
             AND coalesce(r2.canonical_id, r2.id) = r.id)
 ) t
@@ -93,13 +113,15 @@ LIMIT $1::int
 `
 
 type ListSuggestCandidatesParams struct {
-	PoolLimit   int32         `json:"pool_limit"`
-	DishTypes   []string      `json:"dish_types"`
-	HasAllergy  bool          `json:"has_allergy"`
-	Allergens   []string      `json:"allergens"`
-	NeverIds    []pgtype.UUID `json:"never_ids"`
-	Equipment   []string      `json:"equipment"`
-	WorkspaceID pgtype.UUID   `json:"workspace_id"`
+	PoolLimit    int32         `json:"pool_limit"`
+	DishTypes    []string      `json:"dish_types"`
+	SandwichOnly bool          `json:"sandwich_only"`
+	MaxMin       *int32        `json:"max_min"`
+	WorkspaceID  pgtype.UUID   `json:"workspace_id"`
+	HasAllergy   bool          `json:"has_allergy"`
+	Allergens    []string      `json:"allergens"`
+	NeverIds     []pgtype.UUID `json:"never_ids"`
+	Equipment    []string      `json:"equipment"`
 }
 
 type ListSuggestCandidatesRow struct {
@@ -131,20 +153,30 @@ type ListSuggestCandidatesRow struct {
 // in the pure package suggest; this file only cuts the pool.
 // The best pool_limit main versions and space recipes of the given dish types,
 // best rating first. Every filter is a no-op when its "any" value is passed:
-// an empty dish_types list, has_allergy false, empty never_ids. The caller
-// asks once per meal and merges the pools. The catalogue branch reads the
-// partial rating index in order and stops at the limit; the space branch is
-// tiny, so the outer sort costs nothing (a single scan over the OR of both
-// would sort the whole catalogue instead).
+// an empty dish_types list, has_allergy false, empty never_ids, a NULL
+// max_min and sandwich_only false. The caller asks once per meal and merges
+// the pools. For breakfast the caller passes max_min = breakfast_max_min
+// and sandwich_only true, so the best pool_limit rows are taken AFTER the
+// breakfast time limit and the sandwich narrowing (a snack recipe counts
+// as a sandwich when a «Бутерброды» rubric or a sandwich word in the title
+// says so, mirroring suggest.IsSandwich) instead of being crowded out by
+// long or non-sandwich rows; favourite recipes keep passing with unknown
+// or over-limit time (known-liked ones arrive via ListSuggestKnownPool).
+// The catalogue branch reads the partial rating index in order and stops
+// at the limit; the space branch is tiny, so the outer sort costs nothing
+// (a single scan over the OR of both would sort the whole catalogue
+// instead).
 func (q *Queries) ListSuggestCandidates(ctx context.Context, arg ListSuggestCandidatesParams) ([]ListSuggestCandidatesRow, error) {
 	rows, err := q.db.Query(ctx, listSuggestCandidates,
 		arg.PoolLimit,
 		arg.DishTypes,
+		arg.SandwichOnly,
+		arg.MaxMin,
+		arg.WorkspaceID,
 		arg.HasAllergy,
 		arg.Allergens,
 		arg.NeverIds,
 		arg.Equipment,
-		arg.WorkspaceID,
 	)
 	if err != nil {
 		return nil, err

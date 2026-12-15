@@ -555,7 +555,34 @@ F3-1): по каждому рецепту — сколько строк ингр
 
 ## Голос («Покушать»)
 
-`POST /api/v1/workspaces/{id}/food/voice` — голосовая просьба, только сессия
+`GET /api/v1/workspaces/{id}/food/voice/ws?screen=&week=` — живой голосовой
+диалог по WebSocket, только сессия (токен — `403` handshake); заголовок
+`Origin` обязан присутствовать и называть свой хост. Bearer-сессия Mini App
+едет в подпротоколе `Sec-WebSocket-Protocol` (браузер не умеет заголовок
+`Authorization` у WebSocket). Один открытый диалог на пользователя (второй
+сокет — `409`); история реплик живёт в памяти сервера по conversation id и
+удаляется при закрытии или после 10 минут простоя. Клиент шлёт бинарные
+кадры PCM16LE моно 16000 Гц между JSON-контролями `{"type":"start"}` и
+`{"type":"stop"}`, а также `{"type":"text","text":"…"}`,
+`{"type":"accept","proposal_id":"…","ops":[…],"memories":[…]}`,
+`{"type":"reject","proposal_id":"…"}` и `{"type":"cancel"}`. Сервер отвечает
+JSON-событиями — подмножеством AG-UI с теми же именами и полями:
+`RUN_STARTED`, `TEXT_MESSAGE_START`/`TEXT_MESSAGE_CONTENT`/`TEXT_MESSAGE_END`
+(текст ассистента потоком), `TOOL_CALL_START`/`TOOL_CALL_END`, `CUSTOM` с
+именами `transcript_partial`, `transcript_final`, `reasoning` (только если
+провайдер стримит размышления) и `proposal` (карточка в форме
+`GET /proposals/{pid}`), затем `RUN_FINISHED` или `RUN_ERROR` (`message` и
+голосовой `code`: `voice_disabled`, `stt_failed`, `agent_failed`,
+`agent_invalid`, `too_long`, `rate_limited`). Модель вызывается через
+OpenAI-совместимый `/v1/chat/completions` с `stream: true`, отвечает обычным
+текстом и зовёт инструменты `food_*`, выполняемые сервисом (чтение зеркалит
+MCP компактно, `food_propose` валидирует строго); ничего не пишется до
+«Принять». Правки карточки клиент шлёт в `accept`, сервер валидирует список
+заново: неизменённый применяет сохранённое предложение, отредактированный
+применяет свежевалидированное и отклоняет исходное.
+
+`POST /api/v1/workspaces/{id}/food/voice` — голосовая просьба (запасной путь
+без WebSocket), только сессия
 (токен — `403`); чужое пространство, пространство другого приложения и неверный
 id — `404`. Тело — JSON: либо `audio_base64` с `mime` (запись `MediaRecorder`
 как есть, до 60 секунд и 2 МБ до кодирования), либо исправленная расшифровка

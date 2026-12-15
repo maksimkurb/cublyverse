@@ -314,7 +314,7 @@ describe("VoiceSheet dialog over WebSocket", () => {
     const FakeAudioContext = installFakeAudioContext();
     const holder = window as unknown as { AudioContext?: unknown };
     const proposal = makeShopProposal();
-    const fetchMock = vi.fn(async () =>
+    const fetchMock = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async () =>
       sseResponse([
         `event: transcript\ndata: ${JSON.stringify({ text: "надо купить молоко" })}\n\n`,
         `event: proposal\ndata: ${JSON.stringify(proposal)}\n\n`,

@@ -60,6 +60,11 @@ describe("timer text parsing (DESIGN §13)", () => {
     expect(parseCookTimers("накормить 2 человека")).toEqual([]);
   });
 
+  it("ignores teaspoons and fractions", () => {
+    expect(parseCookTimers("Положить 2 ч. л. какао, 1/4 ч. л. корицы, 2 ч.л. сахара")).toEqual([]);
+    expect(parseCookTimers("варить 1/4 часа")).toEqual([]);
+  });
+
   it("reports code point spans", () => {
     const [match] = parseCookTimers("варить 15 минут 🍲");
     expect(match).toMatchObject({ start: 7, end: 15 });

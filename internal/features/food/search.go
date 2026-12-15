@@ -110,6 +110,12 @@ type RecipeSummary struct {
 	HaveTotal        int
 	HaveShare        *float64
 	VariantsCount    int64
+	// ImportStatus/ImportStep/ImportError carry the URL-import label of a
+	// recipe being imported («Импорт…», «Ждёт проверки», «Не удалось»);
+	// nil for a recipe that did not come from a link.
+	ImportStatus *string
+	ImportStep   *string
+	ImportError  *string
 }
 
 // RecipeList is one page of the search.
@@ -439,6 +445,9 @@ func (s *Service) SearchRecipes(ctx context.Context, userID, workspaceID string,
 		if len(rows) < searchBatchSize {
 			break
 		}
+	}
+	if err := s.attachImportStatuses(ctx, out.Items); err != nil {
+		return RecipeList{}, err
 	}
 	if len(out.Items) == limit && haveReturned {
 		// There may be more: the last batch was full or rows were skipped.

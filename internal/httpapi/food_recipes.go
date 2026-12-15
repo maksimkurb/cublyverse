@@ -221,7 +221,7 @@ func (h *handlers) recipeListToAPI(list food.RecipeList) gen.FoodRecipeList {
 
 func (h *handlers) recipeSummaryToAPI(it food.RecipeSummary) gen.FoodRecipeSummary {
 	return gen.FoodRecipeSummary{
-		Id: it.ID, Title: it.Title, ImageUrl: it.ImageURL, ImageProxyUrl: food.DisplayPhoto(it.SourceCode, it.ImageURL, h.proxied), TotalMin: it.TotalMin,
+		Id: it.ID, Title: it.Title, ImageUrl: it.ImageURL, ImageProxyUrl: displayRecipePhoto(it.SourceCode, it.ImageURL, h.proxied), TotalMin: it.TotalMin,
 		Servings: it.Servings, Cuisine: it.Cuisine, Course: nonNil(it.Course),
 		DishType: it.DishType, ProteinKind: it.ProteinKind,
 		RatingValue: it.RatingValue, RatingCount: it.RatingCount, Views: int(it.Views), Likes: it.Likes,
@@ -232,6 +232,7 @@ func (h *handlers) recipeSummaryToAPI(it food.RecipeSummary) gen.FoodRecipeSumma
 		Equipment: nonNil(it.Equipment), MissingEquipment: nonNil(it.MissingEquipment),
 		HaveHave: it.Have, HaveTotal: it.HaveTotal, HaveShare: it.HaveShare,
 		VariantsCount: int(it.VariantsCount),
+		ImportStatus:  importStatusPtr(it.ImportStatus), ImportStep: importStepPtr(it.ImportStep), ImportError: it.ImportError,
 	}
 }
 
@@ -263,7 +264,7 @@ func (h *handlers) recipeCardToAPI(card food.RecipeCard) gen.FoodRecipeCard {
 		steps = append(steps, gen.FoodRecipeStep{
 			Pos: st.Pos, Text: st.Text, TextAnnotated: st.Annotated,
 			Refs: refs, Timers: timers,
-			ImageUrl: st.ImageURL, ImageProxyUrl: food.DisplayStepPhoto(st.ImageURL, h.proxied),
+			ImageUrl: st.ImageURL, ImageProxyUrl: displayStepStoredPhoto(st.ImageURL, h.proxied),
 		})
 	}
 	variants := make([]gen.FoodRecipeVariant, 0, len(card.Variants))
@@ -283,7 +284,7 @@ func (h *handlers) recipeCardToAPI(card food.RecipeCard) gen.FoodRecipeCard {
 	}
 	return gen.FoodRecipeCard{
 		Id: card.ID, Title: card.Title, Description: card.Description,
-		ImageUrl: card.ImageURL, ImageProxyUrl: food.DisplayPhoto(card.SourceCode, card.ImageURL, h.proxied), TotalMin: card.TotalMin,
+		ImageUrl: card.ImageURL, ImageProxyUrl: displayRecipePhoto(card.SourceCode, card.ImageURL, h.proxied), TotalMin: card.TotalMin,
 		Servings: card.Servings, BaseServings: card.BaseServings,
 		Cuisine: card.Cuisine, Course: nonNil(card.Course),
 		DishType: card.DishType, ProteinKind: card.ProteinKind,
@@ -303,5 +304,107 @@ func (h *handlers) recipeCardToAPI(card food.RecipeCard) gen.FoodRecipeCard {
 		MyStars: card.MyStars, MyNeverSuggest: card.MyNeverSuggest,
 		MyReason: card.MyReason, MyNote: card.MyNote,
 		Feedback: feedback, Favorite: card.Favorite,
+		ImportStatus: (*gen.FoodRecipeCardImportStatus)(importStatusPtr(card.ImportStatus)),
+		ImportStep:   (*gen.FoodRecipeCardImportStep)(importStepPtr(card.ImportStep)),
+		ImportError:  card.ImportError,
 	}
+}
+
+// CreateFoodRecipeImport implements POST /api/v1/workspaces/{id}/food/recipe-imports.
+func (h *handlers) CreateFoodRecipeImport(ctx context.Context, request gen.CreateFoodRecipeImportRequestObject) (gen.CreateFoodRecipeImportResponseObject, error) {
+	principal, ok := h.principalID(ctx)
+	if !ok {
+		return gen.CreateFoodRecipeImport401JSONResponse{UnauthorizedJSONResponse: unauthorizedFood()}, nil
+	}
+	if request.Body == nil {
+		return gen.CreateFoodRecipeImport400JSONResponse(errorPayload(codeBadRequest, msgBadRequest)), nil
+	}
+	job, err := h.deps.Food.ImportRecipeURL(ctx, principal, request.Id, request.Body.Url)
+	if err != nil {
+		if status, code, message := recipeFailure(err); status == http.StatusBadRequest {
+			return gen.CreateFoodRecipeImport400JSONResponse(errorPayload(code, message)), nil
+		} else if status == http.StatusNotFound {
+			return gen.CreateFoodRecipeImport404JSONResponse{NotFoundJSONResponse: notFoundFood(message)}, nil
+		}
+		return nil, err
+	}
+	return gen.CreateFoodRecipeImport201JSONResponse(recipeImportToAPI(job)), nil
+}
+
+// GetFoodRecipeImport implements GET /api/v1/workspaces/{id}/food/recipe-imports/{jid}.
+func (h *handlers) GetFoodRecipeImport(ctx context.Context, request gen.GetFoodRecipeImportRequestObject) (gen.GetFoodRecipeImportResponseObject, error) {
+	principal, ok := h.principalID(ctx)
+	if !ok {
+		return gen.GetFoodRecipeImport401JSONResponse{UnauthorizedJSONResponse: unauthorizedFood()}, nil
+	}
+	job, err := h.deps.Food.GetRecipeImport(ctx, principal, request.Id, request.Jid)
+	if err != nil {
+		if errors.Is(err, workspace.ErrNotFound) {
+			return gen.GetFoodRecipeImport404JSONResponse{NotFoundJSONResponse: notFoundFood(msgWorkspaceNotFound)}, nil
+		}
+		return nil, err
+	}
+	return gen.GetFoodRecipeImport200JSONResponse(recipeImportToAPI(job)), nil
+}
+
+// GetFoodRecipePhoto implements GET /api/v1/workspaces/{id}/food/recipe-photos/{pid}.
+func (h *handlers) GetFoodRecipePhoto(ctx context.Context, request gen.GetFoodRecipePhotoRequestObject) (gen.GetFoodRecipePhotoResponseObject, error) {
+	principal, ok := h.principalID(ctx)
+	if !ok {
+		return gen.GetFoodRecipePhoto401JSONResponse{UnauthorizedJSONResponse: unauthorizedFood()}, nil
+	}
+	data, err := h.deps.Food.RecipePhoto(ctx, principal, request.Id, request.Pid)
+	if err != nil {
+		if errors.Is(err, workspace.ErrNotFound) {
+			return gen.GetFoodRecipePhoto404JSONResponse{NotFoundJSONResponse: notFoundFood(msgWorkspaceNotFound)}, nil
+		}
+		return nil, err
+	}
+	return gen.GetFoodRecipePhoto200ImagejpegResponse{Body: strings.NewReader(string(data)), ContentLength: int64(len(data))}, nil
+}
+
+func recipeImportToAPI(job food.RecipeImport) gen.FoodRecipeImport {
+	return gen.FoodRecipeImport{
+		Id: job.ID, WorkspaceId: job.WorkspaceID, Url: job.URL,
+		State: gen.FoodRecipeImportState(job.State), Step: gen.FoodRecipeImportStep(job.Step),
+		Error: job.Error, RecipeId: job.RecipeID,
+		CreatedAt: job.CreatedAt, UpdatedAt: job.UpdatedAt,
+	}
+}
+
+// displayRecipePhoto maps a stored recipe photo to the address the client
+// shows: the scoped stored-photo endpoint for an imported recipe, otherwise
+// the imageproxy/placeholder rules of DisplayPhoto.
+func displayRecipePhoto(source string, raw *string, sign func(string) string) *string {
+	if raw != nil {
+		if path := food.StoredPhotoURL(*raw); path != "" {
+			return &path
+		}
+	}
+	return food.DisplayPhoto(source, raw, sign)
+}
+
+func displayStepStoredPhoto(raw *string, sign func(string) string) *string {
+	if raw != nil {
+		if path := food.StoredPhotoURL(*raw); path != "" {
+			return &path
+		}
+	}
+	return food.DisplayStepPhoto(raw, sign)
+}
+
+func importStatusPtr(status *string) *gen.FoodRecipeSummaryImportStatus {
+	if status == nil {
+		return nil
+	}
+	v := gen.FoodRecipeSummaryImportStatus(*status)
+	return &v
+}
+
+func importStepPtr(step *string) *gen.FoodRecipeSummaryImportStep {
+	if step == nil {
+		return nil
+	}
+	v := gen.FoodRecipeSummaryImportStep(*step)
+	return &v
 }

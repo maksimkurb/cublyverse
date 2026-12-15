@@ -126,6 +126,11 @@ type RecipeCard struct {
 	MyNote         *string
 	Feedback       []MemberFeedback
 	Favorite       bool
+	// ImportStatus/ImportStep/ImportError: the URL-import label, as on the
+	// summary (nil for recipes not imported from a link).
+	ImportStatus *string
+	ImportStep   *string
+	ImportError  *string
 }
 
 // RecipeCard returns the card of a catalogue or space recipe, scaled to
@@ -312,7 +317,7 @@ func (s *Service) RecipeCard(ctx context.Context, userID, workspaceID, recipeID 
 			Timers:    decodeStepTimers(st.Timers),
 		})
 	}
-	return RecipeCard{
+	card := RecipeCard{
 		ID: workspace.FormatID(row.ID), Title: row.Title, Description: row.Description,
 		ImageURL: row.ImageUrl, TotalMin: pgInt(row.TotalMin),
 		Servings: want, BaseServings: base,
@@ -333,7 +338,9 @@ func (s *Service) RecipeCard(ctx context.Context, userID, workspaceID, recipeID 
 		MyStars: mine.Stars, MyNeverSuggest: mine.NeverSuggest,
 		MyReason: mine.Reason, MyNote: mine.Note,
 		Feedback: visible, Favorite: favorite,
-	}, nil
+	}
+	card.ImportStatus, card.ImportStep, card.ImportError = s.importStatusForCard(ctx, row.ID)
+	return card, nil
 }
 
 // scaledCardLine is a line with quantities multiplied by the servings factor.

@@ -333,3 +333,33 @@ export function reasonLabel(reason: string): string {
       return reason.startsWith("dislike:") ? "не люблю" : reason;
   }
 }
+
+/** Import-step names in Russian (the failed-step label of a link import). */
+export function importStepName(step: string | null | undefined): string {
+  switch (step) {
+    case "fetch":
+      return "Загрузка страницы";
+    case "parse":
+      return "Разбор рецепта";
+    case "photos":
+      return "Загрузка фото";
+    case "match":
+      return "Ингредиенты";
+    default:
+      return "Импорт";
+  }
+}
+
+/** The label of a recipe imported from a link («Импорт…» / «Ждёт проверки» / «Не удалось …»). */
+export function importStatusLabel(status: string | null | undefined, step?: string | null): string | null {
+  switch (status) {
+    case "running":
+      return "Импорт…";
+    case "awaiting_review":
+      return "Ждёт проверки";
+    case "failed":
+      return `Не удалось: ${importStepName(step)}`;
+    default:
+      return null;
+  }
+}

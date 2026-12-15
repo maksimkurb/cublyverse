@@ -715,6 +715,29 @@ export function RecipeCardContent({
               </p>
             )}
             {data.warning && <p className="food-card__warn">{data.warning}</p>}
+            {data.import_status === "running" && (
+              <p className="food-card__warn" role="status">
+                Импорт… Рецепт ещё загружается.
+              </p>
+            )}
+            {data.import_status === "awaiting_review" && (
+              <Notice>
+                <span>Рецепт импортирован по ссылке и ждёт проверки.</span>
+                <Button size="s" variant="primary" onClick={() => setEditing(true)}>
+                  Проверить рецепт
+                </Button>
+              </Notice>
+            )}
+            {data.import_status === "failed" && (
+              <Notice tone="error">
+                <span>
+                  Импорт не удался{data.import_error ? `: ${data.import_error}` : "."}
+                </span>
+                <Button size="s" onClick={() => setEditing(true)}>
+                  Вставить вручную
+                </Button>
+              </Notice>
+            )}
             {data.source_disabled && <p className="food-card__warn">{data.source_note ?? "Источник отключён."}</p>}
             {data.missing_equipment.length > 0 && (
               <p className="food-card__warn">Нет посуды: {data.missing_equipment.map(equipmentLabel).join(", ")}.</p>

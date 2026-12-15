@@ -10,6 +10,7 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
+	"strings"
 
 	"github.com/maksimkurb/cublyverse/internal/auth"
 	"github.com/maksimkurb/cublyverse/internal/features/craft"
@@ -129,6 +130,10 @@ type FoodService interface {
 	CreateOwnRecipe(ctx context.Context, userID, workspaceID string, in food.OwnRecipeInput) (food.RecipeCard, error)
 	UpdateOwnRecipe(ctx context.Context, userID, workspaceID, recipeID string, in food.OwnRecipePatch) (food.RecipeCard, error)
 	DeleteOwnRecipe(ctx context.Context, userID, workspaceID, recipeID string) error
+	// Recipe from a link (URL import).
+	ImportRecipeURL(ctx context.Context, userID, workspaceID, rawURL string) (food.RecipeImport, error)
+	GetRecipeImport(ctx context.Context, userID, workspaceID, jobID string) (food.RecipeImport, error)
+	RecipePhoto(ctx context.Context, userID, workspaceID, photoID string) ([]byte, error)
 	// Plan reading and edits (F5-1).
 	WeekPlan(ctx context.Context, userID, workspaceID, week string) (food.WeekPlan, error)
 	SetPlanSlot(ctx context.Context, userID, workspaceID, day, slot, recipeID string, servings *int, version *int, allowAllergen bool, leftoverDays *int) (food.PlanEntry, error)
@@ -373,7 +378,7 @@ func New(deps Deps) http.Handler {
 	// Keep the JSON error contract for API paths the specification does not
 	// describe.
 	apiMux.HandleFunc("/", notFound)
-	mux.Handle("/api/v1/", http.StripPrefix(apiBaseURL, h.sessionMiddleware(apiMux)))
+	mux.Handle("/api/v1/", http.StripPrefix(apiBaseURL, cacheRecipePhotos(h.sessionMiddleware(apiMux))))
 	if deps.Images != nil {
 		mux.Handle("GET "+imageproxy.Path, deps.Images)
 	}
@@ -421,4 +426,17 @@ func redirectTo(target string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, target, http.StatusFound)
 	}
+}
+
+// cacheRecipePhotos sets the private browser cache header for the stored
+// recipe-photo endpoint: the bytes never change for an id, and the endpoint
+// itself checks workspace membership, so a private long cache is safe.
+func cacheRecipePhotos(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.Contains(r.URL.Path, "/food/recipe-photos/") {
+			w.Header().Set("Cache-Control", "private, max-age=86400")
+			w.Header().Set("X-Content-Type-Options", "nosniff")
+		}
+		next.ServeHTTP(w, r)
+	})
 }

@@ -391,3 +391,50 @@ func TestFoodMCPOutputLimits(t *testing.T) {
 		t.Errorf("shopping over limit: want error")
 	}
 }
+
+// food_import_url starts an import job and returns ids (scope food:propose).
+func TestFoodMCPImportURL(t *testing.T) {
+	e := newMCPEnv(t)
+	e.svc.importFetch = fakeImportFetcher{}
+	e.svc.importAsync = false
+	ctx := e.ctxWith(e.owner, auth.ScopeFoodPropose)
+
+	_, out, err := e.feature.mcpImportURL(ctx, nil, foodImportURLInput{
+		Space: e.space,
+		URL:   "https://example.ru/recipe",
+	})
+	if err != nil {
+		t.Fatalf("import_url: %v", err)
+	}
+	if out.JobID == "" || out.RecipeID == nil || *out.RecipeID == "" {
+		t.Fatalf("import out = %+v", out)
+	}
+	if out.State != "pending" {
+		t.Errorf("state = %q, want pending (async off in tests)", out.State)
+	}
+	if out.ReviewURL != nil {
+		t.Errorf("review_url = %v, want nil without a web app URL", *out.ReviewURL)
+	}
+	// A read-only token cannot start imports.
+	if _, _, err := e.feature.mcpImportURL(e.ctxWith(e.owner, auth.ScopeFoodRead), nil, foodImportURLInput{
+		Space: e.space, URL: "https://example.ru/recipe",
+	}); err == nil {
+		t.Error("food:read token started an import")
+	}
+	// A bad URL is a readable error, not a crash.
+	if _, _, err := e.feature.mcpImportURL(ctx, nil, foodImportURLInput{
+		Space: e.space, URL: "not a url",
+	}); err == nil {
+		t.Error("bad URL accepted")
+	}
+}
+
+type fakeImportFetcher struct{}
+
+func (fakeImportFetcher) FetchPage(context.Context, string) ([]byte, error) {
+	return []byte("<html></html>"), nil
+}
+
+func (fakeImportFetcher) FetchImage(context.Context, string) ([]byte, error) {
+	return nil, context.DeadlineExceeded
+}

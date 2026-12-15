@@ -310,7 +310,7 @@ export function CookedDialog({
           </p>
         ) : preview.isError && needsPreview ? (
           <Notice tone="error">
-            <span>Не удалось посмотреть «Дома»: {preview.error?.message ?? "неизвестная ошибка"}</span>
+            <span>Не удалось посмотреть «Дома»: {describeApiError(preview.error)}</span>
             <Button size="s" onClick={() => void preview.refetch()}>
               Повторить
             </Button>

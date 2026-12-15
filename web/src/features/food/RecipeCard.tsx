@@ -258,6 +258,11 @@ function PlanDialog({
             <span>{failed}</span>
           </Notice>
         )}
+        {occupied && (
+          <Notice>
+            <span>Сейчас здесь «{occupied.title}». Постановка заменит это блюдо.</span>
+          </Notice>
+        )}
         <label className="cv-field">
           <span className="cv-field__label">День</span>
           <select className="cv-input cv-input--select" value={day} onChange={(event) => setDay(event.target.value)}>
@@ -297,7 +302,7 @@ function PlanDialog({
         </fieldset>
         {unsafeNames.length === 0 ? (
           <Button variant="primary" block loading={busy} onClick={() => void submit(false)}>
-            В план
+            {occupied ? "Заменить" : "В план"}
           </Button>
         ) : (
           !unsafe && (
@@ -437,7 +442,7 @@ function FeedbackSection({ workspaceId, card }: { workspaceId: string; card: Foo
         ))}
       </div>
       <label className="food-check">
-        <Checkbox checked={never} onCheckedChange={pickNever} aria-label="Больше не предлагать" />
+        <Checkbox checked={never} disabled={stars === 0} onCheckedChange={pickNever} aria-label="Больше не предлагать" />
         <span>Больше не предлагать</span>
       </label>
       <fieldset className="food-reasons">
@@ -458,6 +463,7 @@ function FeedbackSection({ workspaceId, card }: { workspaceId: string; card: Foo
               type="button"
               className="cv-btn cv-btn--s"
               aria-pressed={mode === value}
+              disabled={stars === 0}
               onClick={() => pickMode(value)}
             >
               {label}
@@ -470,6 +476,7 @@ function FeedbackSection({ workspaceId, card }: { workspaceId: string; card: Foo
             <select
               className="cv-input cv-input--select"
               value={dislikeId}
+              disabled={stars === 0}
               onChange={(event) => pickDislike(event.target.value)}
             >
               <option value="">Выберите из рецепта</option>
@@ -485,6 +492,7 @@ function FeedbackSection({ workspaceId, card }: { workspaceId: string; card: Foo
           <TextField
             label="Заметка"
             placeholder="Например: в следующий раз меньше соли"
+            disabled={stars === 0}
             value={note}
             maxLength={1000}
             onChange={(event) => setNote(event.target.value)}
@@ -492,7 +500,9 @@ function FeedbackSection({ workspaceId, card }: { workspaceId: string; card: Foo
           />
         )}
       </fieldset>
-      <p className="page__state">Оценка сохраняется сразу по нажатию на звезду.</p>
+      <p className="page__state">
+        {stars === 0 ? "Сначала поставьте оценку — причина и «больше не предлагать» сохранятся вместе с ней." : "Оценка, причина и «больше не предлагать» сохраняются сразу."}
+      </p>
     </section>
   );
 }
@@ -680,7 +690,7 @@ export function RecipeCardContent({
         {card.isPending && <Skeleton rows={2} card />}
         {card.isError && (
           <Notice tone="error">
-            <span>Не удалось открыть рецепт: {card.error?.message ?? "неизвестная ошибка"}</span>
+            <span>Не удалось открыть рецепт: {describeApiError(card.error)}</span>
             <Button size="s" onClick={() => void card.refetch()}>
               Повторить
             </Button>

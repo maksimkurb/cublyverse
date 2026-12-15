@@ -1,10 +1,10 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import type { APIToken, CreatedToken } from "../../api/client";
 import { describeApiError } from "../../api/errors";
 import { useHost } from "../../host/HostContext";
 import { Button, EmptyState, Notice } from "../../ui/controls";
-import { IconCopy, IconPlus } from "../../ui/icons";
+import { IconCheck, IconCopy, IconPlus } from "../../ui/icons";
 import { ConnectionsSection } from "./ConnectionsSection";
 import { TokenCreateDialog } from "./TokenCreateDialog";
 import { TokenRevealDialog } from "./TokenRevealDialog";
@@ -36,6 +36,15 @@ export default function TokensSection() {
     setCopied(ok);
     host.haptic(ok ? "success" : "error");
   }
+
+  // The copied checkmark is a brief confirmation, not a permanent state.
+  useEffect(() => {
+    if (!copied) {
+      return;
+    }
+    const timer = setTimeout(() => setCopied(false), 1500);
+    return () => clearTimeout(timer);
+  }, [copied]);
 
   async function handleRevoke(token: APIToken) {
     if (armed !== token.id) {
@@ -81,7 +90,7 @@ export default function TokensSection() {
             aria-label={copied ? "Адрес MCP скопирован" : "Скопировать адрес MCP"}
             onClick={() => void copyMcpUrl()}
           >
-            <IconCopy />
+            {copied ? <IconCheck /> : <IconCopy />}
           </button>
         </div>
         <p className="mcp__text">

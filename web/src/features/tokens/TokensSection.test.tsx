@@ -117,6 +117,19 @@ describe("TokensSection", () => {
     expect(mutateAsync).toHaveBeenCalledWith({ params: { path: { id: makeToken().id } } });
   });
 
+  it("shows the copied checkmark on the MCP copy button and resets it", async () => {
+    queryMock.mockReturnValue(queryResult({ data: [] }));
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    renderScreen();
+
+    fireEvent.click(screen.getByRole("button", { name: "Скопировать адрес MCP" }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/mcp`));
+    expect(await screen.findByRole("button", { name: "Адрес MCP скопирован" })).toBeInTheDocument();
+
+    await waitFor(() => expect(screen.getByRole("button", { name: "Скопировать адрес MCP" })).toBeInTheDocument(), { timeout: 4000 });
+  });
+
   it("creates a token and reveals it exactly once", async () => {
     queryMock.mockReturnValue(queryResult({ data: [] }));
     const created: CreatedToken = {

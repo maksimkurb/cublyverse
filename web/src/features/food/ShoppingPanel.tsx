@@ -270,7 +270,13 @@ function AddShoppingForm({ workspaceId, week, online }: { workspaceId: string; w
 
   return (
     <section aria-label="Добавить в «Купить»">
-      <div className="food-shop__add">
+      <form
+        className="food-shop__add"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void submit();
+        }}
+      >
         <div className="food-addrow">
           <IngredientNameField
             workspaceId={workspaceId}
@@ -287,6 +293,8 @@ function AddShoppingForm({ workspaceId, week, online }: { workspaceId: string; w
             {picked && picked.suggestions.length > 0 && (
               <QtyChips
                 suggestions={picked.suggestions}
+                qty={qty}
+                unit={unit}
                 onPick={(chip) => {
                   setQty(String(chip.qty));
                   setUnit(chip.unit);
@@ -297,12 +305,12 @@ function AddShoppingForm({ workspaceId, week, online }: { workspaceId: string; w
               <TextField label="Количество" inputMode="decimal" value={qty} placeholder="Необязательно" onChange={(event) => setQty(event.target.value)} />
               <UnitField label="Единица" value={unit} onChange={setUnit} />
             </div>
-            <Button variant="primary" loading={add.isPending} onClick={() => void submit()}>
+            <Button variant="primary" type="submit" loading={add.isPending}>
               Добавить в «Купить»
             </Button>
           </>
         )}
-      </div>
+      </form>
     </section>
   );
 }

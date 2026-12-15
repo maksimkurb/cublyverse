@@ -80,8 +80,9 @@ interface FieldProps {
   mono?: boolean;
 }
 
-export function TextField({ label, hint, mono, className, hideLabel, ...rest }: FieldProps & InputHTMLAttributes<HTMLInputElement> & { hideLabel?: boolean }) {
-  const id = useId();
+export function TextField({ label, hint, mono, className, hideLabel, id: idProp, ...rest }: FieldProps & InputHTMLAttributes<HTMLInputElement> & { hideLabel?: boolean }) {
+  const generatedId = useId();
+  const id = idProp ?? generatedId;
   return (
     <FieldShell id={id} label={label} hint={hint} hideLabel={hideLabel}>
       <input id={id} className={cx("cv-input", mono && "cv-input--mono", className)} {...rest} />
@@ -144,13 +145,14 @@ export function Switch({ checked, onCheckedChange, disabled, ...rest }: SwitchPr
 export interface CheckboxProps {
   checked: boolean;
   onCheckedChange: (checked: boolean) => void;
+  disabled?: boolean;
   /** Accessible name; the box itself carries no text. */
   "aria-label"?: string;
 }
 
-export function Checkbox({ checked, onCheckedChange, ...rest }: CheckboxProps) {
+export function Checkbox({ checked, onCheckedChange, disabled, ...rest }: CheckboxProps) {
   return (
-    <BaseCheckbox.Root className="cv-check" checked={checked} onCheckedChange={(next) => onCheckedChange(next)} {...rest}>
+    <BaseCheckbox.Root className="cv-check" checked={checked} disabled={disabled} onCheckedChange={(next) => onCheckedChange(next)} {...rest}>
       <BaseCheckbox.Indicator className="cv-check__mark">
         <IconCheck size={14} />
       </BaseCheckbox.Indicator>

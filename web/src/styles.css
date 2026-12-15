@@ -503,6 +503,11 @@ ul {
   background: var(--lime);
 }
 
+.cv-check[data-disabled] {
+  opacity: 0.4;
+  cursor: default;
+}
+
 .cv-check__mark {
   display: flex;
 }

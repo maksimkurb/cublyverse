@@ -98,7 +98,14 @@ describe("RecipeImportForm", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Загрузить рецепт" }));
     expect(await screen.findByText(/Не удалось \(Загрузка страницы\)/)).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Вставить текст вручную" }));
+
+    fireEvent.click(screen.getByRole("button", { name: "Попробовать ещё раз" }));
+    expect(await screen.findByRole("button", { name: "Загрузить рецепт" })).toBeInTheDocument();
+    expect(document.activeElement).toBe(screen.getByLabelText(/Ссылка на рецепт/));
+
+    // A fresh attempt fails again, and the manual fallback still works.
+    fireEvent.click(screen.getByRole("button", { name: "Загрузить рецепт" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Вставить текст вручную" }));
     expect(onManual).toHaveBeenCalled();
   });
 });

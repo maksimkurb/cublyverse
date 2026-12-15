@@ -606,7 +606,7 @@ export function WeekPanel({
       {plan.isPending && <Skeleton rows={3} />}
       {plan.isError && (
         <Notice tone="error">
-          <span>Не удалось загрузить неделю: {plan.error?.message ?? "неизвестная ошибка"}</span>
+          <span>Не удалось загрузить неделю: {describeApiError(plan.error)}</span>
           <Button size="s" onClick={() => void plan.refetch()}>
             Повторить
           </Button>

@@ -349,7 +349,13 @@ function AddPantryForm({
 
   return (
     <section aria-label="Добавить в «Дома»">
-      <div className="food-pantry__add">
+      <form
+        className="food-pantry__add"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void add();
+        }}
+      >
         <div className="food-addrow">
           <IngredientNameField
             workspaceId={workspaceId}
@@ -366,6 +372,8 @@ function AddPantryForm({
             {picked && picked.suggestions.length > 0 && (
               <QtyChips
                 suggestions={picked.suggestions}
+                qty={qty}
+                unit={unit}
                 onPick={(chip) => {
                   setQty(String(chip.qty));
                   setUnit(chip.unit);
@@ -377,12 +385,12 @@ function AddPantryForm({
               <UnitField label="Единица" value={unit} onChange={setUnit} />
             </div>
             <p className="page__state">Место подберём по отделу продукта (у нераспознанного — шкаф), его можно сменить.</p>
-            <Button variant="primary" loading={create.isPending} onClick={() => void add()}>
+            <Button variant="primary" type="submit" loading={create.isPending}>
               Добавить в «Дома»
             </Button>
           </>
         )}
-      </div>
+      </form>
       {pending.length > 0 && (
         <ul className="card-list" aria-label="Ожидают отправки">
           {pending.map((item) => (

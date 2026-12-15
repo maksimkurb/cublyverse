@@ -3,6 +3,7 @@ import { lazy, Suspense, useEffect, useState } from "react";
 import type { FoodMeal, FoodPlanAlternative, FoodRecipeSummary } from "../../api/client";
 import { describeApiError } from "../../api/errors";
 import { Button, EmptyState, Notice, Skeleton, TextField } from "../../ui/controls";
+import { IconClose } from "../../ui/icons";
 import { Photo } from "../../ui/photo";
 import { cuisineLabel, equipmentLabel, haveLine, importStatusLabel, labelName, proteinLabel, ratingLine, variantsLine } from "./catalog";
 import { useFoodRecipe, useFoodSearch } from "./data";
@@ -380,6 +381,11 @@ export function CatalogPanel({ workspaceId, choose = null }: { workspaceId: stri
             onChange={(event) => changeQuery(event.target.value)}
           />
         </span>
+        {q !== "" && (
+          <button type="button" className="cv-iconbtn" aria-label="Очистить поиск" onClick={() => changeQuery("")}>
+            <IconClose />
+          </button>
+        )}
         {choose !== null && (
           <Button size="s" className="food-catalog__random" onClick={shuffleRandom}>
             ↻ Случайные

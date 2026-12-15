@@ -403,7 +403,7 @@ export function CookScreen({
       {card.isError && !data && (
         <div className="food-cook__state">
           <Notice tone="error">
-            <span>Не удалось открыть рецепт: {card.error?.message ?? "неизвестная ошибка"}</span>
+            <span>Не удалось открыть рецепт: {describeApiError(card.error)}</span>
             <Button size="s" onClick={() => void card.refetch()}>
               Повторить
             </Button>

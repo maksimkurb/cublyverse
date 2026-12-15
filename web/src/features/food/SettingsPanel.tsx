@@ -5,6 +5,7 @@ import { describeApiError } from "../../api/errors";
 import { useHost, useHostBackButton } from "../../host/HostContext";
 import { navigate } from "../../router/router";
 import { Button, Checkbox, Notice, SelectField, Skeleton, Switch, TextField } from "../../ui/controls";
+import { pushToast } from "../../ui/toasts";
 import {
   IconBack,
   IconBell,
@@ -71,7 +72,8 @@ function Section({
   title: string;
   busy: boolean;
   error: string | null;
-  onSave: () => void;
+  /** Resolves `true` only when the save landed; then the section toasts. */
+  onSave: () => boolean | undefined | Promise<boolean | undefined>;
   children: ReactNode;
 }) {
   return (
@@ -80,7 +82,17 @@ function Section({
       {children}
       {error && <Notice tone="error">{error}</Notice>}
       <div className="food-prefs__actions">
-        <Button size="s" loading={busy} onClick={onSave}>
+        <Button
+          size="s"
+          loading={busy}
+          onClick={() => {
+            void Promise.resolve(onSave()).then((saved) => {
+              if (saved === true) {
+                pushToast("Сохранено");
+              }
+            });
+          }}
+        >
           Сохранить
         </Button>
       </div>
@@ -133,14 +145,16 @@ function GeneralSection({ workspaceId, prefs }: { workspaceId: string; prefs: Fo
     try {
       await update.mutateAsync({ params: { path: { id: workspaceId } }, body });
       host.haptic("success");
+      return true;
     } catch (cause) {
       host.haptic("error");
       setError(`Не удалось сохранить: ${describeApiError(cause)}`);
+      return false;
     }
   }
 
   return (
-    <Section title="Порции и лимиты" busy={update.isPending} error={error} onSave={() => void save()}>
+    <Section title="Порции и лимиты" busy={update.isPending} error={error} onSave={() => save()}>
       <label className="food-switchrow">
         <Switch checked={auto} onCheckedChange={setAuto} aria-label="Порции по числу участников" />
         <span>Порции по числу участников</span>
@@ -164,14 +178,16 @@ function EquipmentSection({ workspaceId, prefs }: { workspaceId: string; prefs: 
       const body: FoodPrefsBody = { equipment: [...equipment] };
       await update.mutateAsync({ params: { path: { id: workspaceId } }, body });
       host.haptic("success");
+      return true;
     } catch (cause) {
       host.haptic("error");
       setError(`Не удалось сохранить: ${describeApiError(cause)}`);
+      return false;
     }
   }
 
   return (
-    <Section title="Посуда" busy={update.isPending} error={error} onSave={() => void save()}>
+    <Section title="Посуда" busy={update.isPending} error={error} onSave={() => save()}>
       <div className="food-prefs__group">
         {EQUIPMENT_OPTIONS.map((code) => (
           <CheckRow key={code} label={equipmentLabel(code)} checked={equipment.includes(code)} onChange={() => setEquipment(toggleCode(equipment, code))} />
@@ -226,14 +242,16 @@ function MealsSection({ workspaceId, prefs }: { workspaceId: string; prefs: Food
       };
       await update.mutateAsync({ params: { path: { id: workspaceId } }, body });
       host.haptic("success");
+      return true;
     } catch (cause) {
       host.haptic("error");
       setError(`Не удалось сохранить: ${describeApiError(cause)}`);
+      return false;
     }
   }
 
   return (
-    <Section title="Приёмы пищи и время" busy={update.isPending} error={error} onSave={() => void save()}>
+    <Section title="Приёмы пищи и время" busy={update.isPending} error={error} onSave={() => save()}>
       <div className="food-prefs__group">
         <p className="cv-field__label">По дням недели</p>
         <MealsByDayEditor value={days} onChange={setDays} />
@@ -269,14 +287,16 @@ function CuisinesSection({ workspaceId, prefs }: { workspaceId: string; prefs: F
       const body: FoodPrefsBody = { cuisines_prefer: [...prefer], cuisines_avoid: [...avoid] };
       await update.mutateAsync({ params: { path: { id: workspaceId } }, body });
       host.haptic("success");
+      return true;
     } catch (cause) {
       host.haptic("error");
       setError(`Не удалось сохранить: ${describeApiError(cause)}`);
+      return false;
     }
   }
 
   return (
-    <Section title="Кухни" busy={update.isPending} error={error} onSave={() => void save()}>
+    <Section title="Кухни" busy={update.isPending} error={error} onSave={() => save()}>
       <fieldset className="food-prefs__group">
         <legend className="cv-field__label">Любимые — подбор их поднимает</legend>
         {CUISINE_OPTIONS.map((code) => (
@@ -305,14 +325,16 @@ function AislesSection({ workspaceId, prefs }: { workspaceId: string; prefs: Foo
       const body: FoodPrefsBody = { aisle_order: [...order] };
       await update.mutateAsync({ params: { path: { id: workspaceId } }, body });
       host.haptic("success");
+      return true;
     } catch (cause) {
       host.haptic("error");
       setError(`Не удалось сохранить: ${describeApiError(cause)}`);
+      return false;
     }
   }
 
   return (
-    <Section title="Порядок отделов" busy={update.isPending} error={error} onSave={() => void save()}>
+    <Section title="Порядок отделов" busy={update.isPending} error={error} onSave={() => save()}>
       <ul className="card-list" aria-label="Порядок отделов магазина">
         {order.map((code, position) => (
           <li key={code} className="card food-aisle">
@@ -354,14 +376,16 @@ function AllergiesSection({ workspaceId, myPrefs }: { workspaceId: string; myPre
       const body: FoodMyPrefsBody = { allergens: [...allergens] };
       await update.mutateAsync({ params: { path: { id: workspaceId } }, body });
       host.haptic("success");
+      return true;
     } catch (cause) {
       host.haptic("error");
       setError(`Не удалось сохранить: ${describeApiError(cause)}`);
+      return false;
     }
   }
 
   return (
-    <Section title="Мои аллергии" busy={update.isPending} error={error} onSave={() => void save()}>
+    <Section title="Мои аллергии" busy={update.isPending} error={error} onSave={() => save()}>
       <div className="food-prefs__group">
         {ALLERGEN_CODES.map((code) => (
           <CheckRow key={code} label={allergenLabel(code)} checked={allergens.includes(code)} onChange={() => setAllergens(toggleCode(allergens, code))} />
@@ -411,9 +435,11 @@ function DietListEditor({
       const body: FoodMyPrefsBody = { [kind]: nextIds };
       await update.mutateAsync({ params: { path: { id: workspaceId } }, body });
       host.haptic("success");
+      return true;
     } catch (cause) {
       host.haptic("error");
       setError(`Не удалось сохранить: ${describeApiError(cause)}`);
+      return false;
     }
   }
 
@@ -566,14 +592,16 @@ function NotifySection({ workspaceId, myPrefs }: { workspaceId: string; myPrefs:
       };
       await update.mutateAsync({ params: { path: { id: workspaceId } }, body });
       host.haptic("success");
+      return true;
     } catch (cause) {
       host.haptic("error");
       setError(`Не удалось сохранить: ${describeApiError(cause)}`);
+      return false;
     }
   }
 
   return (
-    <Section title="Уведомления" busy={update.isPending} error={error} onSave={() => void save()}>
+    <Section title="Уведомления" busy={update.isPending} error={error} onSave={() => save()}>
       <label className="food-switchrow">
         <Switch checked={weeklyOn} onCheckedChange={setWeeklyOn} aria-label="План на неделю готов" />
         <span>План на неделю готов</span>

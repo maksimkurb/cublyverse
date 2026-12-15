@@ -10,6 +10,7 @@
 
 import { useEffect, useReducer, useRef, useState } from "react";
 
+import { describeApiError } from "../../api/errors";
 import { useOptionalUser } from "../../auth/AuthProvider";
 import { getSessionToken } from "../../auth/session";
 import { useHost } from "../../host/HostContext";
@@ -162,7 +163,7 @@ function EditableProposalCard({
       // The server confirms with proposal_resolved; the card unmounts.
     } catch (cause) {
       host.haptic("error");
-      setLocalError(cause instanceof Error ? cause.message : "Не удалось обработать предложение.");
+      setLocalError(describeApiError(cause));
     } finally {
       setBusy(false);
     }
@@ -598,7 +599,7 @@ export function VoiceSheet({ workspaceId, screen, week, currentUserId, onClose, 
         return;
       }
       host.haptic("error");
-      setFailure(cause instanceof Error ? cause.message : "Нет связи с сервером. Проверьте сеть и попробуйте снова.");
+      setFailure(describeApiError(cause));
       setPhase({ name: "error" });
       return;
     }

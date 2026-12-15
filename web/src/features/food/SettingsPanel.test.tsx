@@ -22,6 +22,7 @@ import {
   useWorkspaceMembers,
 } from "../workspaces/data";
 import type { CurrentWorkspace } from "../workspaces/selection";
+import { ToastHost, resetToastsForTests } from "../../ui/toasts";
 import { SettingsPanel } from "./SettingsPanel";
 
 vi.mock("../../auth/AuthProvider", () => ({
@@ -258,9 +259,16 @@ describe("food settings", () => {
   });
 
   it("keeps notifications off by default and saves the weekday and time", async () => {
+    resetToastsForTests();
     const save = vi.fn().mockResolvedValue({});
     updateMyPrefsMock.mockReturnValue(castMutation(save));
-    renderWithHost(<SettingsPanel workspaceId="space-1" section="notify" />, makeFakeHost());
+    renderWithHost(
+      <>
+        <SettingsPanel workspaceId="space-1" section="notify" />
+        <ToastHost />
+      </>,
+      makeFakeHost(),
+    );
 
     expect(screen.getByText("Оба напоминания выключены.")).toBeInTheDocument();
 
@@ -277,6 +285,7 @@ describe("food settings", () => {
         body: { notify: { weekly: true, weekly_at: "wed 19:30", morning: false, morning_at: "08:00" } },
       }),
     );
+    expect(await screen.findByText("Сохранено")).toBeInTheDocument();
   });
 
   it("saves the morning time", async () => {

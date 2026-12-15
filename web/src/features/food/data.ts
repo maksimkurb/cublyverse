@@ -157,7 +157,16 @@ export function useFoodRecipe(spaceId: string, recipeId: string | null) {
     "get",
     "/workspaces/{id}/food/recipes/{rid}",
     { params: { path: { id: spaceId, rid: recipeId ?? "" } } },
-    { enabled: spaceId !== "" && recipeId !== null },
+    {
+      enabled: spaceId !== "" && recipeId !== null,
+      // Step markup is written in the background after the first open, so a
+      // card loaded before it landed is re-read a few times until it is there.
+      refetchInterval: (query) => {
+        const steps = query.state.data?.steps ?? [];
+        const pending = steps.length > 0 && steps.some((step) => step.text_annotated === null);
+        return pending && query.state.dataUpdateCount < 12 ? 5000 : false;
+      },
+    },
   );
 }
 

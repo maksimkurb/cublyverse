@@ -10,10 +10,10 @@ import type { FoodRecipeIngredient, FoodRecipeStep } from "../../api/client";
 
 // The story acceptance list: «10–15 минут» → 15 min, «полчаса», «1 час», «N ч».
 const MINUTE_UNIT = "(?:минут[ауы]?|мин(?:ут[ауы]?)?\\.?)";
-const HOUR_UNIT = "(?:час(?:а|ов|у)?|ч\\.?)";
+const HOUR_UNIT = "(?:час(?:а|ов|у)?|ч(?!\\.?\\s*л(?![а-яё]))\\.?)";
 const NUMBER = "(\\d+(?:[.,]\\d+)?)";
-const RANGE_RE = new RegExp(`${NUMBER}\\s*[\\-–—]\\s*${NUMBER}\\s*(${MINUTE_UNIT}|${HOUR_UNIT})`, "giu");
-const SINGLE_RE = new RegExp(`${NUMBER}\\s*(${MINUTE_UNIT}|${HOUR_UNIT})(?![а-яёa-z])`, "giu");
+const RANGE_RE = new RegExp(`(?<![\\d/.,])${NUMBER}\\s*[\\-–—]\\s*${NUMBER}\\s*(${MINUTE_UNIT}|${HOUR_UNIT})`, "giu");
+const SINGLE_RE = new RegExp(`(?<![\\d/.,])${NUMBER}\\s*(${MINUTE_UNIT}|${HOUR_UNIT})(?![а-яёa-z])`, "giu");
 const HALF_HOUR_RE = /пол[-\s]?часа?/giu;
 
 /** One timer found in a step text; start/end are Unicode code point offsets. */

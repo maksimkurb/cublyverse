@@ -443,7 +443,10 @@ export function VoiceSheet({ workspaceId, screen, week, currentUserId, onClose, 
         break;
       }
       case "CUSTOM": {
-        if (event.name === "proposal_resolved" || event.name === "proposal_error") {
+        if (event.name === "ping") {
+          // Server heartbeat: the answer keeps the dialog alive.
+          wsSend({ type: "pong" });
+        } else if (event.name === "proposal_resolved" || event.name === "proposal_error") {
           const value = event.value as { proposal_id?: unknown } | null;
           const id = typeof value?.proposal_id === "string" ? value.proposal_id : "";
           const waiter = acceptWaitersRef.current.get(id);
@@ -949,31 +952,13 @@ export function VoiceSheet({ workspaceId, screen, week, currentUserId, onClose, 
   }, [chat, phase]);
 
   function renderUserBubble(text: string, live: boolean) {
-    if (live) {
-      return (
-        <div className="food-voice__userrow">
-          <span className="food-voice__avatar" aria-hidden="true">
-            Я
-          </span>
-          <p aria-live="polite" className={`food-voice__bubble food-voice__bubble--user${phase.name === "record" ? " food-voice__bubble--live" : ""}`}>
-            {text}
-          </p>
-        </div>
-      );
-    }
-    const preview = text.length > 60 ? `${text.slice(0, 60)}…` : text;
     return (
-      <details className="food-voice__userwrap">
-        <summary className="food-voice__usersummary">
-          <span className="food-voice__avatar" aria-hidden="true">
-            Я
-          </span>
-          <span>{preview}</span>
-        </summary>
-        <div className="food-voice__userrow">
-          <p className="food-voice__bubble food-voice__bubble--user">{text}</p>
-        </div>
-      </details>
+      <p
+        aria-live={live ? "polite" : undefined}
+        className={`food-voice__bubble food-voice__bubble--user${live && phase.name === "record" ? " food-voice__bubble--live" : ""}`}
+      >
+        {text}
+      </p>
     );
   }
 

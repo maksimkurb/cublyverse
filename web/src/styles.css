@@ -2438,49 +2438,8 @@ a.wish-link:focus-visible {
   font-style: italic;
 }
 
-/* Dialog chat: user rows with avatar (collapsed when completed), the
-   collapsible reasoning block, the persistent text form and the
+/* Dialog chat: the collapsible reasoning block, the persistent text form and the
    editable proposal card rows. */
-.food-voice__userrow {
-  display: flex;
-  align-items: flex-start;
-  justify-content: flex-end;
-  gap: 8px;
-}
-
-.food-voice__avatar {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  border: var(--border);
-  border-radius: 50%;
-  background: var(--track);
-  color: var(--text);
-  font-size: 12px;
-  font-weight: 700;
-}
-
-.food-voice__userwrap {
-  align-self: flex-end;
-  max-width: 85%;
-}
-
-.food-voice__usersummary {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 10px;
-  border: var(--border);
-  border-radius: var(--radius-card);
-  background: var(--lime);
-  color: var(--ink);
-  font-size: 14px;
-  cursor: pointer;
-  overflow-wrap: anywhere;
-}
-
 .food-voice__reasoning {
   align-self: flex-start;
   max-width: 85%;

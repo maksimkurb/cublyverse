@@ -28,6 +28,10 @@ import (
 	"github.com/maksimkurb/cublyverse/internal/workspace"
 )
 
+// MaxVoiceDialogsPerUser caps the open voice dialogs of one user; the least
+// recently used one is evicted when a new dialog would exceed it.
+const MaxVoiceDialogsPerUser = 3
+
 // VoiceDialogTTL is how long an idle voice conversation is kept in memory.
 const VoiceDialogTTL = 10 * time.Minute
 
@@ -119,6 +123,7 @@ type voiceConversation struct {
 	messages  []agent.Message // history without the system message
 	lastUsed  time.Time
 	snapshot  string // text protocol: last snapshot sent to the model
+	speaker   string // text protocol: who speaks, for the system prompt
 }
 
 // dialogStore lazily initialises the conversation map.
@@ -179,28 +184,43 @@ func (s *Service) OpenVoiceDialog(ctx context.Context, userID, workspaceID, scre
 		id: uuid.NewString(), userID: userID, workspace: workspaceID,
 		screen: screen, week: week, recipeID: recipeID, step: step,
 		system:   voiceDialogSystemPrompt(screen, week, speaker),
+		speaker:  speaker,
 		lastUsed: s.now(),
 	}
 	if !s.useOpenAITools(ctx) {
 		// Text protocol: no read tools to pull from, so the snapshot goes
-		// into the (stable) system prompt once; later changes arrive as an
-		// ephemeral user message per turn (runTextDialogTurn).
-		snapshot, _ := s.voiceSnapshot(ctx, userID, workspaceID, screen, week, recipeID)
-		conv.snapshot = snapshot
-		conv.system = voiceDialogTextSystemPrompt(screen, week, speaker, snapshot)
+		// into the (stable) system prompt. Building it ranks the whole
+		// catalogue (seconds), so it is built by the first turn
+		// (runTextDialogTurn), not here: the socket must open at once.
+		conv.system = voiceDialogTextSystemPrompt(screen, week, speaker, "")
 	}
 	store := s.dialogStore()
 	s.voiceDialogsMu.Lock()
 	defer s.voiceDialogsMu.Unlock()
 	now := s.now()
+	// A user may keep a few dialogs (phone + desktop, a reload). A socket
+	// that died silently (network switch) stays here until the TTL, so a
+	// new dialog beyond the cap evicts the least recently used one rather
+	// than being refused.
+	var own []string
 	for id, other := range store {
 		if now.Sub(other.lastUsed) > VoiceDialogTTL {
 			delete(store, id)
 			continue
 		}
 		if other.userID == userID {
-			return "", voiceErr(VoiceRateLimit)
+			own = append(own, id)
 		}
+	}
+	for len(own) >= MaxVoiceDialogsPerUser {
+		oldest := 0
+		for i, id := range own {
+			if store[id].lastUsed.Before(store[own[oldest]].lastUsed) {
+				oldest = i
+			}
+		}
+		delete(store, own[oldest])
+		own = append(own[:oldest], own[oldest+1:]...)
 	}
 	store[conv.id] = conv
 	return conv.id, nil

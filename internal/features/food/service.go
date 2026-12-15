@@ -55,6 +55,9 @@ type Service struct {
 	voiceAutoMu     sync.Mutex
 	voiceAutoKnown  bool
 	voiceAutoOpenAI bool
+	// voiceCand caches the scored candidate pool of the voice snapshot.
+	voiceCandMu sync.Mutex
+	voiceCand   map[string]voiceCandidatePoolEntry
 	// Voice dialog conversations (WebSocket flow): in-memory histories
 	// keyed by conversation id, one open dialog per user. Guarded by
 	// voiceDialogsMu; entries expire after VoiceDialogTTL of idleness.

@@ -586,20 +586,30 @@ func TestVoiceTextDialogSnapshotRefresh(t *testing.T) {
 	}
 }
 
-// TestVoiceDialogOnePerUser: a second open dialog of the same user is
-// refused until the first closes.
-func TestVoiceDialogOnePerUser(t *testing.T) {
-	chat := &dialogFakeChat{}
+// TestVoiceDialogPerUserCap: a user keeps up to MaxVoiceDialogsPerUser
+// dialogs; one more evicts the least recently used instead of failing (a
+// socket that died silently must not block the next connect).
+func TestVoiceDialogPerUserCap(t *testing.T) {
+	chat := &dialogFakeChat{rounds: [][]agent.StreamDelta{{{Content: "Привет."}}, {{Content: "Да."}}, {{Content: "Ок."}}}}
 	f := dialogFixture(t, chat)
-	convID := openDialog(t, f, "home")
-	if _, err := f.food.OpenVoiceDialog(context.Background(), f.owner, f.space, "home", f.monday, "", nil); err == nil {
-		t.Fatal("second dialog opened, want refusal")
-	} else if code := voiceErrCode(t, err); code != food.VoiceRateLimit {
-		t.Errorf("code = %s, want rate_limited", code)
+	ctx := context.Background()
+	first := openDialog(t, f, "home")
+	ids := []string{first}
+	for i := 1; i < food.MaxVoiceDialogsPerUser; i++ {
+		ids = append(ids, openDialog(t, f, "home"))
 	}
-	f.food.CloseVoiceDialog(f.owner, convID)
-	if _, err := f.food.OpenVoiceDialog(context.Background(), f.owner, f.space, "home", f.monday, "", nil); err != nil {
-		t.Fatalf("open after close: %v", err)
+	// Use the first dialog so the second becomes the least recently used.
+	if err := f.food.VoiceDialogText(ctx, f.owner, first, "привет", func(food.VoiceDialogEvent) {}); err != nil {
+		t.Fatalf("turn: %v", err)
+	}
+	extra := openDialog(t, f, "home")
+	if err := f.food.VoiceDialogText(ctx, f.owner, ids[1], "ещё", func(food.VoiceDialogEvent) {}); err == nil {
+		t.Error("least recently used dialog still open, want evicted")
+	}
+	for _, id := range []string{first, extra} {
+		if err := f.food.VoiceDialogText(ctx, f.owner, id, "ещё", func(food.VoiceDialogEvent) {}); err != nil {
+			t.Errorf("dialog %s evicted unexpectedly: %v", id, err)
+		}
 	}
 }
 

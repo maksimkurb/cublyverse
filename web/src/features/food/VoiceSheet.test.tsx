@@ -287,6 +287,16 @@ describe("VoiceSheet dialog over WebSocket", () => {
     }
   });
 
+  it("answers the server heartbeat ping with a pong", () => {
+    renderWithProviders(
+      <VoiceSheet workspaceId="space-1" screen="week" week="2026-12-14" currentUserId="user-1" onClose={() => undefined} />,
+    );
+    const ws = lastWs();
+    act(() => ws.open());
+    emitWs({ type: "CUSTOM", name: "ping", value: null });
+    expect(ws.sentJson()).toContainEqual({ type: "pong" });
+  });
+
   it("sends text turns over the socket and renders the reply bubble", async () => {
     renderWithProviders(
       <VoiceSheet workspaceId="space-1" screen="week" week="2026-12-14" currentUserId="user-1" onClose={() => undefined} />,
@@ -305,9 +315,10 @@ describe("VoiceSheet dialog over WebSocket", () => {
     emitWs({ type: "RUN_FINISHED", threadId: "t1", runId: "r1" });
 
     expect(await screen.findByText("Молоко и яйца.")).toBeInTheDocument();
-    // Completed user turns collapse into a summary with the preview.
+    // A completed user turn stays a plain full-text bubble: no collapsed
+    // preview, no avatar.
     expect(screen.getAllByText("что купить?").length).toBeGreaterThan(0);
-    expect(document.querySelector(".food-voice__userwrap")).not.toBeNull();
+    expect(document.querySelector(".food-voice__userwrap, .food-voice__avatar")).toBeNull();
   });
 
   it("falls back to the one-shot WAV when the socket is down, and keeps the transcript editable after errors", async () => {

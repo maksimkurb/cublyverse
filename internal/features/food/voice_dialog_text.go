@@ -75,7 +75,12 @@ type textAnswer struct {
 func (s *Service) runTextDialogTurn(ctx context.Context, conv *voiceConversation, userText, runID string, emit func(VoiceDialogEvent)) error {
 	var snapshotMsg *agent.Message
 	if fresh, err := s.voiceSnapshot(ctx, conv.userID, conv.workspace, conv.screen, conv.week, conv.recipeID); err == nil && fresh != "" && fresh != conv.snapshot {
-		snapshotMsg = &agent.Message{Role: "user", Content: "Актуальный снимок экрана (данные изменились):\n" + fresh}
+		if conv.snapshot == "" {
+			// First turn: the snapshot joins the stable system prompt.
+			conv.system = voiceDialogTextSystemPrompt(conv.screen, conv.week, conv.speaker, fresh)
+		} else {
+			snapshotMsg = &agent.Message{Role: "user", Content: "Актуальный снимок экрана (данные изменились):\n" + fresh}
+		}
 		conv.snapshot = fresh
 	}
 	finish := func() error {

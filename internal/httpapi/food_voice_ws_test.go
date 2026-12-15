@@ -208,11 +208,13 @@ func TestFoodVoiceWsDialog(t *testing.T) {
 	}
 	defer conn.Close()
 
-	// One dialog per user: a second socket is refused while this one lives.
-	if conn2, err := voiceWsDial(t, server.URL, space, host, "good"); err == nil {
-		_ = conn2.Close()
-		t.Error("second dialog: dial succeeded, want refusal")
+	// A second socket of the same user is accepted (phone + desktop, a
+	// reconnect after a silent drop); the dialog cap evicts the oldest.
+	conn2, err := voiceWsDial(t, server.URL, space, host, "good")
+	if err != nil {
+		t.Fatalf("second dialog: %v", err)
 	}
+	_ = conn2.Close()
 
 	voiceWsSend(t, conn, map[string]any{"type": "text", "text": "надо купить молоко"})
 	var proposalID string
@@ -392,4 +394,79 @@ func TestFoodVoiceWsTextDialog(t *testing.T) {
 	if !resolved {
 		t.Fatal("no proposal_resolved event")
 	}
+}
+
+// TestFoodVoiceWsHeartbeat: the server pings; a client that answers keeps its
+// dialog alive past the dead-after limit, and one that goes silent (a peer
+// that died without a close) is closed by the server on its own.
+func TestFoodVoiceWsHeartbeat(t *testing.T) {
+	oldPing, oldDead := voiceWsPingInterval, voiceWsDeadAfter
+	voiceWsPingInterval, voiceWsDeadAfter = 80*time.Millisecond, 400*time.Millisecond
+	t.Cleanup(func() { voiceWsPingInterval, voiceWsDeadAfter = oldPing, oldDead })
+
+	server, space := newVoiceWsServer(t)
+	host := strings.TrimPrefix(server.URL, "http://")
+
+	t.Run("answering client stays open", func(t *testing.T) {
+		conn, err := voiceWsDial(t, server.URL, space, host, "good")
+		if err != nil {
+			t.Fatalf("dial: %v", err)
+		}
+		defer conn.Close()
+		voiceWsSend(t, conn, map[string]any{"type": "hello"})
+		deadline := time.Now().Add(1500 * time.Millisecond) // > 3x voiceWsDeadAfter
+		pings := 0
+		for time.Now().Before(deadline) {
+			_ = conn.SetReadDeadline(time.Now().Add(time.Second))
+			var raw string
+			if err := websocket.Message.Receive(conn, &raw); err != nil {
+				t.Fatalf("socket closed while answering pings after %d pings: %v", pings, err)
+			}
+			var ev map[string]any
+			if json.Unmarshal([]byte(raw), &ev) == nil && ev["type"] == "CUSTOM" && ev["name"] == "ping" {
+				pings++
+				voiceWsSend(t, conn, map[string]any{"type": "pong"})
+			}
+		}
+		if pings < 5 {
+			t.Fatalf("pings = %d, want a steady heartbeat", pings)
+		}
+	})
+
+	t.Run("silent client is closed", func(t *testing.T) {
+		conn, err := voiceWsDial(t, server.URL, space, host, "good")
+		if err != nil {
+			t.Fatalf("dial: %v", err)
+		}
+		defer conn.Close()
+		// Answer one ping (this opts in to the short limit), then go silent
+		// without closing: no reads from the application, no writes.
+		for {
+			_ = conn.SetReadDeadline(time.Now().Add(time.Second))
+			var raw string
+			if err := websocket.Message.Receive(conn, &raw); err != nil {
+				t.Fatalf("no ping before silence: %v", err)
+			}
+			var ev map[string]any
+			if json.Unmarshal([]byte(raw), &ev) == nil && ev["name"] == "ping" {
+				voiceWsSend(t, conn, map[string]any{"type": "pong"})
+				break
+			}
+		}
+		start := time.Now()
+		// The server must end the connection on its own; wait for that.
+		for {
+			_ = conn.SetReadDeadline(time.Now().Add(3 * time.Second))
+			var raw string
+			if err := websocket.Message.Receive(conn, &raw); err != nil {
+				if ne, ok := err.(interface{ Timeout() bool }); ok && ne.Timeout() {
+					t.Fatalf("server kept a silent socket open for %v", time.Since(start))
+				}
+				break
+			}
+		}
+		if took := time.Since(start); took > 2*time.Second {
+			t.Fatalf("silent socket closed after %v, want about voiceWsDeadAfter", took)
+		}
+	})
 }

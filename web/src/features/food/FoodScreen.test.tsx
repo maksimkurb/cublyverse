@@ -558,15 +558,16 @@ describe("FoodScreen week", () => {
     expect(screen.queryByText("в пятницу что-нибудь побыстрее")).not.toBeInTheDocument();
   });
 
-  it("puts the day buttons in the single pager row without a week-range text", async () => {
+  it("shows the week range visibly and the day buttons in a row below the pager", async () => {
     planMock.mockReturnValue(castQuery(makePlan([makeEntry()])));
     renderScreen();
 
-    expect(screen.queryByText(weekRangeLabel(MONDAY))).not.toBeInTheDocument();
+    expect(screen.getByText(weekRangeLabel(MONDAY))).toBeInTheDocument();
     const pager = screen.getByRole("group", { name: `Неделя: ${weekRangeLabel(MONDAY)}` });
     expect(within(pager).getByRole("button", { name: "Предыдущая неделя" })).toBeInTheDocument();
     expect(within(pager).getByRole("button", { name: "Следующая неделя" })).toBeInTheDocument();
-    expect(await within(pager).findByRole("button", { name: /Понедельник/ })).toBeInTheDocument();
+    const days = screen.getByRole("group", { name: "Дни недели" });
+    expect(await within(days).findByRole("button", { name: /Понедельник/ })).toBeInTheDocument();
   });
 
   it("shows the cluster without a voice FAB when voice is unavailable", () => {

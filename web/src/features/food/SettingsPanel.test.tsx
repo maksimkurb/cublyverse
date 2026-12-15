@@ -249,6 +249,14 @@ describe("food settings", () => {
     expect(within(notes).getAllByRole("listitem")).toHaveLength(1);
   });
 
+  it("toggles a switch by tapping its row label text", () => {
+    renderWithHost(<SettingsPanel workspaceId="space-1" section="notify" />, makeFakeHost());
+
+    fireEvent.click(screen.getByText("План на неделю готов"));
+
+    expect(screen.getByLabelText("День недели")).toBeInTheDocument();
+  });
+
   it("keeps notifications off by default and saves the weekday and time", async () => {
     const save = vi.fn().mockResolvedValue({});
     updateMyPrefsMock.mockReturnValue(castMutation(save));

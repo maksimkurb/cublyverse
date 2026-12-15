@@ -555,31 +555,7 @@ export function WeekPanel({
           >
             <span aria-hidden="true">←</span>
           </button>
-          {plan.isSuccess && (
-            <div className="food-days" role="group" aria-label="Дни недели">
-              {shownDays.map((day) => {
-                const count = entries.filter((entry) => entry.day === day).length;
-                return (
-                  <button
-                    key={day}
-                    type="button"
-                    className="food-day"
-                    aria-pressed={day === shownDay}
-                    aria-label={`${dayHeading(day)}${count > 0 ? `, блюд: ${count}` : ""}`}
-                    onClick={() => setSelectedDay(day)}
-                  >
-                    <span className="food-day__weekday" aria-hidden="true">
-                      {weekdayShort(day)}
-                    </span>
-                    <span className="food-day__num" aria-hidden="true">
-                      {day.slice(8)}
-                    </span>
-                    {count > 0 && <span className="food-day__dot" aria-hidden="true" />}
-                  </button>
-                );
-              })}
-            </div>
-          )}
+          <p className="food-week__range">{weekRangeLabel(shownWeek)}</p>
           <button
             type="button"
             className="cv-iconbtn"
@@ -592,6 +568,31 @@ export function WeekPanel({
             <span aria-hidden="true">→</span>
           </button>
         </div>
+        {plan.isSuccess && (
+          <div className="food-days" role="group" aria-label="Дни недели">
+            {shownDays.map((day) => {
+              const count = entries.filter((entry) => entry.day === day).length;
+              return (
+                <button
+                  key={day}
+                  type="button"
+                  className="food-day"
+                  aria-pressed={day === shownDay}
+                  aria-label={`${dayHeading(day)}${count > 0 ? `, блюд: ${count}` : ""}`}
+                  onClick={() => setSelectedDay(day)}
+                >
+                  <span className="food-day__weekday" aria-hidden="true">
+                    {weekdayShort(day)}
+                  </span>
+                  <span className="food-day__num" aria-hidden="true">
+                    {day.slice(8)}
+                  </span>
+                  {count > 0 && <span className="food-day__dot" aria-hidden="true" />}
+                </button>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       {generating && (

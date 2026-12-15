@@ -134,7 +134,7 @@ function InventoryPanel({ workspaceId }: { workspaceId: string }) {
         <CraftFilters workspaceId={workspaceId} category={category} manufacturer={manufacturer} onCategory={setCategory} onManufacturer={setManufacturer} />
       </div>
 
-      <div className="switch-row">
+      <label className="switch-row">
         <span aria-hidden="true">Мало осталось (≤ {LOW_STOCK_MAX})</span>
         <Switch
           aria-label={`Только малое количество, не больше ${LOW_STOCK_MAX}`}
@@ -144,7 +144,7 @@ function InventoryPanel({ workspaceId }: { workspaceId: string }) {
             setLowOnly(checked);
           }}
         />
-      </div>
+      </label>
 
       {query.isPending && (
         <p className="page__state" role="status">
@@ -293,10 +293,10 @@ function CatalogPanel({ workspaceId }: { workspaceId: string }) {
         <CraftFilters workspaceId={workspaceId} category={category} manufacturer={manufacturer} onCategory={setCategory} onManufacturer={setManufacturer} />
       </div>
 
-      <div className="switch-row">
+      <label className="switch-row">
         <span aria-hidden="true">Только то, что есть в запасах</span>
         <Switch aria-label="Только то, что есть в запасах" checked={onlyInStock} onCheckedChange={setOnlyInStock} />
-      </div>
+      </label>
 
       {query.isPending && (
         <p className="page__state" role="status">

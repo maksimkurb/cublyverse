@@ -140,10 +140,10 @@ function GeneralSection({ workspaceId, prefs }: { workspaceId: string; prefs: Fo
 
   return (
     <Section title="Порции и лимиты" busy={update.isPending} error={error} onSave={() => void save()}>
-      <div className="food-switchrow">
+      <label className="food-switchrow">
         <Switch checked={auto} onCheckedChange={setAuto} aria-label="Порции по числу участников" />
         <span>Порции по числу участников</span>
-      </div>
+      </label>
       {!auto && (
         <TextField label="Порций" inputMode="numeric" value={servings} onChange={(event) => setServings(event.target.value)} />
       )}
@@ -573,10 +573,10 @@ function NotifySection({ workspaceId, myPrefs }: { workspaceId: string; myPrefs:
 
   return (
     <Section title="Уведомления" busy={update.isPending} error={error} onSave={() => void save()}>
-      <div className="food-switchrow">
+      <label className="food-switchrow">
         <Switch checked={weeklyOn} onCheckedChange={setWeeklyOn} aria-label="План на неделю готов" />
         <span>План на неделю готов</span>
-      </div>
+      </label>
       {weeklyOn && (
         <>
           <SelectField label="День недели" value={weeklyDay} onChange={(event) => setWeeklyDay(event.target.value)}>
@@ -590,10 +590,10 @@ function NotifySection({ workspaceId, myPrefs }: { workspaceId: string; myPrefs:
           <p className="cv-field__hint">Сейчас: {weekdayLabel(weeklyDay)} {weeklyTime}.</p>
         </>
       )}
-      <div className="food-switchrow">
+      <label className="food-switchrow">
         <Switch checked={morningOn} onCheckedChange={setMorningOn} aria-label="Что сегодня готовим" />
         <span>Что сегодня готовим</span>
-      </div>
+      </label>
       {morningOn && (
         <TextField label="Время" type="time" value={morningTime} onChange={(event) => setMorningTime(event.target.value)} />
       )}

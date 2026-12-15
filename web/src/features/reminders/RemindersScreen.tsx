@@ -219,14 +219,14 @@ export default function RemindersScreen() {
                     {reminderStatusLine(reminder)}
                   </span>
                 </button>
-                <span className="reminder__switch">
+                <label className="reminder__switch">
                   <Switch
                     aria-label={`Включить напоминание: ${reminder.message}`}
                     checked={reminder.enabled}
                     disabled={Boolean(toggling[reminder.id]) || reminder.finished}
                     onCheckedChange={(checked) => void toggle(reminder, checked)}
                   />
-                </span>
+                </label>
               </li>
             ))}
           </ul>

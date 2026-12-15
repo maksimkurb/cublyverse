@@ -443,7 +443,10 @@ export function VoiceSheet({ workspaceId, screen, week, currentUserId, onClose, 
         break;
       }
       case "CUSTOM": {
-        if (event.name === "proposal_resolved" || event.name === "proposal_error") {
+        if (event.name === "ping") {
+          // Server heartbeat: the answer keeps the dialog alive.
+          wsSend({ type: "pong" });
+        } else if (event.name === "proposal_resolved" || event.name === "proposal_error") {
           const value = event.value as { proposal_id?: unknown } | null;
           const id = typeof value?.proposal_id === "string" ? value.proposal_id : "";
           const waiter = acceptWaitersRef.current.get(id);

@@ -287,6 +287,16 @@ describe("VoiceSheet dialog over WebSocket", () => {
     }
   });
 
+  it("answers the server heartbeat ping with a pong", () => {
+    renderWithProviders(
+      <VoiceSheet workspaceId="space-1" screen="week" week="2026-12-14" currentUserId="user-1" onClose={() => undefined} />,
+    );
+    const ws = lastWs();
+    act(() => ws.open());
+    emitWs({ type: "CUSTOM", name: "ping", value: null });
+    expect(ws.sentJson()).toContainEqual({ type: "pong" });
+  });
+
   it("sends text turns over the socket and renders the reply bubble", async () => {
     renderWithProviders(
       <VoiceSheet workspaceId="space-1" screen="week" week="2026-12-14" currentUserId="user-1" onClose={() => undefined} />,

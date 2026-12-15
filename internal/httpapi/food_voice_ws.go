@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -9,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"golang.org/x/net/websocket"
@@ -35,6 +37,17 @@ const (
 	voiceWsMaxFrameBytes = 256 << 10
 	// voiceWsMaxControlBytes caps one JSON control message.
 	voiceWsMaxControlBytes = 64 << 10
+)
+
+// Heartbeat of a dialog socket. The server pings every voiceWsPingInterval
+// with a CUSTOM "ping" event; a client that answers {"type":"pong"} is then
+// held to voiceWsDeadAfter of silence, so a socket that died without a close
+// (a phone that dropped off the network) frees its dialog within seconds
+// instead of waiting for the idle timeout. A client that never answers (an
+// older bundle) keeps voiceWsIdleTimeout. Variables so tests can shorten them.
+var (
+	voiceWsPingInterval = 15 * time.Second
+	voiceWsDeadAfter    = 40 * time.Second
 )
 
 // voiceWsFrame is one received WebSocket message.
@@ -150,13 +163,18 @@ type voiceWsWriter struct {
 }
 
 func (w *voiceWsWriter) writeEvent(ev food.VoiceDialogEvent) {
+	_ = w.send(ev)
+}
+
+// send writes one event and reports a failed write (a dead peer).
+func (w *voiceWsWriter) send(ev food.VoiceDialogEvent) error {
 	raw, err := json.Marshal(voiceDialogEventToWire(ev))
 	if err != nil {
-		return
+		return err
 	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	_ = connSend(w.conn, raw)
+	return connSend(w.conn, raw)
 }
 
 func connSend(conn *websocket.Conn, raw []byte) error {
@@ -224,15 +242,42 @@ func (h *handlers) serveFoodVoiceWs(conn *websocket.Conn, principal, workspaceID
 	writer := &voiceWsWriter{conn: conn}
 	emit := writer.writeEvent
 
+	// Heartbeat: ping the client; a failed write means the peer is gone.
+	var ponged atomic.Bool
+	go func() {
+		ticker := time.NewTicker(voiceWsPingInterval)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				if err := writer.send(food.VoiceDialogEvent{Type: food.EventCustom, Name: "ping"}); err != nil {
+					cancel()
+					_ = conn.Close()
+					return
+				}
+			}
+		}
+	}()
+
 	inbound := make(chan voiceWsInbound, 32)
 	go func() {
 		defer close(inbound)
 		for {
-			_ = conn.SetReadDeadline(time.Now().Add(voiceWsIdleTimeout))
+			idle := voiceWsIdleTimeout
+			if ponged.Load() {
+				idle = voiceWsDeadAfter
+			}
+			_ = conn.SetReadDeadline(time.Now().Add(idle))
 			var frame voiceWsFrame
 			if err := voiceWsCodec.Receive(conn, &frame); err != nil {
 				inbound <- voiceWsInbound{err: err}
 				return
+			}
+			if !frame.binary && len(frame.data) < 64 && bytes.Contains(frame.data, []byte(`"pong"`)) {
+				ponged.Store(true)
+				continue
 			}
 			if !frame.binary && len(frame.data) > voiceWsMaxControlBytes {
 				inbound <- voiceWsInbound{err: errors.New("voice ws: control too large")}

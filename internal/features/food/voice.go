@@ -9,6 +9,8 @@ package food
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -514,11 +516,7 @@ func (s *Service) voiceCandidates(ctx context.Context, userID, workspaceID, week
 		return nil
 	}
 	q := s.st.Queries()
-	p, err := s.loadSuggestPool(ctx, wid, suggestMeals(prefs), prefs, diets)
-	if err != nil {
-		return nil
-	}
-	cands, err := s.scoreCandidates(ctx, userID, workspaceID, wid, p, diets, prefs.Servings)
+	p, cands, err := s.voiceCandidatePool(ctx, userID, workspaceID, wid, prefs, diets)
 	if err != nil {
 		return nil
 	}
@@ -632,4 +630,55 @@ func (j *rateEventsJob) pass(ctx context.Context) error {
 		j.logger.InfoContext(ctx, "food rate events removed", slog.Int64("count", n))
 	}
 	return nil
+}
+
+// voiceCandidatePoolTTL is how long the loaded and scored candidate pool of a
+// voice dialog is reused. Building it ranks the whole catalogue (seconds) and
+// every dialog turn rebuilds the snapshot; the per-week state (taken groups,
+// recents, the exclusions) is still read fresh on every turn.
+const voiceCandidatePoolTTL = 90 * time.Second
+
+type voiceCandidatePoolEntry struct {
+	at    time.Time
+	pool  *pool
+	cands []suggest.Candidate
+}
+
+// voiceCandidatePool returns the pool and its scores, cached per user,
+// workspace and a fingerprint of the preferences and diets they depend on
+// (a changed preference or diet builds a new pool at once).
+func (s *Service) voiceCandidatePool(ctx context.Context, userID, workspaceID string, wid pgtype.UUID, prefs Prefs, diets []db.ListFoodMemberDietsRow) (*pool, []suggest.Candidate, error) {
+	raw, _ := json.Marshal(struct {
+		P Prefs
+		D []db.ListFoodMemberDietsRow
+	}{prefs, diets})
+	sum := sha256.Sum256(raw)
+	key := userID + "|" + workspaceID + "|" + hex.EncodeToString(sum[:8])
+	now := s.now()
+	s.voiceCandMu.Lock()
+	if e, ok := s.voiceCand[key]; ok && now.Sub(e.at) < voiceCandidatePoolTTL {
+		s.voiceCandMu.Unlock()
+		return e.pool, e.cands, nil
+	}
+	s.voiceCandMu.Unlock()
+	p, err := s.loadSuggestPool(ctx, wid, suggestMeals(prefs), prefs, diets)
+	if err != nil {
+		return nil, nil, err
+	}
+	cands, err := s.scoreCandidates(ctx, userID, workspaceID, wid, p, diets, prefs.Servings)
+	if err != nil {
+		return nil, nil, err
+	}
+	s.voiceCandMu.Lock()
+	if s.voiceCand == nil {
+		s.voiceCand = map[string]voiceCandidatePoolEntry{}
+	}
+	for k, e := range s.voiceCand {
+		if now.Sub(e.at) >= voiceCandidatePoolTTL {
+			delete(s.voiceCand, k)
+		}
+	}
+	s.voiceCand[key] = voiceCandidatePoolEntry{at: now, pool: p, cands: cands}
+	s.voiceCandMu.Unlock()
+	return p, cands, nil
 }

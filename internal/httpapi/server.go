@@ -186,6 +186,14 @@ type FoodService interface {
 	// VoiceStream is the streaming variant: PCM frames in, NDJSON events
 	// (partials, transcript, reply deltas, done) out.
 	VoiceStream(ctx context.Context, userID, workspaceID string, in food.VoiceStreamInput, emit func(food.VoiceStreamEvent)) (food.VoiceOutcome, error)
+	// Voice dialog over WebSocket: one in-memory conversation per user,
+	// AG-UI-subset events out, edited proposal resolution back in.
+	OpenVoiceDialog(ctx context.Context, userID, workspaceID, screen, week, recipeID string, step *int) (string, error)
+	CloseVoiceDialog(userID, conversationID string)
+	VoiceDialogText(ctx context.Context, userID, conversationID, text string, emit func(food.VoiceDialogEvent)) error
+	VoiceDialogAudio(ctx context.Context, userID, conversationID string, frames <-chan []byte, emit func(food.VoiceDialogEvent)) error
+	ResolveVoiceProposal(ctx context.Context, userID, workspaceID, proposalID string, ops []food.ProposalOp, memories []food.ProposalMemory) (food.Proposal, error)
+	NoteVoiceProposalResolution(userID, conversationID string, proposalID, status string)
 }
 
 // CraftService is the craft supplies business logic. The real implementation is
@@ -361,6 +369,8 @@ func New(deps Deps) http.Handler {
 	// The voice request speaks SSE too: same registration, same exclusion.
 	apiMux.HandleFunc("POST /workspaces/{id}/food/voice", h.foodVoice)
 	apiMux.HandleFunc("POST /workspaces/{id}/food/voice/stream", h.foodVoiceStream)
+	// The WebSocket voice dialog: same registration, same exclusion.
+	apiMux.HandleFunc("GET /workspaces/{id}/food/voice/ws", h.foodVoiceWs)
 	strict := gen.NewStrictHandlerWithOptions(h, nil, gen.StrictHTTPServerOptions{
 		RequestErrorHandlerFunc:  rejectRequest,
 		ResponseErrorHandlerFunc: failRequest,

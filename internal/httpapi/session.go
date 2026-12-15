@@ -41,6 +41,19 @@ func (h *handlers) sessionMiddleware(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
+		// The voice dialog WebSocket cannot carry an Authorization header
+		// from a browser, so a Mini App Bearer session rides in the
+		// Sec-WebSocket-Protocol subprotocol header (first offered
+		// protocol). Translate it into the header ResolveSession reads —
+		// only for this path, only when no header is present.
+		if strings.HasSuffix(r.URL.Path, "/food/voice/ws") && r.Header.Get("Authorization") == "" {
+			if protos := r.Header.Get("Sec-WebSocket-Protocol"); protos != "" {
+				first, _, _ := strings.Cut(protos, ",")
+				if token := strings.TrimSpace(first); token != "" {
+					r.Header.Set("Authorization", "Bearer "+token)
+				}
+			}
+		}
 		session, ok := h.deps.Auth.ResolveSession(r.Context(), r)
 		if !ok {
 			next.ServeHTTP(w, r)

@@ -186,9 +186,7 @@ function EditShoppingSheet({
           {line.hidden ? "Вернуть в список" : "Сохранить"}
         </Button>
         {!line.hidden && (
-          <Button variant="ghost" onClick={() => void save(true)}>
-            Скрыть строку
-          </Button>
+          <Button onClick={() => void save(true)}>Скрыть строку</Button>
         )}
       </div>
     </Sheet>

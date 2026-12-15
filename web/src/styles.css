@@ -2100,6 +2100,12 @@ a.wish-link:focus-visible {
 
 .food-week__head .food-week__pager {
   flex-wrap: nowrap;
+  align-items: stretch;
+}
+
+/* The week arrows take the full height of the day buttons beside them. */
+.food-week__head .food-week__pager > .cv-iconbtn {
+  height: auto;
 }
 
 .food-week__title {
@@ -2450,8 +2456,8 @@ a.wish-link:focus-visible {
   height: 28px;
   border: var(--border);
   border-radius: 50%;
-  background: var(--surface);
-  color: var(--ink);
+  background: var(--track);
+  color: var(--text);
   font-size: 12px;
   font-weight: 700;
 }
@@ -2525,18 +2531,28 @@ a.wish-link:focus-visible {
 }
 
 .food-voice__step {
+  position: relative;
   width: 30px;
   height: 30px;
   padding: 0;
   border: var(--border);
   border-radius: 50%;
   background: var(--surface);
-  color: var(--ink);
+  color: var(--text);
   font-size: 16px;
   line-height: 1;
 }
 
+/* The visual is compact; the hit area stays 44 px. */
+.food-voice__step::after,
+.food-voice__remove::after {
+  content: "";
+  position: absolute;
+  inset: -7px;
+}
+
 .food-voice__remove {
+  position: relative;
   width: 30px;
   height: 30px;
   padding: 0;
@@ -2545,6 +2561,19 @@ a.wish-link:focus-visible {
   color: var(--muted);
   font-size: 18px;
   line-height: 1;
+}
+
+/* The reject action of the editable voice card is a real button, like the
+   reject of the week proposal card — not bare centred text. */
+.food-voice__card .food-dialog__actions > .cv-btn--ghost {
+  border: var(--border);
+  background: var(--surface);
+  color: var(--text);
+}
+
+/* Disabled send keeps readable contrast on the lime primary. */
+.food-voice__textform .cv-btn:disabled {
+  opacity: 0.75;
 }
 
 .food-voice__error,
@@ -2690,11 +2719,6 @@ a.wish-link:focus-visible {
   display: flex;
   flex-direction: column;
   gap: 10px;
-}
-
-.food-empty__action {
-  display: block;
-  margin-top: 12px;
 }
 
 .food-summary {
@@ -3037,6 +3061,10 @@ a.wish-link:focus-visible {
   overflow-x: auto;
   padding-bottom: 2px;
   scrollbar-width: thin;
+  /* The row scrolls sideways; fade the cut-off edge so it reads as a
+     scroller instead of a broken clipped chip. */
+  -webkit-mask-image: linear-gradient(to right, black calc(100% - 28px), transparent);
+  mask-image: linear-gradient(to right, black calc(100% - 28px), transparent);
 }
 
 .food-filters__group {
@@ -3110,11 +3138,12 @@ a.wish-link:focus-visible {
 }
 
 .food-recipe__title {
+  display: -webkit-box;
   overflow: hidden;
   font-weight: 600;
   line-height: 1.3;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
 .food-recipe__rating {
@@ -3124,11 +3153,9 @@ a.wish-link:focus-visible {
 }
 
 .food-recipe__meta {
-  overflow: hidden;
   color: var(--muted);
   font-size: 13px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .food-recipe__labels {
@@ -3161,7 +3188,7 @@ a.wish-link:focus-visible {
 }
 
 .food-import__steps .is-done {
-  color: var(--open-text, inherit);
+  color: var(--muted);
 }
 
 .food-import__steps .is-current {
@@ -3458,6 +3485,22 @@ a.wish-link:focus-visible {
   background: var(--track);
   line-height: 1.4;
   overflow-wrap: anywhere;
+}
+
+/* «Запомню» memories of a proposal: an explicitly bordered box whose
+   legend masks the border behind its text (the UA groove border used to
+   strike through the label). Card surfaces are --surface in both hosts. */
+.food-proposal__memories {
+  margin: 0;
+  padding: 8px 12px 10px;
+  border: var(--border);
+  border-radius: var(--radius-card);
+}
+
+.food-proposal__memories legend {
+  margin-left: 4px;
+  padding: 0 4px;
+  background: var(--surface);
 }
 
 .food-proposal__ops {
@@ -3766,10 +3809,6 @@ a.wish-link:focus-visible {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 12px;
-  border: var(--border);
-  border-radius: var(--radius-card);
-  background: var(--surface);
 }
 
 .food-pantry__addrow {
@@ -3980,6 +4019,10 @@ a.wish-link:focus-visible {
 .food-aisle__move {
   display: flex;
   gap: 4px;
+}
+
+.food-aisle__move .cv-btn:disabled {
+  opacity: 0.35;
 }
 
 .food-note {
@@ -4730,6 +4773,7 @@ body:has(.food-voice-fab) .cv-toasts {
 }
 
 .food-day {
+  gap: 3px;
   min-height: 50px;
   padding: 5px 0;
 }
@@ -5087,6 +5131,17 @@ button.cv-row {
   background: var(--track);
 }
 
+/* In settings the suggestions take flow space instead of overlaying the
+   next field: the diet page has two comboboxes back to back, and an
+   absolutely positioned list covers the second field's label and input. */
+.food-settings__page .cv-combo__list {
+  position: relative;
+  top: auto;
+  right: auto;
+  left: auto;
+  margin-top: 4px;
+}
+
 .cv-combo__plus {
   display: grid;
   flex: none;
@@ -5137,5 +5192,17 @@ button.cv-row {
 @media (min-width: 860px) {
   .food-recipeview .food-dock {
     bottom: 0;
+  }
+}
+
+/* The sticky recipe dock would sit permanently under the voice FAB at the
+   bottom-right corner; reserve the FAB column so «В план» stays visible. */
+body:has(.food-voice-fab) .food-recipeview .food-dock {
+  padding-right: calc(var(--food-fab-size) + var(--food-fab-gap) + 8px);
+}
+
+@media (min-width: 860px) {
+  body:has(.food-voice-fab) .food-recipeview .food-dock {
+    padding-right: calc(24px + var(--food-fab-size) + 8px);
   }
 }

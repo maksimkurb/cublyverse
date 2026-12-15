@@ -123,6 +123,7 @@ type voiceConversation struct {
 	messages  []agent.Message // history without the system message
 	lastUsed  time.Time
 	snapshot  string // text protocol: last snapshot sent to the model
+	speaker   string // text protocol: who speaks, for the system prompt
 }
 
 // dialogStore lazily initialises the conversation map.
@@ -183,15 +184,15 @@ func (s *Service) OpenVoiceDialog(ctx context.Context, userID, workspaceID, scre
 		id: uuid.NewString(), userID: userID, workspace: workspaceID,
 		screen: screen, week: week, recipeID: recipeID, step: step,
 		system:   voiceDialogSystemPrompt(screen, week, speaker),
+		speaker:  speaker,
 		lastUsed: s.now(),
 	}
 	if !s.useOpenAITools(ctx) {
 		// Text protocol: no read tools to pull from, so the snapshot goes
-		// into the (stable) system prompt once; later changes arrive as an
-		// ephemeral user message per turn (runTextDialogTurn).
-		snapshot, _ := s.voiceSnapshot(ctx, userID, workspaceID, screen, week, recipeID)
-		conv.snapshot = snapshot
-		conv.system = voiceDialogTextSystemPrompt(screen, week, speaker, snapshot)
+		// into the (stable) system prompt. Building it ranks the whole
+		// catalogue (seconds), so it is built by the first turn
+		// (runTextDialogTurn), not here: the socket must open at once.
+		conv.system = voiceDialogTextSystemPrompt(screen, week, speaker, "")
 	}
 	store := s.dialogStore()
 	s.voiceDialogsMu.Lock()

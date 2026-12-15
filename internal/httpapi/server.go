@@ -10,6 +10,7 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
+	"strings"
 
 	"github.com/maksimkurb/cublyverse/internal/auth"
 	"github.com/maksimkurb/cublyverse/internal/features/craft"
@@ -129,6 +130,10 @@ type FoodService interface {
 	CreateOwnRecipe(ctx context.Context, userID, workspaceID string, in food.OwnRecipeInput) (food.RecipeCard, error)
 	UpdateOwnRecipe(ctx context.Context, userID, workspaceID, recipeID string, in food.OwnRecipePatch) (food.RecipeCard, error)
 	DeleteOwnRecipe(ctx context.Context, userID, workspaceID, recipeID string) error
+	// Recipe from a link (URL import).
+	ImportRecipeURL(ctx context.Context, userID, workspaceID, rawURL string) (food.RecipeImport, error)
+	GetRecipeImport(ctx context.Context, userID, workspaceID, jobID string) (food.RecipeImport, error)
+	RecipePhoto(ctx context.Context, userID, workspaceID, photoID string) ([]byte, error)
 	// Plan reading and edits (F5-1).
 	WeekPlan(ctx context.Context, userID, workspaceID, week string) (food.WeekPlan, error)
 	SetPlanSlot(ctx context.Context, userID, workspaceID, day, slot, recipeID string, servings *int, version *int, allowAllergen bool, leftoverDays *int) (food.PlanEntry, error)
@@ -154,6 +159,7 @@ type FoodService interface {
 	GenerationJobByID(ctx context.Context, userID, workspaceID, jobID string) (food.GenerationJob, error)
 	CurrentGenerationJob(ctx context.Context, userID, workspaceID, week string) (food.GenerationJob, error)
 	SlotAlternatives(ctx context.Context, userID, workspaceID, day, slot string, seed *int64) (food.Alternatives, error)
+	SlotAlternativesWithLimit(ctx context.Context, userID, workspaceID, day, slot string, seed *int64, limit int) (food.Alternatives, error)
 	// Shopping list (F6-2): the list is computed on read; only manual
 	// lines and overrides are stored.
 	ShoppingList(ctx context.Context, userID, workspaceID, week string) (food.ShoppingList, error)
@@ -186,6 +192,14 @@ type FoodService interface {
 	// VoiceStream is the streaming variant: PCM frames in, NDJSON events
 	// (partials, transcript, reply deltas, done) out.
 	VoiceStream(ctx context.Context, userID, workspaceID string, in food.VoiceStreamInput, emit func(food.VoiceStreamEvent)) (food.VoiceOutcome, error)
+	// Voice dialog over WebSocket: one in-memory conversation per user,
+	// AG-UI-subset events out, edited proposal resolution back in.
+	OpenVoiceDialog(ctx context.Context, userID, workspaceID, screen, week, recipeID string, step *int) (string, error)
+	CloseVoiceDialog(userID, conversationID string)
+	VoiceDialogText(ctx context.Context, userID, conversationID, text string, emit func(food.VoiceDialogEvent)) error
+	VoiceDialogAudio(ctx context.Context, userID, conversationID string, frames <-chan []byte, emit func(food.VoiceDialogEvent)) error
+	ResolveVoiceProposal(ctx context.Context, userID, workspaceID, proposalID string, ops []food.ProposalOp, memories []food.ProposalMemory) (food.Proposal, error)
+	NoteVoiceProposalResolution(userID, conversationID string, proposalID, status string)
 }
 
 // CraftService is the craft supplies business logic. The real implementation is
@@ -361,6 +375,8 @@ func New(deps Deps) http.Handler {
 	// The voice request speaks SSE too: same registration, same exclusion.
 	apiMux.HandleFunc("POST /workspaces/{id}/food/voice", h.foodVoice)
 	apiMux.HandleFunc("POST /workspaces/{id}/food/voice/stream", h.foodVoiceStream)
+	// The WebSocket voice dialog: same registration, same exclusion.
+	apiMux.HandleFunc("GET /workspaces/{id}/food/voice/ws", h.foodVoiceWs)
 	strict := gen.NewStrictHandlerWithOptions(h, nil, gen.StrictHTTPServerOptions{
 		RequestErrorHandlerFunc:  rejectRequest,
 		ResponseErrorHandlerFunc: failRequest,
@@ -372,7 +388,7 @@ func New(deps Deps) http.Handler {
 	// Keep the JSON error contract for API paths the specification does not
 	// describe.
 	apiMux.HandleFunc("/", notFound)
-	mux.Handle("/api/v1/", http.StripPrefix(apiBaseURL, h.sessionMiddleware(apiMux)))
+	mux.Handle("/api/v1/", http.StripPrefix(apiBaseURL, cacheRecipePhotos(h.sessionMiddleware(apiMux))))
 	if deps.Images != nil {
 		mux.Handle("GET "+imageproxy.Path, deps.Images)
 	}
@@ -420,4 +436,17 @@ func redirectTo(target string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, target, http.StatusFound)
 	}
+}
+
+// cacheRecipePhotos sets the private browser cache header for the stored
+// recipe-photo endpoint: the bytes never change for an id, and the endpoint
+// itself checks workspace membership, so a private long cache is safe.
+func cacheRecipePhotos(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.Contains(r.URL.Path, "/food/recipe-photos/") {
+			w.Header().Set("Cache-Control", "private, max-age=86400")
+			w.Header().Set("X-Content-Type-Options", "nosniff")
+		}
+		next.ServeHTTP(w, r)
+	})
 }

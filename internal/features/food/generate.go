@@ -45,8 +45,9 @@ const (
 )
 
 // Planner pool sizes (DESIGN §4, §14): the SQL prefilter cuts the catalogue
-// to the best pool_limit rows per meal, the known pool keeps liked dishes
-// below the per-meal cut within reach.
+// to the best pool_limit rows per meal (for breakfast after its time limit
+// and the sandwich narrowing, so quick breakfasts are not crowded out),
+// the known pool keeps liked dishes below the per-meal cut within reach.
 const (
 	suggestPoolPerMeal = 2000
 	suggestKnownPool   = 20000
@@ -58,10 +59,31 @@ type GenerateInput struct {
 	Week string
 	// Mode is GenerateEmpty or GenerateAll.
 	Mode string
+	// Day optionally scopes the run to one day of the week
+	// ("Пересобрать день"): only that day is filled or replaced, the other
+	// days stay untouched. "" builds the whole week.
+	Day string
 	// Seed makes the run reproducible; nil is a random week.
 	Seed *int64
 	// Balance is one of the Balance* presets ("" = space default).
 	Balance string
+}
+
+// generateDayOf validates the optional single-day scope of a run against
+// its week: a day outside Monday..Sunday is a client error. Nil means the
+// whole week.
+func generateDayOf(monday time.Time, day string) (*time.Time, error) {
+	if day == "" {
+		return nil, nil
+	}
+	d, err := parsePlanDay(day)
+	if err != nil {
+		return nil, err
+	}
+	if d.Before(monday) || d.After(monday.AddDate(0, 0, 6)) {
+		return nil, invalid("День «%s» не входит в неделю с понедельника «%s».", day, formatPlanDay(monday))
+	}
+	return &d, nil
 }
 
 // effectiveFiberGoal resolves the fiber goal in grams of one generation
@@ -258,11 +280,25 @@ func (s *Service) loadSuggestPool(ctx context.Context, wid pgtype.UUID, meals []
 		if err != nil {
 			return nil, err
 		}
+		// Breakfast cuts its pool in SQL: only recipes within the breakfast
+		// limit (favourites excepted) and sandwiches among snacks reach the
+		// best-2000 cut, so quick breakfasts are not crowded out by long or
+		// non-sandwich rows. Other meals keep the plain rating cut — their
+		// limits relax by stages in the planner.
+		var maxMin *int32
+		sandwichOnly := false
+		if meal == MealBreakfast {
+			v := int32(prefs.BreakfastMaxMin)
+			if v <= 0 {
+				v = int32(DefaultBreakfastMaxMin)
+			}
+			maxMin, sandwichOnly = &v, true
+		}
 		rows, err := q.ListSuggestCandidates(ctx, db.ListSuggestCandidatesParams{
 			WorkspaceID: wid, DishTypes: types,
 			HasAllergy: len(allergens) > 0, Allergens: orEmptyStrings(allergens),
 			NeverIds: orEmptyUUIDs(neverIDs), Equipment: orEmptyStrings(prefs.Equipment),
-			PoolLimit: suggestPoolPerMeal,
+			PoolLimit: suggestPoolPerMeal, MaxMin: maxMin, SandwichOnly: sandwichOnly,
 		})
 		if err != nil {
 			return nil, fmt.Errorf("list suggest candidates: %w", err)
@@ -656,6 +692,10 @@ func (s *Service) generatePlan(ctx context.Context, userID, workspaceID string, 
 	y, m, d := s.now().In(loc).Date()
 	today := time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
 	sunday := monday.AddDate(0, 0, 6)
+	onlyDay, err := generateDayOf(monday, in.Day)
+	if err != nil {
+		return Generation{}, err
+	}
 	seed := randomSeed()
 	if in.Seed != nil {
 		seed = *in.Seed
@@ -695,7 +735,7 @@ func (s *Service) generatePlan(ctx context.Context, userID, workspaceID string, 
 		return Generation{}, err
 	}
 	report("Оцениваем блюда…", 0.3)
-	input := s.suggestInput(monday, today, prefs, p, weekRows, recentRows, cands, seed, in.Mode == GenerateAll, effectiveFiberGoal(prefs, in.Balance), in.Balance)
+	input := s.suggestInput(monday, today, prefs, p, weekRows, recentRows, cands, seed, in.Mode == GenerateAll, effectiveFiberGoal(prefs, in.Balance), in.Balance, onlyDay)
 	agentUsed, agentRounds := false, 0
 	if prefs.AgentPlanner && s.agentConfigured() {
 		pinned, used, rounds := s.agentPlan(ctx, input, prefs, cands, progress)
@@ -719,6 +759,11 @@ func (s *Service) generatePlan(ctx context.Context, userID, workspaceID string, 
 		// anywhere in the week; cooked leftovers stay.
 		for _, r := range weekRows {
 			if r.Status != PlanPlanned || r.Slot == MealSnack {
+				continue
+			}
+			if onlyDay != nil && formatPlanDay(r.Day.Time) != formatPlanDay(*onlyDay) {
+				// A single-day run cleans up only its own day; the other
+				// days keep even their unscheduled planned entries.
 				continue
 			}
 			if slices.Contains(mealsOfDay(prefs, r.Day.Time), r.Slot) {
@@ -947,16 +992,22 @@ func (s *Service) slotEmpty(ctx context.Context, wid pgtype.UUID, day time.Time,
 
 // suggestInput maps the week, the standing entries and the scored pool to the
 // pure planner input.
-func (s *Service) suggestInput(monday, today time.Time, prefs Prefs, p *pool, weekRows []db.ListFoodPlanEntriesRow, recentRows []db.ListSuggestRecentEntriesRow, cands []suggest.Candidate, seed int64, replacePlanned bool, fiberGoal int, balance string) suggest.Input {
+func (s *Service) suggestInput(monday, today time.Time, prefs Prefs, p *pool, weekRows []db.ListFoodPlanEntriesRow, recentRows []db.ListSuggestRecentEntriesRow, cands []suggest.Candidate, seed int64, replacePlanned bool, fiberGoal int, balance string, onlyDay *time.Time) suggest.Input {
 	in := suggest.Input{
 		Today: today, Servings: prefs.Servings,
 		WeekdayMaxMin: prefs.WeekdayMaxMin, WeekendMaxMin: prefs.WeekendMaxMin, BreakfastMaxMin: prefs.BreakfastMaxMin, FiberGoalG: fiberGoal, Balance: balance,
 		CuisinesPrefer: prefs.CuisinesPrefer, CuisinesAvoid: prefs.CuisinesAvoid,
 		Candidates: cands, Seed: seed, ReplacePlanned: replacePlanned,
 	}
-	for i := 0; i < 7; i++ {
-		day := monday.AddDate(0, 0, i)
-		in.Days = append(in.Days, suggest.MealDay{Day: day, Meals: mealsOfDay(prefs, day)})
+	if onlyDay != nil {
+		// Single-day run: the planner sees only that day; the standing
+		// entries of the other days still seed the weekly balance below.
+		in.Days = append(in.Days, suggest.MealDay{Day: *onlyDay, Meals: mealsOfDay(prefs, *onlyDay)})
+	} else {
+		for i := 0; i < 7; i++ {
+			day := monday.AddDate(0, 0, i)
+			in.Days = append(in.Days, suggest.MealDay{Day: day, Meals: mealsOfDay(prefs, day)})
+		}
 	}
 	proteinByGroup := map[string]string{}
 	for _, c := range cands {
@@ -984,6 +1035,12 @@ func (s *Service) suggestInput(monday, today time.Time, prefs Prefs, p *pool, we
 			Protein: proteinByGroup[groupOf(r.RecipeID)],
 			Status:  r.Status, Leftover: r.CookMode == CookModeLeftover,
 		}
+		if onlyDay != nil && r.CookMode == CookModeLeftover && formatPlanDay(r.Day.Time) == formatPlanDay(*onlyDay) {
+			// A single-day run must not detach a leftover from its cook on
+			// another day: reporting it as non-planned keeps the slot out
+			// of the fillable set (its cook seeds the balance instead).
+			k.Status = PlanCooked
+		}
 		if r.CookMode == CookModeLeftover && r.LeftoverOf.Valid {
 			if d, ok := dayByID[r.LeftoverOf]; ok {
 				k.CookDay = d
@@ -999,10 +1056,29 @@ func (s *Service) suggestInput(monday, today time.Time, prefs Prefs, p *pool, we
 	return in
 }
 
+// DefaultAlternativesLimit is the classic three replacement candidates.
+const DefaultAlternativesLimit = 3
+
+// MaxAlternativesLimit caps the requested candidate count.
+const MaxAlternativesLimit = 50
+
 // SlotAlternatives ranks the replacements of one slot: the same pool the
 // week planner uses, the standing dish excluded, the best three with
 // different proteins when possible. Nothing is written.
 func (s *Service) SlotAlternatives(ctx context.Context, userID, workspaceID, day, slot string, seed *int64) (Alternatives, error) {
+	return s.SlotAlternativesWithLimit(ctx, userID, workspaceID, day, slot, seed, DefaultAlternativesLimit)
+}
+
+// SlotAlternativesWithLimit is SlotAlternatives with a caller-chosen count
+// (the scrollable replacement list); a count outside 1..MaxAlternativesLimit
+// is invalid, 0 keeps the classic three.
+func (s *Service) SlotAlternativesWithLimit(ctx context.Context, userID, workspaceID, day, slot string, seed *int64, limit int) (Alternatives, error) {
+	if limit == 0 {
+		limit = DefaultAlternativesLimit
+	}
+	if limit < 1 || limit > MaxAlternativesLimit {
+		return Alternatives{}, invalid("Число кандидатов — от 1 до %d.", MaxAlternativesLimit)
+	}
 	if _, err := s.Space(ctx, userID, workspaceID); err != nil {
 		return Alternatives{}, err
 	}
@@ -1086,7 +1162,7 @@ func (s *Service) SlotAlternatives(ctx context.Context, userID, workspaceID, day
 	if seed != nil {
 		useSeed = *seed
 	}
-	ranked := suggest.Alternatives(cands, dayTime, slot, slotLimit(dayTime, slot, prefs), recent, taken, exclude, prefs.CuisinesPrefer, prefs.CuisinesAvoid, effectiveFiberGoal(prefs, BalanceDefault), BalanceDefault, useSeed)
+	ranked := suggest.AlternativesN(cands, dayTime, slot, slotLimit(dayTime, slot, prefs), recent, taken, exclude, prefs.CuisinesPrefer, prefs.CuisinesAvoid, effectiveFiberGoal(prefs, BalanceDefault), BalanceDefault, useSeed, limit)
 	out := Alternatives{Entry: entry, Items: []PlanAlternative{}}
 	for _, a := range ranked {
 		var totalMin *int

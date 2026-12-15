@@ -165,3 +165,49 @@ func TestNotConfigured(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 }
+
+// TestClientToolsSupport: Hermes (tools run on the server) does not pass
+// client tools through; a plain provider without /v1/capabilities does; an
+// inconclusive answer is unknown.
+func TestClientToolsSupport(t *testing.T) {
+	tests := []struct {
+		name          string
+		status        int
+		body          string
+		wantSupported bool
+		wantKnown     bool
+	}{
+		{"hermes server runtime", 200, `{"runtime":{"mode":"server_agent","tool_execution":"server"}}`, false, true},
+		{"client execution", 200, `{"runtime":{"tool_execution":"client"}}`, true, true},
+		{"plain provider 404", 404, `not found`, true, true},
+		{"method not allowed", 405, ``, true, true},
+		{"auth failure", 401, ``, false, false},
+		{"server error", 500, ``, false, false},
+		{"unrelated json", 200, `{"models":[]}`, false, false},
+		{"bad json", 200, `nope`, false, false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			var path string
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				path = r.URL.Path
+				w.WriteHeader(tc.status)
+				_, _ = io.WriteString(w, tc.body)
+			}))
+			defer srv.Close()
+			chat := NewChat(Config{BaseURL: srv.URL, Profile: "food", Model: "m", Timeout: time.Second})
+			supported, known := chat.ClientToolsSupport(context.Background())
+			if supported != tc.wantSupported || known != tc.wantKnown {
+				t.Fatalf("got supported=%v known=%v, want %v/%v", supported, known, tc.wantSupported, tc.wantKnown)
+			}
+			if path != "/p/food/v1/capabilities" {
+				t.Fatalf("path = %q", path)
+			}
+		})
+	}
+	// Unreachable endpoint: unknown, not a crash.
+	dead := NewChat(Config{BaseURL: "http://127.0.0.1:1", Model: "m", Timeout: 300 * time.Millisecond})
+	if s, k := dead.ClientToolsSupport(context.Background()); s || k {
+		t.Fatalf("unreachable: supported=%v known=%v", s, k)
+	}
+}

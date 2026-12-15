@@ -47,6 +47,42 @@ export function ratingLine(source: RatingSource): string {
   return `${compactCount(source.views)} ${plural(source.views, ["просмотр", "просмотра", "просмотров"])}`;
 }
 
+/** Russian name of a protein kind («курица», «без мяса», …). */
+export function proteinLabel(kind: string): string {
+  switch (kind) {
+    case "chicken":
+      return "курица";
+    case "turkey":
+      return "индейка";
+    case "duck":
+      return "утка";
+    case "goose":
+      return "гусь";
+    case "beef":
+      return "говядина";
+    case "pork":
+      return "свинина";
+    case "lamb":
+      return "баранина";
+    case "rabbit":
+      return "кролик";
+    case "game":
+      return "дичь";
+    case "fish":
+      return "рыба";
+    case "legume":
+      return "бобовые";
+    case "dairy":
+      return "молочное";
+    case "egg":
+      return "яйцо";
+    case "none":
+      return "без мяса";
+    default:
+      return kind;
+  }
+}
+
 /** Russian name of a nutrition label. */
 export function labelName(code: string): string {
   switch (code) {
@@ -295,5 +331,35 @@ export function reasonLabel(reason: string): string {
       return "остро";
     default:
       return reason.startsWith("dislike:") ? "не люблю" : reason;
+  }
+}
+
+/** Import-step names in Russian (the failed-step label of a link import). */
+export function importStepName(step: string | null | undefined): string {
+  switch (step) {
+    case "fetch":
+      return "Загрузка страницы";
+    case "parse":
+      return "Разбор рецепта";
+    case "photos":
+      return "Загрузка фото";
+    case "match":
+      return "Ингредиенты";
+    default:
+      return "Импорт";
+  }
+}
+
+/** The label of a recipe imported from a link («Импорт…» / «Ждёт проверки» / «Не удалось …»). */
+export function importStatusLabel(status: string | null | undefined, step?: string | null): string | null {
+  switch (status) {
+    case "running":
+      return "Импорт…";
+    case "awaiting_review":
+      return "Ждёт проверки";
+    case "failed":
+      return `Не удалось: ${importStepName(step)}`;
+    default:
+      return null;
   }
 }

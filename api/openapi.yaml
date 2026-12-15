@@ -3280,7 +3280,11 @@ paths:
         query of several products finds recipes containing all of them, so
         `свекла`, `свёкла` and `буряк` find the same recipes. Without `q` the
         order is `rating_bayes` first; with `q` the score mixes the full-text
-        rank, the share of recognised products and `rating_bayes`. One card per
+        rank, the share of recognised products and `rating_bayes`.
+        `sort=random` shuffles a bounded pool taken in that same order
+        (never `ORDER BY random()` over the whole catalogue): every press
+        with a new `seed` gives a new list from the same filters, and the
+        returned cursor keeps the shuffle for the next pages. One card per
         dish group, with `variants_count` ("ещё N варианта"). Recipes without
         the equipment of the space are hidden by default and counted in
         `hidden_by_equipment`; `all_equipment=false` shows them with
@@ -3356,6 +3360,20 @@ paths:
             format: double
             minimum: 0
             maximum: 1
+        - name: sort
+          in: query
+          required: false
+          description: "`random` shuffles a bounded pool taken in the default order (rating without `q`, text score with `q`) with `seed`; absent keeps the default order."
+          schema:
+            type: string
+            enum: [random]
+        - name: seed
+          in: query
+          required: false
+          description: Deterministic shuffle seed for `sort=random`; the same seed and filters give the same list and pages. Absent draws a fresh seed, which the returned cursor then carries.
+          schema:
+            type: integer
+            format: int64
         - name: cursor
           in: query
           required: false
@@ -3562,6 +3580,131 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
 
+  /workspaces/{id}/food/recipe-imports:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+    post:
+      operationId: createFoodRecipeImport
+      tags:
+        - food
+      summary: Import a recipe from a link
+      description: |
+        Starts importing a recipe of the space from a URL: a private recipe
+        (source `manual`, the source name «Свой рецепт», `source_url` kept)
+        appears in the search at once with the import label, and a background
+        job downloads the page (plain HTTP under SSRF protections, a Camofox
+        browser when the site refuses robots), parses schema.org/Recipe
+        markup or falls back to the agent over the cleaned page text, stores
+        the photos downscaled in our database, and matches the ingredients
+        against the dictionary. Poll `GET …/recipe-imports/{jid}` for the
+        progress steps; when the job reaches `awaiting_review` the recipe is
+        edited and confirmed through the ordinary own-recipe form (PATCH).
+        Safe to close the screen and come back later. Session only: a
+        personal access token gets `403`.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FoodRecipeImportCreate"
+      responses:
+        "201":
+          description: The started import job.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FoodRecipeImport"
+        "400":
+          description: The URL is not an http(s) address.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /workspaces/{id}/food/recipe-imports/{jid}:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+      - name: jid
+        in: path
+        required: true
+        description: Id of the import job.
+        schema:
+          type: string
+    get:
+      operationId: getFoodRecipeImport
+      tags:
+        - food
+      summary: Import job state
+      description: |
+        The state of one URL import job of the space: `pending`/`running`
+        while the steps run (`fetch`, `parse`, `photos`, `match`),
+        `awaiting_review` when the recipe waits for the check screen,
+        `failed` with `error` and the `step` it stopped at, `done` after the
+        review saved. Session only: a personal access token gets `403`.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      responses:
+        "200":
+          description: The import job.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FoodRecipeImport"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /workspaces/{id}/food/recipe-photos/{pid}:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+      - name: pid
+        in: path
+        required: true
+        description: Id of the stored photo.
+        schema:
+          type: string
+    get:
+      operationId: getFoodRecipePhoto
+      tags:
+        - food
+      summary: Stored photo of an own recipe
+      description: |
+        Serves one photo downloaded for an imported recipe of the space:
+        downscaled to at most 1280 px and re-encoded as JPEG (at most
+        300 KB), cached privately by the browser. Membership of the space is
+        required; a foreign or unknown photo answers `404`. Session only: a
+        personal access token gets `403`.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      responses:
+        "200":
+          description: The photo as JPEG.
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
   /workspaces/{id}/food/plan:
     parameters:
       - $ref: "#/components/parameters/WorkspaceID"
@@ -3626,7 +3769,11 @@ paths:
         planner (DESIGN §4) over the week and writes the result into the plan:
         `mode = empty` fills only empty slots, `mode = all` replaces the
         planned entries as well. `cooked` and `skipped` entries are never
-        touched, comments stay, past days never change. Lunch soups and stews
+        touched, comments stay, past days never change. An optional `day`
+        scopes the run to that single day of the week (it must lie inside
+        `week`): only its slots are filled or replaced, the other days keep
+        their entries untouched — including a leftover of that day whose
+        cook sits on another day. Lunch soups and stews
         are cooked ahead: up to two following lunches become leftovers with
         the portions of all their days in the cooked entry. The planner never
         places dishes without the equipment of the space, dishes unsafe for
@@ -4297,11 +4444,12 @@ paths:
       summary: Suggest replacements for a plan slot
       description: |
         Ranks the same candidate pool the week planner uses for one slot and
-        returns the best three with different proteins when possible, each with
-        1–2 reason lines. Unsafe dishes never appear; the standing dish is
-        excluded. Nothing is written, so there is no `409`. `seed` shuffles
-        ties the same way as in the week run; without it the order is random.
-        Session only: a personal access token gets `403`.
+        returns the best candidates (three by default, `limit` up to 50 for
+        the scrollable replacement list) with different proteins first, each
+        with 1–2 reason lines. Unsafe dishes never appear; the standing dish
+        is excluded. Nothing is written, so there is no `409`. `seed`
+        shuffles ties the same way as in the week run; without it the order
+        is random. Session only: a personal access token gets `403`.
       security:
         - bearerAuth: []
         - cookieAuth: []
@@ -4782,6 +4930,103 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+
+  /workspaces/{id}/food/voice/ws:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+    get:
+      operationId: foodVoiceWs
+      tags:
+        - food
+      summary: Voice dialog over WebSocket (AG-UI-subset events)
+      description: |
+        The live voice dialog: one WebSocket conversation while the voice
+        sheet is open. Session only (cookie, or a Bearer session — a
+        browser cannot set the `Authorization` header on a WebSocket, so a
+        Mini App Bearer token rides in the `Sec-WebSocket-Protocol`
+        subprotocol and the server echoes it back); a personal access
+        token gets `403`. The `Origin` header must be present and name
+        this host, otherwise the handshake is refused. One open dialog
+        per user (a second socket gets `409`); the server keeps the
+        conversation history in memory by conversation id and drops it on
+        close or after 10 minutes idle.
+
+        Client to server: raw PCM16LE mono 16000 Hz binary frames between
+        a `{"type":"start"}` and a `{"type":"stop"}` control message, plus
+        JSON controls `{"type":"text","text":"…"}`,
+        `{"type":"accept","proposal_id":"…","ops":[…],"memories":[…]}`,
+        `{"type":"reject","proposal_id":"…"}` and `{"type":"cancel"}`.
+        Screen context (`screen`, `week`, `recipe_id`, `step`) travels in
+        the query string. Server to client: JSON events that are a subset
+        of AG-UI with the same names and fields — `RUN_STARTED`,
+        `TEXT_MESSAGE_START`/`TEXT_MESSAGE_CONTENT`/`TEXT_MESSAGE_END`
+        (assistant text, streamed), `TOOL_CALL_START`/`TOOL_CALL_END`,
+        `CUSTOM` with `name` `transcript_partial`, `transcript_final`,
+        `reasoning` or `proposal` (the pending proposal in the
+        `GET /proposals/{pid}` shape), then `RUN_FINISHED` or `RUN_ERROR`
+        (`message` plus a voice `code`). The client ignores unknown
+        events. The model answers with plain streamed text through
+        `POST /v1/chat/completions` with `stream: true` and calls the
+        service-executed `food_*` tools; nothing is written before the
+        user accepts a proposal card. This operation is excluded from the
+        strict code generation (`api/oapi-codegen.yaml`); the handler
+        lives in `internal/httpapi/food_voice_ws.go`.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      parameters:
+        - name: screen
+          in: query
+          required: false
+          description: Screen the dialog opened on.
+          schema:
+            type: string
+            enum: [home, week, shop, catalog, cook]
+        - name: week
+          in: query
+          required: false
+          description: Monday of the week on the screen, `YYYY-MM-DD`; defaults to the current week.
+          schema:
+            type: string
+        - name: recipe_id
+          in: query
+          required: false
+          description: Recipe open on the screen (cook mode).
+          schema:
+            type: string
+        - name: step
+          in: query
+          required: false
+          description: Step open on the screen (cook mode).
+          schema:
+            type: integer
+      responses:
+        "101":
+          description: The WebSocket dialog stream (AG-UI-subset events).
+        "400":
+          description: The screen context is invalid.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: A voice dialog of this user is already open.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          description: Voice is not configured on the server.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
 
   /workspaces/{id}/food/voice:
     parameters:
@@ -5661,7 +5906,7 @@ components:
           description: Cooking time limit on weekends, minutes.
         breakfast_max_min:
           type: integer
-          description: 'Cooking time limit for breakfasts, minutes (default 20). Recipes with unknown cooking time are never suggested for breakfast.'
+          description: 'Cooking time limit for breakfasts, minutes (default 20). Recipes with unknown cooking time are not suggested for breakfast, unless they are favourites or known liked dishes.'
         fiber_goal_g:
           type: integer
           nullable: true
@@ -6684,6 +6929,23 @@ components:
         variants_count:
           type: integer
           description: Other versions of the dish group ("ещё N варианта").
+        import_status:
+          type: string
+          nullable: true
+          enum: [running, awaiting_review, failed]
+          description: |
+            URL-import label of a recipe imported from a link: `running`
+            ("Импорт…"), `awaiting_review` ("Ждёт проверки") or `failed`
+            ("Не удалось"); absent for recipes not imported from a link.
+        import_step:
+          type: string
+          nullable: true
+          enum: [fetch, parse, photos, match, review]
+          description: Import step the job is at (or stopped at when failed); absent without an import.
+        import_error:
+          type: string
+          nullable: true
+          description: Why the import failed, in user words; present only when `import_status` is `failed`.
 
     FoodOwnRecipeCreate:
       type: object
@@ -7346,6 +7608,87 @@ components:
         favorite:
           type: boolean
           description: True when the recipe is marked as a favourite of the space.
+        import_status:
+          type: string
+          nullable: true
+          enum: [running, awaiting_review, failed]
+          description: |
+            URL-import label of a recipe imported from a link: `running`
+            ("Импорт…"), `awaiting_review` ("Ждёт проверки") or `failed`
+            ("Не удалось"); absent for recipes not imported from a link.
+        import_step:
+          type: string
+          nullable: true
+          enum: [fetch, parse, photos, match, review]
+          description: Import step the job is at (or stopped at when failed); absent without an import.
+        import_error:
+          type: string
+          nullable: true
+          description: Why the import failed, in user words; present only when `import_status` is `failed`.
+
+    FoodRecipeImportCreate:
+      type: object
+      additionalProperties: false
+      description: A recipe to import from a link.
+      required:
+        - url
+      properties:
+        url:
+          type: string
+          format: uri
+          maxLength: 2000
+          description: "The recipe page address (http or https, without userinfo)."
+
+    FoodRecipeImport:
+      type: object
+      additionalProperties: false
+      description: One URL-import job of the space and its progress.
+      required:
+        - id
+        - workspace_id
+        - url
+        - state
+        - step
+        - error
+        - recipe_id
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: string
+          description: Id of the import job.
+        workspace_id:
+          type: string
+          description: Id of the food space the job belongs to.
+        url:
+          type: string
+          description: The imported page address.
+        state:
+          type: string
+          enum: [pending, running, awaiting_review, failed, done]
+          description: |
+            Job state: `pending`/`running` while the steps run,
+            `awaiting_review` when the recipe waits for the check screen,
+            `failed` (see `error` and `step`), `done` after the review saved.
+        step:
+          type: string
+          enum: [fetch, parse, photos, match, review]
+          description: Current import step ("Загрузили страницу", "Нашли рецепт", "Достали фото", "Привязали ингредиенты", then the review).
+        error:
+          type: string
+          description: Why the import failed, in user words; empty unless `state` is `failed`.
+        recipe_id:
+          type: string
+          nullable: true
+          description: Id of the private recipe created for the import; `null` only if it was deleted.
+        created_at:
+          type: string
+          format: date-time
+          description: When the import was started.
+        updated_at:
+          type: string
+          format: date-time
+          description: When the job state last changed.
 
     FoodPlanEntry:
       type: object
@@ -7548,7 +7891,7 @@ components:
     FoodPlanGenerate:
       type: object
       additionalProperties: false
-      description: Asks the planner to fill a week; "Собрать неделю" sends `empty`, "Собрать заново" sends `all` with a new `seed`.
+      description: Asks the planner to fill a week (or, with `day`, a single day of it); "Собрать неделю" sends `empty`, "Собрать заново" sends `all` with a new `seed`.
       required:
         - week
         - mode
@@ -7561,6 +7904,10 @@ components:
           type: string
           enum: [empty, all]
           description: '`empty` fills only empty slots, `all` replaces the planned entries as well; `cooked` and `skipped` are never touched in either mode.'
+        day:
+          type: string
+          format: date
+          description: '`YYYY-MM-DD` of the single day of `week` to (re)build ("Пересобрать день"); absent builds the whole week. A day outside `week` is `400`. `cooked`/`skipped` entries (and a leftover whose cook is on another day) stay intact in either mode.'
         seed:
           type: integer
           format: int64
@@ -7784,7 +8131,7 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/FoodPlanAlternative'
-          description: Up to three replacement candidates with different proteins when possible.
+          description: The ranked replacement candidates (three by default, up to `limit`), different proteins first.
     FoodPlanAlternativesRequest:
       type: object
       additionalProperties: false
@@ -7794,6 +8141,12 @@ components:
           type: integer
           format: int64
           description: Shuffles score ties the same way as in the week run; absent is a random order.
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 50
+          default: 3
+          description: How many candidates to return, best first (different proteins first); absent is the classic three.
 
     FoodWriteoffAction:
       type: string

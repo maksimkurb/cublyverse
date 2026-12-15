@@ -6,6 +6,7 @@ package food
 import (
 	"context"
 	"errors"
+	"sync"
 	"time"
 
 	"github.com/maksimkurb/cublyverse/internal/store"
@@ -47,6 +48,18 @@ type Service struct {
 	// reads as a session-level advisory lock on the hash of the user id.
 	voiceSTT  voiceTranscriber
 	voiceChat voiceAgent
+	// voiceToolsProtocol selects the dialog tool protocol ("text" default
+	// or "openai", FOOD_AGENT_TOOLS); empty reads as text.
+	voiceToolsProtocol string
+	// voiceAuto* cache the "auto" probe (useOpenAITools).
+	voiceAutoMu     sync.Mutex
+	voiceAutoKnown  bool
+	voiceAutoOpenAI bool
+	// Voice dialog conversations (WebSocket flow): in-memory histories
+	// keyed by conversation id, one open dialog per user. Guarded by
+	// voiceDialogsMu; entries expire after VoiceDialogTTL of idleness.
+	voiceDialogsMu sync.Mutex
+	voiceDialogs   map[string]*voiceConversation
 	// planner is the agent client for Hermes-assisted week planning (the
 	// «ИИ-планировщик» pref). Nil (or unconfigured) means generation stays
 	// purely deterministic. It carries its own, longer timeout.
@@ -63,6 +76,15 @@ type Service struct {
 	// daily job stays idle and only `food ingredients resolve` works.
 	resolve     markupClient
 	resolveSync bool
+	// importFetch/importBrowser/importDraft serve recipe-from-link imports
+	// (import_url.go): the SSRF-safe fetcher, the optional Camofox browser
+	// and the agent chat for pages without recipe markup. importAsync
+	// launches the pipeline goroutine; tests turn it off and drive
+	// processImportJob themselves.
+	importFetch   pageFetcher
+	importBrowser browserFetcher
+	importDraft   markupClient
+	importAsync   bool
 	// photoSign maps a stored recipe photo to the address the client shows
 	// (nil reads as no proxy: entries still carry the placeholder of sources
 	// without photos, and nil otherwise).
@@ -111,7 +133,7 @@ func WithPhotoSign(sign func(string) string) Option {
 // read as defaults, so nothing is registered with workspaces.OnCreate. It
 // registers the cleanup for members who leave (workspaces.OnMemberRemoved).
 func New(st *store.Store, workspaces *workspace.Service, opts ...Option) *Service {
-	s := &Service{st: st, workspaces: workspaces, notifier: NopNotifier{}, now: time.Now}
+	s := &Service{st: st, workspaces: workspaces, notifier: NopNotifier{}, now: time.Now, importAsync: true}
 	for _, opt := range opts {
 		opt(s)
 	}

@@ -42,7 +42,9 @@ export function useProposalRecipeTitles(spaceId: string, ops: FoodProposalOp[]):
   }, [ops]);
   const results = useQueries({
     queries: ids.map((rid) => ({
-      queryKey: ["get", "/workspaces/{id}/food/recipes/{rid}", { params: { path: { id: spaceId, rid } } }],
+      // Own key: the recipe card query uses the generated ["get", path, …] key for
+      // the full card, and sharing it would hand a title string to the card view.
+      queryKey: ["food-recipe-title", spaceId, rid],
       queryFn: async (): Promise<string | null> => {
         const { data, error } = await api.GET("/workspaces/{id}/food/recipes/{rid}", {
           params: { path: { id: spaceId, rid } },

@@ -1,18 +1,15 @@
 import { useEffect, useMemo, useState } from "react";
 
-import type { FoodGenerationJob, FoodMeal, FoodPlanComment, FoodPlanEntry } from "../../api/client";
+import type { FoodGenerationJob, FoodMeal, FoodPlanEntry } from "../../api/client";
 import { describeApiError } from "../../api/errors";
 import { useHost } from "../../host/HostContext";
-import { Button, EmptyState, Menu, Notice, Sheet, type MenuItem } from "../../ui/controls";
-import { IconEdit } from "../../ui/icons";
+import { Button, EmptyState, Menu, Notice, Segmented, Sheet, type MenuItem } from "../../ui/controls";
 import { Lightbox, Photo } from "../../ui/photo";
 import { pushToast } from "../../ui/toasts";
 import { plural } from "./units";
 import {
   asFoodConflict,
   useClearFoodPlanSlot,
-  useCreateFoodComment,
-  useDeleteFoodComment,
   useCurrentFoodGenerationJob,
   useFoodComments,
   useFoodGenerationJob,
@@ -27,8 +24,7 @@ import { openRecipe } from "./FoodScreen";
 import { GenerationProgress } from "./GenerationProgress";
 import { ProposalsSection } from "./Proposals";
 import { RecipeView } from "./RecipeView";
-import { VoiceMic } from "./VoiceSheet";
-import { CookedDialog, MoveDialog, RatingDialog, ReplaceDialog } from "./WeekDialogs";
+import { CookedDialog, MoveDialog, RatingDialog, ReplaceSearch } from "./WeekDialogs";
 import { CookScreen } from "./CookScreen";
 import {
   addWeeksISO,
@@ -67,97 +63,94 @@ interface SlotTarget {
   slot: FoodMeal;
 }
 
-/** Day comments: the thread of one day with an add field; any member may delete any comment. */
-function DayComments({ workspaceId, day, comments }: { workspaceId: string; day: string; comments: FoodPlanComment[] }) {
-  const host = useHost();
-  const create = useCreateFoodComment();
-  const remove = useDeleteFoodComment();
-  const [text, setText] = useState("");
-  const [busy, setBusy] = useState(false);
-  const dayComments = comments.filter((comment) => comment.day === day && !comment.slot);
+type RebuildBalance = "" | "fiber" | "protein" | "light";
 
-  async function submit() {
-    const trimmed = text.trim();
-    if (trimmed === "") {
-      return;
-    }
-    setBusy(true);
-    try {
-      await create.mutateAsync({ params: { path: { id: workspaceId } }, body: { day, text: trimmed } });
-      setText("");
-      host.haptic("success");
-    } catch (cause) {
-      host.haptic("error");
-      await host.showAlert(`Не удалось оставить комментарий: ${describeApiError(cause)}`);
-    } finally {
-      setBusy(false);
-    }
-  }
+const REBUILD_BALANCES: ReadonlyArray<{ value: RebuildBalance; label: string }> = [
+  { value: "", label: "Обычный" },
+  { value: "fiber", label: "Клетчатка" },
+  { value: "protein", label: "Белок" },
+  { value: "light", label: "Лёгкий" },
+];
 
-  async function removeComment(comment: FoodPlanComment) {
-    if (!(await host.showConfirm("Удалить комментарий?"))) {
-      return;
-    }
-    try {
-      await remove.mutateAsync({ params: { path: { id: workspaceId, cid: comment.id } } });
-      host.haptic("success");
-    } catch (cause) {
-      host.haptic("error");
-      await host.showAlert(`Не удалось удалить комментарий: ${describeApiError(cause)}`);
-    }
-  }
-
+/**
+ * «Пересобрать…» sheet of a day: what to rebuild (this day or the week)
+ * and with which balance preset; the primary button label follows the
+ * scope.
+ */
+function RebuildSheet({
+  scope,
+  balance,
+  busy,
+  onScope,
+  onBalance,
+  onClose,
+  onSubmit,
+}: {
+  scope: "day" | "week";
+  balance: RebuildBalance;
+  busy: boolean;
+  onScope: (scope: "day" | "week") => void;
+  onBalance: (balance: RebuildBalance) => void;
+  onClose: () => void;
+  onSubmit: () => void;
+}) {
   return (
-    <section className="page__section" aria-label={`Комментарии: ${dayMonthLabel(day)}`}>
-      <h3 className="page__subtitle">Комментарии</h3>
-      {dayComments.length > 0 && (
-        <ul className="card-list" aria-label="Комментарии дня">
-          {dayComments.map((comment) => (
-            <li key={comment.id} className="card food-comment">
-              <p className="food-comment__text">{comment.text}</p>
-              <p className="food-comment__meta">{comment.author.display_name || "Участник"}</p>
-              <Button size="s" variant="ghost" aria-label={`Удалить комментарий: ${comment.text}`} onClick={() => void removeComment(comment)}>
-                Удалить
-              </Button>
-            </li>
-          ))}
-        </ul>
-      )}
-      <form
-        className="food-comment__form"
-        onSubmit={(event) => {
-          event.preventDefault();
-          void submit();
-        }}
-      >
-        <label className="cv-field">
-          <span className="cv-field__label">Пожелание к дню</span>
-          <input
-            className="cv-input"
-            value={text}
-            maxLength={2000}
-            placeholder="Например: в пятницу что-нибудь побыстрее"
-            onChange={(event) => setText(event.target.value)}
+    <Sheet title="Пересобрать" onClose={onClose}>
+      <div className="food-rebuild">
+        <div>
+          <span className="cv-field__label">Что пересобрать</span>
+          <Segmented
+            label="Что пересобрать"
+            value={scope}
+            options={[
+              { value: "day", label: "Этот день" },
+              { value: "week", label: "Неделю" },
+            ]}
+            onChange={onScope}
           />
-        </label>
-        <Button type="submit" size="s" loading={busy} disabled={text.trim() === ""}>
-          Отправить
+        </div>
+        <div>
+          <span className="cv-field__label">С каким упором</span>
+          <div className="food-rebuild__chips" role="group" aria-label="С каким упором">
+            {REBUILD_BALANCES.map((option) => (
+              <Button
+                key={option.value}
+                size="s"
+                variant={balance === option.value ? "solid" : "outline"}
+                aria-pressed={balance === option.value}
+                onClick={() => onBalance(option.value)}
+              >
+                {option.label}
+              </Button>
+            ))}
+          </div>
+        </div>
+        <Button variant="primary" block loading={busy} onClick={onSubmit}>
+          {scope === "day" ? "Пересобрать день" : "Пересобрать неделю"}
         </Button>
-      </form>
-    </section>
+      </div>
+    </Sheet>
   );
 }
 
 /**
  * «Неделя»: one compact head row (week arrows with the day buttons between
  * them), dish tiles with photos, summary below the dishes and off-schedule
- * entries. Day comments, the voice FAB and the week actions live in a fixed
- * bottom-right cluster; the comment button opens its sheet. A tile tap
+ * entries. The week actions («Сегодня» away from the current week) live in a
+ * fixed bottom-right cluster above the shell voice FAB; «↻ Пересобрать…» at
+ * the bottom of the day opens the rebuild sheet. A tile tap
  * opens the full-screen recipe; the «⋯» menu holds
  * Готовить/Приготовили/Пропустили/Вернуть/Заменить/Перенести/Убрать.
  * Refreshes on window focus; slot marks need a network connection.
  */
-export function WeekPanel({ workspaceId }: { workspaceId: string }) {
+export function WeekPanel({
+  workspaceId,
+  onShownWeekChange,
+}: {
+  workspaceId: string;
+  /** Reports the paged week to the shell, whose voice FAB speaks for it. */
+  onShownWeekChange?: (week: string) => void;
+}) {
   const host = useHost();
   const online = useOnline();
   const prefs = useFoodPrefs(workspaceId);
@@ -165,6 +158,10 @@ export function WeekPanel({ workspaceId }: { workspaceId: string }) {
 
   const [week, setWeek] = useState<string | null>(null);
   const shownWeek = week ?? currentMonday(timeZone);
+
+  useEffect(() => {
+    onShownWeekChange?.(shownWeek);
+  }, [shownWeek, onShownWeekChange]);
   const days = useMemo(() => weekDays(shownWeek), [shownWeek]);
   const today = zonedToday(timeZone);
   const [selectedDay, setSelectedDay] = useState<string | null>(null);
@@ -204,7 +201,10 @@ export function WeekPanel({ workspaceId }: { workspaceId: string }) {
   const slotComments = useMemo(() => (comments.data?.items ?? []).filter((comment) => comment.slot), [comments.data]);
 
   const generate = useGenerateFoodPlan();
-  const [generateMode, setGenerateMode] = useState<"empty" | "all" | null>(null);
+  const [generateMode, setGenerateMode] = useState<"empty" | "all" | "day" | null>(null);
+  const [rebuildOpen, setRebuildOpen] = useState(false);
+  const [rebuildScope, setRebuildScope] = useState<"day" | "week">("day");
+  const [rebuildBalance, setRebuildBalance] = useState<RebuildBalance>("");
   const [activeJobId, setActiveJobId] = useState<string | null>(null);
   const [trackedJob, setTrackedJob] = useState<FoodGenerationJob | null>(null);
   // Highest progress shown for the running job: polls and the two job
@@ -262,7 +262,6 @@ export function WeekPanel({ workspaceId }: { workspaceId: string }) {
   const [cookMode, setCookMode] = useState<FoodPlanEntry | null>(null);
   const [rating, setRating] = useState<FoodPlanEntry | null>(null);
   const [moving, setMoving] = useState<FoodPlanEntry | null>(null);
-  const [commentsOpen, setCommentsOpen] = useState(false);
   const [zoom, setZoom] = useState<{ url: string; title: string } | null>(null);
   const [viewing, setViewing] = useState<{ recipeId: string; choose: ((recipeId: string) => void) | null } | null>(null);
 
@@ -300,22 +299,12 @@ export function WeekPanel({ workspaceId }: { workspaceId: string }) {
     return null;
   }
 
-  async function handleGenerate(mode: "empty" | "all", balance: "fiber" | "protein" | "light" | null = null) {
+  async function handleGenerate(
+    mode: "empty" | "all" | "day",
+    balance: "fiber" | "protein" | "light" | null = null,
+    day?: string,
+  ) {
     if (generateMode !== null || generate.isPending || trackedJob?.status === "running") {
-      return;
-    }
-    const confirmTitle =
-      balance === "fiber"
-        ? "Собрать заново с упором на клетчатку"
-        : balance === "protein"
-          ? "Собрать заново с упором на белок"
-          : balance === "light"
-            ? "Лёгкую неделю заново"
-            : "Собрать заново";
-    if (
-      mode === "all" &&
-      !(await host.showConfirm(`«${confirmTitle}» заменит все запланированные блюда недели с сегодняшнего дня. Продолжить?`))
-    ) {
       return;
     }
     setGenerateMode(mode);
@@ -323,7 +312,12 @@ export function WeekPanel({ workspaceId }: { workspaceId: string }) {
     try {
       const job = await generate.mutateAsync({
         params: { path: { id: workspaceId } },
-        body: { week: shownWeek, mode, ...(balance ? { balance } : {}) },
+        body: {
+          week: shownWeek,
+          mode: mode === "day" ? "all" : mode,
+          ...(balance ? { balance } : {}),
+          ...(day ? { day } : {}),
+        },
       });
       if (job && typeof job === "object" && "status" in job && job.status === "running") {
         setTrackedJob(job);
@@ -341,6 +335,16 @@ export function WeekPanel({ workspaceId }: { workspaceId: string }) {
       host.haptic("error");
       await host.showAlert(conflictMessage(cause) ?? `Не удалось собрать неделю: ${describeApiError(cause)}`);
       setGenerateMode(null);
+    }
+  }
+
+  function submitRebuild() {
+    setRebuildOpen(false);
+    const balance = rebuildBalance === "" ? null : rebuildBalance;
+    if (rebuildScope === "day") {
+      void handleGenerate("day", balance, shownDay);
+    } else {
+      void handleGenerate(entries.length > 0 ? "all" : "empty", balance);
     }
   }
 
@@ -493,53 +497,51 @@ export function WeekPanel({ workspaceId }: { workspaceId: string }) {
   const liveJob = jobQuery.data?.status === "running" ? jobQuery.data : trackedJob?.status === "running" ? trackedJob : null;
   const generatingMode = liveJob?.mode ?? generateMode ?? (generate.isPending ? entries.length > 0 ? "all" : "empty" : null);
   const generating = generatingMode !== null || liveJob !== null;
-  const generationLabel = liveJob?.stage ? liveJob.stage : generatingMode === "all" ? "Переделываем неделю…" : "Собираем неделю…";
+  const generationLabel = liveJob?.stage
+    ? liveJob.stage
+    : generateMode === "day" || generatingMode === "day"
+      ? "Переделываем день…"
+      : generatingMode === "all"
+        ? "Переделываем неделю…"
+        : "Собираем неделю…";
   const generationProgress = liveJob
     ? (shownProgress ?? liveJob.progress)
     : generating
       ? (shownProgress ?? 0.05)
       : null;
 
+  // (Re)building lives in the day's «↻ Пересобрать…» sheet, not here; the
+  // week menu only jumps back to the current week. An empty menu is not
+  // rendered at all (see the cluster below).
   function weekActionItems(): MenuItem[] {
-    const hasEntries = entries.length > 0;
-    const mode = hasEntries ? "all" : "empty";
-    return [
-      ...(!weekIsCurrent
-        ? [
-            {
-              label: "Сегодня",
-              onSelect: () => {
-                setWeek(null);
-                setSelectedDay(null);
-              },
-            } satisfies MenuItem,
-          ]
-        : []),
-      {
-        label: hasEntries ? "Собрать заново" : "Собрать неделю",
-        disabled: generating,
-        onSelect: () => void handleGenerate(mode),
-      },
-      {
-        label: hasEntries ? "Заново с упором на клетчатку" : "Неделя с упором на клетчатку",
-        disabled: generating,
-        onSelect: () => void handleGenerate(mode, "fiber"),
-      },
-      {
-        label: hasEntries ? "Заново с упором на белок" : "Неделя с упором на белок",
-        disabled: generating,
-        onSelect: () => void handleGenerate(mode, "protein"),
-      },
-      {
-        label: hasEntries ? "Лёгкую неделю заново" : "Лёгкая неделя",
-        disabled: generating,
-        onSelect: () => void handleGenerate(mode, "light"),
-      },
-    ];
+    return weekIsCurrent
+      ? []
+      : [
+          {
+            label: "Сегодня",
+            onSelect: () => {
+              setWeek(null);
+              setSelectedDay(null);
+            },
+          },
+        ];
   }
+
+  const weekMenuItems = weekActionItems();
 
   return (
     <div className="food-week">
+      {replacing ? (
+        <ReplaceSearch
+          workspaceId={workspaceId}
+          day={replacing.day}
+          slot={replacing.slot}
+          entry={entryBySlot.get(`${replacing.day}|${replacing.slot}`)}
+          onClose={closeDialogs}
+          onOpenRecipe={(recipeId, choose) => setViewing({ recipeId, choose })}
+        />
+      ) : (
+        <>
       <div className="food-week__head">
         <div className="food-week__pager" role="group" aria-label={`Неделя: ${weekRangeLabel(shownWeek)}`}>
           <button
@@ -616,7 +618,17 @@ export function WeekPanel({ workspaceId }: { workspaceId: string }) {
 
       {plan.isSuccess && entries.length === 0 && (
         <EmptyState title="Неделя пустая">
-          Нажмите «Собрать неделю» в меню «⋯» — подбор учтёт посуду, аллергии и время.
+          <span className="food-emptygen__text">Подбор учтёт посуду, аллергии и время.</span>
+          <Button
+            size="s"
+            variant="primary"
+            className="food-emptygen"
+            loading={generate.isPending}
+            disabled={generating}
+            onClick={() => void handleGenerate("empty")}
+          >
+            Собрать неделю
+          </Button>
         </EmptyState>
       )}
 
@@ -645,6 +657,19 @@ export function WeekPanel({ workspaceId }: { workspaceId: string }) {
                 <span>Перекус</span>
               </button>
             )}
+            <Button
+              variant="outline"
+              block
+              className="food-rebuild-btn"
+              disabled={generating}
+              onClick={() => {
+                setRebuildScope("day");
+                setRebuildBalance("");
+                setRebuildOpen(true);
+              }}
+            >
+              ↻ Пересобрать…
+            </Button>
           </section>
 
           {plan.data && entries.length > 0 && (
@@ -671,35 +696,26 @@ export function WeekPanel({ workspaceId }: { workspaceId: string }) {
           )}
 
           <div className="food-cluster">
-            <Menu label="Действия недели" items={weekActionItems()} triggerClassName="food-cluster__menu-btn" />
-            <button
-              type="button"
-              className="food-cluster__btn"
-              aria-label="Комментарий к дню"
-              onClick={() => setCommentsOpen(true)}
-            >
-              <IconEdit size={20} aria-hidden="true" />
-            </button>
-            <VoiceMic workspaceId={workspaceId} screen="week" week={shownWeek} variant="fab" />
+            {weekMenuItems.length > 0 && (
+              <Menu label="Действия недели" items={weekMenuItems} triggerClassName="food-cluster__menu-btn" />
+            )}
           </div>
 
-          {commentsOpen && (
-            <Sheet title={dayHeading(shownDay)} onClose={() => setCommentsOpen(false)}>
-              <DayComments workspaceId={workspaceId} day={shownDay} comments={comments.data?.items ?? []} />
-            </Sheet>
+          {rebuildOpen && (
+            <RebuildSheet
+              scope={rebuildScope}
+              balance={rebuildBalance}
+              busy={generate.isPending}
+              onScope={setRebuildScope}
+              onBalance={setRebuildBalance}
+              onClose={() => setRebuildOpen(false)}
+              onSubmit={submitRebuild}
+            />
           )}
         </>
       )}
 
-      {replacing && (
-        <ReplaceDialog
-          workspaceId={workspaceId}
-          day={replacing.day}
-          slot={replacing.slot}
-          entry={entryBySlot.get(`${replacing.day}|${replacing.slot}`)}
-          onClose={closeDialogs}
-          onOpenRecipe={(recipeId, choose) => setViewing({ recipeId, choose })}
-        />
+        </>
       )}
       {cooking && <CookedDialog workspaceId={workspaceId} entry={cooking} onClose={closeDialogs} onCooked={(done) => {
         setCooking(null);
@@ -719,7 +735,7 @@ export function WeekPanel({ workspaceId }: { workspaceId: string }) {
         <RecipeView
           workspaceId={workspaceId}
           recipeId={viewing.recipeId}
-          chooseLabel="Поставить в слот"
+          chooseLabel="Выбрать"
           onChoose={(chosen) => {
             const choose = viewing.choose;
             setViewing(null);

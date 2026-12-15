@@ -24,6 +24,7 @@ const (
 	toolFoodShoppingList = "food_shopping_list"
 	toolFoodPrefsGet     = "food_prefs_get"
 	toolFoodPropose      = "food_propose"
+	toolFoodImportURL    = "food_import_url"
 )
 
 // Output limits of the read tools (DESIGN §9). They keep one answer small
@@ -107,6 +108,12 @@ func (f *Feature) registerMCP(server *mcpserver.Server) {
 			"Чужие заметки и уведомления не отдаются. Ничего не меняет.",
 		Annotations: foodReadAnnotations("Настройки"),
 	}, f.mcpPrefsGet)
+
+	mcpserver.AddTool(server, &mcp.Tool{
+		Name: toolFoodImportURL, Title: "Рецепт по ссылке",
+		Description: "Импортировать рецепт по ссылке: сервер сам скачивает страницу (при необходимости — через браузер), разбирает разметку schema.org/Recipe или текст страницы, скачивает фото и привязывает ингредиенты к справочнику. Создаётся личный рецепт пространства в состоянии проверки: верните человеку ссылку review_url на экран проверки, а не разбирайте страницу сами. Импорт идёт в фоне; состояние — food_recipe_get по recipe_id (import_status).",
+		Annotations: foodProposeAnnotations("Рецепт по ссылке"),
+	}, f.mcpImportURL)
 
 	mcpserver.AddTool(server, &mcp.Tool{
 		Name: toolFoodPropose, Title: "Предложить изменения",
@@ -531,7 +538,7 @@ type foodPrefsGetOutput struct {
 	ServingsAuto    bool             `json:"servings_auto" jsonschema:"порции равны числу участников"`
 	WeekdayMaxMin   int              `json:"weekday_max_min" jsonschema:"лимит минут в будни"`
 	WeekendMaxMin   int              `json:"weekend_max_min" jsonschema:"лимит минут в выходные"`
-	BreakfastMaxMin int              `json:"breakfast_max_min" jsonschema:"лимит минут на завтрак; рецепты без известного времени на завтрак не предлагаются"`
+	BreakfastMaxMin int              `json:"breakfast_max_min" jsonschema:"лимит минут на завтрак; рецепты без известного времени на завтрак предлагаются только если избранные или любимые известные"`
 	FiberGoalG      *int             `json:"fiber_goal_g" jsonschema:"цель по клетчатке в день, г на порцию; null — цели нет, подбор клетчатку не учитывает"`
 	AgentPlanner    bool             `json:"agent_planner" jsonschema:"ИИ-планировщик включён для пространства: Hermes распределяет блюда по неделе, Go проверяет каждое назначение"`
 	AgentConfigured bool             `json:"agent_configured" jsonschema:"агент настроен на сервере (FOOD_AGENT_*); иначе ИИ-планировщик не действует"`
@@ -1059,4 +1066,36 @@ func foodMCPError(err error) error {
 	default:
 		return fmt.Errorf("food operation failed: %w", err)
 	}
+}
+
+// --- import_url --------------------------------------------------------------
+
+type foodImportURLInput struct {
+	foodSpace
+	URL string `json:"url" jsonschema:"ссылка на страницу рецепта (http или https)"`
+}
+
+type foodImportURLOutput struct {
+	JobID     string  `json:"job_id" jsonschema:"id задания импорта"`
+	RecipeID  *string `json:"recipe_id,omitempty" jsonschema:"id созданного рецепта пространства"`
+	State     string  `json:"state" jsonschema:"состояние задания: pending, running, awaiting_review, failed или done"`
+	Step      string  `json:"step" jsonschema:"текущий шаг: fetch, parse, photos, match или review"`
+	ReviewURL *string `json:"review_url,omitempty" jsonschema:"ссылка на экран проверки рецепта в приложении; пусто, если адрес приложения не настроен"`
+}
+
+func (f *Feature) mcpImportURL(ctx context.Context, _ *mcp.CallToolRequest, in foodImportURLInput) (*mcp.CallToolResult, foodImportURLOutput, error) {
+	user, ws, err := f.foodAccess(ctx, auth.ScopeFoodPropose, in.Space)
+	if err != nil {
+		return nil, foodImportURLOutput{}, err
+	}
+	job, err := f.service.ImportRecipeURL(ctx, user, ws, in.URL)
+	if err != nil {
+		return nil, foodImportURLOutput{}, foodMCPError(err)
+	}
+	out := foodImportURLOutput{JobID: job.ID, RecipeID: job.RecipeID, State: job.State, Step: job.Step}
+	if job.RecipeID != nil && f.service.webAppURL != "" {
+		link := f.service.webAppURL + "food/recipe/" + *job.RecipeID + "?review=1"
+		out.ReviewURL = &link
+	}
+	return nil, out, nil
 }

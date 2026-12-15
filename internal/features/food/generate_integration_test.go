@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/maksimkurb/cublyverse/internal/features/food"
+	"github.com/maksimkurb/cublyverse/internal/store/db"
 	"github.com/maksimkurb/cublyverse/internal/workspace"
 )
 
@@ -76,6 +77,7 @@ type genRecipeOpts struct {
 	Protein  string
 	Cuisine  string
 	Course   []string
+	Rubrics  []string
 	Labels   []string
 	Rating   float64
 	Views    int64
@@ -107,10 +109,10 @@ func (f *genFixture) recipe(t testing.TB, key string, o genRecipeOpts) {
 	}
 	var id string
 	err := f.st.Pool().QueryRow(context.Background(),
-		`INSERT INTO food_recipes (source, source_id, title, servings, total_min, dish_type, protein_kind, cuisine, course, labels, rating_bayes, rating_count, views, fat, fiber, protein, kcal, allergens, all_matched, dedupe_key)
-		 VALUES ('manual', $1, $2, 4, $3, $4, $5, $6, $7, $8, $9, 10, $10, $11, $12, $13, $14, $15, $16, $17) RETURNING id::text`,
+		`INSERT INTO food_recipes (source, source_id, title, servings, total_min, dish_type, protein_kind, cuisine, course, labels, rating_bayes, rating_count, views, fat, fiber, protein, kcal, allergens, all_matched, dedupe_key, source_rubrics)
+		 VALUES ('manual', $1, $2, 4, $3, $4, $5, $6, $7, $8, $9, 10, $10, $11, $12, $13, $14, $15, $16, $17, $18) RETURNING id::text`,
 		key, o.Title, o.TotalMin, o.Dish, o.Protein, cuisine, course, orStrings(o.Labels),
-		o.Rating, o.Views, o.Fat, o.Fiber, o.ProteinG, o.Kcal, orStrings(o.Allergy), matched, nullKey(o.Key)).Scan(&id)
+		o.Rating, o.Views, o.Fat, o.Fiber, o.ProteinG, o.Kcal, orStrings(o.Allergy), matched, nullKey(o.Key), orStrings(o.Rubrics)).Scan(&id)
 	if err != nil {
 		t.Fatalf("insert recipe %s: %v", key, err)
 	}
@@ -394,6 +396,90 @@ func TestGenerateModes(t *testing.T) {
 	}
 }
 
+func TestGenerateDayScope(t *testing.T) {
+	f := newGenFixture(t, time.Date(2026, 12, 14, 9, 0, 0, 0, time.UTC)) // Monday
+	f.baseWeek(t)
+	ctx := context.Background()
+	// A full week first: Monday lunch is a soup cook-ahead, Tuesday lunch
+	// one of its leftovers.
+	f.generate(t, food.GenerateEmpty, seed64(7))
+	tueLunch := f.entryAt(t, "2026-12-15", "lunch")
+	if tueLunch == nil || tueLunch.CookMode != food.CookModeLeftover {
+		t.Fatalf("Tuesday lunch = %+v, want a leftover of Monday", tueLunch)
+	}
+	wedLunch := f.entryAt(t, "2026-12-16", "lunch")
+	if wedLunch == nil {
+		t.Fatal("no Wednesday lunch after the week run")
+	}
+	// Wednesday dinner is cooked history; Tuesday dinner is a planned soup (not
+	// in the dinner pool, so a rewrite always changes it) the scoped run may
+	// replace.
+	if _, err := f.svc.CookPlanSlot(ctx, f.owner, f.space, "2026-12-16", "dinner", food.CookInput{}); err != nil {
+		t.Fatalf("cook Wednesday dinner: %v", err)
+	}
+	cookedWed := f.entryAt(t, "2026-12-16", "dinner")
+	existingTueDinner := f.entryAt(t, "2026-12-15", "dinner")
+	if existingTueDinner == nil {
+		t.Fatal("no Tuesday dinner after the week run")
+	}
+	tueDinner, err := f.svc.SetPlanSlot(ctx, f.owner, f.space, "2026-12-15", "dinner", f.recipes["soup-beef"], nil, &existingTueDinner.Version, false, nil)
+	if err != nil {
+		t.Fatalf("prefill Tuesday dinner: %v", err)
+	}
+	// A day outside the week is a client error, sync and async alike.
+	for _, day := range []string{"2026-12-13", "2026-12-21"} {
+		_, err := f.svc.GeneratePlan(ctx, f.owner, f.space, food.GenerateInput{Week: f.week(), Day: day, Mode: food.GenerateAll})
+		var ve *food.ValidationError
+		if !errors.As(err, &ve) {
+			t.Errorf("day %s: err = %v, want a validation error", day, err)
+		}
+	}
+	if _, _, err := f.svc.StartGenerationJob(ctx, f.owner, f.space, food.GenerateInput{Week: f.week(), Day: "2026-12-21", Mode: food.GenerateAll}); err == nil {
+		t.Error("StartGenerationJob accepted a day outside the week")
+	}
+	// Mode empty scoped to Tuesday fills its empty slots but keeps the
+	// planned Tuesday dinner.
+	g, err := f.svc.GeneratePlan(ctx, f.owner, f.space, food.GenerateInput{Week: f.week(), Day: "2026-12-15", Mode: food.GenerateEmpty, Seed: seed64(11)})
+	if err != nil {
+		t.Fatalf("day-scoped empty run: %v", err)
+	}
+	for _, e := range g.Entries {
+		if e.Day != "2026-12-15" {
+			t.Errorf("day-scoped run wrote %s %s, want Tuesday only", e.Day, e.Slot)
+		}
+	}
+	if got := f.entryAt(t, "2026-12-15", "dinner"); got == nil || got.RecipeID == nil || *got.RecipeID != *tueDinner.RecipeID {
+		t.Errorf("day-scoped empty run replaced the planned Tuesday dinner: %+v", got)
+	}
+	// Mode all scoped to Tuesday rewrites its planned dinner but leaves the
+	// leftover lunch (its cook is Monday) and every other day untouched.
+	g, err = f.svc.GeneratePlan(ctx, f.owner, f.space, food.GenerateInput{Week: f.week(), Day: "2026-12-15", Mode: food.GenerateAll, Seed: seed64(12)})
+	if err != nil {
+		t.Fatalf("day-scoped all run: %v", err)
+	}
+	for _, e := range g.Entries {
+		if e.Day != "2026-12-15" {
+			t.Errorf("day-scoped run wrote %s %s, want Tuesday only", e.Day, e.Slot)
+		}
+		if e.Slot == "lunch" {
+			t.Errorf("day-scoped run rewrote the Tuesday leftover lunch: %+v", e)
+		}
+	}
+	if got := f.entryAt(t, "2026-12-15", "dinner"); got == nil || got.Version <= tueDinner.Version {
+		t.Errorf("mode all did not rewrite the planned Tuesday dinner: %+v (was version %d)", got, tueDinner.Version)
+	}
+	if got := f.entryAt(t, "2026-12-15", "lunch"); got == nil || got.CookMode != food.CookModeLeftover || got.Version != tueLunch.Version ||
+		got.RecipeID == nil || tueLunch.RecipeID == nil || *got.RecipeID != *tueLunch.RecipeID {
+		t.Errorf("day-scoped run touched the leftover Tuesday lunch: %+v (was %+v)", got, tueLunch)
+	}
+	if got := f.entryAt(t, "2026-12-16", "lunch"); got == nil || got.Version != wedLunch.Version {
+		t.Errorf("day-scoped run touched Wednesday lunch: %+v", got)
+	}
+	if got := f.entryAt(t, "2026-12-16", "dinner"); got == nil || got.Status != food.PlanCooked || got.Version != cookedWed.Version {
+		t.Errorf("day-scoped run touched the cooked Wednesday dinner: %+v", got)
+	}
+}
+
 func TestGenerateNoRepeats(t *testing.T) {
 	f := newGenFixture(t, time.Date(2026, 12, 14, 9, 0, 0, 0, time.UTC))
 	f.ingredient(t, "говядина", "meat_fish", nil, "beef", false)
@@ -485,7 +571,7 @@ func TestGenerateSafety(t *testing.T) {
 			t.Fatalf("unsafe dish placed at %s %s", e.Day, e.Slot)
 		}
 	}
-	alts, err := f.svc.SlotAlternatives(ctx, f.owner, f.space, "2026-12-14", "breakfast", seed64(31))
+	alts, err := f.svc.SlotAlternativesWithLimit(ctx, f.owner, f.space, "2026-12-14", "breakfast", seed64(31), 10)
 	if err != nil {
 		t.Fatalf("alternatives: %v", err)
 	}
@@ -731,6 +817,26 @@ func TestGenerateAlternatives(t *testing.T) {
 				t.Errorf("protein %q twice in alternatives", a.ProteinKind)
 			}
 			seen[a.ProteinKind] = true
+		}
+	}
+	// A larger limit returns more than the classic three, without repeats.
+	many, err := f.svc.SlotAlternativesWithLimit(ctx, f.owner, f.space, "2026-12-14", "dinner", seed64(91), 8)
+	if err != nil {
+		t.Fatalf("alternatives with limit: %v", err)
+	}
+	if len(many.Items) <= 3 || len(many.Items) > 8 {
+		t.Fatalf("alternatives with limit = %d, want more than 3 and at most 8", len(many.Items))
+	}
+	seenMany := map[string]bool{}
+	for _, a := range many.Items {
+		if seenMany[a.RecipeID] {
+			t.Fatalf("candidate %q twice with a larger limit", a.RecipeID)
+		}
+		seenMany[a.RecipeID] = true
+	}
+	for _, bad := range []int{-1, 51} {
+		if _, err := f.svc.SlotAlternativesWithLimit(ctx, f.owner, f.space, "2026-12-14", "dinner", seed64(91), bad); err == nil {
+			t.Errorf("alternatives with limit %d = nil error, want invalid", bad)
 		}
 	}
 	// The standing dish is excluded from its own replacements.
@@ -1096,6 +1202,190 @@ func presetMondayTitle(t *testing.T, balance, targetTitle string, targetProt, ta
 		t.Fatalf("balance=%q: no Monday breakfast entry", balance)
 	}
 	return entry.Title
+}
+
+// TestBreakfastAlternativesPoolRules pins the breakfast pool through the
+// service: no bake, no non-sandwich snacks, sandwiches (rubric «Бутерброды»)
+// allowed, nothing over the default 20-minute breakfast limit, unknown
+// time only for favourites — and raising breakfast_max_min admits the
+// 25-minute porridge without admitting the rest.
+func TestBreakfastAlternativesPoolRules(t *testing.T) {
+	f := newGenFixture(t, time.Date(2026, 12, 14, 9, 0, 0, 0, time.UTC))
+	f.ingredient(t, "молоко", "dairy", nil, "none", false)
+	ten, fifteen, twentyFive, sixty := 10, 15, 25, 60
+	lines := []genLine{{Ing: "молоко", Raw: "молоко 200 мл"}}
+	f.recipe(t, "baguette", genRecipeOpts{Title: "Багет французский", Dish: "bake", Protein: "none", Rating: 5.0, Views: 900, TotalMin: &ten, Equip: []string{"stove"}, Lines: lines, Key: "багет:x1"})
+	f.recipe(t, "carrot", genRecipeOpts{Title: "Морковь по-корейски", Dish: "snack", Protein: "none", Rating: 4.9, Views: 800, TotalMin: &ten, Rubrics: []string{"Закуски"}, Equip: []string{"stove"}, Lines: lines, Key: "морковь корейски:x2"})
+	f.recipe(t, "sandwich", genRecipeOpts{Title: "Запечённый батон с сыром", Dish: "snack", Protein: "none", Rating: 4.6, Views: 700, TotalMin: &fifteen, Rubrics: []string{"Закуски", "Бутерброды"}, Equip: []string{"stove"}, Lines: lines, Key: "батон сыр:x3"})
+	f.recipe(t, "long-porridge", genRecipeOpts{Title: "Каша долгая", Dish: "porridge", Protein: "none", Rating: 4.95, Views: 850, TotalMin: &sixty, Equip: []string{"stove"}, Lines: lines, Key: "каша долгая:x4"})
+	f.recipe(t, "slow-porridge", genRecipeOpts{Title: "Каша медленная", Dish: "porridge", Protein: "none", Rating: 4.4, Views: 600, TotalMin: &twentyFive, Equip: []string{"stove"}, Lines: lines, Key: "каша медленная:x5"})
+	f.recipe(t, "quick-porridge", genRecipeOpts{Title: "Каша быстрая", Dish: "porridge", Protein: "none", Rating: 4.5, Views: 500, TotalMin: &fifteen, Equip: []string{"stove"}, Lines: lines, Key: "каша быстрая:x6"})
+	f.recipe(t, "unknown-plain", genRecipeOpts{Title: "Омлет с сыром", Dish: "breakfast", Protein: "egg", Rating: 4.8, Views: 750, Equip: []string{"stove"}, Lines: lines, Key: "омлет сыр:x7"})
+	f.recipe(t, "fav-unknown", genRecipeOpts{Title: "Омлет домашний", Dish: "breakfast", Protein: "egg", Rating: 4.7, Views: 650, Equip: []string{"stove"}, Lines: lines, Key: "омлет домашний:x8"})
+	f.meals(t, []string{"breakfast"}, []string{"breakfast"})
+	ctx := context.Background()
+	if err := f.svc.SetFavorite(ctx, f.owner, f.space, f.recipes["fav-unknown"]); err != nil {
+		t.Fatal(err)
+	}
+	altIDs := func() (map[string]food.PlanAlternative, map[string]bool) {
+		alts, err := f.svc.SlotAlternativesWithLimit(ctx, f.owner, f.space, "2026-12-14", "breakfast", seed64(31), 10)
+		if err != nil {
+			t.Fatalf("SlotAlternatives: %v", err)
+		}
+		byRecipe, ids := map[string]food.PlanAlternative{}, map[string]bool{}
+		for _, a := range alts.Items {
+			byRecipe[a.RecipeID] = a
+			ids[a.RecipeID] = true
+		}
+		return byRecipe, ids
+	}
+	byRecipe, ids := altIDs()
+	for _, key := range []string{"sandwich", "quick-porridge", "fav-unknown"} {
+		if !ids[f.recipes[key]] {
+			t.Errorf("breakfast alternatives miss %s (%s): %v", key, f.recipes[key], ids)
+		}
+	}
+	for _, key := range []string{"baguette", "carrot", "long-porridge", "slow-porridge", "unknown-plain"} {
+		if ids[f.recipes[key]] {
+			t.Errorf("breakfast alternatives include %s (%s)", key, f.recipes[key])
+		}
+	}
+	// The favourite with unknown time explains itself in the reasons.
+	explained := false
+	for _, r := range byRecipe[f.recipes["fav-unknown"]].Reasons {
+		if r == "избранное блюдо без известного времени" {
+			explained = true
+		}
+	}
+	if !explained {
+		t.Errorf("favourite reasons = %v, want the unknown-time explanation", byRecipe[f.recipes["fav-unknown"]].Reasons)
+	}
+	// Raising the breakfast limit admits the 25-minute porridge only.
+	if _, err := f.svc.UpdatePrefs(ctx, f.owner, f.space, food.PrefsPatch{BreakfastMaxMin: ptrInt(30)}); err != nil {
+		t.Fatal(err)
+	}
+	_, ids = altIDs()
+	if !ids[f.recipes["slow-porridge"]] {
+		t.Error("25-minute porridge not admitted by breakfast_max_min=30")
+	}
+	for _, key := range []string{"baguette", "carrot", "long-porridge", "unknown-plain"} {
+		if ids[f.recipes[key]] {
+			t.Errorf("breakfast alternatives at limit 30 include %s", key)
+		}
+	}
+}
+
+// TestLunchDinnerAlternativesNoSalads pins the lunch/dinner pools through
+// the service: no salads, soups only at lunch.
+func TestLunchDinnerAlternativesNoSalads(t *testing.T) {
+	f := newGenFixture(t, time.Date(2026, 12, 14, 9, 0, 0, 0, time.UTC))
+	f.ingredient(t, "говядина", "meat_fish", nil, "beef", false)
+	ten := 10
+	lines := []genLine{{Ing: "говядина", Raw: "говядина 300 г"}}
+	f.recipe(t, "salad", genRecipeOpts{Title: "Винегрет", Dish: "salad", Protein: "none", Rating: 5.0, Views: 900, TotalMin: &ten, Equip: []string{"stove"}, Lines: lines, Key: "винегрет:x1"})
+	f.recipe(t, "soup", genRecipeOpts{Title: "Борщ", Dish: "soup", Protein: "beef", Rating: 4.0, Views: 800, TotalMin: &ten, Equip: []string{"stove"}, Lines: lines, Key: "борщ:x2"})
+	f.recipe(t, "main", genRecipeOpts{Title: "Жаркое", Dish: "main", Protein: "chicken", Rating: 4.1, Views: 700, TotalMin: &ten, Equip: []string{"stove"}, Lines: lines, Key: "жаркое:x3"})
+	f.recipe(t, "stew", genRecipeOpts{Title: "Рагу", Dish: "stew", Protein: "pork", Rating: 4.2, Views: 600, TotalMin: &ten, Equip: []string{"stove"}, Lines: lines, Key: "рагу:x4"})
+	f.meals(t, []string{"lunch", "dinner"}, []string{"lunch", "dinner"})
+	ctx := context.Background()
+	idsOf := func(slot string) map[string]bool {
+		alts, err := f.svc.SlotAlternatives(ctx, f.owner, f.space, "2026-12-14", slot, seed64(41))
+		if err != nil {
+			t.Fatalf("SlotAlternatives %s: %v", slot, err)
+		}
+		ids := map[string]bool{}
+		for _, a := range alts.Items {
+			ids[a.RecipeID] = true
+		}
+		return ids
+	}
+	lunch := idsOf("lunch")
+	if lunch[f.recipes["salad"]] {
+		t.Error("salad offered at lunch")
+	}
+	for _, key := range []string{"soup", "main", "stew"} {
+		if !lunch[f.recipes[key]] {
+			t.Errorf("lunch alternatives miss %s", key)
+		}
+	}
+	dinner := idsOf("dinner")
+	if dinner[f.recipes["salad"]] {
+		t.Error("salad offered at dinner")
+	}
+	if dinner[f.recipes["soup"]] {
+		t.Error("soup offered at dinner")
+	}
+	for _, key := range []string{"main", "stew"} {
+		if !dinner[f.recipes[key]] {
+			t.Errorf("dinner alternatives miss %s", key)
+		}
+	}
+}
+
+// TestSuggestPoolQueryBreakfastFilter pins the SQL pool cut for breakfast:
+// behind 2005 higher-rated non-sandwich snacks, the quick porridge, the
+// rubric sandwich and the favourite with unknown time still reach the
+// best-2000 pool, while the long porridge and the snacks do not.
+func TestSuggestPoolQueryBreakfastFilter(t *testing.T) {
+	f := newGenFixture(t, time.Date(2026, 12, 14, 9, 0, 0, 0, time.UTC))
+	f.ingredient(t, "молоко", "dairy", nil, "none", false)
+	ten, fifteen, sixty := 10, 15, 60
+	lines := []genLine{{Ing: "молоко", Raw: "молоко 200 мл"}}
+	f.recipe(t, "quick-porridge", genRecipeOpts{Title: "Каша быстрая", Dish: "porridge", Protein: "none", Rating: 1.0, Views: 10, TotalMin: &fifteen, Equip: []string{"stove"}, Lines: lines, Key: "каша быстрая:pool"})
+	f.recipe(t, "sandwich", genRecipeOpts{Title: "Запечённый батон с сыром", Dish: "snack", Protein: "none", Rating: 1.1, Views: 11, TotalMin: &ten, Rubrics: []string{"Закуски", "Бутерброды"}, Equip: []string{"stove"}, Lines: lines, Key: "батон сыр:pool"})
+	f.recipe(t, "long-porridge", genRecipeOpts{Title: "Каша долгая", Dish: "porridge", Protein: "none", Rating: 4.9, Views: 900, TotalMin: &sixty, Equip: []string{"stove"}, Lines: lines, Key: "каша долгая:pool"})
+	f.recipe(t, "fav-unknown", genRecipeOpts{Title: "Омлет домашний", Dish: "breakfast", Protein: "egg", Rating: 1.2, Views: 12, Equip: []string{"stove"}, Lines: lines, Key: "омлет домашний:pool"})
+	// 2005 higher-rated non-sandwich snacks would fill a plain rating cut.
+	f.exec(t, `INSERT INTO food_recipes (source, source_id, title, servings, total_min, dish_type, protein_kind, cuisine, course, labels, rating_bayes, rating_count, views, allergens, all_matched, source_rubrics)
+		SELECT 'manual', 'bulkpool-' || g, 'Закуска номер ' || g, 4, 10, 'snack', 'none', 'russian', '{}', '{}', 5.0, 10, g, '{}', true, ARRAY['Закуски']
+		FROM generate_series(1, 2005) AS g`)
+	ctx := context.Background()
+	if err := f.svc.SetFavorite(ctx, f.owner, f.space, f.recipes["fav-unknown"]); err != nil {
+		t.Fatal(err)
+	}
+	wid, err := workspace.ParseID(f.space)
+	if err != nil {
+		t.Fatal(err)
+	}
+	maxMin := int32(20)
+	rows, err := f.st.Queries().ListSuggestCandidates(ctx, db.ListSuggestCandidatesParams{
+		WorkspaceID: wid, DishTypes: food.MealDishTypes[food.MealBreakfast],
+		HasAllergy: false, Allergens: []string{}, NeverIds: []pgtype.UUID{},
+		Equipment: []string{"stove", "oven", "blender", "mixer"},
+		PoolLimit: 2000, MaxMin: &maxMin, SandwichOnly: true,
+	})
+	if err != nil {
+		t.Fatalf("ListSuggestCandidates: %v", err)
+	}
+	ids := map[string]bool{}
+	for _, r := range rows {
+		ids[workspace.FormatID(r.ID)] = true
+	}
+	for _, key := range []string{"quick-porridge", "sandwich", "fav-unknown"} {
+		if !ids[f.recipes[key]] {
+			t.Errorf("pool misses %s behind the bulk snacks", key)
+		}
+	}
+	if ids[f.recipes["long-porridge"]] {
+		t.Error("pool includes the 60-minute porridge at a 20-minute breakfast cut")
+	}
+	if len(rows) >= 2000 {
+		t.Errorf("pool returned %d rows, want the bulk snacks filtered out before the cut", len(rows))
+	}
+	for _, r := range rows {
+		if r.DishType == "snack" && r.ID != mustUUID(t, f.recipes["sandwich"]) {
+			t.Errorf("non-sandwich snack reached the pool: %s", r.Title)
+		}
+	}
+}
+
+func mustUUID(t testing.TB, s string) pgtype.UUID {
+	t.Helper()
+	id, err := workspace.ParseID(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return id
 }
 
 func floatp(v float64) *float64 { return &v }

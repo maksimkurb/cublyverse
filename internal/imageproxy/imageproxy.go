@@ -120,6 +120,13 @@ func newProxy(key []byte, logger *slog.Logger, control func(network, address str
 	}
 }
 
+// PublicDialControl is the dial control that refuses connections to anything
+// but a public address on a web port; other server-side fetchers (the recipe
+// URL import) reuse it so the SSRF policy lives in one place.
+func PublicDialControl(network, address string, c syscall.RawConn) error {
+	return publicOnly(network, address, c)
+}
+
 // publicOnly refuses connections to anything but a public address on a web
 // port.
 func publicOnly(_, address string, _ syscall.RawConn) error {

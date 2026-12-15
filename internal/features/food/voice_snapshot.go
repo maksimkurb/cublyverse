@@ -40,6 +40,7 @@ type voicePlanEntry struct {
 }
 
 type voicePantryRow struct {
+	ID        string   `json:"id"`
 	Name      string   `json:"name"`
 	Qty       *float64 `json:"qty,omitempty"`
 	Unit      string   `json:"unit,omitempty"`
@@ -176,7 +177,7 @@ func voicePantry(items []PantryItem) []voicePantryRow {
 	out := make([]voicePantryRow, 0, len(items))
 	for _, it := range items {
 		row := voicePantryRow{
-			Name: it.Name, Level: it.Level, Location: it.Location,
+			ID: workspace.FormatID(it.ID), Name: it.Name, Level: it.Level, Location: it.Location,
 		}
 		if it.Qty != nil {
 			row.Qty = it.Qty

@@ -114,6 +114,21 @@ const (
 	STTProtocolWyoming = "wyoming"
 )
 
+// Tool protocols of FOOD_AGENT_TOOLS (the WebSocket voice dialog, DESIGN §7).
+const (
+	// FoodAgentToolsAuto is the default: the service reads the endpoint's
+	// /v1/capabilities and uses OpenAI tools only where client tools are
+	// passed through (a plain OpenAI-compatible provider), else text.
+	FoodAgentToolsAuto = "auto"
+	// FoodAgentToolsText: the model answers in plain streamed
+	// text and proposes changes in a fenced ```proposal block. Providers
+	// like the Hermes gateway stream text but ignore client OpenAI tools.
+	FoodAgentToolsText = "text"
+	// FoodAgentToolsOpenAI uses OpenAI client tools (food_* tool calls) for
+	// providers that pass them through.
+	FoodAgentToolsOpenAI = "openai"
+)
+
 // LLMEndpoint is one OpenAI-compatible endpoint: BaseURL without "/v1".
 type LLMEndpoint struct {
 	BaseURL string
@@ -151,10 +166,21 @@ type FoodConfig struct {
 	// PlannerTimeout bounds one agent-planning call (FOOD_AGENT_PLANNER_TIMEOUT);
 	// zero falls back to DefaultFoodPlannerTimeout in the planner client.
 	PlannerTimeout time.Duration
+	// ImportBrowserURL/ImportBrowserKey configure the Camofox browser
+	// fallback of the recipe-from-link import (FOOD_IMPORT_BROWSER_URL,
+	// FOOD_IMPORT_BROWSER_KEY): when a site refuses plain HTTP, the page is
+	// opened in a real browser tab and the rendered HTML is parsed. Both
+	// optional; without the URL the fetch step fails with a clear message.
+	ImportBrowserURL string
+	ImportBrowserKey string
 	// AgentProfile is an optional Hermes gateway profile name
 	// (FOOD_AGENT_PROFILE): the food agent clients then call
 	// {Agent.BaseURL}/p/{profile}/v1/... with the profile-scoped API key.
 	AgentProfile string
+	// AgentTools selects how the voice dialog proposes changes:
+	// FoodAgentToolsText (default, a ```proposal fence in plain text) or
+	// FoodAgentToolsOpenAI (OpenAI client tools).
+	AgentTools string
 }
 
 // VoiceEnabled reports whether both the STT and the agent endpoints are set;
@@ -268,6 +294,7 @@ func foodFromEnv(getenv func(string) string, publicBaseURL string) (FoodConfig, 
 		},
 		ImportSync:   strings.TrimSpace(getenv("FOOD_IMPORT_SYNC")) == "1",
 		STTProtocol:  defaultString(strings.ToLower(strings.TrimSpace(getenv("FOOD_STT_PROTOCOL"))), STTProtocolOpenAI),
+		AgentTools:   defaultString(strings.ToLower(strings.TrimSpace(getenv("FOOD_AGENT_TOOLS"))), FoodAgentToolsAuto),
 		AgentTimeout: DefaultFoodAgentTimeout,
 	}
 	sttTimeout, err := durationFromEnv(getenv, "FOOD_STT_TIMEOUT", DefaultFoodSTTTimeout)
@@ -306,6 +333,8 @@ func foodFromEnv(getenv func(string) string, publicBaseURL string) (FoodConfig, 
 		agent += " (+" + publicBaseURL + ")"
 	}
 	f.ImportUserAgent = defaultString(getenv("FOOD_IMPORT_USER_AGENT"), agent)
+	f.ImportBrowserURL = trimBaseURL(getenv("FOOD_IMPORT_BROWSER_URL"))
+	f.ImportBrowserKey = strings.TrimSpace(getenv("FOOD_IMPORT_BROWSER_KEY"))
 	return f, nil
 }
 
@@ -404,6 +433,14 @@ func (c Config) Validate() error {
 	}
 	if c.Food.AgentProfile != "" && !validAgentProfile(c.Food.AgentProfile) {
 		problems = append(problems, "FOOD_AGENT_PROFILE must be a profile name (a-z, 0-9, -, _) when set")
+	}
+	switch c.Food.AgentTools {
+	case FoodAgentToolsAuto, FoodAgentToolsText, FoodAgentToolsOpenAI, "":
+	default:
+		problems = append(problems, fmt.Sprintf("FOOD_AGENT_TOOLS must be %q, %q or %q, got %q", FoodAgentToolsAuto, FoodAgentToolsText, FoodAgentToolsOpenAI, c.Food.AgentTools))
+	}
+	if c.Food.ImportBrowserURL != "" && !isAbsoluteHTTPURL(c.Food.ImportBrowserURL) {
+		problems = append(problems, "FOOD_IMPORT_BROWSER_URL must be an absolute http(s) URL")
 	}
 	if c.Food.ImportDelay != 0 && c.Food.ImportDelay < MinFoodImportDelay {
 		problems = append(problems, "FOOD_IMPORT_DELAY must be at least 2s")

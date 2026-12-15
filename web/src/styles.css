@@ -88,6 +88,26 @@
   --border: 1.5px solid var(--line);
   --lift: 3px 3px 0 var(--line);
 
+  /* One stacking scale for floating layers: FAB below cook mode below the
+     sheets; menus above every floating button; toasts and the lightbox on
+     top. Never compare raw numbers from different features again. */
+  --z-nav: 1;
+  --z-fab: 40;
+  --z-cluster: 50;
+  --z-cook: 60;
+  --z-menu-backdrop: 64;
+  --z-menu: 65;
+  --z-sheet-backdrop: 70;
+  --z-sheet: 71;
+  --z-toast: 80;
+  --z-lightbox: 90;
+
+  /* Voice FAB of the food shell: 56px round button, 16px from the edge and
+     from the bottom tab bar (the .cv-nav box is 76px + safe-area tall). */
+  --food-fab-size: 56px;
+  --food-fab-gap: 16px;
+  --food-tabbar-height: 76px;
+
   --font-display: "Unbounded", "Onest", system-ui, sans-serif;
   --font-text: "Onest", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
@@ -523,13 +543,13 @@ ul {
 .cv-sheet__backdrop {
   position: fixed;
   inset: 0;
-  z-index: 70;
+  z-index: var(--z-sheet-backdrop);
   background: var(--backdrop);
 }
 
 .cv-sheet {
   position: fixed;
-  z-index: 71;
+  z-index: var(--z-sheet);
   right: 0;
   bottom: 0;
   left: 0;
@@ -612,7 +632,7 @@ ul {
 .cv-nav {
   position: sticky;
   bottom: 0;
-  z-index: 1;
+  z-index: var(--z-nav);
   display: flex;
   order: 3;
   padding: 6px 8px calc(8px + env(safe-area-inset-bottom));
@@ -2080,6 +2100,12 @@ a.wish-link:focus-visible {
 
 .food-week__head .food-week__pager {
   flex-wrap: nowrap;
+  align-items: stretch;
+}
+
+/* The week arrows take the full height of the day buttons beside them. */
+.food-week__head .food-week__pager > .cv-iconbtn {
+  height: auto;
 }
 
 .food-week__title {
@@ -2098,12 +2124,17 @@ a.wish-link:focus-visible {
 }
 
 /* Floating week cluster: fixed above the app tab bar (the .cv-nav box is
-   76px + safe-area tall), below the cook screen (60) and the sheets (70+). */
+   76px + safe-area tall), below the cook screen and the sheets. It carries
+   the week menu and the day-comment button; the voice FAB of the food shell
+   sits below it in the same corner (see .food-voice-fab), so the cluster is
+   lifted by the FAB size plus its gap. */
 .food-cluster {
   position: fixed;
-  right: 16px;
-  bottom: calc(76px + env(safe-area-inset-bottom) + 16px);
-  z-index: 50;
+  right: var(--food-fab-gap);
+  bottom: calc(
+    var(--food-tabbar-height) + env(safe-area-inset-bottom) + var(--food-fab-gap) + var(--food-fab-size) + 10px
+  );
+  z-index: var(--z-cluster);
   display: flex;
   flex-direction: column;
   align-items: flex-end;
@@ -2133,22 +2164,61 @@ a.wish-link:focus-visible {
   box-shadow: var(--lift);
 }
 
-/* Voice FAB of the week cluster: round primary mic button. */
+/* Voice FAB of the food shell: round primary mic button in the bottom-right
+   corner above the tab bar, the same place on every food screen. */
+.food-voice-fab {
+  position: fixed;
+  right: var(--food-fab-gap);
+  bottom: calc(var(--food-tabbar-height) + env(safe-area-inset-bottom) + var(--food-fab-gap));
+  z-index: var(--z-fab);
+}
+
+@media (min-width: 860px) {
+  .food-voice-fab {
+    right: 24px;
+    bottom: 24px;
+  }
+
+  .food-cluster {
+    bottom: calc(24px + var(--food-fab-size) + 10px);
+  }
+}
+
+/* Food screens reserve room for the FAB so the last list row is never under
+   it; the week adds the height of its cluster above the FAB. */
+.food-page {
+  padding-bottom: calc(var(--food-fab-size) + var(--food-fab-gap));
+}
+
+.food-week {
+  padding-bottom: 116px;
+}
+
+/* Voice FAB: round primary mic button; hidden by the shell on scroll down. */
 .voice-mic--fab {
   display: grid;
   place-items: center;
-  width: 56px;
-  height: 56px;
+  width: var(--food-fab-size);
+  height: var(--food-fab-size);
   padding: 0;
   border: var(--border);
   border-radius: 50%;
   background: var(--lime);
   color: var(--ink);
   box-shadow: var(--lift);
+  transition:
+    transform 160ms ease,
+    opacity 160ms ease;
 }
 
 .voice-mic--fab:disabled {
   opacity: 0.45;
+}
+
+.voice-mic--fab--hidden {
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(calc(var(--food-fab-size) + var(--food-fab-gap)));
 }
 
 /* Live agent activity feed of the voice sheet. */
@@ -2368,6 +2438,144 @@ a.wish-link:focus-visible {
   font-style: italic;
 }
 
+/* Dialog chat: user rows with avatar (collapsed when completed), the
+   collapsible reasoning block, the persistent text form and the
+   editable proposal card rows. */
+.food-voice__userrow {
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.food-voice__avatar {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: var(--border);
+  border-radius: 50%;
+  background: var(--track);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.food-voice__userwrap {
+  align-self: flex-end;
+  max-width: 85%;
+}
+
+.food-voice__usersummary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border: var(--border);
+  border-radius: var(--radius-card);
+  background: var(--lime);
+  color: var(--ink);
+  font-size: 14px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.food-voice__reasoning {
+  align-self: flex-start;
+  max-width: 85%;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.food-voice__reasoning summary {
+  cursor: pointer;
+}
+
+.food-voice__reasoning p {
+  margin: 4px 0 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.food-voice__textform {
+  flex: none;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding-top: 8px;
+}
+
+.food-voice__textinput {
+  flex: 1;
+  min-width: 0;
+}
+
+.food-voice__card-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+}
+
+.food-voice__card-name {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.food-voice__stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.food-voice__step {
+  position: relative;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: var(--border);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 16px;
+  line-height: 1;
+}
+
+/* The visual is compact; the hit area stays 44 px. */
+.food-voice__step::after,
+.food-voice__remove::after {
+  content: "";
+  position: absolute;
+  inset: -7px;
+}
+
+.food-voice__remove {
+  position: relative;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font-size: 18px;
+  line-height: 1;
+}
+
+/* The reject action of the editable voice card is a real button, like the
+   reject of the week proposal card — not bare centred text. */
+.food-voice__card .food-dialog__actions > .cv-btn--ghost {
+  border: var(--border);
+  background: var(--surface);
+  color: var(--text);
+}
+
+/* Disabled send keeps readable contrast on the lime primary. */
+.food-voice__textform .cv-btn:disabled {
+  opacity: 0.75;
+}
+
 .food-voice__error,
 .food-voice__text-editor {
   flex: none;
@@ -2511,11 +2719,6 @@ a.wish-link:focus-visible {
   display: flex;
   flex-direction: column;
   gap: 10px;
-}
-
-.food-empty__action {
-  display: block;
-  margin-top: 12px;
 }
 
 .food-summary {
@@ -2858,6 +3061,10 @@ a.wish-link:focus-visible {
   overflow-x: auto;
   padding-bottom: 2px;
   scrollbar-width: thin;
+  /* The row scrolls sideways; fade the cut-off edge so it reads as a
+     scroller instead of a broken clipped chip. */
+  -webkit-mask-image: linear-gradient(to right, black calc(100% - 28px), transparent);
+  mask-image: linear-gradient(to right, black calc(100% - 28px), transparent);
 }
 
 .food-filters__group {
@@ -2931,11 +3138,12 @@ a.wish-link:focus-visible {
 }
 
 .food-recipe__title {
+  display: -webkit-box;
   overflow: hidden;
   font-weight: 600;
   line-height: 1.3;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
 .food-recipe__rating {
@@ -2945,11 +3153,9 @@ a.wish-link:focus-visible {
 }
 
 .food-recipe__meta {
-  overflow: hidden;
   color: var(--muted);
   font-size: 13px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .food-recipe__labels {
@@ -2962,6 +3168,36 @@ a.wish-link:focus-visible {
   color: var(--violet-ink);
   font-size: 13px;
   font-weight: 600;
+}
+
+.food-import__label {
+  display: inline-block;
+  margin-top: 2px;
+  color: var(--violet-ink);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.food-import__steps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 4px;
+  font-size: 14px;
+}
+
+.food-import__steps .is-done {
+  color: var(--muted);
+}
+
+.food-import__steps .is-current {
+  font-weight: 700;
+}
+
+.food-import__steps .is-failed {
+  color: var(--danger, #9b1c1c);
+  font-weight: 700;
 }
 
 .food-recipe__warn {
@@ -3251,6 +3487,22 @@ a.wish-link:focus-visible {
   overflow-wrap: anywhere;
 }
 
+/* «Запомню» memories of a proposal: an explicitly bordered box whose
+   legend masks the border behind its text (the UA groove border used to
+   strike through the label). Card surfaces are --surface in both hosts. */
+.food-proposal__memories {
+  margin: 0;
+  padding: 8px 12px 10px;
+  border: var(--border);
+  border-radius: var(--radius-card);
+}
+
+.food-proposal__memories legend {
+  margin-left: 4px;
+  padding: 0 4px;
+  background: var(--surface);
+}
+
 .food-proposal__ops {
   display: flex;
   flex-direction: column;
@@ -3526,6 +3778,24 @@ a.wish-link:focus-visible {
   gap: 2px;
 }
 
+/* Quantity stepper of the pantry edit sheet: −1, the current amount, +1. */
+.food-pantry__stepper {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.food-pantry__stepper-value {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 600;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .food-pantry,
 .food-shop {
   display: flex;
@@ -3539,10 +3809,6 @@ a.wish-link:focus-visible {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 12px;
-  border: var(--border);
-  border-radius: var(--radius-card);
-  background: var(--surface);
 }
 
 .food-pantry__addrow {
@@ -3671,6 +3937,38 @@ a.wish-link:focus-visible {
   display: inline-flex;
 }
 
+/* «Собрать неделю» of the empty week and «↻ Пересобрать…» at the bottom of
+   the day («Неделя»). */
+.food-emptygen__text {
+  display: block;
+}
+
+.food-emptygen {
+  margin-top: 10px;
+}
+
+.food-rebuild-btn {
+  margin-top: 8px;
+}
+
+/* Rebuild sheet of a day: scope segmented, balance chips, one primary. */
+.food-rebuild {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.food-rebuild__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.food-rebuild .cv-field__label {
+  display: block;
+  margin-bottom: 6px;
+}
+
 .food-day__off {
   color: var(--muted);
   font-size: 14px;
@@ -3721,6 +4019,10 @@ a.wish-link:focus-visible {
 .food-aisle__move {
   display: flex;
   gap: 4px;
+}
+
+.food-aisle__move .cv-btn:disabled {
+  opacity: 0.35;
 }
 
 .food-note {
@@ -3805,7 +4107,7 @@ a.wish-link:focus-visible {
 .food-cook {
   position: fixed;
   inset: 0;
-  z-index: 60;
+  z-index: var(--z-cook);
   display: flex;
   flex-direction: column;
   height: 100dvh;
@@ -4176,11 +4478,30 @@ a.wish-link:focus-visible {
   flex: none;
 }
 
+/* The backdrop and the list sit above every floating button (the voice FAB
+   included) but below the sheets, so a sheet still covers an open menu. */
+.cv-menu__backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-menu-backdrop);
+}
+
+.cv-menu__dot {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--danger);
+  pointer-events: none;
+}
+
 .cv-menu__list {
   position: absolute;
   top: calc(100% + 4px);
   right: 0;
-  z-index: 30;
+  z-index: var(--z-menu);
   display: flex;
   flex-direction: column;
   min-width: 180px;
@@ -4195,15 +4516,16 @@ a.wish-link:focus-visible {
 .cv-menu__item {
   display: flex;
   align-items: center;
+  justify-content: center;
   min-height: 44px;
-  padding: 0 12px;
+  padding: 0 24px;
   border: 0;
   border-radius: var(--radius);
   background: transparent;
   color: var(--text);
   font-size: 14px;
   font-weight: 500;
-  text-align: left;
+  text-align: center;
   white-space: nowrap;
 }
 
@@ -4211,11 +4533,18 @@ a.wish-link:focus-visible {
   color: var(--danger);
 }
 
+/* The label owns the centre of the item; the check of a ticked item is taken
+   out of the flow and drawn just left of the text, so the label never moves
+   whether the item is ticked or not. */
+.cv-menu__label {
+  position: relative;
+}
+
 .cv-menu__check {
-  display: inline-grid;
-  flex: none;
-  place-items: center;
-  width: 20px;
+  position: absolute;
+  top: 50%;
+  right: calc(100% + 6px);
+  transform: translateY(-50%);
   color: var(--text);
   font-weight: 700;
 }
@@ -4230,7 +4559,7 @@ a.wish-link:focus-visible {
   right: 12px;
   bottom: calc(76px + env(safe-area-inset-bottom));
   left: 12px;
-  z-index: 80;
+  z-index: var(--z-toast);
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -4283,6 +4612,14 @@ a.wish-link:focus-visible {
   line-height: 1;
 }
 
+/* On food screens the voice FAB owns the bottom-right corner: toasts stack
+   above it instead of under it. */
+body:has(.food-voice-fab) .cv-toasts {
+  bottom: calc(
+    var(--food-tabbar-height) + env(safe-area-inset-bottom) + var(--food-fab-gap) + var(--food-fab-size) + 4px
+  );
+}
+
 @media (min-width: 860px) {
   .cv-toasts {
     right: auto;
@@ -4290,6 +4627,10 @@ a.wish-link:focus-visible {
     left: 244px;
     width: min(420px, calc(100vw - 260px));
     margin: 0;
+  }
+
+  body:has(.food-voice-fab) .cv-toasts {
+    bottom: 88px;
   }
 }
 
@@ -4322,7 +4663,7 @@ a.wish-link:focus-visible {
 .cv-lightbox {
   position: fixed;
   inset: 0;
-  z-index: 90;
+  z-index: var(--z-lightbox);
   display: grid;
   place-items: center;
   padding: 16px;
@@ -4432,6 +4773,7 @@ a.wish-link:focus-visible {
 }
 
 .food-day {
+  gap: 3px;
   min-height: 50px;
   padding: 5px 0;
 }
@@ -4497,6 +4839,52 @@ a.wish-link:focus-visible {
   min-width: 0;
 }
 
+/* Choose mode of the catalogue: search + random, rows with «Выбрать». */
+.food-catalog__search {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.food-catalog__field {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+}
+
+.food-catalog__random {
+  flex: none;
+  white-space: nowrap;
+}
+
+.food-recipe--choose {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-right: 10px;
+}
+
+.food-recipe--choose .food-recipe__main {
+  flex: 1;
+  min-width: 0;
+}
+
+.food-recipe--choose > .cv-btn {
+  flex: none;
+}
+
+.food-replace {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.food-candidate__reasons {
+  color: var(--muted);
+  font-size: 13px;
+}
+
 .food-card {
   gap: 12px;
 }
@@ -4509,9 +4897,24 @@ a.wish-link:focus-visible {
   min-width: 0;
 }
 
-/* Settings subpages: the page header already names the section. */
+/*
+ * Settings subpages share one vertical rhythm: a fixed gap under the page
+ * header and between sibling blocks (sections, the space controls). The
+ * header already names the section, so the section subtitles stay hidden,
+ * and .page__section drops its own top margin here — the page gap governs.
+ */
+.food-settings__page {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
 .food-settings__page .page__subtitle {
   display: none;
+}
+
+.food-settings__page .page__section {
+  margin-top: 0;
 }
 
 .food-recipeview__head {
@@ -4699,7 +5102,7 @@ button.cv-row {
   top: calc(100% + 4px);
   right: 0;
   left: 0;
-  z-index: 30;
+  z-index: var(--z-menu);
   max-height: 264px;
   padding: 4px;
   overflow-y: auto;
@@ -4726,6 +5129,17 @@ button.cv-row {
 
 .cv-combo__item[aria-selected="true"] {
   background: var(--track);
+}
+
+/* In settings the suggestions take flow space instead of overlaying the
+   next field: the diet page has two comboboxes back to back, and an
+   absolutely positioned list covers the second field's label and input. */
+.food-settings__page .cv-combo__list {
+  position: relative;
+  top: auto;
+  right: auto;
+  left: auto;
+  margin-top: 4px;
 }
 
 .cv-combo__plus {
@@ -4778,5 +5192,17 @@ button.cv-row {
 @media (min-width: 860px) {
   .food-recipeview .food-dock {
     bottom: 0;
+  }
+}
+
+/* The sticky recipe dock would sit permanently under the voice FAB at the
+   bottom-right corner; reserve the FAB column so «В план» stays visible. */
+body:has(.food-voice-fab) .food-recipeview .food-dock {
+  padding-right: calc(var(--food-fab-size) + var(--food-fab-gap) + 8px);
+}
+
+@media (min-width: 860px) {
+  body:has(.food-voice-fab) .food-recipeview .food-dock {
+    padding-right: calc(24px + var(--food-fab-size) + 8px);
   }
 }

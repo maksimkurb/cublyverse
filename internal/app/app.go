@@ -20,6 +20,7 @@ import (
 	"github.com/maksimkurb/cublyverse/internal/features/craft/catalog"
 	"github.com/maksimkurb/cublyverse/internal/features/food"
 	"github.com/maksimkurb/cublyverse/internal/features/food/agent"
+	"github.com/maksimkurb/cublyverse/internal/features/food/urlimport"
 	"github.com/maksimkurb/cublyverse/internal/features/reminders"
 	"github.com/maksimkurb/cublyverse/internal/httpapi"
 	"github.com/maksimkurb/cublyverse/internal/imageproxy"
@@ -132,8 +133,10 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 	if cfg.PublicBaseURL != "" {
 		webAppURL = cfg.PublicBaseURL + "/app/"
 	}
+	importBrowser := &urlimport.Browser{BaseURL: cfg.Food.ImportBrowserURL, APIKey: cfg.Food.ImportBrowserKey}
 	foodService := food.New(st, workspaces, food.WithDelivery(delivery), food.WithNotifier(food.NewPgNotifier(st)),
-		food.WithMarkupEnricher(enrich, cfg.Food.EnrichDailyLimit), food.WithResolver(enrich, cfg.Food.ImportSync), food.WithVoice(voiceSTT, voiceChat), food.WithPlanner(planner), food.WithWebAppURL(webAppURL))
+		food.WithMarkupEnricher(enrich, cfg.Food.EnrichDailyLimit), food.WithResolver(enrich, cfg.Food.ImportSync), food.WithVoice(voiceSTT, voiceChat), food.WithVoiceToolsProtocol(cfg.Food.AgentTools), food.WithPlanner(planner), food.WithWebAppURL(webAppURL),
+		food.WithURLImport(urlimport.NewFetcher(), importBrowser, planner))
 	foodHub := food.NewHub(st, workspaces, food.DefaultStreamConfig())
 	foodHub.AttachService(foodService)
 	foodHub.Start(context.Background())

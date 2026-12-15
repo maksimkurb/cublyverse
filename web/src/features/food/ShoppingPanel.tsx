@@ -23,7 +23,6 @@ import { buildShoppingExport, groupShopping, shoppingLineQty, storeLines } from 
 import { enqueueFoodOp, flushFoodQueue, isRowDeletedError, listFoodOps, type StoredFoodOp } from "./offline";
 import { useOnline } from "./PantryPanel";
 import { useFoodStream } from "./stream";
-import { VoiceMic } from "./VoiceSheet";
 import { addWeeksISO, browserTimeZone, currentMonday, formatNeed, weekRangeLabel } from "./week";
 
 /** One computed row: bought mark, sources, hand-added parts, edits. */
@@ -34,7 +33,6 @@ function ShoppingRow({
   week,
   online,
   onBought,
-  onHidden,
   onEdit,
 }: {
   line: FoodShoppingLine;
@@ -43,7 +41,6 @@ function ShoppingRow({
   week: string;
   online: boolean;
   onBought: (line: FoodShoppingLine, bought: boolean) => void;
-  onHidden: (line: FoodShoppingLine, hidden: boolean) => void;
   onEdit: (line: FoodShoppingLine) => void;
 }) {
   const removeManual = useDeleteFoodShoppingManual();
@@ -101,15 +98,6 @@ function ShoppingRow({
           </span>
           <span className="food-shop__qty">{qty === "" ? "по вкусу" : qty}</span>
         </button>
-        <Menu
-          label={`Действия: ${line.name}`}
-          items={[
-            { label: "Исправить", onSelect: () => onEdit(line) },
-            line.hidden
-              ? { label: "Вернуть", onSelect: () => onHidden(line, false) }
-              : { label: "Скрыть", onSelect: () => onHidden(line, true) },
-          ]}
-        />
       </div>
       {line.manual.length > 0 && (
         <span className="food-shop__manual">
@@ -195,11 +183,11 @@ function EditShoppingSheet({
       <UnitField label="Единица" value={unit} onChange={setUnit} />
       <div className="food-dialog__actions">
         <Button variant="primary" loading={override.isPending} onClick={() => void save(false)}>
-          Сохранить
+          {line.hidden ? "Вернуть в список" : "Сохранить"}
         </Button>
-        <Button variant="ghost" onClick={() => void save(true)}>
-          Скрыть строку
-        </Button>
+        {!line.hidden && (
+          <Button onClick={() => void save(true)}>Скрыть строку</Button>
+        )}
       </div>
     </Sheet>
   );
@@ -293,7 +281,6 @@ function AddShoppingForm({ workspaceId, week, online }: { workspaceId: string; w
             onName={changeName}
             onPick={pick}
           />
-          <VoiceMic workspaceId={workspaceId} screen="shop" week={week} />
         </div>
         {name.trim() !== "" && (
           <>
@@ -325,17 +312,27 @@ function AddShoppingForm({ workspaceId, week, online }: { workspaceId: string; w
  * (bought hidden, large rows), marks, quantities, hide/restore and the share
  * text. Offline marks wait in the queue and apply after reconnect in order.
  */
-export function ShoppingPanel({ workspaceId }: { workspaceId: string }) {
+export function ShoppingPanel({
+  workspaceId,
+  onShownWeekChange,
+}: {
+  workspaceId: string;
+  /** Reports the paged week to the shell, whose voice FAB speaks for it. */
+  onShownWeekChange?: (week: string) => void;
+}) {
   const host = useHost();
   const online = useOnline();
   const prefs = useFoodPrefs(workspaceId);
   const timeZone = prefs.data?.timezone ?? browserTimeZone();
   const [week, setWeek] = useState<string | null>(null);
   const shownWeek = week ?? currentMonday(timeZone);
+
+  useEffect(() => {
+    onShownWeekChange?.(shownWeek);
+  }, [shownWeek, onShownWeekChange]);
   const shopping = useFoodShopping(workspaceId, shownWeek);
   useFoodStream(workspaceId, shownWeek);
   const bought = useSetFoodShoppingBought();
-  const override = useSetFoodShoppingOverride();
   const addManual = useAddFoodShoppingManual();
   const [storeMode, setStoreMode] = useState(false);
   const [showHidden, setShowHidden] = useState(false);
@@ -425,19 +422,6 @@ export function ShoppingPanel({ workspaceId }: { workspaceId: string }) {
     }
   }
 
-  async function toggleHidden(line: FoodShoppingLine, hidden: boolean) {
-    try {
-      await override.mutateAsync({
-        params: { path: { id: workspaceId, key: line.product_key } },
-        body: hidden ? { week: shownWeek, hidden: true } : { week: shownWeek, hidden: false },
-      });
-      host.haptic("selection");
-    } catch (cause) {
-      host.haptic("error");
-      await host.showAlert(`Не удалось ${hidden ? "скрыть" : "вернуть"}: ${describeApiError(cause)}`);
-    }
-  }
-
   /** Sends the week list to every member of the space through the bot. */
   async function share() {
     if (!(await host.showConfirm("Отправить список всем участникам?"))) {
@@ -511,6 +495,7 @@ export function ShoppingPanel({ workspaceId }: { workspaceId: string }) {
         <span className="food-week__tools">
           <Menu
             label="Действия списка"
+            active={storeMode || showHidden}
             items={[
               ...(shownWeek !== currentMonday(timeZone)
                 ? [
@@ -582,7 +567,6 @@ export function ShoppingPanel({ workspaceId }: { workspaceId: string }) {
                   week={shownWeek}
                   online={online}
                   onBought={(row, next) => void toggleBought(row, next)}
-                  onHidden={(row, next) => void toggleHidden(row, next)}
                   onEdit={setEditing}
                 />
               ))}

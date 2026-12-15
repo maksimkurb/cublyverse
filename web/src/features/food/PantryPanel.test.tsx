@@ -137,27 +137,29 @@ describe("PantryPanel", () => {
     expect(screen.getByText(/скоро испортится/)).toBeInTheDocument();
   });
 
-  it("sends marks and quantity steps with an op id", async () => {
+  it("sends marks with an op id; the sheet stepper edits the quantity before saving", async () => {
     pantryMock.mockReturnValue(castQuery({ items: [item({ id: "p1", name: "Молоко", level: "have" })] }));
     const update = vi.fn().mockResolvedValue({});
-    const adjust = vi.fn().mockResolvedValue({});
     updateMock.mockReturnValue(castMutation(update));
-    adjustMock.mockReturnValue(castMutation(adjust));
     const host = makeFakeHost();
     renderWithHost(<PantryPanel workspaceId="space-1" />, host);
 
+    // The row itself has no «⋯» menu: name and quantity, and the level chip.
+    expect(screen.queryByRole("button", { name: "Действия: Молоко" })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Отметка: Есть/ }));
     await waitFor(() => expect(update).toHaveBeenCalledTimes(1));
     const markCall = update.mock.calls[0]?.[0] as { body: { level: string; op_id: unknown } };
     expect(markCall.body.level).toBe("low");
     expect(typeof markCall.body.op_id).toBe("string");
 
-    fireEvent.click(screen.getByRole("button", { name: "Действия: Молоко" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: "+1" }));
-    await waitFor(() => expect(adjust).toHaveBeenCalledTimes(1));
-    const stepCall = adjust.mock.calls[0]?.[0] as { body: { delta: number; op_id: unknown } };
-    expect(stepCall.body.delta).toBe(1);
-    expect(typeof stepCall.body.op_id).toBe("string");
+    fireEvent.click(screen.getByRole("button", { name: "Изменить: Молоко" }));
+    fireEvent.click(screen.getByRole("button", { name: "Больше: Молоко" }));
+    expect(screen.getByLabelText("Количество")).toHaveValue("501");
+    fireEvent.click(screen.getByRole("button", { name: "Сохранить" }));
+    await waitFor(() => expect(update).toHaveBeenCalledTimes(2));
+    const saveCall = update.mock.calls[1]?.[0] as { body: { qty: number; op_id: unknown } };
+    expect(saveCall.body.qty).toBe(501);
+    expect(typeof saveCall.body.op_id).toBe("string");
   });
 
   it("adds a row with a client-generated id", async () => {
@@ -250,29 +252,31 @@ describe("PantryPanel", () => {
     await waitFor(() => expect(update).toHaveBeenCalled());
   });
 
-  it("reports an operation on a deleted row", async () => {
+  it("reports removing an already deleted row", async () => {
     pantryMock.mockReturnValue(castQuery({ items: [item({ id: "p1", name: "Молоко" })] }));
-    const adjust = vi.fn().mockRejectedValue({ code: "row_deleted", message: "row_deleted" });
-    adjustMock.mockReturnValue(castMutation(adjust));
+    const remove = vi.fn().mockRejectedValue({ code: "row_deleted", message: "row_deleted" });
+    removeMock.mockReturnValue(castMutation(remove));
     const host = makeFakeHost();
     renderWithHost(<PantryPanel workspaceId="space-1" />, host);
 
-    fireEvent.click(screen.getByRole("button", { name: "Действия: Молоко" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: "+1" }));
+    fireEvent.click(screen.getByRole("button", { name: "Изменить: Молоко" }));
+    fireEvent.click(screen.getByRole("button", { name: "Убрать из «Дома»" }));
     expect(await screen.findByText("Строка удалена.")).toBeInTheDocument();
   });
 
-  it("asks before removing a row", async () => {
+  it("asks before removing a row from the edit sheet", async () => {
     pantryMock.mockReturnValue(castQuery({ items: [item({ id: "p1", name: "Молоко" })] }));
     const remove = vi.fn().mockResolvedValue({});
     removeMock.mockReturnValue(castMutation(remove));
     const host = makeFakeHost();
     renderWithHost(<PantryPanel workspaceId="space-1" />, host);
 
-    fireEvent.click(screen.getByRole("button", { name: "Действия: Молоко" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: "Убрать из «Дома»" }));
-    expect(host.showConfirm).toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Изменить: Молоко" }));
+    fireEvent.click(screen.getByRole("button", { name: "Убрать из «Дома»" }));
+    expect(host.showConfirm).toHaveBeenCalledWith("Убрать «Молоко» из «Дома»?");
     await waitFor(() => expect(remove).toHaveBeenCalledTimes(1));
+    const call = remove.mock.calls[0]?.[0] as { params: { path: { id: string; pid: string } } };
+    expect(call.params.path).toEqual({ id: "space-1", pid: "p1" });
   });
 
   it("renders quantities in Russian format", () => {

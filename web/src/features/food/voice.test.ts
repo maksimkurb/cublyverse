@@ -3,22 +3,28 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { resetSessionState, setSessionToken } from "../../auth/session";
 import type { FoodProposalOp } from "../../api/client";
 import {
+  applyVoiceQtyDelta,
   blobToBase64,
   canStreamVoiceUpload,
   describeProposalOp,
   encodeWAV,
   frameRMS,
   floatToPCM16,
+  initialVoiceChatState,
   parseVoiceEvent,
   parseVoiceNDJSONBuffer,
   parseVoiceStreamBuffer,
+  parseVoiceWsEvent,
   pickVoiceMime,
+  reduceVoiceChat,
   resampleLinear,
   sendFoodVoiceRequest,
   sendFoodVoiceStream,
+  voiceQtyStep,
   VoiceSilenceTracker,
   voiceErrorText,
   voiceHttpError,
+  type FoodVoiceWsEvent,
 } from "./voice";
 import { streamProposal } from "./stream.test";
 
@@ -151,7 +157,7 @@ describe("«было → стало» lines", () => {
   it("describes shopping rows", () => {
     expect(describeProposalOp(op({ op: "shop.add", name: "хлеб", qty: 1, unit: "шт" }), titles)).toBe("Купить: + хлеб 1 шт");
     expect(describeProposalOp(op({ op: "shop.set_qty", product_key: "ing:7", qty: 450, unit: "г" }), titles)).toBe("Купить, ing:7: 450 г");
-    expect(describeProposalOp(op({ op: "shop.hide", product_key: "name:соль" }), titles)).toBe("Купить: скрыть name:соль");
+    expect(describeProposalOp(op({ op: "shop.hide", product_key: "name:соль" }), titles)).toBe("Купить: скрыть соль");
   });
 
   it("describes «Дома» marks", () => {
@@ -358,5 +364,96 @@ describe("voice NDJSON stream", () => {
 
   it("probes upload-streaming support without throwing", () => {
     expect(typeof canStreamVoiceUpload()).toBe("boolean");
+  });
+});
+
+describe("voice dialog WebSocket events", () => {
+  it("parses AG-UI-subset events and ignores unknown or malformed ones", () => {
+    expect(parseVoiceWsEvent(JSON.stringify({ type: "TEXT_MESSAGE_CONTENT", messageId: "m1", delta: "Привет" }))).toEqual({
+      type: "TEXT_MESSAGE_CONTENT",
+      messageId: "m1",
+      delta: "Привет",
+    });
+    expect(parseVoiceWsEvent(JSON.stringify({ type: "TOOL_CALL_START", toolCallId: "c1", toolCallName: "food_propose" }))).toEqual({
+      type: "TOOL_CALL_START",
+      toolCallId: "c1",
+      toolCallName: "food_propose",
+    });
+    expect(parseVoiceWsEvent(JSON.stringify({ type: "CUSTOM", name: "proposal", value: { id: "p1" } }))).toEqual({
+      type: "CUSTOM",
+      name: "proposal",
+      value: { id: "p1" },
+    });
+    expect(parseVoiceWsEvent(JSON.stringify({ type: "SOME_FUTURE_EVENT", whatever: 1 }))).toBeNull();
+    expect(parseVoiceWsEvent(JSON.stringify({ type: "TEXT_MESSAGE_CONTENT", delta: 42 }))).toBeNull();
+    expect(parseVoiceWsEvent("not json")).toBeNull();
+  });
+
+  function run(events: FoodVoiceWsEvent[]) {
+    return events.reduce(reduceVoiceChat, initialVoiceChatState());
+  }
+
+  it("reduces a full turn: partials, tools, reasoning, proposal, finished", () => {
+    const proposal = { id: "p1", ops: [{ op: "shop.add", name: "молоко" }] } as never;
+    const state = run([
+      { type: "CUSTOM", name: "transcript_partial", value: { text: "надо купить" } },
+      { type: "CUSTOM", name: "transcript_partial", value: { text: "надо купить молоко" } },
+      { type: "CUSTOM", name: "transcript_final", value: { text: "надо купить молоко" } },
+      { type: "RUN_STARTED", threadId: "t1", runId: "r1" },
+      { type: "CUSTOM", name: "reasoning", value: { delta: "смотрю список" } },
+      { type: "TOOL_CALL_START", toolCallId: "c1", toolCallName: "food_shopping_list" },
+      { type: "TOOL_CALL_END", toolCallId: "c1" },
+      { type: "CUSTOM", name: "proposal", value: proposal },
+      { type: "TEXT_MESSAGE_START", messageId: "m1" },
+      { type: "TEXT_MESSAGE_CONTENT", messageId: "m1", delta: "Добавлю." },
+      { type: "TEXT_MESSAGE_END", messageId: "m1" },
+      { type: "RUN_FINISHED", threadId: "t1", runId: "r1" },
+    ]);
+    expect(state.live).toBeNull();
+    expect(state.turns).toHaveLength(1);
+    const turn = state.turns[0]!;
+    expect(turn.userText).toBe("надо купить молоко");
+    expect(turn.assistantText).toBe("Добавлю.");
+    expect(turn.reasoning).toBe("смотрю список");
+    expect(turn.tools).toEqual([{ id: "c1", name: "food_shopping_list", done: true }]);
+    expect(turn.proposals).toHaveLength(1);
+  });
+
+  it("drops a resolved proposal and records accept errors", () => {
+    const proposal = { id: "p1", ops: [] } as never;
+    const resolved = run([
+      { type: "CUSTOM", name: "proposal", value: proposal },
+      { type: "CUSTOM", name: "proposal_resolved", value: { proposal_id: "p1", status: "applied" } },
+    ]);
+    expect(resolved.live?.proposals ?? []).toHaveLength(0);
+    expect(resolved.resolvedProposalIds).toContain("p1");
+    const failed = run([
+      { type: "CUSTOM", name: "proposal_error", value: { proposal_id: "p1", code: "invalid", message: "Битый запрос" } },
+    ]);
+    expect(failed.proposalErrors["p1"]).toBe("Битый запрос");
+  });
+
+  it("seals the live turn with its editable text on RUN_ERROR", () => {
+    const state = run([
+      { type: "CUSTOM", name: "transcript_partial", value: { text: "кончилось молоко" } },
+      { type: "RUN_STARTED" },
+      { type: "RUN_ERROR", message: "Не удалось распознать речь.", code: "stt_failed" },
+    ]);
+    expect(state.live).toBeNull();
+    expect(state.turns[0]?.userText).toBe("кончилось молоко");
+    expect(state.turns[0]?.error).toBe("Не удалось распознать речь.");
+  });
+});
+
+describe("proposal card quantity stepper", () => {
+  it("steps whole numbers by one and fractions by a half, never below zero", () => {
+    expect(voiceQtyStep(2)).toBe(1);
+    expect(voiceQtyStep(0.5)).toBe(0.5);
+    expect(applyVoiceQtyDelta(2, 1)).toBe(3);
+    expect(applyVoiceQtyDelta(2, -1)).toBe(1);
+    expect(applyVoiceQtyDelta(0, -1)).toBe(0);
+    expect(applyVoiceQtyDelta(null, 1)).toBe(1);
+    expect(applyVoiceQtyDelta(0.5, 1)).toBe(1);
+    expect(applyVoiceQtyDelta(0.5, -1)).toBe(0);
   });
 });

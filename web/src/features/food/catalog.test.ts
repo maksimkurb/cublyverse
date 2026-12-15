@@ -10,6 +10,7 @@ import {
   isCookPlanned,
   labelName,
   missingLines,
+  proteinLabel,
   ratingLine,
   reasonLabel,
   scaleIngredient,
@@ -66,6 +67,13 @@ describe("catalog labels", () => {
     expect(reasonLabel("fatty")).toBe("жирно");
     expect(reasonLabel("long")).toBe("долго");
     expect(reasonLabel("dislike:ing-1")).toBe("не люблю");
+  });
+
+  it("names protein kinds in Russian", () => {
+    expect(proteinLabel("chicken")).toBe("курица");
+    expect(proteinLabel("fish")).toBe("рыба");
+    expect(proteinLabel("none")).toBe("без мяса");
+    expect(proteinLabel("tofu")).toBe("tofu");
   });
 
   it("counts the have share and the variants", () => {

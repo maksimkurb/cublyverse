@@ -45,6 +45,7 @@ func (f *Feature) Jobs() []feature.Job {
 		&notifyJob{service: f.service, logger: slog.Default()},
 		&proposalsJob{st: f.service.st, logger: slog.Default()},
 		&rateEventsJob{st: f.service.st, logger: slog.Default()},
+		&importResumeJob{service: f.service, logger: slog.Default()},
 	}
 	if f.service.resolveSync && f.service.resolve != nil && f.service.resolve.Configured() {
 		jobs = append(jobs, &resolveJob{service: f.service, logger: slog.Default()})

@@ -615,6 +615,11 @@ func (s *Service) UpdateOwnRecipe(ctx context.Context, userID, workspaceID, reci
 	if err != nil {
 		return RecipeCard{}, err
 	}
+	// Saving the review form of an imported recipe finishes its import: the
+	// recipe becomes a normal own recipe and the import label goes away.
+	if err := s.st.Queries().DoneFoodRecipeImportByRecipe(ctx, rid); err != nil {
+		slogWarnImportDone(ctx, err)
+	}
 	s.notify(ctx, workspaceID, NotifyRecipes)
 	return s.RecipeCard(ctx, userID, workspaceID, recipeID, nil)
 }

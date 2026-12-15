@@ -25,6 +25,8 @@
 
 Проекты в разработке:
 
+- [`hermes-skills/recipe-extract/SKILL.md`](hermes-skills/recipe-extract/SKILL.md) — скилл Hermes: как собрать рецепт из текста страницы по схеме `food_recipe_draft` (тот же текст сервис импорта по ссылке шлёт системным сообщением агенту).
+- [`hermes-skills/recipe-import-link/SKILL.md`](hermes-skills/recipe-import-link/SKILL.md) — скилл Hermes для чата с ботом: ссылку на рецепт не разбирать самому, а вызвать `food_import_url` и вернуть ссылку на экран проверки.
 - [`food/README.md`](food/README.md) — модуль «Покушать»: план блюд на неделю,
   рецепты, продукты и покупки, голос и Hermes. Требования, пользовательские и
   технические стори, устройство, источники рецептов и макет экранов.

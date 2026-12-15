@@ -1,0 +1,554 @@
+package food
+
+// Voice dialog tools (DESIGN section 7): the OpenAI tools the voice agent
+// may call, executed by this service (never by an external MCP server, so
+// switching the chat provider cannot lose them). Each tool is ONE registry
+// entry here. Read tools mirror the MCP read tools of mcp.go but answer
+// compact JSON (ids, names, quantities, capped rows) so a conversation
+// stays cheap; food_propose is the only store, and it strictly validates
+// exactly like the legacy submit_proposal answer (validateProposalOps via
+// CreateProposal) — nothing is written to plan/lists until a person
+// accepts the proposal.
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/maksimkurb/cublyverse/internal/features/food/agent"
+	"github.com/maksimkurb/cublyverse/internal/workspace"
+)
+
+// voiceToolCall is the execution context of one tool call of a dialog turn.
+type voiceToolCall struct {
+	svc       *Service
+	conv      *voiceConversation
+	userText  string // transcript/text of the current user turn (proposal transcript)
+	screen    string
+	week      string
+	userID    string
+	workspace string
+}
+
+// voiceTool is one registry entry of the voice dialog.
+type voiceTool struct {
+	Name        string
+	Description string
+	Parameters  string // JSON Schema, kept short for the token budget
+	run         func(ctx context.Context, call *voiceToolCall, args json.RawMessage) (string, *Proposal, error)
+}
+
+// voiceToolRegistry is the full tool set in a stable order. The per-screen
+// subset (voiceToolsForScreen) filters it without reordering, so the tool
+// list of a screen never changes between requests of one conversation
+// (prefix caching stays possible).
+var voiceToolRegistry = []voiceTool{
+	{
+		Name:        "food_recipe_search",
+		Description: "Search recipes by words, cuisine, time limit, labels or meal. Returns compact ids and titles. Read-only.",
+		Parameters:  `{"type":"object","additionalProperties":false,"properties":{"query":{"type":"string"},"cuisine":{"type":"string"},"max_min":{"type":"integer"},"labels":{"type":"array","items":{"type":"string"}},"meal":{"type":"string"},"limit":{"type":"integer","minimum":1,"maximum":20}}}`,
+		run:         voiceToolRecipeSearch,
+	},
+	{
+		Name:        "food_recipe_get",
+		Description: "One recipe by id: compact ingredients and steps. Read-only.",
+		Parameters:  `{"type":"object","additionalProperties":false,"required":["recipe_id"],"properties":{"recipe_id":{"type":"string"},"servings":{"type":"integer"}}}`,
+		run:         voiceToolRecipeGet,
+	},
+	{
+		Name:        "food_plan_get",
+		Description: "The week plan: entries by day and meal with recipe ids and titles. Read-only.",
+		Parameters:  `{"type":"object","additionalProperties":false,"properties":{"week":{"type":"string"}}}`,
+		run:         voiceToolPlanGet,
+	},
+	{
+		Name:        "food_plan_suggest",
+		Description: "Planner candidates with reasons: for one day+slot, or (without them) for the empty slots of the week. Read-only.",
+		Parameters:  `{"type":"object","additionalProperties":false,"properties":{"week":{"type":"string"},"day":{"type":"string"},"slot":{"type":"string"},"limit":{"type":"integer","minimum":1,"maximum":10}}}`,
+		run:         voiceToolPlanSuggest,
+	},
+	{
+		Name:        "food_pantry_list",
+		Description: "Rows at home (Дома) with ids, quantities, levels and locations. Read-only.",
+		Parameters:  `{"type":"object","additionalProperties":false,"properties":{"limit":{"type":"integer","minimum":1,"maximum":100}}}`,
+		run:         voiceToolPantryList,
+	},
+	{
+		Name:        "food_shopping_list",
+		Description: "The computed shopping list (Купить) of a week with product keys and quantities. Read-only.",
+		Parameters:  `{"type":"object","additionalProperties":false,"properties":{"week":{"type":"string"},"limit":{"type":"integer","minimum":1,"maximum":100}}}`,
+		run:         voiceToolShoppingList,
+	},
+	{
+		Name:        "food_prefs_get",
+		Description: "Space settings and the speaker's own preferences (allergies, never/dislike, notes). Read-only.",
+		Parameters:  `{"type":"object","additionalProperties":false,"properties":{}}`,
+		run:         voiceToolPrefsGet,
+	},
+	{
+		Name:        "food_propose",
+		Description: "Propose changes (plan.set/clear, shop.add/set_qty/hide, pantry.upsert/level, feedback.set) plus memories. Creates a PENDING proposal only: nothing is written until the person presses «Принять». Use ids only from tool results. Invalid ops are rejected with an error you can correct.",
+		Parameters:  voiceProposeSchema,
+		run:         voiceToolPropose,
+	},
+}
+
+// voiceProposeSchema is the food_propose parameters schema: the same
+// operation vocabulary as the legacy submit_proposal tool.
+const voiceProposeSchema = `{"type":"object","additionalProperties":false,"required":["explanation","ops"],"properties":{"explanation":{"type":"string","description":"Short Russian explanation shown above the confirmation card."},"ops":{"type":"array","maxItems":30,"items":{"type":"object","required":["op"],"additionalProperties":false,"properties":{"op":{"type":"string","enum":["plan.set","plan.clear","shop.add","shop.set_qty","shop.hide","pantry.upsert","pantry.level","feedback.set"]},"day":{"type":"string"},"slot":{"type":"string"},"recipe_id":{"type":"string"},"servings":{"type":"integer","minimum":1,"maximum":12},"expect_recipe_id":{"type":"string"},"week":{"type":"string"},"name":{"type":"string"},"ingredient_id":{"type":"string"},"qty":{"type":"number","minimum":0},"unit":{"type":"string"},"product_key":{"type":"string"},"hidden":{"type":"boolean"},"pantry_id":{"type":"string"},"level":{"type":"string"},"location":{"type":"string"},"expires_on":{"type":"string"},"stars":{"type":"integer","minimum":1,"maximum":5},"never_suggest":{"type":"boolean"},"reason":{"type":"string"}}}},"memories":{"type":"array","items":{"type":"object","required":["text"],"additionalProperties":false,"properties":{"text":{"type":"string"},"tags":{"type":"array","items":{"type":"string"}}}}}}}`
+
+// voiceScreenTools maps a screen to its tool subset (names, registry order
+// preserved by voiceToolsForScreen).
+var voiceScreenTools = map[string][]string{
+	VoiceScreenHome:    {"food_pantry_list", "food_shopping_list", "food_recipe_search", "food_recipe_get", "food_prefs_get", "food_propose"},
+	VoiceScreenWeek:    {"food_plan_get", "food_plan_suggest", "food_recipe_search", "food_recipe_get", "food_pantry_list", "food_shopping_list", "food_prefs_get", "food_propose"},
+	VoiceScreenShop:    {"food_shopping_list", "food_pantry_list", "food_recipe_search", "food_prefs_get", "food_propose"},
+	VoiceScreenCatalog: {"food_recipe_search", "food_recipe_get", "food_propose"},
+	VoiceScreenCook:    {"food_recipe_get", "food_plan_get", "food_propose"},
+}
+
+// voiceToolsForScreen returns the stable tool list of one screen.
+func voiceToolsForScreen(screen string) []agent.Tool {
+	names := voiceScreenTools[screen]
+	want := make(map[string]bool, len(names))
+	for _, n := range names {
+		want[n] = true
+	}
+	var out []agent.Tool
+	for _, t := range voiceToolRegistry {
+		if want[t.Name] {
+			out = append(out, agent.Tool{Name: t.Name, Description: t.Description, Parameters: json.RawMessage(t.Parameters)})
+		}
+	}
+	return out
+}
+
+func voiceToolByName(name string) *voiceTool {
+	for i := range voiceToolRegistry {
+		if voiceToolRegistry[i].Name == name {
+			return &voiceToolRegistry[i]
+		}
+	}
+	return nil
+}
+
+// decodeVoiceToolArgs strictly decodes tool arguments: unknown fields are
+// an error the model can correct on the next round.
+func decodeVoiceToolArgs(args json.RawMessage, out any) error {
+	dec := json.NewDecoder(bytes.NewReader(args))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(out); err != nil {
+		return fmt.Errorf("неверные аргументы: %w", err)
+	}
+	return nil
+}
+
+// compactVoiceResult marshals a tool result; builders cap their rows, and
+// this is the last-resort size bound for the conversation history.
+func compactVoiceResult(v any) string {
+	raw, err := json.Marshal(v)
+	if err != nil {
+		return `{"error":"результат не собирается"}`
+	}
+	if len(raw) > 8000 {
+		return `{"error":"результат слишком большой, уточните запрос"}`
+	}
+	return string(raw)
+}
+
+func clampVoiceLimit(limit, def, max int) int {
+	if limit <= 0 {
+		return def
+	}
+	if limit > max {
+		return max
+	}
+	return limit
+}
+
+func truncRunes(s string, n int) string {
+	r := []rune(s)
+	if len(r) <= n {
+		return s
+	}
+	return string(r[:n])
+}
+
+// --- read tools (mirrors of mcp.go, compact shapes) -------------------------
+
+func (s *Service) runVoiceTool(ctx context.Context, call *voiceToolCall, name string, args json.RawMessage) (string, *Proposal, error) {
+	tool := voiceToolByName(name)
+	if tool == nil {
+		return "", nil, fmt.Errorf("неизвестный инструмент %s", name)
+	}
+	if len(args) == 0 {
+		args = json.RawMessage(`{}`)
+	}
+	return tool.run(ctx, call, args)
+}
+
+func voiceToolRecipeSearch(ctx context.Context, call *voiceToolCall, args json.RawMessage) (string, *Proposal, error) {
+	return voiceToolRecipeSearchSvc(ctx, call, args)
+}
+
+// svc is bound below via receiver wrappers kept next to each tool for
+// readability; the registry stores plain funcs, so the service is taken
+// from the call context built by the dialog runner.
+func voiceToolRecipeSearchSvc(ctx context.Context, call *voiceToolCall, args json.RawMessage) (string, *Proposal, error) {
+	var in struct {
+		Query   string   `json:"query"`
+		Cuisine string   `json:"cuisine"`
+		MaxMin  *int     `json:"max_min"`
+		Labels  []string `json:"labels"`
+		Meal    string   `json:"meal"`
+		Limit   int      `json:"limit"`
+	}
+	if err := decodeVoiceToolArgs(args, &in); err != nil {
+		return "", nil, err
+	}
+	s := call.svc
+	list, err := s.SearchRecipes(ctx, call.userID, call.workspace, SearchFilter{
+		Q: in.Query, Cuisine: in.Cuisine, MaxMin: in.MaxMin, Labels: in.Labels,
+		Meal: strings.TrimSpace(in.Meal), Limit: clampVoiceLimit(in.Limit, 10, 20),
+	})
+	if err != nil {
+		return "", nil, err
+	}
+	items := make([]map[string]any, 0, len(list.Items))
+	for _, it := range list.Items {
+		row := map[string]any{"id": it.ID, "title": it.Title, "servings": it.Servings}
+		if it.TotalMin != nil {
+			row["total_min"] = *it.TotalMin
+		}
+		items = append(items, row)
+	}
+	return compactVoiceResult(map[string]any{"items": items}), nil, nil
+}
+
+func voiceToolRecipeGet(ctx context.Context, call *voiceToolCall, args json.RawMessage) (string, *Proposal, error) {
+	var in struct {
+		RecipeID string `json:"recipe_id"`
+		Servings *int   `json:"servings"`
+	}
+	if err := decodeVoiceToolArgs(args, &in); err != nil {
+		return "", nil, err
+	}
+	if strings.TrimSpace(in.RecipeID) == "" {
+		return "", nil, errors.New("recipe_id обязателен")
+	}
+	card, err := call.svc.RecipeCard(ctx, call.userID, call.workspace, in.RecipeID, in.Servings)
+	if err != nil {
+		return "", nil, err
+	}
+	ingredients := make([]map[string]any, 0, len(card.Ingredients))
+	for _, l := range card.Ingredients {
+		row := map[string]any{"display": l.Display, "have": string(l.Have)}
+		if l.IngredientName != nil {
+			row["name"] = *l.IngredientName
+		}
+		ingredients = append(ingredients, row)
+	}
+	steps := make([]map[string]any, 0, len(card.Steps))
+	for i, st := range card.Steps {
+		if i >= 40 {
+			break
+		}
+		steps = append(steps, map[string]any{"pos": st.Pos, "text": truncRunes(st.Text, 600)})
+	}
+	out := map[string]any{
+		"id": card.ID, "title": card.Title, "servings": card.Servings,
+		"ingredients": ingredients, "steps": steps,
+		"have": card.Have, "have_total": card.HaveTotal,
+	}
+	if card.TotalMin != nil {
+		out["total_min"] = *card.TotalMin
+	}
+	if len(card.UnsafeFor) > 0 {
+		names := make([]string, 0, len(card.UnsafeFor))
+		for _, m := range card.UnsafeFor {
+			names = append(names, m.DisplayName)
+		}
+		out["unsafe_for"] = names
+	}
+	return compactVoiceResult(out), nil, nil
+}
+
+func voiceToolPlanGet(ctx context.Context, call *voiceToolCall, args json.RawMessage) (string, *Proposal, error) {
+	var in struct {
+		Week string `json:"week"`
+	}
+	if err := decodeVoiceToolArgs(args, &in); err != nil {
+		return "", nil, err
+	}
+	week := strings.TrimSpace(in.Week)
+	if week == "" {
+		week = call.week
+	}
+	plan, err := call.svc.WeekPlan(ctx, call.userID, call.workspace, week)
+	if err != nil {
+		return "", nil, err
+	}
+	entries := make([]map[string]any, 0, len(plan.Entries))
+	for _, e := range plan.Entries {
+		row := map[string]any{
+			"day": e.Day, "slot": e.Slot, "title": e.Title,
+			"servings": e.Servings, "status": e.Status,
+		}
+		if e.RecipeID != nil {
+			row["recipe_id"] = *e.RecipeID
+		}
+		entries = append(entries, row)
+	}
+	return compactVoiceResult(map[string]any{"week": plan.Week, "entries": entries}), nil, nil
+}
+
+func voiceToolPlanSuggest(ctx context.Context, call *voiceToolCall, args json.RawMessage) (string, *Proposal, error) {
+	var in struct {
+		Week  string `json:"week"`
+		Day   string `json:"day"`
+		Slot  string `json:"slot"`
+		Limit int    `json:"limit"`
+	}
+	if err := decodeVoiceToolArgs(args, &in); err != nil {
+		return "", nil, err
+	}
+	limit := clampVoiceLimit(in.Limit, 3, 10)
+	compact := func(items []PlanAlternative) []map[string]any {
+		out := make([]map[string]any, 0, len(items))
+		for _, a := range items {
+			row := map[string]any{"recipe_id": a.RecipeID, "title": a.Title, "reasons": a.Reasons}
+			if a.TotalMin != nil {
+				row["total_min"] = *a.TotalMin
+			}
+			out = append(out, row)
+		}
+		return out
+	}
+	day := strings.TrimSpace(in.Day)
+	slot := strings.TrimSpace(in.Slot)
+	if (day == "") != (slot == "") {
+		return "", nil, errors.New("day и slot указываются вместе")
+	}
+	if day != "" {
+		alt, err := call.svc.SlotAlternatives(ctx, call.userID, call.workspace, day, slot, nil)
+		if err != nil {
+			return "", nil, err
+		}
+		items := alt.Items
+		if len(items) > limit {
+			items = items[:limit]
+		}
+		out := map[string]any{"day": day, "slot": slot, "items": compact(items)}
+		if alt.Entry != nil && alt.Entry.RecipeID != nil {
+			out["current_recipe_id"] = *alt.Entry.RecipeID
+			out["current_title"] = alt.Entry.Title
+		}
+		return compactVoiceResult(out), nil, nil
+	}
+	week := strings.TrimSpace(in.Week)
+	if week == "" {
+		week = call.week
+	}
+	plan, err := call.svc.WeekPlan(ctx, call.userID, call.workspace, week)
+	if err != nil {
+		return "", nil, err
+	}
+	prefs, err := call.svc.Prefs(ctx, call.userID, call.workspace)
+	if err != nil {
+		return "", nil, err
+	}
+	filled := map[string]bool{}
+	for _, e := range plan.Entries {
+		filled[e.Day+"/"+e.Slot] = true
+	}
+	monday, err := time.Parse("2006-01-02", week)
+	if err != nil {
+		return "", nil, errors.New("week должна быть понедельником YYYY-MM-DD")
+	}
+	slots := []map[string]any{}
+	for d := 0; d < 7; d++ {
+		dayTime := monday.AddDate(0, 0, d)
+		for _, meal := range mealsOfDay(prefs, dayTime) {
+			key := dayTime.Format("2006-01-02") + "/" + meal
+			if filled[key] {
+				continue
+			}
+			alt, err := call.svc.SlotAlternatives(ctx, call.userID, call.workspace, dayTime.Format("2006-01-02"), meal, nil)
+			if err != nil {
+				return "", nil, err
+			}
+			items := alt.Items
+			if len(items) > limit {
+				items = items[:limit]
+			}
+			slots = append(slots, map[string]any{"day": dayTime.Format("2006-01-02"), "slot": meal, "items": compact(items)})
+		}
+	}
+	return compactVoiceResult(map[string]any{"week": week, "slots": slots}), nil, nil
+}
+
+func voiceToolPantryList(ctx context.Context, call *voiceToolCall, args json.RawMessage) (string, *Proposal, error) {
+	var in struct {
+		Limit int `json:"limit"`
+	}
+	if err := decodeVoiceToolArgs(args, &in); err != nil {
+		return "", nil, err
+	}
+	limit := clampVoiceLimit(in.Limit, 50, 100)
+	items, err := call.svc.ListPantry(ctx, call.userID, call.workspace)
+	if err != nil {
+		return "", nil, err
+	}
+	rows := make([]map[string]any, 0, len(items))
+	truncated := false
+	for i, it := range items {
+		if i >= limit {
+			truncated = true
+			break
+		}
+		row := map[string]any{
+			"id": workspace.FormatID(it.ID), "name": it.Name,
+			"level": it.Level, "location": it.Location,
+		}
+		if it.Qty != nil {
+			row["qty"] = *it.Qty
+		}
+		if it.Unit != nil {
+			row["unit"] = *it.Unit
+		}
+		if it.IngredientID.Valid {
+			row["ingredient_id"] = workspace.FormatID(it.IngredientID)
+		}
+		rows = append(rows, row)
+	}
+	return compactVoiceResult(map[string]any{"items": rows, "total": len(items), "truncated": truncated}), nil, nil
+}
+
+func voiceToolShoppingList(ctx context.Context, call *voiceToolCall, args json.RawMessage) (string, *Proposal, error) {
+	var in struct {
+		Week  string `json:"week"`
+		Limit int    `json:"limit"`
+	}
+	if err := decodeVoiceToolArgs(args, &in); err != nil {
+		return "", nil, err
+	}
+	week := strings.TrimSpace(in.Week)
+	if week == "" {
+		week = call.week
+	}
+	limit := clampVoiceLimit(in.Limit, 50, 100)
+	list, err := call.svc.ShoppingList(ctx, call.userID, call.workspace, week)
+	if err != nil {
+		return "", nil, err
+	}
+	rows := make([]map[string]any, 0, len(list.Lines))
+	truncated := false
+	for i, l := range list.Lines {
+		if i >= limit {
+			truncated = true
+			break
+		}
+		row := map[string]any{
+			"product_key": l.ProductKey, "name": l.Name,
+			"bought": l.Bought, "hidden": l.Hidden,
+		}
+		if l.Qty != nil {
+			row["qty"] = *l.Qty
+		}
+		if l.Unit != "" {
+			row["unit"] = l.Unit
+		}
+		rows = append(rows, row)
+	}
+	return compactVoiceResult(map[string]any{"week": list.Week, "lines": rows, "total": len(list.Lines), "truncated": truncated}), nil, nil
+}
+
+func voiceToolPrefsGet(ctx context.Context, call *voiceToolCall, args json.RawMessage) (string, *Proposal, error) {
+	var in struct{}
+	if err := decodeVoiceToolArgs(args, &in); err != nil {
+		return "", nil, err
+	}
+	prefs, err := call.svc.Prefs(ctx, call.userID, call.workspace)
+	if err != nil {
+		return "", nil, err
+	}
+	mine, err := call.svc.MemberPrefs(ctx, call.userID, call.workspace)
+	if err != nil {
+		return "", nil, err
+	}
+	diets, err := call.svc.MemberDiets(ctx, call.userID, call.workspace)
+	if err != nil {
+		return "", nil, err
+	}
+	names := func(refs []IngredientRef) []string {
+		out := make([]string, 0, len(refs))
+		for _, r := range refs {
+			out = append(out, r.Name)
+		}
+		return out
+	}
+	notes := make([]map[string]any, 0, len(mine.Notes))
+	for i, n := range mine.Notes {
+		if i >= 20 {
+			break
+		}
+		notes = append(notes, map[string]any{"text": truncRunes(n.Text, 200), "tags": n.Tags})
+	}
+	members := make([]map[string]any, 0, len(diets))
+	for _, d := range diets {
+		members = append(members, map[string]any{
+			"name": d.DisplayName, "allergens": d.Allergens,
+			"never": names(d.Never), "dislike": names(d.Dislike),
+		})
+	}
+	return compactVoiceResult(map[string]any{
+		"timezone": prefs.Timezone, "equipment": prefs.Equipment,
+		"servings": prefs.Servings, "cuisines_prefer": prefs.CuisinesPrefer,
+		"mine": map[string]any{
+			"allergens": mine.Allergens, "never": names(mine.Never),
+			"dislike": names(mine.Dislike), "notes": notes,
+		},
+		"members": members,
+	}), nil, nil
+}
+
+func voiceToolPropose(ctx context.Context, call *voiceToolCall, args json.RawMessage) (string, *Proposal, error) {
+	var in struct {
+		Explanation string           `json:"explanation"`
+		Ops         []ProposalOp     `json:"ops"`
+		Memories    []ProposalMemory `json:"memories"`
+	}
+	if err := decodeVoiceToolArgs(args, &in); err != nil {
+		return "", nil, err
+	}
+	explanation := strings.TrimSpace(in.Explanation)
+	if explanation == "" {
+		explanation = "Предлагаю изменения."
+	}
+	screen := call.screen
+	transcript := call.userText
+	proposal, err := call.svc.CreateProposal(ctx, call.userID, call.workspace, ProposalInput{
+		Source: "voice", Screen: &screen, Transcript: &transcript,
+		Explanation: explanation, Ops: in.Ops, Memories: in.Memories,
+	})
+	if err != nil {
+		// Validation failures go back to the model as a tool result it
+		// can correct; nothing was written (CreateProposal is atomic).
+		var verr *ValidationError
+		var uerr *UnsafeRecipeError
+		if errors.As(err, &verr) || errors.As(err, &uerr) {
+			return "", nil, err
+		}
+		return "", nil, err
+	}
+	result := compactVoiceResult(map[string]any{
+		"id": proposal.ID, "status": proposal.Status,
+		"ops_count": len(proposal.Ops), "memories_count": len(proposal.Memories),
+		"note": "Предложение показано человеку карточкой; он примет или отклонит его кнопкой.",
+	})
+	return result, &proposal, nil
+}

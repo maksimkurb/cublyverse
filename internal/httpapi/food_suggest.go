@@ -75,8 +75,12 @@ func (h *handlers) GenerateFoodPlan(ctx context.Context, request gen.GenerateFoo
 	if b.Balance != nil {
 		balance = string(*b.Balance)
 	}
+	day := ""
+	if b.Day != nil {
+		day = b.Day.Format("2006-01-02")
+	}
 	job, _, err := h.deps.Food.StartGenerationJob(ctx, principal, request.Id, food.GenerateInput{
-		Week: b.Week.Format("2006-01-02"), Mode: string(b.Mode), Seed: b.Seed, Balance: balance,
+		Week: b.Week.Format("2006-01-02"), Mode: string(b.Mode), Seed: b.Seed, Balance: balance, Day: day,
 	})
 	if err != nil {
 		switch status, code, message, _ := planFailure(err); status {
@@ -136,11 +140,15 @@ func (h *handlers) SuggestFoodPlanAlternatives(ctx context.Context, request gen.
 		return gen.SuggestFoodPlanAlternatives401JSONResponse{UnauthorizedJSONResponse: unauthorizedFood()}, nil
 	}
 	var seed *int64
+	limit := 0
 	if request.Body != nil {
 		seed = request.Body.Seed
+		if request.Body.Limit != nil {
+			limit = *request.Body.Limit
+		}
 	}
-	out, err := h.deps.Food.SlotAlternatives(ctx, principal, request.Id,
-		request.Day.Format("2006-01-02"), string(request.Slot), seed)
+	out, err := h.deps.Food.SlotAlternativesWithLimit(ctx, principal, request.Id,
+		request.Day.Format("2006-01-02"), string(request.Slot), seed, limit)
 	if err != nil {
 		switch status, code, message, _ := planFailure(err); status {
 		case 400:

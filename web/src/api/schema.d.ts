@@ -1886,7 +1886,11 @@ export interface paths {
          *     query of several products finds recipes containing all of them, so
          *     `свекла`, `свёкла` and `буряк` find the same recipes. Without `q` the
          *     order is `rating_bayes` first; with `q` the score mixes the full-text
-         *     rank, the share of recognised products and `rating_bayes`. One card per
+         *     rank, the share of recognised products and `rating_bayes`.
+         *     `sort=random` shuffles a bounded pool taken in that same order
+         *     (never `ORDER BY random()` over the whole catalogue): every press
+         *     with a new `seed` gives a new list from the same filters, and the
+         *     returned cursor keeps the shuffle for the next pages. One card per
          *     dish group, with `variants_count` ("ещё N варианта"). Recipes without
          *     the equipment of the space are hidden by default and counted in
          *     `hidden_by_equipment`; `all_equipment=false` shows them with
@@ -1973,6 +1977,107 @@ export interface paths {
         patch: operations["updateFoodRecipe"];
         trace?: never;
     };
+    "/workspaces/{id}/food/recipe-imports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import a recipe from a link
+         * @description Starts importing a recipe of the space from a URL: a private recipe
+         *     (source `manual`, the source name «Свой рецепт», `source_url` kept)
+         *     appears in the search at once with the import label, and a background
+         *     job downloads the page (plain HTTP under SSRF protections, a Camofox
+         *     browser when the site refuses robots), parses schema.org/Recipe
+         *     markup or falls back to the agent over the cleaned page text, stores
+         *     the photos downscaled in our database, and matches the ingredients
+         *     against the dictionary. Poll `GET …/recipe-imports/{jid}` for the
+         *     progress steps; when the job reaches `awaiting_review` the recipe is
+         *     edited and confirmed through the ordinary own-recipe form (PATCH).
+         *     Safe to close the screen and come back later. Session only: a
+         *     personal access token gets `403`.
+         */
+        post: operations["createFoodRecipeImport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{id}/food/recipe-imports/{jid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+                /** @description Id of the import job. */
+                jid: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * Import job state
+         * @description The state of one URL import job of the space: `pending`/`running`
+         *     while the steps run (`fetch`, `parse`, `photos`, `match`),
+         *     `awaiting_review` when the recipe waits for the check screen,
+         *     `failed` with `error` and the `step` it stopped at, `done` after the
+         *     review saved. Session only: a personal access token gets `403`.
+         */
+        get: operations["getFoodRecipeImport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{id}/food/recipe-photos/{pid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+                /** @description Id of the stored photo. */
+                pid: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * Stored photo of an own recipe
+         * @description Serves one photo downloaded for an imported recipe of the space:
+         *     downscaled to at most 1280 px and re-encoded as JPEG (at most
+         *     300 KB), cached privately by the browser. Membership of the space is
+         *     required; a foreign or unknown photo answers `404`. Session only: a
+         *     personal access token gets `403`.
+         */
+        get: operations["getFoodRecipePhoto"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspaces/{id}/food/plan": {
         parameters: {
             query?: never;
@@ -2030,7 +2135,11 @@ export interface paths {
          *     planner (DESIGN §4) over the week and writes the result into the plan:
          *     `mode = empty` fills only empty slots, `mode = all` replaces the
          *     planned entries as well. `cooked` and `skipped` entries are never
-         *     touched, comments stay, past days never change. Lunch soups and stews
+         *     touched, comments stay, past days never change. An optional `day`
+         *     scopes the run to that single day of the week (it must lie inside
+         *     `week`): only its slots are filled or replaced, the other days keep
+         *     their entries untouched — including a leftover of that day whose
+         *     cook sits on another day. Lunch soups and stews
          *     are cooked ahead: up to two following lunches become leftovers with
          *     the portions of all their days in the cooked entry. The planner never
          *     places dishes without the equipment of the space, dishes unsafe for
@@ -2444,11 +2553,12 @@ export interface paths {
         /**
          * Suggest replacements for a plan slot
          * @description Ranks the same candidate pool the week planner uses for one slot and
-         *     returns the best three with different proteins when possible, each with
-         *     1–2 reason lines. Unsafe dishes never appear; the standing dish is
-         *     excluded. Nothing is written, so there is no `409`. `seed` shuffles
-         *     ties the same way as in the week run; without it the order is random.
-         *     Session only: a personal access token gets `403`.
+         *     returns the best candidates (three by default, `limit` up to 50 for
+         *     the scrollable replacement list) with different proteins first, each
+         *     with 1–2 reason lines. Unsafe dishes never appear; the standing dish
+         *     is excluded. Nothing is written, so there is no `409`. `seed`
+         *     shuffles ties the same way as in the week run; without it the order
+         *     is random. Session only: a personal access token gets `403`.
          */
         post: operations["suggestFoodPlanAlternatives"];
         delete?: never;
@@ -2754,6 +2864,62 @@ export interface paths {
          *     `internal/httpapi/food_voice_stream.go`.
          */
         post: operations["foodVoiceStream"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{id}/food/voice/ws": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Voice dialog over WebSocket (AG-UI-subset events)
+         * @description The live voice dialog: one WebSocket conversation while the voice
+         *     sheet is open. Session only (cookie, or a Bearer session — a
+         *     browser cannot set the `Authorization` header on a WebSocket, so a
+         *     Mini App Bearer token rides in the `Sec-WebSocket-Protocol`
+         *     subprotocol and the server echoes it back); a personal access
+         *     token gets `403`. The `Origin` header must be present and name
+         *     this host, otherwise the handshake is refused. One open dialog
+         *     per user (a second socket gets `409`); the server keeps the
+         *     conversation history in memory by conversation id and drops it on
+         *     close or after 10 minutes idle.
+         *
+         *     Client to server: raw PCM16LE mono 16000 Hz binary frames between
+         *     a `{"type":"start"}` and a `{"type":"stop"}` control message, plus
+         *     JSON controls `{"type":"text","text":"…"}`,
+         *     `{"type":"accept","proposal_id":"…","ops":[…],"memories":[…]}`,
+         *     `{"type":"reject","proposal_id":"…"}` and `{"type":"cancel"}`.
+         *     Screen context (`screen`, `week`, `recipe_id`, `step`) travels in
+         *     the query string. Server to client: JSON events that are a subset
+         *     of AG-UI with the same names and fields — `RUN_STARTED`,
+         *     `TEXT_MESSAGE_START`/`TEXT_MESSAGE_CONTENT`/`TEXT_MESSAGE_END`
+         *     (assistant text, streamed), `TOOL_CALL_START`/`TOOL_CALL_END`,
+         *     `CUSTOM` with `name` `transcript_partial`, `transcript_final`,
+         *     `reasoning` or `proposal` (the pending proposal in the
+         *     `GET /proposals/{pid}` shape), then `RUN_FINISHED` or `RUN_ERROR`
+         *     (`message` plus a voice `code`). The client ignores unknown
+         *     events. The model answers with plain streamed text through
+         *     `POST /v1/chat/completions` with `stream: true` and calls the
+         *     service-executed `food_*` tools; nothing is written before the
+         *     user accepts a proposal card. This operation is excluded from the
+         *     strict code generation (`api/oapi-codegen.yaml`); the handler
+         *     lives in `internal/httpapi/food_voice_ws.go`.
+         */
+        get: operations["foodVoiceWs"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -3279,7 +3445,7 @@ export interface components {
             weekday_max_min: number;
             /** @description Cooking time limit on weekends, minutes. */
             weekend_max_min: number;
-            /** @description Cooking time limit for breakfasts, minutes (default 20). Recipes with unknown cooking time are never suggested for breakfast. */
+            /** @description Cooking time limit for breakfasts, minutes (default 20). Recipes with unknown cooking time are not suggested for breakfast, unless they are favourites or known liked dishes. */
             breakfast_max_min: number;
             /** @description Daily fiber goal in grams per portion-day for planner scoring; `null` means no goal (no fiber bonus, no breakfast flour penalty). */
             fiber_goal_g: number | null;
@@ -3855,6 +4021,20 @@ export interface components {
             have_share: number | null;
             /** @description Other versions of the dish group ("ещё N варианта"). */
             variants_count: number;
+            /**
+             * @description URL-import label of a recipe imported from a link: `running`
+             *     ("Импорт…"), `awaiting_review` ("Ждёт проверки") or `failed`
+             *     ("Не удалось"); absent for recipes not imported from a link.
+             * @enum {string|null}
+             */
+            import_status?: "running" | "awaiting_review" | "failed" | null;
+            /**
+             * @description Import step the job is at (or stopped at when failed); absent without an import.
+             * @enum {string|null}
+             */
+            import_step?: "fetch" | "parse" | "photos" | "match" | "review" | null;
+            /** @description Why the import failed, in user words; present only when `import_status` is `failed`. */
+            import_error?: string | null;
         };
         /** @description A hand-written recipe of the space. The ingredient lines and steps are plain text; the lines are recognised like the catalogue. */
         FoodOwnRecipeCreate: {
@@ -4171,6 +4351,63 @@ export interface components {
             feedback: components["schemas"]["FoodRecipeMemberFeedback"][];
             /** @description True when the recipe is marked as a favourite of the space. */
             favorite: boolean;
+            /**
+             * @description URL-import label of a recipe imported from a link: `running`
+             *     ("Импорт…"), `awaiting_review` ("Ждёт проверки") or `failed`
+             *     ("Не удалось"); absent for recipes not imported from a link.
+             * @enum {string|null}
+             */
+            import_status?: "running" | "awaiting_review" | "failed" | null;
+            /**
+             * @description Import step the job is at (or stopped at when failed); absent without an import.
+             * @enum {string|null}
+             */
+            import_step?: "fetch" | "parse" | "photos" | "match" | "review" | null;
+            /** @description Why the import failed, in user words; present only when `import_status` is `failed`. */
+            import_error?: string | null;
+        };
+        /** @description A recipe to import from a link. */
+        FoodRecipeImportCreate: {
+            /**
+             * Format: uri
+             * @description The recipe page address (http or https, without userinfo).
+             */
+            url: string;
+        };
+        /** @description One URL-import job of the space and its progress. */
+        FoodRecipeImport: {
+            /** @description Id of the import job. */
+            id: string;
+            /** @description Id of the food space the job belongs to. */
+            workspace_id: string;
+            /** @description The imported page address. */
+            url: string;
+            /**
+             * @description Job state: `pending`/`running` while the steps run,
+             *     `awaiting_review` when the recipe waits for the check screen,
+             *     `failed` (see `error` and `step`), `done` after the review saved.
+             * @enum {string}
+             */
+            state: "pending" | "running" | "awaiting_review" | "failed" | "done";
+            /**
+             * @description Current import step ("Загрузили страницу", "Нашли рецепт", "Достали фото", "Привязали ингредиенты", then the review).
+             * @enum {string}
+             */
+            step: "fetch" | "parse" | "photos" | "match" | "review";
+            /** @description Why the import failed, in user words; empty unless `state` is `failed`. */
+            error: string;
+            /** @description Id of the private recipe created for the import; `null` only if it was deleted. */
+            recipe_id: string | null;
+            /**
+             * Format: date-time
+             * @description When the import was started.
+             */
+            created_at: string;
+            /**
+             * Format: date-time
+             * @description When the job state last changed.
+             */
+            updated_at: string;
         };
         /** @description One dish in a day slot of the week plan. */
         FoodPlanEntry: {
@@ -4273,7 +4510,7 @@ export interface components {
             /** @description Move the dish even though it is unsafe for somebody ("всё равно поставить", people only). */
             confirm_unsafe?: boolean;
         };
-        /** @description Asks the planner to fill a week; "Собрать неделю" sends `empty`, "Собрать заново" sends `all` with a new `seed`. */
+        /** @description Asks the planner to fill a week (or, with `day`, a single day of it); "Собрать неделю" sends `empty`, "Собрать заново" sends `all` with a new `seed`. */
         FoodPlanGenerate: {
             /**
              * Format: date
@@ -4285,6 +4522,11 @@ export interface components {
              * @enum {string}
              */
             mode: "empty" | "all";
+            /**
+             * Format: date
+             * @description `YYYY-MM-DD` of the single day of `week` to (re)build ("Пересобрать день"); absent builds the whole week. A day outside `week` is `400`. `cooked`/`skipped` entries (and a leftover whose cook is on another day) stay intact in either mode.
+             */
+            day?: string;
             /**
              * Format: int64
              * @description Makes the run reproducible: the same `seed` gives the same week. Absent is a random week, and the used `seed` comes back in the answer.
@@ -4417,7 +4659,7 @@ export interface components {
         FoodPlanAlternatives: {
             /** @description The standing entry; absent when the slot is empty. */
             entry?: components["schemas"]["FoodPlanEntry"];
-            /** @description Up to three replacement candidates with different proteins when possible. */
+            /** @description The ranked replacement candidates (three by default, up to `limit`), different proteins first. */
             items: components["schemas"]["FoodPlanAlternative"][];
         };
         /** @description Asks for slot replacements; everything is optional. */
@@ -4427,6 +4669,11 @@ export interface components {
              * @description Shuffles score ties the same way as in the week run; absent is a random order.
              */
             seed?: number;
+            /**
+             * @description How many candidates to return, best first (different proteins first); absent is the classic three.
+             * @default 3
+             */
+            limit: number;
         };
         /**
          * @description Write-off action of one "Дома" row; `subtract` deducts the amount, `low` and `out` mark the row, `remove` deletes it.
@@ -9448,6 +9695,10 @@ export interface operations {
                 rated_by_me?: boolean;
                 /** @description Minimum share of ingredients at home, 0 to 1. */
                 have_min?: number;
+                /** @description `random` shuffles a bounded pool taken in the default order (rating without `q`, text score with `q`) with `seed`; absent keeps the default order. */
+                sort?: "random";
+                /** @description Deterministic shuffle seed for `sort=random`; the same seed and filters give the same list and pages. Absent draws a fresh seed, which the returned cursor then carries. */
+                seed?: number;
                 /** @description Opaque cursor from the previous page; absent for the first page. */
                 cursor?: string;
                 /** @description Page size, 1 to 50. */
@@ -9659,6 +9910,110 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    createFoodRecipeImport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FoodRecipeImportCreate"];
+            };
+        };
+        responses: {
+            /** @description The started import job. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoodRecipeImport"];
+                };
+            };
+            /** @description The URL is not an http(s) address. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getFoodRecipeImport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+                /** @description Id of the import job. */
+                jid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The import job. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoodRecipeImport"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getFoodRecipePhoto: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+                /** @description Id of the stored photo. */
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The photo as JPEG. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": string;
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
         };
     };
@@ -10681,6 +11036,69 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    foodVoiceWs: {
+        parameters: {
+            query?: {
+                /** @description Screen the dialog opened on. */
+                screen?: "home" | "week" | "shop" | "catalog" | "cook";
+                /** @description Monday of the week on the screen, `YYYY-MM-DD`; defaults to the current week. */
+                week?: string;
+                /** @description Recipe open on the screen (cook mode). */
+                recipe_id?: string;
+                /** @description Step open on the screen (cook mode). */
+                step?: number;
+            };
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The WebSocket dialog stream (AG-UI-subset events). */
+            101: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The screen context is invalid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description A voice dialog of this user is already open. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Voice is not configured on the server. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
         };
     };
     foodVoice: {

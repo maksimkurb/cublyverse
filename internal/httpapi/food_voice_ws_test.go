@@ -1,0 +1,395 @@
+package httpapi
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"testing"
+	"time"
+
+	"golang.org/x/net/websocket"
+
+	"github.com/maksimkurb/cublyverse/internal/features/food"
+	"github.com/maksimkurb/cublyverse/internal/features/food/agent"
+	"github.com/maksimkurb/cublyverse/internal/store"
+	"github.com/maksimkurb/cublyverse/internal/store/db"
+	"github.com/maksimkurb/cublyverse/internal/store/testdb"
+	"github.com/maksimkurb/cublyverse/internal/workspace"
+)
+
+// voiceWsAgentServer is a scripted streaming chat endpoint: the first
+// completion emits a food_propose tool call (in two argument fragments),
+// any completion whose history already holds a tool result answers with
+// streamed text.
+func voiceWsAgentServer(t *testing.T) string {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/chat/completions" {
+			http.NotFound(w, r)
+			return
+		}
+		raw, _ := io.ReadAll(r.Body)
+		var req struct {
+			Stream bool `json:"stream"`
+			Tools  []struct {
+				Function struct {
+					Name string `json:"name"`
+				} `json:"function"`
+			} `json:"tools"`
+			Messages []struct {
+				Role string `json:"role"`
+			} `json:"messages"`
+		}
+		_ = json.Unmarshal(raw, &req)
+		if !req.Stream {
+			t.Errorf("voice dialog must stream: body = %s", raw)
+		}
+		hasToolResult := false
+		for _, m := range req.Messages {
+			if m.Role == "tool" {
+				hasToolResult = true
+			}
+		}
+		w.Header().Set("Content-Type", "text/event-stream")
+		flusher, _ := w.(http.Flusher)
+		emit := func(delta string) {
+			_, _ = fmt.Fprintf(w, "data: {\"choices\":[{\"delta\":%s}]}\n\n", delta)
+			if flusher != nil {
+				flusher.Flush()
+			}
+		}
+		if hasToolResult {
+			emit(`{"content":"Записала."}`)
+		} else {
+			args := `{"explanation":"Добавлю молоко.","ops":[{"op":"shop.add","week":"2026-12-14","name":"молоко","qty":2}]}`
+			half := len(args) / 2
+			emit(fmt.Sprintf(`{"tool_calls":[{"index":0,"id":"call_1","function":{"name":"food_propose","arguments":%q}}]}`, args[:half]))
+			emit(fmt.Sprintf(`{"tool_calls":[{"index":0,"function":{"arguments":%q}}]}`, args[half:]))
+		}
+		_, _ = w.Write([]byte("data: [DONE]\n\n"))
+	}))
+	t.Cleanup(srv.Close)
+	return srv.URL
+}
+
+// newVoiceWsServer wires the API like newVoiceServer but with the
+// streaming dialog agent above (and a dummy STT the text turns skip).
+func newVoiceWsServer(t *testing.T) (*httptest.Server, string) {
+	srv, space := newVoiceWsServerWith(t, voiceWsAgentServer(t), food.VoiceToolsOpenAI)
+	return srv, space
+}
+
+func newVoiceWsServerWith(t *testing.T, agentURL, protocol string) (*httptest.Server, string) {
+	t.Helper()
+	ctx := context.Background()
+	url := testdb.StartMigrated(t)
+	if err := store.Migrate(ctx, url, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	st, err := store.Open(ctx, url)
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	t.Cleanup(st.Close)
+	wss := workspace.New(st)
+	mkUser := func(subject string) string {
+		t.Helper()
+		email := subject + "@example.com"
+		u, err := st.Queries().CreateUser(ctx, db.CreateUserParams{
+			OidcIssuer: "https://idp", OidcSubject: subject, Email: &email, DisplayName: &subject,
+		})
+		if err != nil {
+			t.Fatalf("create user: %v", err)
+		}
+		return workspace.FormatID(u.ID)
+	}
+	user := mkUser("owner")
+	stranger := mkUser("stranger")
+	space, err := wss.Create(ctx, user, workspace.AppFood, "Семья")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{
+		`INSERT INTO food_sources (code, name) VALUES ('manual', 'Свои рецепты')`,
+		`INSERT INTO food_aisles (code, name, sort) VALUES ('dairy', 'Молочное', 2), ('produce', 'Овощи', 1), ('other', 'Прочее', 9)`,
+	} {
+		if _, err := st.Pool().Exec(ctx, q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sttURL, _ := voiceServers(t, "2026-12-14")
+	svc := food.New(st, wss, food.WithNotifier(food.NewPgNotifier(st)), food.WithVoice(
+		agent.NewSTT(agent.Config{BaseURL: sttURL, Model: "stt", Timeout: 5 * time.Second}),
+		agent.NewChat(agent.Config{BaseURL: agentURL, Model: "agent", Timeout: 5 * time.Second}),
+	), food.WithVoiceToolsProtocol(protocol))
+	server := httptest.NewServer(New(Deps{
+		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Auth:   streamAuth{user: user, stranger: stranger},
+		Food:   svc,
+	}))
+	t.Cleanup(server.Close)
+	return server, space.ID
+}
+
+func voiceWsDial(t *testing.T, serverURL, space, originHost, protocol string) (*websocket.Conn, error) {
+	t.Helper()
+	loc, err := url.Parse(serverURL + "/api/v1/workspaces/" + space + "/food/voice/ws?screen=shop&week=2026-12-14")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := &websocket.Config{Location: loc, Version: websocket.ProtocolVersionHybi13}
+	if originHost != "" {
+		cfg.Origin, _ = url.Parse("https://" + originHost)
+	}
+	if protocol != "" {
+		cfg.Protocol = []string{protocol}
+	}
+	wsURL := "ws" + strings.TrimPrefix(loc.String(), "http")
+	cfg.Location, _ = url.Parse(wsURL)
+	return websocket.DialConfig(cfg)
+}
+
+func voiceWsReadEvent(t *testing.T, conn *websocket.Conn) map[string]any {
+	t.Helper()
+	_ = conn.SetReadDeadline(time.Now().Add(10 * time.Second))
+	var raw string
+	if err := websocket.Message.Receive(conn, &raw); err != nil {
+		t.Fatalf("receive: %v", err)
+	}
+	var ev map[string]any
+	if err := json.Unmarshal([]byte(raw), &ev); err != nil {
+		t.Fatalf("event is not JSON: %q (%v)", raw, err)
+	}
+	return ev
+}
+
+func voiceWsSend(t *testing.T, conn *websocket.Conn, v any) {
+	t.Helper()
+	raw, err := json.Marshal(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := websocket.Message.Send(conn, string(raw)); err != nil {
+		t.Fatalf("send: %v", err)
+	}
+}
+
+// TestFoodVoiceWsDialog drives a whole dialog over the socket: text turn,
+// tool call, proposal card, edited accept, application — plus the origin,
+// PAT and one-per-user refusals.
+func TestFoodVoiceWsDialog(t *testing.T) {
+	server, space := newVoiceWsServer(t)
+	host := strings.TrimPrefix(server.URL, "http://")
+
+	// Foreign and missing origins are refused at the handshake.
+	if conn, err := voiceWsDial(t, server.URL, space, "evil.example", "good"); err == nil {
+		_ = conn.Close()
+		t.Error("foreign origin: dial succeeded, want refusal")
+	}
+	if conn, err := voiceWsDial(t, server.URL, space, "", "good"); err == nil {
+		_ = conn.Close()
+		t.Error("missing origin: dial succeeded, want refusal")
+	}
+	// A personal access token (subprotocol "pat") is session-refused.
+	if conn, err := voiceWsDial(t, server.URL, space, host, "pat"); err == nil {
+		_ = conn.Close()
+		t.Error("PAT: dial succeeded, want refusal")
+	}
+
+	conn, err := voiceWsDial(t, server.URL, space, host, "good")
+	if err != nil {
+		t.Fatalf("dial: %v", err)
+	}
+	defer conn.Close()
+
+	// One dialog per user: a second socket is refused while this one lives.
+	if conn2, err := voiceWsDial(t, server.URL, space, host, "good"); err == nil {
+		_ = conn2.Close()
+		t.Error("second dialog: dial succeeded, want refusal")
+	}
+
+	voiceWsSend(t, conn, map[string]any{"type": "text", "text": "надо купить молоко"})
+	var proposalID string
+	var sawTool, sawText bool
+	for i := 0; i < 20 && proposalID == ""; i++ {
+		ev := voiceWsReadEvent(t, conn)
+		switch ev["type"] {
+		case "TOOL_CALL_START":
+			if ev["toolCallName"] == "food_propose" {
+				sawTool = true
+			}
+		case "CUSTOM":
+			if ev["name"] == "proposal" {
+				value, _ := ev["value"].(map[string]any)
+				proposalID, _ = value["id"].(string)
+			}
+		case "RUN_ERROR":
+			t.Fatalf("unexpected RUN_ERROR: %v", ev)
+		}
+	}
+	if !sawTool {
+		t.Error("no TOOL_CALL_START food_propose")
+	}
+	if proposalID == "" {
+		t.Fatal("no proposal CUSTOM event")
+	}
+	// Drain to RUN_FINISHED (the streamed «Записала.» text round).
+	for i := 0; i < 20; i++ {
+		ev := voiceWsReadEvent(t, conn)
+		if ev["type"] == "TEXT_MESSAGE_CONTENT" {
+			sawText = true
+		}
+		if ev["type"] == "RUN_FINISHED" {
+			break
+		}
+		if ev["type"] == "RUN_ERROR" {
+			t.Fatalf("unexpected RUN_ERROR: %v", ev)
+		}
+	}
+	if !sawText {
+		t.Error("no streamed assistant text")
+	}
+
+	// Accept with an edited quantity (2 → 3).
+	voiceWsSend(t, conn, map[string]any{
+		"type": "accept", "proposal_id": proposalID,
+		"ops": []any{map[string]any{"op": "shop.add", "week": "2026-12-14", "name": "молоко", "qty": 3}},
+	})
+	resolved := false
+	for i := 0; i < 10 && !resolved; i++ {
+		ev := voiceWsReadEvent(t, conn)
+		if ev["type"] == "CUSTOM" && ev["name"] == "proposal_resolved" {
+			value, _ := ev["value"].(map[string]any)
+			if value["status"] != "applied" {
+				t.Errorf("resolved = %v, want applied", value)
+			}
+			resolved = true
+		}
+	}
+	if !resolved {
+		t.Fatal("no proposal_resolved event")
+	}
+	_ = conn.Close()
+
+	// The socket freed the dialog: a fresh dial works again.
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		conn2, err := voiceWsDial(t, server.URL, space, host, "good")
+		if err == nil {
+			_ = conn2.Close()
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("redial after close: %v", err)
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+}
+
+// voiceWsTextAgentServer is a Hermes-like endpoint: streaming is fine but
+// client tools are ignored — the answer is plain text ending with a
+// ```proposal block, split across chunks inside both fences.
+func voiceWsTextAgentServer(t *testing.T) string {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/chat/completions" {
+			http.NotFound(w, r)
+			return
+		}
+		raw, _ := io.ReadAll(r.Body)
+		var req struct {
+			Stream bool  `json:"stream"`
+			Tools  []any `json:"tools"`
+		}
+		_ = json.Unmarshal(raw, &req)
+		if !req.Stream {
+			t.Errorf("voice dialog must stream: body = %s", raw)
+		}
+		if len(req.Tools) > 0 {
+			t.Errorf("text protocol must not send tools: body = %s", raw)
+		}
+		w.Header().Set("Content-Type", "text/event-stream")
+		flusher, _ := w.(http.Flusher)
+		for _, chunk := range []string{
+			"Добавлю молоко.\n``",
+			"`proposal\n{\"ops\":[{\"op\":\"shop.add\",\"week\":\"2026-12-14\",\"name\":\"молоко\",\"qty\":2}]}\n``",
+			"`",
+		} {
+			delta, _ := json.Marshal(map[string]any{"content": chunk})
+			_, _ = fmt.Fprintf(w, "data: {\"choices\":[{\"delta\":%s}]}\n\n", delta)
+			if flusher != nil {
+				flusher.Flush()
+			}
+		}
+		_, _ = w.Write([]byte("data: [DONE]\n\n"))
+	}))
+	t.Cleanup(srv.Close)
+	return srv.URL
+}
+
+// TestFoodVoiceWsTextDialog drives the text protocol (FOOD_AGENT_TOOLS=text,
+// the default) over the socket: streamed visible text without the block, a
+// proposal card, and an unedited accept applying it.
+func TestFoodVoiceWsTextDialog(t *testing.T) {
+	server, space := newVoiceWsServerWith(t, voiceWsTextAgentServer(t), food.VoiceToolsText)
+	host := strings.TrimPrefix(server.URL, "http://")
+	conn, err := voiceWsDial(t, server.URL, space, host, "good")
+	if err != nil {
+		t.Fatalf("dial: %v", err)
+	}
+	defer conn.Close()
+
+	voiceWsSend(t, conn, map[string]any{"type": "text", "text": "надо купить молоко"})
+	var proposalID, visible string
+	for i := 0; i < 30; i++ {
+		ev := voiceWsReadEvent(t, conn)
+		switch ev["type"] {
+		case "TEXT_MESSAGE_CONTENT":
+			visible += ev["delta"].(string)
+		case "TOOL_CALL_START":
+			t.Errorf("unexpected tool call in text mode: %v", ev)
+		case "CUSTOM":
+			if ev["name"] == "proposal" {
+				value, _ := ev["value"].(map[string]any)
+				proposalID, _ = value["id"].(string)
+			}
+		case "RUN_ERROR":
+			t.Fatalf("unexpected RUN_ERROR: %v", ev)
+		}
+		if ev["type"] == "RUN_FINISHED" {
+			break
+		}
+	}
+	if visible != "Добавлю молоко.\n" {
+		t.Errorf("visible = %q, want only the answer text (no block)", visible)
+	}
+	if strings.Contains(visible, "ops") {
+		t.Errorf("visible leaked proposal JSON: %q", visible)
+	}
+	if proposalID == "" {
+		t.Fatal("no proposal CUSTOM event")
+	}
+
+	// Unedited accept applies the stored proposal.
+	voiceWsSend(t, conn, map[string]any{"type": "accept", "proposal_id": proposalID})
+	resolved := false
+	for i := 0; i < 10 && !resolved; i++ {
+		ev := voiceWsReadEvent(t, conn)
+		if ev["type"] == "CUSTOM" && ev["name"] == "proposal_resolved" {
+			value, _ := ev["value"].(map[string]any)
+			if value["status"] != "applied" {
+				t.Errorf("resolved = %v, want applied", value)
+			}
+			resolved = true
+		}
+	}
+	if !resolved {
+		t.Fatal("no proposal_resolved event")
+	}
+}

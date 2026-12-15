@@ -134,6 +134,10 @@ export function useFoodSearch(
     meal?: FoodMeal;
     all_equipment?: boolean;
     have_min?: number;
+    favorites_only?: boolean;
+    rated_by_me?: boolean;
+    sort?: "random";
+    seed?: number;
     cursor?: string;
     limit?: number;
   },
@@ -486,3 +490,27 @@ export type FoodShoppingOverrideBody = FoodShoppingOverridePut;
 export type FoodShoppingBoughtBody = FoodShoppingBoughtPut;
 export type FoodProposalApplyBody = FoodProposalApply;
 export type { FoodRecipeCard, FoodRecipeList };
+
+/** Starts a recipe-from-link import in a space. */
+export function useCreateRecipeImport() {
+  const queryClient = useQueryClient();
+  return $api.useMutation("post", "/workspaces/{id}/food/recipe-imports", {
+    onSuccess: () => invalidateFood(queryClient),
+  });
+}
+
+/** One import job, polled while it runs (the import form lives elsewhere meanwhile). */
+export function useRecipeImport(spaceId: string, jobId: string | null) {
+  return $api.useQuery(
+    "get",
+    "/workspaces/{id}/food/recipe-imports/{jid}",
+    { params: { path: { id: spaceId, jid: jobId ?? "" } } },
+    {
+      enabled: spaceId !== "" && jobId !== null,
+      refetchInterval: (query) => {
+        const state = query.state.data?.state;
+        return state === undefined || state === "pending" || state === "running" ? 2000 : false;
+      },
+    },
+  );
+}

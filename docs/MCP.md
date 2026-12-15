@@ -170,6 +170,7 @@ reverse proxy (в бэклоге — `docs/PLAN.md` §7).
 | `craft_wishlist_mark_bought` | Mark a wish as bought | изменяет |
 | `craft_wishlist_remove` | Remove a wish | изменяет и удаляет |
 | `craft_wishlist_update` | Update a wish | изменяет |
+| `food_import_url` | Рецепт по ссылке | изменяет |
 | `food_pantry_list` | Продукты дома | только чтение |
 | `food_plan_get` | План недели | только чтение |
 | `food_plan_suggest` | Кандидаты в план | только чтение |
@@ -5001,6 +5002,78 @@ Change the quantity, priority, note or status of a wish list entry. Omitted fiel
 }
 ```
 
+### `food_import_url`
+
+Рецепт по ссылке
+
+Импортировать рецепт по ссылке: сервер сам скачивает страницу (при необходимости — через браузер), разбирает разметку schema.org/Recipe или текст страницы, скачивает фото и привязывает ингредиенты к справочнику. Создаётся личный рецепт пространства в состоянии проверки: верните человеку ссылку review_url на экран проверки, а не разбирайте страницу сами. Импорт идёт в фоне; состояние — food_recipe_get по recipe_id (import_status).
+
+**Доступ:** изменяет. Каждый вызов создаёт новое состояние.
+
+**Входная схема**
+
+```json
+{
+  "additionalProperties": false,
+  "properties": {
+    "space": {
+      "description": "id или название пространства «Покушать» (см. spaces_list); можно не указывать, если оно одно",
+      "type": "string"
+    },
+    "url": {
+      "description": "ссылка на страницу рецепта (http или https)",
+      "type": "string"
+    }
+  },
+  "required": [
+    "url"
+  ],
+  "type": "object"
+}
+```
+
+**Выходная схема**
+
+```json
+{
+  "additionalProperties": false,
+  "properties": {
+    "job_id": {
+      "description": "id задания импорта",
+      "type": "string"
+    },
+    "recipe_id": {
+      "description": "id созданного рецепта пространства",
+      "type": [
+        "null",
+        "string"
+      ]
+    },
+    "review_url": {
+      "description": "ссылка на экран проверки рецепта в приложении; пусто, если адрес приложения не настроен",
+      "type": [
+        "null",
+        "string"
+      ]
+    },
+    "state": {
+      "description": "состояние задания: pending, running, awaiting_review, failed или done",
+      "type": "string"
+    },
+    "step": {
+      "description": "текущий шаг: fetch, parse, photos, match или review",
+      "type": "string"
+    }
+  },
+  "required": [
+    "job_id",
+    "state",
+    "step"
+  ],
+  "type": "object"
+}
+```
+
 ### `food_pantry_list`
 
 Продукты дома
@@ -5759,7 +5832,7 @@ Change the quantity, priority, note or status of a wish list entry. Omitted fiel
       ]
     },
     "breakfast_max_min": {
-      "description": "лимит минут на завтрак; рецепты без известного времени на завтрак не предлагаются",
+      "description": "лимит минут на завтрак; рецепты без известного времени на завтрак предлагаются только если избранные или любимые известные",
       "type": "integer"
     },
     "cuisines_avoid": {

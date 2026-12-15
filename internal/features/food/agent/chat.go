@@ -14,10 +14,27 @@ import (
 	"time"
 )
 
-// Message is one chat message.
+// Message is one chat message. ToolCalls and ToolCallID carry the
+// assistant tool-call / tool-result turns of a tool-using conversation
+// (the voice dialog keeps them in its in-memory history).
 type Message struct {
-	Role    string `json:"role"`
-	Content string `json:"content"`
+	Role       string            `json:"role"`
+	Content    string            `json:"content,omitempty"`
+	ToolCalls  []MessageToolCall `json:"tool_calls,omitempty"`
+	ToolCallID string            `json:"tool_call_id,omitempty"`
+}
+
+// MessageToolCall is one assistant tool call inside a history Message.
+type MessageToolCall struct {
+	ID       string              `json:"id"`
+	Type     string              `json:"type"`
+	Function MessageToolFunction `json:"function"`
+}
+
+// MessageToolFunction is the function payload of a MessageToolCall.
+type MessageToolFunction struct {
+	Name      string `json:"name"`
+	Arguments string `json:"arguments"`
 }
 
 // Tool is a function the model may call; Parameters is a JSON Schema.
@@ -44,6 +61,7 @@ type ChatRequest struct {
 
 // ToolCall is a function call made by the model; Arguments is raw JSON.
 type ToolCall struct {
+	ID        string
 	Name      string
 	Arguments json.RawMessage
 }
@@ -100,22 +118,7 @@ func (c *Chat) Complete(ctx context.Context, r ChatRequest) (ChatResponse, error
 	if r.JSONMode {
 		payload["response_format"] = map[string]string{"type": "json_object"}
 	}
-	if len(r.Tools) > 0 {
-		tools := make([]map[string]any, len(r.Tools))
-		for i, t := range r.Tools {
-			params := t.Parameters
-			if len(params) == 0 {
-				params = json.RawMessage(`{"type":"object"}`)
-			}
-			tools[i] = map[string]any{"type": "function", "function": map[string]any{
-				"name": t.Name, "description": t.Description, "parameters": params,
-			}}
-		}
-		payload["tools"] = tools
-		if r.ForceTool {
-			payload["tool_choice"] = map[string]any{"type": "function", "function": map[string]string{"name": r.Tools[0].Name}}
-		}
-	}
+	addTools(payload, r)
 	raw, err := json.Marshal(payload)
 	if err != nil {
 		return ChatResponse{}, errors.New("agent chat: request is not encodable")
@@ -134,6 +137,7 @@ func (c *Chat) Complete(ctx context.Context, r ChatRequest) (ChatResponse, error
 			Message struct {
 				Content   *string `json:"content"`
 				ToolCalls []struct {
+					ID       string `json:"id"`
 					Function struct {
 						Name      string `json:"name"`
 						Arguments string `json:"arguments"`
@@ -151,9 +155,32 @@ func (c *Chat) Complete(ctx context.Context, r ChatRequest) (ChatResponse, error
 		resp.Content = *msg.Content
 	}
 	for _, tc := range msg.ToolCalls {
-		resp.ToolCalls = append(resp.ToolCalls, ToolCall{Name: tc.Function.Name, Arguments: json.RawMessage(tc.Function.Arguments)})
+		resp.ToolCalls = append(resp.ToolCalls, ToolCall{ID: tc.ID, Name: tc.Function.Name, Arguments: json.RawMessage(tc.Function.Arguments)})
 	}
 	return resp, nil
+}
+
+// addTools puts the OpenAI tools payload (and the forced tool choice, when
+// asked) into a request body. Shared by Complete and StreamComplete so both
+// can run a tool-using conversation.
+func addTools(payload map[string]any, r ChatRequest) {
+	if len(r.Tools) == 0 {
+		return
+	}
+	tools := make([]map[string]any, len(r.Tools))
+	for i, t := range r.Tools {
+		params := t.Parameters
+		if len(params) == 0 {
+			params = json.RawMessage(`{"type":"object"}`)
+		}
+		tools[i] = map[string]any{"type": "function", "function": map[string]any{
+			"name": t.Name, "description": t.Description, "parameters": params,
+		}}
+	}
+	payload["tools"] = tools
+	if r.ForceTool {
+		payload["tool_choice"] = map[string]any{"type": "function", "function": map[string]string{"name": r.Tools[0].Name}}
+	}
 }
 
 // StreamDelta is one typed fragment of a streaming completion: content,
@@ -165,6 +192,7 @@ type StreamDelta struct {
 	Content       string
 	Reasoning     string
 	ToolIndex     int
+	ToolID        string
 	ToolName      string
 	ToolArgsDelta string
 }
@@ -190,6 +218,7 @@ func (c *Chat) StreamComplete(ctx context.Context, r ChatRequest) (<-chan Stream
 	if r.JSONMode {
 		payload["response_format"] = map[string]string{"type": "json_object"}
 	}
+	addTools(payload, r)
 	raw, err := json.Marshal(payload)
 	if err != nil {
 		return nil, errors.New("agent chat: request is not encodable")
@@ -202,6 +231,9 @@ func (c *Chat) StreamComplete(ctx context.Context, r ChatRequest) (<-chan Stream
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "text/event-stream")
+	if c.b.cfg.APIKey != "" {
+		req.Header.Set("Authorization", "Bearer "+c.b.cfg.APIKey)
+	}
 	start := time.Now()
 	respBody, err := func() (io.ReadCloser, error) {
 		resp, err := c.b.client.Do(req)
@@ -260,6 +292,7 @@ func (c *Chat) StreamComplete(ctx context.Context, r ChatRequest) (<-chan Stream
 
 // streamToolAcc accumulates one streamed tool call by its index.
 type streamToolAcc struct {
+	id   string
 	name string
 	args string
 }
@@ -276,7 +309,8 @@ func parseStreamDelta(data string, tools map[int]*streamToolAcc) []StreamDelta {
 				ReasoningContent *string `json:"reasoning_content"`
 				Reasoning        *string `json:"reasoning"`
 				ToolCalls        []struct {
-					Index    *int `json:"index"`
+					Index    *int   `json:"index"`
+					ID       string `json:"id"`
 					Function struct {
 						Name      string `json:"name"`
 						Arguments string `json:"arguments"`
@@ -313,9 +347,47 @@ func parseStreamDelta(data string, tools map[int]*streamToolAcc) []StreamDelta {
 			acc = &streamToolAcc{}
 			tools[index] = acc
 		}
+		if tc.ID != "" {
+			acc.id = tc.ID
+		}
 		acc.name += tc.Function.Name
 		acc.args += tc.Function.Arguments
-		out = append(out, StreamDelta{ToolIndex: index, ToolName: acc.name, ToolArgsDelta: tc.Function.Arguments})
+		out = append(out, StreamDelta{ToolIndex: index, ToolID: acc.id, ToolName: acc.name, ToolArgsDelta: tc.Function.Arguments})
 	}
 	return out
+}
+
+// ClientToolsSupport reports whether the endpoint passes client OpenAI tools
+// through. It reads {base}/v1/capabilities, which Hermes serves: a server
+// that runs tools itself (runtime.tool_execution "server") ignores client
+// tools. A plain OpenAI-compatible provider has no such route (404/405), so
+// its tools work. known is false when the answer says nothing (network
+// error, auth failure, unparsable body); callers keep the safe text mode.
+func (c *Chat) ClientToolsSupport(ctx context.Context) (supported, known bool) {
+	req, err := http.NewRequest(http.MethodGet, c.b.cfg.BaseURL+"/v1/capabilities", nil)
+	if err != nil {
+		return false, false
+	}
+	body, err := c.b.do(ctx, "capabilities", req)
+	if err != nil {
+		var se *StatusError
+		if errors.As(err, &se) && (se.Status == http.StatusNotFound || se.Status == http.StatusMethodNotAllowed) {
+			return true, true
+		}
+		return false, false
+	}
+	var caps struct {
+		Runtime struct {
+			ToolExecution string `json:"tool_execution"`
+		} `json:"runtime"`
+	}
+	if json.Unmarshal(body, &caps) != nil {
+		return false, false
+	}
+	// A capabilities document without a tool_execution field is not
+	// Hermes' (or says nothing about tools): do not guess.
+	if caps.Runtime.ToolExecution == "" {
+		return false, false
+	}
+	return caps.Runtime.ToolExecution != "server", true
 }

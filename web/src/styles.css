@@ -4983,38 +4983,65 @@ body:has(.food-voice-fab) .cv-toasts {
   overflow-wrap: anywhere;
 }
 
-/* Ready-made swap options under a week tile («Или: …»): compact chips. */
-.food-tile__alts {
+/* A week tile and its ready-made options: swipe sideways, the next card peeks. */
+.food-swipe {
+  min-width: 0;
+}
+
+.food-swipe__track {
+  position: relative;
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  padding: 0 10px 8px 66px;
+  gap: 8px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
 }
 
-.food-tile__alts-label {
-  color: var(--muted);
-  font-size: 13px;
+.food-swipe__track::-webkit-scrollbar {
+  display: none;
 }
 
-.food-tile__alt {
-  max-width: 100%;
-  padding: 4px 10px;
-  min-height: 32px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: var(--track);
-  color: inherit;
-  font: inherit;
-  font-size: 13px;
-  overflow-wrap: anywhere;
-  text-align: left;
+.food-swipe__card {
+  display: flex;
+  flex: 0 0 calc(100% - 28px);
+  min-width: 0;
+  border: var(--border);
+  border-radius: var(--radius);
+  scroll-snap-align: start;
+}
+
+.food-swipe__card:last-child {
+  scroll-snap-align: end;
+}
+
+.food-swipe__dots {
+  display: flex;
+  justify-content: center;
+}
+
+.food-swipe__dot {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  background: none;
   cursor: pointer;
 }
 
-.food-tile__alt:disabled {
-  opacity: 0.55;
-  cursor: default;
+.food-swipe__dot::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--muted);
+  opacity: 0.35;
+}
+
+.food-swipe__dot[aria-current="true"]::before {
+  opacity: 1;
 }
 
 .food-tile:active,

@@ -27,6 +27,7 @@ import { openRecipe } from "./FoodScreen";
 import { GenerationProgress } from "./GenerationProgress";
 import { ProposalsSection } from "./Proposals";
 import { RecipeView } from "./RecipeView";
+import { SwipeCards } from "./SwipeCards";
 import { CookedDialog, MoveDialog, RatingDialog, ReplaceSearch } from "./WeekDialogs";
 import { CookScreen } from "./CookScreen";
 import { useFoodVoiceAvailable } from "./voice";
@@ -473,8 +474,7 @@ export function WeekPanel({
     const title = `${meal}${showDay ? `, ${dayMonthLabel(entry.day)}` : ""}: ${entry.title}`;
     const showAlts =
       entry.status === "planned" && entry.cook_mode !== "leftover" && entry.slot !== "snack" && entry.alternatives.length > 0;
-    return (
-      <>
+    const current = (
       <div className="food-tile">
         <span className="food-tile__thumb">
           <Photo
@@ -493,27 +493,48 @@ export function WeekPanel({
             </span>
           )}
         </button>
-        <Menu label={`Действия: ${entry.title}`} items={menuItems(entry)} />
+        <Menu label={`Действия: ${entry.title}`} items={menuItems(entry)} floating={showAlts} />
       </div>
-      {showAlts && (
-        <div className="food-tile__alts" aria-label={`Запасные варианты: ${entry.title}`}>
-          <span className="food-tile__alts-label">Или:</span>
-          {entry.alternatives.map((alt) => (
+    );
+    if (!showAlts) {
+      return current;
+    }
+    // Keyed by the standing dish: after a swap the strip starts over.
+    return (
+      <SwipeCards key={entry.recipe_id} label={`Блюдо и запасные варианты: ${entry.title}`}>
+        {current}
+        {entry.alternatives.map((alt) => (
+          <div key={alt.recipe_id} className="food-tile">
+            <span className="food-tile__thumb">
+              <Photo
+                url={alt.photo}
+                alt={alt.title}
+                onOpen={alt.photo ? () => setZoom({ url: alt.photo as string, title: alt.title }) : undefined}
+              />
+            </span>
             <button
-              key={alt.recipe_id}
               type="button"
-              className="food-tile__alt"
+              className="food-tile__body"
+              aria-label={`Открыть вариант: ${alt.title}`}
+              onClick={() => setViewing({ recipeId: alt.recipe_id, choose: (id) => void handleSwap(entry, id) })}
+            >
+              <span className="food-tile__title">{alt.title}</span>
+              <span className="food-tile__sub">
+                Вариант
+                {alt.total_min !== null && alt.total_min !== undefined ? ` · ${alt.total_min} мин` : ""}
+              </span>
+            </button>
+            <Button
+              size="s"
               disabled={swappingKey !== null || !online}
               aria-label={`Заменить на: ${alt.title}`}
               onClick={() => void handleSwap(entry, alt.recipe_id)}
             >
-              {alt.title}
-              {alt.total_min !== null && alt.total_min !== undefined ? ` · ${alt.total_min} мин` : ""}
-            </button>
-          ))}
-        </div>
-      )}
-      </>
+              Выбрать
+            </Button>
+          </div>
+        ))}
+      </SwipeCards>
     );
   }
 

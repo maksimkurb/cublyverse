@@ -7,8 +7,7 @@ import {
   type InputHTMLAttributes,
   type ReactNode,
   type SelectHTMLAttributes,
-  type TextareaHTMLAttributes,
-} from "react";
+  type TextareaHTMLAttributes, type CSSProperties, } from "react";
 import { Checkbox as BaseCheckbox } from "@base-ui/react/checkbox";
 import { Dialog } from "@base-ui/react/dialog";
 import { Switch as BaseSwitch } from "@base-ui/react/switch";
@@ -272,11 +271,35 @@ function estimateMenuListSize(items: MenuItem[]): MenuListSize {
  * (see {@link computeMenuPlacement}): it flips up near the bottom edge and
  * is clamped horizontally near the side edges.
  */
+function menuListStyle(placement: MenuPlacement & { anchor: DOMRect }, floating: boolean): CSSProperties {
+  const { anchor, flipUp, left, maxWidth } = placement;
+  // The non-flipped edge must be reset to auto explicitly: the stylesheet's
+  // top would otherwise stretch the list between the two edges.
+  if (floating) {
+    return {
+      position: "fixed",
+      top: flipUp ? "auto" : anchor.bottom + 4,
+      bottom: flipUp ? window.innerHeight - anchor.top + 4 : "auto",
+      left,
+      right: "auto",
+      maxWidth,
+    };
+  }
+  return {
+    top: flipUp ? "auto" : "calc(100% + 4px)",
+    bottom: flipUp ? "calc(100% + 4px)" : "auto",
+    left: left - anchor.left,
+    right: "auto",
+    maxWidth,
+  };
+}
+
 export function Menu({
   label,
   items,
   triggerClassName,
   active = false,
+  floating = false,
 }: {
   label: string;
   items: MenuItem[];
@@ -284,9 +307,11 @@ export function Menu({
   triggerClassName?: string;
   /** A filter-like toggle is on: the trigger carries a red dot. */
   active?: boolean;
+  /** The trigger sits in a scroll container, which would clip the list. */
+  floating?: boolean;
 }) {
   const [open, setOpen] = useState(false);
-  const [placement, setPlacement] = useState<(MenuPlacement & { anchorLeft: number }) | null>(null);
+  const [placement, setPlacement] = useState<(MenuPlacement & { anchor: DOMRect }) | null>(null);
   const boxRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
@@ -300,7 +325,7 @@ export function Menu({
         { width: window.innerWidth, height: window.innerHeight },
         estimateMenuListSize(items),
       );
-      setPlacement({ ...computed, anchorLeft: rect.left });
+      setPlacement({ ...computed, anchor: rect });
     }
     setOpen((value) => !value);
   }
@@ -375,20 +400,7 @@ export function Menu({
           role="menu"
           aria-labelledby={buttonId}
           data-flip={placement?.flipUp ? "up" : undefined}
-          style={
-            placement
-              ? {
-                  // The non-flipped edge must be reset to auto explicitly:
-                  // the stylesheet's top would otherwise stretch the list
-                  // between the two edges.
-                  top: placement.flipUp ? "auto" : "calc(100% + 4px)",
-                  bottom: placement.flipUp ? "calc(100% + 4px)" : "auto",
-                  left: placement.left - placement.anchorLeft,
-                  right: "auto",
-                  maxWidth: placement.maxWidth,
-                }
-              : undefined
-          }
+          style={placement ? menuListStyle(placement, floating) : undefined}
         >
           {items.map((item) => (
             <li key={item.label} role="none">

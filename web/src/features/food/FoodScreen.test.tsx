@@ -430,7 +430,7 @@ describe("FoodScreen week", () => {
     );
   });
 
-  it("shows ready-made alternatives under the tile and swaps in one tap", async () => {
+  it("shows ready-made alternatives as swipeable cards and swaps in one tap", async () => {
     planMock.mockReturnValue(
       castQuery(
         makePlan([
@@ -447,7 +447,8 @@ describe("FoodScreen week", () => {
     swapMock.mockReturnValue(castMutation(swap));
     renderScreen();
 
-    expect(screen.getByText("Или:")).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: /^Карточка \d из 3$/ })).toHaveLength(3);
+    expect(screen.getByRole("button", { name: "Открыть вариант: Щи" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Заменить на: Щи" }));
     await waitFor(() =>
       expect(swap).toHaveBeenCalledWith({

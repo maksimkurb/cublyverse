@@ -4,7 +4,7 @@ import type { FoodIngredientRef, FoodMeal, FoodMemberPrefs, FoodPlannedMeal, Foo
 import { describeApiError } from "../../api/errors";
 import { useHost, useHostBackButton } from "../../host/HostContext";
 import { navigate } from "../../router/router";
-import { Button, Checkbox, Notice, SelectField, Skeleton, Switch, TextField } from "../../ui/controls";
+import { Button, Checkbox, Notice, SelectField, Skeleton, Switch, TextAreaField, TextField } from "../../ui/controls";
 import { pushToast } from "../../ui/toasts";
 import {
   IconBack,
@@ -211,6 +211,7 @@ function MealsSection({ workspaceId, prefs }: { workspaceId: string; prefs: Food
   const [breakfastMax, setBreakfastMax] = useState(String(prefs.breakfast_max_min));
   const [fiberGoal, setFiberGoal] = useState(prefs.fiber_goal_g === null || prefs.fiber_goal_g === undefined ? "" : String(prefs.fiber_goal_g));
   const [agentPlanner, setAgentPlanner] = useState(prefs.agent_planner ?? false);
+  const [instructions, setInstructions] = useState(prefs.planner_instructions ?? "");
   const [error, setError] = useState<string | null>(null);
 
   async function save() {
@@ -243,6 +244,7 @@ function MealsSection({ workspaceId, prefs }: { workspaceId: string; prefs: Food
         weekend_max_min: weekendNum,
         breakfast_max_min: breakfastNum,
         agent_planner: agentPlanner,
+        planner_instructions: instructions.trim(),
         ...(fiberNum === null ? { fiber_goal_clear: true } : { fiber_goal_g: fiberNum }),
       };
       await update.mutateAsync({ params: { path: { id: workspaceId } }, body });
@@ -274,6 +276,19 @@ function MealsSection({ workspaceId, prefs }: { workspaceId: string; prefs: Food
           ИИ распределяет блюда по неделе из предложенных кандидатов; сервер проверяет каждое назначение, а обычный подбор доводит неделю до конца.
           {agentPlanner && !prefs.agent_configured ? " На сервере не настроен, будет обычный подбор." : ""}
         </p>
+        {agentPlanner && (
+          <>
+            <TextAreaField
+              label="Инструкции для ИИ"
+              rows={5}
+              maxLength={2000}
+              placeholder="Например: мясо можно хоть каждый день, рыбу не обязательно; побольше клетчатки; на завтрак без сладкого."
+              value={instructions}
+              onChange={(event) => setInstructions(event.target.value)}
+            />
+            <p className="cv-field__hint">Учитываются при следующем составлении недели. Аллергии и продукты, которые вы не едите, задавайте в их разделах: там они проверяются строго.</p>
+          </>
+        )}
       </div>
     </Section>
   );

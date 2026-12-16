@@ -12,6 +12,31 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const backfillFoodPlanEntryAlternatives = `-- name: BackfillFoodPlanEntryAlternatives :execrows
+UPDATE food_plan_entries
+SET alternatives = $3,
+    updated_at   = now()
+WHERE id = $1
+  AND recipe_id = $2
+  AND alternatives = '[]'::jsonb
+`
+
+type BackfillFoodPlanEntryAlternativesParams struct {
+	ID           pgtype.UUID `json:"id"`
+	RecipeID     pgtype.UUID `json:"recipe_id"`
+	Alternatives []byte      `json:"alternatives"`
+}
+
+// The background backfill works from an older read, so it only fills a slot
+// that still has no options and still holds the dish they were ranked for.
+func (q *Queries) BackfillFoodPlanEntryAlternatives(ctx context.Context, arg BackfillFoodPlanEntryAlternativesParams) (int64, error) {
+	result, err := q.db.Exec(ctx, backfillFoodPlanEntryAlternatives, arg.ID, arg.RecipeID, arg.Alternatives)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const createFoodPlanComment = `-- name: CreateFoodPlanComment :one
 INSERT INTO food_plan_comments (workspace_id, day, slot, user_id, text)
 VALUES ($1, $2, $3, $4, $5)
@@ -50,7 +75,7 @@ func (q *Queries) CreateFoodPlanComment(ctx context.Context, arg CreateFoodPlanC
 const createFoodPlanEntry = `-- name: CreateFoodPlanEntry :one
 INSERT INTO food_plan_entries (workspace_id, day, slot, recipe_id, title_snapshot, servings, updated_by)
 VALUES ($1, $2, $3, $4, $5, $6, $7)
-RETURNING id, workspace_id, day, slot, recipe_id, title_snapshot, servings, cook_mode, leftover_of, status, version, updated_by, updated_at
+RETURNING id, workspace_id, day, slot, recipe_id, title_snapshot, servings, cook_mode, leftover_of, status, version, updated_by, updated_at, alternatives
 `
 
 type CreateFoodPlanEntryParams struct {
@@ -90,6 +115,7 @@ func (q *Queries) CreateFoodPlanEntry(ctx context.Context, arg CreateFoodPlanEnt
 		&i.Version,
 		&i.UpdatedBy,
 		&i.UpdatedAt,
+		&i.Alternatives,
 	)
 	return i, err
 }
@@ -97,7 +123,7 @@ func (q *Queries) CreateFoodPlanEntry(ctx context.Context, arg CreateFoodPlanEnt
 const createFoodPlanLeftover = `-- name: CreateFoodPlanLeftover :one
 INSERT INTO food_plan_entries (workspace_id, day, slot, recipe_id, title_snapshot, servings, cook_mode, leftover_of, updated_by)
 VALUES ($1, $2, $3, $4, $5, $6, 'leftover', $7, $8)
-RETURNING id, workspace_id, day, slot, recipe_id, title_snapshot, servings, cook_mode, leftover_of, status, version, updated_by, updated_at
+RETURNING id, workspace_id, day, slot, recipe_id, title_snapshot, servings, cook_mode, leftover_of, status, version, updated_by, updated_at, alternatives
 `
 
 type CreateFoodPlanLeftoverParams struct {
@@ -141,6 +167,7 @@ func (q *Queries) CreateFoodPlanLeftover(ctx context.Context, arg CreateFoodPlan
 		&i.Version,
 		&i.UpdatedBy,
 		&i.UpdatedAt,
+		&i.Alternatives,
 	)
 	return i, err
 }
@@ -241,7 +268,7 @@ func (q *Queries) FoodEquipmentNames(ctx context.Context, codes []string) ([]Foo
 }
 
 const getFoodPlanEntry = `-- name: GetFoodPlanEntry :one
-SELECT id, workspace_id, day, slot, recipe_id, title_snapshot, servings, cook_mode, leftover_of, status, version, updated_by, updated_at FROM food_plan_entries
+SELECT id, workspace_id, day, slot, recipe_id, title_snapshot, servings, cook_mode, leftover_of, status, version, updated_by, updated_at, alternatives FROM food_plan_entries
 WHERE workspace_id = $1
   AND day = $2
   AND slot = $3
@@ -274,6 +301,7 @@ func (q *Queries) GetFoodPlanEntry(ctx context.Context, arg GetFoodPlanEntryPara
 		&i.Version,
 		&i.UpdatedBy,
 		&i.UpdatedAt,
+		&i.Alternatives,
 	)
 	return i, err
 }
@@ -352,6 +380,7 @@ SELECT e.id,
        e.leftover_of,
        e.status,
        e.version,
+       e.alternatives,
        r.labels        AS recipe_labels,
        r.protein_kind  AS recipe_protein,
        r.allergens     AS recipe_allergens,
@@ -383,6 +412,7 @@ type ListFoodPlanEntriesRow struct {
 	LeftoverOf       pgtype.UUID `json:"leftover_of"`
 	Status           string      `json:"status"`
 	Version          int32       `json:"version"`
+	Alternatives     []byte      `json:"alternatives"`
 	RecipeLabels     []string    `json:"recipe_labels"`
 	RecipeProtein    *string     `json:"recipe_protein"`
 	RecipeAllergens  []string    `json:"recipe_allergens"`
@@ -415,6 +445,7 @@ func (q *Queries) ListFoodPlanEntries(ctx context.Context, arg ListFoodPlanEntri
 			&i.LeftoverOf,
 			&i.Status,
 			&i.Version,
+			&i.Alternatives,
 			&i.RecipeLabels,
 			&i.RecipeProtein,
 			&i.RecipeAllergens,
@@ -432,7 +463,7 @@ func (q *Queries) ListFoodPlanEntries(ctx context.Context, arg ListFoodPlanEntri
 }
 
 const listFoodPlanLeftovers = `-- name: ListFoodPlanLeftovers :many
-SELECT id, workspace_id, day, slot, recipe_id, title_snapshot, servings, cook_mode, leftover_of, status, version, updated_by, updated_at FROM food_plan_entries
+SELECT id, workspace_id, day, slot, recipe_id, title_snapshot, servings, cook_mode, leftover_of, status, version, updated_by, updated_at, alternatives FROM food_plan_entries
 WHERE workspace_id = $1
   AND leftover_of = $2
 ORDER BY day
@@ -469,6 +500,7 @@ func (q *Queries) ListFoodPlanLeftovers(ctx context.Context, arg ListFoodPlanLef
 			&i.Version,
 			&i.UpdatedBy,
 			&i.UpdatedAt,
+			&i.Alternatives,
 		); err != nil {
 			return nil, err
 		}
@@ -530,7 +562,7 @@ SET day        = $2,
     version    = version + 1,
     updated_at = now()
 WHERE id = $1
-RETURNING id, workspace_id, day, slot, recipe_id, title_snapshot, servings, cook_mode, leftover_of, status, version, updated_by, updated_at
+RETURNING id, workspace_id, day, slot, recipe_id, title_snapshot, servings, cook_mode, leftover_of, status, version, updated_by, updated_at, alternatives
 `
 
 type MoveFoodPlanEntryParams struct {
@@ -560,6 +592,7 @@ func (q *Queries) MoveFoodPlanEntry(ctx context.Context, arg MoveFoodPlanEntryPa
 		&i.Version,
 		&i.UpdatedBy,
 		&i.UpdatedAt,
+		&i.Alternatives,
 	)
 	return i, err
 }
@@ -614,12 +647,50 @@ func (q *Queries) PromoteFoodPlanLeftovers(ctx context.Context, arg PromoteFoodP
 	return result.RowsAffected(), nil
 }
 
+const setFoodPlanEntryAlternatives = `-- name: SetFoodPlanEntryAlternatives :one
+UPDATE food_plan_entries
+SET alternatives = $2,
+    updated_at   = now()
+WHERE id = $1
+RETURNING id, workspace_id, day, slot, recipe_id, title_snapshot, servings, cook_mode, leftover_of, status, version, updated_by, updated_at, alternatives
+`
+
+type SetFoodPlanEntryAlternativesParams struct {
+	ID           pgtype.UUID `json:"id"`
+	Alternatives []byte      `json:"alternatives"`
+}
+
+// Stores the ready-made swap options of a slot (recipe ids as a JSON array,
+// best first). The caller holds the row lock from GetFoodPlanEntry when it
+// also changes the dish; a backfill on read updates without a version bump.
+func (q *Queries) SetFoodPlanEntryAlternatives(ctx context.Context, arg SetFoodPlanEntryAlternativesParams) (FoodPlanEntry, error) {
+	row := q.db.QueryRow(ctx, setFoodPlanEntryAlternatives, arg.ID, arg.Alternatives)
+	var i FoodPlanEntry
+	err := row.Scan(
+		&i.ID,
+		&i.WorkspaceID,
+		&i.Day,
+		&i.Slot,
+		&i.RecipeID,
+		&i.TitleSnapshot,
+		&i.Servings,
+		&i.CookMode,
+		&i.LeftoverOf,
+		&i.Status,
+		&i.Version,
+		&i.UpdatedBy,
+		&i.UpdatedAt,
+		&i.Alternatives,
+	)
+	return i, err
+}
+
 const setFoodPlanEntryServings = `-- name: SetFoodPlanEntryServings :one
 UPDATE food_plan_entries
 SET servings   = $2,
     updated_at = now()
 WHERE id = $1
-RETURNING id, workspace_id, day, slot, recipe_id, title_snapshot, servings, cook_mode, leftover_of, status, version, updated_by, updated_at
+RETURNING id, workspace_id, day, slot, recipe_id, title_snapshot, servings, cook_mode, leftover_of, status, version, updated_by, updated_at, alternatives
 `
 
 type SetFoodPlanEntryServingsParams struct {
@@ -647,6 +718,7 @@ func (q *Queries) SetFoodPlanEntryServings(ctx context.Context, arg SetFoodPlanE
 		&i.Version,
 		&i.UpdatedBy,
 		&i.UpdatedAt,
+		&i.Alternatives,
 	)
 	return i, err
 }
@@ -657,7 +729,7 @@ SET status     = $2,
     version    = version + 1,
     updated_at = now()
 WHERE id = $1
-RETURNING id, workspace_id, day, slot, recipe_id, title_snapshot, servings, cook_mode, leftover_of, status, version, updated_by, updated_at
+RETURNING id, workspace_id, day, slot, recipe_id, title_snapshot, servings, cook_mode, leftover_of, status, version, updated_by, updated_at, alternatives
 `
 
 type SetFoodPlanEntryStatusParams struct {
@@ -685,6 +757,7 @@ func (q *Queries) SetFoodPlanEntryStatus(ctx context.Context, arg SetFoodPlanEnt
 		&i.Version,
 		&i.UpdatedBy,
 		&i.UpdatedAt,
+		&i.Alternatives,
 	)
 	return i, err
 }
@@ -726,7 +799,7 @@ SET recipe_id      = $2,
     updated_by     = $5,
     updated_at     = now()
 WHERE id = $1
-RETURNING id, workspace_id, day, slot, recipe_id, title_snapshot, servings, cook_mode, leftover_of, status, version, updated_by, updated_at
+RETURNING id, workspace_id, day, slot, recipe_id, title_snapshot, servings, cook_mode, leftover_of, status, version, updated_by, updated_at, alternatives
 `
 
 type UpdateFoodPlanEntryParams struct {
@@ -764,6 +837,7 @@ func (q *Queries) UpdateFoodPlanEntry(ctx context.Context, arg UpdateFoodPlanEnt
 		&i.Version,
 		&i.UpdatedBy,
 		&i.UpdatedAt,
+		&i.Alternatives,
 	)
 	return i, err
 }

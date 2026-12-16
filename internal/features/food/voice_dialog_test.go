@@ -172,7 +172,7 @@ func TestVoiceDialogToolLoopAndHistory(t *testing.T) {
 func TestVoiceDialogProposeAndEditedAccept(t *testing.T) {
 	args, _ := json.Marshal(map[string]any{
 		"explanation": "Добавлю молоко.",
-		"ops": []any{map[string]any{"op": "shop.add", "week": "2026-12-14", "name": "молоко", "qty": 2}},
+		"ops":         []any{map[string]any{"op": "shop.add", "week": "2026-12-14", "name": "молоко", "qty": 2}},
 	})
 	chat := &dialogFakeChat{rounds: [][]agent.StreamDelta{
 		toolDelta("call_1", "food_propose", string(args)),
@@ -246,7 +246,7 @@ func TestVoiceDialogProposeAndEditedAccept(t *testing.T) {
 func TestVoiceDialogInvalidProposeCorrected(t *testing.T) {
 	args, _ := json.Marshal(map[string]any{
 		"explanation": "Поставлю блюдо.",
-		"ops": []any{map[string]any{"op": "plan.set", "day": "2026-12-14", "slot": "dinner", "recipe_id": "00000000-0000-0000-0000-000000000099"}},
+		"ops":         []any{map[string]any{"op": "plan.set", "day": "2026-12-14", "slot": "dinner", "recipe_id": "00000000-0000-0000-0000-000000000099"}},
 	})
 	chat := &dialogFakeChat{rounds: [][]agent.StreamDelta{
 		toolDelta("call_1", "food_propose", string(args)),
@@ -398,6 +398,17 @@ func TestVoiceTextDialogPlainAnswer(t *testing.T) {
 	system := req.Messages[0].Content
 	if !strings.Contains(system, "```proposal") || !strings.Contains(system, "Снимок экрана") {
 		t.Errorf("system prompt = %q, want proposal instructions and the snapshot", system)
+	}
+	// The text protocol advertises its fenced tools (Hermes ignores OpenAI
+	// tools): search criteria, regenerate, whole-week proposal allowance and
+	// the household planner_instructions — and no longer claims tool-lessness.
+	for _, want := range []string{"```search", "```regenerate", "exclude_ingredients", "fiber_min", "planner_instructions"} {
+		if !strings.Contains(system, want) {
+			t.Errorf("system prompt does not mention %q", want)
+		}
+	}
+	if strings.Contains(system, "Инструментов у тебя нет") {
+		t.Error("system prompt still says the model has no tools")
 	}
 }
 
@@ -673,5 +684,294 @@ func TestVoiceDialogAutoProtocol(t *testing.T) {
 				t.Fatalf("inconclusive answer must be retried: %d probes", probes)
 			}
 		})
+	}
+}
+
+// TestVoiceDialogRegenerateDayToolLoop: on the week screen the agent
+// searches recipes by criteria, rebuilds a disliked day with
+// food_plan_regenerate_day and the person sees the proposal card; nothing
+// is written until it is accepted.
+func TestVoiceDialogRegenerateDayToolLoop(t *testing.T) {
+	chat := &dialogFakeChat{rounds: [][]agent.StreamDelta{
+		toolDelta("call_1", "food_recipe_search", `{"dish_type":"main","exclude_ingredients":["рыба"]}`),
+		toolDelta("call_2", "food_plan_regenerate_day", `{"day":"2026-12-18"}`),
+		{{Content: "Переделала пятницу, посмотрите карточку."}},
+	}}
+	f := dialogFixture(t, chat)
+	convID := openDialog(t, f, "week")
+	defer f.food.CloseVoiceDialog(f.owner, convID)
+	var events []food.VoiceDialogEvent
+	emit := func(e food.VoiceDialogEvent) { events = append(events, e) }
+	ctx := context.Background()
+	if err := f.food.VoiceDialogText(ctx, f.owner, convID, "мне не нравятся два супа подряд, переделай пятницу", emit); err != nil {
+		t.Fatalf("turn: %v", err)
+	}
+	// The week screen offers the regenerate tool and the extended search.
+	tools := chat.request(0).Tools
+	names := map[string]bool{}
+	for _, tool := range tools {
+		names[tool.Name] = true
+	}
+	if !names["food_plan_regenerate_day"] {
+		t.Fatalf("week tools = %v, want food_plan_regenerate_day", names)
+	}
+	// The search round carried the criteria through to a service result.
+	var searchResult string
+	for _, m := range chat.request(1).Messages {
+		if m.Role == "tool" && m.ToolCallID == "call_1" {
+			searchResult = m.Content
+		}
+	}
+	if !strings.Contains(searchResult, "Гречка") {
+		t.Fatalf("search tool result = %q, want the fixture recipe", searchResult)
+	}
+	var proposal *food.Proposal
+	for _, e := range events {
+		if e.Type == food.EventCustom && e.Name == food.CustomProposal {
+			if p, ok := e.Value.(food.Proposal); ok {
+				proposal = &p
+			}
+		}
+	}
+	if proposal == nil {
+		t.Fatalf("no proposal event in %v", eventTypes(events))
+	}
+	if len(proposal.Ops) == 0 {
+		t.Fatalf("proposal ops empty: %+v", proposal.Ops)
+	}
+	for _, op := range proposal.Ops {
+		if op.Op != food.OpPlanSet || op.Day == nil || *op.Day != "2026-12-18" {
+			t.Fatalf("regen op = %+v, want plan.set for 2026-12-18", op)
+		}
+	}
+	// Nothing written before accept.
+	plan, err := f.food.WeekPlan(ctx, f.owner, f.space, "2026-12-14")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range plan.Entries {
+		if e.Day == "2026-12-18" {
+			t.Fatalf("plan written before accept: %+v", e)
+		}
+	}
+	// Accept: the rebuilt day lands.
+	if _, err := f.food.ResolveVoiceProposal(ctx, f.owner, f.space, proposal.ID, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	plan, err = f.food.WeekPlan(ctx, f.owner, f.space, "2026-12-14")
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, e := range plan.Entries {
+		if e.Day == "2026-12-18" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("rebuilt day missing after accept: %+v", plan.Entries)
+	}
+}
+
+// TestVoiceTextDialogSearchThenProposal: the full text-protocol loop a
+// Hermes (tool-ignoring) gateway needs: a ```search block runs the criteria
+// search server-side, compact results come back as an ephemeral message,
+// and the model ends with a ```proposal card built from a search-result id.
+// Nothing is written until the card is accepted, and the tool results do
+// not leak into the stored history.
+func TestVoiceTextDialogSearchThenProposal(t *testing.T) {
+	chat := &dialogFakeChat{rounds: [][]agent.StreamDelta{
+		contentDeltas("Поищу без рыбы.\n```search\n{\"queries\":[{\"dish_type\":\"main\",\"exclude_ingredients\":[\"рыба\"]},{\"query\":\"гречка\"}]}\n```"),
+		contentDeltas("Нашла вариант, предлагаю.\n```proposal\n{\"ops\":[{\"op\":\"plan.set\",\"day\":\"2026-12-14\",\"slot\":\"dinner\",\"recipe_id\":\"FIXTURE_RECIPE\"}]}\n```"),
+		contentDeltas("Хорошо."),
+	}}
+	f := textDialogFixture(t, chat)
+	// Patch the fake's second round with the real fixture recipe id (the
+	// rounds were scripted before the fixture existed).
+	chat.mu.Lock()
+	chat.rounds[1] = contentDeltas(strings.Replace(chat.rounds[1][0].Content, "FIXTURE_RECIPE", f.recipe, 1))
+	chat.mu.Unlock()
+	convID := openDialog(t, f, "week")
+	defer f.food.CloseVoiceDialog(f.owner, convID)
+	var events []food.VoiceDialogEvent
+	emit := func(e food.VoiceDialogEvent) { events = append(events, e) }
+	ctx := context.Background()
+	if err := f.food.VoiceDialogText(ctx, f.owner, convID, "мне не нравятся супы на этой неделе, убери рыбу и что-нибудь посытнее на ужин в понедельник", emit); err != nil {
+		t.Fatalf("turn: %v", err)
+	}
+	// Progress rides the existing tool events; the search block itself is
+	// never user-visible.
+	var toolName string
+	for _, e := range events {
+		if e.Type == food.EventToolCallStart && e.ToolName == "food_recipe_search" {
+			toolName = e.ToolName
+		}
+	}
+	if toolName == "" {
+		t.Fatalf("no food_recipe_search TOOL_CALL_START in %v", eventTypes(events))
+	}
+	visible := visibleText(events)
+	for _, leak := range []string{"search", "queries", "exclude_ingredients", "```"} {
+		if strings.Contains(visible, leak) {
+			t.Errorf("visible leaked the search block (%q): %q", leak, visible)
+		}
+	}
+	if !strings.Contains(visible, "Поищу без рыбы.") || !strings.Contains(visible, "Нашла вариант") {
+		t.Errorf("visible = %q, want both answer texts", visible)
+	}
+	if types := eventTypes(events); types[len(types)-1] != "RUN_FINISHED" {
+		t.Errorf("last event = %s, want RUN_FINISHED", types[len(types)-1])
+	}
+	// The week-screen prompt routes «Что изменить?»-style complaints through
+	// search into a proposal card.
+	if system := chat.request(0).Messages[0].Content; !strings.Contains(system, "Что изменить?") {
+		t.Errorf("week system prompt does not mention «Что изменить?»")
+	}
+	// Round 2 carried the compact search results (id + title) ephemerally.
+	var toolResult string
+	for _, m := range chat.request(1).Messages {
+		if strings.Contains(m.Content, "Результаты инструментов") {
+			toolResult = m.Content
+		}
+	}
+	if !strings.Contains(toolResult, f.recipe) || !strings.Contains(toolResult, "Гречка") {
+		t.Fatalf("tool result message %q does not carry the search hit", toolResult)
+	}
+	// The proposal card uses the search-result id; nothing written yet.
+	p := findDialogProposal(events)
+	if p == nil {
+		t.Fatalf("no proposal event in %v", eventTypes(events))
+	}
+	if len(p.Ops) != 1 || p.Ops[0].Op != food.OpPlanSet || p.Ops[0].RecipeID == nil || *p.Ops[0].RecipeID != f.recipe {
+		t.Fatalf("proposal ops = %+v, want one plan.set of the search hit", p.Ops)
+	}
+	plan, err := f.food.WeekPlan(ctx, f.owner, f.space, "2026-12-14")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range plan.Entries {
+		if e.Day == "2026-12-14" && e.Slot == "dinner" {
+			t.Fatalf("plan written before accept: %+v", e)
+		}
+	}
+	if _, err := f.food.ResolveVoiceProposal(ctx, f.owner, f.space, p.ID, nil, nil); err != nil {
+		t.Fatalf("accept: %v", err)
+	}
+	plan, err = f.food.WeekPlan(ctx, f.owner, f.space, "2026-12-14")
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, e := range plan.Entries {
+		if e.Day == "2026-12-14" && e.Slot == "dinner" && e.RecipeID != nil && *e.RecipeID == f.recipe {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("accepted proposal missing from the plan: %+v", plan.Entries)
+	}
+	// Tool results are ephemeral: the next turn's history must not resend them.
+	if err := f.food.VoiceDialogText(ctx, f.owner, convID, "спасибо", emit); err != nil {
+		t.Fatalf("turn 2: %v", err)
+	}
+	for _, m := range chat.request(2).Messages {
+		if strings.Contains(m.Content, "Результаты инструментов") {
+			t.Errorf("tool result resent as history: %q", m.Content)
+		}
+	}
+}
+
+// TestVoiceTextDialogRegenerateBlock: a ```regenerate block rebuilds a
+// disliked day through the same handle as the OpenAI tool and shows the
+// proposal card while the model explains in text.
+func TestVoiceTextDialogRegenerateBlock(t *testing.T) {
+	chat := &dialogFakeChat{rounds: [][]agent.StreamDelta{
+		contentDeltas("Перестрою пятницу.\n```regenerate\n{\"day\":\"2026-12-18\"}\n```"),
+		contentDeltas("Готово, посмотрите карточку."),
+	}}
+	f := textDialogFixture(t, chat)
+	convID := openDialog(t, f, "week")
+	defer f.food.CloseVoiceDialog(f.owner, convID)
+	var events []food.VoiceDialogEvent
+	emit := func(e food.VoiceDialogEvent) { events = append(events, e) }
+	ctx := context.Background()
+	if err := f.food.VoiceDialogText(ctx, f.owner, convID, "мне не нравятся два супа подряд, переделай пятницу", emit); err != nil {
+		t.Fatalf("turn: %v", err)
+	}
+	sawTool := false
+	for _, e := range events {
+		if e.Type == food.EventToolCallStart && e.ToolName == "food_plan_regenerate_day" {
+			sawTool = true
+		}
+	}
+	if !sawTool {
+		t.Fatalf("no food_plan_regenerate_day TOOL_CALL_START in %v", eventTypes(events))
+	}
+	if strings.Contains(visibleText(events), "regenerate") || strings.Contains(visibleText(events), "```") {
+		t.Errorf("visible leaked the regenerate block: %q", visibleText(events))
+	}
+	p := findDialogProposal(events)
+	if p == nil || len(p.Ops) == 0 {
+		t.Fatalf("proposal = %+v, want the rebuilt day card", p)
+	}
+	for _, op := range p.Ops {
+		if op.Op != food.OpPlanSet || op.Day == nil || *op.Day != "2026-12-18" {
+			t.Fatalf("regen op = %+v, want plan.set for 2026-12-18", op)
+		}
+	}
+	if _, err := f.food.ResolveVoiceProposal(ctx, f.owner, f.space, p.ID, nil, nil); err != nil {
+		t.Fatalf("accept: %v", err)
+	}
+	plan, err := f.food.WeekPlan(ctx, f.owner, f.space, "2026-12-14")
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, e := range plan.Entries {
+		if e.Day == "2026-12-18" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("rebuilt day missing after accept: %+v", plan.Entries)
+	}
+}
+
+// TestVoiceTextDialogMalformedSearchCorrected: a broken ```search block
+// comes back to the model as a tool error (never as raw JSON to the user)
+// and the turn still finishes cleanly when the model answers in text.
+func TestVoiceTextDialogMalformedSearchCorrected(t *testing.T) {
+	chat := &dialogFakeChat{rounds: [][]agent.StreamDelta{
+		contentDeltas("Поищу.\n```search\n{oops}\n```"),
+		contentDeltas("Не получилось уточнить поиск, какой суп вы не любите?"),
+	}}
+	f := textDialogFixture(t, chat)
+	convID := openDialog(t, f, "week")
+	defer f.food.CloseVoiceDialog(f.owner, convID)
+	var events []food.VoiceDialogEvent
+	if err := f.food.VoiceDialogText(context.Background(), f.owner, convID, "переделай ужины", func(e food.VoiceDialogEvent) { events = append(events, e) }); err != nil {
+		t.Fatalf("turn: %v", err)
+	}
+	visible := visibleText(events)
+	if strings.Contains(visible, "oops") || strings.Contains(visible, "```") {
+		t.Errorf("visible leaked the malformed block: %q", visible)
+	}
+	if !strings.Contains(visible, "какой суп вы не любите?") {
+		t.Errorf("visible = %q, want the corrected text answer", visible)
+	}
+	var toolResult string
+	for _, m := range chat.request(1).Messages {
+		if strings.Contains(m.Content, "Результаты инструментов") {
+			toolResult = m.Content
+		}
+	}
+	if !strings.Contains(toolResult, "search") || !strings.Contains(toolResult, "error") {
+		t.Errorf("tool result %q does not carry the search error for correction", toolResult)
+	}
+	if proposalCount(t, f) != 0 {
+		t.Errorf("proposals = %d, want 0", proposalCount(t, f))
+	}
+	if types := eventTypes(events); types[len(types)-1] != "RUN_FINISHED" {
+		t.Errorf("last event = %s, want RUN_FINISHED", types[len(types)-1])
 	}
 }

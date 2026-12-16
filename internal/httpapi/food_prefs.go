@@ -137,20 +137,21 @@ func (h *handlers) DeleteMyFoodNote(ctx context.Context, request gen.DeleteMyFoo
 
 func foodPrefsPatch(body gen.FoodPrefsPatch) food.PrefsPatch {
 	patch := food.PrefsPatch{
-		Timezone:        body.Timezone,
-		Equipment:       body.Equipment,
-		Servings:        body.Servings,
-		WeekdayMaxMin:   body.WeekdayMaxMin,
-		WeekendMaxMin:   body.WeekendMaxMin,
-		BreakfastMaxMin: body.BreakfastMaxMin,
-		FiberGoalG:      body.FiberGoalG,
-		FiberGoalClear:  body.FiberGoalClear != nil && *body.FiberGoalClear,
-		CuisinesPrefer:  body.CuisinesPrefer,
-		CuisinesAvoid:   body.CuisinesAvoid,
-		AisleOrder:      body.AisleOrder,
-		ServingsAuto:    body.ServingsAuto != nil && *body.ServingsAuto,
-		Onboarded:       body.Onboarded != nil && *body.Onboarded,
-		AgentPlanner:    body.AgentPlanner,
+		Timezone:            body.Timezone,
+		Equipment:           body.Equipment,
+		Servings:            body.Servings,
+		WeekdayMaxMin:       body.WeekdayMaxMin,
+		WeekendMaxMin:       body.WeekendMaxMin,
+		BreakfastMaxMin:     body.BreakfastMaxMin,
+		FiberGoalG:          body.FiberGoalG,
+		FiberGoalClear:      body.FiberGoalClear != nil && *body.FiberGoalClear,
+		CuisinesPrefer:      body.CuisinesPrefer,
+		CuisinesAvoid:       body.CuisinesAvoid,
+		AisleOrder:          body.AisleOrder,
+		ServingsAuto:        body.ServingsAuto != nil && *body.ServingsAuto,
+		Onboarded:           body.Onboarded != nil && *body.Onboarded,
+		AgentPlanner:        body.AgentPlanner,
+		PlannerInstructions: body.PlannerInstructions,
 	}
 	if body.Meals != nil {
 		patch.Meals = &food.MealsPatch{Days: mealDaysCodes(body.Meals.Days)}

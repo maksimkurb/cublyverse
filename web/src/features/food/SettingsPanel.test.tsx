@@ -368,9 +368,35 @@ describe("food settings", () => {
           weekend_max_min: 90,
           breakfast_max_min: 20,
           agent_planner: false,
+          planner_instructions: "",
           fiber_goal_clear: true,
         },
       }),
+    );
+  });
+
+  it("shows the planner instructions field only with the AI planner on and saves it trimmed", async () => {
+    const save = vi.fn().mockResolvedValue({});
+    updatePrefsMock.mockReturnValue(castMutation(save));
+    prefsMock.mockReturnValue(castQuery(makePrefs({ planner_instructions: "мясо можно каждый день" })));
+    renderWithHost(<SettingsPanel workspaceId="space-1" section="meals" />, makeFakeHost());
+    const region = screen.getByRole("region", { name: "Приёмы пищи и время" });
+
+    // Hidden while the AI planner is off, even when instructions are stored.
+    expect(within(region).queryByLabelText("Инструкции для ИИ")).not.toBeInTheDocument();
+
+    fireEvent.click(within(region).getByRole("checkbox", { name: "ИИ-планировщик (Hermes)" }));
+    const field = within(region).getByLabelText("Инструкции для ИИ");
+    expect(field).toHaveValue("мясо можно каждый день");
+    fireEvent.change(field, { target: { value: "  рыбу — раз в неделю, побольше клетчатки  " } });
+
+    fireEvent.click(within(region).getByRole("button", { name: "Сохранить" }));
+    await waitFor(() =>
+      expect(save).toHaveBeenCalledWith(
+        expect.objectContaining({
+          body: expect.objectContaining({ agent_planner: true, planner_instructions: "рыбу — раз в неделю, побольше клетчатки" }),
+        }),
+      ),
     );
   });
 

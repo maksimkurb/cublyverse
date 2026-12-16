@@ -563,6 +563,48 @@ func (q *Queries) FoodRecipePhotosByIDs(ctx context.Context, ids []pgtype.UUID) 
 	return items, nil
 }
 
+const foodRecipesBriefByIDs = `-- name: FoodRecipesBriefByIDs :many
+SELECT r.id, r.title, r.total_min, r.source, r.image_url
+FROM food_recipes r
+WHERE r.id = ANY($1::uuid[])
+`
+
+type FoodRecipesBriefByIDsRow struct {
+	ID       pgtype.UUID `json:"id"`
+	Title    string      `json:"title"`
+	TotalMin *int32      `json:"total_min"`
+	Source   string      `json:"source"`
+	ImageUrl *string     `json:"image_url"`
+}
+
+// Brief facts of many recipes at once (title, time, photo inputs) for the
+// ready-made swap options of plan entries: one query for the whole week.
+func (q *Queries) FoodRecipesBriefByIDs(ctx context.Context, ids []pgtype.UUID) ([]FoodRecipesBriefByIDsRow, error) {
+	rows, err := q.db.Query(ctx, foodRecipesBriefByIDs, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []FoodRecipesBriefByIDsRow{}
+	for rows.Next() {
+		var i FoodRecipesBriefByIDsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Title,
+			&i.TotalMin,
+			&i.Source,
+			&i.ImageUrl,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const foodSearchSafetyLines = `-- name: FoodSearchSafetyLines :many
 SELECT recipe_id, ingredient_id, raw
 FROM food_recipe_ingredients

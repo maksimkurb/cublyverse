@@ -340,24 +340,26 @@ type FoodPlanEntry struct {
 	Version       int32       `json:"version"`
 	UpdatedBy     pgtype.UUID `json:"updated_by"`
 	UpdatedAt     time.Time   `json:"updated_at"`
+	Alternatives  []byte      `json:"alternatives"`
 }
 
 type FoodPref struct {
-	WorkspaceID     pgtype.UUID        `json:"workspace_id"`
-	Timezone        string             `json:"timezone"`
-	Equipment       []string           `json:"equipment"`
-	Meals           []byte             `json:"meals"`
-	Servings        *int32             `json:"servings"`
-	WeekdayMaxMin   int32              `json:"weekday_max_min"`
-	WeekendMaxMin   int32              `json:"weekend_max_min"`
-	CuisinesPrefer  []string           `json:"cuisines_prefer"`
-	CuisinesAvoid   []string           `json:"cuisines_avoid"`
-	AisleOrder      []string           `json:"aisle_order"`
-	OnboardedAt     pgtype.Timestamptz `json:"onboarded_at"`
-	UpdatedAt       time.Time          `json:"updated_at"`
-	BreakfastMaxMin int32              `json:"breakfast_max_min"`
-	AgentPlanner    bool               `json:"agent_planner"`
-	FiberGoalG      *int32             `json:"fiber_goal_g"`
+	WorkspaceID         pgtype.UUID        `json:"workspace_id"`
+	Timezone            string             `json:"timezone"`
+	Equipment           []string           `json:"equipment"`
+	Meals               []byte             `json:"meals"`
+	Servings            *int32             `json:"servings"`
+	WeekdayMaxMin       int32              `json:"weekday_max_min"`
+	WeekendMaxMin       int32              `json:"weekend_max_min"`
+	CuisinesPrefer      []string           `json:"cuisines_prefer"`
+	CuisinesAvoid       []string           `json:"cuisines_avoid"`
+	AisleOrder          []string           `json:"aisle_order"`
+	OnboardedAt         pgtype.Timestamptz `json:"onboarded_at"`
+	UpdatedAt           time.Time          `json:"updated_at"`
+	BreakfastMaxMin     int32              `json:"breakfast_max_min"`
+	AgentPlanner        bool               `json:"agent_planner"`
+	FiberGoalG          *int32             `json:"fiber_goal_g"`
+	PlannerInstructions string             `json:"planner_instructions"`
 }
 
 type FoodPresence struct {

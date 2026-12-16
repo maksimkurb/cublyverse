@@ -49,6 +49,7 @@ const TOOL_STEP_LABELS: Record<string, string> = {
   food_propose: "Предлагаю изменения",
   food_plan_suggest: "Подбираю блюда",
   food_recipe_search: "Ищу рецепты",
+  food_plan_regenerate_day: "Перестраиваю день",
   food_pantry_list: "Смотрю дом",
   food_shopping_list: "Смотрю покупки",
 };
@@ -107,6 +108,9 @@ export interface VoiceSheetProps {
   /** Starts listening as soon as the sheet opens (the mic button flow);
    * the text fallback and tests leave it off. */
   autoStart?: boolean;
+  /** A typed request from the calling screen («Что изменить?»): prefilled
+   * into the draft and sent as the first turn as soon as the socket is up. */
+  initialText?: string;
 }
 
 interface EditableOpState {
@@ -301,12 +305,12 @@ function EditableProposalCard({
  * Voice dialog sheet. Closed mid-flight, it stops the capture and closes
  * the socket (the server drops the conversation).
  */
-export function VoiceSheet({ workspaceId, screen, week, currentUserId, onClose, autoStart = false }: VoiceSheetProps) {
+export function VoiceSheet({ workspaceId, screen, week, currentUserId, onClose, autoStart = false, initialText = "" }: VoiceSheetProps) {
   const host = useHost();
   const online = useVoiceOnline();
   const [phase, setPhase] = useState<VoicePhase>(() => (voiceCaptureSupported() ? { name: "idle" } : { name: "edit" }));
   const [elapsed, setElapsed] = useState(0);
-  const [draft, setDraft] = useState("");
+  const [draft, setDraft] = useState(initialText);
   const [failure, setFailure] = useState<string | null>(null);
   const [level, setLevel] = useState(0);
   const [mime] = useState<string | null>(() => pickVoiceMime());
@@ -334,6 +338,7 @@ export function VoiceSheet({ workspaceId, screen, week, currentUserId, onClose, 
   const mountedRef = useRef(true);
   const wsRef = useRef<WebSocket | null>(null);
   const wsReadyRef = useRef(false);
+  const pendingInitialTextRef = useRef(initialText.trim());
   const wsFailedRef = useRef(false);
   const wsSentStartRef = useRef(false);
   const intentionalCloseRef = useRef(false);
@@ -505,6 +510,17 @@ export function VoiceSheet({ workspaceId, screen, week, currentUserId, onClose, 
         wsSentStartRef.current = wsSend({ type: "start" });
       }
       flushPendingWs(true);
+      // The «Что изменить?» field of the week screen hands its text over:
+      // send it as the first turn of this dialog right away.
+      const initial = pendingInitialTextRef.current;
+      if (initial !== "") {
+        pendingInitialTextRef.current = "";
+        setDraft("");
+        setFailure(null);
+        if (wsSend({ type: "text", text: initial })) {
+          setPhase({ name: "working" });
+        }
+      }
     };
     ws.onmessage = (message: MessageEvent) => {
       if (typeof message.data !== "string") {

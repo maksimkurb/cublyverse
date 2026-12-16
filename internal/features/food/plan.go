@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
 	"strings"
 	"time"
@@ -82,6 +83,11 @@ type PlanEntry struct {
 	// the placeholder of sources without photos, a signed imageproxy address
 	// for a stored photo, nil when the recipe has no photo or is deleted.
 	Photo *string
+	// Alternatives are the ready-made swap options of the slot (swap.go):
+	// resolved titles, times and photos of the stored recipe ids.
+	Alternatives []PlanSwapOption
+	// altIDs are the stored option ids before resolution (internal).
+	altIDs []string
 }
 
 // PlanSummary is the balance of the week over planned dishes.
@@ -437,11 +443,15 @@ func (s *Service) loadPlanContext(ctx context.Context, q *db.Queries, wid pgtype
 // buildEntry renders one stored row for the screen. sign maps a stored recipe
 // photo to the address the client shows (nil reads as no proxy: photo-less
 // sources still report their placeholder).
-func buildEntry(day time.Time, slot string, rowID pgtype.UUID, title string, servings int32, cookMode string, leftoverOf pgtype.UUID, status string, version int32, recipeID pgtype.UUID, dish *planDish, sign func(string) string, pc planContext) PlanEntry {
+func buildEntry(day time.Time, slot string, rowID pgtype.UUID, title string, servings int32, cookMode string, leftoverOf pgtype.UUID, status string, version int32, recipeID pgtype.UUID, dish *planDish, sign func(string) string, pc planContext, altIDs ...[]string) PlanEntry {
 	out := PlanEntry{
 		ID: workspace.FormatID(rowID), Day: formatPlanDay(day), Slot: slot,
 		Title: title, Servings: int(servings), Status: status, Version: int(version),
 		CookMode: cookMode, UnsafeFor: []UnsafeMember{}, MissingEquipment: []string{},
+		Alternatives: []PlanSwapOption{},
+	}
+	if len(altIDs) > 0 {
+		out.altIDs = altIDs[0]
 	}
 	if leftoverOf.Valid {
 		id := workspace.FormatID(leftoverOf)
@@ -534,8 +544,22 @@ func (s *Service) WeekPlan(ctx context.Context, userID, workspaceID, week string
 		if d, ok := pc.dishes[r.RecipeID]; ok {
 			dish = &d
 		}
-		entries = append(entries, buildEntry(r.Day.Time, r.Slot, r.ID, r.TitleSnapshot, r.Servings, r.CookMode, r.LeftoverOf, r.Status, r.Version, r.RecipeID, dish, s.photoSign, pc))
+		entries = append(entries, buildEntry(r.Day.Time, r.Slot, r.ID, r.TitleSnapshot, r.Servings, r.CookMode, r.LeftoverOf, r.Status, r.Version, r.RecipeID, dish, s.photoSign, pc, parseSwapIDs(r.Alternatives)))
 		ids = append(ids, r.RecipeID)
+	}
+	// Ready-made swap options: entries planned before they were stored get
+	// theirs computed in the background (one pool load ranks the whole
+	// catalogue — seconds; a week read must stay fast). The backfill
+	// persists the options and notifies, so subscribed clients refetch and
+	// the chips appear; this response simply carries none yet. A failure to
+	// resolve the stored options likewise degrades to a plan without them
+	// instead of failing the read.
+	s.scheduleSwapBackfill(userID, workspaceID, entries)
+	if err := s.attachSwapOptions(ctx, q, entries); err != nil {
+		slog.WarnContext(ctx, "food week plan: swap options unavailable", slog.String("error", err.Error()))
+		for i := range entries {
+			entries[i].Alternatives = []PlanSwapOption{}
+		}
 	}
 	return WeekPlan{Week: formatPlanDay(monday), Entries: entries, Summary: summarize(entries, pc.dishes, ids)}, nil
 }
@@ -581,7 +605,12 @@ func (s *Service) freshEntry(ctx context.Context, wid pgtype.UUID, day time.Time
 	if d, ok := pc.dishes[row.RecipeID]; ok {
 		dish = &d
 	}
-	out := buildEntry(row.Day.Time, row.Slot, row.ID, row.TitleSnapshot, row.Servings, row.CookMode, row.LeftoverOf, row.Status, row.Version, row.RecipeID, dish, s.photoSign, pc)
+	out := buildEntry(row.Day.Time, row.Slot, row.ID, row.TitleSnapshot, row.Servings, row.CookMode, row.LeftoverOf, row.Status, row.Version, row.RecipeID, dish, s.photoSign, pc, parseSwapIDs(row.Alternatives))
+	attached := []PlanEntry{out}
+	if err := s.attachSwapOptions(ctx, q, attached); err != nil {
+		return nil, err
+	}
+	out.Alternatives = attached[0].Alternatives
 	return &out, nil
 }
 
@@ -677,6 +706,15 @@ func (s *Service) SetPlanSlot(ctx context.Context, userID, workspaceID, day, slo
 			if err := s.rescaleCookTx(ctx, q, pc, row, &dish, int32(daily), wantAhead, leftoverDays != nil, by, &out); err != nil {
 				return err
 			}
+			keptAlts := pruneSwapIDs(parseSwapIDs(row.Alternatives), recipeID)
+			raw, err := encodeSwapIDs(keptAlts)
+			if err != nil {
+				return err
+			}
+			if _, err := q.SetFoodPlanEntryAlternatives(ctx, db.SetFoodPlanEntryAlternativesParams{ID: row.ID, Alternatives: raw}); err != nil {
+				return fmt.Errorf("store swap options: %w", err)
+			}
+			out.altIDs = keptAlts
 			return nil
 		}
 		if row.CookMode == CookModeCook {
@@ -694,6 +732,21 @@ func (s *Service) SetPlanSlot(ctx context.Context, userID, workspaceID, day, slo
 		if err := s.scaleCookTx(ctx, q, pc, updated, &dish, int32(daily), wantAhead, by, &out); err != nil {
 			return err
 		}
+		// The replaced dish becomes the first ready-made option, so it can
+		// be swapped back in one tap.
+		replaced := ""
+		if row.RecipeID.Valid {
+			replaced = workspace.FormatID(row.RecipeID)
+		}
+		newAlts := withReplacedAhead(parseSwapIDs(row.Alternatives), replaced, recipeID)
+		raw, err := encodeSwapIDs(newAlts)
+		if err != nil {
+			return err
+		}
+		if _, err := q.SetFoodPlanEntryAlternatives(ctx, db.SetFoodPlanEntryAlternativesParams{ID: updated.ID, Alternatives: raw}); err != nil {
+			return fmt.Errorf("store swap options: %w", err)
+		}
+		out.altIDs = newAlts
 		return nil
 	})
 	if errors.Is(err, errStaleSlot) || errors.Is(err, errConcurrentSlot) {
@@ -706,6 +759,11 @@ func (s *Service) SetPlanSlot(ctx context.Context, userID, workspaceID, day, slo
 	if err != nil {
 		return PlanEntry{}, err
 	}
+	attached := []PlanEntry{out}
+	if err := s.attachSwapOptions(ctx, s.st.Queries(), attached); err != nil {
+		return PlanEntry{}, err
+	}
+	out.Alternatives = attached[0].Alternatives
 	s.notify(ctx, workspaceID, NotifyPlan)
 	// The recipe may have no step markup yet: mark it up in the background.
 	// The request never waits for the LLM.

@@ -15,6 +15,7 @@ SELECT e.id,
        e.leftover_of,
        e.status,
        e.version,
+       e.alternatives,
        r.labels        AS recipe_labels,
        r.protein_kind  AS recipe_protein,
        r.allergens     AS recipe_allergens,
@@ -129,6 +130,26 @@ SET servings   = $3,
     updated_at = now()
 WHERE workspace_id = $1
   AND leftover_of = $2;
+
+-- name: SetFoodPlanEntryAlternatives :one
+-- Stores the ready-made swap options of a slot (recipe ids as a JSON array,
+-- best first). The caller holds the row lock from GetFoodPlanEntry when it
+-- also changes the dish; a backfill on read updates without a version bump.
+UPDATE food_plan_entries
+SET alternatives = $2,
+    updated_at   = now()
+WHERE id = $1
+RETURNING *;
+
+-- name: BackfillFoodPlanEntryAlternatives :execrows
+-- The background backfill works from an older read, so it only fills a slot
+-- that still has no options and still holds the dish they were ranked for.
+UPDATE food_plan_entries
+SET alternatives = $3,
+    updated_at   = now()
+WHERE id = $1
+  AND recipe_id = $2
+  AND alternatives = '[]'::jsonb;
 
 -- name: SetFoodPlanEntryServings :one
 -- Rescales the portions of an entry without bumping its version: the scaling

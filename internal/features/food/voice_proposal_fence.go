@@ -1,16 +1,17 @@
 package food
 
 // Text tool protocol outline (DESIGN section 7, FOOD_AGENT_TOOLS=text): the
-// model answers in plain streamed text and, to propose changes, ends the
-// answer with one fenced block:
+// model answers in plain streamed text and uses fenced blocks as its tools:
 //
 //	Придумала вариант. ```proposal
 //	{"ops":[...],"memories":[...]}
-//	```
+//
+//	```search {"queries":[{...criteria...}]}   (recipe search, mid-answer)
+//	```regenerate {"day":"2026-12-18"}          (rebuild one day, mid-answer)
 //
 // The filter below strips such blocks out of the streamed visible text, even
-// when a chunk boundary falls inside the opening fence, the word "proposal"
-// or the closing fence. Text before and after a block stays visible.
+// when a chunk boundary falls inside the opening fence, the fence word or
+// the closing fence. Text before and after a block stays visible.
 
 import (
 	"bytes"
@@ -19,23 +20,37 @@ import (
 	"strings"
 )
 
+// Fenced block kinds of the text protocol.
 const (
-	proposalFenceOpen  = "```proposal"
-	proposalFenceClose = "```"
+	textBlockProposal   = "proposal"
+	textBlockSearch     = "search"
+	textBlockRegenerate = "regenerate"
 )
 
-// proposalFenceFilter is a streaming filter for ```proposal blocks. Push
+// textBlockWords are the recognised fence words, in match order.
+var textBlockWords = []string{textBlockProposal, textBlockSearch, textBlockRegenerate}
+
+const proposalFenceClose = "```"
+
+// textBlock is one completed fenced block of a text-protocol answer.
+type textBlock struct {
+	Kind    string // proposal | search | regenerate
+	Payload string
+}
+
+// toolFenceFilter is a streaming filter for the fenced blocks above. Push
 // returns the visible text that became safe to show; Finish flushes the held
-// tail and reports the completed blocks (and whether a block was left open).
-type proposalFenceFilter struct {
+// tail and reports the completed blocks (and the kind of any block left open).
+type toolFenceFilter struct {
 	buf    string // held tail that may still become a fence
 	inside bool
+	kind   string
 	block  strings.Builder
-	blocks []string
+	blocks []textBlock
 }
 
 // Push consumes one streamed chunk and returns the visible text to emit now.
-func (f *proposalFenceFilter) Push(chunk string) string {
+func (f *toolFenceFilter) Push(chunk string) string {
 	f.buf += chunk
 	var out strings.Builder
 	for {
@@ -48,96 +63,124 @@ func (f *proposalFenceFilter) Push(chunk string) string {
 				break
 			}
 			f.block.WriteString(f.buf[:i])
-			f.blocks = append(f.blocks, f.block.String())
+			f.blocks = append(f.blocks, textBlock{Kind: f.kind, Payload: f.block.String()})
 			f.block.Reset()
 			f.inside = false
+			f.kind = ""
 			f.buf = f.buf[i+len(proposalFenceClose):]
 			continue
 		}
-		i := strings.Index(f.buf, proposalFenceOpen[:3])
+		i := strings.Index(f.buf, proposalFenceClose)
 		if i < 0 {
 			keep := fenceHoldback(f.buf)
 			out.WriteString(f.buf[:len(f.buf)-keep])
 			f.buf = f.buf[len(f.buf)-keep:]
 			break
 		}
-		kind, consumed := proposalFenceAt(f.buf[i:])
-		switch kind {
+		kind, consumed, state := textFenceAt(f.buf[i:])
+		switch state {
 		case fenceUndecided:
 			out.WriteString(f.buf[:i])
 			f.buf = f.buf[i:]
 			return out.String()
-		case fenceNotProposal:
+		case fenceNotBlock:
 			out.WriteString(f.buf[:i+3])
 			f.buf = f.buf[i+3:]
 		default:
 			out.WriteString(f.buf[:i])
 			f.inside = true
+			f.kind = kind
 			f.buf = f.buf[i+consumed:]
 		}
 	}
 	return out.String()
 }
 
-// Finish flushes the held tail: a completed payload list is returned with
-// any unterminated block reported instead of being shown.
-func (f *proposalFenceFilter) Finish() (visible string, blocks []string, unterminated bool) {
+// Finish flushes the held tail: the completed blocks are returned with the
+// kind of any unterminated block ("" when none) instead of showing it.
+func (f *toolFenceFilter) Finish() (visible string, blocks []textBlock, unterminatedKind string) {
 	if f.inside {
-		f.block.WriteString(f.buf)
-		f.buf = ""
+		kind := f.kind
 		f.block.Reset()
-		return "", f.blocks, true
+		f.buf = ""
+		f.inside = false
+		f.kind = ""
+		return "", f.blocks, kind
 	}
 	if strings.HasPrefix(f.buf, proposalFenceClose) {
-		if kind, _ := proposalFenceAt(f.buf); kind == fenceUndecided {
+		if _, _, state := textFenceAt(f.buf); state == fenceUndecided {
+			kind := partialFenceKind(f.buf)
+			if kind == "" {
+				kind = textBlockProposal
+			}
 			f.buf = ""
-			return "", f.blocks, true
+			return "", f.blocks, kind
 		}
 	}
 	visible = f.buf
 	f.buf = ""
-	return visible, f.blocks, false
+	return visible, f.blocks, ""
 }
 
-type fenceKind int
+type fenceState int
 
 const (
-	fenceNotProposal fenceKind = iota
+	fenceNotBlock fenceState = iota
 	fenceUndecided
-	fenceProposal
+	fenceBlock
 )
 
-// proposalFenceAt classifies a fragment starting with ```. A proposal fence
-// is the word "proposal" (optional spaces before it) followed by a delimiter
-// (whitespace or the JSON opening brace). When the fragment ends inside the
-// would-be fence it is undecided and must be held back.
-func proposalFenceAt(s string) (fenceKind, int) {
+// textFenceAt classifies a fragment starting with ```. A block fence is one
+// of textBlockWords (optional spaces before it) followed by a delimiter
+// (whitespace or the JSON opening brace/bracket). When the fragment ends
+// inside the would-be fence it is undecided and must be held back.
+func textFenceAt(s string) (word string, consumed int, state fenceState) {
 	rest := s[len(proposalFenceClose):]
 	spaces := 0
 	for spaces < len(rest) && (rest[spaces] == ' ' || rest[spaces] == '\t') {
 		spaces++
 	}
 	rest = rest[spaces:]
-	const word = "proposal"
-	if len(rest) < len(word) {
-		if strings.HasPrefix(word, rest) {
-			return fenceUndecided, 0
+	for _, w := range textBlockWords {
+		if len(rest) < len(w) {
+			if strings.HasPrefix(w, rest) {
+				return "", 0, fenceUndecided
+			}
+			continue
 		}
-		return fenceNotProposal, 0
+		if !strings.HasPrefix(rest, w) {
+			continue
+		}
+		after := rest[len(w):]
+		if after == "" {
+			return "", 0, fenceUndecided
+		}
+		switch after[0] {
+		case '\n', '\r', ' ', '\t', '{', '[':
+			return w, len(proposalFenceClose) + spaces + len(w), fenceBlock
+		default:
+			// A longer word starting with a known one (```proposals,
+			// ```searching) stays visible text.
+			return "", 0, fenceNotBlock
+		}
 	}
-	if !strings.HasPrefix(rest, word) {
-		return fenceNotProposal, 0
+	return "", 0, fenceNotBlock
+}
+
+// partialFenceKind guesses the word of a held-back opening fence fragment
+// (for the error note): the only known word it is a prefix of, else "".
+func partialFenceKind(s string) string {
+	rest := strings.TrimLeft(s[len(proposalFenceClose):], " \t")
+	kind := ""
+	for _, w := range textBlockWords {
+		if strings.HasPrefix(w, rest) {
+			if kind != "" {
+				return ""
+			}
+			kind = w
+		}
 	}
-	after := rest[len(word):]
-	if after == "" {
-		return fenceUndecided, 0
-	}
-	switch after[0] {
-	case '\n', '\r', ' ', '\t', '{':
-		return fenceProposal, len(proposalFenceClose) + spaces + len(word)
-	default:
-		return fenceNotProposal, 0
-	}
+	return kind
 }
 
 // fenceHoldback is the length of the longest suffix of s that is a proper

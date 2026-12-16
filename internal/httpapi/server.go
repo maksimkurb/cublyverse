@@ -139,6 +139,7 @@ type FoodService interface {
 	// Plan reading and edits (F5-1).
 	WeekPlan(ctx context.Context, userID, workspaceID, week string) (food.WeekPlan, error)
 	SetPlanSlot(ctx context.Context, userID, workspaceID, day, slot, recipeID string, servings *int, version *int, allowAllergen bool, leftoverDays *int) (food.PlanEntry, error)
+	SwapPlanSlot(ctx context.Context, userID, workspaceID, day, slot, recipeID string, version *int, allowAllergen bool) (food.PlanEntry, error)
 	ClearPlanSlot(ctx context.Context, userID, workspaceID, day, slot string, version *int) error
 	PlanComments(ctx context.Context, userID, workspaceID, week string) ([]food.PlanComment, error)
 	AddPlanComment(ctx context.Context, userID, workspaceID, day string, slot *string, text string) (food.PlanComment, error)

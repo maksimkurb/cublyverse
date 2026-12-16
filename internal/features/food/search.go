@@ -58,6 +58,20 @@ type SearchFilter struct {
 	Labels []string
 	// Meal is a meal slot, empty for any.
 	Meal string
+	// DishType is one dish type code (soup, main, …), empty for any. With a
+	// meal it must be one of the types fitting the meal.
+	DishType string
+	// IncludeIngredients / ExcludeIngredients are product names (dictionary
+	// names or synonyms, or raw words): every included product must be in
+	// the recipe, no excluded product may be. Applied in Go over the
+	// ingredient lines, like the never-eat check.
+	IncludeIngredients []string
+	ExcludeIngredients []string
+	// Per-portion nutrition bounds; nil is unbounded, a recipe with unknown
+	// nutrition never passes a bound.
+	FiberMin, FiberMax     *float64
+	ProteinMin, ProteinMax *float64
+	KcalMin, KcalMax       *float64
 	// ShowAllEquipment shows the recipes that miss the equipment of the space
 	// with their missing equipment listed. By default (false) they are hidden
 	// and counted in HiddenByEquipment.
@@ -180,6 +194,98 @@ func decodeSearchCursor(raw, wantKind string) (searchCursor, error) {
 		return c, invalid("Некорректный курсор.")
 	}
 	return c, nil
+}
+
+// validDishType reports whether code is a known dish type (DESIGN §2).
+func validDishType(code string) bool {
+	switch code {
+	case "soup", "stew", "main", "side", "salad", "porridge", "breakfast", "bake", "dessert", "drink", "snack", "other":
+		return true
+	}
+	return false
+}
+
+// ingredientTerm is one include/exclude product of a criteria search: a
+// dictionary id when the name resolved, otherwise the raw name matched
+// against ingredient lines and the title by text.
+type ingredientTerm struct {
+	id    pgtype.UUID
+	hasID bool
+	name  string
+}
+
+// ingredientTerms carries the resolved include/exclude products.
+type ingredientTerms struct {
+	include []ingredientTerm
+	exclude []ingredientTerm
+}
+
+// nutritionBounds carries the per-portion bounds of a criteria search.
+type nutritionBounds struct {
+	fiberMin, fiberMax     *float64
+	proteinMin, proteinMax *float64
+	kcalMin, kcalMax       *float64
+}
+
+// resolveIngredientTerms maps product names to dictionary ids where the
+// recogniser knows them (whole phrases and synonyms included).
+func (s *Service) resolveIngredientTerms(ctx context.Context, names []string) ([]ingredientTerm, error) {
+	out := make([]ingredientTerm, 0, len(names))
+	for _, name := range names {
+		name = strings.TrimSpace(name)
+		if name == "" {
+			continue
+		}
+		id, ok, err := s.recognize(ctx, name)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, ingredientTerm{id: id, hasID: ok, name: name})
+	}
+	return out, nil
+}
+
+// termMatches reports whether the term names one ingredient line (by id, or
+// by the text match against its raw line).
+func termMatches(term ingredientTerm, lines []db.FoodSearchSafetyLinesRow) bool {
+	for _, l := range lines {
+		if term.hasID {
+			if l.IngredientID.Valid && l.IngredientID == term.id {
+				return true
+			}
+			continue
+		}
+		if neverInText(l.Raw, []string{term.name}) {
+			return true
+		}
+	}
+	return false
+}
+
+// withinBounds reports whether a known value passes both bounds; unknown
+// nutrition never passes a bound that is set.
+func withinBounds(v, min, max *float64) bool {
+	if min == nil && max == nil {
+		return true
+	}
+	if v == nil {
+		return false
+	}
+	if min != nil && *v < *min {
+		return false
+	}
+	if max != nil && *v > *max {
+		return false
+	}
+	return true
+}
+
+// searchRowNutrition reads the per-portion nutrition of one search hit.
+func searchRowNutrition(r searchRow, textMode bool) (kcal, protein, fiber *float64) {
+	if textMode {
+		return r.row.Kcal, r.row.Protein, r.row.Fiber
+	}
+	return r.rating.Kcal, r.rating.Protein, r.rating.Fiber
 }
 
 // dishTypesOf maps a meal slot to dish types, or rejects an unknown one.
@@ -331,6 +437,20 @@ func (s *Service) searchRecipes(ctx context.Context, userID, workspaceID string,
 	if err != nil {
 		return RecipeList{}, err
 	}
+	if f.DishType != "" {
+		if !validDishType(f.DishType) {
+			return RecipeList{}, invalid("Неизвестный тип блюда «%s».", f.DishType)
+		}
+		if f.Meal != "" && !slices.Contains(dishTypes, f.DishType) {
+			return RecipeList{}, invalid("Тип блюда «%s» не подходит приёму «%s».", f.DishType, f.Meal)
+		}
+		dishTypes = []string{f.DishType}
+	}
+	for _, bound := range [][2]*float64{{f.FiberMin, f.FiberMax}, {f.ProteinMin, f.ProteinMax}, {f.KcalMin, f.KcalMax}} {
+		if bound[0] != nil && bound[1] != nil && *bound[0] > *bound[1] {
+			return RecipeList{}, invalid("Нижняя граница больше верхней.")
+		}
+	}
 	if f.HaveMin != nil && (*f.HaveMin < 0 || *f.HaveMin > 1) {
 		return RecipeList{}, invalid("Доля «есть дома» — от 0 до 1.")
 	}
@@ -345,6 +465,19 @@ func (s *Service) searchRecipes(ctx context.Context, userID, workspaceID string,
 	if f.Sort != "" && f.Sort != "random" {
 		return RecipeList{}, invalid("Неизвестный порядок поиска «%s».", f.Sort)
 	}
+	terms := ingredientTerms{}
+	if len(f.IncludeIngredients) > 0 || len(f.ExcludeIngredients) > 0 {
+		var err error
+		terms.include, err = s.resolveIngredientTerms(ctx, f.IncludeIngredients)
+		if err != nil {
+			return RecipeList{}, err
+		}
+		terms.exclude, err = s.resolveIngredientTerms(ctx, f.ExcludeIngredients)
+		if err != nil {
+			return RecipeList{}, err
+		}
+	}
+	bounds := nutritionBounds{fiberMin: f.FiberMin, fiberMax: f.FiberMax, proteinMin: f.ProteinMin, proteinMax: f.ProteinMax, kcalMin: f.KcalMin, kcalMax: f.KcalMax}
 	textMode := textPart != ""
 	kind := "r"
 	if textMode {
@@ -402,8 +535,8 @@ func (s *Service) searchRecipes(ctx context.Context, userID, workspaceID string,
 		return s.searchRandom(ctx, userID, workspaceID, wid, callerID, f, searchRandomInput{
 			labels: labels, dishTypes: dishTypes, allergens: allergens, neverIDs: neverIDs,
 			neverNames: neverNames, textMode: textMode, textPart: textPart, prefs: prefs,
-			ingredientIDs: ingredientIDs,
-			hasAllergy:    hasAllergy, limit: limit, cursor: cursor, out: out,
+			ingredientIDs: ingredientIDs, terms: terms, bounds: bounds,
+			hasAllergy: hasAllergy, limit: limit, cursor: cursor, out: out,
 		})
 	}
 	cursorPos := searchPos{Value: cursor.Value, Views: cursor.Views, ID: cursor.ID}
@@ -461,7 +594,7 @@ func (s *Service) searchRecipes(ctx context.Context, userID, workspaceID string,
 		if len(rows) == 0 {
 			break
 		}
-		kept, examined, returned, hasReturned, err := s.filterSearchBatch(ctx, userID, workspaceID, rows, textMode, neverNames, f.HaveMin, f.Meal, limit-len(out.Items))
+		kept, examined, returned, hasReturned, err := s.filterSearchBatch(ctx, userID, workspaceID, rows, textMode, neverNames, f.HaveMin, f.Meal, terms, bounds, limit-len(out.Items))
 		if err != nil {
 			return RecipeList{}, err
 		}
@@ -496,6 +629,8 @@ type searchRandomInput struct {
 	textPart      string
 	prefs         Prefs
 	ingredientIDs []pgtype.UUID
+	terms         ingredientTerms
+	bounds        nutritionBounds
 	hasAllergy    bool
 	limit         int
 	cursor        searchCursor
@@ -565,7 +700,7 @@ func (s *Service) searchRandom(ctx context.Context, userID, workspaceID string, 
 	haveReturned := false
 	for examined := start; len(out.Items) < in.limit && examined < len(pool); {
 		end := min(examined+searchBatchSize, len(pool))
-		kept, _, returned, hasReturned, err := s.filterSearchBatch(ctx, userID, workspaceID, pool[examined:end], in.textMode, in.neverNames, f.HaveMin, f.Meal, in.limit-len(out.Items))
+		kept, _, returned, hasReturned, err := s.filterSearchBatch(ctx, userID, workspaceID, pool[examined:end], in.textMode, in.neverNames, f.HaveMin, f.Meal, in.terms, in.bounds, in.limit-len(out.Items))
 		if err != nil {
 			return RecipeList{}, err
 		}
@@ -668,7 +803,7 @@ func (r searchRow) scorePos(score float64) searchPos {
 // share), builds the summaries of up to want kept rows, and reports the
 // position of the last examined row (to continue the scan) and of the last
 // kept row (the next page starts after it).
-func (s *Service) filterSearchBatch(ctx context.Context, userID, workspaceID string, rows []searchRow, textMode bool, neverNames []string, haveMin *float64, meal string, want int) (kept []RecipeSummary, examined, returned searchPos, hasReturned bool, err error) {
+func (s *Service) filterSearchBatch(ctx context.Context, userID, workspaceID string, rows []searchRow, textMode bool, neverNames []string, haveMin *float64, meal string, terms ingredientTerms, bounds nutritionBounds, want int) (kept []RecipeSummary, examined, returned searchPos, hasReturned bool, err error) {
 	ids := make([]pgtype.UUID, 0, len(rows))
 	ids = append(ids, rows[0].id())
 	seen := map[pgtype.UUID]bool{rows[0].id(): true}
@@ -679,7 +814,7 @@ func (s *Service) filterSearchBatch(ctx context.Context, userID, workspaceID str
 		}
 	}
 	var safety map[pgtype.UUID][]db.FoodSearchSafetyLinesRow
-	if len(neverNames) > 0 {
+	if len(neverNames) > 0 || len(terms.include) > 0 || len(terms.exclude) > 0 {
 		lines, err := s.st.Queries().FoodSearchSafetyLines(ctx, ids)
 		if err != nil {
 			return nil, examined, returned, false, fmt.Errorf("read safety lines: %w", err)
@@ -729,6 +864,34 @@ func (s *Service) filterSearchBatch(ctx context.Context, userID, workspaceID str
 			continue
 		}
 		if len(neverNames) > 0 && violatesNever(safety[id], r.title(), neverNames) {
+			continue
+		}
+		if len(terms.include) > 0 {
+			all := true
+			for _, term := range terms.include {
+				if !termMatches(term, safety[id]) && (term.hasID || !neverInText(r.title(), []string{term.name})) {
+					all = false
+					break
+				}
+			}
+			if !all {
+				continue
+			}
+		}
+		if len(terms.exclude) > 0 {
+			anyHit := false
+			for _, term := range terms.exclude {
+				if termMatches(term, safety[id]) || (!term.hasID && neverInText(r.title(), []string{term.name})) {
+					anyHit = true
+					break
+				}
+			}
+			if anyHit {
+				continue
+			}
+		}
+		kcal, proteinG, fiberG := searchRowNutrition(r, textMode)
+		if !withinBounds(fiberG, bounds.fiberMin, bounds.fiberMax) || !withinBounds(proteinG, bounds.proteinMin, bounds.proteinMax) || !withinBounds(kcal, bounds.kcalMin, bounds.kcalMax) {
 			continue
 		}
 		h := have[workspace.FormatID(id)]

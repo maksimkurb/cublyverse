@@ -162,6 +162,9 @@ type Prefs struct {
 	// distribute dishes over the week during generation; Go validates every
 	// assignment and the deterministic planner fills the rest.
 	AgentPlanner bool
+	// PlannerInstructions are the household's free-text wishes for the AI
+	// planner; empty when none.
+	PlannerInstructions string
 	// AgentConfigured is derived, not stored: the agent endpoint
 	// (FOOD_AGENT_*) is configured on this server. When false, AgentPlanner
 	// has no effect.
@@ -254,6 +257,7 @@ func (s *Service) Prefs(ctx context.Context, userID, workspaceID string) (Prefs,
 		out.CuisinesPrefer = row.CuisinesPrefer
 		out.AisleOrder = row.AisleOrder
 		out.AgentPlanner = row.AgentPlanner
+		out.PlannerInstructions = row.PlannerInstructions
 		if row.OnboardedAt.Valid {
 			out.OnboardedAt = &row.OnboardedAt.Time
 		}

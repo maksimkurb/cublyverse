@@ -73,6 +73,7 @@ function planEntry(id: string): FoodPlanEntry {
     missing_equipment: [],
     warning: null,
     photo: null,
+    alternatives: [],
   };
 }
 
@@ -128,6 +129,7 @@ function snapshot(sections: Partial<FoodStreamSnapshot> = {}): FoodStreamSnapsho
       breakfast_max_min: 20,
       fiber_goal_g: null,
       agent_planner: false,
+    planner_instructions: "",
       agent_configured: false,
       weekend_max_min: 90,
       cuisines_prefer: [],

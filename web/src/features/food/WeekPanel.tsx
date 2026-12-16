@@ -1,9 +1,11 @@
-import { useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 
 import type { FoodGenerationJob, FoodMeal, FoodPlanEntry } from "../../api/client";
 import { describeApiError } from "../../api/errors";
 import { useHost } from "../../host/HostContext";
 import { Button, EmptyState, Menu, Notice, Segmented, Sheet, Skeleton, type MenuItem } from "../../ui/controls";
+import { IconMic } from "../../ui/icons";
+import { useOptionalUser } from "../../auth/AuthProvider";
 import { Lightbox, Photo } from "../../ui/photo";
 import { pushToast } from "../../ui/toasts";
 import { plural } from "./units";
@@ -18,6 +20,7 @@ import {
   useGenerateFoodPlan,
   useReopenFoodPlanSlot,
   useSkipFoodPlanSlot,
+  useSwapFoodPlanSlot,
 } from "./data";
 import { isFoodStreamConnected, useFoodStream } from "./stream";
 import { openRecipe } from "./FoodScreen";
@@ -26,7 +29,12 @@ import { ProposalsSection } from "./Proposals";
 import { RecipeView } from "./RecipeView";
 import { CookedDialog, MoveDialog, RatingDialog, ReplaceSearch } from "./WeekDialogs";
 import { CookScreen } from "./CookScreen";
+import { useFoodVoiceAvailable } from "./voice";
 import { useOnline } from "./online";
+
+// The voice sheet stays a lazy chunk (the shell FAB loads it the same
+// way); the week screen only borrows its dialog for «Что изменить?».
+const VoiceSheetLazy = lazy(() => import("./VoiceSheet").then((module) => ({ default: module.VoiceSheet })));
 import {
   addWeeksISO,
   browserTimeZone,
@@ -241,6 +249,17 @@ export function WeekPanel({
   const skipSlot = useSkipFoodPlanSlot();
   const reopenSlot = useReopenFoodPlanSlot();
   const clearSlot = useClearFoodPlanSlot();
+  const swapSlot = useSwapFoodPlanSlot();
+  const [swappingKey, setSwappingKey] = useState<string | null>(null);
+
+  // «Что изменить?» — replanning by words: the typed (or dictated) request
+  // opens the existing voice dialog on the week screen; the agent reads
+  // the plan, searches recipes and proposes changes as a card.
+  const voiceAvailable = useFoodVoiceAvailable();
+  const currentUserId = useOptionalUser()?.id ?? null;
+  const [askDraft, setAskDraft] = useState("");
+  const [askOpen, setAskOpen] = useState(false);
+  const [askText, setAskText] = useState("");
 
   const [replacing, setReplacing] = useState<SlotTarget | null>(null);
   const [cooking, setCooking] = useState<FoodPlanEntry | null>(null);
@@ -359,6 +378,40 @@ export function WeekPanel({
     }
   }
 
+  // One-tap swap to a ready-made alternative. An unsafe_recipe answer
+  // (the alternative became unsafe since generation) asks before retrying
+  // with allow_allergen; plan_changed refreshes the week — the same flow
+  // as the manual replace.
+  async function handleSwap(entry: FoodPlanEntry, recipeId: string, allowUnsafe = false) {
+    const key = `${entry.day}|${entry.slot}`;
+    setSwappingKey(key);
+    try {
+      await swapSlot.mutateAsync({
+        params: { path: { id: workspaceId, day: entry.day, slot: entry.slot } },
+        body: { recipe_id: recipeId, version: entry.version, ...(allowUnsafe ? { allow_allergen: true } : {}) },
+      });
+      host.haptic("success");
+      void plan.refetch();
+    } catch (cause) {
+      host.haptic("error");
+      const conflict = asFoodConflict(cause);
+      if (conflict?.code === "unsafe_recipe") {
+        const message = conflict.message ?? "Блюдо небезопасно для участника.";
+        if (await host.showConfirm(`${message} Всё равно поставить?`)) {
+          await handleSwap(entry, recipeId, true);
+          return;
+        }
+      } else if (conflict?.code === "plan_changed") {
+        await host.showAlert(conflictMessage(cause) ?? "План изменился: неделя обновлена.");
+        void plan.refetch();
+      } else {
+        await host.showAlert(`Не удалось заменить блюдо: ${describeApiError(cause)}`);
+      }
+    } finally {
+      setSwappingKey(null);
+    }
+  }
+
   function statusBadge(entry: FoodPlanEntry): string | null {
     if (entry.status === "cooked") {
       return "Приготовлено";
@@ -418,7 +471,10 @@ export function WeekPanel({
   function renderTile(entry: FoodPlanEntry, meal: string, showDay: boolean) {
     const sub = tileSub(entry);
     const title = `${meal}${showDay ? `, ${dayMonthLabel(entry.day)}` : ""}: ${entry.title}`;
+    const showAlts =
+      entry.status === "planned" && entry.cook_mode !== "leftover" && entry.slot !== "snack" && entry.alternatives.length > 0;
     return (
+      <>
       <div className="food-tile">
         <span className="food-tile__thumb">
           <Photo
@@ -439,6 +495,25 @@ export function WeekPanel({
         </button>
         <Menu label={`Действия: ${entry.title}`} items={menuItems(entry)} />
       </div>
+      {showAlts && (
+        <div className="food-tile__alts" aria-label={`Запасные варианты: ${entry.title}`}>
+          <span className="food-tile__alts-label">Или:</span>
+          {entry.alternatives.map((alt) => (
+            <button
+              key={alt.recipe_id}
+              type="button"
+              className="food-tile__alt"
+              disabled={swappingKey !== null || !online}
+              aria-label={`Заменить на: ${alt.title}`}
+              onClick={() => void handleSwap(entry, alt.recipe_id)}
+            >
+              {alt.title}
+              {alt.total_min !== null && alt.total_min !== undefined ? ` · ${alt.total_min} мин` : ""}
+            </button>
+          ))}
+        </div>
+      )}
+      </>
     );
   }
 
@@ -587,6 +662,56 @@ export function WeekPanel({
       )}
 
       <ProposalsSection workspaceId={workspaceId} />
+
+      {voiceAvailable && (
+        <form
+          className="food-ask"
+          onSubmit={(event) => {
+            event.preventDefault();
+            setAskText(askDraft.trim());
+            setAskOpen(true);
+          }}
+        >
+          <input
+            type="text"
+            className="cv-input food-ask__input"
+            aria-label="Что изменить в плане?"
+            placeholder="Что изменить? Например: убери гречку в среду"
+            maxLength={1000}
+            value={askDraft}
+            onChange={(event) => setAskDraft(event.target.value)}
+          />
+          <Button type="submit" size="s" variant="primary" disabled={!online || askDraft.trim() === ""}>
+            Спросить
+          </Button>
+          <button
+            type="button"
+            className="cv-iconbtn food-ask__mic"
+            aria-label="Сказать голосом"
+            title={online ? "Сказать голосом" : "Нужна сеть"}
+            disabled={!online}
+            onClick={() => {
+              setAskText("");
+              setAskOpen(true);
+            }}
+          >
+            <IconMic size={22} aria-hidden="true" />
+          </button>
+        </form>
+      )}
+      {askOpen && (
+        <Suspense fallback={null}>
+          <VoiceSheetLazy
+            workspaceId={workspaceId}
+            screen="week"
+            week={shownWeek}
+            currentUserId={currentUserId}
+            initialText={askText}
+            autoStart={askText === ""}
+            onClose={() => setAskOpen(false)}
+          />
+        </Suspense>
+      )}
 
       {plan.isPending && <Skeleton rows={3} />}
       {plan.isError && (

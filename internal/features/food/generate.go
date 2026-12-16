@@ -737,13 +737,19 @@ func (s *Service) generatePlan(ctx context.Context, userID, workspaceID string, 
 	report("Оцениваем блюда…", 0.3)
 	input := s.suggestInput(monday, today, prefs, p, weekRows, recentRows, cands, seed, in.Mode == GenerateAll, effectiveFiberGoal(prefs, in.Balance), in.Balance, onlyDay)
 	agentUsed, agentRounds := false, 0
+	var agentAlts map[swapKey][]string
 	if prefs.AgentPlanner && s.agentConfigured() {
-		pinned, used, rounds := s.agentPlan(ctx, input, prefs, cands, progress)
+		pinned, alts, used, rounds := s.agentPlan(ctx, input, prefs, cands, progress)
 		input.Kept = append(input.Kept, pinned...)
 		agentUsed, agentRounds = used, rounds
+		agentAlts = alts
 	}
 	report("Проверяем и записываем…", 0.9)
 	planned := suggest.Plan(input)
+	// Ready-made swap options of every written slot: the agent-proposed
+	// alternatives first, the deterministic ranking fills up to two with
+	// dishes not already standing in the final week.
+	swapOpts := generationSwapOptions(planned, cands, input.Recent, prefs, effectiveFiberGoal(prefs, in.Balance), in.Balance, seed, agentAlts)
 	by := parseUser(userID)
 	written := map[string]pgtype.UUID{}
 	var wrote bool
@@ -828,6 +834,9 @@ func (s *Service) generatePlan(ctx context.Context, userID, workspaceID string, 
 					return fmt.Errorf("create plan entry: %w", err)
 				}
 				written[a.Day.Format("2006-01-02")+" "+a.Meal] = created.ID
+				if err := storeSwapOptionsTx(ctx, q, created.ID, swapOpts[swapKey{day: a.Day.Format("2006-01-02"), slot: a.Meal}]); err != nil {
+					return err
+				}
 				wrote = true
 				continue
 			}
@@ -869,6 +878,9 @@ func (s *Service) generatePlan(ctx context.Context, userID, workspaceID string, 
 				return fmt.Errorf("update plan entry: %w", err)
 			}
 			written[a.Day.Format("2006-01-02")+" "+a.Meal] = updated.ID
+			if err := storeSwapOptionsTx(ctx, q, updated.ID, swapOpts[swapKey{day: a.Day.Format("2006-01-02"), slot: a.Meal}]); err != nil {
+				return err
+			}
 			wrote = true
 		}
 		// Phase two clears the leftover days of the written cooks: a planned
@@ -1218,6 +1230,46 @@ func (s *Service) fillAlternativePhotos(ctx context.Context, items []PlanAlterna
 			continue
 		}
 		items[i].Photo = DisplayPhoto(row.Source, row.ImageUrl, s.photoSign)
+	}
+	return nil
+}
+
+// generationSwapOptions computes the stored ready-made alternatives of the
+// written slots of one generation run (swap.go): every non-leftover filled
+// slot gets up to PlanSwapOptionsCount options — the agent-proposed ones
+// (already validated in agentPlan) first, deterministically ranked fill
+// after, never a dish already standing in the final week.
+func generationSwapOptions(planned suggest.Output, cands []suggest.Candidate, recent []suggest.Recent, prefs Prefs, fiberGoal int, balance string, seed int64, agentAlts map[swapKey][]string) map[swapKey][]string {
+	byID := make(map[string]suggest.Candidate, len(cands))
+	for _, c := range cands {
+		byID[c.ID] = c
+	}
+	taken := map[string]bool{}
+	var targets []swapTarget
+	for _, a := range planned.Slots {
+		if a.RecipeID == "" {
+			continue
+		}
+		if c, ok := byID[a.RecipeID]; ok {
+			taken[c.Group] = true
+		} else {
+			taken[a.RecipeID] = true
+		}
+		if !a.Leftover {
+			targets = append(targets, swapTarget{day: a.Day, slot: a.Meal, recipeID: a.RecipeID})
+		}
+	}
+	return swapOptionsFromCandidates(cands, recent, taken, targets, agentAlts, prefs, fiberGoal, balance, seed)
+}
+
+// storeSwapOptionsTx persists the ready-made options of one written entry.
+func storeSwapOptionsTx(ctx context.Context, q *db.Queries, entryID pgtype.UUID, ids []string) error {
+	raw, err := encodeSwapIDs(ids)
+	if err != nil {
+		return err
+	}
+	if _, err := q.SetFoodPlanEntryAlternatives(ctx, db.SetFoodPlanEntryAlternativesParams{ID: entryID, Alternatives: raw}); err != nil {
+		return fmt.Errorf("store swap options: %w", err)
 	}
 	return nil
 }

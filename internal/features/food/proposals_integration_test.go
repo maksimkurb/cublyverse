@@ -382,12 +382,26 @@ func TestProposalLimits(t *testing.T) {
 	f := newProposalFixture(t)
 	ctx := context.Background()
 	var many []food.ProposalOp
-	for i := 0; i < 31; i++ {
+	for i := 0; i < food.MaxProposalOps+1; i++ {
 		many = append(many, food.ProposalOp{Op: food.OpShopHide, Week: pStr(f.monday), ProductKey: pStr("name:продукт")})
 	}
 	if _, err := f.food.CreateProposal(ctx, f.owner, f.space, food.ProposalInput{Source: "mcp", Ops: many}); err == nil {
-		t.Error("31 ops: want rejection")
+		t.Errorf("%d ops: want rejection", len(many))
 	}
+	// A whole-week rebuild fits: 21 plan.set operations plus shopping steps.
+	var week []food.ProposalOp
+	for d := 0; d < 7; d++ {
+		day := time.Date(2026, 12, 14+d, 0, 0, 0, 0, time.UTC).Format("2006-01-02")
+		for _, slot := range []string{"breakfast", "lunch", "dinner"} {
+			week = append(week, planSetOp(day, slot, f.recipe, nil))
+		}
+	}
+	if _, err := f.food.CreateProposal(ctx, f.owner, f.space, food.ProposalInput{Source: "mcp", Explanation: "перестройка недели", Ops: week}); err != nil {
+		t.Fatalf("%d ops (whole week): %v", len(week), err)
+	}
+	// The pending limit is independent of the op limit; one proposal above
+	// is already pending, so only 19 more fit.
+	f = newProposalFixture(t)
 	for i := 0; i < 20; i++ {
 		if _, err := f.food.CreateProposal(ctx, f.owner, f.space, food.ProposalInput{
 			Source: "mcp", Ops: []food.ProposalOp{planSetOp("2026-12-15", "dinner", f.recipe, nil)},

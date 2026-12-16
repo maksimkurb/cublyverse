@@ -82,7 +82,9 @@ func TestMapPovarenokUnparsed(t *testing.T) {
 		{"only nameless ingredients", func(r *PovarenokRecipe) { r.Ingredients = []Ingredient{{Count: ptr("1 г")}} }, ReasonNoIngredients},
 		{"no steps", func(r *PovarenokRecipe) { r.CookingSteps = nil }, ReasonNoSteps},
 		{"only a farewell", func(r *PovarenokRecipe) { r.CookingSteps = []string{"Приятного аппетита!"} }, ReasonNoSteps},
-		{"only chatter", func(r *PovarenokRecipe) { r.CookingSteps = []string{"Они не текут, не плывут. Очень стабильные."} }, ReasonNoSteps},
+		{"only chatter", func(r *PovarenokRecipe) {
+			r.CookingSteps = []string{"Они не текут, не плывут. Очень стабильные."}
+		}, ReasonNoSteps},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

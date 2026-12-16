@@ -26,7 +26,7 @@ const submitProposalSchema = `{
     },
     "ops": {
       "type": "array",
-      "maxItems": 30,
+      "maxItems": 48,
       "items": {
         "type": "object",
         "required": ["op"],

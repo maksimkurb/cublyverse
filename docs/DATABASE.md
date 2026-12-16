@@ -73,8 +73,10 @@ cublyverse migrate status
 | 00043 | `00043_food_fiber_goal.sql` | «Покушать»: `food_prefs.fiber_goal_g integer NULL` (проверка `> 0` или `NULL`) — суточная цель по клетчатке для скоринга подборщика (DESIGN §4); `NULL` — цели нет. Down удаляет колонку. |
 | 00044 | `00044_food_url_import.sql` | «Покушать», рецепт по ссылке: `food_recipe_imports` (задание импорта: `workspace_id`, `user_id`, `url`, `state` ∈ `pending`/`running`/`awaiting_review`/`failed`/`done`, `step` ∈ `fetch`/`parse`/`photos`/`match`/`review`, `error`, `recipe_id`) и `food_recipe_photos` (скачанные фото своих рецептов в базе: `workspace_id`, `recipe_id`, `kind` ∈ `main`/`step`, `step_pos` (`-1` для главного), `data bytea` — JPEG ≤1280 px и ≤300 КБ; уникальный `(recipe_id, kind, step_pos)`). Down удаляет обе таблицы. |
 | 00045 | `00045_food_photo_object_key.sql` | «Покушать», фото импортированных рецептов в S3: `food_recipe_photos.object_key` (ключ объекта в бакете), `data` теперь допускает `NULL` (CHECK: есть либо байты, либо ключ). Старые строки с байтами переносятся в бакет при старте. Down удаляет строки без байтов и возвращает `NOT NULL`. |
+| 00046 | `00046_food_planner_instructions.sql` | «Покушать»: `food_prefs.planner_instructions text NOT NULL DEFAULT ''` — пожелания семьи для ИИ-планировщика свободным текстом |
+| 00047 | `00047_food_plan_alternatives.sql` | «Покушать»: `food_plan_entries.alternatives jsonb NOT NULL DEFAULT '[]'` — до двух готовых запасных рецептов слота (id рецептов массивом), замена в один тап (§4) |
 
-Нумерация не переиспользуется: следующая миграция — `00045_<тема>.sql`.
+Нумерация не переиспользуется: следующая миграция — `00048_<тема>.sql`.
 `make check` сверяет, что каждый файл из `internal/store/migrations/*.sql`
 упомянут в этом документе.
 

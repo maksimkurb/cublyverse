@@ -25,6 +25,7 @@ const (
 	toolFoodPrefsGet     = "food_prefs_get"
 	toolFoodPropose      = "food_propose"
 	toolFoodImportURL    = "food_import_url"
+	toolFoodRegenDay     = "food_plan_regenerate_day"
 )
 
 // Output limits of the read tools (DESIGN §9). They keep one answer small
@@ -116,6 +117,12 @@ func (f *Feature) registerMCP(server *mcpserver.Server) {
 	}, f.mcpImportURL)
 
 	mcpserver.AddTool(server, &mcp.Tool{
+		Name: toolFoodRegenDay, Title: "Пересобрать день",
+		Description: "Предложить пересборку одного дня плана целиком: подборщик заново выбирает блюда дня, и создаётся pending-предложение из plan.set (ничего не применяется до подтверждения человеком, как у food_propose). Для одного слота используйте food_propose с plan.set.",
+		Annotations: foodProposeAnnotations("Пересобрать день"),
+	}, f.mcpRegenerateDay)
+
+	mcpserver.AddTool(server, &mcp.Tool{
 		Name: toolFoodPropose, Title: "Предложить изменения",
 		Description: "Создать предложение из операций (план, покупки, «Дома», оценки и заметки). " +
 			"Ничего не применяет: предложение ждёт подтверждения человеком в приложении. " +
@@ -135,17 +142,26 @@ type foodSpace struct {
 
 type foodRecipeSearchInput struct {
 	foodSpace
-	Query            string   `json:"query,omitempty" jsonschema:"слова поиска по названию и продуктам; пусто — лучшие по рейтингу"`
-	Cuisine          string   `json:"cuisine,omitempty" jsonschema:"код кухни (russian, georgian, italian, asian, other); пусто — любая"`
-	MaxMin           *int     `json:"max_min,omitempty" jsonschema:"готовить не дольше стольких минут; пусто — без ограничения"`
-	Labels           []string `json:"labels,omitempty" jsonschema:"ярлыки: fiber_high, low_fat; нужны все сразу"`
-	Meal             string   `json:"meal,omitempty" jsonschema:"приём пищи: breakfast, lunch, dinner, snack; пусто — любой"`
-	ShowAllEquipment bool     `json:"all_equipment,omitempty" jsonschema:"показать рецепты без нужной посуды с пометкой; по умолчанию скрыты"`
-	HaveMin          *float64 `json:"have_min,omitempty" jsonschema:"доля продуктов «есть дома» от 0 до 1; пусто — без фильтра"`
-	FavoritesOnly    bool     `json:"favorites_only,omitempty" jsonschema:"только избранное пространства"`
-	RatedByMe        bool     `json:"rated_by_me,omitempty" jsonschema:"только рецепты, которые вызывающий оценил звёздами"`
-	Cursor           string   `json:"cursor,omitempty" jsonschema:"курсор следующей страницы из прошлого ответа; пусто — первая страница"`
-	Limit            int      `json:"limit,omitempty" jsonschema:"размер страницы 1..50, по умолчанию 20"`
+	Query              string   `json:"query,omitempty" jsonschema:"слова поиска по названию и продуктам; пусто — лучшие по рейтингу"`
+	Cuisine            string   `json:"cuisine,omitempty" jsonschema:"код кухни (russian, georgian, italian, asian, other); пусто — любая"`
+	MaxMin             *int     `json:"max_min,omitempty" jsonschema:"готовить не дольше стольких минут; пусто — без ограничения"`
+	Labels             []string `json:"labels,omitempty" jsonschema:"ярлыки: fiber_high, low_fat; нужны все сразу"`
+	Meal               string   `json:"meal,omitempty" jsonschema:"приём пищи: breakfast, lunch, dinner, snack; пусто — любой"`
+	DishType           string   `json:"dish_type,omitempty" jsonschema:"тип блюда: soup, stew, main, side, salad, porridge, breakfast, bake, dessert, drink, snack, other; пусто — любой"`
+	IncludeIngredients []string `json:"include_ingredients,omitempty" jsonschema:"продукты, которые обязаны быть в рецепте (названия справочника); пусто — любые"`
+	ExcludeIngredients []string `json:"exclude_ingredients,omitempty" jsonschema:"продукты, которых не должно быть в рецепте; пусто — без запрета"`
+	FiberMin           *float64 `json:"fiber_min,omitempty" jsonschema:"минимум клетчатки на порцию, г"`
+	FiberMax           *float64 `json:"fiber_max,omitempty" jsonschema:"максимум клетчатки на порцию, г"`
+	ProteinMin         *float64 `json:"protein_min,omitempty" jsonschema:"минимум белков на порцию, г"`
+	ProteinMax         *float64 `json:"protein_max,omitempty" jsonschema:"максимум белков на порцию, г"`
+	KcalMin            *float64 `json:"kcal_min,omitempty" jsonschema:"минимум килокалорий на порцию"`
+	KcalMax            *float64 `json:"kcal_max,omitempty" jsonschema:"максимум килокалорий на порцию"`
+	ShowAllEquipment   bool     `json:"all_equipment,omitempty" jsonschema:"показать рецепты без нужной посуды с пометкой; по умолчанию скрыты"`
+	HaveMin            *float64 `json:"have_min,omitempty" jsonschema:"доля продуктов «есть дома» от 0 до 1; пусто — без фильтра"`
+	FavoritesOnly      bool     `json:"favorites_only,omitempty" jsonschema:"только избранное пространства"`
+	RatedByMe          bool     `json:"rated_by_me,omitempty" jsonschema:"только рецепты, которые вызывающий оценил звёздами"`
+	Cursor             string   `json:"cursor,omitempty" jsonschema:"курсор следующей страницы из прошлого ответа; пусто — первая страница"`
+	Limit              int      `json:"limit,omitempty" jsonschema:"размер страницы 1..50, по умолчанию 20"`
 }
 
 type foodRecipeSummary struct {
@@ -309,18 +325,25 @@ type foodPlanGetInput struct {
 	Week string `json:"week,omitempty" jsonschema:"понедельник недели YYYY-MM-DD; пусто — текущая неделя"`
 }
 
+type foodPlanSwapOption struct {
+	RecipeID string `json:"recipe_id" jsonschema:"id запасного рецепта"`
+	Title    string `json:"title" jsonschema:"название запасного блюда"`
+	TotalMin *int   `json:"total_min,omitempty" jsonschema:"минут на приготовление"`
+}
+
 type foodPlanEntry struct {
-	Day         string             `json:"day" jsonschema:"день YYYY-MM-DD"`
-	Slot        string             `json:"slot" jsonschema:"приём пищи"`
-	RecipeID    *string            `json:"recipe_id,omitempty" jsonschema:"id рецепта"`
-	Title       string             `json:"title" jsonschema:"название блюда"`
-	Servings    int                `json:"servings" jsonschema:"порций"`
-	CookMode    string             `json:"cook_mode" jsonschema:"cook или leftover"`
-	Status      string             `json:"status" jsonschema:"planned, cooked или skipped"`
-	Version     int                `json:"version" jsonschema:"версия записи"`
-	OffSchedule bool               `json:"off_schedule" jsonschema:"слот вне расписания"`
-	UnsafeFor   []foodUnsafeMember `json:"unsafe_for" jsonschema:"участники, для которых запись небезопасна"`
-	Warning     *string            `json:"warning,omitempty" jsonschema:"предупреждение для экрана"`
+	Day          string               `json:"day" jsonschema:"день YYYY-MM-DD"`
+	Slot         string               `json:"slot" jsonschema:"приём пищи"`
+	RecipeID     *string              `json:"recipe_id,omitempty" jsonschema:"id рецепта"`
+	Title        string               `json:"title" jsonschema:"название блюда"`
+	Servings     int                  `json:"servings" jsonschema:"порций"`
+	CookMode     string               `json:"cook_mode" jsonschema:"cook или leftover"`
+	Status       string               `json:"status" jsonschema:"planned, cooked или skipped"`
+	Version      int                  `json:"version" jsonschema:"версия записи"`
+	OffSchedule  bool                 `json:"off_schedule" jsonschema:"слот вне расписания"`
+	UnsafeFor    []foodUnsafeMember   `json:"unsafe_for" jsonschema:"участники, для которых запись небезопасна"`
+	Warning      *string              `json:"warning,omitempty" jsonschema:"предупреждение для экрана"`
+	Alternatives []foodPlanSwapOption `json:"alternatives,omitempty" jsonschema:"готовые запасные варианты слота (до двух): замена в один тап, заменённое блюдо становится первым вариантом"`
 }
 
 type foodPlanComment struct {
@@ -354,11 +377,15 @@ func foodPlanToMCP(plan WeekPlan, comments []PlanComment) foodPlanGetOutput {
 		for _, m := range e.UnsafeFor {
 			unsafeFor = append(unsafeFor, foodUnsafeMember{UserID: m.UserID, DisplayName: m.DisplayName})
 		}
+		alts := make([]foodPlanSwapOption, 0, len(e.Alternatives))
+		for _, a := range e.Alternatives {
+			alts = append(alts, foodPlanSwapOption{RecipeID: a.RecipeID, Title: a.Title, TotalMin: a.TotalMin})
+		}
 		entries = append(entries, foodPlanEntry{
 			Day: e.Day, Slot: e.Slot, RecipeID: e.RecipeID, Title: e.Title,
 			Servings: e.Servings, CookMode: e.CookMode, Status: e.Status,
 			Version: e.Version, OffSchedule: e.OffSchedule,
-			UnsafeFor: unsafeFor, Warning: e.Warning,
+			UnsafeFor: unsafeFor, Warning: e.Warning, Alternatives: alts,
 		})
 	}
 	items := make([]foodPlanComment, 0, len(comments))
@@ -531,22 +558,23 @@ type foodMyPrefs struct {
 }
 
 type foodPrefsGetOutput struct {
-	Timezone        string           `json:"timezone" jsonschema:"пояс пространства"`
-	Equipment       []string         `json:"equipment" jsonschema:"посуда пространства"`
-	MealsByDay      [][]string       `json:"meals_by_day" jsonschema:"приёмы пищи по дням недели: ровно 7 списков, понедельник..воскресенье, каждый — подмножество breakfast/lunch/dinner; перекус (snack) расписанием не планируется, пустой список — выходной день"`
-	Servings        int              `json:"servings" jsonschema:"порций планируется"`
-	ServingsAuto    bool             `json:"servings_auto" jsonschema:"порции равны числу участников"`
-	WeekdayMaxMin   int              `json:"weekday_max_min" jsonschema:"лимит минут в будни"`
-	WeekendMaxMin   int              `json:"weekend_max_min" jsonschema:"лимит минут в выходные"`
-	BreakfastMaxMin int              `json:"breakfast_max_min" jsonschema:"лимит минут на завтрак; рецепты без известного времени на завтрак предлагаются только если избранные или любимые известные"`
-	FiberGoalG      *int             `json:"fiber_goal_g" jsonschema:"цель по клетчатке в день, г на порцию; null — цели нет, подбор клетчатку не учитывает"`
-	AgentPlanner    bool             `json:"agent_planner" jsonschema:"ИИ-планировщик включён для пространства: Hermes распределяет блюда по неделе, Go проверяет каждое назначение"`
-	AgentConfigured bool             `json:"agent_configured" jsonschema:"агент настроен на сервере (FOOD_AGENT_*); иначе ИИ-планировщик не действует"`
-	CuisinesPrefer  []string         `json:"cuisines_prefer" jsonschema:"предпочитаемые кухни"`
-	CuisinesAvoid   []string         `json:"cuisines_avoid" jsonschema:"нежелательные кухни"`
-	AisleOrder      []string         `json:"aisle_order" jsonschema:"порядок отделов"`
-	Members         []foodMemberDiet `json:"members" jsonschema:"предпочтения участников без чужих заметок и уведомлений"`
-	Mine            foodMyPrefs      `json:"mine" jsonschema:"личные настройки вызывающего"`
+	Timezone            string           `json:"timezone" jsonschema:"пояс пространства"`
+	Equipment           []string         `json:"equipment" jsonschema:"посуда пространства"`
+	MealsByDay          [][]string       `json:"meals_by_day" jsonschema:"приёмы пищи по дням недели: ровно 7 списков, понедельник..воскресенье, каждый — подмножество breakfast/lunch/dinner; перекус (snack) расписанием не планируется, пустой список — выходной день"`
+	Servings            int              `json:"servings" jsonschema:"порций планируется"`
+	ServingsAuto        bool             `json:"servings_auto" jsonschema:"порции равны числу участников"`
+	WeekdayMaxMin       int              `json:"weekday_max_min" jsonschema:"лимит минут в будни"`
+	WeekendMaxMin       int              `json:"weekend_max_min" jsonschema:"лимит минут в выходные"`
+	BreakfastMaxMin     int              `json:"breakfast_max_min" jsonschema:"лимит минут на завтрак; рецепты без известного времени на завтрак предлагаются только если избранные или любимые известные"`
+	FiberGoalG          *int             `json:"fiber_goal_g" jsonschema:"цель по клетчатке в день, г на порцию; null — цели нет, подбор клетчатку не учитывает"`
+	PlannerInstructions string           `json:"planner_instructions" jsonschema:"пожелания семьи для ИИ-планировщика свободным текстом; пусто — нет"`
+	AgentPlanner        bool             `json:"agent_planner" jsonschema:"ИИ-планировщик включён для пространства: Hermes распределяет блюда по неделе, Go проверяет каждое назначение"`
+	AgentConfigured     bool             `json:"agent_configured" jsonschema:"агент настроен на сервере (FOOD_AGENT_*); иначе ИИ-планировщик не действует"`
+	CuisinesPrefer      []string         `json:"cuisines_prefer" jsonschema:"предпочитаемые кухни"`
+	CuisinesAvoid       []string         `json:"cuisines_avoid" jsonschema:"нежелательные кухни"`
+	AisleOrder          []string         `json:"aisle_order" jsonschema:"порядок отделов"`
+	Members             []foodMemberDiet `json:"members" jsonschema:"предпочтения участников без чужих заметок и уведомлений"`
+	Mine                foodMyPrefs      `json:"mine" jsonschema:"личные настройки вызывающего"`
 }
 
 // --- propose ----------------------------------------------------------------
@@ -586,7 +614,7 @@ type foodProposalOp struct {
 type foodProposeInput struct {
 	foodSpace
 	Explanation string               `json:"explanation" jsonschema:"что и зачем меняется, для экрана подтверждения"`
-	Ops         []foodProposalOp     `json:"ops" jsonschema:"операции, не больше 30; пусто только вместе с заметками"`
+	Ops         []foodProposalOp     `json:"ops" jsonschema:"операции, не больше 48; пусто только вместе с заметками"`
 	Memories    []foodProposalMemory `json:"memories,omitempty" jsonschema:"заметки предпочтений говорящего, не больше 20"`
 }
 
@@ -646,7 +674,10 @@ func (f *Feature) mcpRecipeSearch(ctx context.Context, _ *mcp.CallToolRequest, i
 	}
 	list, err := f.service.SearchRecipes(ctx, user, ws, SearchFilter{
 		Q: in.Query, Cuisine: strings.TrimSpace(in.Cuisine), MaxMin: in.MaxMin,
-		Labels: in.Labels, Meal: strings.TrimSpace(in.Meal),
+		Labels: in.Labels, Meal: strings.TrimSpace(in.Meal), DishType: strings.TrimSpace(in.DishType),
+		IncludeIngredients: in.IncludeIngredients, ExcludeIngredients: in.ExcludeIngredients,
+		FiberMin: in.FiberMin, FiberMax: in.FiberMax, ProteinMin: in.ProteinMin, ProteinMax: in.ProteinMax,
+		KcalMin: in.KcalMin, KcalMax: in.KcalMax,
 		ShowAllEquipment: in.ShowAllEquipment, HaveMin: in.HaveMin,
 		FavoritesOnly: in.FavoritesOnly, RatedByMe: in.RatedByMe,
 		Cursor: strings.TrimSpace(in.Cursor), Limit: limit,
@@ -758,6 +789,9 @@ func (f *Feature) mcpPlanSuggest(ctx context.Context, _ *mcp.CallToolRequest, in
 			}
 			for _, m := range alt.Entry.UnsafeFor {
 				e.UnsafeFor = append(e.UnsafeFor, foodUnsafeMember{UserID: m.UserID, DisplayName: m.DisplayName})
+			}
+			for _, a := range alt.Entry.Alternatives {
+				e.Alternatives = append(e.Alternatives, foodPlanSwapOption{RecipeID: a.RecipeID, Title: a.Title, TotalMin: a.TotalMin})
 			}
 			out.Entry = &e
 		}
@@ -965,7 +999,8 @@ func (f *Feature) mcpPrefsGet(ctx context.Context, _ *mcp.CallToolRequest, in fo
 		}(),
 		Servings: prefs.Servings, ServingsAuto: prefs.ServingsAuto,
 		WeekdayMaxMin: prefs.WeekdayMaxMin, WeekendMaxMin: prefs.WeekendMaxMin, BreakfastMaxMin: prefs.BreakfastMaxMin, FiberGoalG: prefs.FiberGoalG,
-		AgentPlanner: prefs.AgentPlanner, AgentConfigured: prefs.AgentConfigured,
+		PlannerInstructions: prefs.PlannerInstructions,
+		AgentPlanner:        prefs.AgentPlanner, AgentConfigured: prefs.AgentConfigured,
 		CuisinesPrefer: append([]string{}, prefs.CuisinesPrefer...),
 		CuisinesAvoid:  append([]string{}, prefs.CuisinesAvoid...),
 		AisleOrder:     append([]string{}, prefs.AisleOrder...),
@@ -982,6 +1017,31 @@ func (f *Feature) mcpPrefsGet(ctx context.Context, _ *mcp.CallToolRequest, in fo
 		},
 	}
 	return nil, out, nil
+}
+
+type foodRegenerateDayInput struct {
+	foodSpace
+	Day string `json:"day" jsonschema:"день YYYY-MM-DD, который пересобираем"`
+}
+
+func (f *Feature) mcpRegenerateDay(ctx context.Context, _ *mcp.CallToolRequest, in foodRegenerateDayInput) (*mcp.CallToolResult, foodProposeOutput, error) {
+	user, ws, err := f.foodAccess(ctx, auth.ScopeFoodPropose, in.Space)
+	if err != nil {
+		return nil, foodProposeOutput{}, err
+	}
+	day := strings.TrimSpace(in.Day)
+	if day == "" {
+		return nil, foodProposeOutput{}, errors.New("day is required (YYYY-MM-DD)")
+	}
+	proposal, err := f.service.ProposeRegenerateDay(ctx, user, ws, day, "mcp", nil)
+	if err != nil {
+		return nil, foodProposeOutput{}, foodMCPError(err)
+	}
+	return nil, foodProposeOutput{
+		ID: proposal.ID, Status: proposal.Status, PersonalStatus: proposal.PersonalStatus,
+		ApplyUntil: proposal.ApplyUntil.Format(time.RFC3339),
+		OpsCount:   len(proposal.Ops), MemoriesCount: len(proposal.Memories),
+	}, nil
 }
 
 func (f *Feature) mcpPropose(ctx context.Context, _ *mcp.CallToolRequest, in foodProposeInput) (*mcp.CallToolResult, foodProposeOutput, error) {

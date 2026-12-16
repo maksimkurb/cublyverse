@@ -185,12 +185,12 @@ MCP-инструменты с аргументом `space`, свой `Service.Re
 
 | Таблица | Поля | Ключи и ограничения |
 |---|---|---|
-| `food_prefs` | `workspace_id`, `timezone`, `equipment[]`, `meals jsonb`, `servings`, `weekday_max_min`, `weekend_max_min`, `breakfast_max_min`, `fiber_goal_g NULL`, `agent_planner`, `cuisines_prefer[]`, `cuisines_avoid[]`, `aisle_order[]`, `onboarded_at NULL`, `updated_at` | PK `workspace_id`. Общая часть опроса показывается, пока `onboarded_at` пуст; пройденный или пропущенный опрос его ставит. `agent_planner` — «ИИ-планировщик» (§4), по умолчанию `false`. `fiber_goal_g` — суточная цель по клетчатке, г (00043, проверка `> 0` или `NULL`); `NULL` — цели нет (§4). |
+| `food_prefs` | `workspace_id`, `timezone`, `equipment[]`, `meals jsonb`, `servings`, `weekday_max_min`, `weekend_max_min`, `breakfast_max_min`, `fiber_goal_g NULL`, `planner_instructions`, `agent_planner`, `cuisines_prefer[]`, `cuisines_avoid[]`, `aisle_order[]`, `onboarded_at NULL`, `updated_at` | PK `workspace_id`. Общая часть опроса показывается, пока `onboarded_at` пуст; пройденный или пропущенный опрос его ставит. `agent_planner` — «ИИ-планировщик» (§4), по умолчанию `false`. `fiber_goal_g` — суточная цель по клетчатке, г (00043, проверка `> 0` или `NULL`); `NULL` — цели нет (§4). |
 | `food_generation_jobs` | `id`, `workspace_id`, `user_id`, `week`, `mode`, `status`, `stage`, `progress`, `error NULL`, `agent_used`, `agent_rounds`, `created_at`, `updated_at` | Асинхронная генерация недели с настоящим прогрессом (§10). `status` ∈ `running`, `done`, `error`; частичный уникальный индекс — не больше одной `running` на пространство+неделю. Запись, которую никто не обновлял > 10 минут, при чтении помечается `error`. |
 | `food_member_prefs` | `workspace_id`, `user_id`, `allergens[]`, `never_ingredients[]`, `dislike_ingredients[]`, `notes jsonb`, `notify jsonb`, `onboarded_at NULL`, `updated_at` | PK `(workspace_id, user_id)`. Личная часть опроса — пока `onboarded_at` пуст. |
 | `food_recipe_feedback` | `workspace_id`, `recipe_id`, `user_id`, `stars NULL`, `never_suggest`, `reason NULL`, `note NULL`, `updated_at` | PK `(workspace_id, recipe_id, user_id)`. `stars` и `never_suggest` видны всем участникам, `reason` и `note` — только автору (FR-COLLAB-5). |
 | `food_favorites` | `workspace_id`, `recipe_id`, `added_by`, `added_at` | PK `(workspace_id, recipe_id)`. |
-| `food_plan_entries` | `id`, `workspace_id`, `day date`, `slot`, `recipe_id NULL`, `title_snapshot`, `servings`, `cook_mode`, `leftover_of NULL`, `status`, `version`, `updated_by`, `updated_at` | Уникальный `(workspace_id, day, slot)`. `cook_mode` ∈ `cook`, `leftover`. `status` ∈ `planned`, `cooked`, `skipped`. `leftover_of → food_plan_entries(id) ON DELETE SET NULL`. |
+| `food_plan_entries` | `id`, `workspace_id`, `day date`, `slot`, `recipe_id NULL`, `title_snapshot`, `servings`, `cook_mode`, `leftover_of NULL`, `status`, `version`, `alternatives jsonb`, `updated_by`, `updated_at` | Уникальный `(workspace_id, day, slot)`. `cook_mode` ∈ `cook`, `leftover`. `status` ∈ `planned`, `cooked`, `skipped`. `leftover_of → food_plan_entries(id) ON DELETE SET NULL`. `alternatives` (00047) — до двух id готовых запасных рецептов слота (§4); заменённое блюдо становится первым. |
 | `food_plan_comments` | `id`, `workspace_id`, `day`, `slot NULL`, `user_id`, `text`, `created_at` | Индекс `(workspace_id, day)`. |
 | `food_pantry_items` | `id`, `workspace_id`, `ingredient_id NULL`, `name`, `qty NULL`, `unit NULL`, `level`, `location`, `expires_on NULL`, `purchase_id NULL`, `updated_by`, `updated_at` | `level` ∈ `have`, `low`, `out`. `location` ∈ `fridge`, `freezer`, `pantry`. `qty ≥ 0`. `purchase_id → food_purchases ON DELETE SET NULL`. |
 | `food_shopping_manual` | `id`, `workspace_id`, `week`, `ingredient_id NULL`, `name`, `qty NULL`, `unit NULL`, `added_by`, `origin`, `created_at`, `updated_at` | `origin` ∈ `manual`, `voice`, `agent`. `qty ≥ 0`. |
@@ -735,6 +735,28 @@ and return only the corrected JSON.» Вторая неудача отбрасы
    `protein_kind`, если возможно. Компоненты-тесто исключены; недельные
    потолки семейства и мучного к заменам не применяются.
 
+**Готовые запасные варианты слота** (`food_plan_entries.alternatives`,
+00047). У каждого заполненного слота завтрака/обеда/ужина хранятся до двух
+запасных рецептов (`PlanSwapOptionsCount = 2`), чтобы заменить блюдо можно
+было в один тап с экрана недели. При генерации варианты считаются сразу:
+ИИ-планировщик предлагает их вместе с назначениями (те же проверки: пачка,
+тип блюда, лимит времени, не тесто, группа не занята в неделе; пожелания
+семьи учитываются), а детерминированный подбор добирает недостающие из
+ранжированных кандидатов — блюдо не из уже стоящей недели, сначала разные
+`protein_kind`. Без ИИ — чисто детерминированно. Ответ `GET /plan` отдаёт
+варианты с `id`, названием, минутами и фото (разрешаются одним запросом на
+неделю). Записи, запланированные до колонки, получают варианты лениво при
+первом чтении недели (один пул на все пустые слоты, результат сохраняется).
+`POST /plan/{day}/{slot}/swap` меняет блюдо на вариант с сохранением
+порций одного дня и варки впрок (остатки пересоздаются на тех же днях,
+если все ещё `planned`; история `cooked`/`skipped` не трогается — тогда
+старые остатки становятся обычными, а новые встанут в следующие пустые
+слоты); заменённое блюдо становится первым вариантом — обратный свап тем
+же тапом. Ручная замена (`PUT`, применение предложения) делает то же с
+заменяемым блюдом. У `leftover`, `cooked`, `skipped` и `snack` вариантов
+нет; небезопасный вариант — `409 unsafe_recipe` без `allow_allergen`, как
+обычная ручная постановка.
+
 `POST /plan/generate` записывает план: `mode = empty` заполняет только пустые
 слоты, `mode = all` заменяет записи `planned`; `cooked` и `skipped` не
 трогаются, комментарии остаются. Расписание недели — `food_prefs.meals.days`
@@ -767,6 +789,11 @@ and return only the corrected JSON.» Вторая неудача отбрасы
   семья (лист рубрики), `floury`. Слоты — только заполняемые в этой
   генерации (режим `empty`/`all`, прошедшие дни и `cooked`/`skipped`
   исключены), с их лимитами времени.
+- Пожелания семьи (`planner_instructions`, до 2000 символов, «Инструкции
+  для ИИ» в настройках) передаются полем `household_instructions`; они
+  перевешивают предпочтения разнообразия, но не лимиты слотов и типы блюд.
+  Вместе с ними у кандидатов передаются `fiber_g`, `protein_g`, `kcal`.
+  Без ИИ-планировщика пожелания не читаются.
 - Ответ (JSON mode, температура 0.2): `{"assignments":[{day, slot,
   recipe_id}], "need_more": false}` или `{"need_more": true, "reason"}`.
   Парсинг защитный (код-фейсы и проза вокруг JSON срезаются). Раундов —
@@ -1195,18 +1222,46 @@ WebApp ─ JSON {audio_base64+mime | text, screen, week, recipe_id?, step?} ─�
   `food_pantry_list`, `food_shopping_list`, `food_prefs_get`) с
   компактными ответами (id, названия, количества, лимиты строк), а
   `food_propose` строго валидирует операции ровно как прежний
-  `submit_proposal` и кладёт pending-предложение. Набор инструментов —
+  `submit_proposal` и кладёт pending-предложение. Поиск рецептов умеет
+  критерии для перестройки словами: тип блюда, обязательные/запрещённые
+  продукты (по справочнику или по тексту строк) и границы клетчатки,
+  белков и килокалорий на порцию (неизвестное питание границу не
+  проходит). Пожелания семьи `planner_instructions` агент получает в
+  обоих протоколах (снимок и `food_prefs_get`) и учитывает при выборе;
+  строгие барьеры (аллергии, «не ем», лимиты времени) они не ослабляют.
+  На экране недели есть поле «Что изменить?» (текст или диктовка в ту же
+  шторку): «мне не нравится, что два супа подряд, убери гречку в среду»
+  агент разбирает инструментами выше. Целиком день перестраивает
+  `food_plan_regenerate_day` (голос и MCP с областью `food:propose`):
+  детерминированный подборщик всухую пересобирает день (агента-планировщика
+  не вызывает; пожелания семьи агент учитывает сам, ставя слоты через
+  `food_propose`) и создаёт
+  pending-предложение из `plan.set` с `expect_recipe_id` стоящих блюд —
+  новой операции не появляется, применение и откат по `plan_changed` те
+  же, а вернуть заменённое блюдо можно одним тапом по готовым вариантам
+  слота (§4). Набор инструментов —
   подмножество по экрану, стабильное в течение диалога (префиксный
   кэш), системный промпт стабилен по экрану; снимок контекста в диалог
   не кладётся — модель дотягивает нужное инструментами. Ошибка
   валидации `food_propose` возвращается модели результатом инструмента
   (раунд коррекции вместо прежнего переотправления JSON).
-  В режиме `text` модель инструментов не получает и отвечает только
-  текстом: стабильная по экрану системная подсказка несёт инструкции и
-  начальный снимок контекста (`voice_snapshot.go`: план, «Дома»,
-  «Купить», кандидаты, предпочтения; бюджет и урезание — те же), а
-  изменившийся снимок приходит в реплике пользователя текущего хода и
-  в историю не пишется (не переотправляется в следующих ходах).
+  В режиме `text` модель не получает OpenAI-инструментов и отвечает
+  только текстом, а инструменты зовёт огороженными блоками:
+  ` ```search {"queries":[…]}` ` выполняет тот же критериальный поиск
+  (`SearchRecipes`), что и `food_recipe_search`, а
+  ` ```regenerate {"day":"…"}` ` — ту же пересборку дня
+  (`ProposeRegenerateDay`), что и `food_plan_regenerate_day`. Блоки
+  вырезаются из видимого потокового текста, их результаты возвращаются
+  модели эфемерными сообщениями хода (в историю не пишутся) в цикле не
+  больше 4 раундов инструментов и с урезанием суммарного результата;
+  строка хода «Ищу рецепты…»/«Перестраиваю день» идёт из событий
+  `TOOL_CALL_*`, битые блоки возвращаются модели ошибкой для
+  исправления, а не показываются человеку. Стабильная по экрану
+  системная подсказка несёт инструкции и начальный снимок контекста
+  (`voice_snapshot.go`: план, «Дома», «Купить», кандидаты, предпочтения;
+  бюджет и урезание — те же), а изменившийся снимок приходит в реплике
+  пользователя текущего хода и в историю не пишется (не
+  переотправляется в следующих ходах).
   Изменения модель прикладывает последним блоком
   ` ```proposal {"ops":[…],"memories":[…]} ``` ` — ровно словарь
   операций `agent/submit_proposal.go`. Сервис вырезает блок из
@@ -1285,7 +1340,7 @@ feedback.set    { recipe_id, stars?, never_suggest?, reason? }
 **Проверка** при создании и повторно при применении: каждая операция — из
 списка выше; все id существуют и принадлежат пространству (или каталогу для
 `recipe_id`); рецепт проходит проверку аллергенов (§4) без возможности
-обхода; не больше 30 операций. Любое нарушение отклоняет всё предложение.
+обхода; не больше 48 операций (целая неделя перестройки — 15–21 `plan.set` — влезает с запасом и для snack/покупок). Любое нарушение отклоняет всё предложение.
 Операции — тонкая обёртка над методами сервиса, своих правил доступа у них
 нет.
 
@@ -1472,6 +1527,7 @@ STT и паре агента. Параметры потоковой сегмен
 | `POST /plan/{day}/{slot}/cooked` `{writeoff: [{pantry_id, action, qty?}], version?, op_id?, confirm_unsafe?}` | Приготовлено: `status = cooked`; `action` ∈ `subtract` (по умолчанию количество из рецепта в единице «Дома»; не переводится — ставится `low`), `low`, `out`, `remove`. Запись уже `cooked` или устаревший `version` — `409`, списание не повторяется; повтор с тем же `op_id` (вид `plan.cooked`) возвращает текущую запись. `pantry_id` не из «Дома» пространства — `409 pantry_changed`, ничего не меняется; пустой `writeoff` — без списания. У `leftover` списания нет. |
 | `GET /plan/{day}/{slot}/writeoff` | Список к списанию для стоящего блюда: строки «Дома» пространства, сопоставленные с ингредиентами блюда, с предложенным `subtract` и количеством в единице строки (`need_qty`/`need_unit` в масштабе порций записи; не пересчитывается — `null`). Пустой слот — `404 row_deleted`; у `leftover` и записи без рецепта список пуст. |
 | `POST /plan/{day}/{slot}/alternatives` | Три замены с причинами. |
+| `POST /plan/{day}/{slot}/swap` `{recipe_id, version, allow_allergen?}` | Замена в один тап на готовый вариант слота из `alternatives` записи плана: порции дня и варка впрок сохраняются, заменённое блюдо становится первым вариантом. Рецепт не из вариантов — `400`; устаревший `version`, `cooked`/`skipped`/`leftover` — `409 plan_changed`; небезопасный вариант — `409 unsafe_recipe` без `allow_allergen`. |
 | `POST /plan/generate` `{week, mode: empty\|all, seed?}` | Запустить асинхронную сборку недели (§4) и ответить `202` с заданием. Одна `running`-задача на пространство+неделю: повторный `POST`, пока идёт, возвращает ту же задачу. Перед записью удаляет запланированные записи слотов, которых больше нет в пословном расписании дня (и запланированные остатки удалённого сваренного блюда); перекусы (`snack`) не создаёт и не удаляет. |
 | `GET /plan/generate/{job_id}` | Состояние задачи: `status` (`running`/`done`/`error`), этап по-русски, `progress` 0..1, `agent_used`/`agent_rounds`; завершение шлёт обычный `change` плана по SSE. |
 | `GET /plan/generate/current?week=` | Последняя задача недели (сначала `running`) — возобновить опрос после повторного открытия. |

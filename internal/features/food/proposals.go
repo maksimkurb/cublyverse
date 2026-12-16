@@ -25,8 +25,10 @@ const NotifyProposal = "proposal"
 
 // Proposal limits and lifetimes (DESIGN §7, story F9-2).
 const (
-	// MaxProposalOps is the most operations one proposal may carry.
-	MaxProposalOps = 30
+	// MaxProposalOps is the most operations one proposal may carry. 48
+	// leaves room for a whole-week rebuild (7 days × 3 meals = 21 plan.set,
+	// plus snack/shop steps) in one card.
+	MaxProposalOps = 48
 	// MaxPendingProposals is the most pending proposals one author may have.
 	MaxPendingProposals = 20
 	// ProposalTTL is how long a proposal waits for a person (then expired).
@@ -849,6 +851,20 @@ func (s *Service) applyOpTx(ctx context.Context, q *db.Queries, wid, authorID, a
 			Servings: int32(daily), UpdatedBy: applierID,
 		}); err != nil {
 			return nil, nil, fmt.Errorf("update plan entry: %w", err)
+		}
+		// The replaced dish becomes the first ready-made swap option, so
+		// an applied proposal can be undone by one tap on the slot.
+		replaced := ""
+		if row.RecipeID.Valid {
+			replaced = workspace.FormatID(row.RecipeID)
+		}
+		newAlts := withReplacedAhead(parseSwapIDs(row.Alternatives), replaced, workspace.FormatID(rid))
+		raw, err := encodeSwapIDs(newAlts)
+		if err != nil {
+			return nil, nil, err
+		}
+		if _, err := q.SetFoodPlanEntryAlternatives(ctx, db.SetFoodPlanEntryAlternativesParams{ID: row.ID, Alternatives: raw}); err != nil {
+			return nil, nil, fmt.Errorf("store swap options: %w", err)
 		}
 		return map[string]bool{NotifyPlan: true}, nil, nil
 	case OpPlanClear:

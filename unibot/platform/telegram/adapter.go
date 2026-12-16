@@ -94,6 +94,7 @@ func (a *Adapter) Capabilities() unibot.Capabilities {
 		NativeChoice:       true,
 		EmbeddedWebApp:     true,
 		EndToEndEncryption: false,
+		Widgets:            true,
 	}
 }
 
@@ -168,6 +169,10 @@ func (a *Adapter) poll(ctx context.Context) {
 
 func (a *Adapter) handleUpdate(ctx context.Context, update tgUpdate) {
 	now := time.Now()
+	if q := update.WidgetQuery; q != nil {
+		a.handleWidgetQuery(ctx, q, now)
+		return
+	}
 	if update.Message != nil && update.Message.From != nil {
 		// The bot only serves private chats: group and channel messages are
 		// ignored, so no reminder or binding can leak into a shared room.
@@ -253,6 +258,40 @@ func (a *Adapter) handleUpdate(ctx context.Context, update tgUpdate) {
 func (a *Adapter) answerQuietly(ctx context.Context, id string) {
 	if err := a.Ack(ctx, id, "", false); err != nil {
 		a.logger.WarnContext(ctx, "telegram answerCallbackQuery failed", slog.String("error", err.Error()))
+	}
+}
+
+// handleWidgetQuery turns a widget_query update into an EventWidgetQuery.
+// Widgets are served from private chats only (the production restriction);
+// queries from other chats are answered with an empty answer so the widget
+// never waits, and dropped. The query stays unanswered for the runtime, which
+// answers it after the handler (or the handler itself with AnswerWidget).
+func (a *Adapter) handleWidgetQuery(ctx context.Context, q *tgWidgetQuery, now time.Time) {
+	if q.Chat == nil || q.Chat.Type != chatTypePrivate || q.From == nil {
+		a.answerWidgetQuietly(ctx, q.ID)
+		return
+	}
+	a.emit(ctx, unibot.Event{
+		Kind:           unibot.EventWidgetQuery,
+		Platform:       unibot.PlatformTelegram,
+		RemoteUserID:   strconv.FormatInt(q.From.ID, 10),
+		ConversationID: strconv.FormatInt(q.Chat.ID, 10),
+		RemoteEventID:  q.ID,
+		ReceivedAt:     now,
+		AckToken:       q.ID,
+		WidgetQuery: &unibot.WidgetQueryEvent{
+			QueryID:      q.ID,
+			Data:         q.Data,
+			ChatInstance: q.ChatInstance,
+			MessageID:    strconv.FormatInt(q.MessageID, 10),
+			WidgetID:     q.WidgetID,
+		},
+	})
+}
+
+func (a *Adapter) answerWidgetQuietly(ctx context.Context, queryID string) {
+	if err := a.AnswerWidgetQuery(ctx, queryID, ""); err != nil {
+		a.logger.WarnContext(ctx, "telegram answerWidgetQuery failed", slog.String("error", err.Error()))
 	}
 }
 
@@ -465,12 +504,88 @@ func (a *Adapter) Delete(ctx context.Context, sent unibot.SentMessage) error {
 	}, nil)
 }
 
+// SendWidget implements unibot.WidgetTransport with sendWidget. The widget is
+// static (never shared) and may ask the bot when AllowQueries is set.
+func (a *Adapter) SendWidget(ctx context.Context, address unibot.Address, widget unibot.Widget) (unibot.SentMessage, error) {
+	if err := unibot.ValidateWidget(widget); err != nil {
+		return unibot.SentMessage{}, err
+	}
+	payload := map[string]any{
+		"chat_id": chatIDValue(address.ConversationID),
+		"html":    widget.HTML,
+	}
+	if widget.Caption != "" {
+		payload["caption"] = widget.Caption
+	}
+	if widget.AllowQueries {
+		payload["allow_queries"] = true
+	}
+	if widget.ChatData != "" {
+		payload["chat_data"] = widget.ChatData
+	}
+	if widget.PublicData != "" {
+		payload["public_data"] = widget.PublicData
+	}
+	if widget.Width > 0 {
+		payload["width"] = widget.Width
+	}
+	if widget.Height > 0 {
+		payload["height"] = widget.Height
+	}
+	if widget.IsShared {
+		payload["is_shared"] = true
+	}
+	var result tgMessage
+	if err := a.call(ctx, "sendWidget", payload, &result); err != nil {
+		return unibot.SentMessage{}, err
+	}
+	return unibot.SentMessage{
+		Platform:        unibot.PlatformTelegram,
+		RemoteUserID:    address.RemoteUserID,
+		ConversationID:  address.ConversationID,
+		RemoteMessageID: strconv.FormatInt(result.MessageID, 10),
+	}, nil
+}
+
+// EditWidgetData implements unibot.WidgetEditor with editMessageWidgetData.
+// Telegram fails an edit that changes nothing with "message is not
+// modified"; that is the state the caller wanted, so it counts as success.
+func (a *Adapter) EditWidgetData(ctx context.Context, sent unibot.SentMessage, chatData string) error {
+	messageID, err := strconv.ParseInt(sent.RemoteMessageID, 10, 64)
+	if err != nil {
+		return err
+	}
+	err = a.call(ctx, "editMessageWidgetData", map[string]any{
+		"chat_id":    chatIDValue(sent.ConversationID),
+		"message_id": messageID,
+		"chat_data":  chatData,
+	}, nil)
+	if err != nil && strings.Contains(err.Error(), "message is not modified") {
+		return nil
+	}
+	return err
+}
+
+// AnswerWidgetQuery implements unibot.WidgetAnswerer with answerWidgetQuery.
+// The bot must answer every query within 15 seconds; an empty data is a valid
+// answer.
+func (a *Adapter) AnswerWidgetQuery(ctx context.Context, queryID, data string) error {
+	if queryID == "" {
+		return nil
+	}
+	payload := map[string]any{"widget_query_id": queryID}
+	if data != "" {
+		payload["data"] = data
+	}
+	return a.call(ctx, "answerWidgetQuery", payload, nil)
+}
+
 func (a *Adapter) getUpdates(ctx context.Context, offset int64) ([]tgUpdate, error) {
 	var result []tgUpdate
 	err := a.call(ctx, "getUpdates", map[string]any{
 		"offset":          offset,
 		"timeout":         int(a.cfg.PollTimeout.Seconds()),
-		"allowed_updates": []string{"message", "callback_query"},
+		"allowed_updates": []string{"message", "callback_query", "widget_query"},
 	}, &result)
 	return result, err
 }
@@ -525,6 +640,20 @@ type tgUpdate struct {
 	UpdateID      int64            `json:"update_id"`
 	Message       *tgMessage       `json:"message"`
 	CallbackQuery *tgCallbackQuery `json:"callback_query"`
+	WidgetQuery   *tgWidgetQuery   `json:"widget_query"`
+}
+
+// tgWidgetQuery is an incoming query from a widget (Bot API 10.4). Chat and
+// MessageID are omitted for inline messages; the bot serves private chats
+// only.
+type tgWidgetQuery struct {
+	ID           string  `json:"id"`
+	From         *tgUser `json:"from"`
+	Chat         *tgChat `json:"chat"`
+	MessageID    int64   `json:"message_id"`
+	ChatInstance string  `json:"chat_instance"`
+	Data         string  `json:"data"`
+	WidgetID     string  `json:"widget_id"`
 }
 
 type tgCallbackQuery struct {

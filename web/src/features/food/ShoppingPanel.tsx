@@ -17,6 +17,7 @@ import {
   useFoodShopping,
   useSetFoodShoppingBought,
   useSetFoodShoppingOverride,
+  useShareFoodShoppingWidget,
   type FoodShoppingBatchBody,
   type FoodShoppingBoughtBody,
 } from "./data";
@@ -363,6 +364,7 @@ export function ShoppingPanel({
   const addRecipes = useAddFoodShoppingRecipes();
   const removeManual = useDeleteFoodShoppingManual();
   const override = useSetFoodShoppingOverride();
+  const shareWidgetMutation = useShareFoodShoppingWidget();
   const [storeMode, setStoreMode] = useState(false);
   const [showHidden, setShowHidden] = useState(false);
   const [editing, setEditing] = useState<FoodShoppingLine | null>(null);
@@ -491,6 +493,44 @@ export function ShoppingPanel({
     }
   }
 
+  /** Sends the week as an interactive Telegram widget to the caller or the family. */
+  async function shareWidget(audience: "self" | "family") {
+    if (audience === "family" && !(await host.showConfirm("Отправить виджет всей семье?"))) {
+      return;
+    }
+    try {
+      const data = await shareWidgetMutation.mutateAsync({
+        params: { path: { id: workspaceId } },
+        body: { week: shownWeek, audience },
+      });
+      if (data.empty) {
+        pushToast("Список пуст — отправлять нечего.");
+        return;
+      }
+      host.haptic("success");
+      if (data.reached === 0) {
+        const fallback = buildShoppingExport(shownWeek, shopping.data?.lines ?? [], aisleOrder);
+        pushToast("Никто не получил виджет: нет привязанных мессенджеров.", {
+          action: {
+            label: "Скопировать",
+            onPress: () => {
+              void navigator.clipboard.writeText(fallback).then(
+                () => pushToast("Список скопирован — вставьте его, где удобно."),
+                () => pushToast("Не удалось скопировать."),
+              );
+            },
+          },
+        });
+        return;
+      }
+      const unreached = data.unreached.length > 0 ? ` Не дошли до: ${data.unreached.join(", ")}.` : "";
+      pushToast(`Виджет отправлен: ${data.reached}.${unreached}`);
+    } catch (cause) {
+      host.haptic("error");
+      await host.showAlert(`Не удалось отправить виджет: ${describeApiError(cause)}`);
+    }
+  }
+
   /** Sends the week list to every member of the space through the bot. */
   async function share() {
     if (!(await host.showConfirm("Отправить список всем участникам?"))) {
@@ -581,6 +621,8 @@ export function ShoppingPanel({
                 onSelect: () => setShowHidden((value) => !value),
               },
               { label: "Поделиться списком", onSelect: () => void share() },
+              { label: "Отправить виджет себе", onSelect: () => void shareWidget("self") },
+              { label: "Отправить виджет семье", onSelect: () => void shareWidget("family") },
             ]}
           />
         </span>

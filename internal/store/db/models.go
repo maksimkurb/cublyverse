@@ -539,6 +539,18 @@ type FoodShoppingOverride struct {
 	UpdatedAt   time.Time   `json:"updated_at"`
 }
 
+type FoodShoppingWidget struct {
+	ID              pgtype.UUID `json:"id"`
+	WorkspaceID     pgtype.UUID `json:"workspace_id"`
+	UserID          pgtype.UUID `json:"user_id"`
+	Week            pgtype.Date `json:"week"`
+	Platform        string      `json:"platform"`
+	ConversationID  string      `json:"conversation_id"`
+	RemoteMessageID string      `json:"remote_message_id"`
+	CreatedAt       time.Time   `json:"created_at"`
+	UpdatedAt       time.Time   `json:"updated_at"`
+}
+
 type FoodSource struct {
 	Code        string `json:"code"`
 	Name        string `json:"name"`

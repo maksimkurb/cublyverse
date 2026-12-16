@@ -36,6 +36,12 @@ type Service struct {
 	workspaces *workspace.Service
 	notifier   Notifier
 	delivery   Delivery
+	// widgetDelivery sends and updates Telegram HTML widgets of the shopping
+	// list. It is optional: without it the text share still works.
+	widgetDelivery WidgetDelivery
+	// widgetSync tracks the background widget pushes so tests can wait for
+	// them before closing the database.
+	widgetSync sync.WaitGroup
 	// webAppURL is the absolute WebApp root ("https://host/app/") used by the
 	// «Открыть» button of proposal bot messages. Empty means no link button:
 	// the message still lists the changes.

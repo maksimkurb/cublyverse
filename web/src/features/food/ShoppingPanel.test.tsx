@@ -17,6 +17,7 @@ import {
   useFoodShopping,
   useSetFoodShoppingBought,
   useSetFoodShoppingOverride,
+  useShareFoodShoppingWidget,
 } from "./data";
 import { clearFoodQueueForTests, listFoodOps } from "./offline";
 import { ShoppingPanel } from "./ShoppingPanel";
@@ -53,6 +54,7 @@ vi.mock("./data", async (importOriginal) => {
     useAdjustFoodShoppingManual: vi.fn(() => ({ mutateAsync: vi.fn() })),
     useSetFoodShoppingOverride: vi.fn(() => ({ mutateAsync: vi.fn() })),
     useSetFoodShoppingBought: vi.fn(() => ({ mutateAsync: vi.fn() })),
+    useShareFoodShoppingWidget: vi.fn(() => ({ mutateAsync: vi.fn() })),
     useFoodIngredients: vi.fn(() => query([])),
   };
 });
@@ -65,6 +67,7 @@ const removeManualMock = vi.mocked(useDeleteFoodShoppingManual);
 const adjustManualMock = vi.mocked(useAdjustFoodShoppingManual);
 const overrideMock = vi.mocked(useSetFoodShoppingOverride);
 const boughtMock = vi.mocked(useSetFoodShoppingBought);
+const shareWidgetMock = vi.mocked(useShareFoodShoppingWidget);
 const ingredientsMock = vi.mocked(useFoodIngredients);
 
 void removeManualMock;
@@ -427,6 +430,69 @@ describe("ShoppingPanel", () => {
     fireEvent.click(screen.getByRole("button", { name: "Действия списка" }));
     fireEvent.click(screen.getByRole("menuitem", { name: "Поделиться списком" }));
     expect(await screen.findByText("Список уже отправляли меньше минуты назад, подождите.")).toBeInTheDocument();
+  });
+
+  it("sends the widget to the caller without a confirmation", async () => {
+    const send = vi.fn().mockResolvedValue({ empty: false, reached: 1, unreached: [] });
+    shareWidgetMock.mockReturnValue(castMutation(send));
+    const host = makeFakeHost();
+    renderWithHost(
+      <>
+        <ShoppingPanel workspaceId="space-1" />
+        <ToastHost />
+      </>,
+      host,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Действия списка" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Отправить виджет себе" }));
+    expect(host.showConfirm).not.toHaveBeenCalled();
+    await waitFor(() =>
+      expect(send).toHaveBeenCalledWith(
+        expect.objectContaining({ params: { path: { id: "space-1" } }, body: { week: WEEK, audience: "self" } }),
+      ),
+    );
+    expect(await screen.findByText("Виджет отправлен: 1.")).toBeInTheDocument();
+  });
+
+  it("confirms before sending the widget to the family and names who missed it", async () => {
+    const send = vi.fn().mockResolvedValue({ empty: false, reached: 1, unreached: ["Аня"] });
+    shareWidgetMock.mockReturnValue(castMutation(send));
+    const host = makeFakeHost();
+    renderWithHost(
+      <>
+        <ShoppingPanel workspaceId="space-1" />
+        <ToastHost />
+      </>,
+      host,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Действия списка" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Отправить виджет семье" }));
+    expect(host.showConfirm).toHaveBeenCalledWith("Отправить виджет всей семье?");
+    await waitFor(() =>
+      expect(send).toHaveBeenCalledWith(
+        expect.objectContaining({ params: { path: { id: "space-1" } }, body: { week: WEEK, audience: "family" } }),
+      ),
+    );
+    expect(await screen.findByText("Виджет отправлен: 1. Не дошли до: Аня.")).toBeInTheDocument();
+  });
+
+  it("reports an empty widget list as a toast", async () => {
+    const send = vi.fn().mockResolvedValue({ empty: true, reached: 0, unreached: [] });
+    shareWidgetMock.mockReturnValue(castMutation(send));
+    const host = makeFakeHost();
+    renderWithHost(
+      <>
+        <ShoppingPanel workspaceId="space-1" />
+        <ToastHost />
+      </>,
+      host,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Действия списка" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Отправить виджет себе" }));
+    expect(await screen.findByText("Список пуст — отправлять нечего.")).toBeInTheDocument();
   });
 
   it("picks a product with its default amount and sends its id", async () => {

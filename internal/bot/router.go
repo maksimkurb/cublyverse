@@ -40,6 +40,7 @@ type Router struct {
 	commands        []CommandInfo
 	commandHandlers map[string]Handler
 	actions         []actionEntry
+	widget          Handler
 	unlinked        Handler
 	fallback        Handler
 }
@@ -125,6 +126,17 @@ func (r *Router) Unlinked(handler Handler) {
 	}
 }
 
+// Widget registers the handler of widget queries. It is routed before the
+// binding check, so an account without a binding gets an answer from the
+// feature (or the runtime's empty answer) instead of the «Войти» prompt: a
+// widget query has no chat to send a login button to. Without a handler the
+// runtime still answers every query with an empty answer.
+func (r *Router) Widget(handler Handler) {
+	if handler != nil {
+		r.widget = handler
+	}
+}
+
 // Fallback replaces the handler of events that matched no command or action.
 func (r *Router) Fallback(handler Handler) {
 	if handler != nil {
@@ -160,6 +172,12 @@ func (r *Router) AppAction() (unibot.Action, bool) {
 
 // Handle is the unibot.Handler entry point of the router.
 func (r *Router) Handle(ctx context.Context, botctx *unibot.Context, event unibot.ResolvedEvent) error {
+	if event.Kind == unibot.EventWidgetQuery {
+		if r.widget != nil {
+			return r.widget(ctx, botctx, event)
+		}
+		return nil
+	}
 	if !event.Linked {
 		return r.unlinked(ctx, botctx, event)
 	}

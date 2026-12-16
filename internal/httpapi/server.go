@@ -180,6 +180,10 @@ type FoodService interface {
 	// Shared shopping list (WebApp rework): the export text through the bot
 	// to every member of the space, with the name of who shared it.
 	ShareShoppingList(ctx context.Context, userID, workspaceID, week string) (food.ShareResult, error)
+	// Interactive Telegram widget of the shopping list (WebApp rework):
+	// sent to the caller or to every member with a Telegram binding, with
+	// the state tracked so taps and WebApp changes stay in sync.
+	ShareShoppingWidget(ctx context.Context, userID, workspaceID, week, audience string) (food.ShoppingWidgetResult, error)
 	// Receipt QR parsing into basic cooking products and adding the reviewed
 	// ones to "Дома".
 	ParseReceipt(ctx context.Context, userID, workspaceID, rawQR string) (food.ReceiptParseResult, error)

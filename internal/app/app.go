@@ -146,7 +146,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 		foodOpts = append(foodOpts, food.WithPhotoStore(photoStore))
 		logger.Info("food recipe photos go to the object store", slog.String("bucket", s3.Bucket))
 	}
-	foodService := food.New(st, workspaces, food.WithDelivery(delivery), food.WithNotifier(food.NewPgNotifier(st)),
+	foodService := food.New(st, workspaces, food.WithDelivery(delivery), food.WithWidgetDelivery(delivery), food.WithNotifier(food.NewPgNotifier(st)),
 		food.WithMarkupEnricher(enrich, cfg.Food.EnrichDailyLimit), food.WithResolver(enrich, cfg.Food.ImportSync), food.WithVoice(voiceSTT, voiceChat), food.WithVoiceToolsProtocol(cfg.Food.AgentTools), food.WithPlanner(planner), food.WithWebAppURL(webAppURL),
 		food.WithURLImport(urlimport.NewFetcher(), importBrowser, planner),
 		food.WithReceipts(receipt.NewClient(receipt.Options{UserAgent: cfg.Food.ImportUserAgent})))

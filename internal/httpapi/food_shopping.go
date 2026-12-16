@@ -262,3 +262,28 @@ func (h *handlers) ShareFoodShoppingList(ctx context.Context, request gen.ShareF
 		Unreached: append([]string{}, out.Unreached...), Chunks: out.Chunks,
 	}), nil
 }
+
+// ShareFoodShoppingWidget implements POST /api/v1/workspaces/{id}/food/shopping/widget.
+func (h *handlers) ShareFoodShoppingWidget(ctx context.Context, request gen.ShareFoodShoppingWidgetRequestObject) (gen.ShareFoodShoppingWidgetResponseObject, error) {
+	principal, ok := h.principalID(ctx)
+	if !ok {
+		return gen.ShareFoodShoppingWidget401JSONResponse{UnauthorizedJSONResponse: unauthorizedFood()}, nil
+	}
+	if request.Body == nil {
+		return gen.ShareFoodShoppingWidget400JSONResponse(errorPayload(codeBadRequest, msgBadRequest)), nil
+	}
+	out, err := h.deps.Food.ShareShoppingWidget(ctx, principal, request.Id,
+		planWeekParam(request.Body.Week), string(request.Body.Audience))
+	if err != nil {
+		switch status, code, message := pantryFailure(err); status {
+		case http.StatusBadRequest:
+			return gen.ShareFoodShoppingWidget400JSONResponse(errorPayload(code, message)), nil
+		case http.StatusNotFound:
+			return gen.ShareFoodShoppingWidget404JSONResponse{NotFoundJSONResponse: notFoundFoodCode(code, message)}, nil
+		}
+		return nil, err
+	}
+	return gen.ShareFoodShoppingWidget200JSONResponse(gen.FoodShoppingWidgetResult{
+		Empty: out.Empty, Reached: out.Reached, Unreached: append([]string{}, out.Unreached...),
+	}), nil
+}

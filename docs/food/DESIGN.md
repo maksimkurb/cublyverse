@@ -195,6 +195,7 @@ MCP-инструменты с аргументом `space`, свой `Service.Re
 | `food_pantry_items` | `id`, `workspace_id`, `ingredient_id NULL`, `name`, `qty NULL`, `unit NULL`, `level`, `location`, `expires_on NULL`, `purchase_id NULL`, `updated_by`, `updated_at` | `level` ∈ `have`, `low`, `out`. `location` ∈ `fridge`, `freezer`, `pantry`. `qty ≥ 0`. `purchase_id → food_purchases ON DELETE SET NULL`. |
 | `food_shopping_manual` | `id`, `workspace_id`, `week`, `ingredient_id NULL`, `name`, `qty NULL`, `unit NULL`, `added_by`, `origin`, `created_at`, `updated_at` | `origin` ∈ `manual`, `voice`, `agent`, `recipe` (`recipe` — строки кнопки «Добавить всё для рецептов», 00048). `qty ≥ 0`. Это и есть явный список «Купить» (§5). |
 | `food_shopping_overrides` | `workspace_id`, `week`, `product_key`, `qty NULL`, `unit NULL`, `hidden`, `updated_at` | PK `(workspace_id, week, product_key)`. `qty` заменяет итог строки, `hidden` скрывает её; явное добавление продукта очищает правку. |
+| `food_shopping_widgets` | `id`, `workspace_id`, `user_id`, `week`, `platform`, `conversation_id`, `remote_message_id`, `created_at`, `updated_at` | Отправленные виджеты «Купить» в Telegram (00049, §5): одна строка на сообщение с виджетом, `UNIQUE (platform, conversation_id, remote_message_id)`, индекс `(workspace_id, week)`. По ней запрос из виджета находит пространство, неделю и получателя; HTML в Telegram неизменен, состояние (`chat_data`) не хранится и пересобирается из списка. Уходит с пространством или пользователем; при выходе участника его строки удаляет хук членства, синхронизация дочищает оставшиеся. |
 | `food_purchases` | `id`, `workspace_id`, `week`, `product_key`, `qty NULL`, `unit NULL`, `bought_by`, `bought_at` | Уникальный `(workspace_id, week, product_key)`. |
 | `food_applied_ops` | `workspace_id`, `op_id`, `kind`, `applied_at` | PK `(workspace_id, op_id)`. `kind` — имя операции; тот же `op_id` с другой операцией → `409`. |
 | `food_presence` | `workspace_id`, `user_id`, `last_seen` | PK `(workspace_id, user_id)`. |
@@ -1021,6 +1022,49 @@ manual, overrides, purchases, aisle_order) → []Line`.
 только если её не меняли после покупки, иначе лишь снимает `purchase_id`.
 Повтор с тем же `op_id` ничего не делает.
 
+### Виджет в Telegram
+
+`POST /shopping/widget {week?, audience}` отправляет список недели
+интерактивным HTML-виджетом Telegram (Bot API 10.4, статический виджет без
+`is_shared`, `allow_queries = true`): `audience = self` — только в личный чат
+вызывающего, `family` — каждому участнику пространства с привязкой Telegram
+(включая вызывающего), каждому в его личный чат. Виджеты работают только в
+личных чатах с ботом и не пересылаются; участник без привязки попадает в
+`unreached`. Пустой список (нет не скрытых строк) ничего не отправляет
+(`empty: true`). Текстовая отправка `POST /shopping/share` остаётся запасным
+вариантом.
+
+- **Код и состояние.** HTML неизменен после отправки; состояние живёт в
+  `chat_data` сообщения (≤ 1024 байт UTF-8) и пересобирается из списка при
+  каждом изменении. Компактный JSON: `w` — понедельник, `n` — всего строк,
+  `m` — сколько не поместилось, `r` — строки `[короткий id, название,
+  количество, куплено 0/1]` в порядке списка. Названия и количества режутся,
+  строки добавляются, пока JSON помещается в лимит; при переполнении
+  остаётся валидный JSON с префиксом строк и счётчиком `m`. Сам HTML
+  проверяется на 32768 байт и 4096 байт после zlib уровня 9
+  (`unibot.ValidateWidget`).
+- **Короткий id.** `sha256(product_key)[:10]` шестнадцатеричными символами:
+  запрос `t:<id>` переживает пересортировку, правку количества и отметку.
+  Сервер ищет id только в текущем списке и никогда не доверяет данным
+  виджета.
+- **Запрос.** Нажатие строки вызывает `TelegramWidget.request("t:<id>")`;
+  бот получает `widget_query` (нужен `widget_query` в `allowed_updates`),
+  проверяет отслеживаемое сообщение по `(platform, conversation_id,
+  remote_message_id)`, что оно принадлежит именно этому пользователю и он
+  ещё участник пространства, находит строку по короткому id и вызывает
+  `SetShoppingBought` с новым `op_id` (`!line.Bought`). Ответ
+  `answerWidgetQuery` — маленький JSON `{"ok":true}` или
+  `{"ok":false,"e":"короткий текст"}`; ровно один ответ на запрос обязателен
+  (15 секунд), runtime отвечает пустым, если обработчик не успел.
+- **Синхронизация.** `SetShoppingBought` и любая правка списка из WebApp
+  зовут `notify(NotifyShopping)`; хук запускает фоновый
+  `SyncShoppingWidgets(workspace_id)` с ограниченным таймаутом. Он читает
+  отслеживаемые сообщения, для каждого получателя пересобирает состояние из
+  `ShoppingList` (проверяя членство; ушедшего участника строка удаляется) и
+  вызывает `editMessageWidgetData`. Ошибка одного сообщения (удалено,
+  заблокировано) не мешает остальным; «message is not modified» считается
+  успехом. Одна правка виджета расходует лимит отправки сообщений бота.
+
 ## 6. Совместная работа
 
 ### Права
@@ -1620,6 +1664,7 @@ STT и паре агента. Параметры потоковой сегмен
 | `POST /shopping/recipes {week}` | «Добавить всё для рецептов недели»: материализует продукты записей `planned`/`cook` в явные строки (`origin = recipe`), уже имеющиеся продукты не трогает. Ответ — `{added, skipped}`. |
 | `GET /shopping/export?week=` | Текст списка по отделам: «Купить, неделя с ДД.ММ», затем название отдела и строки «— продукт количество единица»; «по вкусу» — без количества; купленное и скрытое не выводится. |
 | `POST /shopping/share {week?}` | Тот же текст через бота всем участникам пространства, кроме автора: у каждого свой способ доставки, в начале — кто поделился. Длинные списки режутся на несколько сообщений в пределах лимитов (HTML экранирован); второй вызов раньше чем через минуту — `429 rate_limited` (строка `kind = share` в `food_rate_events`); пустой список ничего не отправляет. Ответ — `{empty, reached, unreached[], chunks}`. |
+| `POST /shopping/widget {week?, audience}` | Интерактивный HTML-виджет списка в Telegram (`self` — только себе, `family` — всем участникам с привязкой Telegram, включая вызывающего). Строка на каждую не скрытую позицию; нажатие переключает «куплено» через бота, состояние уходит во все активные виджеты пространства и в поток WebApp. Ответ — `{empty, reached, unreached[]}`; пустой список ничего не отправляет. |
 | `POST /shopping/manual`, `POST /shopping/manual/{mid}/adjust`, `DELETE /shopping/manual/{mid}` | Явные строки; добавление всегда видно и очищает правку продукта. |
 | `PUT /shopping/{product_key}/bought` `{week, bought, op_id}` | Куплено или снять. |
 | `PUT /shopping/{product_key}/override` `{week, qty?, unit?, hidden?}` | Правка итога строки или скрытие; явное добавление продукта очищает правку. |

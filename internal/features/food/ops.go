@@ -171,6 +171,11 @@ func (s *Service) notify(ctx context.Context, workspaceID, kind string) {
 	if err := s.notifier.Notify(ctx, workspaceID, kind); err != nil {
 		slog.WarnContext(ctx, "food notify failed", slog.String("kind", kind), slog.String("error", err.Error()))
 	}
+	if kind == NotifyShopping {
+		// Best effort, asynchronous and bounded: the mutation is already
+		// committed and a widget failure must not change that.
+		s.scheduleWidgetSync(workspaceID)
+	}
 }
 
 func parseUser(userID string) pgtype.UUID {

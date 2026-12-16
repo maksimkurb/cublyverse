@@ -159,9 +159,10 @@ type SentMessage struct {
 type EventKind string
 
 const (
-	EventMessage EventKind = "message"
-	EventAction  EventKind = "action"
-	EventChoice  EventKind = "choice"
+	EventMessage     EventKind = "message"
+	EventAction      EventKind = "action"
+	EventChoice      EventKind = "choice"
+	EventWidgetQuery EventKind = "widget_query"
 )
 
 type IncomingMessage struct {
@@ -200,6 +201,23 @@ type ChoiceEvent struct {
 	PrincipalID PrincipalID
 }
 
+// WidgetQueryEvent is one request a widget sent to the bot
+// (TelegramWidget.request). Data is untrusted: the bot key the request to the
+// message it tracks and checks it against its own state.
+type WidgetQueryEvent struct {
+	// QueryID identifies the request. It is also Event.AckToken, so the
+	// runtime can answer it when the handler does not.
+	QueryID string
+	// Data is the 1-64 byte payload the widget sent.
+	Data string
+	// ChatInstance is the platform's identifier of the chat with the message.
+	ChatInstance string
+	// MessageID is the platform id of the message that shows the widget.
+	MessageID string
+	// WidgetID is set for shared widgets only.
+	WidgetID string
+}
+
 type Event struct {
 	Kind           EventKind
 	Platform       Platform
@@ -208,14 +226,15 @@ type Event struct {
 	RemoteEventID  string
 	ReceivedAt     time.Time
 	// AckToken is an opaque platform handle of an interactive event (a
-	// Telegram callback query id). When it is set, the runtime acknowledges
-	// the event after the handler returns unless the handler acknowledged it
-	// itself with Context.Ack.
+	// Telegram callback query id or widget query id). When it is set, the
+	// runtime answers the event after the handler returns unless the handler
+	// answered it itself with Context.Ack or Context.AnswerWidget.
 	AckToken string
 
-	Message *IncomingMessage
-	Action  *ActionEvent
-	Choice  *ChoiceEvent
+	Message     *IncomingMessage
+	Action      *ActionEvent
+	Choice      *ChoiceEvent
+	WidgetQuery *WidgetQueryEvent
 }
 
 type ResolvedEvent struct {
@@ -233,6 +252,8 @@ type Capabilities struct {
 	NativeChoice       bool
 	EmbeddedWebApp     bool
 	EndToEndEncryption bool
+	// Widgets reports HTML widget support (send, edit state, answer queries).
+	Widgets bool
 }
 
 type Transport interface {
@@ -258,6 +279,25 @@ type IdentityStore interface {
 // no-op because a reaction needs no acknowledgement.
 type Acknowledger interface {
 	Ack(ctx context.Context, token, text string, alert bool) error
+}
+
+// WidgetTransport is an optional Transport capability: it sends HTML widgets
+// to a chat. Telegram implements it; Matrix does not, so a widget send there
+// fails with a clear error instead of silently degrading.
+type WidgetTransport interface {
+	SendWidget(ctx context.Context, address Address, widget Widget) (SentMessage, error)
+}
+
+// WidgetEditor is an optional Transport capability: it rewrites the chat
+// state of an already sent widget.
+type WidgetEditor interface {
+	EditWidgetData(ctx context.Context, sent SentMessage, chatData string) error
+}
+
+// WidgetAnswerer is an optional Transport capability: it answers one widget
+// query. Every query must be answered, with or without data.
+type WidgetAnswerer interface {
+	AnswerWidgetQuery(ctx context.Context, queryID, data string) error
 }
 
 type Interaction struct {

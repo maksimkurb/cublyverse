@@ -226,6 +226,11 @@ export function useAddFoodShoppingRecipes() {
   });
 }
 
+/** Sends the shopping list as an interactive Telegram widget to the caller or the family. */
+export function useShareFoodShoppingWidget() {
+  return $api.useMutation("post", "/workspaces/{id}/food/shopping/widget");
+}
+
 /** Parses a receipt QR code into basic cooking products for «Дома». */
 export function useParseFoodReceipt() {
   return $api.useMutation("post", "/workspaces/{id}/food/pantry/receipt/parse");

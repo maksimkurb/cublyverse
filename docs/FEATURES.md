@@ -11,7 +11,7 @@
 |---|---|---|---|
 | Напоминания (`reminders`) | `internal/features/reminders` | бот (`/reminders`, кнопка «✅ Выполнено»), API (`/reminders`), MCP (шесть инструментов), WebApp (экран) | ✅ |
 | Склад (`craft`) | `internal/features/craft` | API (`/workspaces/{id}/reference`, `/workspaces/{id}/catalog`, `/workspaces/{id}/inventory`), MCP (`craft_*` на `/mcp`), WebApp (экран «Склад») | ✅ |
-| Покушать (`food`) | `internal/features/food` | пространства (`app = food`), области `food:read`/`food:propose`, каркас сервиса, WebApp-экран «Неделя» (план, подбор, отметки); каталог, готовка и списки — следующие стори `docs/food/TECH_STORIES.md` | 🟡 |
+| Покушать (`food`) | `internal/features/food` | пространства (`app = food`), области `food:read`/`food:propose`, каркас сервиса, WebApp-экран «Неделя» (план, подбор, отметки); каталог, готовка и списки — следующие стори `docs/food/TECH_STORIES.md`; «Купить» с интерактивным Telegram-виджетом (список синхронизируется у семьи) | 🟡 |
 | Пространства (`workspaces`) | `internal/workspace` | API (`/workspaces`), MCP (`spaces_list`, аргумент `space`), WebApp (кнопка пространства в мини-аппе) | ✅ |
 | Доступ по токенам (`tokens`) | `internal/auth` + `web/src/features/tokens` | WebApp и API (`/tokens`); MCP только принимает PAT | ✅ |
 

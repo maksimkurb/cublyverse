@@ -1925,6 +1925,44 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{id}/food/shopping/widget": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send the shopping list as an interactive Telegram widget
+         * @description Sends the «Купить» list of one week as an interactive Telegram HTML
+         *     widget: one tap row per non-hidden line (bought rows included, struck
+         *     through) that toggles the bought mark. The bot owns the widget state:
+         *     a tap calls `setFoodShoppingBought` through the bot and pushes the new
+         *     state to every active widget of the space and to the WebApp stream, so
+         *     the whole family sees the same checks. `audience: self` sends only to
+         *     the caller's private Telegram chat; `audience: family` sends to every
+         *     member of the space who has a Telegram binding, the caller included,
+         *     each in their own private chat. Widgets are Telegram only: members
+         *     without a Telegram binding are named in `unreached`. An empty list
+         *     (no non-hidden rows) sends nothing and answers `empty: true`. The
+         *     plain-text share `POST /food/shopping/share` keeps working as a
+         *     fallback. Session only: a personal access token gets `403`.
+         */
+        post: operations["shareFoodShoppingWidget"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspaces/{id}/food/shopping/{key}/bought": {
         parameters: {
             query?: never;
@@ -4033,6 +4071,30 @@ export interface components {
             unreached: string[];
             /** @description Messages sent per reached member (long lists are split). */
             chunks: number;
+        };
+        /** @description Sends the «Купить» list of one week as an interactive Telegram widget. */
+        FoodShoppingWidgetRequest: {
+            /**
+             * Format: date
+             * @description Monday of the week (`YYYY-MM-DD`) in the time zone of the space; defaults to the current week. A day that is not a Monday is `400`.
+             */
+            week?: string;
+            /**
+             * @description Who receives the widget: `self` only the caller's private Telegram
+             *     chat, `family` every member of the space with a Telegram binding
+             *     (the caller included), each in their own private chat.
+             * @enum {string}
+             */
+            audience: "self" | "family";
+        };
+        /** @description Who received the interactive Telegram shopping widget. */
+        FoodShoppingWidgetResult: {
+            /** @description True when the list had no non-hidden rows; nothing was sent. */
+            empty: boolean;
+            /** @description Members who received a tracked widget. */
+            reached: number;
+            /** @description Display names of the members without a Telegram binding or with a failed send. */
+            unreached: string[];
         };
         /** @description A stored hand-added shopping line. */
         FoodShoppingManual: {
@@ -10012,6 +10074,48 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+        };
+    };
+    shareFoodShoppingWidget: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FoodShoppingWidgetRequest"];
+            };
+        };
+        responses: {
+            /** @description Who received the widget. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoodShoppingWidgetResult"];
+                };
+            };
+            /** @description The week is not a Monday or the audience is unknown. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
         };
     };
     setFoodShoppingBought: {

@@ -37,6 +37,25 @@ func TestWithReplacedAhead(t *testing.T) {
 	}
 }
 
+func TestSwapBackfillMissing(t *testing.T) {
+	id := "recipe"
+	entries := []PlanEntry{
+		{Day: "2026-12-14", Slot: "breakfast", RecipeID: &id, Status: PlanPlanned},                          // missing
+		{Day: "2026-12-14", Slot: "lunch", RecipeID: &id, Status: PlanPlanned, altIDs: []string{"x"}},       // has options
+		{Day: "2026-12-14", Slot: "dinner", Status: PlanPlanned},                                            // empty slot
+		{Day: "2026-12-15", Slot: "lunch", RecipeID: &id, Status: PlanPlanned},                              // same meal, missing
+		{Day: "2026-12-15", Slot: "dinner", RecipeID: &id, Status: PlanPlanned, CookMode: CookModeLeftover}, // leftover
+		{Day: "2026-12-15", Slot: MealSnack, RecipeID: &id, Status: PlanPlanned},                            // snack
+	}
+	missing, meals := swapBackfillMissing(entries)
+	if !slices.Equal(missing, []int{0, 3}) {
+		t.Fatalf("missing = %v, want [0 3]", missing)
+	}
+	if !slices.Equal(meals, []string{"breakfast", "lunch"}) {
+		t.Fatalf("meals = %v, want [breakfast lunch]", meals)
+	}
+}
+
 func TestSwapOptionsFromCandidates(t *testing.T) {
 	day := time.Date(2026, 12, 14, 0, 0, 0, 0, time.UTC)
 	cands := []suggest.Candidate{

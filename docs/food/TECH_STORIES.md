@@ -892,7 +892,7 @@ NFR-PERF-5)
 Что сделать: `food_proposals`; операции и проверка (DESIGN §7);
 `GET /proposals?status=pending`, `GET /proposals/{pid}`,
 `POST /proposals/{pid}/apply`,
-`/reject`, `/apply-personal`, `/drop-personal`; лимиты 30 операций и 20
+`/reject`, `/apply-personal`, `/drop-personal`; лимиты 48 операций и 20
 ожидающих; часовая задача: `expired`, `dropped`, удаление расшифровок.
 Зависит от: F5-4, F6-1, F6-2, F3-3, F4-1, F7-2.
 КП:

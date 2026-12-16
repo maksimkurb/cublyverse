@@ -41,8 +41,12 @@ func TestSwapPlanSlotBackfillAndSwapBack(t *testing.T) {
 		t.Fatalf("placed = %+v, want cook with 4 portions (2 days)", placed)
 	}
 	// Stored options are empty until the read backfills them. The backfill
-	// runs in the background (a GET must stay fast), so poll until the
-	// persisted options show up on a later read.
+	// runs in the background (a GET must stay fast), so the first read
+	// returns at once without options and later ones carry them.
+	first := weekEntry(t, f, week, monday, "lunch")
+	if len(first.Alternatives) != 0 {
+		t.Fatalf("first read blocked on the backfill, got options: %+v", first.Alternatives)
+	}
 	var entry food.PlanEntry
 	for deadline := time.Now().Add(15 * time.Second); ; {
 		entry = weekEntry(t, f, week, monday, "lunch")
@@ -65,7 +69,7 @@ func TestSwapPlanSlotBackfillAndSwapBack(t *testing.T) {
 	alt := entry.Alternatives[0]
 
 	// Stale version: plan_changed with the fresh entry.
-	_, err = f.svc.SwapPlanSlot(ctx, f.owner, f.space, monday, "lunch", alt.RecipeID, intp(entry.Version + 9), false)
+	_, err = f.svc.SwapPlanSlot(ctx, f.owner, f.space, monday, "lunch", alt.RecipeID, intp(entry.Version+9), false)
 	var conflict *food.PlanConflictError
 	if !errors.As(err, &conflict) || conflict.Code != food.CodePlanChanged {
 		t.Fatalf("stale swap err = %v, want plan_changed", err)

@@ -6424,7 +6424,7 @@ Change the quantity, priority, note or status of a wish list entry. Omitted fiel
       ]
     },
     "ops": {
-      "description": "операции, не больше 30; пусто только вместе с заметками",
+      "description": "операции, не больше 48; пусто только вместе с заметками",
       "items": {
         "additionalProperties": false,
         "properties": {

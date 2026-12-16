@@ -6189,6 +6189,10 @@ Change the quantity, priority, note or status of a wish list entry. Omitted fiel
       ],
       "type": "object"
     },
+    "planner_instructions": {
+      "description": "пожелания семьи для ИИ-планировщика свободным текстом; пусто — нет",
+      "type": "string"
+    },
     "servings": {
       "description": "порций планируется",
       "type": "integer"
@@ -6220,6 +6224,7 @@ Change the quantity, priority, note or status of a wish list entry. Omitted fiel
     "weekend_max_min",
     "breakfast_max_min",
     "fiber_goal_g",
+    "planner_instructions",
     "agent_planner",
     "agent_configured",
     "cuisines_prefer",

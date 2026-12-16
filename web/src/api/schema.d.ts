@@ -3462,6 +3462,8 @@ export interface components {
             onboarded_at: string | null;
             /** @description «ИИ-планировщик»: ask the server agent (Hermes) to distribute dishes over the week during generation. Off by default; Go validates every assignment and the deterministic planner fills the rest. */
             agent_planner: boolean;
+            /** @description Free-text wishes of the household for the AI planner; empty when none. Only the AI planner reads them. */
+            planner_instructions: string;
             /** @description Derived: the agent endpoint (FOOD_AGENT_*) is configured on this server. When false, agent_planner has no effect and generation is purely deterministic. */
             agent_configured: boolean;
             /** @description Current members and what they do not eat. */
@@ -3498,6 +3500,8 @@ export interface components {
             onboarded?: boolean;
             /** @description «ИИ-планировщик» on or off for this space. */
             agent_planner?: boolean;
+            /** @description Wishes for the AI planner; an empty string clears them. */
+            planner_instructions?: string;
         };
         /** @description One remembered remark of the caller. */
         FoodNote: {

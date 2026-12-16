@@ -172,7 +172,7 @@ func TestVoiceDialogToolLoopAndHistory(t *testing.T) {
 func TestVoiceDialogProposeAndEditedAccept(t *testing.T) {
 	args, _ := json.Marshal(map[string]any{
 		"explanation": "Добавлю молоко.",
-		"ops": []any{map[string]any{"op": "shop.add", "week": "2026-12-14", "name": "молоко", "qty": 2}},
+		"ops":         []any{map[string]any{"op": "shop.add", "week": "2026-12-14", "name": "молоко", "qty": 2}},
 	})
 	chat := &dialogFakeChat{rounds: [][]agent.StreamDelta{
 		toolDelta("call_1", "food_propose", string(args)),
@@ -246,7 +246,7 @@ func TestVoiceDialogProposeAndEditedAccept(t *testing.T) {
 func TestVoiceDialogInvalidProposeCorrected(t *testing.T) {
 	args, _ := json.Marshal(map[string]any{
 		"explanation": "Поставлю блюдо.",
-		"ops": []any{map[string]any{"op": "plan.set", "day": "2026-12-14", "slot": "dinner", "recipe_id": "00000000-0000-0000-0000-000000000099"}},
+		"ops":         []any{map[string]any{"op": "plan.set", "day": "2026-12-14", "slot": "dinner", "recipe_id": "00000000-0000-0000-0000-000000000099"}},
 	})
 	chat := &dialogFakeChat{rounds: [][]agent.StreamDelta{
 		toolDelta("call_1", "food_propose", string(args)),

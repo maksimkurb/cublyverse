@@ -64,13 +64,13 @@ func TestCheckMealsDays(t *testing.T) {
 // (weekday+6)%7 with Go's Sunday=0.
 func TestMealsOfDayMapping(t *testing.T) {
 	prefs := Prefs{Meals: Meals{Days: [][]string{
-		{"breakfast"},                 // Monday
-		{"lunch"},                     // Tuesday
-		{"dinner"},                    // Wednesday
-		{"breakfast", "dinner"},       // Thursday
-		{"lunch", "dinner"},           // Friday
-		{"breakfast", "lunch"},        // Saturday
-		{},                            // Sunday: day off
+		{"breakfast"},           // Monday
+		{"lunch"},               // Tuesday
+		{"dinner"},              // Wednesday
+		{"breakfast", "dinner"}, // Thursday
+		{"lunch", "dinner"},     // Friday
+		{"breakfast", "lunch"},  // Saturday
+		{},                      // Sunday: day off
 	}}}
 	// 2026-12-14 is a Monday.
 	cases := []struct {

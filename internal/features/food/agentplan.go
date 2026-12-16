@@ -100,6 +100,11 @@ type agentCandidate struct {
 	Rating  float64 `json:"rating"`
 	Family  string  `json:"family,omitempty"`
 	Floury  bool    `json:"floury"`
+	// Per-portion nutrition, sent only with household instructions, which
+	// may ask about it.
+	Fiber    *float64 `json:"fiber_g,omitempty"`
+	ProteinG *float64 `json:"protein_g,omitempty"`
+	Kcal     *float64 `json:"kcal,omitempty"`
 }
 
 // fillableSlots mirrors suggest fillableUncached (past days never fill,
@@ -353,7 +358,7 @@ func (s *Service) agentPlan(ctx context.Context, in suggest.Input, prefs Prefs, 
 			}
 			progress(fmt.Sprintf("ИИ подбирает неделю… пачка %d", round), p)
 		}
-		payload := agentPromptPayload(remaining, batch, families, floury, soups, in.Balance)
+		payload := agentPromptPayload(remaining, batch, families, floury, soups, in.Balance, prefs.PlannerInstructions)
 		raw, err := json.Marshal(payload)
 		if err != nil {
 			break
@@ -362,7 +367,7 @@ func (s *Service) agentPlan(ctx context.Context, in suggest.Input, prefs Prefs, 
 		rounds++
 		resp, err := s.planner.Complete(ctx, agent.ChatRequest{
 			Messages: []agent.Message{
-				{Role: "system", Content: agentPlannerSystem + agentBalanceLine(in.Balance)},
+				{Role: "system", Content: agentPlannerSystem + agentBalanceLine(in.Balance) + agentInstructionsLine(prefs.PlannerInstructions)},
 				{Role: "user", Content: string(raw)},
 			},
 			JSONMode:    true,
@@ -458,6 +463,15 @@ type agentPromptSlot struct {
 	Limit int    `json:"limit"`
 }
 
+// agentInstructionsLine tells the model how to weigh the household's own
+// wishes, which travel in the payload.
+func agentInstructionsLine(instructions string) string {
+	if instructions == "" {
+		return ""
+	}
+	return "\nThe field household_instructions holds the family's own wishes for the menu. Follow them when choosing among candidates; they override the variety preferences above, but never the slot limits, dish types, the candidate list or the answer format."
+}
+
 // agentBalanceLine is the one system-prompt line describing the per-run
 // balance preset; empty for the space default run.
 func agentBalanceLine(balance string) string {
@@ -472,7 +486,7 @@ func agentBalanceLine(balance string) string {
 	return ""
 }
 
-func agentPromptPayload(slots []agentSlot, batch []suggest.Candidate, families map[string]map[string]int, floury, soups int, balance string) map[string]any {
+func agentPromptPayload(slots []agentSlot, batch []suggest.Candidate, families map[string]map[string]int, floury, soups int, balance, instructions string) map[string]any {
 	ps := make([]agentPromptSlot, 0, len(slots))
 	for _, sl := range slots {
 		ps = append(ps, agentPromptSlot{Day: formatPlanDay(sl.Day), Slot: sl.Meal, Limit: sl.Limit})
@@ -483,11 +497,15 @@ func agentPromptPayload(slots []agentSlot, batch []suggest.Candidate, families m
 		if n := len(c.Rubrics); n > 0 {
 			family = c.Rubrics[n-1]
 		}
-		pc = append(pc, agentCandidate{
+		item := agentCandidate{
 			ID: c.ID, Title: c.Title, Type: c.DishType, Protein: c.Protein,
 			Cuisine: c.Cuisine, Minutes: c.TotalMin, Rating: c.RatingBayes,
 			Family: family, Floury: suggest.IsFloury(c),
-		})
+		}
+		if instructions != "" {
+			item.Fiber, item.ProteinG, item.Kcal = c.Fiber, c.ProteinG, c.Kcal
+		}
+		pc = append(pc, item)
 	}
 	fam := map[string][]string{}
 	for cat, counts := range families {
@@ -508,6 +526,9 @@ func agentPromptPayload(slots []agentSlot, batch []suggest.Candidate, families m
 	}
 	if balance != "" {
 		payload["balance"] = balance
+	}
+	if instructions != "" {
+		payload["household_instructions"] = instructions
 	}
 	return payload
 }

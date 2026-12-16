@@ -38,7 +38,7 @@ type markupFixture struct {
 	bodyFn atomic.Value // func() string
 	// drop, when set, closes the connection without answering (transport
 	// error); reqs records every request body for the retry assertions.
-	drop atomic.Bool
+	drop  atomic.Bool
 	reqMu sync.Mutex
 	reqs  []string
 }

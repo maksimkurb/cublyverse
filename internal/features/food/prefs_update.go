@@ -7,7 +7,9 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
@@ -28,6 +30,8 @@ const (
 	maxMinutes  = 1440
 	// maxFiberGoalG caps the daily fiber goal of a space, grams.
 	maxFiberGoalG = 200
+	// maxPlannerInstructions caps the wishes for the AI planner, runes.
+	maxPlannerInstructions = 2000
 	// FiberRunGoalG is the fiber goal of one generation run that asked for
 	// the fiber balance (balance=fiber) in a space without a fiber_goal_g
 	// pref: 30 g/day is a typical daily fiber target.
@@ -103,6 +107,8 @@ type PrefsPatch struct {
 	Onboarded bool
 	// AgentPlanner toggles the Hermes-assisted planning («ИИ-планировщик»).
 	AgentPlanner *bool
+	// PlannerInstructions replaces the wishes for the AI planner; "" clears.
+	PlannerInstructions *string
 }
 
 // NotifyPatch changes the sub-fields of Notify that are not nil.
@@ -204,20 +210,21 @@ func (s *Service) UpdatePrefs(ctx context.Context, userID, workspaceID string, p
 			return fmt.Errorf("lock food prefs: %w", err)
 		}
 		arg := db.UpdateFoodPrefsParams{
-			WorkspaceID:     wid,
-			Timezone:        row.Timezone,
-			Equipment:       row.Equipment,
-			Meals:           row.Meals,
-			Servings:        row.Servings,
-			WeekdayMaxMin:   row.WeekdayMaxMin,
-			WeekendMaxMin:   row.WeekendMaxMin,
-			BreakfastMaxMin: row.BreakfastMaxMin,
-			FiberGoalG:      row.FiberGoalG,
-			CuisinesPrefer:  row.CuisinesPrefer,
-			CuisinesAvoid:   row.CuisinesAvoid,
-			AisleOrder:      row.AisleOrder,
-			OnboardedAt:     row.OnboardedAt,
-			AgentPlanner:    row.AgentPlanner,
+			WorkspaceID:         wid,
+			Timezone:            row.Timezone,
+			Equipment:           row.Equipment,
+			Meals:               row.Meals,
+			Servings:            row.Servings,
+			WeekdayMaxMin:       row.WeekdayMaxMin,
+			WeekendMaxMin:       row.WeekendMaxMin,
+			BreakfastMaxMin:     row.BreakfastMaxMin,
+			FiberGoalG:          row.FiberGoalG,
+			CuisinesPrefer:      row.CuisinesPrefer,
+			CuisinesAvoid:       row.CuisinesAvoid,
+			AisleOrder:          row.AisleOrder,
+			OnboardedAt:         row.OnboardedAt,
+			AgentPlanner:        row.AgentPlanner,
+			PlannerInstructions: row.PlannerInstructions,
 		}
 		if patch.Timezone != nil {
 			arg.Timezone = *patch.Timezone
@@ -262,6 +269,9 @@ func (s *Service) UpdatePrefs(ctx context.Context, userID, workspaceID string, p
 		}
 		if patch.AisleOrder != nil {
 			arg.AisleOrder = *patch.AisleOrder
+		}
+		if patch.PlannerInstructions != nil {
+			arg.PlannerInstructions = *patch.PlannerInstructions
 		}
 		if patch.AgentPlanner != nil {
 			arg.AgentPlanner = *patch.AgentPlanner
@@ -359,6 +369,13 @@ func (s *Service) checkPrefsPatch(ctx context.Context, p PrefsPatch) (PrefsPatch
 	}
 	if p.FiberGoalG != nil && (*p.FiberGoalG < 1 || *p.FiberGoalG > maxFiberGoalG) {
 		return p, invalid("Цель по клетчатке — от 1 до %d грамм в день.", maxFiberGoalG)
+	}
+	if p.PlannerInstructions != nil {
+		text := strings.TrimSpace(*p.PlannerInstructions)
+		if utf8.RuneCountInString(text) > maxPlannerInstructions {
+			return p, invalid("Инструкции для ИИ — не длиннее %d символов.", maxPlannerInstructions)
+		}
+		p.PlannerInstructions = &text
 	}
 	if p.FiberGoalG != nil && p.FiberGoalClear {
 		return p, invalid("Цель по клетчатке нельзя задать числом и убрать одновременно.")

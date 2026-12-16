@@ -531,22 +531,23 @@ type foodMyPrefs struct {
 }
 
 type foodPrefsGetOutput struct {
-	Timezone        string           `json:"timezone" jsonschema:"пояс пространства"`
-	Equipment       []string         `json:"equipment" jsonschema:"посуда пространства"`
-	MealsByDay      [][]string       `json:"meals_by_day" jsonschema:"приёмы пищи по дням недели: ровно 7 списков, понедельник..воскресенье, каждый — подмножество breakfast/lunch/dinner; перекус (snack) расписанием не планируется, пустой список — выходной день"`
-	Servings        int              `json:"servings" jsonschema:"порций планируется"`
-	ServingsAuto    bool             `json:"servings_auto" jsonschema:"порции равны числу участников"`
-	WeekdayMaxMin   int              `json:"weekday_max_min" jsonschema:"лимит минут в будни"`
-	WeekendMaxMin   int              `json:"weekend_max_min" jsonschema:"лимит минут в выходные"`
-	BreakfastMaxMin int              `json:"breakfast_max_min" jsonschema:"лимит минут на завтрак; рецепты без известного времени на завтрак предлагаются только если избранные или любимые известные"`
-	FiberGoalG      *int             `json:"fiber_goal_g" jsonschema:"цель по клетчатке в день, г на порцию; null — цели нет, подбор клетчатку не учитывает"`
-	AgentPlanner    bool             `json:"agent_planner" jsonschema:"ИИ-планировщик включён для пространства: Hermes распределяет блюда по неделе, Go проверяет каждое назначение"`
-	AgentConfigured bool             `json:"agent_configured" jsonschema:"агент настроен на сервере (FOOD_AGENT_*); иначе ИИ-планировщик не действует"`
-	CuisinesPrefer  []string         `json:"cuisines_prefer" jsonschema:"предпочитаемые кухни"`
-	CuisinesAvoid   []string         `json:"cuisines_avoid" jsonschema:"нежелательные кухни"`
-	AisleOrder      []string         `json:"aisle_order" jsonschema:"порядок отделов"`
-	Members         []foodMemberDiet `json:"members" jsonschema:"предпочтения участников без чужих заметок и уведомлений"`
-	Mine            foodMyPrefs      `json:"mine" jsonschema:"личные настройки вызывающего"`
+	Timezone            string           `json:"timezone" jsonschema:"пояс пространства"`
+	Equipment           []string         `json:"equipment" jsonschema:"посуда пространства"`
+	MealsByDay          [][]string       `json:"meals_by_day" jsonschema:"приёмы пищи по дням недели: ровно 7 списков, понедельник..воскресенье, каждый — подмножество breakfast/lunch/dinner; перекус (snack) расписанием не планируется, пустой список — выходной день"`
+	Servings            int              `json:"servings" jsonschema:"порций планируется"`
+	ServingsAuto        bool             `json:"servings_auto" jsonschema:"порции равны числу участников"`
+	WeekdayMaxMin       int              `json:"weekday_max_min" jsonschema:"лимит минут в будни"`
+	WeekendMaxMin       int              `json:"weekend_max_min" jsonschema:"лимит минут в выходные"`
+	BreakfastMaxMin     int              `json:"breakfast_max_min" jsonschema:"лимит минут на завтрак; рецепты без известного времени на завтрак предлагаются только если избранные или любимые известные"`
+	FiberGoalG          *int             `json:"fiber_goal_g" jsonschema:"цель по клетчатке в день, г на порцию; null — цели нет, подбор клетчатку не учитывает"`
+	PlannerInstructions string           `json:"planner_instructions" jsonschema:"пожелания семьи для ИИ-планировщика свободным текстом; пусто — нет"`
+	AgentPlanner        bool             `json:"agent_planner" jsonschema:"ИИ-планировщик включён для пространства: Hermes распределяет блюда по неделе, Go проверяет каждое назначение"`
+	AgentConfigured     bool             `json:"agent_configured" jsonschema:"агент настроен на сервере (FOOD_AGENT_*); иначе ИИ-планировщик не действует"`
+	CuisinesPrefer      []string         `json:"cuisines_prefer" jsonschema:"предпочитаемые кухни"`
+	CuisinesAvoid       []string         `json:"cuisines_avoid" jsonschema:"нежелательные кухни"`
+	AisleOrder          []string         `json:"aisle_order" jsonschema:"порядок отделов"`
+	Members             []foodMemberDiet `json:"members" jsonschema:"предпочтения участников без чужих заметок и уведомлений"`
+	Mine                foodMyPrefs      `json:"mine" jsonschema:"личные настройки вызывающего"`
 }
 
 // --- propose ----------------------------------------------------------------
@@ -965,7 +966,8 @@ func (f *Feature) mcpPrefsGet(ctx context.Context, _ *mcp.CallToolRequest, in fo
 		}(),
 		Servings: prefs.Servings, ServingsAuto: prefs.ServingsAuto,
 		WeekdayMaxMin: prefs.WeekdayMaxMin, WeekendMaxMin: prefs.WeekendMaxMin, BreakfastMaxMin: prefs.BreakfastMaxMin, FiberGoalG: prefs.FiberGoalG,
-		AgentPlanner: prefs.AgentPlanner, AgentConfigured: prefs.AgentConfigured,
+		PlannerInstructions: prefs.PlannerInstructions,
+		AgentPlanner:        prefs.AgentPlanner, AgentConfigured: prefs.AgentConfigured,
 		CuisinesPrefer: append([]string{}, prefs.CuisinesPrefer...),
 		CuisinesAvoid:  append([]string{}, prefs.CuisinesAvoid...),
 		AisleOrder:     append([]string{}, prefs.AisleOrder...),

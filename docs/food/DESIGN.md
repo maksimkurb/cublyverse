@@ -185,7 +185,7 @@ MCP-инструменты с аргументом `space`, свой `Service.Re
 
 | Таблица | Поля | Ключи и ограничения |
 |---|---|---|
-| `food_prefs` | `workspace_id`, `timezone`, `equipment[]`, `meals jsonb`, `servings`, `weekday_max_min`, `weekend_max_min`, `breakfast_max_min`, `fiber_goal_g NULL`, `agent_planner`, `cuisines_prefer[]`, `cuisines_avoid[]`, `aisle_order[]`, `onboarded_at NULL`, `updated_at` | PK `workspace_id`. Общая часть опроса показывается, пока `onboarded_at` пуст; пройденный или пропущенный опрос его ставит. `agent_planner` — «ИИ-планировщик» (§4), по умолчанию `false`. `fiber_goal_g` — суточная цель по клетчатке, г (00043, проверка `> 0` или `NULL`); `NULL` — цели нет (§4). |
+| `food_prefs` | `workspace_id`, `timezone`, `equipment[]`, `meals jsonb`, `servings`, `weekday_max_min`, `weekend_max_min`, `breakfast_max_min`, `fiber_goal_g NULL`, `planner_instructions`, `agent_planner`, `cuisines_prefer[]`, `cuisines_avoid[]`, `aisle_order[]`, `onboarded_at NULL`, `updated_at` | PK `workspace_id`. Общая часть опроса показывается, пока `onboarded_at` пуст; пройденный или пропущенный опрос его ставит. `agent_planner` — «ИИ-планировщик» (§4), по умолчанию `false`. `fiber_goal_g` — суточная цель по клетчатке, г (00043, проверка `> 0` или `NULL`); `NULL` — цели нет (§4). |
 | `food_generation_jobs` | `id`, `workspace_id`, `user_id`, `week`, `mode`, `status`, `stage`, `progress`, `error NULL`, `agent_used`, `agent_rounds`, `created_at`, `updated_at` | Асинхронная генерация недели с настоящим прогрессом (§10). `status` ∈ `running`, `done`, `error`; частичный уникальный индекс — не больше одной `running` на пространство+неделю. Запись, которую никто не обновлял > 10 минут, при чтении помечается `error`. |
 | `food_member_prefs` | `workspace_id`, `user_id`, `allergens[]`, `never_ingredients[]`, `dislike_ingredients[]`, `notes jsonb`, `notify jsonb`, `onboarded_at NULL`, `updated_at` | PK `(workspace_id, user_id)`. Личная часть опроса — пока `onboarded_at` пуст. |
 | `food_recipe_feedback` | `workspace_id`, `recipe_id`, `user_id`, `stars NULL`, `never_suggest`, `reason NULL`, `note NULL`, `updated_at` | PK `(workspace_id, recipe_id, user_id)`. `stars` и `never_suggest` видны всем участникам, `reason` и `note` — только автору (FR-COLLAB-5). |
@@ -767,6 +767,11 @@ and return only the corrected JSON.» Вторая неудача отбрасы
   семья (лист рубрики), `floury`. Слоты — только заполняемые в этой
   генерации (режим `empty`/`all`, прошедшие дни и `cooked`/`skipped`
   исключены), с их лимитами времени.
+- Пожелания семьи (`planner_instructions`, до 2000 символов, «Инструкции
+  для ИИ» в настройках) передаются полем `household_instructions`; они
+  перевешивают предпочтения разнообразия, но не лимиты слотов и типы блюд.
+  Вместе с ними у кандидатов передаются `fiber_g`, `protein_g`, `kcal`.
+  Без ИИ-планировщика пожелания не читаются.
 - Ответ (JSON mode, температура 0.2): `{"assignments":[{day, slot,
   recipe_id}], "need_more": false}` или `{"need_more": true, "reason"}`.
   Парсинг защитный (код-фейсы и проза вокруг JSON срезаются). Раундов —

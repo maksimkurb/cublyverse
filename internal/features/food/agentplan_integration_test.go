@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -455,6 +456,15 @@ func TestAgentPlannerPrefAndConfigured(t *testing.T) {
 	var stored bool
 	if err := f.st.Pool().QueryRow(ctx, `SELECT agent_planner FROM food_prefs WHERE workspace_id = $1::uuid`, f.space).Scan(&stored); err != nil || !stored {
 		t.Fatalf("stored agent_planner = %v err=%v", stored, err)
+	}
+	if _, err := f.svc.UpdatePrefs(ctx, f.owner, f.space, food.PrefsPatch{PlannerInstructions: ptr("  мясо можно \n")}); err != nil {
+		t.Fatalf("patch instructions: %v", err)
+	}
+	if prefs, _ = f.svc.Prefs(ctx, f.owner, f.space); prefs.PlannerInstructions != "мясо можно" {
+		t.Fatalf("instructions = %q", prefs.PlannerInstructions)
+	}
+	if _, err := f.svc.UpdatePrefs(ctx, f.owner, f.space, food.PrefsPatch{PlannerInstructions: ptr(strings.Repeat("я", 2001))}); err == nil {
+		t.Fatal("too long instructions accepted")
 	}
 	if hermes.callCount() != 0 {
 		t.Fatalf("planner called %d times during prefs, want 0", hermes.callCount())

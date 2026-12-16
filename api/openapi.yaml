@@ -5871,6 +5871,7 @@ components:
       - cuisines_avoid
       - aisle_order
       - onboarded_at
+      - planner_instructions
       - agent_planner
       - agent_configured
       - members
@@ -5937,6 +5938,9 @@ components:
         agent_planner:
           type: boolean
           description: '«ИИ-планировщик»: ask the server agent (Hermes) to distribute dishes over the week during generation. Off by default; Go validates every assignment and the deterministic planner fills the rest.'
+        planner_instructions:
+          type: string
+          description: 'Free-text wishes of the household for the AI planner; empty when none. Only the AI planner reads them.'
         agent_configured:
           type: boolean
           description: 'Derived: the agent endpoint (FOOD_AGENT_*) is configured on this server. When false, agent_planner has no effect and generation is purely deterministic.'
@@ -6018,6 +6022,10 @@ components:
         agent_planner:
           type: boolean
           description: '«ИИ-планировщик» on or off for this space.'
+        planner_instructions:
+          type: string
+          maxLength: 2000
+          description: 'Wishes for the AI planner; an empty string clears them.'
 
     FoodNote:
       type: object

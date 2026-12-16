@@ -5029,6 +5029,22 @@ body:has(.food-voice-fab) .cv-toasts {
   }
 }
 
+/* «Что изменить?» row of the week screen: replanning by words/voice. */
+.food-ask {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.food-ask__input {
+  flex: 1;
+  min-width: 0;
+}
+
+.food-ask__mic {
+  flex: none;
+}
+
 /* Week screen, compact: one pager row, inline summary below the days. */
 .food-week {
   gap: 8px;

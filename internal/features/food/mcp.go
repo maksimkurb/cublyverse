@@ -25,6 +25,7 @@ const (
 	toolFoodPrefsGet     = "food_prefs_get"
 	toolFoodPropose      = "food_propose"
 	toolFoodImportURL    = "food_import_url"
+	toolFoodRegenDay     = "food_plan_regenerate_day"
 )
 
 // Output limits of the read tools (DESIGN §9). They keep one answer small
@@ -116,6 +117,12 @@ func (f *Feature) registerMCP(server *mcpserver.Server) {
 	}, f.mcpImportURL)
 
 	mcpserver.AddTool(server, &mcp.Tool{
+		Name: toolFoodRegenDay, Title: "Пересобрать день",
+		Description: "Предложить пересборку одного дня плана целиком: подборщик заново выбирает блюда дня, и создаётся pending-предложение из plan.set (ничего не применяется до подтверждения человеком, как у food_propose). Для одного слота используйте food_propose с plan.set.",
+		Annotations: foodProposeAnnotations("Пересобрать день"),
+	}, f.mcpRegenerateDay)
+
+	mcpserver.AddTool(server, &mcp.Tool{
 		Name: toolFoodPropose, Title: "Предложить изменения",
 		Description: "Создать предложение из операций (план, покупки, «Дома», оценки и заметки). " +
 			"Ничего не применяет: предложение ждёт подтверждения человеком в приложении. " +
@@ -140,6 +147,15 @@ type foodRecipeSearchInput struct {
 	MaxMin           *int     `json:"max_min,omitempty" jsonschema:"готовить не дольше стольких минут; пусто — без ограничения"`
 	Labels           []string `json:"labels,omitempty" jsonschema:"ярлыки: fiber_high, low_fat; нужны все сразу"`
 	Meal             string   `json:"meal,omitempty" jsonschema:"приём пищи: breakfast, lunch, dinner, snack; пусто — любой"`
+	DishType         string   `json:"dish_type,omitempty" jsonschema:"тип блюда: soup, stew, main, side, salad, porridge, breakfast, bake, dessert, drink, snack, other; пусто — любой"`
+	IncludeIngredients []string `json:"include_ingredients,omitempty" jsonschema:"продукты, которые обязаны быть в рецепте (названия справочника); пусто — любые"`
+	ExcludeIngredients []string `json:"exclude_ingredients,omitempty" jsonschema:"продукты, которых не должно быть в рецепте; пусто — без запрета"`
+	FiberMin         *float64 `json:"fiber_min,omitempty" jsonschema:"минимум клетчатки на порцию, г"`
+	FiberMax         *float64 `json:"fiber_max,omitempty" jsonschema:"максимум клетчатки на порцию, г"`
+	ProteinMin       *float64 `json:"protein_min,omitempty" jsonschema:"минимум белков на порцию, г"`
+	ProteinMax       *float64 `json:"protein_max,omitempty" jsonschema:"максимум белков на порцию, г"`
+	KcalMin          *float64 `json:"kcal_min,omitempty" jsonschema:"минимум килокалорий на порцию"`
+	KcalMax          *float64 `json:"kcal_max,omitempty" jsonschema:"максимум килокалорий на порцию"`
 	ShowAllEquipment bool     `json:"all_equipment,omitempty" jsonschema:"показать рецепты без нужной посуды с пометкой; по умолчанию скрыты"`
 	HaveMin          *float64 `json:"have_min,omitempty" jsonschema:"доля продуктов «есть дома» от 0 до 1; пусто — без фильтра"`
 	FavoritesOnly    bool     `json:"favorites_only,omitempty" jsonschema:"только избранное пространства"`
@@ -658,7 +674,10 @@ func (f *Feature) mcpRecipeSearch(ctx context.Context, _ *mcp.CallToolRequest, i
 	}
 	list, err := f.service.SearchRecipes(ctx, user, ws, SearchFilter{
 		Q: in.Query, Cuisine: strings.TrimSpace(in.Cuisine), MaxMin: in.MaxMin,
-		Labels: in.Labels, Meal: strings.TrimSpace(in.Meal),
+		Labels: in.Labels, Meal: strings.TrimSpace(in.Meal), DishType: strings.TrimSpace(in.DishType),
+		IncludeIngredients: in.IncludeIngredients, ExcludeIngredients: in.ExcludeIngredients,
+		FiberMin: in.FiberMin, FiberMax: in.FiberMax, ProteinMin: in.ProteinMin, ProteinMax: in.ProteinMax,
+		KcalMin: in.KcalMin, KcalMax: in.KcalMax,
 		ShowAllEquipment: in.ShowAllEquipment, HaveMin: in.HaveMin,
 		FavoritesOnly: in.FavoritesOnly, RatedByMe: in.RatedByMe,
 		Cursor: strings.TrimSpace(in.Cursor), Limit: limit,
@@ -998,6 +1017,31 @@ func (f *Feature) mcpPrefsGet(ctx context.Context, _ *mcp.CallToolRequest, in fo
 		},
 	}
 	return nil, out, nil
+}
+
+type foodRegenerateDayInput struct {
+	foodSpace
+	Day string `json:"day" jsonschema:"день YYYY-MM-DD, который пересобираем"`
+}
+
+func (f *Feature) mcpRegenerateDay(ctx context.Context, _ *mcp.CallToolRequest, in foodRegenerateDayInput) (*mcp.CallToolResult, foodProposeOutput, error) {
+	user, ws, err := f.foodAccess(ctx, auth.ScopeFoodPropose, in.Space)
+	if err != nil {
+		return nil, foodProposeOutput{}, err
+	}
+	day := strings.TrimSpace(in.Day)
+	if day == "" {
+		return nil, foodProposeOutput{}, errors.New("day is required (YYYY-MM-DD)")
+	}
+	proposal, err := f.service.ProposeRegenerateDay(ctx, user, ws, day, "mcp", nil)
+	if err != nil {
+		return nil, foodProposeOutput{}, foodMCPError(err)
+	}
+	return nil, foodProposeOutput{
+		ID: proposal.ID, Status: proposal.Status, PersonalStatus: proposal.PersonalStatus,
+		ApplyUntil: proposal.ApplyUntil.Format(time.RFC3339),
+		OpsCount: len(proposal.Ops), MemoriesCount: len(proposal.Memories),
+	}, nil
 }
 
 func (f *Feature) mcpPropose(ctx context.Context, _ *mcp.CallToolRequest, in foodProposeInput) (*mcp.CallToolResult, foodProposeOutput, error) {

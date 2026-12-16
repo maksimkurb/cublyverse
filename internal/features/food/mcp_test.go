@@ -24,6 +24,7 @@ func TestFoodMCPToolsRegistered(t *testing.T) {
 		toolFoodPrefsGet,
 		toolFoodImportURL,
 		toolFoodPropose,
+		toolFoodRegenDay,
 	}
 	got := server.Tools()
 	have := map[string]bool{}
@@ -63,7 +64,7 @@ func TestFoodMCPToolsRegistered(t *testing.T) {
 		if !ok {
 			continue
 		}
-		if name == toolFoodPropose || name == toolFoodImportURL {
+		if name == toolFoodPropose || name == toolFoodImportURL || name == toolFoodRegenDay {
 			if doc.ReadOnly {
 				t.Errorf("%s must not be read-only", name)
 			}
@@ -87,6 +88,7 @@ func TestFoodMCPToolsRegistered(t *testing.T) {
 		toolFoodPrefsGet:     auth.ScopeFoodRead,
 		toolFoodPropose:      auth.ScopeFoodPropose,
 		toolFoodImportURL:    auth.ScopeFoodPropose,
+		toolFoodRegenDay:     auth.ScopeFoodPropose,
 	}
 	for name, scope := range scopes {
 		if scope == "" {

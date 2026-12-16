@@ -675,3 +675,89 @@ func TestVoiceDialogAutoProtocol(t *testing.T) {
 		})
 	}
 }
+
+// TestVoiceDialogRegenerateDayToolLoop: on the week screen the agent
+// searches recipes by criteria, rebuilds a disliked day with
+// food_plan_regenerate_day and the person sees the proposal card; nothing
+// is written until it is accepted.
+func TestVoiceDialogRegenerateDayToolLoop(t *testing.T) {
+	chat := &dialogFakeChat{rounds: [][]agent.StreamDelta{
+		toolDelta("call_1", "food_recipe_search", `{"dish_type":"main","exclude_ingredients":["рыба"]}`),
+		toolDelta("call_2", "food_plan_regenerate_day", `{"day":"2026-12-18"}`),
+		{{Content: "Переделала пятницу, посмотрите карточку."}},
+	}}
+	f := dialogFixture(t, chat)
+	convID := openDialog(t, f, "week")
+	defer f.food.CloseVoiceDialog(f.owner, convID)
+	var events []food.VoiceDialogEvent
+	emit := func(e food.VoiceDialogEvent) { events = append(events, e) }
+	ctx := context.Background()
+	if err := f.food.VoiceDialogText(ctx, f.owner, convID, "мне не нравятся два супа подряд, переделай пятницу", emit); err != nil {
+		t.Fatalf("turn: %v", err)
+	}
+	// The week screen offers the regenerate tool and the extended search.
+	tools := chat.request(0).Tools
+	names := map[string]bool{}
+	for _, tool := range tools {
+		names[tool.Name] = true
+	}
+	if !names["food_plan_regenerate_day"] {
+		t.Fatalf("week tools = %v, want food_plan_regenerate_day", names)
+	}
+	// The search round carried the criteria through to a service result.
+	var searchResult string
+	for _, m := range chat.request(1).Messages {
+		if m.Role == "tool" && m.ToolCallID == "call_1" {
+			searchResult = m.Content
+		}
+	}
+	if !strings.Contains(searchResult, "Гречка") {
+		t.Fatalf("search tool result = %q, want the fixture recipe", searchResult)
+	}
+	var proposal *food.Proposal
+	for _, e := range events {
+		if e.Type == food.EventCustom && e.Name == food.CustomProposal {
+			if p, ok := e.Value.(food.Proposal); ok {
+				proposal = &p
+			}
+		}
+	}
+	if proposal == nil {
+		t.Fatalf("no proposal event in %v", eventTypes(events))
+	}
+	if len(proposal.Ops) == 0 {
+		t.Fatalf("proposal ops empty: %+v", proposal.Ops)
+	}
+	for _, op := range proposal.Ops {
+		if op.Op != food.OpPlanSet || op.Day == nil || *op.Day != "2026-12-18" {
+			t.Fatalf("regen op = %+v, want plan.set for 2026-12-18", op)
+		}
+	}
+	// Nothing written before accept.
+	plan, err := f.food.WeekPlan(ctx, f.owner, f.space, "2026-12-14")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range plan.Entries {
+		if e.Day == "2026-12-18" {
+			t.Fatalf("plan written before accept: %+v", e)
+		}
+	}
+	// Accept: the rebuilt day lands.
+	if _, err := f.food.ResolveVoiceProposal(ctx, f.owner, f.space, proposal.ID, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	plan, err = f.food.WeekPlan(ctx, f.owner, f.space, "2026-12-14")
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, e := range plan.Entries {
+		if e.Day == "2026-12-18" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("rebuilt day missing after accept: %+v", plan.Entries)
+	}
+}

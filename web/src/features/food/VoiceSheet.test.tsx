@@ -298,6 +298,22 @@ describe("VoiceSheet dialog over WebSocket", () => {
     expect(ws.sentJson()).toContainEqual({ type: "pong" });
   });
 
+  it("sends initialText (the week «Что изменить?» field) as the first turn on socket open", async () => {
+    renderWithProviders(
+      <VoiceSheet
+        workspaceId="space-1"
+        screen="week"
+        week="2026-12-14"
+        currentUserId="user-1"
+        onClose={() => undefined}
+        initialText="убери гречку в среду"
+      />,
+    );
+    const ws = lastWs();
+    act(() => ws.open());
+    expect(ws.sentJson()).toContainEqual({ type: "text", text: "убери гречку в среду" });
+  });
+
   it("sends text turns over the socket and renders the reply bubble", async () => {
     renderWithProviders(
       <VoiceSheet workspaceId="space-1" screen="week" week="2026-12-14" currentUserId="user-1" onClose={() => undefined} />,

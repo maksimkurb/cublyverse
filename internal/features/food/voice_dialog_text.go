@@ -42,6 +42,7 @@ func voiceDialogTextSystemPrompt(screen, week, speaker, snapshot string) string 
 plan.set {day, slot, recipe_id}; plan.clear {day, slot}; shop.add {week, name}; shop.set_qty {week, product_key, qty}; shop.hide {week, product_key}; pantry.upsert {name}; pantry.level {pantry_id, level}; feedback.set {recipe_id, stars}. Даты YYYY-MM-DD, week — понедельник.
 Если изменений не надо — просто ответь текстом, без блока.
 «кончилось» — pantry.level out и shop.add; «надо купить» — только shop.add. Причины «жирно», «долго», «остро», «не люблю продукт» — это memories, а не правки.
+planner_instructions в снимке (prefs) — пожелания семьи для подбора. Учитывай их при выборе блюд и перестройке плана: они перевешивают разнообразие, но не аллергии, «не ем» и лимиты времени.
 Если просьба непонятна или намерение неоднозначно — задай ONE короткий уточняющий вопрос текстом и ничего не предлагай: лучше переспросить, чем записать не то.`
 	switch screen {
 	case VoiceScreenHome:
@@ -49,7 +50,7 @@ plan.set {day, slot, recipe_id}; plan.clear {day, slot}; shop.add {week, name}; 
 	case VoiceScreenShop:
 		base += "\nЭкран «Купить»: «надо купить X» и количества — по умолчанию shop-операции."
 	case VoiceScreenWeek:
-		base += "\nЭкран «Неделя»: вопросы и просьбы про план и готовку («что на ужин», «поставь суп в среду») — plan-операции; когда спрашивают совета — варианты из candidates снимка обычным текстом."
+		base += "\nЭкран «Неделя»: вопросы и просьбы про план и готовку («что на ужин», «поставь суп в среду») — plan-операции; когда спрашивают совета — варианты из candidates снимка обычным текстом. Жалоба на блюда дня («два супа подряд», «убери гречку в среду») — правки plan.set/plan.clear по слотам из candidates снимка, по одному на слот."
 	case VoiceScreenCatalog:
 		base += "\nЭкран «Рецепты»: ответы про рецепты из снимка; feedback-операции — только когда прямо просят оценить или отметить."
 	case VoiceScreenCook:

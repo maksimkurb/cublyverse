@@ -49,9 +49,15 @@ type voiceTool struct {
 var voiceToolRegistry = []voiceTool{
 	{
 		Name:        "food_recipe_search",
-		Description: "Search recipes by words, cuisine, time limit, labels or meal. Returns compact ids and titles. Read-only.",
-		Parameters:  `{"type":"object","additionalProperties":false,"properties":{"query":{"type":"string"},"cuisine":{"type":"string"},"max_min":{"type":"integer"},"labels":{"type":"array","items":{"type":"string"}},"meal":{"type":"string"},"limit":{"type":"integer","minimum":1,"maximum":20}}}`,
+		Description: "Search recipes by words, cuisine, time limit, labels, meal or dish type, with required/forbidden products and per-portion fiber/protein/kcal bounds. Returns compact ids, titles, types and nutrition. Read-only.",
+		Parameters:  `{"type":"object","additionalProperties":false,"properties":{"query":{"type":"string"},"cuisine":{"type":"string"},"max_min":{"type":"integer"},"labels":{"type":"array","items":{"type":"string"}},"meal":{"type":"string"},"dish_type":{"type":"string"},"include_ingredients":{"type":"array","items":{"type":"string"}},"exclude_ingredients":{"type":"array","items":{"type":"string"}},"fiber_min":{"type":"number"},"fiber_max":{"type":"number"},"protein_min":{"type":"number"},"protein_max":{"type":"number"},"kcal_min":{"type":"number"},"kcal_max":{"type":"number"},"limit":{"type":"integer","minimum":1,"maximum":20}}}`,
 		run:         voiceToolRecipeSearch,
+	},
+	{
+		Name:        "food_plan_regenerate_day",
+		Description: "Propose rebuilding one whole plan day at once: the deterministic planner re-picks the day and a PENDING proposal of plan.set operations is created (nothing is written until the person presses «Принять»). Use it when the user asks to redo a day or dislikes several dishes of it; for one dish use food_propose plan.set instead. Returns the proposal id.",
+		Parameters:  `{"type":"object","additionalProperties":false,"required":["day"],"properties":{"day":{"type":"string","description":"Calendar day YYYY-MM-DD."}}}`,
+		run:         voiceToolPlanRegenerateDay,
 	},
 	{
 		Name:        "food_recipe_get",
@@ -105,7 +111,7 @@ const voiceProposeSchema = `{"type":"object","additionalProperties":false,"requi
 // preserved by voiceToolsForScreen).
 var voiceScreenTools = map[string][]string{
 	VoiceScreenHome:    {"food_pantry_list", "food_shopping_list", "food_recipe_search", "food_recipe_get", "food_prefs_get", "food_propose"},
-	VoiceScreenWeek:    {"food_plan_get", "food_plan_suggest", "food_recipe_search", "food_recipe_get", "food_pantry_list", "food_shopping_list", "food_prefs_get", "food_propose"},
+	VoiceScreenWeek:    {"food_plan_get", "food_plan_suggest", "food_plan_regenerate_day", "food_recipe_search", "food_recipe_get", "food_pantry_list", "food_shopping_list", "food_prefs_get", "food_propose"},
 	VoiceScreenShop:    {"food_shopping_list", "food_pantry_list", "food_recipe_search", "food_prefs_get", "food_propose"},
 	VoiceScreenCatalog: {"food_recipe_search", "food_recipe_get", "food_propose"},
 	VoiceScreenCook:    {"food_recipe_get", "food_plan_get", "food_propose"},
@@ -200,12 +206,21 @@ func voiceToolRecipeSearch(ctx context.Context, call *voiceToolCall, args json.R
 // from the call context built by the dialog runner.
 func voiceToolRecipeSearchSvc(ctx context.Context, call *voiceToolCall, args json.RawMessage) (string, *Proposal, error) {
 	var in struct {
-		Query   string   `json:"query"`
-		Cuisine string   `json:"cuisine"`
-		MaxMin  *int     `json:"max_min"`
-		Labels  []string `json:"labels"`
-		Meal    string   `json:"meal"`
-		Limit   int      `json:"limit"`
+		Query              string   `json:"query"`
+		Cuisine            string   `json:"cuisine"`
+		MaxMin             *int     `json:"max_min"`
+		Labels             []string `json:"labels"`
+		Meal               string   `json:"meal"`
+		DishType           string   `json:"dish_type"`
+		IncludeIngredients []string `json:"include_ingredients"`
+		ExcludeIngredients []string `json:"exclude_ingredients"`
+		FiberMin           *float64 `json:"fiber_min"`
+		FiberMax           *float64 `json:"fiber_max"`
+		ProteinMin         *float64 `json:"protein_min"`
+		ProteinMax         *float64 `json:"protein_max"`
+		KcalMin            *float64 `json:"kcal_min"`
+		KcalMax            *float64 `json:"kcal_max"`
+		Limit              int      `json:"limit"`
 	}
 	if err := decodeVoiceToolArgs(args, &in); err != nil {
 		return "", nil, err
@@ -213,20 +228,60 @@ func voiceToolRecipeSearchSvc(ctx context.Context, call *voiceToolCall, args jso
 	s := call.svc
 	list, err := s.SearchRecipes(ctx, call.userID, call.workspace, SearchFilter{
 		Q: in.Query, Cuisine: in.Cuisine, MaxMin: in.MaxMin, Labels: in.Labels,
-		Meal: strings.TrimSpace(in.Meal), Limit: clampVoiceLimit(in.Limit, 10, 20),
+		Meal: strings.TrimSpace(in.Meal), DishType: strings.TrimSpace(in.DishType),
+		IncludeIngredients: in.IncludeIngredients, ExcludeIngredients: in.ExcludeIngredients,
+		FiberMin: in.FiberMin, FiberMax: in.FiberMax, ProteinMin: in.ProteinMin, ProteinMax: in.ProteinMax,
+		KcalMin: in.KcalMin, KcalMax: in.KcalMax,
+		Limit: clampVoiceLimit(in.Limit, 10, 20),
 	})
 	if err != nil {
 		return "", nil, err
 	}
 	items := make([]map[string]any, 0, len(list.Items))
 	for _, it := range list.Items {
-		row := map[string]any{"id": it.ID, "title": it.Title, "servings": it.Servings}
+		row := map[string]any{"id": it.ID, "title": it.Title, "servings": it.Servings, "dish_type": it.DishType, "protein_kind": it.ProteinKind}
 		if it.TotalMin != nil {
 			row["total_min"] = *it.TotalMin
+		}
+		if it.Fiber != nil {
+			row["fiber_g"] = *it.Fiber
+		}
+		if it.Protein != nil {
+			row["protein_g"] = *it.Protein
+		}
+		if it.Kcal != nil {
+			row["kcal"] = *it.Kcal
+		}
+		if it.Cuisine != nil {
+			row["cuisine"] = *it.Cuisine
 		}
 		items = append(items, row)
 	}
 	return compactVoiceResult(map[string]any{"items": items}), nil, nil
+}
+
+func voiceToolPlanRegenerateDay(ctx context.Context, call *voiceToolCall, args json.RawMessage) (string, *Proposal, error) {
+	var in struct {
+		Day string `json:"day"`
+	}
+	if err := decodeVoiceToolArgs(args, &in); err != nil {
+		return "", nil, err
+	}
+	day := strings.TrimSpace(in.Day)
+	if day == "" {
+		return "", nil, errors.New("day обязателен (YYYY-MM-DD)")
+	}
+	screen := call.screen
+	proposal, err := call.svc.ProposeRegenerateDay(ctx, call.userID, call.workspace, day, "voice", &screen)
+	if err != nil {
+		return "", nil, err
+	}
+	result := compactVoiceResult(map[string]any{
+		"id": proposal.ID, "status": proposal.Status,
+		"ops_count": len(proposal.Ops),
+		"note": "Предложение показано человеку карточкой; он примет или отклонит его кнопкой. После принятия заменённые блюда можно вернуть одним тапом по запасным вариантам слота.",
+	})
+	return result, &proposal, nil
 }
 
 func voiceToolRecipeGet(ctx context.Context, call *voiceToolCall, args json.RawMessage) (string, *Proposal, error) {
@@ -508,6 +563,8 @@ func voiceToolPrefsGet(ctx context.Context, call *voiceToolCall, args json.RawMe
 	return compactVoiceResult(map[string]any{
 		"timezone": prefs.Timezone, "equipment": prefs.Equipment,
 		"servings": prefs.Servings, "cuisines_prefer": prefs.CuisinesPrefer,
+		"planner_instructions": prefs.PlannerInstructions,
+		"weekday_max_min": prefs.WeekdayMaxMin, "weekend_max_min": prefs.WeekendMaxMin, "breakfast_max_min": prefs.BreakfastMaxMin,
 		"mine": map[string]any{
 			"allergens": mine.Allergens, "never": names(mine.Never),
 			"dislike": names(mine.Dislike), "notes": notes,

@@ -173,6 +173,7 @@ reverse proxy (в бэклоге — `docs/PLAN.md` §7).
 | `food_import_url` | Рецепт по ссылке | изменяет |
 | `food_pantry_list` | Продукты дома | только чтение |
 | `food_plan_get` | План недели | только чтение |
+| `food_plan_regenerate_day` | Пересобрать день | изменяет |
 | `food_plan_suggest` | Кандидаты в план | только чтение |
 | `food_prefs_get` | Настройки | только чтение |
 | `food_propose` | Предложить изменения | изменяет |
@@ -5454,6 +5455,79 @@ Change the quantity, priority, note or status of a wish list entry. Omitted fiel
 }
 ```
 
+### `food_plan_regenerate_day`
+
+Пересобрать день
+
+Предложить пересборку одного дня плана целиком: подборщик заново выбирает блюда дня, и создаётся pending-предложение из plan.set (ничего не применяется до подтверждения человеком, как у food_propose). Для одного слота используйте food_propose с plan.set.
+
+**Доступ:** изменяет. Каждый вызов создаёт новое состояние.
+
+**Входная схема**
+
+```json
+{
+  "additionalProperties": false,
+  "properties": {
+    "day": {
+      "description": "день YYYY-MM-DD, который пересобираем",
+      "type": "string"
+    },
+    "space": {
+      "description": "id или название пространства «Покушать» (см. spaces_list); можно не указывать, если оно одно",
+      "type": "string"
+    }
+  },
+  "required": [
+    "day"
+  ],
+  "type": "object"
+}
+```
+
+**Выходная схема**
+
+```json
+{
+  "additionalProperties": false,
+  "properties": {
+    "apply_until": {
+      "description": "подтвердить до (RFC 3339)",
+      "type": "string"
+    },
+    "id": {
+      "description": "id предложения",
+      "type": "string"
+    },
+    "memories_count": {
+      "description": "число заметок",
+      "type": "integer"
+    },
+    "ops_count": {
+      "description": "число операций",
+      "type": "integer"
+    },
+    "personal_status": {
+      "description": "личная часть: none, pending, applied или dropped",
+      "type": "string"
+    },
+    "status": {
+      "description": "статус: pending",
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "status",
+    "personal_status",
+    "apply_until",
+    "ops_count",
+    "memories_count"
+  ],
+  "type": "object"
+}
+```
+
 ### `food_plan_suggest`
 
 Кандидаты в план
@@ -6975,12 +7049,64 @@ Change the quantity, priority, note or status of a wish list entry. Omitted fiel
       "description": "курсор следующей страницы из прошлого ответа; пусто — первая страница",
       "type": "string"
     },
+    "dish_type": {
+      "description": "тип блюда: soup, stew, main, side, salad, porridge, breakfast, bake, dessert, drink, snack, other; пусто — любой",
+      "type": "string"
+    },
+    "exclude_ingredients": {
+      "description": "продукты, которых не должно быть в рецепте; пусто — без запрета",
+      "items": {
+        "type": "string"
+      },
+      "type": [
+        "null",
+        "array"
+      ]
+    },
     "favorites_only": {
       "description": "только избранное пространства",
       "type": "boolean"
     },
+    "fiber_max": {
+      "description": "максимум клетчатки на порцию, г",
+      "type": [
+        "null",
+        "number"
+      ]
+    },
+    "fiber_min": {
+      "description": "минимум клетчатки на порцию, г",
+      "type": [
+        "null",
+        "number"
+      ]
+    },
     "have_min": {
       "description": "доля продуктов «есть дома» от 0 до 1; пусто — без фильтра",
+      "type": [
+        "null",
+        "number"
+      ]
+    },
+    "include_ingredients": {
+      "description": "продукты, которые обязаны быть в рецепте (названия справочника); пусто — любые",
+      "items": {
+        "type": "string"
+      },
+      "type": [
+        "null",
+        "array"
+      ]
+    },
+    "kcal_max": {
+      "description": "максимум килокалорий на порцию",
+      "type": [
+        "null",
+        "number"
+      ]
+    },
+    "kcal_min": {
+      "description": "минимум килокалорий на порцию",
       "type": [
         "null",
         "number"
@@ -7010,6 +7136,20 @@ Change the quantity, priority, note or status of a wish list entry. Omitted fiel
     "meal": {
       "description": "приём пищи: breakfast, lunch, dinner, snack; пусто — любой",
       "type": "string"
+    },
+    "protein_max": {
+      "description": "максимум белков на порцию, г",
+      "type": [
+        "null",
+        "number"
+      ]
+    },
+    "protein_min": {
+      "description": "минимум белков на порцию, г",
+      "type": [
+        "null",
+        "number"
+      ]
     },
     "query": {
       "description": "слова поиска по названию и продуктам; пусто — лучшие по рейтингу",

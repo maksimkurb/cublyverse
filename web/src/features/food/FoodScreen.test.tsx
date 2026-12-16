@@ -77,6 +77,11 @@ vi.mock("./data", async (importOriginal) => {
 vi.mock("../workspaces/selection", () => ({
   useCurrentWorkspace: () => ({ current: { id: "space-1", name: "Семья" } }),
 }));
+const voiceHoisted = vi.hoisted(() => ({ available: false }));
+vi.mock("./voice", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./voice")>();
+  return { ...actual, useFoodVoiceAvailable: () => voiceHoisted.available };
+});
 vi.mock("./stream", () => ({
   useFoodStream: () => undefined,
   useFoodPresence: () => [],
@@ -270,6 +275,7 @@ function renderScreen() {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  voiceHoisted.available = false;
   entrySeq = 0;
   prefsMock.mockReturnValue(castQuery(makePrefs()));
   planMock.mockReturnValue(castQuery(makePlan([])));
@@ -452,6 +458,20 @@ describe("FoodScreen week", () => {
     expect(screen.getByRole("button", { name: "Заменить на: Плов" })).toBeInTheDocument();
   });
 
+  it("shows the «Что изменить?» field with a voice button on the week screen", async () => {
+    voiceHoisted.available = true;
+    planMock.mockReturnValue(castQuery(makePlan([makeEntry()])));
+    renderScreen();
+
+    const field = screen.getByLabelText("Что изменить в плане?");
+    expect(field).toHaveAttribute("placeholder", "Что изменить? Например: убери гречку в среду");
+    const ask = screen.getByRole("button", { name: "Спросить" });
+    expect(ask).toBeDisabled();
+    fireEvent.change(field, { target: { value: "убери гречку в среду" } });
+    expect(ask).not.toBeDisabled();
+    expect(screen.getByRole("button", { name: "Сказать голосом" })).toBeInTheDocument();
+  });
+
   it("returns from the replace search to the week with the back button", async () => {
     planMock.mockReturnValue(castQuery(makePlan([makeEntry()])));
     const suggest = vi.fn().mockResolvedValue({ entry: makeEntry(), items: [makeAlternative()] });
@@ -611,6 +631,7 @@ describe("FoodScreen week", () => {
     expect(screen.queryByRole("button", { name: "Действия недели" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Голосовой ввод/ })).not.toBeInTheDocument();
     expect(screen.queryByText("Голосом")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Что изменить в плане?")).not.toBeInTheDocument();
   });
 
   it("keeps «Сегодня» as the only week-menu item away from the current week", async () => {

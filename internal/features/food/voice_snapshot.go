@@ -57,11 +57,15 @@ type voiceShoppingRow struct {
 }
 
 type voicePrefs struct {
-	Timezone  string   `json:"timezone"`
-	Equipment []string `json:"equipment"`
-	Meals     Meals    `json:"meals"`
-	Servings  int      `json:"servings"`
-	Cuisines  []string `json:"cuisines_prefer"`
+	Timezone              string   `json:"timezone"`
+	Equipment             []string `json:"equipment"`
+	Meals                 Meals    `json:"meals"`
+	Servings              int      `json:"servings"`
+	Cuisines              []string `json:"cuisines_prefer"`
+	PlannerInstructions   string   `json:"planner_instructions,omitempty"`
+	WeekdayMaxMin         int      `json:"weekday_max_min,omitempty"`
+	WeekendMaxMin         int      `json:"weekend_max_min,omitempty"`
+	BreakfastMaxMin       int      `json:"breakfast_max_min,omitempty"`
 }
 
 type voiceMine struct {
@@ -209,6 +213,8 @@ func snapPrefs(prefs Prefs) voicePrefs {
 	return voicePrefs{
 		Timezone: prefs.Timezone, Equipment: prefs.Equipment,
 		Meals: prefs.Meals, Servings: prefs.Servings, Cuisines: prefs.CuisinesPrefer,
+		PlannerInstructions: prefs.PlannerInstructions,
+		WeekdayMaxMin: prefs.WeekdayMaxMin, WeekendMaxMin: prefs.WeekendMaxMin, BreakfastMaxMin: prefs.BreakfastMaxMin,
 	}
 }
 

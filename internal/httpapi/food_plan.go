@@ -118,6 +118,34 @@ func (h *handlers) SetFoodPlanSlot(ctx context.Context, request gen.SetFoodPlanS
 	return gen.SetFoodPlanSlot200JSONResponse(planEntryToAPI(entry)), nil
 }
 
+// SwapFoodPlanSlot implements POST /api/v1/workspaces/{id}/food/plan/{day}/{slot}/swap.
+func (h *handlers) SwapFoodPlanSlot(ctx context.Context, request gen.SwapFoodPlanSlotRequestObject) (gen.SwapFoodPlanSlotResponseObject, error) {
+	principal, ok := h.principalID(ctx)
+	if !ok {
+		return gen.SwapFoodPlanSlot401JSONResponse{UnauthorizedJSONResponse: unauthorizedFood()}, nil
+	}
+	if request.Body == nil {
+		return gen.SwapFoodPlanSlot400JSONResponse(errorPayload(codeBadRequest, msgBadRequest)), nil
+	}
+	b := request.Body
+	allow := b.AllowAllergen != nil && *b.AllowAllergen
+	entry, err := h.deps.Food.SwapPlanSlot(ctx, principal, request.Id,
+		request.Day.Format("2006-01-02"), string(request.Slot),
+		b.RecipeId, &b.Version, allow)
+	if err != nil {
+		switch status, code, message, current := planFailure(err); status {
+		case http.StatusBadRequest:
+			return gen.SwapFoodPlanSlot400JSONResponse(errorPayload(code, message)), nil
+		case http.StatusNotFound:
+			return gen.SwapFoodPlanSlot404JSONResponse{NotFoundJSONResponse: notFoundFoodCode(code, message)}, nil
+		case http.StatusConflict:
+			return gen.SwapFoodPlanSlot409JSONResponse{ConflictJSONResponse: planConflict(code, message, current)}, nil
+		}
+		return nil, err
+	}
+	return gen.SwapFoodPlanSlot200JSONResponse(planEntryToAPI(entry)), nil
+}
+
 // ClearFoodPlanSlot implements DELETE /api/v1/workspaces/{id}/food/plan/{day}/{slot}.
 func (h *handlers) ClearFoodPlanSlot(ctx context.Context, request gen.ClearFoodPlanSlotRequestObject) (gen.ClearFoodPlanSlotResponseObject, error) {
 	principal, ok := h.principalID(ctx)

@@ -2263,7 +2263,9 @@ export interface paths {
          *     cooked entry keeps the portions of all its days); occupied slots are
          *     skipped and the week is never crossed. More than 3 is `400`.
          *     Replacing or deleting a cooked dish turns its leftovers into ordinary
-         *     dishes. Session only: a personal access token gets `403`.
+         *     dishes. A replaced dish becomes the first of the slot ready-made
+         *     `alternatives`, so it can be swapped back in one tap. Session only:
+         *     a personal access token gets `403`.
          */
         put: operations["setFoodPlanSlot"];
         post?: never;
@@ -2277,6 +2279,49 @@ export interface paths {
          *     a personal access token gets `403`.
          */
         delete: operations["clearFoodPlanSlot"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{id}/food/plan/{day}/{slot}/swap": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+                /** @description Calendar day of the slot (`YYYY-MM-DD`). */
+                day: string;
+                /** @description Meal slot of the day. */
+                slot: components["schemas"]["FoodMeal"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Swap a plan slot to one of its ready-made alternatives
+         * @description Replaces the standing dish by one of the entry `alternatives` in one
+         *     tap. The portions of one day and the cook-ahead are preserved: a
+         *     dish cooked for several days ("варим ещё") recreates its leftovers
+         *     on the same days with the new dish, unless a leftover day is already
+         *     cooked or skipped history, in which case the old leftovers stay
+         *     ordinary dishes and the new ones are placed into following empty
+         *     slots. The replaced dish becomes the first alternative, so swapping
+         *     back is the same one tap. A recipe that is not among the stored
+         *     alternatives is `400`; a stale `version` and a cooked, skipped or
+         *     leftover slot are `409 plan_changed` with the fresh entry in
+         *     `current` (a leftover is changed together with its cooked dish).
+         *     An alternative that became unsafe for somebody since generation is
+         *     refused with `409 unsafe_recipe`, unless `allow_allergen: true`.
+         *     Session only: a personal access token gets `403`.
+         */
+        post: operations["swapFoodPlanSlot"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -4456,6 +4501,35 @@ export interface components {
              *     recipe without one or a deleted recipe.
              */
             photo: string | null;
+            /**
+             * @description Ready-made swap options of the slot (at most two), computed when
+             *     the week was generated (or lazily on read for older entries):
+             *     one tap swaps the standing dish for one of them, and the
+             *     replaced dish becomes the first option, so swapping back is one
+             *     tap too. Empty for leftovers, cooked and skipped entries and
+             *     slots never planned.
+             */
+            alternatives: components["schemas"]["FoodPlanSwapOption"][];
+        };
+        /** @description One ready-made replacement of a plan slot. */
+        FoodPlanSwapOption: {
+            /** @description Id of the alternative recipe. */
+            recipe_id: string;
+            /** @description Title of the alternative dish. */
+            title: string;
+            /** @description Minutes to cook; `null` when unknown. */
+            total_min: number | null;
+            /** @description Same photo rules as `FoodPlanEntry.photo`. */
+            photo: string | null;
+        };
+        /** @description One-tap swap of a plan slot to one of its ready-made alternatives. */
+        FoodPlanSwap: {
+            /** @description Id of one of the entry `alternatives` (a recipe outside the list is `400`). */
+            recipe_id: string;
+            /** @description Version the client read; a stale version is `409 plan_changed` with the fresh entry in `current`. */
+            version: number;
+            /** @description Swap even when the alternative became unsafe for somebody ("всё равно поставить", people only); otherwise `409 unsafe_recipe`. */
+            allow_allergen?: boolean;
         };
         /** @description Balance of the week over the dishes with `status = planned`. */
         FoodPlanSummary: {
@@ -10253,6 +10327,53 @@ export interface operations {
                 content?: never;
             };
             /** @description The day or slot is invalid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    swapFoodPlanSlot: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+                /** @description Calendar day of the slot (`YYYY-MM-DD`). */
+                day: string;
+                /** @description Meal slot of the day. */
+                slot: components["schemas"]["FoodMeal"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FoodPlanSwap"];
+            };
+        };
+        responses: {
+            /** @description The entry after the swap, with the refreshed alternatives. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoodPlanEntry"];
+                };
+            };
+            /** @description The day, slot or recipe is invalid, or the recipe is not a stored alternative. */
             400: {
                 headers: {
                     [name: string]: unknown;

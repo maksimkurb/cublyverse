@@ -190,7 +190,7 @@ MCP-инструменты с аргументом `space`, свой `Service.Re
 | `food_member_prefs` | `workspace_id`, `user_id`, `allergens[]`, `never_ingredients[]`, `dislike_ingredients[]`, `notes jsonb`, `notify jsonb`, `onboarded_at NULL`, `updated_at` | PK `(workspace_id, user_id)`. Личная часть опроса — пока `onboarded_at` пуст. |
 | `food_recipe_feedback` | `workspace_id`, `recipe_id`, `user_id`, `stars NULL`, `never_suggest`, `reason NULL`, `note NULL`, `updated_at` | PK `(workspace_id, recipe_id, user_id)`. `stars` и `never_suggest` видны всем участникам, `reason` и `note` — только автору (FR-COLLAB-5). |
 | `food_favorites` | `workspace_id`, `recipe_id`, `added_by`, `added_at` | PK `(workspace_id, recipe_id)`. |
-| `food_plan_entries` | `id`, `workspace_id`, `day date`, `slot`, `recipe_id NULL`, `title_snapshot`, `servings`, `cook_mode`, `leftover_of NULL`, `status`, `version`, `updated_by`, `updated_at` | Уникальный `(workspace_id, day, slot)`. `cook_mode` ∈ `cook`, `leftover`. `status` ∈ `planned`, `cooked`, `skipped`. `leftover_of → food_plan_entries(id) ON DELETE SET NULL`. |
+| `food_plan_entries` | `id`, `workspace_id`, `day date`, `slot`, `recipe_id NULL`, `title_snapshot`, `servings`, `cook_mode`, `leftover_of NULL`, `status`, `version`, `alternatives jsonb`, `updated_by`, `updated_at` | Уникальный `(workspace_id, day, slot)`. `cook_mode` ∈ `cook`, `leftover`. `status` ∈ `planned`, `cooked`, `skipped`. `leftover_of → food_plan_entries(id) ON DELETE SET NULL`. `alternatives` (00047) — до двух id готовых запасных рецептов слота (§4); заменённое блюдо становится первым. |
 | `food_plan_comments` | `id`, `workspace_id`, `day`, `slot NULL`, `user_id`, `text`, `created_at` | Индекс `(workspace_id, day)`. |
 | `food_pantry_items` | `id`, `workspace_id`, `ingredient_id NULL`, `name`, `qty NULL`, `unit NULL`, `level`, `location`, `expires_on NULL`, `purchase_id NULL`, `updated_by`, `updated_at` | `level` ∈ `have`, `low`, `out`. `location` ∈ `fridge`, `freezer`, `pantry`. `qty ≥ 0`. `purchase_id → food_purchases ON DELETE SET NULL`. |
 | `food_shopping_manual` | `id`, `workspace_id`, `week`, `ingredient_id NULL`, `name`, `qty NULL`, `unit NULL`, `added_by`, `origin`, `created_at`, `updated_at` | `origin` ∈ `manual`, `voice`, `agent`. `qty ≥ 0`. |
@@ -734,6 +734,28 @@ and return only the corrected JSON.» Вторая неудача отбрасы
 6. **Замены** (`alternatives`): три лучших кандидата слота с разными
    `protein_kind`, если возможно. Компоненты-тесто исключены; недельные
    потолки семейства и мучного к заменам не применяются.
+
+**Готовые запасные варианты слота** (`food_plan_entries.alternatives`,
+00047). У каждого заполненного слота завтрака/обеда/ужина хранятся до двух
+запасных рецептов (`PlanSwapOptionsCount = 2`), чтобы заменить блюдо можно
+было в один тап с экрана недели. При генерации варианты считаются сразу:
+ИИ-планировщик предлагает их вместе с назначениями (те же проверки: пачка,
+тип блюда, лимит времени, не тесто, группа не занята в неделе; пожелания
+семьи учитываются), а детерминированный подбор добирает недостающие из
+ранжированных кандидатов — блюдо не из уже стоящей недели, сначала разные
+`protein_kind`. Без ИИ — чисто детерминированно. Ответ `GET /plan` отдаёт
+варианты с `id`, названием, минутами и фото (разрешаются одним запросом на
+неделю). Записи, запланированные до колонки, получают варианты лениво при
+первом чтении недели (один пул на все пустые слоты, результат сохраняется).
+`POST /plan/{day}/{slot}/swap` меняет блюдо на вариант с сохранением
+порций одного дня и варки впрок (остатки пересоздаются на тех же днях,
+если все ещё `planned`; история `cooked`/`skipped` не трогается — тогда
+старые остатки становятся обычными, а новые встанут в следующие пустые
+слоты); заменённое блюдо становится первым вариантом — обратный свап тем
+же тапом. Ручная замена (`PUT`, применение предложения) делает то же с
+заменяемым блюдом. У `leftover`, `cooked`, `skipped` и `snack` вариантов
+нет; небезопасный вариант — `409 unsafe_recipe` без `allow_allergen`, как
+обычная ручная постановка.
 
 `POST /plan/generate` записывает план: `mode = empty` заполняет только пустые
 слоты, `mode = all` заменяет записи `planned`; `cooked` и `skipped` не
@@ -1477,6 +1499,7 @@ STT и паре агента. Параметры потоковой сегмен
 | `POST /plan/{day}/{slot}/cooked` `{writeoff: [{pantry_id, action, qty?}], version?, op_id?, confirm_unsafe?}` | Приготовлено: `status = cooked`; `action` ∈ `subtract` (по умолчанию количество из рецепта в единице «Дома»; не переводится — ставится `low`), `low`, `out`, `remove`. Запись уже `cooked` или устаревший `version` — `409`, списание не повторяется; повтор с тем же `op_id` (вид `plan.cooked`) возвращает текущую запись. `pantry_id` не из «Дома» пространства — `409 pantry_changed`, ничего не меняется; пустой `writeoff` — без списания. У `leftover` списания нет. |
 | `GET /plan/{day}/{slot}/writeoff` | Список к списанию для стоящего блюда: строки «Дома» пространства, сопоставленные с ингредиентами блюда, с предложенным `subtract` и количеством в единице строки (`need_qty`/`need_unit` в масштабе порций записи; не пересчитывается — `null`). Пустой слот — `404 row_deleted`; у `leftover` и записи без рецепта список пуст. |
 | `POST /plan/{day}/{slot}/alternatives` | Три замены с причинами. |
+| `POST /plan/{day}/{slot}/swap` `{recipe_id, version, allow_allergen?}` | Замена в один тап на готовый вариант слота из `alternatives` записи плана: порции дня и варка впрок сохраняются, заменённое блюдо становится первым вариантом. Рецепт не из вариантов — `400`; устаревший `version`, `cooked`/`skipped`/`leftover` — `409 plan_changed`; небезопасный вариант — `409 unsafe_recipe` без `allow_allergen`. |
 | `POST /plan/generate` `{week, mode: empty\|all, seed?}` | Запустить асинхронную сборку недели (§4) и ответить `202` с заданием. Одна `running`-задача на пространство+неделю: повторный `POST`, пока идёт, возвращает ту же задачу. Перед записью удаляет запланированные записи слотов, которых больше нет в пословном расписании дня (и запланированные остатки удалённого сваренного блюда); перекусы (`snack`) не создаёт и не удаляет. |
 | `GET /plan/generate/{job_id}` | Состояние задачи: `status` (`running`/`done`/`error`), этап по-русски, `progress` 0..1, `agent_used`/`agent_rounds`; завершение шлёт обычный `change` плана по SSE. |
 | `GET /plan/generate/current?week=` | Последняя задача недели (сначала `running`) — возобновить опрос после повторного открытия. |

@@ -68,11 +68,13 @@ const (
 	agentBatchTotal     = 180
 )
 
-// agentAssignment is one slot the agent filled.
+// agentAssignment is one slot the agent filled, with up to two ready-made
+// alternatives for the same slot (validated like the assignment itself).
 type agentAssignment struct {
-	Day      string `json:"day"`
-	Slot     string `json:"slot"`
-	RecipeID string `json:"recipe_id"`
+	Day          string   `json:"day"`
+	Slot         string   `json:"slot"`
+	RecipeID     string   `json:"recipe_id"`
+	Alternatives []string `json:"alternatives"`
 }
 
 // agentReply is the parsed answer of one planning round.
@@ -167,7 +169,7 @@ const agentPlannerSystem = `You distribute recipes over week slots. Reply with O
 Assign ONE recipe_id per listed slot, only ids from the candidate list, never invent ids.
 Dish type must fit the slot: breakfast = breakfast/porridge/sandwich-snack only and within the slot limit (unknown minutes fits breakfast only for a favourite or known-liked dish); lunch = soup/stew/main; dinner = main/stew; snack = snack/salad/bake/dessert/drink. Respect each slot limit in minutes.
 Prefer variety: same family at most once if possible, floury lunch+dinner dishes at most 2, at least 2 lunch soups, fish and legume at least once each, higher rating preferred.
-Fill EVERY listed slot from this batch whenever any candidate fits it — variety rules above are preferences, not reasons to leave a slot empty. Answer: {"assignments":[{"day":"YYYY-MM-DD","slot":"breakfast","recipe_id":"uuid"}],"need_more":false}. Use {"need_more":true,"reason":"..."} only when some slot has NO fitting candidate in this batch.`
+Fill EVERY listed slot from this batch whenever any candidate fits it — variety rules above are preferences, not reasons to leave a slot empty. For each assignment also propose up to TWO ready-made alternatives in its "alternatives" array: other ids from this batch that would fit the same slot (same type and limit rules, respecting household_instructions when given), different dishes, not assigned to any other slot — the family swaps to one of them in one tap. Answer: {"assignments":[{"day":"YYYY-MM-DD","slot":"breakfast","recipe_id":"uuid","alternatives":["uuid","uuid"]}],"need_more":false}. Use {"need_more":true,"reason":"..."} only when some slot has NO fitting candidate in this batch.`
 
 // parseAgentReply parses one agent answer defensively: code fences and
 // surrounding prose (despite JSON mode) are stripped.
@@ -199,10 +201,10 @@ func parseAgentReply(content string) (agentReply, error) {
 // the accepted assignments as pinned kept entries for suggest.Plan. used is
 // true when at least one round returned a usable JSON answer; rounds counts
 // the calls made. Any failure stops the rounds silently (fallback).
-func (s *Service) agentPlan(ctx context.Context, in suggest.Input, prefs Prefs, cands []suggest.Candidate, progress ProgressFunc) ([]suggest.Kept, bool, int) {
+func (s *Service) agentPlan(ctx context.Context, in suggest.Input, prefs Prefs, cands []suggest.Candidate, progress ProgressFunc) ([]suggest.Kept, map[swapKey][]string, bool, int) {
 	slots := fillableSlots(in)
 	if len(slots) == 0 || len(cands) == 0 {
-		return nil, false, 0
+		return nil, nil, false, 0
 	}
 	byID := map[string]suggest.Candidate{}
 	byGroup := map[string]suggest.Candidate{}
@@ -296,6 +298,8 @@ func (s *Service) agentPlan(ctx context.Context, in suggest.Input, prefs Prefs, 
 	}
 	offsets := map[string]int{}
 	accepted := map[[2]any]bool{}
+	agentAlts := map[swapKey][]string{}
+	altReserved := map[string]bool{}
 	var pinned []suggest.Kept
 	sent := map[string]bool{}
 	dropped := map[string]int{}
@@ -443,6 +447,63 @@ func (s *Service) agentPlan(ctx context.Context, in suggest.Input, prefs Prefs, 
 				Day: sl.Day, Meal: sl.Meal, Group: c.Group, Protein: c.Protein,
 				Status: "planned", RecipeID: c.ID, Pinned: true,
 			})
+			// Ready-made alternatives of this slot: validated exactly like
+			// the assignment (sent candidate, dish type, time limit, not
+			// dough, not already standing in the week), plus not reserved
+			// as an alternative of another slot. Invalid ones drop out
+			// silently; the deterministic ranking fills up later.
+			var alts []string
+			altGroups := map[string]bool{}
+			for _, altID := range a.Alternatives {
+				if len(alts) >= PlanSwapOptionsCount {
+					break
+				}
+				ac, ok := byID[altID]
+				if !ok || !sent[altID] || altID == c.ID || altGroups[ac.Group] {
+					dropped["alt"]++
+					continue
+				}
+				if suggest.IsDoughComponent(ac.Title) || !suggest.FitsMeal(ac, sl.Meal) {
+					dropped["alt"]++
+					continue
+				}
+				if sl.Meal == MealBreakfast && ac.TotalMin == nil && !ac.Favorite && ac.Known <= 0 {
+					dropped["alt"]++
+					continue
+				}
+				if ac.TotalMin != nil && *ac.TotalMin > sl.Limit {
+					dropped["alt"]++
+					continue
+				}
+				if !ac.Favorite {
+					if ac.Group == c.Group || usedGroups[ac.Group] || altReserved[ac.Group] {
+						dropped["alt"]++
+						continue
+					}
+					cat := agentMealCategory(sl.Meal)
+					famOver := false
+					for _, fk := range suggest.FamilyKeys(ac) {
+						if families[cat][fk] >= 2 {
+							famOver = true
+							break
+						}
+					}
+					if famOver {
+						dropped["alt"]++
+						continue
+					}
+					if (sl.Meal == MealLunch || sl.Meal == MealDinner) && suggest.IsFloury(ac) && floury >= 3 {
+						dropped["alt"]++
+						continue
+					}
+				}
+				altGroups[ac.Group] = true
+				altReserved[ac.Group] = true
+				alts = append(alts, altID)
+			}
+			if len(alts) > 0 {
+				agentAlts[swapKey{day: a.Day, slot: a.Slot}] = alts
+			}
 		}
 		// Next round when slots remain (need_more or not): the loop takes the
 		// next batch, or stops when the pools are exhausted.
@@ -451,7 +512,7 @@ func (s *Service) agentPlan(ctx context.Context, in suggest.Input, prefs Prefs, 
 	if len(dropped) > 0 {
 		slog.Info("food agent planner: assignments dropped", slog.Any("reasons", dropped))
 	}
-	return pinned, used, rounds
+	return pinned, agentAlts, used, rounds
 }
 
 // Note: agent errors carry only a status/kind by construction (agent

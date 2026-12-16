@@ -3941,7 +3941,9 @@ paths:
         cooked entry keeps the portions of all its days); occupied slots are
         skipped and the week is never crossed. More than 3 is `400`.
         Replacing or deleting a cooked dish turns its leftovers into ordinary
-        dishes. Session only: a personal access token gets `403`.
+        dishes. A replaced dish becomes the first of the slot ready-made
+        `alternatives`, so it can be swapped back in one tap. Session only:
+        a personal access token gets `403`.
       security:
         - bearerAuth: []
         - cookieAuth: []
@@ -4000,6 +4002,73 @@ paths:
           description: The slot is empty.
         "400":
           description: The day or slot is invalid.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /workspaces/{id}/food/plan/{day}/{slot}/swap:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+      - name: day
+        in: path
+        required: true
+        description: Calendar day of the slot (`YYYY-MM-DD`).
+        schema:
+          type: string
+          format: date
+      - name: slot
+        in: path
+        required: true
+        description: Meal slot of the day.
+        schema:
+          $ref: "#/components/schemas/FoodMeal"
+    post:
+      operationId: swapFoodPlanSlot
+      tags:
+        - food
+      summary: Swap a plan slot to one of its ready-made alternatives
+      description: |
+        Replaces the standing dish by one of the entry `alternatives` in one
+        tap. The portions of one day and the cook-ahead are preserved: a
+        dish cooked for several days ("варим ещё") recreates its leftovers
+        on the same days with the new dish, unless a leftover day is already
+        cooked or skipped history, in which case the old leftovers stay
+        ordinary dishes and the new ones are placed into following empty
+        slots. The replaced dish becomes the first alternative, so swapping
+        back is the same one tap. A recipe that is not among the stored
+        alternatives is `400`; a stale `version` and a cooked, skipped or
+        leftover slot are `409 plan_changed` with the fresh entry in
+        `current` (a leftover is changed together with its cooked dish).
+        An alternative that became unsafe for somebody since generation is
+        refused with `409 unsafe_recipe`, unless `allow_allergen: true`.
+        Session only: a personal access token gets `403`.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FoodPlanSwap"
+      responses:
+        "200":
+          description: The entry after the swap, with the refreshed alternatives.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FoodPlanEntry"
+        "400":
+          description: The day, slot or recipe is invalid, or the recipe is not a stored alternative.
           content:
             application/json:
               schema:
@@ -7718,6 +7787,7 @@ components:
         - missing_equipment
         - warning
         - photo
+        - alternatives
       properties:
         id:
           type: string
@@ -7779,6 +7849,62 @@ components:
             placeholder for a catalogue recipe without a stored photo, a
             signed imageproxy address for a stored photo, `null` for a space
             recipe without one or a deleted recipe.
+        alternatives:
+          type: array
+          maxItems: 2
+          items:
+            $ref: '#/components/schemas/FoodPlanSwapOption'
+          description: |
+            Ready-made swap options of the slot (at most two), computed when
+            the week was generated (or lazily on read for older entries):
+            one tap swaps the standing dish for one of them, and the
+            replaced dish becomes the first option, so swapping back is one
+            tap too. Empty for leftovers, cooked and skipped entries and
+            slots never planned.
+
+    FoodPlanSwapOption:
+      type: object
+      additionalProperties: false
+      description: One ready-made replacement of a plan slot.
+      required:
+        - recipe_id
+        - title
+        - total_min
+        - photo
+      properties:
+        recipe_id:
+          type: string
+          description: Id of the alternative recipe.
+        title:
+          type: string
+          description: Title of the alternative dish.
+        total_min:
+          type: integer
+          nullable: true
+          description: Minutes to cook; `null` when unknown.
+        photo:
+          type: string
+          nullable: true
+          description: Same photo rules as `FoodPlanEntry.photo`.
+
+    FoodPlanSwap:
+      type: object
+      additionalProperties: false
+      description: One-tap swap of a plan slot to one of its ready-made alternatives.
+      required:
+        - recipe_id
+        - version
+      properties:
+        recipe_id:
+          type: string
+          description: Id of one of the entry `alternatives` (a recipe outside the list is `400`).
+        version:
+          type: integer
+          minimum: 1
+          description: Version the client read; a stale version is `409 plan_changed` with the fresh entry in `current`.
+        allow_allergen:
+          type: boolean
+          description: Swap even when the alternative became unsafe for somebody ("всё равно поставить", people only); otherwise `409 unsafe_recipe`.
 
     FoodPlanSummary:
       type: object

@@ -31,6 +31,12 @@ func PlanEntryToAPI(e PlanEntry) gen.FoodPlanEntry {
 	for _, m := range e.UnsafeFor {
 		unsafeFor = append(unsafeFor, gen.FoodRecipeUnsafeMember{UserId: m.UserID, DisplayName: m.DisplayName})
 	}
+	alts := make([]gen.FoodPlanSwapOption, 0, len(e.Alternatives))
+	for _, a := range e.Alternatives {
+		alts = append(alts, gen.FoodPlanSwapOption{
+			RecipeId: a.RecipeID, Title: a.Title, TotalMin: a.TotalMin, Photo: a.Photo,
+		})
+	}
 	return gen.FoodPlanEntry{
 		Id: e.ID, Day: openapi_types.Date{Time: day}, Slot: gen.FoodMeal(e.Slot),
 		RecipeId: e.RecipeID, Title: e.Title, Servings: e.Servings,
@@ -38,7 +44,7 @@ func PlanEntryToAPI(e PlanEntry) gen.FoodPlanEntry {
 		Status: gen.FoodPlanEntryStatus(e.Status), Version: e.Version,
 		OffSchedule: e.OffSchedule, UnsafeFor: unsafeFor,
 		MissingEquipment: append([]string{}, e.MissingEquipment...), Warning: e.Warning,
-		Photo: e.Photo,
+		Photo: e.Photo, Alternatives: alts,
 	}
 }
 

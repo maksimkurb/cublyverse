@@ -850,6 +850,20 @@ func (s *Service) applyOpTx(ctx context.Context, q *db.Queries, wid, authorID, a
 		}); err != nil {
 			return nil, nil, fmt.Errorf("update plan entry: %w", err)
 		}
+		// The replaced dish becomes the first ready-made swap option, so
+		// an applied proposal can be undone by one tap on the slot.
+		replaced := ""
+		if row.RecipeID.Valid {
+			replaced = workspace.FormatID(row.RecipeID)
+		}
+		newAlts := withReplacedAhead(parseSwapIDs(row.Alternatives), replaced, workspace.FormatID(rid))
+		raw, err := encodeSwapIDs(newAlts)
+		if err != nil {
+			return nil, nil, err
+		}
+		if _, err := q.SetFoodPlanEntryAlternatives(ctx, db.SetFoodPlanEntryAlternativesParams{ID: row.ID, Alternatives: raw}); err != nil {
+			return nil, nil, fmt.Errorf("store swap options: %w", err)
+		}
 		return map[string]bool{NotifyPlan: true}, nil, nil
 	case OpPlanClear:
 		day, _ := parsePlanDay(*op.Day)

@@ -213,6 +213,13 @@ SELECT r.id, r.source, r.image_url
 FROM food_recipes r
 WHERE r.id = ANY(sqlc.arg(ids)::uuid[]);
 
+-- name: FoodRecipesBriefByIDs :many
+-- Brief facts of many recipes at once (title, time, photo inputs) for the
+-- ready-made swap options of plan entries: one query for the whole week.
+SELECT r.id, r.title, r.total_min, r.source, r.image_url
+FROM food_recipes r
+WHERE r.id = ANY(sqlc.arg(ids)::uuid[]);
+
 -- name: FoodRecipeCardLines :many
 -- Ingredient lines of the card with what the reference table says about each
 -- recognised ingredient.

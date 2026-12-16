@@ -368,6 +368,14 @@ export function useSetFoodPlanSlot() {
   });
 }
 
+/** One-tap swap of a slot to one of its ready-made alternatives. */
+export function useSwapFoodPlanSlot() {
+  const queryClient = useQueryClient();
+  return $api.useMutation("post", "/workspaces/{id}/food/plan/{day}/{slot}/swap", {
+    onSuccess: () => invalidateFood(queryClient),
+  });
+}
+
 /** Clears a slot; deleting a cooked dish turns its leftovers into dishes. */
 export function useClearFoodPlanSlot() {
   const queryClient = useQueryClient();

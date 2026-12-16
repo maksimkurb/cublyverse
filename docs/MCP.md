@@ -5283,6 +5283,38 @@ Change the quantity, priority, note or status of a wish list entry. Omitted fiel
       "items": {
         "additionalProperties": false,
         "properties": {
+          "alternatives": {
+            "description": "готовые запасные варианты слота (до двух): замена в один тап, заменённое блюдо становится первым вариантом",
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "recipe_id": {
+                  "description": "id запасного рецепта",
+                  "type": "string"
+                },
+                "title": {
+                  "description": "название запасного блюда",
+                  "type": "string"
+                },
+                "total_min": {
+                  "description": "минут на приготовление",
+                  "type": [
+                    "null",
+                    "integer"
+                  ]
+                }
+              },
+              "required": [
+                "recipe_id",
+                "title"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
           "cook_mode": {
             "description": "cook или leftover",
             "type": "string"
@@ -5482,6 +5514,38 @@ Change the quantity, priority, note or status of a wish list entry. Omitted fiel
       "additionalProperties": false,
       "description": "что сейчас в слоте; только в режиме слота",
       "properties": {
+        "alternatives": {
+          "description": "готовые запасные варианты слота (до двух): замена в один тап, заменённое блюдо становится первым вариантом",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "recipe_id": {
+                "description": "id запасного рецепта",
+                "type": "string"
+              },
+              "title": {
+                "description": "название запасного блюда",
+                "type": "string"
+              },
+              "total_min": {
+                "description": "минут на приготовление",
+                "type": [
+                  "null",
+                  "integer"
+                ]
+              }
+            },
+            "required": [
+              "recipe_id",
+              "title"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
         "cook_mode": {
           "description": "cook или leftover",
           "type": "string"

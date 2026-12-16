@@ -22,6 +22,7 @@ import {
   useSetFoodPlanSlot,
   useSkipFoodPlanSlot,
   useSuggestFoodAlternatives,
+  useSwapFoodPlanSlot,
   useFoodWriteoff,
 } from "./data";
 import { currentMonday, weekRangeLabel, zonedToday } from "./week";
@@ -54,6 +55,7 @@ vi.mock("./data", async (importOriginal) => {
     useReopenFoodPlanSlot: vi.fn(mutation),
     useMoveFoodPlanSlot: vi.fn(mutation),
     useSuggestFoodAlternatives: vi.fn(mutation),
+    useSwapFoodPlanSlot: vi.fn(mutation),
     useSetFoodFeedback: vi.fn(mutation),
     useCreateFoodComment: vi.fn(mutation),
     useDeleteFoodComment: vi.fn(mutation),
@@ -109,6 +111,7 @@ const skipMock = vi.mocked(useSkipFoodPlanSlot);
 const reopenMock = vi.mocked(useReopenFoodPlanSlot);
 const moveMock = vi.mocked(useMoveFoodPlanSlot);
 const suggestMock = vi.mocked(useSuggestFoodAlternatives);
+const swapMock = vi.mocked(useSwapFoodPlanSlot);
 const feedbackMock = vi.mocked(useSetFoodFeedback);
 const createCommentMock = vi.mocked(useCreateFoodComment);
 const deleteCommentMock = vi.mocked(useDeleteFoodComment);
@@ -193,6 +196,7 @@ function makeEntry(overrides: Partial<FoodPlanEntry> = {}): FoodPlanEntry {
     missing_equipment: [],
     warning: null,
     photo: null,
+    alternatives: [],
     ...overrides,
   };
 }
@@ -418,6 +422,34 @@ describe("FoodScreen week", () => {
         body: { recipe_id: "recipe-2", leftover_days: 2, version: 3 },
       }),
     );
+  });
+
+  it("shows ready-made alternatives under the tile and swaps in one tap", async () => {
+    planMock.mockReturnValue(
+      castQuery(
+        makePlan([
+          makeEntry({
+            alternatives: [
+              { recipe_id: "recipe-2", title: "Щи", total_min: 30, photo: null },
+              { recipe_id: "recipe-3", title: "Плов", total_min: null, photo: null },
+            ],
+          }),
+        ]),
+      ),
+    );
+    const swap = vi.fn().mockResolvedValue(makeEntry({ recipe_id: "recipe-2", title: "Щи", version: 4 }));
+    swapMock.mockReturnValue(castMutation(swap));
+    renderScreen();
+
+    expect(screen.getByText("Или:")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Заменить на: Щи" }));
+    await waitFor(() =>
+      expect(swap).toHaveBeenCalledWith({
+        params: { path: { id: "space-1", day: TODAY, slot: "dinner" } },
+        body: { recipe_id: "recipe-2", version: 3 },
+      }),
+    );
+    expect(screen.getByRole("button", { name: "Заменить на: Плов" })).toBeInTheDocument();
   });
 
   it("returns from the replace search to the week with the back button", async () => {

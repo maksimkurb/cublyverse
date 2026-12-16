@@ -4983,6 +4983,40 @@ body:has(.food-voice-fab) .cv-toasts {
   overflow-wrap: anywhere;
 }
 
+/* Ready-made swap options under a week tile («Или: …»): compact chips. */
+.food-tile__alts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px 8px 66px;
+}
+
+.food-tile__alts-label {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.food-tile__alt {
+  max-width: 100%;
+  padding: 4px 10px;
+  min-height: 32px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--track);
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  text-align: left;
+  cursor: pointer;
+}
+
+.food-tile__alt:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
 .food-tile:active,
 .food-recipe__main:active {
   background: var(--track);

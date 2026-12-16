@@ -309,6 +309,12 @@ type foodPlanGetInput struct {
 	Week string `json:"week,omitempty" jsonschema:"понедельник недели YYYY-MM-DD; пусто — текущая неделя"`
 }
 
+type foodPlanSwapOption struct {
+	RecipeID string `json:"recipe_id" jsonschema:"id запасного рецепта"`
+	Title    string `json:"title" jsonschema:"название запасного блюда"`
+	TotalMin *int   `json:"total_min,omitempty" jsonschema:"минут на приготовление"`
+}
+
 type foodPlanEntry struct {
 	Day         string             `json:"day" jsonschema:"день YYYY-MM-DD"`
 	Slot        string             `json:"slot" jsonschema:"приём пищи"`
@@ -321,6 +327,7 @@ type foodPlanEntry struct {
 	OffSchedule bool               `json:"off_schedule" jsonschema:"слот вне расписания"`
 	UnsafeFor   []foodUnsafeMember `json:"unsafe_for" jsonschema:"участники, для которых запись небезопасна"`
 	Warning     *string            `json:"warning,omitempty" jsonschema:"предупреждение для экрана"`
+	Alternatives []foodPlanSwapOption `json:"alternatives,omitempty" jsonschema:"готовые запасные варианты слота (до двух): замена в один тап, заменённое блюдо становится первым вариантом"`
 }
 
 type foodPlanComment struct {
@@ -354,11 +361,15 @@ func foodPlanToMCP(plan WeekPlan, comments []PlanComment) foodPlanGetOutput {
 		for _, m := range e.UnsafeFor {
 			unsafeFor = append(unsafeFor, foodUnsafeMember{UserID: m.UserID, DisplayName: m.DisplayName})
 		}
+		alts := make([]foodPlanSwapOption, 0, len(e.Alternatives))
+		for _, a := range e.Alternatives {
+			alts = append(alts, foodPlanSwapOption{RecipeID: a.RecipeID, Title: a.Title, TotalMin: a.TotalMin})
+		}
 		entries = append(entries, foodPlanEntry{
 			Day: e.Day, Slot: e.Slot, RecipeID: e.RecipeID, Title: e.Title,
 			Servings: e.Servings, CookMode: e.CookMode, Status: e.Status,
 			Version: e.Version, OffSchedule: e.OffSchedule,
-			UnsafeFor: unsafeFor, Warning: e.Warning,
+			UnsafeFor: unsafeFor, Warning: e.Warning, Alternatives: alts,
 		})
 	}
 	items := make([]foodPlanComment, 0, len(comments))
@@ -759,6 +770,9 @@ func (f *Feature) mcpPlanSuggest(ctx context.Context, _ *mcp.CallToolRequest, in
 			}
 			for _, m := range alt.Entry.UnsafeFor {
 				e.UnsafeFor = append(e.UnsafeFor, foodUnsafeMember{UserID: m.UserID, DisplayName: m.DisplayName})
+			}
+			for _, a := range alt.Entry.Alternatives {
+				e.Alternatives = append(e.Alternatives, foodPlanSwapOption{RecipeID: a.RecipeID, Title: a.Title, TotalMin: a.TotalMin})
 			}
 			out.Entry = &e
 		}

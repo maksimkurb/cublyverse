@@ -340,6 +340,7 @@ type FoodPlanEntry struct {
 	Version       int32       `json:"version"`
 	UpdatedBy     pgtype.UUID `json:"updated_by"`
 	UpdatedAt     time.Time   `json:"updated_at"`
+	Alternatives  []byte      `json:"alternatives"`
 }
 
 type FoodPref struct {

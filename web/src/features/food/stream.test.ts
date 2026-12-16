@@ -73,6 +73,7 @@ function planEntry(id: string): FoodPlanEntry {
     missing_equipment: [],
     warning: null,
     photo: null,
+    alternatives: [],
   };
 }
 

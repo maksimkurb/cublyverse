@@ -6478,7 +6478,7 @@ Change the quantity, priority, note or status of a wish list entry. Omitted fiel
             ]
           },
           "name": {
-            "description": "название для shop.add и pantry.upsert",
+            "description": "название продукта без количества и веса («Картофель», не «Картофель 3шт») для shop.add и pantry.upsert",
             "type": [
               "null",
               "string"
@@ -6510,7 +6510,7 @@ Change the quantity, priority, note or status of a wish list entry. Omitted fiel
             ]
           },
           "qty": {
-            "description": "количество, 0 или больше",
+            "description": "количество числом (три → 3) отдельно от названия, 0 или больше",
             "type": [
               "null",
               "number"
@@ -6552,7 +6552,7 @@ Change the quantity, priority, note or status of a wish list entry. Omitted fiel
             ]
           },
           "unit": {
-            "description": "единица (g, kg, ml, l, pcs, tbsp, tsp, glass, pinch, clove, bunch, can, pack, packet, box, head, bottle, drop, slice, sprig)",
+            "description": "единица: pcs для штук, g, kg, ml, l, tbsp, tsp, glass, pinch, clove, bunch, can, pack, packet, box, head, bottle, drop, slice, sprig",
             "type": [
               "null",
               "string"

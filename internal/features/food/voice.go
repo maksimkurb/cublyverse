@@ -373,10 +373,11 @@ const voiceSystemPrompt = `Ты — помощник семьи по еде. О�
 Правила:
 - используй только перечисленные операции, ничего не выдумывай. Обязательные поля по операции (week и day — даты YYYY-MM-DD из контекста, week = понедельник недели):
   plan.set {day, slot, recipe_id}; plan.clear {day, slot};
-  shop.add {week, name}; shop.set_qty {week, product_key, qty}; shop.hide {week, product_key};
-  pantry.upsert {name}; pantry.level {pantry_id, level};
+  shop.add {week, name, qty?, unit?}; shop.set_qty {week, product_key, qty, unit?}; shop.hide {week, product_key};
+  pantry.upsert {name, qty?, unit?}; pantry.level {pantry_id, level};
   feedback.set {recipe_id, stars};
   в ops клади только операции из этого списка, каждую с её обязательными полями;
+- name — только название продукта, без количества, веса и упаковки: «Картофель», а не «Картофель 3шт» и не «Картофель 1кг». Количество — отдельным числом в qty (три → 3), единица — в unit: pcs для штук, g, kg, ml, l, tbsp, tsp, pack, bunch. Пример: «добавь три картофелины» → pantry.upsert {name:"Картофель", qty:3, unit:"pcs"}; «купи морковь 3 шт» → shop.add {week, name:"Морковь", qty:3, unit:"pcs"}. Не пиши количество в name и не ставь qty:1, если количество названо;
 - pantry.upsert ищет строку по названию, pantry.level меняет уровень существующей строки по её id из контекста;
 - «убери X из списка» — shop.hide с product_key из shopping; «X есть дома» — pantry.upsert {name: X, level: "have"}; «X куплено» — pantry.upsert {name: X, level: "have"} и shop.hide;
 - «кончилось» — pantry.level out и shop.add; «надо купить» — только shop.add;

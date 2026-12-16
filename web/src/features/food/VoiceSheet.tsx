@@ -41,7 +41,7 @@ import {
   type FoodVoiceWsEvent,
   type VoiceChatTurn,
 } from "./voice";
-import { formatNeed } from "./week";
+import { formatQtyTimes } from "./week";
 import type { FoodProposal, FoodProposalOp } from "../../api/client";
 
 /** Human label for an agent tool step; unknown tools stay unnamed jargon-free. */
@@ -229,7 +229,7 @@ function EditableProposalCard({
                     >
                       −
                     </button>
-                    <span className="food-step__qty">{op.qty === null || op.qty === undefined ? "—" : formatNeed(op.qty, op.unit ?? null)}</span>
+                    <span className="food-step__qty">{op.qty === null || op.qty === undefined ? "—" : formatQtyTimes(op.qty, op.unit ?? null)}</span>
                     <button
                       type="button"
                       className="food-voice__step"

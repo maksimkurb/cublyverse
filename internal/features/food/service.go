@@ -72,6 +72,9 @@ type Service struct {
 	// purely deterministic. It carries its own, longer timeout.
 	planner   voiceAgent
 	voiceLock func(ctx context.Context, userID string) (release func(), ok bool, err error)
+	// receipts resolves receipt QR codes into line items (Russian OFD API
+	// and Kazakh OFD portals). Nil answers a clear configuration error.
+	receipts receiptResolver
 	// markup is the LLM client for step markup (F2-7); nil means the module
 	// works without markup. markupLimit is the daily cap
 	// (FOOD_ENRICH_DAILY_LIMIT).

@@ -395,6 +395,44 @@ func TestProposalOpsGetDisplayNames(t *testing.T) {
 	}
 }
 
+func TestProposalNormalizesQuantityInName(t *testing.T) {
+	f := newProposalFixture(t)
+	ctx := context.Background()
+	p, err := f.food.CreateProposal(ctx, f.owner, f.space, food.ProposalInput{
+		Source: "voice",
+		Ops: []food.ProposalOp{
+			{Op: food.OpShopAdd, Week: pStr(f.monday), Name: pStr("морковь 3 шт"), Qty: pFloat(1)},
+			{Op: food.OpPantryUpsert, Name: pStr("Картофель 3шт (x1)")},
+		},
+	})
+	if err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	check := func(ops []food.ProposalOp) {
+		t.Helper()
+		if len(ops) != 2 {
+			t.Fatalf("ops = %+v, want 2", ops)
+		}
+		if ops[0].Name == nil || *ops[0].Name != "морковь" || ops[0].Qty == nil || *ops[0].Qty != 3 ||
+			ops[0].Unit == nil || *ops[0].Unit != "pcs" {
+			t.Errorf("shop.add = %+v, want name морковь qty 3 pcs", ops[0])
+		}
+		if ops[1].Name == nil || *ops[1].Name != "Картофель" || ops[1].Qty == nil || *ops[1].Qty != 3 ||
+			ops[1].Unit == nil || *ops[1].Unit != "pcs" {
+			t.Errorf("pantry.upsert = %+v, want name Картофель qty 3 pcs", ops[1])
+		}
+	}
+	check(p.Ops)
+	// An old stored proposal with the quantity still inside the name reads
+	// normalized as well.
+	f.exec(t, `UPDATE food_proposals SET ops = '[{"op":"shop.add","week":"`+f.monday+`","name":"морковь 3 шт","qty":1},{"op":"pantry.upsert","name":"Картофель 3шт (x1)"}]'::jsonb WHERE id::text = $1`, p.ID)
+	read, err := f.food.GetProposal(ctx, f.owner, f.space, p.ID)
+	if err != nil {
+		t.Fatalf("get: %v", err)
+	}
+	check(read.Ops)
+}
+
 func TestProposalPersonalFlow(t *testing.T) {
 	f := newProposalFixture(t)
 	ctx := context.Background()

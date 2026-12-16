@@ -67,7 +67,8 @@ func voiceDialogTextSystemPrompt(screen, week, speaker, snapshot string) string 
 Чтобы предложить изменения, закончи ответ одним блоком (последним в ответе; после него ничего не пиши):
 ` + "```proposal\n{\"ops\":[...],\"memories\":[...]}\n```" + `
 В блоке только ops и memories, по одному объекту на операцию, с полями её операции:
-plan.set {day, slot, recipe_id}; plan.clear {day, slot}; shop.add {week, name}; shop.set_qty {week, product_key, qty}; shop.hide {week, product_key}; pantry.upsert {name}; pantry.level {pantry_id, level}; feedback.set {recipe_id, stars}. Даты YYYY-MM-DD, week — понедельник. Recipe_id можно брать и из снимка, и из результатов поиска этого хода.
+plan.set {day, slot, recipe_id}; plan.clear {day, slot}; shop.add {week, name, qty?, unit?}; shop.set_qty {week, product_key, qty, unit?}; shop.hide {week, product_key}; pantry.upsert {name, qty?, unit?}; pantry.level {pantry_id, level}; feedback.set {recipe_id, stars}. Даты YYYY-MM-DD, week — понедельник. Recipe_id можно брать и из снимка, и из результатов поиска этого хода.
+В shop.add и pantry.upsert name — только название продукта, без количества и веса («Картофель», не «Картофель 3шт»); количество — числом в qty (три → 3), единица — в unit (pcs для штук, g, kg, ml, l, tbsp, tsp, pack, bunch). «Добавь три картофелины» → pantry.upsert {name:"Картофель", qty:3, unit:"pcs"}; не пиши количество в name и не ставь qty:1, если количество названо.
 Если изменений не надо — просто ответь текстом, без блока.
 «кончилось» — pantry.level out и shop.add; «надо купить» — только shop.add. Причины «жирно», «долго», «остро», «не люблю продукт» — это memories, а не правки.
 planner_instructions в снимке (prefs) — пожелания семьи для подбора. Учитывай их при выборе блюд и перестройке плана: они перевешивают разнообразие, но не аллергии, «не ем» и лимиты времени.

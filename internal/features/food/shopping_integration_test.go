@@ -26,7 +26,7 @@ func newShoppingFixture(t *testing.T) *shoppingFixture {
 	t.Helper()
 	e := newEnv(t)
 	e.seedReference(t)
-	e.exec(t, `INSERT INTO food_aisles (code, name, sort) VALUES ('produce', 'Овощи', 1), ('dairy', 'Молочка', 2), ('grocery', 'Бакалея', 5), ('other', 'Прочее', 99) ON CONFLICT (code) DO UPDATE SET name = excluded.name, sort = excluded.sort`)
+	e.exec(t, `INSERT INTO food_aisles (code, name, sort) VALUES ('produce', 'Овощи', 1), ('dairy', 'Молочка', 2), ('meat_fish', 'Мясо и рыба', 4), ('grocery', 'Бакалея', 5), ('other', 'Прочее', 99) ON CONFLICT (code) DO UPDATE SET name = excluded.name, sort = excluded.sort`)
 	rec := &recorder{}
 	now := time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC) // a Monday
 	f := &shoppingFixture{env: e, notifier: rec, ids: map[string]string{}, monday: time.Date(2026, 12, 14, 0, 0, 0, 0, time.UTC)}

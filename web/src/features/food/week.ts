@@ -200,6 +200,17 @@ export function formatNeed(qty: number | null, unit: string | null): string {
   return shown !== "" ? `${formatNum(qty)} ${shown}` : formatNum(qty);
 }
 
+/** Countable amount shown as «×3» (a bare number or pieces); other units as usual. */
+export function formatQtyTimes(qty: number | null, unit: string | null): string {
+  if (qty === null || qty === undefined) {
+    return "без количества";
+  }
+  if (unit === null || unit === "" || unit === "pcs") {
+    return `×${formatNum(qty)}`;
+  }
+  return formatNeed(qty, unit);
+}
+
 /** Week balance as label/text pairs for the summary block. */
 export function summaryItems(summary: FoodPlanSummary): Array<{ label: string; text: string }> {
   const total = `из ${formatNum(summary.total)}`;

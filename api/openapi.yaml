@@ -2749,6 +2749,96 @@ paths:
         "409":
           $ref: "#/components/responses/Conflict"
 
+  /workspaces/{id}/food/pantry/receipt/parse:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+    post:
+      operationId: parseFoodReceipt
+      tags:
+        - food
+      summary: Parse a receipt QR code into basic products for «Дома»
+      description: |
+        Resolves a raw receipt QR payload through public operator portals
+        without API tokens: Russian fiscal receipts via consumer.1-ofd.ru and
+        check.ofd.ru, Kazakh receipts via consumer.oofd.kz and ofd1.kz. Every
+        line item is matched to the approved reference ingredient dictionary;
+        sweets, drinks, household goods, pet food and other non-cooking lines
+        are filtered out, and the remaining base products are returned with
+        quantities for review. Nothing is stored by this call. Session only: a
+        personal access token gets `403`.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FoodReceiptParseRequest"
+      responses:
+        "200":
+          description: Basic products found in the receipt.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FoodReceiptParse"
+        "400":
+          description: The QR payload is empty, unrecognised or the receipt was not found or could not be fetched.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /workspaces/{id}/food/pantry/receipt/apply:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+    post:
+      operationId: applyFoodReceipt
+      tags:
+        - food
+      summary: Add reviewed receipt products to «Дома»
+      description: |
+        Adds the reviewed products of a parsed receipt to the pantry. An
+        existing row of the same ingredient in the same place receives the
+        quantity (summed when the units are equal or convertible to grams),
+        otherwise a new row is created with the place and shelf date derived
+        from the ingredient. Every item is validated before anything is
+        written. Session only: a personal access token gets `403`.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FoodReceiptApply"
+      responses:
+        "200":
+          description: How many pantry rows were created or updated.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FoodReceiptApplyResult"
+        "400":
+          description: Empty list, unknown ingredient, negative quantity or bad unit.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
   /workspaces/{id}/food/pantry/{pid}:
     parameters:
       - $ref: "#/components/parameters/WorkspaceID"
@@ -6419,6 +6509,123 @@ components:
           type: string
           format: date
           description: Default today plus `default_shelf_days`.
+
+    FoodReceiptParseRequest:
+      type: object
+      additionalProperties: false
+      description: Raw payload of a receipt QR code.
+      required:
+        - qr
+      properties:
+        qr:
+          type: string
+          maxLength: 4096
+          description: Text decoded from the receipt QR code (Russian fiscal string or Kazakh oofd.kz/ofd1.kz link).
+
+    FoodReceiptItem:
+      type: object
+      additionalProperties: false
+      description: One basic cooking product parsed from a receipt, ready for review.
+      required:
+        - ingredient_id
+        - name
+        - raw_name
+        - qty
+        - unit
+      properties:
+        ingredient_id:
+          type: string
+          description: Reference ingredient matched in the approved dictionary.
+        name:
+          type: string
+          description: Canonical ingredient name to store in "Дома".
+        raw_name:
+          type: string
+          description: Product line as written in the receipt.
+        qty:
+          type: number
+          format: double
+          description: Quantity parsed from the receipt.
+        unit:
+          type: string
+          description: Canonical unit code of `qty` (`pcs`, `kg`, `g`, `l`, `ml`).
+
+    FoodReceiptParse:
+      type: object
+      additionalProperties: false
+      description: Basic cooking products found in one receipt.
+      required:
+        - merchant
+        - date
+        - total
+        - items
+        - skipped
+      properties:
+        merchant:
+          type: string
+          description: Merchant name when the operator portal provides it.
+        date:
+          type: string
+          description: Receipt date/time as reported by the operator portal (may be empty).
+        total:
+          type: number
+          format: double
+          nullable: true
+          description: Receipt total, if known.
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/FoodReceiptItem"
+          description: Matched basic cooking products with quantities.
+        skipped:
+          type: integer
+          description: Receipt lines ignored as non-basic, non-cooking or unmatched.
+
+    FoodReceiptApplyItem:
+      type: object
+      additionalProperties: false
+      description: One reviewed receipt product to add to "Дома".
+      required:
+        - ingredient_id
+      properties:
+        ingredient_id:
+          type: string
+          description: Reference ingredient to add.
+        qty:
+          type: number
+          format: double
+          nullable: true
+          description: Quantity to add; absent or null leaves an existing quantity unchanged.
+        unit:
+          type: string
+          nullable: true
+          description: Unit code of `qty` (`pcs`, `kg`, `g`, `l`, `ml`, ...).
+
+    FoodReceiptApply:
+      type: object
+      additionalProperties: false
+      description: Reviewed receipt products to add to "Дома".
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items:
+            $ref: "#/components/schemas/FoodReceiptApplyItem"
+          description: Selected products with their quantities.
+
+    FoodReceiptApplyResult:
+      type: object
+      additionalProperties: false
+      description: Outcome of adding reviewed receipt products to "Дома".
+      required:
+        - saved
+      properties:
+        saved:
+          type: integer
+          description: Number of pantry rows created or updated.
 
     FoodPantryPatch:
       type: object

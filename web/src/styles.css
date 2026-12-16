@@ -4983,7 +4983,11 @@ body:has(.food-voice-fab) .cv-toasts {
   overflow-wrap: anywhere;
 }
 
-/* A week tile and its ready-made options: swipe sideways, the next card peeks. */
+/* A week slot and its ready-made options, swiped sideways. */
+.food-slot-swipe {
+  min-width: 0;
+}
+
 .food-swipe {
   min-width: 0;
 }
@@ -5002,12 +5006,10 @@ body:has(.food-voice-fab) .cv-toasts {
   display: none;
 }
 
+/* Each slide is a whole slot card; the next one peeks in from the side. */
 .food-swipe__card {
-  display: flex;
-  flex: 0 0 calc(100% - 28px);
-  min-width: 0;
-  border: var(--border);
-  border-radius: var(--radius);
+  flex: 0 0 calc(100% - 20px);
+  justify-content: center;
   scroll-snap-align: start;
 }
 

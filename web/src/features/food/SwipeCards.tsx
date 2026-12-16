@@ -34,7 +34,7 @@ export function SwipeCards({ label, children }: { label: string; children: React
     <div className="food-swipe" role="group" aria-label={label}>
       <div className="food-swipe__track" ref={track} onScroll={onScroll}>
         {cards.map((card, index) => (
-          <div key={index} className="food-swipe__card">
+          <div key={index} className="food-swipe__card card food-slot">
             {card}
           </div>
         ))}

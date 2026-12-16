@@ -469,11 +469,14 @@ export function WeekPanel({
     }
   }
 
+  function hasSwapCards(entry: FoodPlanEntry): boolean {
+    return entry.status === "planned" && entry.cook_mode !== "leftover" && entry.slot !== "snack" && entry.alternatives.length > 0;
+  }
+
   function renderTile(entry: FoodPlanEntry, meal: string, showDay: boolean) {
     const sub = tileSub(entry);
     const title = `${meal}${showDay ? `, ${dayMonthLabel(entry.day)}` : ""}: ${entry.title}`;
-    const showAlts =
-      entry.status === "planned" && entry.cook_mode !== "leftover" && entry.slot !== "snack" && entry.alternatives.length > 0;
+    const showAlts = hasSwapCards(entry);
     const current = (
       <div className="food-tile">
         <span className="food-tile__thumb">
@@ -557,8 +560,9 @@ export function WeekPanel({
         </li>
       );
     }
+    // With swap options the swiped slides are the cards, not the row.
     return (
-      <li key={`${day}|${slot}`} className="card food-slot">
+      <li key={`${day}|${slot}`} className={hasSwapCards(entry) ? "food-slot-swipe" : "card food-slot"}>
         {renderTile(entry, mealLabel(slot), showDay)}
         {dayComments.length > 0 && (
           <ul className="food-slot__comments" aria-label="Комментарии к слоту">

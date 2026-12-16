@@ -5028,6 +5028,43 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
 
+  /workspaces/{id}/food/proposals/{pid}/a2ui:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+      - name: pid
+        in: path
+        required: true
+        description: Id of the proposal.
+        schema:
+          type: string
+    get:
+      operationId: getFoodProposalA2UI
+      tags:
+        - food
+      summary: Proposal as an A2UI surface
+      description: |
+        One pending proposal rendered as an A2UI v1.0 `CreateSurfaceMessage`
+        with the Russian food catalog: accept/reject/edit buttons that call
+        back through the typed proposal API. Falls back to the typed card
+        when the client cannot render A2UI. Session only: a personal access
+        token gets `403`.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      responses:
+        "200":
+          description: The proposal as an A2UI surface message.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FoodProposalA2UI"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
   /workspaces/{id}/food/proposals/{pid}/apply:
     parameters:
       - $ref: "#/components/parameters/WorkspaceID"
@@ -9236,6 +9273,55 @@ components:
           type: string
           format: date-time
           description: Last change of the proposal.
+
+    FoodProposalA2UI:
+      type: object
+      additionalProperties: false
+      description: One pending proposal rendered as an A2UI v1.0 `CreateSurfaceMessage` with the Russian food catalog.
+      required:
+        - version
+        - createSurface
+      properties:
+        version:
+          type: string
+          enum: ["1.0"]
+          description: A2UI protocol version; always `1.0`.
+        createSurface:
+          type: object
+          additionalProperties: false
+          description: A2UI v1.0 createSurface payload rendered by the client.
+          required:
+            - surfaceId
+          properties:
+            surfaceId:
+              type: string
+              description: Stable id of the surface the renderer mounts.
+            catalogId:
+              type: string
+              description: Id of the food catalog the surface uses.
+            components:
+              type: array
+              description: A2UI component tree of the proposal (cards, text, buttons).
+              items:
+                type: object
+                additionalProperties: true
+                description: One A2UI component node.
+            dataModel:
+              type: object
+              additionalProperties: true
+              description: Optional data model exposed to the surface.
+            metadata:
+              type: object
+              additionalProperties: true
+              description: Optional A2UI surface metadata.
+              properties:
+                extensions:
+                  type: object
+                  additionalProperties: true
+                  description: Optional extension metadata map.
+            sendDataModel:
+              type: boolean
+              description: Whether the renderer reports the data model back.
 
     FoodProposalList:
       type: object

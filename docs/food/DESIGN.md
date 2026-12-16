@@ -1675,7 +1675,7 @@ STT и паре агента. Параметры потоковой сегмен
 | `GET /stream?week=` | Поток событий (§6). |
 | `POST /voice` | Голос (§7), ответ — поток событий. |
 | `GET /voice/ws` | Голосовой диалог по WebSocket (§7): кадры PCM и JSON-контроли туда, события AG-UI-подмножества обратно; до трёх диалогов на пользователя (старейший вытесняется), сервер раз в 15 с шлёт `CUSTOM ping`, клиент отвечает `{"type":"pong"}`; после первого pong 40 с тишины закрывают сокет и освобождают диалог (неотвечающий клиент старой сборки держится прежние 10 мин), токен — `403`, чужой `Origin` — отказ handshake. |
-| `GET /proposals?status=pending`, `GET /proposals/{pid}`, `POST /proposals/{pid}/apply`, `POST /proposals/{pid}/reject` | Предложения: список ожидающих пространства и одно. |
+| `GET /proposals?status=pending`, `GET /proposals/{pid}`, `GET /proposals/{pid}/a2ui`, `POST /proposals/{pid}/apply`, `POST /proposals/{pid}/reject` | Предложения: список/одно, A2UI-поверхность карточки (v1.0, food-каталог) и apply/reject. |
 | `POST /proposals/{pid}/apply-personal`, `POST /proposals/{pid}/drop-personal` | Личная часть (заметки, оценки) — только автор (§7). |
 
 ## 11. Альтернативы

@@ -229,7 +229,7 @@ describe("ProposalsSection", () => {
     proposalsMock.mockReturnValue(pendingQuery([makeProposal()]));
     renderWithProviders(<ProposalsSection workspaceId="space-1" />);
     expect(await screen.findByText("Предложения (1)")).toBeInTheDocument();
-    expect(screen.getByText("Заменю ужин пятницы на плов.")).toBeInTheDocument();
+    expect(await screen.findByText("Заменю ужин пятницы на плов.")).toBeInTheDocument();
   });
 
   it("renders nothing without proposals and retries on error", async () => {

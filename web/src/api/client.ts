@@ -112,6 +112,7 @@ export type FoodProposalList = components["schemas"]["FoodProposalList"];
 export type FoodProposalOp = components["schemas"]["FoodProposalOp"];
 export type FoodProposalMemory = components["schemas"]["FoodProposalMemory"];
 export type FoodProposalApply = components["schemas"]["FoodProposalApply"];
+export type FoodProposalA2UI = components["schemas"]["FoodProposalA2UI"];
 export type ApiError = components["schemas"]["Error"];
 
 /** Fetch implementation accepted by the client factory (injectable in tests). */

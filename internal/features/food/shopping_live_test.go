@@ -48,11 +48,17 @@ func TestShoppingLiveMessageClips(t *testing.T) {
 		})
 	}
 	message := ShoppingLiveMessage(ShoppingList{Week: "2026-12-14", Lines: lines}, "")
+	if err := message.Validate(); err != nil {
+		t.Fatalf("clipped message does not validate: %v", err)
+	}
 	if !strings.Contains(message.Text, "…и ещё ") || !strings.Contains(message.Text, "откройте список в приложении.") {
 		t.Errorf("clipped message has no pointer to the app: %q", message.Text[len(message.Text)-120:])
 	}
 	if n := len([]rune(message.Text)); n > 4096 {
 		t.Errorf("text is %d runes, over the messenger limit", n)
+	}
+	if n := len(message.HTML); n > 4096 {
+		t.Errorf("html is %d bytes, over the messenger limit", n)
 	}
 	if len(message.Actions) != 0 {
 		t.Errorf("actions = %+v, want none without a link", message.Actions)

@@ -41,9 +41,10 @@ const (
 	// shoppingLiveEditWindow is how long a tracked message is updated after
 	// it was sent.
 	shoppingLiveEditWindow = 24 * time.Hour
-	// shoppingLiveMaxRunes bounds the list body well below the 4096-character
-	// Telegram limit; the clipping note and the link stay inside it.
-	shoppingLiveMaxRunes = 3200
+	// shoppingLiveMaxBytes bounds the list body well below the 4096-byte
+	// limits in unibot.ValidateHTML (Telegram's 4096-character text limit);
+	// the clipping note and HTML markup stay inside it.
+	shoppingLiveMaxBytes = 3500
 	// shoppingLiveLinkLabel is the deep-link text and Telegram button label.
 	shoppingLiveLinkLabel = "Открыть список"
 )
@@ -76,9 +77,8 @@ func ShoppingLiveMessage(list ShoppingList, link string) unibot.Message {
 		header = fmt.Sprintf("Купить, неделя с %s", monday.Format("02.01"))
 	}
 
-	plain := []string{header}
-	rich := []string{unibot.EscapeHTML(header)}
-	length := len([]rune(header))
+	plain := header
+	rich := unibot.EscapeHTML(header)
 	shown := 0
 	lastAisle := ""
 	for i := range visible {
@@ -94,34 +94,31 @@ func ShoppingLiveMessage(list ShoppingList, link string) unibot.Message {
 		if line.Bought {
 			row = "✓ " + row
 		}
-		var nextPlain, nextRich []string
-		size := 1 + len([]rune(row))
+		plainBlock := "\n" + row
+		richBlock := "\n" + unibot.EscapeHTML(row)
 		if aisle != lastAisle {
-			nextPlain = append(nextPlain, "", aisle)
-			nextRich = append(nextRich, "", "<b>"+unibot.EscapeHTML(aisle)+"</b>")
-			size += 1 + len([]rune(aisle))
+			plainBlock = "\n\n" + aisle + plainBlock
+			richBlock = "\n\n<b>" + unibot.EscapeHTML(aisle) + "</b>" + richBlock
 		}
-		nextPlain = append(nextPlain, row)
-		nextRich = append(nextRich, unibot.EscapeHTML(row))
-		if shown > 0 && length+size > shoppingLiveMaxRunes {
+		if len(plain)+len(plainBlock) > shoppingLiveMaxBytes ||
+			len(rich)+len(richBlock) > shoppingLiveMaxBytes {
 			break
 		}
-		plain = append(plain, nextPlain...)
-		rich = append(rich, nextRich...)
-		length += size
+		plain += plainBlock
+		rich += richBlock
 		shown++
 		lastAisle = aisle
 	}
 	if rest := len(visible) - shown; rest > 0 {
 		note := fmt.Sprintf("…и ещё %d %s — откройте список в приложении.", rest, plural(rest, "позиция", "позиции", "позиций"))
-		plain = append(plain, note)
-		rich = append(rich, unibot.EscapeHTML(note))
+		plain += "\n" + note
+		rich += "\n" + unibot.EscapeHTML(note)
 	}
 	if len(visible) == 0 {
-		plain = append(plain, "Список пуст.")
-		rich = append(rich, "Список пуст.")
+		plain += "\nСписок пуст."
+		rich += "\nСписок пуст."
 	}
-	message := unibot.Message{Text: strings.Join(plain, "\n"), HTML: strings.Join(rich, "\n")}
+	message := unibot.Message{Text: plain, HTML: rich}
 	if link := strings.TrimSpace(link); strings.HasPrefix(link, "https://") {
 		message.Actions = [][]unibot.Action{{
 			{ID: "shopping_open", Label: shoppingLiveLinkLabel, Kind: unibot.ActionOpenApp, URL: link, Style: unibot.ActionStylePrimary},

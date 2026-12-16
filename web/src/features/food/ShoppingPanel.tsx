@@ -17,7 +17,8 @@ import {
   useFoodShopping,
   useSetFoodShoppingBought,
   useSetFoodShoppingOverride,
-  useShareFoodShoppingWidget,
+  useShareFoodShoppingLive,
+  useClearFoodShopping,
   type FoodShoppingBatchBody,
   type FoodShoppingBoughtBody,
 } from "./data";
@@ -341,9 +342,12 @@ function AddShoppingForm({ workspaceId, week, online }: { workspaceId: string; w
  */
 export function ShoppingPanel({
   workspaceId,
+  initialWeek,
   onShownWeekChange,
 }: {
   workspaceId: string;
+  /** Week from a deep link; omitted opens the current week. */
+  initialWeek?: string;
   /** Reports the paged week to the shell, whose voice FAB speaks for it. */
   onShownWeekChange?: (week: string) => void;
 }) {
@@ -351,7 +355,7 @@ export function ShoppingPanel({
   const online = useOnline();
   const prefs = useFoodPrefs(workspaceId);
   const timeZone = prefs.data?.timezone ?? browserTimeZone();
-  const [week, setWeek] = useState<string | null>(null);
+  const [week, setWeek] = useState<string | null>(initialWeek ?? null);
   const shownWeek = week ?? currentMonday(timeZone);
 
   useEffect(() => {
@@ -364,7 +368,8 @@ export function ShoppingPanel({
   const addRecipes = useAddFoodShoppingRecipes();
   const removeManual = useDeleteFoodShoppingManual();
   const override = useSetFoodShoppingOverride();
-  const shareWidgetMutation = useShareFoodShoppingWidget();
+  const shareLiveMutation = useShareFoodShoppingLive();
+  const clearListMutation = useClearFoodShopping();
   const [storeMode, setStoreMode] = useState(false);
   const [showHidden, setShowHidden] = useState(false);
   const [editing, setEditing] = useState<FoodShoppingLine | null>(null);
@@ -493,13 +498,13 @@ export function ShoppingPanel({
     }
   }
 
-  /** Sends the week as an interactive Telegram widget to the caller or the family. */
-  async function shareWidget(audience: "self" | "family") {
-    if (audience === "family" && !(await host.showConfirm("Отправить виджет всей семье?"))) {
+  /** Sends the live list message with the app link to the caller or the family. */
+  async function shareLive(audience: "self" | "family") {
+    if (audience === "family" && !(await host.showConfirm("Отправить список всей семье?"))) {
       return;
     }
     try {
-      const data = await shareWidgetMutation.mutateAsync({
+      const data = await shareLiveMutation.mutateAsync({
         params: { path: { id: workspaceId } },
         body: { week: shownWeek, audience },
       });
@@ -507,43 +512,36 @@ export function ShoppingPanel({
         pushToast("Список пуст — отправлять нечего.");
         return;
       }
-      if (data.unavailable) {
-        const fallback = buildShoppingExport(shownWeek, shopping.data?.lines ?? [], aisleOrder);
-        pushToast("Telegram сейчас не принимает HTML-виджеты. Отправьте список через «Поделиться списком».", {
-          action: {
-            label: "Скопировать",
-            onPress: () => {
-              void navigator.clipboard.writeText(fallback).then(
-                () => pushToast("Список скопирован — вставьте его, где удобно."),
-                () => pushToast("Не удалось скопировать."),
-              );
-            },
-          },
-        });
-        return;
-      }
       host.haptic("success");
       if (data.reached === 0) {
-        const fallback = buildShoppingExport(shownWeek, shopping.data?.lines ?? [], aisleOrder);
-        const failed = data.unreached.length > 0 ? `Виджет не доставлен: ${data.unreached.join(", ")}.` : "Никто не получил виджет.";
-        pushToast(failed, {
-          action: {
-            label: "Скопировать",
-            onPress: () => {
-              void navigator.clipboard.writeText(fallback).then(
-                () => pushToast("Список скопирован — вставьте его, где удобно."),
-                () => pushToast("Не удалось скопировать."),
-              );
-            },
-          },
-        });
+        const failed = data.unreached.length > 0 ? `Список не доставлен: ${data.unreached.join(", ")}.` : "Никто не получил список.";
+        pushToast(failed);
         return;
       }
       const unreached = data.unreached.length > 0 ? ` Не дошли до: ${data.unreached.join(", ")}.` : "";
-      pushToast(`Виджет отправлен: ${data.reached}.${unreached}`);
+      pushToast(`Список отправлен: ${data.reached}.${unreached}`);
     } catch (cause) {
       host.haptic("error");
-      await host.showAlert(`Не удалось отправить виджет: ${describeApiError(cause)}`);
+      await host.showAlert(`Не удалось отправить список: ${describeApiError(cause)}`);
+    }
+  }
+
+  /** Empties the week: explicit lines, edits and bought marks. */
+  async function clearList() {
+    if (!(await host.showConfirm("Очистить список «Купить» на этой неделе? Строки, правки и отметки покупок удалятся."))) {
+      return;
+    }
+    try {
+      const data = await clearListMutation.mutateAsync({
+        params: { path: { id: workspaceId } },
+        body: { week: shownWeek },
+      });
+      host.haptic("success");
+      setEditing(null);
+      pushToast(data.cleared > 0 ? `Список очищен: ${data.cleared}.` : "Список уже пуст.");
+    } catch (cause) {
+      host.haptic("error");
+      await host.showAlert(`Не удалось очистить список: ${describeApiError(cause)}`);
     }
   }
 
@@ -638,8 +636,9 @@ export function ShoppingPanel({
                 onSelect: () => setShowHidden((value) => !value),
               },
               { label: "Поделиться списком", onSelect: () => void share() },
-              { label: "Отправить виджет себе", onSelect: () => void shareWidget("self") },
-              { label: "Отправить виджет семье", onSelect: () => void shareWidget("family") },
+              { label: "Отправить список себе", onSelect: () => void shareLive("self") },
+              { label: "Отправить список семье", onSelect: () => void shareLive("family") },
+              { label: "Очистить список", onSelect: () => void clearList() },
             ]}
           />
         </span>

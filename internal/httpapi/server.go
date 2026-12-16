@@ -184,6 +184,12 @@ type FoodService interface {
 	// sent to the caller or to every member with a Telegram binding, with
 	// the state tracked so taps and WebApp changes stay in sync.
 	ShareShoppingWidget(ctx context.Context, userID, workspaceID, week, audience string) (food.ShoppingWidgetResult, error)
+	// Live shopping message with a deep link to the app: sent through each
+	// member's own delivery mode (Telegram and/or Matrix) and edited in place
+	// after later changes.
+	ShareShoppingLive(ctx context.Context, userID, workspaceID, week, audience string) (food.ShoppingLiveResult, error)
+	// ClearShoppingList empties a week's list (lines, edits and bought marks).
+	ClearShoppingList(ctx context.Context, userID, workspaceID, week string) (int, error)
 	// Receipt QR parsing into basic cooking products and adding the reviewed
 	// ones to "Дома".
 	ParseReceipt(ctx context.Context, userID, workspaceID, rawQR string) (food.ReceiptParseResult, error)

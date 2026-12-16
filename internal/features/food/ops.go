@@ -175,6 +175,7 @@ func (s *Service) notify(ctx context.Context, workspaceID, kind string) {
 		// Best effort, asynchronous and bounded: the mutation is already
 		// committed and a widget failure must not change that.
 		s.scheduleWidgetSync(workspaceID)
+		s.scheduleLiveSync(workspaceID)
 	}
 }
 

@@ -7,7 +7,7 @@ import { Button, Checkbox, Notice, Sheet, TextField } from "../../ui/controls";
 import { pushToast } from "../../ui/toasts";
 import { useApplyFoodReceipt, useParseFoodReceipt } from "./data";
 import { UnitField, parseQtyInput } from "./IngredientField";
-import { createQrDecoder, drawFrame, type QrDecoder } from "./qr";
+import { cameraQrPasses, createQrDecoder, decodeQrFromSource, drawPass, type QrDecoder } from "./qr";
 
 type Stage = "scan" | "parsing" | "review" | "applying";
 
@@ -148,18 +148,24 @@ export function ReceiptScanner({ workspaceId, onClose }: { workspaceId: string; 
       }
       const decoder = decoderRef.current;
       const canvas = document.createElement("canvas");
+      let passIndex = 0;
       const tick = async () => {
         if (cancelled || scannedRef.current) {
           return;
         }
         const video = videoRef.current;
         if (video && video.readyState >= 2 && video.videoWidth > 0) {
-          drawFrame(canvas, video, video.videoWidth, video.videoHeight, 640);
-          const text = await decoder(canvas);
-          if (text) {
-            scannedRef.current = true;
-            handleQrRef.current(text);
-            return;
+          // Rotate passes between ticks: a higher-resolution full frame, then
+          // center crops with filters for a small or skewed QR.
+          const pass = cameraQrPasses[passIndex % cameraQrPasses.length];
+          passIndex++;
+          if (drawPass(canvas, video, video.videoWidth, video.videoHeight, pass)) {
+            const text = await decoder(canvas);
+            if (text) {
+              scannedRef.current = true;
+              handleQrRef.current(text);
+              return;
+            }
           }
         }
         timer = window.setTimeout(() => void tick(), 250);
@@ -198,8 +204,7 @@ export function ReceiptScanner({ workspaceId, onClose }: { workspaceId: string; 
         URL.revokeObjectURL(url);
       }
       const canvas = document.createElement("canvas");
-      drawFrame(canvas, image, image.naturalWidth, image.naturalHeight, 1024);
-      const text = await decoder(canvas);
+      const text = await decodeQrFromSource(decoder, canvas, image, image.naturalWidth, image.naturalHeight);
       if (!text) {
         setError("На фото не нашёлся QR-код. Попробуйте снять чек ближе и ровнее.");
         return;

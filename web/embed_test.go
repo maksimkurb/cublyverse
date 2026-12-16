@@ -92,6 +92,30 @@ func TestHandlerServesIndexAndAssets(t *testing.T) {
 	}
 }
 
+func TestHandlerServesPwaManifestAndIcons(t *testing.T) {
+	handler := newHandler(fstest.MapFS{
+		"index.html":           {Data: []byte("<html></html>")},
+		"manifest.webmanifest": {Data: []byte(`{"name":"Cublyverse"}`)},
+		"icons/icon-192.png":   {Data: []byte("png")},
+	})
+
+	response, body := get(t, handler, "/manifest.webmanifest")
+	if got, want := response.Header.Get("Content-Type"), "application/manifest+json"; got != want {
+		t.Errorf("manifest Content-Type = %q, want %q", got, want)
+	}
+	if got := response.Header.Get("Cache-Control"); got != "no-cache" {
+		t.Errorf("manifest Cache-Control = %q, want no-cache (an update must not be pinned)", got)
+	}
+	if !strings.Contains(body, "Cublyverse") {
+		t.Errorf("manifest body = %q, want the app name", body)
+	}
+
+	response, _ = get(t, handler, "/icons/icon-192.png")
+	if got := response.Header.Get("Cache-Control"); got != "public, max-age=604800" {
+		t.Errorf("icon Cache-Control = %q, want public, max-age=604800", got)
+	}
+}
+
 func TestHandlerServesFoodServiceWorker(t *testing.T) {
 	handler := newHandler(fstest.MapFS{
 		"index.html":  {Data: []byte("<html></html>")},
@@ -101,7 +125,7 @@ func TestHandlerServesFoodServiceWorker(t *testing.T) {
 
 	response, _ := get(t, handler, "/food-sw.js")
 	if got := response.Header.Get("Service-Worker-Allowed"); got != "/" {
-		t.Errorf("Service-Worker-Allowed = %q, want %q (the cook-mode worker registers with scope \"/\")", got, "/")
+		t.Errorf("Service-Worker-Allowed = %q, want %q (the root-scope worker registers with scope \"/\")", got, "/")
 	}
 	if got := response.Header.Get("Cache-Control"); got != "no-store" {
 		t.Errorf("Cache-Control = %q, want no-store (an updated worker must reach clients at once)", got)

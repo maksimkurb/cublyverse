@@ -170,11 +170,14 @@ func isBasicCookingName(raw, canonical string) bool {
 }
 
 // Words that would over-match as prefixes («вино» vs «виноград», «кола» vs
-// «колбаса») are checked as whole words only.
+// «колбаса») are checked as whole words only. Water is a drink, not a cooking
+// product, but its stem also starts «водоросли» («водоросли» is seaweed), so
+// only the noun forms are blocked.
 var receiptNonBasicExact = map[string]bool{
 	"вино": true, "вина": true, "вином": true, "вине": true,
 	"винный": true, "винная": true, "винное": true, "винные": true,
 	"кола": true, "колы": true, "колой": true, "пепси": true, "спрайт": true, "фанта": true,
+	"вода": true, "воды": true, "воду": true, "водой": true, "воде": true,
 }
 
 func normalizeReceiptText(s string) string {

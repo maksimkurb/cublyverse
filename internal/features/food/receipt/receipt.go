@@ -10,6 +10,7 @@ package receipt
 
 import (
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -86,6 +87,8 @@ type Client struct {
 	ofd1URL      string
 	userAgent    string
 	httpClient   *http.Client
+	// kzClient talks to Kazakh portals, whose TLS chain is incomplete.
+	kzClient *http.Client
 }
 
 // NewClient returns a receipt client.
@@ -97,12 +100,27 @@ func NewClient(opt Options) *Client {
 		ofd1URL:      defaultString(opt.Ofd1URL, DefaultOfd1URL),
 		userAgent:    defaultString(opt.UserAgent, DefaultUA),
 	}
+	const timeout = 20 * time.Second
 	if opt.HTTPClient != nil {
 		c.httpClient = opt.HTTPClient
+		c.kzClient = opt.HTTPClient
 	} else {
-		c.httpClient = &http.Client{Timeout: 20 * time.Second}
+		c.httpClient = &http.Client{Timeout: timeout}
+		c.kzClient = newKZClient(timeout)
 	}
 	return c
+}
+
+// newKZClient builds the HTTP client for Kazakh OFD portals. consumer.oofd.kz
+// serves an incomplete TLS certificate chain (the intermediate certificate is
+// missing), so Go rejects it with "x509: certificate signed by unknown
+// authority". Receipts are public data and no credentials are sent there, so
+// verification is relaxed for these portals only; Russian portals keep strict
+// TLS through the default client.
+func newKZClient(timeout time.Duration) *http.Client {
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
+	return &http.Client{Timeout: timeout, Transport: transport}
 }
 
 func defaultString(v, fallback string) string {
@@ -181,6 +199,10 @@ func (c *Client) Resolve(ctx context.Context, raw string) (Receipt, error) {
 }
 
 func (c *Client) get(ctx context.Context, target, accept string, headers map[string]string) ([]byte, int, error) {
+	return c.getWith(ctx, c.httpClient, target, accept, headers)
+}
+
+func (c *Client) getWith(ctx context.Context, client *http.Client, target, accept string, headers map[string]string) ([]byte, int, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
 	if err != nil {
 		return nil, 0, fmt.Errorf("build request: %w", err)
@@ -190,7 +212,7 @@ func (c *Client) get(ctx context.Context, target, accept string, headers map[str
 	for k, v := range headers {
 		req.Header.Set(k, v)
 	}
-	resp, err := c.httpClient.Do(req)
+	resp, err := client.Do(req)
 	if err != nil {
 		return nil, 0, fmt.Errorf("%w: %v", ErrProvider, err)
 	}
@@ -540,7 +562,7 @@ func (c *Client) fetchOofd(ctx context.Context, params Params) (Receipt, error) 
 	} else {
 		target += "?" + query.Encode()
 	}
-	body, status, err := c.get(ctx, target, "application/json", nil)
+	body, status, err := c.getWith(ctx, c.kzClient, target, "application/json", nil)
 	if err != nil {
 		return Receipt{}, err
 	}
@@ -662,7 +684,7 @@ func (c *Client) fetchOfd1(ctx context.Context, params Params) (Receipt, error) 
 	} else {
 		target += "?" + query.Encode()
 	}
-	body, status, err := c.get(ctx, target, "text/html",
+	body, status, err := c.getWith(ctx, c.kzClient, target, "text/html",
 		map[string]string{"X-Requested-With": "XMLHttpRequest"})
 	if err != nil {
 		return Receipt{}, err

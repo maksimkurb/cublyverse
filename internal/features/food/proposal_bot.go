@@ -352,7 +352,7 @@ func (s *Service) describeShopSetQty(ctx context.Context, userID, workspaceID st
 	if after == "" {
 		after = "—"
 	}
-	name, before := key, "—"
+	name, before := opString(op.Name), "—"
 	if list, err := s.ShoppingList(ctx, userID, workspaceID, opString(op.Week)); err == nil {
 		for _, l := range list.Lines {
 			if l.ProductKey == key {
@@ -373,7 +373,7 @@ func (s *Service) describeShopSetQty(ctx context.Context, userID, workspaceID st
 // describeShopHide renders «Купить, Морковь: в списке → скрыто».
 func (s *Service) describeShopHide(ctx context.Context, userID, workspaceID string, op ProposalOp) string {
 	key := opString(op.ProductKey)
-	name := key
+	name := opString(op.Name)
 	if list, err := s.ShoppingList(ctx, userID, workspaceID, opString(op.Week)); err == nil {
 		for _, l := range list.Lines {
 			if l.ProductKey == key {
@@ -467,7 +467,7 @@ func pantryNameKey(name string) string {
 // describePantryLevel renders «Дома, Морковь: есть → мало».
 func (s *Service) describePantryLevel(ctx context.Context, q *db.Queries, wid pgtype.UUID, op ProposalOp) string {
 	after := pantryStateName(opString(op.Level))
-	name, before := opString(op.PantryID), "—"
+	name, before := opString(op.Name), "—"
 	if pid, err := workspace.ParseID(opString(op.PantryID)); err == nil {
 		if row, err := q.GetFoodPantryItem(ctx, db.GetFoodPantryItemParams{WorkspaceID: wid, ID: pid}); err == nil {
 			name = row.Name

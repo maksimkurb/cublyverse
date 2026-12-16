@@ -75,8 +75,9 @@ cublyverse migrate status
 | 00045 | `00045_food_photo_object_key.sql` | «Покушать», фото импортированных рецептов в S3: `food_recipe_photos.object_key` (ключ объекта в бакете), `data` теперь допускает `NULL` (CHECK: есть либо байты, либо ключ). Старые строки с байтами переносятся в бакет при старте. Down удаляет строки без байтов и возвращает `NOT NULL`. |
 | 00046 | `00046_food_planner_instructions.sql` | «Покушать»: `food_prefs.planner_instructions text NOT NULL DEFAULT ''` — пожелания семьи для ИИ-планировщика свободным текстом |
 | 00047 | `00047_food_plan_alternatives.sql` | «Покушать»: `food_plan_entries.alternatives jsonb NOT NULL DEFAULT '[]'` — до двух готовых запасных рецептов слота (id рецептов массивом), замена в один тап (§4) |
+| 00048 | `00048_food_shopping_recipe_origin.sql` | «Покушать»: `food_shopping_manual.origin` допускает `recipe` — строки, которые кнопка «Добавить всё для рецептов» материализует из плана (§5). Down переводит такие строки в `agent` и возвращает прежний CHECK. |
 
-Нумерация не переиспользуется: следующая миграция — `00048_<тема>.sql`.
+Нумерация не переиспользуется: следующая миграция — `00049_<тема>.sql`.
 `make check` сверяет, что каждый файл из `internal/store/migrations/*.sql`
 упомянут в этом документе.
 

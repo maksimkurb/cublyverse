@@ -9,6 +9,7 @@ import { makeFakeHost } from "../../test/fakeHost";
 import { renderWithHost } from "../../test/render";
 import {
   useAddFoodShoppingManual,
+  useAddFoodShoppingRecipes,
   useAdjustFoodShoppingManual,
   useDeleteFoodShoppingManual,
   useFoodIngredients,
@@ -47,6 +48,7 @@ vi.mock("./data", async (importOriginal) => {
     useFoodPrefs: vi.fn(() => query(null)),
     useFoodShopping: vi.fn(() => query(null)),
     useAddFoodShoppingManual: vi.fn(() => ({ mutateAsync: vi.fn() })),
+    useAddFoodShoppingRecipes: vi.fn(() => ({ mutateAsync: vi.fn() })),
     useDeleteFoodShoppingManual: vi.fn(() => ({ mutateAsync: vi.fn() })),
     useAdjustFoodShoppingManual: vi.fn(() => ({ mutateAsync: vi.fn() })),
     useSetFoodShoppingOverride: vi.fn(() => ({ mutateAsync: vi.fn() })),
@@ -58,6 +60,7 @@ vi.mock("./data", async (importOriginal) => {
 const prefsMock = vi.mocked(useFoodPrefs);
 const shoppingMock = vi.mocked(useFoodShopping);
 const addMock = vi.mocked(useAddFoodShoppingManual);
+const addRecipesMock = vi.mocked(useAddFoodShoppingRecipes);
 const removeManualMock = vi.mocked(useDeleteFoodShoppingManual);
 const adjustManualMock = vi.mocked(useAdjustFoodShoppingManual);
 const overrideMock = vi.mocked(useSetFoodShoppingOverride);
@@ -93,6 +96,7 @@ function line(overrides: Partial<FoodShoppingLine> = {}): FoodShoppingLine {
     unit: "г",
     no_qty: false,
     sources: [],
+    have: "none",
     manual: [],
     bought: false,
     bought_qty: null,
@@ -114,9 +118,10 @@ beforeEach(async () => {
   setOnline(true);
   prefsMock.mockReturnValue(castQuery({ timezone: "Europe/Moscow", aisle_order: ["produce", "dairy", "other"] }));
   shoppingMock.mockReturnValue(castQuery({ week: WEEK, lines: [] }));
-  for (const hook of [addMock, overrideMock, boughtMock]) {
+  for (const hook of [addMock, addRecipesMock, overrideMock, boughtMock]) {
     hook.mockReturnValue(castMutation(vi.fn().mockResolvedValue({})));
   }
+  removeManualMock.mockReturnValue(castMutation(vi.fn().mockResolvedValue({})));
   ingredientsMock.mockReturnValue(castQuery([]));
   postMock = vi.spyOn(api, "POST").mockImplementation(
     async () => ({ data: { empty: false, reached: 2, unreached: [], chunks: 1 }, error: undefined }),
@@ -218,22 +223,70 @@ describe("ShoppingPanel", () => {
     expect(second.body.bought).toBe(false);
   });
 
-  it("has no per-row menu: the row itself opens the edit sheet, which hides the row", async () => {
+  it("has no per-row menu: the row itself opens the edit sheet, which deletes the row", async () => {
     shoppingMock.mockReturnValue(
-      castQuery({ week: WEEK, lines: [line({ name: "Морковь" })] }),
+      castQuery({
+        week: WEEK,
+        lines: [
+          line({
+            name: "Морковь",
+            manual: [{ id: "m1", name: "Морковь", qty: 450, unit: "г", added_by: "u1", added_by_name: "Аня", origin: "manual" }],
+          }),
+        ],
+      }),
     );
-    const override = vi.fn().mockResolvedValue({});
-    overrideMock.mockReturnValue(castMutation(override));
+    const remove = vi.fn().mockResolvedValue({});
+    removeManualMock.mockReturnValue(castMutation(remove));
     const host = makeFakeHost();
     renderWithHost(<ShoppingPanel workspaceId="space-1" />, host);
 
     expect(screen.queryByRole("button", { name: "Действия: Морковь" })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Исправить: Морковь" }));
-    fireEvent.click(screen.getByRole("button", { name: "Скрыть строку" }));
-    await waitFor(() => expect(override).toHaveBeenCalledTimes(1));
-    const call = override.mock.calls[0]?.[0] as { body: { hidden: boolean; week: string } };
-    expect(call.body.hidden).toBe(true);
-    expect(call.body.week).toBe(WEEK);
+    fireEvent.click(screen.getByRole("button", { name: "Убрать из списка" }));
+    await waitFor(() => expect(remove).toHaveBeenCalledTimes(1));
+    expect(remove.mock.calls[0]?.[0]).toEqual({ params: { path: { id: "space-1", mid: "m1" } } });
+    expect(host.showConfirm).toHaveBeenCalledWith("Убрать «Морковь» из «Купить»?");
+  });
+
+  it("adds every recipe product of the week with the button", async () => {
+    const addRecipes = vi.fn().mockResolvedValue({ added: 3, skipped: 1 });
+    addRecipesMock.mockReturnValue(castMutation(addRecipes));
+    const host = makeFakeHost();
+    renderWithHost(
+      <>
+        <ShoppingPanel workspaceId="space-1" />
+        <ToastHost />
+      </>,
+      host,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Добавить всё для рецептов недели" }));
+    await waitFor(() => expect(addRecipes).toHaveBeenCalledTimes(1));
+    expect(addRecipes.mock.calls[0]?.[0]).toEqual({
+      params: { path: { id: "space-1" } },
+      body: { week: WEEK },
+    });
+    expect(await screen.findByText("Добавлено в «Купить»: 3.")).toBeInTheDocument();
+  });
+
+  it("shows at-home and recipe-needed annotations on a row", () => {
+    shoppingMock.mockReturnValue(
+      castQuery({
+        week: WEEK,
+        lines: [
+          line({
+            name: "Морковь",
+            have: "low",
+            sources: [{ recipe_id: "r1", title: "Борщ" }],
+          }),
+        ],
+      }),
+    );
+    const host = makeFakeHost();
+    renderWithHost(<ShoppingPanel workspaceId="space-1" />, host);
+
+    expect(screen.getByText(/мало дома/)).toBeInTheDocument();
+    expect(screen.getByText(/нужно для: Борщ/)).toBeInTheDocument();
   });
 
   it("returns a hidden row to the list from the edit sheet", async () => {

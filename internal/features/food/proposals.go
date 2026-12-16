@@ -502,7 +502,8 @@ func (s *Service) CreateProposal(ctx context.Context, userID, workspaceID string
 	if n >= MaxPendingProposals {
 		return Proposal{}, invalid("Не больше %d ожидающих предложений.", MaxPendingProposals)
 	}
-	opsRaw, err := json.Marshal(in.Ops)
+	ops := s.enrichProposalOps(ctx, userID, workspaceID, wid, in.Ops)
+	opsRaw, err := json.Marshal(ops)
 	if err != nil {
 		return Proposal{}, fmt.Errorf("encode ops: %w", err)
 	}
@@ -569,6 +570,7 @@ func (s *Service) ListProposals(ctx context.Context, userID, workspaceID, status
 		if err != nil {
 			return nil, err
 		}
+		p.Ops = s.enrichProposalOps(ctx, userID, workspaceID, wid, p.Ops)
 		out = append(out, p.RedactedForCaller(userID))
 	}
 	return out, nil
@@ -594,7 +596,82 @@ func (s *Service) GetProposal(ctx context.Context, userID, workspaceID, proposal
 	if err != nil {
 		return Proposal{}, err
 	}
+	p.Ops = s.enrichProposalOps(ctx, userID, workspaceID, wid, p.Ops)
 	return p.RedactedForCaller(userID), nil
+}
+
+// enrichProposalOps fills the display name of operations whose JSON only
+// carries an id: shop.set_qty/shop.hide name the product by its product_key
+// and pantry.level names the "Дома" row by its pantry_id. The stored ops keep
+// the name so the WebApp card and the bot message show «Яйца» instead of
+// «ing:<uuid>»; apply never reads Name for these operations.
+func (s *Service) enrichProposalOps(ctx context.Context, userID, workspaceID string, wid pgtype.UUID, ops []ProposalOp) []ProposalOp {
+	out := make([]ProposalOp, len(ops))
+	copy(out, ops)
+	shoppingByWeek := map[string][]ShoppingLine{}
+	for i := range out {
+		op := &out[i]
+		if op.Name != nil && strings.TrimSpace(*op.Name) != "" {
+			continue
+		}
+		switch op.Op {
+		case OpShopSetQty, OpShopHide:
+			key := opString(op.ProductKey)
+			if key == "" {
+				continue
+			}
+			name := s.shoppingProductName(ctx, userID, workspaceID, wid, opString(op.Week), key, shoppingByWeek)
+			if name != "" {
+				v := name
+				out[i].Name = &v
+			}
+		case OpPantryLevel:
+			pid, err := workspace.ParseID(opString(op.PantryID))
+			if err != nil {
+				continue
+			}
+			row, err := s.st.Queries().GetFoodPantryItem(ctx, db.GetFoodPantryItemParams{WorkspaceID: wid, ID: pid})
+			if err == nil && row.Name != "" {
+				v := row.Name
+				out[i].Name = &v
+			}
+		}
+	}
+	return out
+}
+
+// shoppingProductName resolves a product_key to its display name: the
+// current shopping line first, then the reference ingredient, then the free
+// text of a name: key.
+func (s *Service) shoppingProductName(ctx context.Context, userID, workspaceID string, wid pgtype.UUID, week, key string, cache map[string][]ShoppingLine) string {
+	if week != "" {
+		lines, ok := cache[week]
+		if !ok {
+			if list, err := s.ShoppingList(ctx, userID, workspaceID, week); err == nil {
+				lines = list.Lines
+			}
+			cache[week] = lines
+		}
+		for _, l := range lines {
+			if l.ProductKey == key && l.Name != "" {
+				return l.Name
+			}
+		}
+	}
+	if strings.HasPrefix(key, "ing:") {
+		if id, err := workspace.ParseID(strings.TrimPrefix(key, "ing:")); err == nil {
+			if info, err := s.ingredientInfo(ctx, []pgtype.UUID{id}); err == nil {
+				if in, ok := info[id]; ok && in.Name != "" {
+					return in.Name
+				}
+			}
+		}
+		return ""
+	}
+	if strings.HasPrefix(key, "name:") {
+		return strings.TrimPrefix(key, "name:")
+	}
+	return ""
 }
 
 // proposalFailure converts an apply conflict to a ConflictError with the step.
@@ -919,6 +996,14 @@ func (s *Service) applyOpTx(ctx context.Context, q *db.Queries, wid, authorID, a
 			AddedBy: applierID, Origin: manualOriginForProposal(source),
 		}); err != nil {
 			return nil, nil, fmt.Errorf("create shopping line: %w", err)
+		}
+		// Adding by an accepted proposal is explicit: clear a hidden row or
+		// replaced total of the product so the line appears.
+		if _, err := q.DeleteFoodShoppingOverride(ctx, db.DeleteFoodShoppingOverrideParams{
+			WorkspaceID: wid, Week: pgtype.Date{Time: monday, Valid: true},
+			ProductKey: shoppingKeyOfManual(ing, name),
+		}); err != nil {
+			return nil, nil, fmt.Errorf("clear shopping override: %w", err)
 		}
 		return map[string]bool{NotifyShopping: true}, nil, nil
 	case OpShopSetQty:

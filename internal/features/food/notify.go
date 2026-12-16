@@ -202,9 +202,13 @@ func plural(number int, one, few, many string) string {
 }
 
 // weeklyMessage is the "План на неделю готов" text: the count is the
-// un-bought, un-hidden shopping lines of the week.
+// un-bought, un-hidden explicit shopping lines of the week; an empty list
+// stays out of the text.
 func weeklyMessage(count int) unibot.Message {
-	text := fmt.Sprintf("План на неделю готов, в покупках %d %s", count, plural(count, "позиция", "позиции", "позиций"))
+	text := "План на неделю готов"
+	if count > 0 {
+		text = fmt.Sprintf("План на неделю готов, в покупках %d %s", count, plural(count, "позиция", "позиции", "позиций"))
+	}
 	return unibot.Message{
 		Text: text,
 		HTML: unibot.EscapeHTML(text),

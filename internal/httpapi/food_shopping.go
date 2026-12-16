@@ -42,6 +42,28 @@ func (h *handlers) GetFoodShopping(ctx context.Context, request gen.GetFoodShopp
 	return gen.GetFoodShopping200JSONResponse(out), nil
 }
 
+// AddFoodShoppingRecipes implements POST /api/v1/workspaces/{id}/food/shopping/recipes.
+func (h *handlers) AddFoodShoppingRecipes(ctx context.Context, request gen.AddFoodShoppingRecipesRequestObject) (gen.AddFoodShoppingRecipesResponseObject, error) {
+	principal, ok := h.principalID(ctx)
+	if !ok {
+		return gen.AddFoodShoppingRecipes401JSONResponse{UnauthorizedJSONResponse: unauthorizedFood()}, nil
+	}
+	if request.Body == nil {
+		return gen.AddFoodShoppingRecipes400JSONResponse(errorPayload(codeBadRequest, msgBadRequest)), nil
+	}
+	res, err := h.deps.Food.AddShoppingRecipes(ctx, principal, request.Id, request.Body.Week.Format("2006-01-02"))
+	if err != nil {
+		switch status, code, message := pantryFailure(err); status {
+		case http.StatusBadRequest:
+			return gen.AddFoodShoppingRecipes400JSONResponse(errorPayload(code, message)), nil
+		case http.StatusNotFound:
+			return gen.AddFoodShoppingRecipes404JSONResponse{NotFoundJSONResponse: notFoundFoodCode(code, message)}, nil
+		}
+		return nil, err
+	}
+	return gen.AddFoodShoppingRecipes200JSONResponse(gen.FoodShoppingRecipesResult{Added: res.Added, Skipped: res.Skipped}), nil
+}
+
 // CreateFoodShoppingManual implements POST /api/v1/workspaces/{id}/food/shopping/manual.
 func (h *handlers) CreateFoodShoppingManual(ctx context.Context, request gen.CreateFoodShoppingManualRequestObject) (gen.CreateFoodShoppingManualResponseObject, error) {
 	principal, ok := h.principalID(ctx)

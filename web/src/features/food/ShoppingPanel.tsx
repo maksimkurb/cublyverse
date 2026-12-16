@@ -10,6 +10,7 @@ import { IngredientNameField, parseQtyInput, QtyChips, UnitField } from "./Ingre
 import {
   newOpId,
   useAddFoodShoppingManual,
+  useAddFoodShoppingRecipes,
   useAdjustFoodShoppingManual,
   useDeleteFoodShoppingManual,
   useFoodPrefs,
@@ -72,9 +73,16 @@ function ShoppingRow({
   }
 
   const qty = shoppingLineQty(line);
-  const sub = [line.edited ? "исправлено" : null, line.hidden ? "скрыто" : null, line.sources.length > 0 ? `для: ${line.sources.map((source) => source.title).join(", ")}` : null]
+  const haveText = line.have === "have" ? "есть дома" : line.have === "low" ? "мало дома" : "нет дома";
+  const sub = [
+    haveText,
+    line.sources.length > 0 ? `нужно для: ${line.sources.map((source) => source.title).join(", ")}` : null,
+    line.edited ? "исправлено" : null,
+    line.hidden ? "скрыто" : null,
+  ]
     .filter((part) => part !== null)
     .join(" · ");
+  const singlePart = line.manual.length === 1;
 
   return (
     <li className={`card food-shop__row${storeMode ? " food-shop__row--store" : ""}${line.bought ? " food-shop__row--bought" : ""}`}>
@@ -102,9 +110,20 @@ function ShoppingRow({
           {line.manual.map((part) => (
             <span key={part.id} className="food-shop__part">
               <span className="food-shop__partname">
-                {part.name}
-                {part.qty !== null && part.qty !== undefined ? ` · ${formatNeed(part.qty, part.unit)}` : ""}
-                {part.added_by_name ? ` · ${part.added_by_name}` : ""}
+                {singlePart
+                  ? [
+                      part.added_by_name ? `Добавил: ${part.added_by_name}` : null,
+                      part.origin === "recipe" ? "из рецептов" : null,
+                    ]
+                      .filter((piece) => piece !== null)
+                      .join(" · ")
+                  : [
+                      part.name,
+                      part.qty !== null && part.qty !== undefined ? formatNeed(part.qty, part.unit) : null,
+                      part.added_by_name,
+                    ]
+                      .filter((piece) => piece !== null && piece !== "")
+                      .join(" · ")}
               </span>
               <span className="food-shop__stepper" role="group" aria-label={part.name}>
                 <Button size="s" variant="ghost" aria-label={`Меньше: ${part.name}`} onClick={() => void stepManual(part.id, -1)}>
@@ -128,17 +147,19 @@ function ShoppingRow({
   );
 }
 
-/** Edit sheet of a computed row: replacement quantity or hide. */
+/** Edit sheet of a row: replacement quantity, delete, or restore a hidden row. */
 function EditShoppingSheet({
   workspaceId,
   week,
   line,
   onClose,
+  onDelete,
 }: {
   workspaceId: string;
   week: string;
   line: FoodShoppingLine;
   onClose: () => void;
+  onDelete: () => void;
 }) {
   const host = useHost();
   const override = useSetFoodShoppingOverride();
@@ -183,7 +204,7 @@ function EditShoppingSheet({
           {line.hidden ? "Вернуть в список" : "Сохранить"}
         </Button>
         {!line.hidden && (
-          <Button onClick={() => void save(true)}>Скрыть строку</Button>
+          <Button onClick={onDelete}>Убрать из списка</Button>
         )}
       </div>
     </Sheet>
@@ -339,6 +360,9 @@ export function ShoppingPanel({
   useFoodStream(workspaceId, shownWeek);
   const bought = useSetFoodShoppingBought();
   const addManual = useAddFoodShoppingManual();
+  const addRecipes = useAddFoodShoppingRecipes();
+  const removeManual = useDeleteFoodShoppingManual();
+  const override = useSetFoodShoppingOverride();
   const [storeMode, setStoreMode] = useState(false);
   const [showHidden, setShowHidden] = useState(false);
   const [editing, setEditing] = useState<FoodShoppingLine | null>(null);
@@ -419,6 +443,51 @@ export function ShoppingPanel({
     } catch (cause) {
       host.haptic("error");
       await host.showAlert(`Не удалось отметить: ${describeApiError(cause)}`);
+    }
+  }
+
+  /** «Добавить всё для рецептов недели»: turns the recipe needs into explicit lines. */
+  async function addWeekRecipes() {
+    try {
+      const result = await addRecipes.mutateAsync({
+        params: { path: { id: workspaceId } },
+        body: { week: shownWeek },
+      });
+      host.haptic("success");
+      const added = result?.added ?? 0;
+      pushToast(added > 0 ? `Добавлено в «Купить»: ${added}.` : "Всё нужное уже в списке.");
+    } catch (cause) {
+      host.haptic("error");
+      await host.showAlert(`Не удалось добавить рецепты: ${describeApiError(cause)}`);
+    }
+  }
+
+  /** Removes a row from the user-managed list: deletes its explicit parts and
+   * a row edit, so nothing brings it back until the person adds it again. */
+  async function deleteLine(line: FoodShoppingLine) {
+    if (!(await host.showConfirm(`Убрать «${line.name}» из «Купить»?`))) {
+      return;
+    }
+    try {
+      for (const part of line.manual) {
+        await removeManual.mutateAsync({ params: { path: { id: workspaceId, mid: part.id } } });
+      }
+      if (line.manual.length === 0) {
+        await override.mutateAsync({
+          params: { path: { id: workspaceId, key: line.product_key } },
+          body: { week: shownWeek, hidden: true },
+        });
+      } else if (line.edited || line.hidden) {
+        await override.mutateAsync({
+          params: { path: { id: workspaceId, key: line.product_key } },
+          body: { week: shownWeek, hidden: false },
+        });
+      }
+      host.haptic("success");
+      setEditing(null);
+    } catch (cause) {
+      host.haptic("error");
+      await host.showAlert(`Не удалось убрать: ${describeApiError(cause)}`);
     }
   }
 
@@ -517,6 +586,12 @@ export function ShoppingPanel({
         </span>
       </div>
 
+      <div className="food-shop__recipes">
+        <Button size="s" loading={addRecipes.isPending} onClick={() => void addWeekRecipes()}>
+          Добавить всё для рецептов недели
+        </Button>
+      </div>
+
       {storeMode && <p className="page__state">В магазине: купленное скрыто, отделы в порядке вашего магазина, строки крупные.</p>}
       {!online && (
         <Notice>
@@ -575,7 +650,15 @@ export function ShoppingPanel({
           </section>
         ))}
 
-      {editing && <EditShoppingSheet workspaceId={workspaceId} week={shownWeek} line={editing} onClose={() => setEditing(null)} />}
+      {editing && (
+        <EditShoppingSheet
+          workspaceId={workspaceId}
+          week={shownWeek}
+          line={editing}
+          onClose={() => setEditing(null)}
+          onDelete={() => void deleteLine(editing)}
+        />
+      )}
     </div>
   );
 }

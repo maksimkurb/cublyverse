@@ -540,7 +540,17 @@ function productKeyLabel(key: string | null | undefined, fallback: string): stri
   if (!key) {
     return fallback;
   }
-  return key.startsWith("name:") ? key.slice(5) : key;
+  return key.startsWith("name:") ? key.slice(5) : fallback;
+}
+
+/** Display name of a shopping/pantry row: the server fills `name` for ops
+ * that only carry an id; a name: key falls back to its text, never a raw id. */
+function productName(name: string | null | undefined, key: string | null | undefined, fallback = "позиция"): string {
+  const trimmed = name?.trim();
+  if (trimmed) {
+    return trimmed;
+  }
+  return productKeyLabel(key, fallback);
 }
 
 // --- «было → стало» lines ----------------------------------------------------
@@ -640,17 +650,17 @@ export function describeProposalOp(op: FoodProposalOp, titles: Record<string, st
     case "shop.set_qty": {
       const qty = op.qty ?? null;
       const shown = qty === null ? "?" : formatNeed(qty, op.unit ?? null);
-      return `Купить, ${productKeyLabel(op.product_key, "позиция")}: ${shown}`;
+      return `Купить, ${productName(op.name, op.product_key)}: ${shown}`;
     }
     case "shop.hide":
-      return `Купить: скрыть ${productKeyLabel(op.product_key, "позицию")}`;
+      return `Купить: убрать ${productName(op.name, op.product_key)} из списка`;
     case "pantry.upsert": {
       const level = op.level ? (LEVEL_NAMES[op.level] ?? op.level) : null;
-      return `Дома: ${op.name ?? "позиция"}${qtyText(op.qty, op.unit)}${level ? ` — ${level}` : ""}`;
+      return `Дома: ${productName(op.name, null)}${qtyText(op.qty, op.unit)}${level ? ` — ${level}` : ""}`;
     }
     case "pantry.level": {
       const level = op.level ? (LEVEL_NAMES[op.level] ?? op.level) : "отметка";
-      return `Дома: поставить «${level}»`;
+      return `Дома, ${productName(op.name, null)}: поставить «${level}»`;
     }
     case "feedback.set": {
       const marks: string[] = [];

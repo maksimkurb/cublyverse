@@ -218,6 +218,14 @@ export function useAddFoodShoppingManual() {
   });
 }
 
+/** «Добавить всё для рецептов недели»: materializes the recipe needs as explicit lines. */
+export function useAddFoodShoppingRecipes() {
+  const queryClient = useQueryClient();
+  return $api.useMutation("post", "/workspaces/{id}/food/shopping/recipes", {
+    onSuccess: () => invalidateFood(queryClient),
+  });
+}
+
 /** «Дома» rows of the space, grouped by place on the screen. */
 export function useFoodPantry(spaceId: string) {
   return $api.useQuery(
@@ -260,7 +268,7 @@ export function useDeleteFoodPantry() {
   });
 }
 
-/** Computed «Купить» list of one week. */
+/** User-managed «Купить» list of one week with computed annotations. */
 export function useFoodShopping(spaceId: string, week: string | null) {
   return $api.useQuery(
     "get",
@@ -270,7 +278,7 @@ export function useFoodShopping(spaceId: string, week: string | null) {
   );
 }
 
-/** Removes a hand-added shopping line; the plan part of the row stays. */
+/** Removes a hand-added shopping line; the row leaves the list when it was the last part. */
 export function useDeleteFoodShoppingManual() {
   const queryClient = useQueryClient();
   return $api.useMutation("delete", "/workspaces/{id}/food/shopping/manual/{mid}", {
@@ -286,7 +294,7 @@ export function useAdjustFoodShoppingManual() {
   });
 }
 
-/** Edits or hides a computed shopping row; clearing restores the computed row. */
+/** Edits or hides a shopping row; clearing restores the row's own quantities. */
 export function useSetFoodShoppingOverride() {
   const queryClient = useQueryClient();
   return $api.useMutation("put", "/workspaces/{id}/food/shopping/{key}/override", {

@@ -122,6 +122,9 @@ func TestShoppingGramsAndToTaste(t *testing.T) {
 	ctx := context.Background()
 	rid := f.recipe(t, "Суп", 2, []any{"морковь", 300.0, "g", 300.0}, []any{"морковь", 2.0, "pcs", nil})
 	f.plan(t, "2026-12-14", "dinner", rid, 2, "cook", "planned")
+	if _, err := f.svc.AddShoppingRecipes(ctx, f.user, f.space, "2026-12-14"); err != nil {
+		t.Fatal(err)
+	}
 	list, err := f.svc.ShoppingList(ctx, f.user, f.space, "2026-12-14")
 	if err != nil {
 		t.Fatal(err)
@@ -141,21 +144,25 @@ func TestShoppingPantryAndStaples(t *testing.T) {
 	ctx := context.Background()
 	rid := f.recipe(t, "Каша", 1, []any{"молоко", 500.0, "ml", 500.0}, []any{"соль", 5.0, "g", 5.0})
 	f.plan(t, "2026-12-14", "breakfast", rid, 1, "cook", "planned")
+	if _, err := f.svc.AddShoppingRecipes(ctx, f.user, f.space, "2026-12-14"); err != nil {
+		t.Fatal(err)
+	}
 
-	// Staple salt is closed without an out row; milk is listed fully.
+	// Both products are explicit rows; the pantry only annotates them.
 	list, err := f.svc.ShoppingList(ctx, f.user, f.space, "2026-12-14")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if shoppingQty(t, list.Lines, "ing:"+f.ids["соль"]) != nil {
-		t.Errorf("staple salt listed without an out row")
+	salt := shoppingQty(t, list.Lines, "ing:"+f.ids["соль"])
+	if salt == nil || salt.Have != "have" {
+		t.Errorf("salt = %+v, want listed and annotated have (staple present)", salt)
 	}
 	milk := shoppingQty(t, list.Lines, "ing:"+f.ids["молоко"])
-	if milk == nil || milk.Qty == nil || *milk.Qty != 500 {
-		t.Fatalf("milk = %+v, want 500", milk)
+	if milk == nil || milk.Qty == nil || *milk.Qty != 500 || milk.Have != "none" {
+		t.Fatalf("milk = %+v, want 500 and have none", milk)
 	}
 
-	// Milk at home subtracts; salt marked out opens the full need.
+	// What is at home never subtracts the row; it changes the annotation.
 	f.pantry(t, "молоко", f64(200), "ml", "have")
 	f.pantry(t, "соль", nil, "", "out")
 	list, err = f.svc.ShoppingList(ctx, f.user, f.space, "2026-12-14")
@@ -163,11 +170,12 @@ func TestShoppingPantryAndStaples(t *testing.T) {
 		t.Fatal(err)
 	}
 	milk = shoppingQty(t, list.Lines, "ing:"+f.ids["молоко"])
-	if milk == nil || milk.Qty == nil || *milk.Qty != 300 {
-		t.Errorf("milk after pantry = %+v, want 300", milk)
+	if milk == nil || milk.Qty == nil || *milk.Qty != 500 || milk.Have != "low" {
+		t.Errorf("milk after pantry = %+v, want 500 and have low", milk)
 	}
-	if shoppingQty(t, list.Lines, "ing:"+f.ids["соль"]) == nil {
-		t.Errorf("staple with out row is missing")
+	salt = shoppingQty(t, list.Lines, "ing:"+f.ids["соль"])
+	if salt == nil || salt.Have != "none" {
+		t.Errorf("salt with out row = %+v, want listed and have none", salt)
 	}
 }
 
@@ -180,12 +188,19 @@ func TestShoppingSkipsNonPlanned(t *testing.T) {
 	f.plan(t, "2026-12-15", "dinner", r2, 1, "cook", "skipped")
 	r3 := f.recipe(t, "Остатки", 1, []any{"морковь", 50.0, "g", 50.0})
 	f.plan(t, "2026-12-15", "lunch", r3, 1, "leftover", "planned")
+	res, err := f.svc.AddShoppingRecipes(ctx, f.user, f.space, "2026-12-14")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Added != 0 || res.Skipped != 0 {
+		t.Errorf("add recipes = %+v, want nothing for cooked/skipped/leftover", res)
+	}
 	list, err := f.svc.ShoppingList(ctx, f.user, f.space, "2026-12-14")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(list.Lines) != 0 {
-		t.Errorf("lines = %+v, want none for cooked/skipped/leftover", list.Lines)
+		t.Errorf("lines = %+v, want none", list.Lines)
 	}
 }
 
@@ -208,12 +223,16 @@ func TestShoppingManualMergeAndAdjust(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The explicit line stands alone; the recipe only annotates it.
 	milk := shoppingQty(t, list.Lines, "ing:"+f.ids["молоко"])
-	if milk == nil || milk.Qty == nil || *milk.Qty != 700 {
-		t.Fatalf("milk = %+v, want 700 merged", milk)
+	if milk == nil || milk.Qty == nil || *milk.Qty != 200 {
+		t.Fatalf("milk = %+v, want 200 (no automatic recipe add)", milk)
 	}
 	if len(milk.Manual) != 1 {
 		t.Fatalf("manual parts = %+v, want 1", milk.Manual)
+	}
+	if len(milk.Sources) != 1 || milk.Sources[0].Title != "Блюдо" {
+		t.Errorf("sources = %+v, want the planned dish annotation", milk.Sources)
 	}
 
 	// Adjust via op_id, replay is idempotent.
@@ -232,7 +251,8 @@ func TestShoppingManualMergeAndAdjust(t *testing.T) {
 		t.Errorf("notifier was not called")
 	}
 
-	// Delete removes the manual part; the plan part stays.
+	// Deleting the explicit line removes the row: the recipe does not bring
+	// it back on its own.
 	if err := f.svc.DeleteShoppingManualLine(ctx, f.user, f.space, created[0].ID); err != nil {
 		t.Fatal(err)
 	}
@@ -240,9 +260,8 @@ func TestShoppingManualMergeAndAdjust(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	milk = shoppingQty(t, list.Lines, "ing:"+f.ids["молоко"])
-	if milk == nil || milk.Qty == nil || *milk.Qty != 500 || len(milk.Manual) != 0 {
-		t.Errorf("after delete = %+v, want 500 without manual", milk)
+	if milk = shoppingQty(t, list.Lines, "ing:"+f.ids["молоко"]); milk != nil {
+		t.Errorf("after delete = %+v, want no row", milk)
 	}
 }
 
@@ -251,6 +270,9 @@ func TestShoppingOverrideEditHideRestore(t *testing.T) {
 	ctx := context.Background()
 	rid := f.recipe(t, "Каша", 1, []any{"молоко", 500.0, "ml", 500.0})
 	f.plan(t, "2026-12-14", "breakfast", rid, 1, "cook", "planned")
+	if _, err := f.svc.AddShoppingRecipes(ctx, f.user, f.space, "2026-12-14"); err != nil {
+		t.Fatal(err)
+	}
 	key := "ing:" + f.ids["молоко"]
 
 	if _, err := f.svc.SetShoppingOverride(ctx, f.user, f.space, key, "2026-12-14", f64(100), strp("g"), false); err != nil {
@@ -265,7 +287,7 @@ func TestShoppingOverrideEditHideRestore(t *testing.T) {
 		t.Fatalf("edited = %+v, want 100 edited", milk)
 	}
 
-	// The edit survives a plan change (another dish with the same product).
+	// The edit survives a plan change: recipes never recompute the list.
 	rid2 := f.recipe(t, "Омлет", 1, []any{"молоко", 200.0, "ml", 200.0})
 	f.plan(t, "2026-12-15", "breakfast", rid2, 1, "cook", "planned")
 	list, err = f.svc.ShoppingList(ctx, f.user, f.space, "2026-12-14")
@@ -291,8 +313,8 @@ func TestShoppingOverrideEditHideRestore(t *testing.T) {
 	}
 	list, _ = f.svc.ShoppingList(ctx, f.user, f.space, "2026-12-14")
 	milk = shoppingQty(t, list.Lines, key)
-	if milk == nil || milk.Hidden || milk.Qty == nil || *milk.Qty != 700 {
-		t.Errorf("restored = %+v, want 700 visible", milk)
+	if milk == nil || milk.Hidden || milk.Qty == nil || *milk.Qty != 500 {
+		t.Errorf("restored = %+v, want 500 visible", milk)
 	}
 }
 
@@ -301,6 +323,9 @@ func TestShoppingUnrecognisedPantrySubtractsNothing(t *testing.T) {
 	ctx := context.Background()
 	rid := f.recipe(t, "Каша", 1, []any{"молоко", 500.0, "ml", 500.0})
 	f.plan(t, "2026-12-14", "breakfast", rid, 1, "cook", "planned")
+	if _, err := f.svc.AddShoppingRecipes(ctx, f.user, f.space, "2026-12-14"); err != nil {
+		t.Fatal(err)
+	}
 	f.exec(t, `INSERT INTO food_pantry_items (workspace_id, name, qty, unit, level) VALUES
 		((SELECT id FROM workspaces WHERE id::text = $1), 'что-то неведомое', 500, 'ml', 'have')`, f.space)
 	list, err := f.svc.ShoppingList(ctx, f.user, f.space, "2026-12-14")
@@ -308,8 +333,8 @@ func TestShoppingUnrecognisedPantrySubtractsNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 	milk := shoppingQty(t, list.Lines, "ing:"+f.ids["молоко"])
-	if milk == nil || milk.Qty == nil || *milk.Qty != 500 {
-		t.Errorf("milk = %+v, want 500 untouched", milk)
+	if milk == nil || milk.Qty == nil || *milk.Qty != 500 || milk.Have != "none" {
+		t.Errorf("milk = %+v, want 500 untouched and have none", milk)
 	}
 }
 
@@ -320,6 +345,9 @@ func TestShoppingPurchasesAndAisleOrder(t *testing.T) {
 	r2 := f.recipe(t, "Каша", 1, []any{"молоко", 100.0, "ml", 100.0})
 	f.plan(t, "2026-12-14", "dinner", r1, 1, "cook", "planned")
 	f.plan(t, "2026-12-14", "breakfast", r2, 1, "cook", "planned")
+	if _, err := f.svc.AddShoppingRecipes(ctx, f.user, f.space, "2026-12-14"); err != nil {
+		t.Fatal(err)
+	}
 	// Purchase rows of this week do not subtract the pantry, but mark bought.
 	f.purchase(t, "ing:"+f.ids["молоко"], f64(100), "ml")
 	f.exec(t, `INSERT INTO food_pantry_items (workspace_id, ingredient_id, name, qty, unit, level, purchase_id) VALUES
@@ -339,6 +367,89 @@ func TestShoppingPurchasesAndAisleOrder(t *testing.T) {
 	}
 	if len(milk.Sources) != 1 {
 		t.Errorf("sources = %+v, want the dish", milk.Sources)
+	}
+}
+
+func TestShoppingAddRecipesButton(t *testing.T) {
+	f := newShoppingFixture(t)
+	ctx := context.Background()
+	r1 := f.recipe(t, "Суп", 1, []any{"морковь", 300.0, "g", 300.0})
+	r2 := f.recipe(t, "Каша", 1, []any{"молоко", 500.0, "ml", 500.0})
+	f.plan(t, "2026-12-14", "dinner", r1, 1, "cook", "planned")
+	f.plan(t, "2026-12-15", "breakfast", r2, 1, "cook", "planned")
+
+	// Nothing is in the list until the person asks for the recipe products.
+	list, err := f.svc.ShoppingList(ctx, f.user, f.space, "2026-12-14")
+	if err != nil || len(list.Lines) != 0 {
+		t.Fatalf("before = %+v (%v), want empty", list, err)
+	}
+	res, err := f.svc.AddShoppingRecipes(ctx, f.user, f.space, "2026-12-14")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Added != 2 || res.Skipped != 0 {
+		t.Fatalf("first add = %+v, want added 2", res)
+	}
+	list, err = f.svc.ShoppingList(ctx, f.user, f.space, "2026-12-14")
+	if err != nil {
+		t.Fatal(err)
+	}
+	carrot := shoppingQty(t, list.Lines, "ing:"+f.ids["морковь"])
+	if carrot == nil || carrot.Qty == nil || *carrot.Qty != 300 || len(carrot.Sources) != 1 {
+		t.Fatalf("carrot = %+v, want 300 annotated", carrot)
+	}
+	if len(carrot.Manual) != 1 || carrot.Manual[0].Origin != "recipe" {
+		t.Errorf("carrot parts = %+v, want one recipe part", carrot.Manual)
+	}
+	// Repeating the button leaves existing products alone.
+	res, err = f.svc.AddShoppingRecipes(ctx, f.user, f.space, "2026-12-14")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Added != 0 || res.Skipped != 2 {
+		t.Fatalf("second add = %+v, want skipped 2", res)
+	}
+	// Deleting a line and pressing the button again adds it back: an explicit
+	// command wins over the earlier delete.
+	if err := f.svc.DeleteShoppingManualLine(ctx, f.user, f.space, carrot.Manual[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	res, err = f.svc.AddShoppingRecipes(ctx, f.user, f.space, "2026-12-14")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Added != 1 {
+		t.Fatalf("readd = %+v, want added 1", res)
+	}
+}
+
+func TestShoppingManualAddClearsHiddenOverride(t *testing.T) {
+	f := newShoppingFixture(t)
+	ctx := context.Background()
+	rid := f.recipe(t, "Каша", 1, []any{"молоко", 500.0, "ml", 500.0})
+	f.plan(t, "2026-12-14", "breakfast", rid, 1, "cook", "planned")
+	f.pantry(t, "молоко", f64(500), "ml", "have")
+	key := "ing:" + f.ids["молоко"]
+
+	// Hide the product, then add it by hand: the addition always wins.
+	if _, err := f.svc.SetShoppingOverride(ctx, f.user, f.space, key, "2026-12-14", nil, nil, true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.svc.CreateShoppingManualLines(ctx, f.user, f.space, []food.ShoppingManualInput{{
+		Week: "2026-12-14", Name: "молоко", Qty: f64(200), Unit: "ml",
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	list, err := f.svc.ShoppingList(ctx, f.user, f.space, "2026-12-14")
+	if err != nil {
+		t.Fatal(err)
+	}
+	milk := shoppingQty(t, list.Lines, key)
+	if milk == nil || milk.Hidden || milk.Qty == nil || *milk.Qty != 200 {
+		t.Fatalf("milk = %+v, want visible 200 even with milk at home and recipe need", milk)
+	}
+	if milk.Have != "have" {
+		t.Errorf("milk have = %q, want have annotation", milk.Have)
 	}
 }
 

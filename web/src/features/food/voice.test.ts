@@ -156,13 +156,17 @@ describe("«было → стало» lines", () => {
 
   it("describes shopping rows", () => {
     expect(describeProposalOp(op({ op: "shop.add", name: "хлеб", qty: 1, unit: "шт" }), titles)).toBe("Купить: + хлеб 1 шт");
-    expect(describeProposalOp(op({ op: "shop.set_qty", product_key: "ing:7", qty: 450, unit: "г" }), titles)).toBe("Купить, ing:7: 450 г");
-    expect(describeProposalOp(op({ op: "shop.hide", product_key: "name:соль" }), titles)).toBe("Купить: скрыть соль");
+    expect(describeProposalOp(op({ op: "shop.set_qty", name: "Яйца", product_key: "ing:7", qty: 450, unit: "г" }), titles)).toBe("Купить, Яйца: 450 г");
+    expect(describeProposalOp(op({ op: "shop.hide", name: "Соль", product_key: "name:соль" }), titles)).toBe("Купить: убрать Соль из списка");
+    // Without a name the id never leaks; a name: key falls back to its text.
+    expect(describeProposalOp(op({ op: "shop.set_qty", product_key: "ing:7", qty: 450, unit: "г" }), titles)).toBe("Купить, позиция: 450 г");
+    expect(describeProposalOp(op({ op: "shop.hide", product_key: "name:соль" }), titles)).toBe("Купить: убрать соль из списка");
   });
 
   it("describes «Дома» marks", () => {
     expect(describeProposalOp(op({ op: "pantry.upsert", name: "молоко", qty: 1, unit: "л", level: "have" }), titles)).toBe("Дома: молоко 1 л — Есть");
-    expect(describeProposalOp(op({ op: "pantry.level", level: "out" }), titles)).toBe("Дома: поставить «Нет»");
+    expect(describeProposalOp(op({ op: "pantry.level", name: "мука", level: "out" }), titles)).toBe("Дома, мука: поставить «Нет»");
+    expect(describeProposalOp(op({ op: "pantry.level", level: "out" }), titles)).toBe("Дома, позиция: поставить «Нет»");
   });
 
   it("describes feedback with stars, marks and reasons", () => {

@@ -21,6 +21,9 @@ func boughtMarkedCarrot(t *testing.T, f *shoppingFixture) food.ShoppingPurchase 
 	f.exec(t, `UPDATE food_ingredients SET default_shelf_days = 5 WHERE id::text = $1`, f.ids["морковь"])
 	rid := f.recipe(t, "Суп", 2, []any{"морковь", 300.0, "g", 300.0}, []any{"морковь", 2.0, "pcs", nil})
 	f.plan(t, "2026-12-14", "dinner", rid, 2, "cook", "planned")
+	if _, err := f.svc.AddShoppingRecipes(context.Background(), f.user, f.space, "2026-12-14"); err != nil {
+		t.Fatal(err)
+	}
 	p, err := f.svc.SetShoppingBought(context.Background(), f.user, f.space, "ing:"+f.ids["морковь"], "2026-12-14", true, "op1")
 	if err != nil {
 		t.Fatal(err)
@@ -277,6 +280,9 @@ func TestShoppingBoughtOpID(t *testing.T) {
 	ctx := context.Background()
 	rid := f.recipe(t, "Суп", 1, []any{"морковь", 100.0, "g", 100.0})
 	f.plan(t, "2026-12-14", "dinner", rid, 1, "cook", "planned")
+	if _, err := f.svc.AddShoppingRecipes(ctx, f.user, f.space, "2026-12-14"); err != nil {
+		t.Fatal(err)
+	}
 	key := "ing:" + f.ids["морковь"]
 
 	if _, err := f.svc.SetShoppingBought(ctx, f.user, f.space, key, "2026-12-14", true, "op1"); err != nil {
@@ -339,6 +345,9 @@ func TestShoppingExportGolden(t *testing.T) {
 	f.plan(t, "2026-12-14", "dinner", r1, 1, "cook", "planned")
 	f.plan(t, "2026-12-14", "breakfast", r2, 1, "cook", "planned")
 	f.plan(t, "2026-12-15", "breakfast", r3, 1, "cook", "planned")
+	if _, err := f.svc.AddShoppingRecipes(ctx, f.user, f.space, "2026-12-14"); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := f.svc.CreateShoppingManualLines(ctx, f.user, f.space, []food.ShoppingManualInput{
 		{Week: "2026-12-14", Name: "хлеб", Qty: f64(1)},
 		{Week: "2026-12-14", Name: "перец"},

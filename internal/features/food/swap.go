@@ -220,11 +220,9 @@ type swapTarget struct {
 	recipeID string
 }
 
-// backfillSwapOptions computes and stores the options of entries that have
-// none yet (planned before migration 00047, or placed by hand). One pool
-// load serves every missing slot of the week. It is best effort: a failure
-// leaves the entries without options and the read still succeeds.
-func (s *Service) backfillSwapOptions(ctx context.Context, userID, workspaceID string, entries []PlanEntry) {
+// swapBackfillMissing returns the indexes of entries still lacking stored
+// options together with the distinct meals they need pool candidates for.
+func swapBackfillMissing(entries []PlanEntry) ([]int, []string) {
 	var missing []int
 	mealsSeen := map[string]bool{}
 	var meals []string
@@ -238,6 +236,58 @@ func (s *Service) backfillSwapOptions(ctx context.Context, userID, workspaceID s
 			meals = append(meals, e.Slot)
 		}
 	}
+	return missing, meals
+}
+
+// scheduleSwapBackfill launches the lazy backfill of one week read in the
+// background: scoring the pool takes seconds and a GET must stay fast, so
+// the caller returns the plan without the missing options this time; the
+// goroutine persists them and notifies NotifyPlan so subscribed clients
+// refetch and the chips appear. Concurrent reads of the same week share
+// one run. Best effort throughout: every failure is logged inside
+// backfillSwapOptions and never reaches the reader.
+func (s *Service) scheduleSwapBackfill(userID, workspaceID string, entries []PlanEntry) {
+	missing, _ := swapBackfillMissing(entries)
+	if len(missing) == 0 {
+		return
+	}
+	key := workspaceID + "|" + entries[missing[0]].Day + "|" + entries[missing[0]].Slot
+	s.swapBackfillMu.Lock()
+	if s.swapBackfillInFlight == nil {
+		s.swapBackfillInFlight = map[string]bool{}
+	}
+	if s.swapBackfillInFlight[key] {
+		s.swapBackfillMu.Unlock()
+		return
+	}
+	s.swapBackfillInFlight[key] = true
+	s.swapBackfillMu.Unlock()
+	cp := make([]PlanEntry, len(entries))
+	copy(cp, entries)
+	go func() {
+		defer func() {
+			s.swapBackfillMu.Lock()
+			delete(s.swapBackfillInFlight, key)
+			s.swapBackfillMu.Unlock()
+		}()
+		bg, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+		defer cancel()
+		s.backfillSwapOptions(bg, userID, workspaceID, cp)
+		for _, i := range missing {
+			if len(cp[i].altIDs) > 0 {
+				s.notify(bg, workspaceID, NotifyPlan)
+				break
+			}
+		}
+	}()
+}
+
+// backfillSwapOptions computes and stores the options of entries that have
+// none yet (planned before migration 00047, or placed by hand). One pool
+// load serves every missing slot of the week. It is best effort: a failure
+// leaves the entries without options and the read still succeeds.
+func (s *Service) backfillSwapOptions(ctx context.Context, userID, workspaceID string, entries []PlanEntry) {
+	missing, meals := swapBackfillMissing(entries)
 	if len(missing) == 0 {
 		return
 	}

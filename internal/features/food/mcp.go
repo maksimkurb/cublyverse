@@ -614,7 +614,7 @@ type foodProposalOp struct {
 type foodProposeInput struct {
 	foodSpace
 	Explanation string               `json:"explanation" jsonschema:"что и зачем меняется, для экрана подтверждения"`
-	Ops         []foodProposalOp     `json:"ops" jsonschema:"операции, не больше 30; пусто только вместе с заметками"`
+	Ops         []foodProposalOp     `json:"ops" jsonschema:"операции, не больше 48; пусто только вместе с заметками"`
 	Memories    []foodProposalMemory `json:"memories,omitempty" jsonschema:"заметки предпочтений говорящего, не больше 20"`
 }
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
 	"strings"
 	"time"
@@ -547,10 +548,18 @@ func (s *Service) WeekPlan(ctx context.Context, userID, workspaceID, week string
 		ids = append(ids, r.RecipeID)
 	}
 	// Ready-made swap options: entries planned before they were stored get
-	// theirs computed once here (best effort, persisted for later reads).
-	s.backfillSwapOptions(ctx, userID, workspaceID, entries)
+	// theirs computed in the background (one pool load ranks the whole
+	// catalogue — seconds; a week read must stay fast). The backfill
+	// persists the options and notifies, so subscribed clients refetch and
+	// the chips appear; this response simply carries none yet. A failure to
+	// resolve the stored options likewise degrades to a plan without them
+	// instead of failing the read.
+	s.scheduleSwapBackfill(userID, workspaceID, entries)
 	if err := s.attachSwapOptions(ctx, q, entries); err != nil {
-		return WeekPlan{}, err
+		slog.WarnContext(ctx, "food week plan: swap options unavailable", slog.String("error", err.Error()))
+		for i := range entries {
+			entries[i].Alternatives = []PlanSwapOption{}
+		}
 	}
 	return WeekPlan{Week: formatPlanDay(monday), Entries: entries, Summary: summarize(entries, pc.dishes, ids)}, nil
 }

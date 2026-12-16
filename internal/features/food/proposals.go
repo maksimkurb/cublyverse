@@ -25,8 +25,10 @@ const NotifyProposal = "proposal"
 
 // Proposal limits and lifetimes (DESIGN §7, story F9-2).
 const (
-	// MaxProposalOps is the most operations one proposal may carry.
-	MaxProposalOps = 30
+	// MaxProposalOps is the most operations one proposal may carry. 48
+	// leaves room for a whole-week rebuild (7 days × 3 meals = 21 plan.set,
+	// plus snack/shop steps) in one card.
+	MaxProposalOps = 48
 	// MaxPendingProposals is the most pending proposals one author may have.
 	MaxPendingProposals = 20
 	// ProposalTTL is how long a proposal waits for a person (then expired).

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/maksimkurb/cublyverse/internal/features/food"
 )
@@ -39,10 +40,19 @@ func TestSwapPlanSlotBackfillAndSwapBack(t *testing.T) {
 	if placed.CookMode != "cook" || placed.Servings != 4 {
 		t.Fatalf("placed = %+v, want cook with 4 portions (2 days)", placed)
 	}
-	// Stored options are empty until the read backfills them.
-	entry := weekEntry(t, f, week, monday, "lunch")
-	if len(entry.Alternatives) == 0 {
-		t.Fatal("week read did not backfill swap options")
+	// Stored options are empty until the read backfills them. The backfill
+	// runs in the background (a GET must stay fast), so poll until the
+	// persisted options show up on a later read.
+	var entry food.PlanEntry
+	for deadline := time.Now().Add(15 * time.Second); ; {
+		entry = weekEntry(t, f, week, monday, "lunch")
+		if len(entry.Alternatives) > 0 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("week read did not backfill swap options in the background")
+		}
+		time.Sleep(50 * time.Millisecond)
 	}
 	for _, a := range entry.Alternatives {
 		if a.RecipeID == f.recipes["borsch"] {

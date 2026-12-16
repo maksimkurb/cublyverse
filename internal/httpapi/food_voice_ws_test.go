@@ -47,8 +47,9 @@ func voiceWsAgentServer(t *testing.T) string {
 				Role string `json:"role"`
 			} `json:"messages"`
 		}
-		_ = json.Unmarshal(raw, &req)
-		if !req.Stream {
+		// A cancelled request may be read mid-body: only a complete request
+		// with stream off is a protocol error.
+		if err := json.Unmarshal(raw, &req); err == nil && !req.Stream {
 			t.Errorf("voice dialog must stream: body = %s", raw)
 		}
 		hasToolResult := false
@@ -321,8 +322,9 @@ func voiceWsTextAgentServer(t *testing.T) string {
 			Stream bool  `json:"stream"`
 			Tools  []any `json:"tools"`
 		}
-		_ = json.Unmarshal(raw, &req)
-		if !req.Stream {
+		// A cancelled request may be read mid-body: only a complete request
+		// with stream off is a protocol error.
+		if err := json.Unmarshal(raw, &req); err == nil && !req.Stream {
 			t.Errorf("voice dialog must stream: body = %s", raw)
 		}
 		if len(req.Tools) > 0 {
@@ -554,5 +556,13 @@ func TestFoodVoiceWsLivePartials(t *testing.T) {
 	}
 	if !gotFinal {
 		t.Fatal("no transcript_final after stop")
+	}
+	// Let the agent turn run to completion before the test tears the server
+	// down: closing the socket mid-request races the scripted handler.
+	for i := 0; i < 20; i++ {
+		ev := voiceWsReadEvent(t, conn)
+		if ev["type"] == "RUN_FINISHED" {
+			break
+		}
 	}
 }

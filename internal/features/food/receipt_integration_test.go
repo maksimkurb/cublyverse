@@ -2,6 +2,7 @@ package food_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"testing"
 	"time"
@@ -206,4 +207,92 @@ func TestReceiptApplyMergesIntoPantry(t *testing.T) {
 	}
 }
 
+const wiponIntegrationHTML = `<table class="check-table"><tbody>
+	<tr><td colspan="12" class="text-brand">Магазин: Корзина счастья</td></tr>
+	<tr><td colspan="12" class="text-org">ИП Ермольчева</td></tr>
+	<tr><td colspan="12">Күні / Дата: 13.12.2026 · Уақыты / Время: 17:26</td></tr>
+	<tr><td colspan="12" class="text-bold">1. батат</td></tr>
+	<tr><td colspan="8">0.935 кг × 1 980,00</td><td colspan="4" class="text-right">1 851,30 ₸</td></tr>
+	<tr><td colspan="12">NTIN: 0200369743659</td></tr>
+	<tr><td colspan="12" class="text-bold">2. Чеснок свежий</td></tr>
+	<tr><td colspan="8">0.08 кг × 1 200,00</td><td colspan="4" class="text-right">96,00 ₸</td></tr>
+	<tr><td colspan="12">NTIN: 0200314848248</td></tr>
+	<tr><td colspan="12" class="text-bold">3. Лук репчатый</td></tr>
+	<tr><td colspan="8">0.535 кг × 190,00</td><td colspan="4" class="text-right">101,65 ₸</td></tr>
+	<tr><td colspan="12">NTIN: 0200330255716</td></tr>
+	<tr><td colspan="12" class="text-bold">4. Грибы шампиньоны весовые</td></tr>
+	<tr><td colspan="8">0.93 кг × 2 350,00</td><td colspan="4" class="text-right">2 185,50 ₸</td></tr>
+	<tr><td colspan="12">NTIN: 0200253544522</td></tr>
+	<tr><td colspan="12" class="text-bold">5. Тыква</td></tr>
+	<tr><td colspan="8">0.99 кг × 350,00</td><td colspan="4" class="text-right">346,50 ₸</td></tr>
+	<tr><td colspan="12">NTIN: 0200224992741</td></tr>
+	<tr><td colspan="12" class="text-bold">6. Банан</td></tr>
+	<tr><td colspan="8">0.65 кг × 1 050,00</td><td colspan="4" class="text-right">682,50 ₸</td></tr>
+	<tr><td colspan="12">NTIN: 0200342529126</td></tr>
+	<tr><td colspan="12" class="text-bold">7. Голубика пачка</td></tr>
+	<tr><td colspan="8">1 шт × 2 350,00</td><td colspan="4" class="text-right">2 350,00 ₸</td></tr>
+	<tr><td colspan="12">NTIN: 0200312205050</td></tr>
+	<tr><td colspan="12" class="text-bold">8. Киви развес</td></tr>
+	<tr><td colspan="8">0.62 кг × 1 345,00</td><td colspan="4" class="text-right">833,90 ₸</td></tr>
+	<tr><td colspan="12">XTIN: 00418542254711</td></tr>
+	<tr><td colspan="12" class="text-bold">9. Лимон свежий</td></tr>
+	<tr><td colspan="8">0.15 кг × 2 050,00</td><td colspan="4" class="text-right">307,50 ₸</td></tr>
+	<tr><td colspan="12">NTIN: 0200343209874</td></tr>
+	<tr><td colspan="6" class="text-total">БАРЛЫҒЫ / ИТОГО:</td><td colspan="6" class="text-right text-total">8 755,00 ₸</td></tr>
+</tbody></table>`
 
+func TestReceiptParseWipon(t *testing.T) {
+	f := newShoppingFixture(t)
+	ctx := context.Background()
+	for _, name := range []string{"батат", "чеснок", "лук репчатый", "тыква", "банан", "киви", "лимон"} {
+		f.ingredient(t, name, "produce", false, 0, 0)
+	}
+	body, err := json.Marshal(map[string]any{"data": map[string]any{"check": wiponIntegrationHTML}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	parsed, err := receipt.ParseWiponReceipt(body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if parsed.Provider != "wipon" || len(parsed.Items) != 9 {
+		t.Fatalf("parsed = %+v, want 9 wipon items", parsed)
+	}
+	resolver := &fakeReceiptResolver{got: parsed}
+	svc := food.New(f.st, f.workspaces, food.WithReceipts(resolver))
+
+	const qr = "https://app.kassa.wipon.kz/consumer?i=00647400178874&f=270304449770&s=8755.00&t=20261213T172653"
+	res, err := svc.ParseReceipt(ctx, f.user, f.space, qr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resolver.last != qr {
+		t.Errorf("QR payload = %q, want the raw receipt link", resolver.last)
+	}
+	if res.Merchant != "Корзина счастья" || res.Date != "13.12.2026 17:26" || res.Total == nil || *res.Total != 8755 {
+		t.Errorf("summary = %q %q %v", res.Merchant, res.Date, res.Total)
+	}
+	got := map[string]food.ReceiptItem{}
+	for _, it := range res.Items {
+		got[it.Name] = it
+	}
+	if len(res.Items) != 7 {
+		t.Fatalf("items = %+v, want the 7 dictionary products", res.Items)
+	}
+	if res.Skipped != 2 {
+		t.Errorf("skipped = %d, want 2 (грибы, голубика)", res.Skipped)
+	}
+	// The service rounds pantry quantities to two decimals: 0.935 -> 0.94.
+	if it := got["батат"]; it.Qty != 0.94 || it.Unit != "kg" {
+		t.Errorf("батат = %+v, want 0.94 kg", it)
+	}
+	if it := got["лимон"]; it.Qty != 0.15 || it.Unit != "kg" {
+		t.Errorf("лимон = %+v, want 0.15 kg", it)
+	}
+	if _, ok := got["грибы шампиньоны весовые"]; ok {
+		t.Error("unknown mushrooms were not skipped")
+	}
+	if _, ok := got["голубика пачка"]; ok {
+		t.Error("unknown blueberries were not skipped")
+	}
+}

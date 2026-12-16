@@ -27,7 +27,8 @@ type receiptResolver interface {
 }
 
 // WithReceipts wires the receipt QR client (Russian OFD API and Kazakh OFD
-// portals). Without it scanning receipts answers a clear configuration error.
+// portals, including Wipon). Without it scanning receipts answers a clear
+// configuration error.
 func WithReceipts(r receiptResolver) Option {
 	return func(s *Service) { s.receipts = r }
 }
@@ -265,7 +266,7 @@ func (s *Service) ParseReceipt(ctx context.Context, userID, workspaceID, rawQR s
 		slog.WarnContext(ctx, "food receipt resolve failed", slog.String("error", err.Error()))
 		switch {
 		case errors.Is(err, receipt.ErrUnsupportedQR):
-			return ReceiptParseResult{}, invalid("Это не похоже на QR-код фискального чека. Поддерживаются чеки России и Казахстана (oofd.kz, ofd1.kz).")
+			return ReceiptParseResult{}, invalid("Это не похоже на QR-код фискального чека. Поддерживаются чеки России и Казахстана (oofd.kz, ofd1.kz, wipon.kz).")
 		case errors.Is(err, receipt.ErrNotFound):
 			return ReceiptParseResult{}, invalid("Чек не найден в открытых сервисах ОФД (Первый ОФД, OFD.ru). Возможно, чек ещё не передан в ФНС или его обслуживает другой ОФД.")
 		default:

@@ -5,7 +5,8 @@
 // operator portals expose receipt contents without a key: «Первый ОФД»
 // (consumer.1-ofd.ru JSON) and OFD.ru (check.ofd.ru HTML). The client tries
 // both until one knows the receipt. Kazakh receipts carry a link to oofd.kz
-// (JSON endpoint) or ofd1.kz (HTML), resolved directly.
+// (JSON endpoint), ofd1.kz (HTML) or Wipon (app.kassa.wipon.kz), resolved
+// directly.
 package receipt
 
 import (
@@ -32,6 +33,7 @@ const (
 	DefaultCheckOfdBase = "https://check.ofd.ru"
 	DefaultOofdURL      = "https://consumer.oofd.kz/api/consumer-proxy/api/tickets/get-by-url"
 	DefaultOfd1URL      = "https://ofd1.kz/t"
+	DefaultWiponURL     = "https://api.kassa.wipon.kz/api/v1/consumer"
 	DefaultUA           = "CublyverseBot/1.0"
 	maxBodyBytes        = 4 << 20
 )
@@ -75,6 +77,7 @@ type Options struct {
 	CheckOfdBaseURL string
 	OofdURL         string
 	Ofd1URL         string
+	WiponURL        string
 	UserAgent       string
 	HTTPClient      *http.Client
 }
@@ -85,6 +88,7 @@ type Client struct {
 	checkOfdBase string
 	oofdURL      string
 	ofd1URL      string
+	wiponURL     string
 	userAgent    string
 	httpClient   *http.Client
 	// kzClient talks to Kazakh portals, whose TLS chain is incomplete.
@@ -98,6 +102,7 @@ func NewClient(opt Options) *Client {
 		checkOfdBase: strings.TrimRight(defaultString(opt.CheckOfdBaseURL, DefaultCheckOfdBase), "/"),
 		oofdURL:      defaultString(opt.OofdURL, DefaultOofdURL),
 		ofd1URL:      defaultString(opt.Ofd1URL, DefaultOfd1URL),
+		wiponURL:     defaultString(opt.WiponURL, DefaultWiponURL),
 		userAgent:    defaultString(opt.UserAgent, DefaultUA),
 	}
 	const timeout = 20 * time.Second
@@ -157,6 +162,13 @@ func Classify(raw string) (provider string, params Params, err error) {
 			return "", nil, ErrUnsupportedQR
 		}
 		switch {
+		case strings.Contains(host, "wipon.kz"):
+			// Wipon links carry the fiscal number i (with its leading zeros)
+			// and the cash register f; s and t are the total and timestamp.
+			if params["i"] == "" || params["f"] == "" {
+				return "", nil, ErrUnsupportedQR
+			}
+			return "kz:wipon", params, nil
 		case strings.Contains(host, "oofd.kz"):
 			return "kz:oofd", params, nil
 		case strings.Contains(host, "ofd1.kz"):
@@ -193,6 +205,8 @@ func (c *Client) Resolve(ctx context.Context, raw string) (Receipt, error) {
 		return c.fetchOofd(ctx, params)
 	case "kz:ofd1":
 		return c.fetchOfd1(ctx, params)
+	case "kz:wipon":
+		return c.fetchWipon(ctx, params)
 	default:
 		return Receipt{}, ErrUnsupportedQR
 	}
@@ -774,6 +788,190 @@ func ParseOfd1HTML(body []byte, params Params) (Receipt, error) {
 	return Receipt{
 		Country: "KZ", Provider: "ofd1", Merchant: merchant, Date: date, Total: total, Items: items,
 	}, nil
+}
+
+func (c *Client) fetchWipon(ctx context.Context, params Params) (Receipt, error) {
+	query := url.Values{}
+	for _, key := range []string{"f", "i", "s", "t"} {
+		if value := params[key]; value != "" {
+			query.Set(key, value)
+		}
+	}
+	target := c.wiponURL
+	if strings.Contains(target, "?") {
+		target += "&" + query.Encode()
+	} else {
+		target += "?" + query.Encode()
+	}
+	// api.kassa.wipon.kz serves a complete certificate chain, so the strict
+	// default client is used.
+	body, status, err := c.get(ctx, target, "application/json", nil)
+	if err != nil {
+		return Receipt{}, err
+	}
+	if status == http.StatusNotFound {
+		return Receipt{}, ErrNotFound
+	}
+	if status != http.StatusOK {
+		return Receipt{}, fmt.Errorf("%w: wipon status %d", ErrProvider, status)
+	}
+	return ParseWiponReceipt(body)
+}
+
+var (
+	wiponItemNameRE     = regexp.MustCompile(`^\d+\.\s*(.+)$`)
+	wiponQuantityLineRE = regexp.MustCompile(`^([\d.,]+)\s*(\S+)\s*[×x]\s*([\d\s.,]+)$`)
+	wiponDateRE         = regexp.MustCompile(`\d{2}\.\d{2}\.\d{4}`)
+	wiponTimeRE         = regexp.MustCompile(`\d{2}:\d{2}`)
+	wiponStorePrefixRE  = regexp.MustCompile(`(?i)^\s*магазин\s*:\s*`)
+)
+
+// ParseWiponReceipt maps the Wipon (Kazakhstan OFD) consumer JSON into a
+// Receipt. The payload wraps a printable HTML check table; prices and sums are
+// in tenge (already decimal, not kopecks).
+func ParseWiponReceipt(body []byte) (Receipt, error) {
+	var root struct {
+		Data struct {
+			Check string `json:"check"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(body, &root); err != nil {
+		return Receipt{}, fmt.Errorf("%w: invalid JSON", ErrProvider)
+	}
+	check := strings.TrimSpace(root.Data.Check)
+	if check == "" {
+		return Receipt{}, fmt.Errorf("%w: no check in wipon response", ErrProvider)
+	}
+	doc, err := html.Parse(strings.NewReader(check))
+	if err != nil {
+		return Receipt{}, fmt.Errorf("%w: invalid HTML", ErrProvider)
+	}
+	items := parseWiponItems(doc)
+	if len(items) == 0 {
+		return Receipt{}, fmt.Errorf("%w: no items in wipon receipt", ErrProvider)
+	}
+	total := wiponTotal(doc)
+	if total == 0 {
+		for _, it := range items {
+			total += it.Sum
+		}
+	}
+	return Receipt{
+		Country: "KZ", Provider: "wipon", Merchant: wiponMerchant(doc),
+		Date: wiponDate(doc), Total: roundMoney(total), Items: items,
+	}, nil
+}
+
+func wiponMerchant(root *html.Node) string {
+	if n := firstByClass(root, "text-brand"); n != nil {
+		if name := strings.TrimSpace(wiponStorePrefixRE.ReplaceAllString(collapseSpace(nodeText(n)), "")); name != "" {
+			return name
+		}
+	}
+	if n := firstByClass(root, "text-org"); n != nil {
+		return collapseSpace(nodeText(n))
+	}
+	return ""
+}
+
+func wiponDate(root *html.Node) string {
+	for _, td := range findTags(root, "td") {
+		text := collapseSpace(nodeText(td))
+		if !strings.Contains(text, "Дата:") && !strings.Contains(text, "Күні") {
+			continue
+		}
+		date := wiponDateRE.FindString(text)
+		if date == "" {
+			continue
+		}
+		if clock := wiponTimeRE.FindString(text); clock != "" {
+			return date + " " + clock
+		}
+		return date
+	}
+	return ""
+}
+
+func wiponTotal(root *html.Node) float64 {
+	for _, td := range findTags(root, "td") {
+		if !strings.Contains(collapseSpace(nodeText(td)), "ИТОГО") {
+			continue
+		}
+		row := td.Parent
+		if row == nil {
+			continue
+		}
+		for c := row.FirstChild; c != nil; c = c.NextSibling {
+			if c.Type == html.ElementNode && classSet(c)["text-right"] {
+				return parseWiponMoney(nodeText(c))
+			}
+		}
+	}
+	return 0
+}
+
+// parseWiponItems reads the numbered bold item rows, each followed by a row
+// with the quantity line and the line total. NTIN/XTIN rows and separators are
+// not bold and are ignored.
+func parseWiponItems(root *html.Node) []Item {
+	rows := findTags(root, "tr")
+	var items []Item
+	for i := 0; i < len(rows); i++ {
+		cells := rowCells(rows[i])
+		if len(cells) != 1 || !classSet(cells[0])["text-bold"] {
+			continue
+		}
+		m := wiponItemNameRE.FindStringSubmatch(collapseSpace(nodeText(cells[0])))
+		if m == nil {
+			continue
+		}
+		name := strings.TrimSpace(m[1])
+		if name == "" {
+			continue
+		}
+		item := Item{Name: name, Quantity: 1}
+		if i+1 < len(rows) {
+			next := rowCells(rows[i+1])
+			if len(next) >= 2 {
+				if qm := wiponQuantityLineRE.FindStringSubmatch(collapseSpace(nodeText(next[0]))); qm != nil {
+					item.Quantity = parseDecimal(qm[1])
+					if item.Quantity <= 0 {
+						item.Quantity = 1
+					}
+					item.Unit = qm[2]
+					item.Price = parseDecimal(qm[3])
+				}
+				item.Sum = parseWiponMoney(nodeText(next[len(next)-1]))
+			}
+		}
+		if item.Sum == 0 && item.Price > 0 {
+			item.Sum = roundMoney(item.Price * item.Quantity)
+		}
+		items = append(items, item)
+	}
+	return items
+}
+
+func rowCells(row *html.Node) []*html.Node {
+	var cells []*html.Node
+	for c := row.FirstChild; c != nil; c = c.NextSibling {
+		if c.Type == html.ElementNode && c.Data == "td" {
+			cells = append(cells, c)
+		}
+	}
+	return cells
+}
+
+// parseWiponMoney keeps only the digits and decimal separators of a money
+// cell such as "1 851,30 ₸" and parses the result.
+func parseWiponMoney(raw string) float64 {
+	var b strings.Builder
+	for _, r := range raw {
+		if (r >= '0' && r <= '9') || r == ' ' || r == ',' || r == '.' {
+			b.WriteRune(r)
+		}
+	}
+	return parseDecimal(b.String())
 }
 
 func dateFromTParam(t string) string {

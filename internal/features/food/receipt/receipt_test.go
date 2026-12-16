@@ -6,8 +6,10 @@ import (
 	"errors"
 	"io"
 	"log"
+	"math"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"testing"
 )
 
@@ -25,7 +27,7 @@ func TestClassifyRussianQR(t *testing.T) {
 func TestClassifyKazakhQR(t *testing.T) {
 	for raw, want := range map[string]string{
 		"https://consumer.oofd.kz/ticket?i=123456789&f=010101012345&s=4870.00&t=20260614T195301": "kz:oofd",
-		"ofd1.kz/t?i=111&f=222": "kz:ofd1",
+		"ofd1.kz/t?i=111&f=222":        "kz:ofd1",
 		"https://example.kz/t?i=1&f=2": "",
 	} {
 		got, params, err := Classify(raw)
@@ -330,5 +332,210 @@ func TestResolveUnsupportedQR(t *testing.T) {
 	_, err = client.Resolve(context.Background(), "  ")
 	if !errors.Is(err, ErrUnsupportedQR) {
 		t.Fatalf("empty err = %v, want ErrUnsupportedQR", err)
+	}
+}
+
+const wiponQR = "https://app.kassa.wipon.kz/consumer?i=00647400178874&f=270304449770&s=8755.00&t=20261213T172653"
+
+const wiponCheckHTML = `<table class="check-table" cellpadding="0" cellspacing="0"><tbody>
+	<tr><td colspan="12" class="text-brand">Магазин: Корзина счастья</td></tr>
+	<tr><td colspan="12" class="text-org">ИП Ермольчева</td></tr>
+	<tr><td colspan="12" class="text-org">БСН / БИН: 870512401761</td></tr>
+	<tr>
+		<td colspan="6">Ауысым / Смена: 460</td>
+		<td colspan="6" class="text-right">Чек: 166910629</td>
+	</tr>
+	<tr><td colspan="12">Күні / Дата: 13.12.2026 · Уақыты / Время: 17:26</td></tr>
+	<tr><td colspan="12" class="sep">&nbsp;</td></tr>
+	<tr><td colspan="12" class="text-bold" style="padding-top: 4px">1. батат</td></tr>
+	<tr><td colspan="8">0.935 кг × 1 980,00</td><td colspan="4" class="text-right">1 851,30 ₸</td></tr>
+	<tr><td colspan="12">NTIN: 0200369743659</td></tr>
+	<tr><td colspan="12" class="text-bold" style="padding-top: 4px">2. Чеснок свежий</td></tr>
+	<tr><td colspan="8">0.08 кг × 1 200,00</td><td colspan="4" class="text-right">96,00 ₸</td></tr>
+	<tr><td colspan="12">NTIN: 0200314848248</td></tr>
+	<tr><td colspan="12" class="text-bold" style="padding-top: 4px">3. Лук репчатый</td></tr>
+	<tr><td colspan="8">0.535 кг × 190,00</td><td colspan="4" class="text-right">101,65 ₸</td></tr>
+	<tr><td colspan="12">NTIN: 0200330255716</td></tr>
+	<tr><td colspan="12" class="text-bold" style="padding-top: 4px">4. Грибы шампиньоны весовые</td></tr>
+	<tr><td colspan="8">0.93 кг × 2 350,00</td><td colspan="4" class="text-right">2 185,50 ₸</td></tr>
+	<tr><td colspan="12">NTIN: 0200253544522</td></tr>
+	<tr><td colspan="12" class="text-bold" style="padding-top: 4px">5. Тыква</td></tr>
+	<tr><td colspan="8">0.99 кг × 350,00</td><td colspan="4" class="text-right">346,50 ₸</td></tr>
+	<tr><td colspan="12">NTIN: 0200224992741</td></tr>
+	<tr><td colspan="12" class="text-bold" style="padding-top: 4px">6. Банан</td></tr>
+	<tr><td colspan="8">0.65 кг × 1 050,00</td><td colspan="4" class="text-right">682,50 ₸</td></tr>
+	<tr><td colspan="12">NTIN: 0200342529126</td></tr>
+	<tr><td colspan="12" class="text-bold" style="padding-top: 4px">7. Голубика пачка</td></tr>
+	<tr><td colspan="8">1 шт × 2 350,00</td><td colspan="4" class="text-right">2 350,00 ₸</td></tr>
+	<tr><td colspan="12">NTIN: 0200312205050</td></tr>
+	<tr><td colspan="12" class="text-bold" style="padding-top: 4px">8. Киви развес</td></tr>
+	<tr><td colspan="8">0.62 кг × 1 345,00</td><td colspan="4" class="text-right">833,90 ₸</td></tr>
+	<tr><td colspan="12">XTIN: 00418542254711</td></tr>
+	<tr><td colspan="12" class="text-bold" style="padding-top: 4px">9. Лимон свежий</td></tr>
+	<tr><td colspan="8">0.15 кг × 2 050,00</td><td colspan="4" class="text-right">307,50 ₸</td></tr>
+	<tr><td colspan="12">NTIN: 0200343209874</td></tr>
+	<tr><td colspan="12" class="sep">&nbsp;</td></tr>
+	<tr><td colspan="6" class="text-total">БАРЛЫҒЫ / ИТОГО:</td><td colspan="6" class="text-right text-total">8 755,00 ₸</td></tr>
+	<tr><td colspan="12">ҚҚС-сыз / Без НДС</td></tr>
+	<tr><td colspan="6">Карта</td><td colspan="6" class="text-right">8 755,00 ₸</td></tr>
+</tbody></table>`
+
+func wiponCheckJSON(check string) []byte {
+	body, _ := json.Marshal(map[string]any{"data": map[string]any{"check": check}})
+	return body
+}
+
+func TestClassifyWiponQR(t *testing.T) {
+	for _, raw := range []string{
+		wiponQR,
+		"app.kassa.wipon.kz/consumer?i=00647400178874&f=270304449770&s=8755.00&t=20261213T172653",
+		"https://api.kassa.wipon.kz/api/v1/consumer?i=00647400178874&f=270304449770&s=8755.00&t=20261213T172653",
+	} {
+		provider, params, err := Classify(raw)
+		if err != nil || provider != "kz:wipon" {
+			t.Errorf("%s = %q (%+v, %v), want kz:wipon", raw, provider, params, err)
+			continue
+		}
+		if params["i"] != "00647400178874" || params["f"] != "270304449770" ||
+			params["s"] != "8755.00" || params["t"] != "20261213T172653" {
+			t.Errorf("%s params = %+v, want leading zeros preserved", raw, params)
+		}
+	}
+	if _, _, err := Classify("https://app.kassa.wipon.kz/consumer?i=123"); err == nil {
+		t.Error("wipon link without f classified, want unsupported")
+	}
+}
+
+func TestParseWiponReceipt(t *testing.T) {
+	r, err := ParseWiponReceipt(wiponCheckJSON(wiponCheckHTML))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Country != "KZ" || r.Provider != "wipon" {
+		t.Errorf("receipt = %+v", r)
+	}
+	if r.Merchant != "Корзина счастья" {
+		t.Errorf("merchant = %q", r.Merchant)
+	}
+	if r.Date != "13.12.2026 17:26" {
+		t.Errorf("date = %q", r.Date)
+	}
+	if r.Total != 8755 {
+		t.Errorf("total = %v, want 8755", r.Total)
+	}
+	if len(r.Items) != 9 {
+		t.Fatalf("items = %d (%+v), want 9", len(r.Items), r.Items)
+	}
+	byName := map[string]Item{}
+	for _, it := range r.Items {
+		byName[it.Name] = it
+		if it.Name == "" || it.Name[0] >= '0' && it.Name[0] <= '9' {
+			t.Errorf("item name not stripped of numbering: %+v", it)
+		}
+	}
+	if _, ok := byName["NTIN: 0200369743659"]; ok {
+		t.Error("NTIN row became an item")
+	}
+	batat := byName["батат"]
+	if batat.Quantity != 0.935 || batat.Unit != "кг" || batat.Price != 1980 || batat.Sum != 1851.30 {
+		t.Errorf("батат = %+v", batat)
+	}
+	blueberry := byName["Голубика пачка"]
+	if blueberry.Quantity != 1 || blueberry.Unit != "шт" || blueberry.Sum != 2350 {
+		t.Errorf("голубика = %+v", blueberry)
+	}
+	lemon := byName["Лимон свежий"]
+	if lemon.Quantity != 0.15 || lemon.Unit != "кг" || lemon.Price != 2050 || lemon.Sum != 307.50 {
+		t.Errorf("лимон = %+v", lemon)
+	}
+}
+
+func TestResolveWipon(t *testing.T) {
+	var got url.Values
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got = r.URL.Query()
+		check := `<table class="check-table"><tr><td class="text-brand">Магазин: Тест</td></tr>
+			<tr><td class="text-bold">1. Хлеб</td></tr>
+			<tr><td>1 шт × 100,00</td><td class="text-right">100,00 ₸</td></tr>
+			<tr><td class="text-total">БАРЛЫҒЫ / ИТОГО:</td><td class="text-right text-total">100,00 ₸</td></tr></table>`
+		_, _ = w.Write(wiponCheckJSON(check))
+	}))
+	defer srv.Close()
+	client := NewClient(Options{WiponURL: srv.URL})
+	r, err := client.Resolve(context.Background(), wiponQR)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Provider != "wipon" || r.Merchant != "Тест" || r.Total != 100 || len(r.Items) != 1 {
+		t.Errorf("receipt = %+v", r)
+	}
+	if got.Get("i") != "00647400178874" || got.Get("f") != "270304449770" ||
+		got.Get("s") != "8755.00" || got.Get("t") != "20261213T172653" {
+		t.Errorf("query = %v, want f/i/s/t passed unchanged", got)
+	}
+}
+
+func TestResolveWiponErrors(t *testing.T) {
+	cases := []struct {
+		name   string
+		status int
+		body   []byte
+		want   error
+	}{
+		{"not found", http.StatusNotFound, []byte(`{"message":"Чек не найден"}`), ErrNotFound},
+		{"bad json", http.StatusOK, []byte(`not json`), ErrProvider},
+		{"no check", http.StatusOK, []byte(`{"data":{}}`), ErrProvider},
+		{"no items", http.StatusOK, wiponCheckJSON(`<table class="check-table"><tr><td>Ничего</td></tr></table>`), ErrProvider},
+		{"server error", http.StatusInternalServerError, []byte(`{}`), ErrProvider},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.WriteHeader(tc.status)
+				_, _ = w.Write(tc.body)
+			}))
+			defer srv.Close()
+			client := NewClient(Options{WiponURL: srv.URL})
+			if _, err := client.Resolve(context.Background(), wiponQR); !errors.Is(err, tc.want) {
+				t.Fatalf("err = %v, want %v", err, tc.want)
+			}
+		})
+	}
+}
+
+func TestResolveWiponStrictTLS(t *testing.T) {
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		check := `<table class="check-table"><tr><td class="text-bold">1. Хлеб</td></tr>
+			<tr><td>1 шт × 100,00</td><td class="text-right">100,00 ₸</td></tr></table>`
+		_, _ = w.Write(wiponCheckJSON(check))
+	}))
+	srv.Config.ErrorLog = log.New(io.Discard, "", 0) // the strict-TLS attempt below is expected to fail
+	defer srv.Close()
+
+	// api.kassa.wipon.kz has a complete chain: the default client keeps strict
+	// TLS, so a self-signed test certificate is rejected.
+	if _, err := NewClient(Options{WiponURL: srv.URL}).Resolve(context.Background(), wiponQR); err == nil {
+		t.Fatal("wipon resolve over a self-signed certificate succeeded, want a TLS error")
+	}
+	// An explicit HTTPClient is still honored.
+	custom := NewClient(Options{WiponURL: srv.URL, HTTPClient: srv.Client()})
+	if _, err := custom.Resolve(context.Background(), wiponQR); err != nil {
+		t.Fatalf("wipon resolve with explicit client: %v", err)
+	}
+}
+
+func TestWiponMalformedItemRows(t *testing.T) {
+	// A numbered name without a quantity row must not panic and gets qty 1.
+	check := `<table class="check-table"><tr><td class="text-bold">1. Хлеб</td></tr>
+		<tr><td colspan="12">NTIN: 123</td></tr></table>`
+	r, err := ParseWiponReceipt(wiponCheckJSON(check))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Items) != 1 || r.Items[0].Quantity != 1 || r.Items[0].Name != "Хлеб" {
+		t.Errorf("items = %+v", r.Items)
+	}
+	if math.Abs(r.Total-0) > 1e-9 {
+		t.Errorf("total = %v, want 0 without a total row", r.Total)
 	}
 }

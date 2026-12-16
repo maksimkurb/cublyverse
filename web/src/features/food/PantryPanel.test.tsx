@@ -286,4 +286,11 @@ describe("PantryPanel", () => {
     // Russian grouping uses a thin space: «1 000 г».
     expect(screen.getByText(/1\u202f000 г|1 000 г/)).toBeInTheDocument();
   });
+
+  it("leaves receipt scanning to the shell FAB: no scan button inside «Дома»", () => {
+    const host = makeFakeHost();
+    renderWithHost(<PantryPanel workspaceId="space-1" />, host);
+
+    expect(screen.queryByRole("button", { name: /Сканировать чек/ })).not.toBeInTheDocument();
+  });
 });

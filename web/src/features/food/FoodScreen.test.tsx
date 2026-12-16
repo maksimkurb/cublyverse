@@ -631,6 +631,8 @@ describe("FoodScreen week", () => {
     // The current week's «⋯» menu holds nothing any more, so it is not rendered.
     expect(screen.queryByRole("button", { name: "Действия недели" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Голосовой ввод/ })).not.toBeInTheDocument();
+    // Receipt scanning is not part of voice: its FAB is still there.
+    expect(screen.getByRole("button", { name: "Сканировать чек" })).toBeInTheDocument();
     expect(screen.queryByText("Голосом")).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Что изменить в плане?")).not.toBeInTheDocument();
   });
@@ -720,6 +722,8 @@ describe("FoodScreen week", () => {
     fireEvent.click(screen.getByRole("button", { name: "Настройки" }));
     expect(window.location.pathname).toBe("/app/food/settings");
     expect(await screen.findByRole("button", { name: /Посуда/ })).toBeInTheDocument();
+    // The FAB stack is not part of settings.
+    expect(screen.queryByRole("button", { name: "Сканировать чек" })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: /Посуда/ }));
     expect(window.location.pathname).toBe("/app/food/settings/equipment");

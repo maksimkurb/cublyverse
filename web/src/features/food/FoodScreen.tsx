@@ -12,6 +12,7 @@ import { useFoodPlan, useFoodPrefs, useMyFoodPrefs, useUpdateFoodPrefs } from ".
 import { Onboarding } from "./Onboarding";
 import { PantryPanel } from "./PantryPanel";
 import { needsOnboarding } from "./prefs";
+import { ReceiptFab } from "./ReceiptFab";
 import { RecipeView, recipeRoute } from "./RecipeView";
 import { type FoodSettingsSection, SECTION_TITLES, SettingsPanel } from "./SettingsPanel";
 import { ShoppingPanel } from "./ShoppingPanel";
@@ -210,7 +211,10 @@ export default function FoodScreen() {
       )}
 
       {current && !showOnboarding && settingsMatch === null && (
-        <VoiceFab workspaceId={current.id} screen={voiceScreen} week={voiceWeek} />
+        <>
+          <ReceiptFab workspaceId={current.id} />
+          <VoiceFab workspaceId={current.id} screen={voiceScreen} week={voiceWeek} />
+        </>
       )}
     </div>
   );

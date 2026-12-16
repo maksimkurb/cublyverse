@@ -110,9 +110,14 @@ func (d *messengerDelivery) SendWidget(ctx context.Context, principalID string, 
 	if runtime == nil {
 		return nil, errNoMessenger
 	}
-	return runtime.SendWidgetToPrincipal(ctx, unibot.PrincipalID(principalID), widget, unibot.DeliveryOptions{
+	sent, err := runtime.SendWidgetToPrincipal(ctx, unibot.PrincipalID(principalID), widget, unibot.DeliveryOptions{
 		Platforms: []unibot.Platform{unibot.PlatformTelegram},
 	})
+	if err != nil {
+		d.logger.WarnContext(ctx, "widget delivery failed",
+			slog.String("principal_id", principalID), slog.String("error", err.Error()))
+	}
+	return sent, err
 }
 
 // EditWidgetData rewrites the state of a sent widget.

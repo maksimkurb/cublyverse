@@ -1951,10 +1951,12 @@ export interface paths {
          *     the caller's private Telegram chat; `audience: family` sends to every
          *     member of the space who has a Telegram binding, the caller included,
          *     each in their own private chat. Widgets are Telegram only: members
-         *     without a Telegram binding are named in `unreached`. An empty list
-         *     (no non-hidden rows) sends nothing and answers `empty: true`. The
-         *     plain-text share `POST /food/shopping/share` keeps working as a
-         *     fallback. Session only: a personal access token gets `403`.
+         *     without a Telegram binding or with a failed send are named in
+         *     `unreached`. When Telegram refuses HTML widgets for the bot, no widget
+         *     is sent and `unavailable` is true; the plain-text share
+         *     `POST /food/shopping/share` remains available as a fallback. An empty
+         *     list (no non-hidden rows) sends nothing and answers `empty: true`.
+         *     Session only: a personal access token gets `403`.
          */
         post: operations["shareFoodShoppingWidget"];
         delete?: never;
@@ -4095,6 +4097,8 @@ export interface components {
             reached: number;
             /** @description Display names of the members without a Telegram binding or with a failed send. */
             unreached: string[];
+            /** @description True when Telegram refused HTML widgets for the bot (for example `INPUT_MEDIA_WIDGET_NOT_ALLOWED`), so no widget could be sent. */
+            unavailable: boolean;
         };
         /** @description A stored hand-added shopping line. */
         FoodShoppingManual: {

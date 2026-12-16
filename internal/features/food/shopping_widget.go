@@ -61,6 +61,10 @@ type ShoppingWidgetResult struct {
 	// Unreached names the members without a Telegram binding or with a
 	// failed send.
 	Unreached []string
+	// Unavailable is true when Telegram refused HTML widgets for the bot
+	// (for example INPUT_MEDIA_WIDGET_NOT_ALLOWED), so no widget could be
+	// sent even to members who have a Telegram binding.
+	Unavailable bool
 }
 
 const (
@@ -439,6 +443,9 @@ func (s *Service) ShareShoppingWidget(ctx context.Context, userID, workspaceID, 
 		}
 		sent, err := s.widgetDelivery.SendWidget(ctx, member.UserID, widget)
 		if err != nil || len(sent) == 0 {
+			if widgetRefused(err) {
+				out.Unavailable = true
+			}
 			out.Unreached = append(out.Unreached, displayOrMember(member.DisplayName))
 			continue
 		}
@@ -461,6 +468,14 @@ func (s *Service) ShareShoppingWidget(ctx context.Context, userID, workspaceID, 
 		out.Reached++
 	}
 	return out, nil
+}
+
+// widgetRefused reports whether Telegram itself refused HTML widgets for the
+// bot. Ordinary bots are currently rejected in production with
+// INPUT_MEDIA_WIDGET_NOT_ALLOWED; this is different from a member who has no
+// Telegram binding or a transient send failure.
+func widgetRefused(err error) bool {
+	return err != nil && strings.Contains(strings.ToUpper(err.Error()), "INPUT_MEDIA_WIDGET_NOT_ALLOWED")
 }
 
 // SyncShoppingWidgets pushes the current shopping state to every tracked

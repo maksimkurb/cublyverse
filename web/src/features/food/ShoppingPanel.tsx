@@ -507,10 +507,26 @@ export function ShoppingPanel({
         pushToast("Список пуст — отправлять нечего.");
         return;
       }
+      if (data.unavailable) {
+        const fallback = buildShoppingExport(shownWeek, shopping.data?.lines ?? [], aisleOrder);
+        pushToast("Telegram сейчас не принимает HTML-виджеты. Отправьте список через «Поделиться списком».", {
+          action: {
+            label: "Скопировать",
+            onPress: () => {
+              void navigator.clipboard.writeText(fallback).then(
+                () => pushToast("Список скопирован — вставьте его, где удобно."),
+                () => pushToast("Не удалось скопировать."),
+              );
+            },
+          },
+        });
+        return;
+      }
       host.haptic("success");
       if (data.reached === 0) {
         const fallback = buildShoppingExport(shownWeek, shopping.data?.lines ?? [], aisleOrder);
-        pushToast("Никто не получил виджет: нет привязанных мессенджеров.", {
+        const failed = data.unreached.length > 0 ? `Виджет не доставлен: ${data.unreached.join(", ")}.` : "Никто не получил виджет.";
+        pushToast(failed, {
           action: {
             label: "Скопировать",
             onPress: () => {
@@ -557,7 +573,8 @@ export function ShoppingPanel({
       host.haptic("success");
       if (data.reached === 0) {
         const fallback = buildShoppingExport(shownWeek, shopping.data?.lines ?? [], aisleOrder);
-        pushToast("Никто не получил список: нет привязанных мессенджеров.", {
+        const failed = data.unreached.length > 0 ? `Список не доставлен: ${data.unreached.join(", ")}.` : "Никто не получил список.";
+        pushToast(failed, {
           action: {
             label: "Скопировать",
             onPress: () => {

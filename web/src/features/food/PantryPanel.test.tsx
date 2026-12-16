@@ -17,6 +17,7 @@ import {
 } from "./data";
 import { clearFoodQueueForTests, listFoodOps } from "./offline";
 import { PantryPanel } from "./PantryPanel";
+import { addDaysISO, zonedToday } from "./week";
 
 vi.mock("./data", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./data")>();
@@ -121,11 +122,12 @@ describe("PantryPanel", () => {
   });
 
   it("marks an unrecognised row and shows expiry badges in Russian", () => {
+    const today = zonedToday("Europe/Moscow");
     pantryMock.mockReturnValue(
       castQuery({
         items: [
-          item({ id: "a", name: "Что-то", ingredient_id: null, ingredient_name: null, expires_on: "2026-12-10" }),
-          item({ id: "b", name: "Молоко", expires_on: "2026-12-16" }),
+          item({ id: "a", name: "Что-то", ingredient_id: null, ingredient_name: null, expires_on: addDaysISO(today, -6) }),
+          item({ id: "b", name: "Молоко", expires_on: today }),
         ],
       }),
     );

@@ -37,6 +37,9 @@ jobs:
         run: go mod download
 
       # Integration tests start postgres:17 through testcontainers; Docker is
-      # available on GitHub runners.
+      # available on GitHub runners. Pull through Google's Docker Hub mirror to
+      # avoid anonymous Docker Hub rate limits on shared GitHub runner IPs.
       - name: Check
+        env:
+          TESTCONTAINERS_HUB_IMAGE_NAME_PREFIX: mirror.gcr.io
         run: make check

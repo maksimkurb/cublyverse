@@ -22,6 +22,7 @@ type fakeWidgetDelivery struct {
 	sent    map[string][]unibot.SentMessage
 	widgets map[string][]unibot.Widget
 	fail    map[string]bool
+	failErr map[string]error
 	edits   []widgetEdit
 	editCh  chan struct{}
 }
@@ -36,6 +37,7 @@ func newFakeWidgetDelivery() *fakeWidgetDelivery {
 		sent:    map[string][]unibot.SentMessage{},
 		widgets: map[string][]unibot.Widget{},
 		fail:    map[string]bool{},
+		failErr: map[string]error{},
 		editCh:  make(chan struct{}, 128),
 	}
 }
@@ -43,6 +45,9 @@ func newFakeWidgetDelivery() *fakeWidgetDelivery {
 func (f *fakeWidgetDelivery) SendWidget(_ context.Context, principalID string, widget unibot.Widget) ([]unibot.SentMessage, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if err := f.failErr[principalID]; err != nil {
+		return nil, err
+	}
 	if f.fail[principalID] {
 		return nil, errors.New("principal has no telegram binding")
 	}
@@ -234,6 +239,25 @@ func TestShareShoppingWidgetFamily(t *testing.T) {
 	}
 	if out.Reached != 1 || len(out.Unreached) != 1 || out.Unreached[0] != "friend" {
 		t.Fatalf("result = %+v, want the friend unreached by name", out)
+	}
+	if out.Unavailable {
+		t.Fatalf("result = %+v, generic send failure must not mark widgets unavailable", out)
+	}
+}
+
+func TestShareShoppingWidgetReportsTelegramRefusal(t *testing.T) {
+	f := newWidgetFixture(t)
+	f.addManual(t, "Молоко", 1, "l")
+	f.widgets.failErr[f.owner] = errors.New("telegram: telegram sendWidget: Bad Request: INPUT_MEDIA_WIDGET_NOT_ALLOWED")
+	out, err := f.svc.ShareShoppingWidget(context.Background(), f.owner, f.space, "2026-12-14", food.ShoppingWidgetAudienceSelf)
+	if err != nil {
+		t.Fatalf("ShareShoppingWidget: %v", err)
+	}
+	if out.Reached != 0 || len(out.Unreached) != 1 || out.Unreached[0] != "owner" {
+		t.Fatalf("result = %+v, want owner unreached", out)
+	}
+	if !out.Unavailable {
+		t.Fatalf("result = %+v, want Unavailable for Telegram widget refusal", out)
 	}
 }
 

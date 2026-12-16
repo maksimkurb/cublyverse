@@ -285,5 +285,6 @@ func (h *handlers) ShareFoodShoppingWidget(ctx context.Context, request gen.Shar
 	}
 	return gen.ShareFoodShoppingWidget200JSONResponse(gen.FoodShoppingWidgetResult{
 		Empty: out.Empty, Reached: out.Reached, Unreached: append([]string{}, out.Unreached...),
+		Unavailable: out.Unavailable,
 	}), nil
 }

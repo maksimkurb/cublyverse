@@ -433,7 +433,7 @@ describe("ShoppingPanel", () => {
   });
 
   it("sends the widget to the caller without a confirmation", async () => {
-    const send = vi.fn().mockResolvedValue({ empty: false, reached: 1, unreached: [] });
+    const send = vi.fn().mockResolvedValue({ empty: false, reached: 1, unreached: [], unavailable: false });
     shareWidgetMock.mockReturnValue(castMutation(send));
     const host = makeFakeHost();
     renderWithHost(
@@ -456,7 +456,7 @@ describe("ShoppingPanel", () => {
   });
 
   it("confirms before sending the widget to the family and names who missed it", async () => {
-    const send = vi.fn().mockResolvedValue({ empty: false, reached: 1, unreached: ["Аня"] });
+    const send = vi.fn().mockResolvedValue({ empty: false, reached: 1, unreached: ["Аня"], unavailable: false });
     shareWidgetMock.mockReturnValue(castMutation(send));
     const host = makeFakeHost();
     renderWithHost(
@@ -476,6 +476,46 @@ describe("ShoppingPanel", () => {
       ),
     );
     expect(await screen.findByText("Виджет отправлен: 1. Не дошли до: Аня.")).toBeInTheDocument();
+  });
+
+  it("reports Telegram refusing widgets instead of blaming missing bindings", async () => {
+    const send = vi
+      .fn()
+      .mockResolvedValue({ empty: false, reached: 0, unreached: ["Maxim"], unavailable: true });
+    shareWidgetMock.mockReturnValue(castMutation(send));
+    const host = makeFakeHost();
+    renderWithHost(
+      <>
+        <ShoppingPanel workspaceId="space-1" />
+        <ToastHost />
+      </>,
+      host,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Действия списка" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Отправить виджет себе" }));
+    expect(
+      await screen.findByText("Telegram сейчас не принимает HTML-виджеты. Отправьте список через «Поделиться списком»."),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/нет привязанных мессенджеров/)).not.toBeInTheDocument();
+  });
+
+  it("names the members a failed widget did not reach", async () => {
+    const send = vi.fn().mockResolvedValue({ empty: false, reached: 0, unreached: ["Аня"], unavailable: false });
+    shareWidgetMock.mockReturnValue(castMutation(send));
+    const host = makeFakeHost();
+    renderWithHost(
+      <>
+        <ShoppingPanel workspaceId="space-1" />
+        <ToastHost />
+      </>,
+      host,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Действия списка" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Отправить виджет себе" }));
+    expect(await screen.findByText("Виджет не доставлен: Аня.")).toBeInTheDocument();
+    expect(screen.queryByText(/нет привязанных мессенджеров/)).not.toBeInTheDocument();
   });
 
   it("reports an empty widget list as a toast", async () => {

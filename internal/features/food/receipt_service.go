@@ -277,36 +277,59 @@ func (s *Service) ParseReceipt(ctx context.Context, userID, workspaceID, rawQR s
 		total := parsed.Total
 		out.Total = &total
 	}
-	type candidate struct {
-		item receipt.Item
-		id   pgtype.UUID
-		raw  string
-	}
-	var candidates []candidate
-	skipped := 0
+	lines := make([]receiptLine, 0, len(parsed.Items))
 	for _, it := range parsed.Items {
-		rawName := strings.TrimSpace(it.Name)
-		clean := cleanReceiptItemName(rawName)
-		if clean == "" || !isBasicCookingName(clean, "") {
-			skipped++
-			continue
+		line := receiptLine{item: it, raw: strings.TrimSpace(it.Name)}
+		clean := cleanReceiptItemName(line.raw)
+		// Deterministic pass: a line that is obviously not for cooking, or
+		// that the dictionary does not know, gets no suggestion.
+		if clean != "" && isBasicCookingName(clean, "") {
+			id, ok, err := s.recognizeReceiptItem(ctx, clean)
+			if err != nil {
+				return ReceiptParseResult{}, err
+			}
+			if ok {
+				line.id = id
+			}
 		}
-		id, ok, err := s.recognizeReceiptItem(ctx, clean)
-		if err != nil {
-			return ReceiptParseResult{}, err
-		}
-		if !ok {
-			skipped++
-			continue
-		}
-		candidates = append(candidates, candidate{item: it, id: id, raw: rawName})
+		lines = append(lines, line)
 	}
+	decisions := make([]pgtype.UUID, len(lines))
+	for i, l := range lines {
+		decisions[i] = l.id
+	}
+	// Neural review pass: confirm, fix or skip the deterministic matches and
+	// rescue missed base products. It runs only when the food agent profile is
+	// configured and the prompt stays bounded; a failure keeps the
+	// deterministic decisions.
+	if len(lines) > 0 && len(lines) <= receiptVerifyMaxLines && s.markup != nil && s.markup.Configured() {
+		if reviewed, ok := s.verifyReceiptItemsWithLLM(ctx, lines); ok {
+			decisions = reviewed
+		}
+	}
+	return s.aggregateReceiptItems(ctx, out, lines, decisions)
+}
+
+// receiptLine is one resolved receipt line: the raw item and the
+// deterministic dictionary match (id is invalid when the line is non-basic,
+// unknown or nameless).
+type receiptLine struct {
+	item receipt.Item
+	raw  string
+	id   pgtype.UUID
+}
+
+// aggregateReceiptItems turns the per-line decisions into the final result:
+// every chosen ingredient is checked against the approved dictionary and the
+// non-basic filter, its quantity and unit are extracted from the receipt line,
+// and rows of the same ingredient and unit are summed.
+func (s *Service) aggregateReceiptItems(ctx context.Context, out ReceiptParseResult, lines []receiptLine, decisions []pgtype.UUID) (ReceiptParseResult, error) {
 	var ids []pgtype.UUID
 	seen := map[pgtype.UUID]bool{}
-	for _, c := range candidates {
-		if !seen[c.id] {
-			seen[c.id] = true
-			ids = append(ids, c.id)
+	for _, id := range decisions {
+		if id.Valid && !seen[id] {
+			seen[id] = true
+			ids = append(ids, id)
 		}
 	}
 	info, err := s.ingredientInfo(ctx, ids)
@@ -318,13 +341,19 @@ func (s *Service) ParseReceipt(ctx context.Context, userID, workspaceID, rawQR s
 	}
 	order := []string{}
 	byKey := map[string]*agg{}
-	for _, c := range candidates {
-		in, ok := info[c.id]
-		if !ok || in.Status != "approved" || !isBasicCookingName(c.raw, in.Name) {
+	skipped := 0
+	for i, line := range lines {
+		id := decisions[i]
+		if !id.Valid {
 			skipped++
 			continue
 		}
-		qty, unit := receiptItemQuantity(c.item, in)
+		in, ok := info[id]
+		if !ok || in.Status != "approved" || !isBasicCookingName(line.raw, in.Name) {
+			skipped++
+			continue
+		}
+		qty, unit := receiptItemQuantity(line.item, in)
 		key := workspace.FormatID(in.ID) + "\x00" + unit
 		if existing, ok := byKey[key]; ok {
 			existing.entry.Qty = roundQty(existing.entry.Qty + qty)
@@ -333,7 +362,7 @@ func (s *Service) ParseReceipt(ctx context.Context, userID, workspaceID, rawQR s
 		byKey[key] = &agg{entry: ReceiptItem{
 			IngredientID: workspace.FormatID(in.ID),
 			Name:         in.Name,
-			RawName:      c.raw,
+			RawName:      line.raw,
 			Qty:          qty,
 			Unit:         unit,
 		}}

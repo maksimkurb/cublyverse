@@ -6,9 +6,22 @@ import (
 )
 
 // runFenceFilter feeds chunks through the filter and returns the visible
-// concatenation, the blocks and the unterminated flag.
+// concatenation, the proposal block payloads and the unterminated flag.
 func runFenceFilter(chunks ...string) (string, []string, bool) {
-	f := &proposalFenceFilter{}
+	visible, blocks, unterminated := runToolFenceFilter(chunks...)
+	var payloads []string
+	for _, b := range blocks {
+		if b.Kind == textBlockProposal {
+			payloads = append(payloads, b.Payload)
+		}
+	}
+	return visible, payloads, unterminated != ""
+}
+
+// runToolFenceFilter feeds chunks through the filter and returns the visible
+// concatenation, all blocks and the unterminated kind.
+func runToolFenceFilter(chunks ...string) (string, []textBlock, string) {
+	f := &toolFenceFilter{}
 	var b strings.Builder
 	for _, c := range chunks {
 		b.WriteString(f.Push(c))
@@ -118,5 +131,52 @@ func TestParseTextProposal(t *testing.T) {
 	}
 	if parsed.Ops == nil || parsed.Memories == nil {
 		t.Errorf("empty slices must normalise: %+v", parsed)
+	}
+}
+
+// TestToolFenceFilterSearchRegenerate: search and regenerate blocks are
+// stripped from the visible text and reported with their kind, wherever the
+// chunk boundary falls; look-alike words stay visible.
+func TestToolFenceFilterSearchRegenerate(t *testing.T) {
+	input := "Поищу.\n```search\n{\"queries\":[{\"dish_type\":\"main\"}]}\n```\nИ ```regenerate {\"day\":\"2026-12-18\"}``` хвост"
+	wantVisible := "Поищу.\n\nИ  хвост"
+	for i := 0; i <= len(input); i++ {
+		visible, blocks, unterminated := runToolFenceFilter(input[:i], input[i:])
+		if unterminated != "" {
+			t.Fatalf("split %d: unterminated %q", i, unterminated)
+		}
+		if visible != wantVisible {
+			t.Fatalf("split %d: visible = %q, want %q", i, visible, wantVisible)
+		}
+		if len(blocks) != 2 || blocks[0].Kind != textBlockSearch || blocks[1].Kind != textBlockRegenerate {
+			t.Fatalf("split %d: blocks = %+v, want search+regenerate", i, blocks)
+		}
+		if !strings.Contains(blocks[0].Payload, "dish_type") || !strings.Contains(blocks[1].Payload, "2026-12-18") {
+			t.Fatalf("split %d: payloads = %+v", i, blocks)
+		}
+	}
+	for _, tc := range []struct {
+		name         string
+		input        string
+		visible      string
+		unterminated string
+	}{
+		{"searching stays", "```searching — не то", "```searching — не то", ""},
+		{"unterminated search", "текст\n```search\n{\"queries\":[]}", "текст\n", textBlockSearch},
+		{"unterminated regenerate word", "текст\n```regener", "текст\n", textBlockRegenerate},
+	} {
+		visible, blocks, unterminated := runToolFenceFilter(tc.input)
+		if visible != tc.visible || unterminated != tc.unterminated || len(blocks) != 0 {
+			t.Errorf("%s: visible = %q unterminated = %q blocks = %d, want %q/%q/0", tc.name, visible, unterminated, len(blocks), tc.visible, tc.unterminated)
+		}
+		// Byte-at-a-time must agree.
+		var chunks []string
+		for i := 0; i < len(tc.input); i++ {
+			chunks = append(chunks, tc.input[i:i+1])
+		}
+		v2, b2, u2 := runToolFenceFilter(chunks...)
+		if v2 != visible || len(b2) != len(blocks) || u2 != unterminated {
+			t.Errorf("%s byte-at-a-time: visible = %q unterminated = %q blocks = %d", tc.name, v2, u2, len(b2))
+		}
 	}
 }

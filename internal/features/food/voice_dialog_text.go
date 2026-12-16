@@ -64,12 +64,26 @@ planner_instructions в снимке (prefs) — пожелания семьи �
 
 // textAnswer is one streamed text answer before proposal handling.
 type textAnswer struct {
-	visible      string
-	blocks       []string
-	unterminated bool
-	messageID    string
-	textStarted  bool
+	visible          string
+	blocks           []textBlock
+	unterminatedKind string // "" when every block closed
+	messageID        string
+	textStarted      bool
 }
+
+// proposalsOf returns the proposal-block payloads of the answer.
+func (a *textAnswer) proposalsOf() []string {
+	var out []string
+	for _, b := range a.blocks {
+		if b.Kind == textBlockProposal {
+			out = append(out, b.Payload)
+		}
+	}
+	return out
+}
+
+// unterminated reports whether a fenced block was left open.
+func (a *textAnswer) unterminated() bool { return a.unterminatedKind != "" }
 
 // runTextDialogTurn drives one text-protocol user turn: plain streamed text,
 // one proposal block at most, one correction round on a validation error.
@@ -127,24 +141,25 @@ func (s *Service) runTextDialogTurn(ctx context.Context, conv *voiceConversation
 			emitRunError(emit, err)
 			return err
 		}
-		empty := strings.TrimSpace(ans.visible) == "" && len(ans.blocks) == 0 && !ans.unterminated
+		proposals := ans.proposalsOf()
+		empty := strings.TrimSpace(ans.visible) == "" && len(ans.blocks) == 0 && !ans.unterminated()
 		if empty && attempt == 0 {
 			err := voiceErr(VoiceAgentDis)
 			emitRunError(emit, err)
 			return err
 		}
-		if ans.unterminated || len(ans.blocks) > 1 || empty {
+		if ans.unterminated() || len(proposals) > 1 || empty {
 			emitNote(ans)
 			endText(ans)
 			conv.appendMessage(agent.Message{Role: "assistant", Content: ans.visible})
 			return finish()
 		}
-		if len(ans.blocks) == 0 {
+		if len(proposals) == 0 {
 			endText(ans)
 			conv.appendMessage(agent.Message{Role: "assistant", Content: ans.visible})
 			return finish()
 		}
-		proposal, reason, hardErr := s.createTextProposal(ctx, conv, userText, ans.visible, ans.blocks[0])
+		proposal, reason, hardErr := s.createTextProposal(ctx, conv, userText, ans.visible, proposals[0])
 		if hardErr != nil {
 			endText(ans)
 			conv.appendMessage(agent.Message{Role: "assistant", Content: ans.visible})
@@ -207,7 +222,7 @@ func (c *voiceConversation) textHistory(snapshotMsg *agent.Message) []agent.Mess
 // out. The caller ends the text message so an error note can still join it.
 func (s *Service) collectTextDialogAnswer(ctx context.Context, messages []agent.Message, runID string, emit func(VoiceDialogEvent)) (*textAnswer, error) {
 	ans := &textAnswer{messageID: uuid.NewString()}
-	filter := &proposalFenceFilter{}
+	filter := &toolFenceFilter{}
 	var visible strings.Builder
 	emitVisible := func(text string) {
 		if text == "" {
@@ -238,19 +253,19 @@ func (s *Service) collectTextDialogAnswer(ctx context.Context, messages []agent.
 					return ans, ctx.Err()
 				}
 			}
-			tail, blocks, unterminated := filter.Finish()
+			tail, blocks, unterminatedKind := filter.Finish()
 			emitVisible(tail)
 			ans.visible = visible.String()
 			ans.blocks = blocks
-			ans.unterminated = unterminated
-			if got && (ans.visible != "" || len(blocks) > 0 || unterminated) {
+			ans.unterminatedKind = unterminatedKind
+			if got && (ans.visible != "" || len(blocks) > 0 || unterminatedKind != "") {
 				return ans, nil
 			}
 			if ctx.Err() != nil {
 				return ans, ctx.Err()
 			}
 			// An empty stream falls back to the one-shot completion below.
-			filter = &proposalFenceFilter{}
+			filter = &toolFenceFilter{}
 			visible.Reset()
 			ans.textStarted = false
 		}
@@ -261,11 +276,11 @@ func (s *Service) collectTextDialogAnswer(ctx context.Context, messages []agent.
 		return ans, voiceErr(VoiceAgentFail)
 	}
 	emitVisible(filter.Push(resp.Content))
-	tail, blocks, unterminated := filter.Finish()
+	tail, blocks, unterminatedKind := filter.Finish()
 	emitVisible(tail)
 	ans.visible = visible.String()
 	ans.blocks = blocks
-	ans.unterminated = unterminated
+	ans.unterminatedKind = unterminatedKind
 	return ans, nil
 }
 

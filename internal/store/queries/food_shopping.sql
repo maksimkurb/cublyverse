@@ -149,3 +149,21 @@ WHERE workspace_id = $1
 -- name: ListFoodAisles :many
 SELECT code, name, sort FROM food_aisles
 ORDER BY sort, code;
+
+-- name: DeleteFoodShoppingManualForWeek :execrows
+-- «Очистить список»: every explicit line of the week goes.
+DELETE FROM food_shopping_manual
+WHERE workspace_id = $1
+  AND week = $2;
+
+-- name: DeleteFoodShoppingOverridesForWeek :execrows
+DELETE FROM food_shopping_overrides
+WHERE workspace_id = $1
+  AND week = $2;
+
+-- name: DeleteFoodPurchasesForWeek :execrows
+-- Bought marks go too, so a product added again starts clean. The "Дома"
+-- rows the purchases made stay in the pantry.
+DELETE FROM food_purchases
+WHERE workspace_id = $1
+  AND week = $2;

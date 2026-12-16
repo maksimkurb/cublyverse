@@ -130,7 +130,10 @@ func TestAckIsANoOp(t *testing.T) {
 // encryption fails and the message is never updated.
 func TestEditContentKeepsValidUTF8(t *testing.T) {
 	for _, prefix := range []string{"", "a"} {
-		content := editContent("$event", unibot.Message{Text: prefix + strings.Repeat("щ", 100)})
+		content, err := editContent("$event", unibot.Message{Text: prefix + strings.Repeat("щ", 100)})
+		if err != nil {
+			t.Fatalf("editContent: %v", err)
+		}
 		if !utf8.ValidString(content.Body) {
 			t.Errorf("prefix %q: body is not valid UTF-8: %q", prefix, content.Body)
 		}

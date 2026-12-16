@@ -484,6 +484,25 @@ func (s *Service) AddShoppingRecipes(ctx context.Context, userID, workspaceID, w
 	products, productFor := newShoppingProducts(info)
 	entries := buildShoppingEntries(planLines, productFor)
 	needed := shopping.PlanNeeds(entries, products, prefs.AisleOrder)
+	// Recipe lines may name egg subproducts («желток яичный», «белок
+	// куриный»): buying whole eggs is the useful shopping item, so the needs
+	// are merged into eggs (one yolk and one white of an egg count once).
+	if eggID, ok, err := s.recognize(ctx, "яйцо куриное"); err != nil {
+		return ShoppingRecipeAddResult{}, err
+	} else if ok {
+		eggKey := productKeyOfIngredient(eggID)
+		if _, exists := products[eggKey]; !exists {
+			extra, err := s.ingredientInfo(ctx, []pgtype.UUID{eggID})
+			if err != nil {
+				return ShoppingRecipeAddResult{}, err
+			}
+			for id, row := range extra {
+				info[id] = row
+			}
+		}
+		eggProduct := productFor(eggID, "яйцо куриное")
+		needed = shopping.MergeEggNeeds(needed, products, eggKey, eggProduct)
+	}
 
 	existing := map[string]bool{}
 	for _, m := range manualRows {
@@ -724,6 +743,56 @@ func (s *Service) DeleteShoppingManualLine(ctx context.Context, userID, workspac
 		s.notify(ctx, workspaceID, NotifyShopping)
 	}
 	return nil
+}
+
+// ClearShoppingList empties the explicit «Купить» list of one week: every line
+// (manual, voice, agent or recipe), every row edit and every bought mark goes.
+// The plan and recipes never add rows on their own, so the week stays empty
+// until someone adds again. The pantry rows made by a bought mark stay. It
+// returns the number of explicit lines removed.
+func (s *Service) ClearShoppingList(ctx context.Context, userID, workspaceID, week string) (int, error) {
+	if _, err := s.Space(ctx, userID, workspaceID); err != nil {
+		return 0, err
+	}
+	monday, err := parseShoppingWeek(week)
+	if err != nil {
+		return 0, err
+	}
+	ws, err := workspace.ParseID(workspaceID)
+	if err != nil {
+		return 0, workspace.ErrNotFound
+	}
+	day := pgtype.Date{Time: monday, Valid: true}
+	var cleared int64
+	removed := false
+	err = s.st.InTx(ctx, func(q *db.Queries) error {
+		n, err := q.DeleteFoodShoppingManualForWeek(ctx, db.DeleteFoodShoppingManualForWeekParams{WorkspaceID: ws, Week: day})
+		if err != nil {
+			return err
+		}
+		cleared = n
+		if n > 0 {
+			removed = true
+		}
+		if n, err := q.DeleteFoodShoppingOverridesForWeek(ctx, db.DeleteFoodShoppingOverridesForWeekParams{WorkspaceID: ws, Week: day}); err != nil {
+			return err
+		} else if n > 0 {
+			removed = true
+		}
+		if n, err := q.DeleteFoodPurchasesForWeek(ctx, db.DeleteFoodPurchasesForWeekParams{WorkspaceID: ws, Week: day}); err != nil {
+			return err
+		} else if n > 0 {
+			removed = true
+		}
+		return nil
+	})
+	if err != nil {
+		return 0, fmt.Errorf("clear shopping list: %w", err)
+	}
+	if removed {
+		s.notify(ctx, workspaceID, NotifyShopping)
+	}
+	return int(cleared), nil
 }
 
 // SetShoppingOverride edits a computed row's quantity, hides it, or restores

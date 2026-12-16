@@ -1965,6 +1965,76 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{id}/food/shopping/clear": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Clear the shopping list of a week
+         * @description Empties the user-managed «Купить» list of one week: every explicit
+         *     line (hand-added, voice, agent or recipe), every row edit and every
+         *     bought mark of the week is removed. The plan and the recipes never add
+         *     rows on their own, so the week stays empty until someone adds a line
+         *     again (or presses «добавить всё для рецептов»). The «Дома» rows made by
+         *     a bought mark stay in the pantry. Answers the number of explicit lines
+         *     removed. Session only: a personal access token gets `403`.
+         */
+        post: operations["clearFoodShopping"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{id}/food/shopping/live": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send the shopping list as a live message with a deep link
+         * @description Sends the «Купить» list of one week as a plain message with a deep link
+         *     to the shopping tab of the WebApp (`<web app root>/food?tab=shopping&
+         *     week=YYYY-MM-DD`). `audience: self` sends only to the caller;
+         *     `audience: family` sends to every member of the space, the caller
+         *     included. Each member gets the message through their own delivery
+         *     mode and bindings (Telegram, Matrix or both), and every sent copy is
+         *     tracked per platform. Later shopping changes edit the tracked messages
+         *     in place for 24 hours: bought rows stay visible with ✓, hidden rows are
+         *     omitted, and long lists are clipped below the messenger limit with a
+         *     pointer to the app. Telegram gets an inline button that opens the
+         *     link; Matrix gets the link in the message body. An empty list (no
+         *     non-hidden rows) sends nothing and answers `empty: true`. Session
+         *     only: a personal access token gets `403`.
+         */
+        post: operations["shareFoodShoppingLive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspaces/{id}/food/shopping/{key}/bought": {
         parameters: {
             query?: never;
@@ -4132,6 +4202,43 @@ export interface components {
             /** @description True when Telegram refused HTML widgets for the bot (for example `INPUT_MEDIA_WIDGET_NOT_ALLOWED`), so no widget could be sent. */
             unavailable: boolean;
         };
+        /** @description Empties the shopping list of one week. */
+        FoodShoppingClearRequest: {
+            /**
+             * Format: date
+             * @description Monday of the week (`YYYY-MM-DD`); a day that is not a Monday is `400`.
+             */
+            week: string;
+        };
+        /** @description What clearing the shopping list removed. */
+        FoodShoppingClearResult: {
+            /** @description Number of explicit lines removed. */
+            cleared: number;
+        };
+        /** @description Sends the «Купить» list of one week as a live message with a deep link to the app. */
+        FoodShoppingLiveRequest: {
+            /**
+             * Format: date
+             * @description Monday of the week (`YYYY-MM-DD`) in the time zone of the space; defaults to the current week. A day that is not a Monday is `400`.
+             */
+            week?: string;
+            /**
+             * @description Who receives the live message: `self` only the caller,
+             *     `family` every member of the space (the caller included), each
+             *     through their own delivery mode and messenger bindings.
+             * @enum {string}
+             */
+            audience: "self" | "family";
+        };
+        /** @description Who received the live shopping message. */
+        FoodShoppingLiveResult: {
+            /** @description True when the list had no non-hidden rows; nothing was sent. */
+            empty: boolean;
+            /** @description Members who received at least one tracked message. */
+            reached: number;
+            /** @description Display names of the members without a linked messenger or with a failed send. */
+            unreached: string[];
+        };
         /** @description A stored hand-added shopping line. */
         FoodShoppingManual: {
             /** @description Line id. */
@@ -5274,13 +5381,21 @@ export interface components {
                 /** @description Id of the food catalog the surface uses. */
                 catalogId?: string;
                 /** @description A2UI component tree of the proposal (cards, text, buttons). */
-                components?: Record<string, never>[];
+                components?: {
+                    [key: string]: unknown;
+                }[];
                 /** @description Optional data model exposed to the surface. */
-                dataModel?: Record<string, never>;
+                dataModel?: {
+                    [key: string]: unknown;
+                };
                 /** @description Optional A2UI surface metadata. */
                 metadata?: {
                     /** @description Optional extension metadata map. */
-                    extensions?: Record<string, never>;
+                    extensions?: {
+                        [key: string]: unknown;
+                    };
+                } & {
+                    [key: string]: unknown;
                 };
                 /** @description Whether the renderer reports the data model back. */
                 sendDataModel?: boolean;
@@ -10164,6 +10279,90 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FoodShoppingWidgetResult"];
+                };
+            };
+            /** @description The week is not a Monday or the audience is unknown. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    clearFoodShopping: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FoodShoppingClearRequest"];
+            };
+        };
+        responses: {
+            /** @description The list is empty. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoodShoppingClearResult"];
+                };
+            };
+            /** @description The week is not a Monday. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    shareFoodShoppingLive: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FoodShoppingLiveRequest"];
+            };
+        };
+        responses: {
+            /** @description Who received the live message. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoodShoppingLiveResult"];
                 };
             };
             /** @description The week is not a Monday or the audience is unknown. */

@@ -502,3 +502,76 @@ func strp(s string) *string { return &s }
 
 var _ = uuid.NewString
 var _ pgtype.UUID
+
+func TestShoppingClearWeek(t *testing.T) {
+	f := newShoppingFixture(t)
+	ctx := context.Background()
+	qty := 2.0
+	add := func(week string) {
+		if _, err := f.svc.CreateShoppingManualLines(ctx, f.user, f.space,
+			[]food.ShoppingManualInput{{Week: week, Name: "морковь", Qty: &qty, Unit: "pcs"}}); err != nil {
+			t.Fatalf("add line: %v", err)
+		}
+	}
+	add("2026-12-14")
+	add("2026-12-21")
+	if _, err := f.svc.SetShoppingOverride(ctx, f.user, f.space, "name:соль", "2026-12-14", &qty, nil, true); err != nil {
+		t.Fatalf("set override: %v", err)
+	}
+	f.purchase(t, "name:соль", &qty, "pcs")
+
+	cleared, err := f.svc.ClearShoppingList(ctx, f.user, f.space, "2026-12-14")
+	if err != nil {
+		t.Fatalf("clear: %v", err)
+	}
+	if cleared != 1 {
+		t.Errorf("cleared = %d, want 1", cleared)
+	}
+	list, err := f.svc.ShoppingList(ctx, f.user, f.space, "2026-12-14")
+	if err != nil {
+		t.Fatalf("list: %v", err)
+	}
+	if len(list.Lines) != 0 {
+		t.Errorf("cleared week has %d lines, want 0: %+v", len(list.Lines), list.Lines)
+	}
+	other, err := f.svc.ShoppingList(ctx, f.user, f.space, "2026-12-21")
+	if err != nil {
+		t.Fatalf("list other week: %v", err)
+	}
+	if len(other.Lines) != 1 {
+		t.Errorf("other week has %d lines, want 1", len(other.Lines))
+	}
+	if _, err := f.svc.ClearShoppingList(ctx, f.user, f.space, "2026-12-15"); err == nil {
+		t.Error("clearing a non-Monday week did not fail")
+	}
+}
+
+func TestShoppingRecipesMergeEggSubproducts(t *testing.T) {
+	f := newShoppingFixture(t)
+	f.ingredient(t, "яйцо куриное", "dairy", false, 55, 0)
+	f.ingredient(t, "желток яичный", "dairy", false, 18, 0)
+	ctx := context.Background()
+	recipeID := f.recipe(t, "Омлет", 1,
+		[]any{"желток яичный", 2.0, "", nil},
+		[]any{"яйцо куриное", 1.0, "", nil},
+	)
+	f.plan(t, "2026-12-14", "breakfast", recipeID, 1, "cook", "planned")
+
+	if _, err := f.svc.AddShoppingRecipes(ctx, f.user, f.space, "2026-12-14"); err != nil {
+		t.Fatalf("add recipes: %v", err)
+	}
+	list, err := f.svc.ShoppingList(ctx, f.user, f.space, "2026-12-14")
+	if err != nil {
+		t.Fatalf("list: %v", err)
+	}
+	eggKey := "ing:" + f.ids["яйцо куриное"]
+	yolkKey := "ing:" + f.ids["желток яичный"]
+	if line := shoppingQty(t, list.Lines, yolkKey); line != nil {
+		t.Errorf("yolk line still in the list: %+v", line)
+	}
+	egg := shoppingQty(t, list.Lines, eggKey)
+	// 3 eggs weigh 3 × the 55 g piece weight; the list sums in grams.
+	if egg == nil || egg.Qty == nil || *egg.Qty != 165 || egg.Unit != "g" {
+		t.Fatalf("egg line = %+v, want 165 g (3 eggs: 2 yolks + 1 whole)", egg)
+	}
+}

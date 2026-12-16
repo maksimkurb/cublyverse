@@ -180,6 +180,53 @@ func (h *handlers) SetFoodShoppingOverride(ctx context.Context, request gen.SetF
 	return gen.SetFoodShoppingOverride200JSONResponse(out), nil
 }
 
+// ShareFoodShoppingLive implements POST /api/v1/workspaces/{id}/food/shopping/live.
+func (h *handlers) ShareFoodShoppingLive(ctx context.Context, request gen.ShareFoodShoppingLiveRequestObject) (gen.ShareFoodShoppingLiveResponseObject, error) {
+	principal, ok := h.principalID(ctx)
+	if !ok {
+		return gen.ShareFoodShoppingLive401JSONResponse{UnauthorizedJSONResponse: unauthorizedFood()}, nil
+	}
+	if request.Body == nil {
+		return gen.ShareFoodShoppingLive400JSONResponse(errorPayload(codeBadRequest, msgBadRequest)), nil
+	}
+	out, err := h.deps.Food.ShareShoppingLive(ctx, principal, request.Id,
+		planWeekParam(request.Body.Week), string(request.Body.Audience))
+	if err != nil {
+		switch status, code, message := pantryFailure(err); status {
+		case http.StatusBadRequest:
+			return gen.ShareFoodShoppingLive400JSONResponse(errorPayload(code, message)), nil
+		case http.StatusNotFound:
+			return gen.ShareFoodShoppingLive404JSONResponse{NotFoundJSONResponse: notFoundFoodCode(code, message)}, nil
+		}
+		return nil, err
+	}
+	return gen.ShareFoodShoppingLive200JSONResponse(gen.FoodShoppingLiveResult{
+		Empty: out.Empty, Reached: out.Reached, Unreached: append([]string{}, out.Unreached...),
+	}), nil
+}
+
+// ClearFoodShopping implements POST /api/v1/workspaces/{id}/food/shopping/clear.
+func (h *handlers) ClearFoodShopping(ctx context.Context, request gen.ClearFoodShoppingRequestObject) (gen.ClearFoodShoppingResponseObject, error) {
+	principal, ok := h.principalID(ctx)
+	if !ok {
+		return gen.ClearFoodShopping401JSONResponse{UnauthorizedJSONResponse: unauthorizedFood()}, nil
+	}
+	if request.Body == nil {
+		return gen.ClearFoodShopping400JSONResponse(errorPayload(codeBadRequest, msgBadRequest)), nil
+	}
+	cleared, err := h.deps.Food.ClearShoppingList(ctx, principal, request.Id, request.Body.Week.Format("2006-01-02"))
+	if err != nil {
+		switch status, code, message := pantryFailure(err); status {
+		case http.StatusBadRequest:
+			return gen.ClearFoodShopping400JSONResponse(errorPayload(code, message)), nil
+		case http.StatusNotFound:
+			return gen.ClearFoodShopping404JSONResponse{NotFoundJSONResponse: notFoundFoodCode(code, message)}, nil
+		}
+		return nil, err
+	}
+	return gen.ClearFoodShopping200JSONResponse(gen.FoodShoppingClearResult{Cleared: cleared}), nil
+}
+
 // SetFoodShoppingBought implements PUT /api/v1/workspaces/{id}/food/shopping/{key}/bought.
 func (h *handlers) SetFoodShoppingBought(ctx context.Context, request gen.SetFoodShoppingBoughtRequestObject) (gen.SetFoodShoppingBoughtResponseObject, error) {
 	principal, ok := h.principalID(ctx)

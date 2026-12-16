@@ -231,6 +231,19 @@ export function useShareFoodShoppingWidget() {
   return $api.useMutation("post", "/workspaces/{id}/food/shopping/widget");
 }
 
+/** Sends the live shopping message with a deep link to the app; it updates in place after changes. */
+export function useShareFoodShoppingLive() {
+  return $api.useMutation("post", "/workspaces/{id}/food/shopping/live");
+}
+
+/** Empties the week's shopping list (lines, edits and bought marks). */
+export function useClearFoodShopping() {
+  const queryClient = useQueryClient();
+  return $api.useMutation("post", "/workspaces/{id}/food/shopping/clear", {
+    onSuccess: () => invalidateFood(queryClient),
+  });
+}
+
 /** Parses a receipt QR code into basic cooking products for «Дома». */
 export function useParseFoodReceipt() {
   return $api.useMutation("post", "/workspaces/{id}/food/pantry/receipt/parse");

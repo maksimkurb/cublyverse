@@ -26,7 +26,7 @@ import {
   useFoodWriteoff,
 } from "./data";
 import { currentMonday, weekRangeLabel, zonedToday } from "./week";
-import FoodScreen from "./FoodScreen";
+import FoodScreen, { shoppingWeekFromQuery } from "./FoodScreen";
 
 vi.mock("./data", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./data")>();
@@ -288,6 +288,14 @@ beforeEach(() => {
 });
 
 describe("FoodScreen week", () => {
+  it("validates the week of a shopping deep link", () => {
+    expect(shoppingWeekFromQuery("2026-12-16")).toBe("2026-12-14");
+    expect(shoppingWeekFromQuery("2026-12-14")).toBe("2026-12-14");
+    expect(shoppingWeekFromQuery("nope")).toBeNull();
+    expect(shoppingWeekFromQuery("2026-02-31")).toBeNull();
+    expect(shoppingWeekFromQuery(null)).toBeNull();
+  });
+
   it("shows tabs with the week first", () => {
     renderScreen();
 

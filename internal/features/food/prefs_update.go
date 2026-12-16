@@ -650,6 +650,9 @@ func removeMemberData(ctx context.Context, q *db.Queries, spaceID, userID pgtype
 	if err := q.DeleteFoodShoppingWidgetsForMember(ctx, db.DeleteFoodShoppingWidgetsForMemberParams{WorkspaceID: spaceID, UserID: userID}); err != nil {
 		return fmt.Errorf("delete member shopping widgets: %w", err)
 	}
+	if err := q.DeleteFoodShoppingLiveMessagesForMember(ctx, db.DeleteFoodShoppingLiveMessagesForMemberParams{WorkspaceID: spaceID, UserID: userID}); err != nil {
+		return fmt.Errorf("delete member shopping live messages: %w", err)
+	}
 	payload, err := memberRemovedPayload(spaceID, userID)
 	if err != nil {
 		return err

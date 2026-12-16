@@ -519,29 +519,57 @@ func actionTTL(action unibot.Action) time.Duration {
 }
 
 func (a *Adapter) Edit(ctx context.Context, sent unibot.SentMessage, message unibot.Message) error {
-	if message.Choice != nil || len(message.Actions) > 0 {
-		return errors.New("starter Matrix editor only edits plain text; re-send interactive messages instead")
+	if message.Choice != nil {
+		return errors.New("starter Matrix editor does not edit choice messages; re-send them instead")
 	}
-	content := editContent(sent.RemoteMessageID, message)
-	_, err := a.client.SendMessageEvent(ctx, id.RoomID(sent.ConversationID), event.EventMessage, content)
+	content, err := editContent(sent.RemoteMessageID, message)
+	if err != nil {
+		return err
+	}
+	_, err = a.client.SendMessageEvent(ctx, id.RoomID(sent.ConversationID), event.EventMessage, content)
 	return err
 }
 
-// editContent builds the replacement event for a plain text message.
-func editContent(target string, message unibot.Message) *event.MessageEventContent {
-	content := &event.MessageEventContent{MsgType: event.MsgText, Body: message.Text}
+// editContent builds the replacement event. Link actions (URL and open_app)
+// are rendered into the body and the formatted body, so an edited message
+// keeps its deep link; submit actions need seeded reactions and are refused.
+func editContent(target string, message unibot.Message) (*event.MessageEventContent, error) {
+	body := message.Text
+	formatted := html.EscapeString(message.Text)
+	formatted = strings.ReplaceAll(formatted, "\n", "<br>")
 	if message.HTML != "" {
-		content.Format = event.FormatHTML
-		content.FormattedBody = htmlLineBreaks(message.HTML)
-		if content.Body == "" {
-			content.Body = unibot.HTMLToText(message.HTML)
+		formatted = htmlLineBreaks(message.HTML)
+		if body == "" {
+			body = unibot.HTMLToText(message.HTML)
 		}
+	}
+	hasHTML := message.HTML != ""
+	for _, row := range message.Actions {
+		for _, action := range row {
+			switch action.Kind {
+			case unibot.ActionURL, unibot.ActionOpenApp:
+				prefix := action.Icon
+				if prefix == "" {
+					prefix = "🔗"
+				}
+				body += "\n" + prefix + " " + action.Label + ": " + action.URL
+				formatted += "<br>" + html.EscapeString(prefix+" ") + `<a href="` + html.EscapeString(action.URL) + `">` + html.EscapeString(action.Label) + `</a>`
+				hasHTML = true
+			default:
+				return nil, errors.New("starter Matrix editor only edits text and link messages; re-send interactive messages instead")
+			}
+		}
+	}
+	content := &event.MessageEventContent{MsgType: event.MsgText, Body: body}
+	if hasHTML {
+		content.Format = event.FormatHTML
+		content.FormattedBody = formatted
 	}
 	content.SetEdit(id.EventID(target))
 	// mautrix cuts a long fallback body at a byte offset, which splits
 	// multi-byte characters; encryption then rejects the invalid UTF-8.
 	content.Body = strings.ToValidUTF8(content.Body, "")
-	return content
+	return content, nil
 }
 
 func (a *Adapter) Delete(ctx context.Context, sent unibot.SentMessage) error {

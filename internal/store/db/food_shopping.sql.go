@@ -119,6 +119,27 @@ func (q *Queries) DeleteFoodPurchase(ctx context.Context, arg DeleteFoodPurchase
 	return i, err
 }
 
+const deleteFoodPurchasesForWeek = `-- name: DeleteFoodPurchasesForWeek :execrows
+DELETE FROM food_purchases
+WHERE workspace_id = $1
+  AND week = $2
+`
+
+type DeleteFoodPurchasesForWeekParams struct {
+	WorkspaceID pgtype.UUID `json:"workspace_id"`
+	Week        pgtype.Date `json:"week"`
+}
+
+// Bought marks go too, so a product added again starts clean. The "Дома"
+// rows the purchases made stay in the pantry.
+func (q *Queries) DeleteFoodPurchasesForWeek(ctx context.Context, arg DeleteFoodPurchasesForWeekParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteFoodPurchasesForWeek, arg.WorkspaceID, arg.Week)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const deleteFoodShoppingManual = `-- name: DeleteFoodShoppingManual :execrows
 DELETE FROM food_shopping_manual
 WHERE workspace_id = $1
@@ -132,6 +153,26 @@ type DeleteFoodShoppingManualParams struct {
 
 func (q *Queries) DeleteFoodShoppingManual(ctx context.Context, arg DeleteFoodShoppingManualParams) (int64, error) {
 	result, err := q.db.Exec(ctx, deleteFoodShoppingManual, arg.WorkspaceID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const deleteFoodShoppingManualForWeek = `-- name: DeleteFoodShoppingManualForWeek :execrows
+DELETE FROM food_shopping_manual
+WHERE workspace_id = $1
+  AND week = $2
+`
+
+type DeleteFoodShoppingManualForWeekParams struct {
+	WorkspaceID pgtype.UUID `json:"workspace_id"`
+	Week        pgtype.Date `json:"week"`
+}
+
+// «Очистить список»: every explicit line of the week goes.
+func (q *Queries) DeleteFoodShoppingManualForWeek(ctx context.Context, arg DeleteFoodShoppingManualForWeekParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteFoodShoppingManualForWeek, arg.WorkspaceID, arg.Week)
 	if err != nil {
 		return 0, err
 	}
@@ -153,6 +194,25 @@ type DeleteFoodShoppingOverrideParams struct {
 
 func (q *Queries) DeleteFoodShoppingOverride(ctx context.Context, arg DeleteFoodShoppingOverrideParams) (int64, error) {
 	result, err := q.db.Exec(ctx, deleteFoodShoppingOverride, arg.WorkspaceID, arg.Week, arg.ProductKey)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const deleteFoodShoppingOverridesForWeek = `-- name: DeleteFoodShoppingOverridesForWeek :execrows
+DELETE FROM food_shopping_overrides
+WHERE workspace_id = $1
+  AND week = $2
+`
+
+type DeleteFoodShoppingOverridesForWeekParams struct {
+	WorkspaceID pgtype.UUID `json:"workspace_id"`
+	Week        pgtype.Date `json:"week"`
+}
+
+func (q *Queries) DeleteFoodShoppingOverridesForWeek(ctx context.Context, arg DeleteFoodShoppingOverridesForWeekParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteFoodShoppingOverridesForWeek, arg.WorkspaceID, arg.Week)
 	if err != nil {
 		return 0, err
 	}

@@ -60,8 +60,8 @@ type Service struct {
 	voiceCand   map[string]voiceCandidatePoolEntry
 	// swapBackfillInFlight deduplicates the background lazy backfill of
 	// ready-made swap options triggered by week reads (swap.go).
-	swapBackfillMu        sync.Mutex
-	swapBackfillInFlight  map[string]bool
+	swapBackfillMu       sync.Mutex
+	swapBackfillInFlight map[string]bool
 	// Voice dialog conversations (WebSocket flow): in-memory histories
 	// keyed by conversation id, one open dialog per user. Guarded by
 	// voiceDialogsMu; entries expire after VoiceDialogTTL of idleness.

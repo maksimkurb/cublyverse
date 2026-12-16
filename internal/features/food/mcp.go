@@ -142,26 +142,26 @@ type foodSpace struct {
 
 type foodRecipeSearchInput struct {
 	foodSpace
-	Query            string   `json:"query,omitempty" jsonschema:"слова поиска по названию и продуктам; пусто — лучшие по рейтингу"`
-	Cuisine          string   `json:"cuisine,omitempty" jsonschema:"код кухни (russian, georgian, italian, asian, other); пусто — любая"`
-	MaxMin           *int     `json:"max_min,omitempty" jsonschema:"готовить не дольше стольких минут; пусто — без ограничения"`
-	Labels           []string `json:"labels,omitempty" jsonschema:"ярлыки: fiber_high, low_fat; нужны все сразу"`
-	Meal             string   `json:"meal,omitempty" jsonschema:"приём пищи: breakfast, lunch, dinner, snack; пусто — любой"`
-	DishType         string   `json:"dish_type,omitempty" jsonschema:"тип блюда: soup, stew, main, side, salad, porridge, breakfast, bake, dessert, drink, snack, other; пусто — любой"`
+	Query              string   `json:"query,omitempty" jsonschema:"слова поиска по названию и продуктам; пусто — лучшие по рейтингу"`
+	Cuisine            string   `json:"cuisine,omitempty" jsonschema:"код кухни (russian, georgian, italian, asian, other); пусто — любая"`
+	MaxMin             *int     `json:"max_min,omitempty" jsonschema:"готовить не дольше стольких минут; пусто — без ограничения"`
+	Labels             []string `json:"labels,omitempty" jsonschema:"ярлыки: fiber_high, low_fat; нужны все сразу"`
+	Meal               string   `json:"meal,omitempty" jsonschema:"приём пищи: breakfast, lunch, dinner, snack; пусто — любой"`
+	DishType           string   `json:"dish_type,omitempty" jsonschema:"тип блюда: soup, stew, main, side, salad, porridge, breakfast, bake, dessert, drink, snack, other; пусто — любой"`
 	IncludeIngredients []string `json:"include_ingredients,omitempty" jsonschema:"продукты, которые обязаны быть в рецепте (названия справочника); пусто — любые"`
 	ExcludeIngredients []string `json:"exclude_ingredients,omitempty" jsonschema:"продукты, которых не должно быть в рецепте; пусто — без запрета"`
-	FiberMin         *float64 `json:"fiber_min,omitempty" jsonschema:"минимум клетчатки на порцию, г"`
-	FiberMax         *float64 `json:"fiber_max,omitempty" jsonschema:"максимум клетчатки на порцию, г"`
-	ProteinMin       *float64 `json:"protein_min,omitempty" jsonschema:"минимум белков на порцию, г"`
-	ProteinMax       *float64 `json:"protein_max,omitempty" jsonschema:"максимум белков на порцию, г"`
-	KcalMin          *float64 `json:"kcal_min,omitempty" jsonschema:"минимум килокалорий на порцию"`
-	KcalMax          *float64 `json:"kcal_max,omitempty" jsonschema:"максимум килокалорий на порцию"`
-	ShowAllEquipment bool     `json:"all_equipment,omitempty" jsonschema:"показать рецепты без нужной посуды с пометкой; по умолчанию скрыты"`
-	HaveMin          *float64 `json:"have_min,omitempty" jsonschema:"доля продуктов «есть дома» от 0 до 1; пусто — без фильтра"`
-	FavoritesOnly    bool     `json:"favorites_only,omitempty" jsonschema:"только избранное пространства"`
-	RatedByMe        bool     `json:"rated_by_me,omitempty" jsonschema:"только рецепты, которые вызывающий оценил звёздами"`
-	Cursor           string   `json:"cursor,omitempty" jsonschema:"курсор следующей страницы из прошлого ответа; пусто — первая страница"`
-	Limit            int      `json:"limit,omitempty" jsonschema:"размер страницы 1..50, по умолчанию 20"`
+	FiberMin           *float64 `json:"fiber_min,omitempty" jsonschema:"минимум клетчатки на порцию, г"`
+	FiberMax           *float64 `json:"fiber_max,omitempty" jsonschema:"максимум клетчатки на порцию, г"`
+	ProteinMin         *float64 `json:"protein_min,omitempty" jsonschema:"минимум белков на порцию, г"`
+	ProteinMax         *float64 `json:"protein_max,omitempty" jsonschema:"максимум белков на порцию, г"`
+	KcalMin            *float64 `json:"kcal_min,omitempty" jsonschema:"минимум килокалорий на порцию"`
+	KcalMax            *float64 `json:"kcal_max,omitempty" jsonschema:"максимум килокалорий на порцию"`
+	ShowAllEquipment   bool     `json:"all_equipment,omitempty" jsonschema:"показать рецепты без нужной посуды с пометкой; по умолчанию скрыты"`
+	HaveMin            *float64 `json:"have_min,omitempty" jsonschema:"доля продуктов «есть дома» от 0 до 1; пусто — без фильтра"`
+	FavoritesOnly      bool     `json:"favorites_only,omitempty" jsonschema:"только избранное пространства"`
+	RatedByMe          bool     `json:"rated_by_me,omitempty" jsonschema:"только рецепты, которые вызывающий оценил звёздами"`
+	Cursor             string   `json:"cursor,omitempty" jsonschema:"курсор следующей страницы из прошлого ответа; пусто — первая страница"`
+	Limit              int      `json:"limit,omitempty" jsonschema:"размер страницы 1..50, по умолчанию 20"`
 }
 
 type foodRecipeSummary struct {
@@ -332,17 +332,17 @@ type foodPlanSwapOption struct {
 }
 
 type foodPlanEntry struct {
-	Day         string             `json:"day" jsonschema:"день YYYY-MM-DD"`
-	Slot        string             `json:"slot" jsonschema:"приём пищи"`
-	RecipeID    *string            `json:"recipe_id,omitempty" jsonschema:"id рецепта"`
-	Title       string             `json:"title" jsonschema:"название блюда"`
-	Servings    int                `json:"servings" jsonschema:"порций"`
-	CookMode    string             `json:"cook_mode" jsonschema:"cook или leftover"`
-	Status      string             `json:"status" jsonschema:"planned, cooked или skipped"`
-	Version     int                `json:"version" jsonschema:"версия записи"`
-	OffSchedule bool               `json:"off_schedule" jsonschema:"слот вне расписания"`
-	UnsafeFor   []foodUnsafeMember `json:"unsafe_for" jsonschema:"участники, для которых запись небезопасна"`
-	Warning     *string            `json:"warning,omitempty" jsonschema:"предупреждение для экрана"`
+	Day          string               `json:"day" jsonschema:"день YYYY-MM-DD"`
+	Slot         string               `json:"slot" jsonschema:"приём пищи"`
+	RecipeID     *string              `json:"recipe_id,omitempty" jsonschema:"id рецепта"`
+	Title        string               `json:"title" jsonschema:"название блюда"`
+	Servings     int                  `json:"servings" jsonschema:"порций"`
+	CookMode     string               `json:"cook_mode" jsonschema:"cook или leftover"`
+	Status       string               `json:"status" jsonschema:"planned, cooked или skipped"`
+	Version      int                  `json:"version" jsonschema:"версия записи"`
+	OffSchedule  bool                 `json:"off_schedule" jsonschema:"слот вне расписания"`
+	UnsafeFor    []foodUnsafeMember   `json:"unsafe_for" jsonschema:"участники, для которых запись небезопасна"`
+	Warning      *string              `json:"warning,omitempty" jsonschema:"предупреждение для экрана"`
 	Alternatives []foodPlanSwapOption `json:"alternatives,omitempty" jsonschema:"готовые запасные варианты слота (до двух): замена в один тап, заменённое блюдо становится первым вариантом"`
 }
 
@@ -1040,7 +1040,7 @@ func (f *Feature) mcpRegenerateDay(ctx context.Context, _ *mcp.CallToolRequest, 
 	return nil, foodProposeOutput{
 		ID: proposal.ID, Status: proposal.Status, PersonalStatus: proposal.PersonalStatus,
 		ApplyUntil: proposal.ApplyUntil.Format(time.RFC3339),
-		OpsCount: len(proposal.Ops), MemoriesCount: len(proposal.Memories),
+		OpsCount:   len(proposal.Ops), MemoriesCount: len(proposal.Memories),
 	}, nil
 }
 

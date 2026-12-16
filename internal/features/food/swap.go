@@ -377,7 +377,11 @@ func (s *Service) backfillSwapOptions(ctx context.Context, userID, workspaceID s
 		if err != nil {
 			continue
 		}
-		if _, err := q.SetFoodPlanEntryAlternatives(ctx, db.SetFoodPlanEntryAlternativesParams{ID: entryID, Alternatives: raw}); err != nil {
+		recipe, err := workspace.ParseID(*entries[i].RecipeID)
+		if err != nil {
+			continue
+		}
+		if _, err := q.BackfillFoodPlanEntryAlternatives(ctx, db.BackfillFoodPlanEntryAlternativesParams{ID: entryID, RecipeID: recipe, Alternatives: raw}); err != nil {
 			slog.WarnContext(ctx, "food swap backfill: store failed", slog.String("error", err.Error()))
 		}
 	}

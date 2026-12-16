@@ -141,6 +141,16 @@ SET alternatives = $2,
 WHERE id = $1
 RETURNING *;
 
+-- name: BackfillFoodPlanEntryAlternatives :execrows
+-- The background backfill works from an older read, so it only fills a slot
+-- that still has no options and still holds the dish they were ranked for.
+UPDATE food_plan_entries
+SET alternatives = $3,
+    updated_at   = now()
+WHERE id = $1
+  AND recipe_id = $2
+  AND alternatives = '[]'::jsonb;
+
 -- name: SetFoodPlanEntryServings :one
 -- Rescales the portions of an entry without bumping its version: the scaling
 -- is part of the same client request that created the dish, so the client

@@ -12,6 +12,31 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const backfillFoodPlanEntryAlternatives = `-- name: BackfillFoodPlanEntryAlternatives :execrows
+UPDATE food_plan_entries
+SET alternatives = $3,
+    updated_at   = now()
+WHERE id = $1
+  AND recipe_id = $2
+  AND alternatives = '[]'::jsonb
+`
+
+type BackfillFoodPlanEntryAlternativesParams struct {
+	ID           pgtype.UUID `json:"id"`
+	RecipeID     pgtype.UUID `json:"recipe_id"`
+	Alternatives []byte      `json:"alternatives"`
+}
+
+// The background backfill works from an older read, so it only fills a slot
+// that still has no options and still holds the dish they were ranked for.
+func (q *Queries) BackfillFoodPlanEntryAlternatives(ctx context.Context, arg BackfillFoodPlanEntryAlternativesParams) (int64, error) {
+	result, err := q.db.Exec(ctx, backfillFoodPlanEntryAlternatives, arg.ID, arg.RecipeID, arg.Alternatives)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const createFoodPlanComment = `-- name: CreateFoodPlanComment :one
 INSERT INTO food_plan_comments (workspace_id, day, slot, user_id, text)
 VALUES ($1, $2, $3, $4, $5)

@@ -302,9 +302,13 @@ func errorAs[E error](err error, target *E) bool {
 func TestProposalShopChanged(t *testing.T) {
 	f := newProposalFixture(t)
 	ctx := context.Background()
-	// Plan a dish so "Купить" is non-empty, then hide one of its lines.
+	// Explicitly add the recipe products so "Купить" is non-empty, then
+	// delete one of its rows before the hide proposal is applied.
 	if _, err := f.food.SetPlanSlot(ctx, f.owner, f.space, f.monday, "dinner", f.recipe, nil, nil, true, nil); err != nil {
 		t.Fatalf("plan: %v", err)
+	}
+	if _, err := f.food.AddShoppingRecipes(ctx, f.owner, f.space, f.monday); err != nil {
+		t.Fatalf("add recipes: %v", err)
 	}
 	list, err := f.food.ShoppingList(ctx, f.owner, f.space, f.monday)
 	if err != nil || len(list.Lines) == 0 {
@@ -318,9 +322,11 @@ func TestProposalShopChanged(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create: %v", err)
 	}
-	// Empty the plan: the product disappears.
-	if err := f.food.ClearPlanSlot(ctx, f.owner, f.space, f.monday, "dinner", nil); err != nil {
-		t.Fatal(err)
+	// Delete the explicit line: the product disappears from the list.
+	for _, part := range list.Lines[0].Manual {
+		if err := f.food.DeleteShoppingManualLine(ctx, f.owner, f.space, part.ID); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if _, err := f.food.ApplyProposal(ctx, f.owner, f.space, p.ID, nil); err == nil {
 		t.Fatal("apply over a missing shopping row: want 409 shop_changed")
@@ -329,6 +335,63 @@ func TestProposalShopChanged(t *testing.T) {
 		if !errorAs(err, &cerr) || cerr.Code != food.CodeShopChanged {
 			t.Fatalf("err = %v, want shop_changed", err)
 		}
+	}
+}
+
+func TestProposalOpsGetDisplayNames(t *testing.T) {
+	f := newProposalFixture(t)
+	ctx := context.Background()
+	if _, err := f.food.SetPlanSlot(ctx, f.owner, f.space, f.monday, "dinner", f.recipe, nil, nil, true, nil); err != nil {
+		t.Fatalf("plan: %v", err)
+	}
+	if _, err := f.food.AddShoppingRecipes(ctx, f.owner, f.space, f.monday); err != nil {
+		t.Fatalf("add recipes: %v", err)
+	}
+	list, err := f.food.ShoppingList(ctx, f.owner, f.space, f.monday)
+	if err != nil || len(list.Lines) == 0 {
+		t.Fatalf("shopping = %+v (%v), want a line", list, err)
+	}
+	key := list.Lines[0].ProductKey
+	lineName := list.Lines[0].Name
+	pantry, err := f.food.AddPantryItem(ctx, f.owner, f.space, food.PantryInput{Name: "мука"})
+	if err != nil {
+		t.Fatalf("pantry: %v", err)
+	}
+	pantryID := workspace.FormatID(pantry.FoodPantryItem.ID)
+
+	p, err := f.food.CreateProposal(ctx, f.owner, f.space, food.ProposalInput{
+		Source: "mcp",
+		Ops: []food.ProposalOp{
+			{Op: food.OpShopSetQty, Week: pStr(f.monday), ProductKey: pStr(key), Qty: pFloat(450), Unit: pStr("g")},
+			{Op: food.OpShopHide, Week: pStr(f.monday), ProductKey: pStr(key)},
+			{Op: food.OpPantryLevel, PantryID: pStr(pantryID), Level: pStr("low")},
+		},
+	})
+	if err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	names := func(ops []food.ProposalOp) []string {
+		out := make([]string, len(ops))
+		for i, op := range ops {
+			if op.Name != nil {
+				out[i] = *op.Name
+			}
+		}
+		return out
+	}
+	got := names(p.Ops)
+	if got[0] != lineName || got[1] != lineName || got[2] != "мука" {
+		t.Fatalf("names on create = %v, want [%q %q мука]", got, lineName, lineName)
+	}
+	// A pending proposal stored before the enrichment still reads with names.
+	f.exec(t, `UPDATE food_proposals SET ops = (SELECT jsonb_agg(elem - 'name') FROM jsonb_array_elements(ops) elem) WHERE id::text = $1`, p.ID)
+	read, err := f.food.GetProposal(ctx, f.owner, f.space, p.ID)
+	if err != nil {
+		t.Fatalf("get: %v", err)
+	}
+	got = names(read.Ops)
+	if got[0] != lineName || got[1] != lineName || got[2] != "мука" {
+		t.Fatalf("names on get = %v, want [%q %q мука]", got, lineName, lineName)
 	}
 }
 

@@ -378,6 +378,7 @@ const voiceSystemPrompt = `Ты — помощник семьи по еде. О�
   feedback.set {recipe_id, stars};
   в ops клади только операции из этого списка, каждую с её обязательными полями;
 - pantry.upsert ищет строку по названию, pantry.level меняет уровень существующей строки по её id из контекста;
+- «убери X из списка» — shop.hide с product_key из shopping; «X есть дома» — pantry.upsert {name: X, level: "have"}; «X куплено» — pantry.upsert {name: X, level: "have"} и shop.hide;
 - «кончилось» — pantry.level out и shop.add; «надо купить» — только shop.add;
 - причины «жирно», «долго», «остро», «не люблю продукт» — это memories, а не правки;
 - planner_instructions в контексте (prefs) — пожелания семьи для подбора: учитывай их при выборе блюд, но не в ущерб аллергиям, «не ем» и лимитам времени;

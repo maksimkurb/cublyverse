@@ -1,9 +1,12 @@
 // Package shopping computes the "Купить" list on read (DESIGN §5).
 //
-// The list is never stored: only the facts are (plan entries, pantry rows,
-// manual lines, overrides and purchases). Build is pure, so the same inputs
-// always give the same lines and table tests cover the rules without a
-// database.
+// The list is user-managed: only the explicit lines people added (manual,
+// voice, agent or the «добавить всё для рецептов» button) become rows. The
+// plan and the pantry never add or remove rows; they only annotate them:
+// sources names the dishes of the current week plan that need the product and
+// Have says how the line is covered by what is at home. Build is pure, so the
+// same inputs always give the same lines and table tests cover the rules
+// without a database.
 package shopping
 
 import (
@@ -24,6 +27,13 @@ const (
 const (
 	StatusPlanned = "planned"
 	CookModeCook  = "cook"
+)
+
+// Annotation of how a shopping line is covered by what is at home.
+const (
+	HaveHave = "have"
+	HaveLow  = "low"
+	HaveNone = "none"
 )
 
 // epsilon treats tiny remainders as closed.
@@ -79,7 +89,8 @@ type PantryRow struct {
 	Recognised   bool
 }
 
-// Manual is one hand-added line of the week.
+// Manual is one explicit line of the week (hand-added, voice, agent or
+// recipe).
 type Manual struct {
 	ID          string
 	ProductKey  string
@@ -91,7 +102,7 @@ type Manual struct {
 	Origin      string
 }
 
-// Override is a hand edit of a computed row: another quantity or hidden.
+// Override is a hand edit of a row: another total quantity or hidden.
 type Override struct {
 	Qty    *float64
 	Unit   string
@@ -110,7 +121,7 @@ type Source struct {
 	Title    string
 }
 
-// ManualPart is a hand-added part of the line with its author.
+// ManualPart is an explicit part of the row with its author.
 type ManualPart struct {
 	ID          string
 	Name        string
@@ -121,10 +132,10 @@ type ManualPart struct {
 	Origin      string
 }
 
-// Line is one row of the computed list. One product_key may give several
+// Line is one row of the shopping list. One product_key may give several
 // lines: the grams total, one line per unit that cannot be converted, and one
 // line without a quantity for "по вкусу". All of them share the product key,
-// sources and hand-added parts; an override or a purchase applies to all of
+// sources and explicit parts; an override or a purchase applies to all of
 // them.
 type Line struct {
 	ProductKey string
@@ -134,12 +145,25 @@ type Line struct {
 	Unit       string
 	NoQty      bool
 	Sources    []Source
+	Have       string
 	Manual     []ManualPart
 	Bought     bool
 	BoughtQty  *float64
 	BoughtUnit string
 	Hidden     bool
 	Edited     bool
+}
+
+// Needed is one product line a recipe plan asks for, grouped and summed like
+// a shopping line would be but without any pantry subtraction. It is what the
+// «добавить всё для рецептов» action turns into explicit shopping lines.
+type Needed struct {
+	ProductKey string
+	Name       string
+	Aisle      string
+	Qty        *float64
+	Unit       string
+	NoQty      bool
 }
 
 // canonUnit maps a bare count to pcs so pantry and plan rows in "" and "pcs"
@@ -189,325 +213,387 @@ func productName(p Product, fallback string) string {
 	return fallback
 }
 
-// acc sums one product: the grams-convertible needs in grams, the rest per
-// unit, and the dishes behind each part.
-type acc struct {
-	grams   float64
-	hasG    bool
-	byUnit  map[string]float64
-	sources []Source
-	gsrc    []Source
-	usrc    map[string][]Source
-	noQty   []Source
-	name    string
-}
-
-func newAcc() *acc { return &acc{byUnit: map[string]float64{}, usrc: map[string][]Source{}} }
-
-// addNeed folds one scaled need into the accumulator.
-func (a *acc) addNeed(p Product, n Need) {
-	if n.Qty == nil && n.Grams == nil {
-		a.noQty = append(a.noQty, Source{RecipeID: n.Dish.RecipeID, Title: n.Dish.Title})
-		return
+// PlanNeeds groups the products a recipe plan asks for: grams-convertible
+// needs sum in grams, the rest per unit and lines without a number stay a
+// separate "по вкусу" row. Leftovers, cooked and skipped give nothing. The
+// result follows the aisle order, then name.
+func PlanNeeds(entries []Entry, products map[string]Product, aisleOrder []string) []Needed {
+	type acc struct {
+		grams  float64
+		hasG   bool
+		byUnit map[string]float64
+		noQty  bool
 	}
-	src := Source{RecipeID: n.Dish.RecipeID, Title: n.Dish.Title}
-	if n.Grams != nil {
-		a.grams += *n.Grams
-		a.hasG = true
-		a.gsrc = append(a.gsrc, src)
-		a.sources = append(a.sources, src)
-		return
-	}
-	qty := *n.Qty
-	if g, ok := grams(p, qty, n.Unit); ok {
-		a.grams += g
-		a.hasG = true
-		a.gsrc = append(a.gsrc, src)
-		a.sources = append(a.sources, src)
-		return
-	}
-	u := canonUnit(n.Unit)
-	a.byUnit[u] += qty
-	a.usrc[u] = append(a.usrc[u], src)
-	a.sources = append(a.sources, src)
-}
-
-// subtractPantry removes what is at home from the accumulator. It reports
-// whether a "have" row without a quantity closed the product. Rows from the
-// purchases of this week, expired rows and unrecognised rows never subtract
-// (DESIGN §5); "low" and "out" never close.
-func (a *acc) subtractPantry(p Product, rows []PantryRow) (closed bool) {
-	if p.Staple {
-		out, have := false, false
-		for _, r := range rows {
-			switch {
-			case r.Expired:
-				continue
-			case r.Level == LevelOut:
-				out = true
-			case r.Level == LevelHave && r.Recognised && !r.FromPurchase:
-				have = true
-			}
-		}
-		// A staple is present until marked out (F6-1 rule): no "out" row
-		// closes the product, "out" alone opens the full need, "out" with a
-		// live "have" stays closed.
-		if !out || have {
-			return true
-		}
-		return false
-	}
-	var sumG float64
-	var sumUnit = map[string]float64{}
-	for _, r := range rows {
-		if r.Expired || r.FromPurchase || !r.Recognised {
-			continue
-		}
-		if r.Level != LevelHave {
-			continue
-		}
-		if r.Qty == nil {
-			return true
-		}
-		if g, ok := grams(p, *r.Qty, r.Unit); ok {
-			sumG += g
-		}
-		sumUnit[canonUnit(r.Unit)] += *r.Qty
-	}
-	if a.hasG {
-		a.grams -= sumG
-		if a.grams < epsilon {
-			a.grams = 0
-			a.hasG = false
-			a.gsrc = nil
-		}
-	}
-	for u, want := range a.byUnit {
-		want -= sumUnit[u]
-		if want < epsilon {
-			delete(a.byUnit, u)
-			delete(a.usrc, u)
-		} else {
-			a.byUnit[u] = want
-		}
-	}
-	return false
-}
-
-// addManual folds one hand-added line into the accumulator, after the pantry
-// was subtracted and overrides were applied. Lines without a quantity never
-// join the totals; the caller emits a separate "no quantity" row for them when
-// any plan or manual part needs it.
-func (a *acc) addManual(p Product, m Manual) ManualPart {
-	part := ManualPart{ID: m.ID, Name: m.Name, Qty: m.Qty, Unit: m.Unit,
-		AddedBy: m.AddedBy, AddedByName: m.AddedByName, Origin: m.Origin}
-	if m.Qty == nil {
-		return part
-	}
-	if g, ok := grams(p, *m.Qty, m.Unit); ok {
-		a.grams += g
-		a.hasG = true
-		return part
-	}
-	u := canonUnit(m.Unit)
-	a.byUnit[u] += *m.Qty
-	return part
-}
-
-// Build computes the shopping list from the plan, pantry, purchases, manual
-// lines and overrides (DESIGN §5). Only entries with status planned and
-// cook_mode cook give products: leftovers, cooked and skipped give nothing.
-// The result is ordered by the aisle order of the space, then by name.
-func Build(entries []Entry, pantry map[string][]PantryRow, products map[string]Product,
-	manual []Manual, overrides map[string]Override, purchases map[string]Purchase,
-	aisleOrder []string) []Line {
 	accs := map[string]*acc{}
-	dishOf := map[string]Dish{}
 	for _, e := range entries {
 		if e.Status != StatusPlanned || e.CookMode != CookModeCook {
 			continue
 		}
-		dishOf[e.Dish.RecipeID] = e.Dish
 		for _, n := range e.Needs {
 			a := accs[n.ProductKey]
 			if a == nil {
-				a, accs[n.ProductKey] = newAcc(), newAcc()
-				a = accs[n.ProductKey]
+				a = &acc{byUnit: map[string]float64{}}
+				accs[n.ProductKey] = a
 			}
 			p := products[n.ProductKey]
-			if a.name == "" {
-				if p.Name != "" {
-					a.name = p.Name
-				} else {
-					a.name = strings.TrimSpace(n.Dish.Title)
-				}
+			if n.Qty == nil && n.Grams == nil {
+				a.noQty = true
+				continue
 			}
-			a.addNeed(p, n)
-		}
-	}
-	// Manual-only products have no accumulator yet; their display name is the
-	// hand-written text.
-	for _, m := range manual {
-		a := accs[m.ProductKey]
-		if a == nil {
-			a, accs[m.ProductKey] = newAcc(), newAcc()
-			a = accs[m.ProductKey]
-		}
-		if a.name == "" {
-			if p := products[m.ProductKey]; p.Name != "" {
-				a.name = p.Name
-			} else {
-				a.name = strings.TrimSpace(m.Name)
+			if n.Grams != nil {
+				a.grams += *n.Grams
+				a.hasG = true
+				continue
 			}
+			if g, ok := grams(p, *n.Qty, n.Unit); ok {
+				a.grams += g
+				a.hasG = true
+				continue
+			}
+			a.byUnit[canonUnit(n.Unit)] += *n.Qty
 		}
 	}
 
-	order := map[string]int{}
-	for i, code := range aisleOrder {
-		order[code] = i
+	var out []Needed
+	for key, a := range accs {
+		p := products[key]
+		name := productName(p, strings.TrimPrefix(key, "name:"))
+		aisle := p.Aisle
+		if aisle == "" {
+			aisle = "other"
+		}
+		base := Needed{ProductKey: key, Name: name, Aisle: aisle}
+		if a.hasG && a.grams >= epsilon {
+			q := a.grams
+			l := base
+			l.Qty, l.Unit = &q, "g"
+			out = append(out, l)
+		}
+		for _, u := range sortedUnitKeys(a.byUnit) {
+			q := a.byUnit[u]
+			if q < epsilon {
+				continue
+			}
+			qq, uu := q, u
+			if uu == "pcs" {
+				uu = ""
+			}
+			l := base
+			l.Qty, l.Unit = &qq, uu
+			out = append(out, l)
+		}
+		if a.noQty {
+			l := base
+			l.NoQty = true
+			out = append(out, l)
+		}
+	}
+	sortNeeded(out, aisleOrder)
+	return out
+}
+
+// Build computes the explicit shopping list of the week from its lines,
+// overrides and purchases, annotating every row with the planned dishes that
+// need the product and how it is covered at home. Only entries with status
+// planned and cook_mode cook contribute annotations: leftovers, cooked and
+// skipped contribute nothing. The result is ordered by the aisle order of the
+// space, then by name.
+func Build(entries []Entry, pantry map[string][]PantryRow, products map[string]Product,
+	manual []Manual, overrides map[string]Override, purchases map[string]Purchase,
+	aisleOrder []string) []Line {
+	// Two annotations come from the plan: the dishes that need the product.
+	sourcesByKey := map[string][]Source{}
+	for _, e := range entries {
+		if e.Status != StatusPlanned || e.CookMode != CookModeCook {
+			continue
+		}
+		for _, n := range e.Needs {
+			sourcesByKey[n.ProductKey] = append(sourcesByKey[n.ProductKey],
+				Source{RecipeID: n.Dish.RecipeID, Title: n.Dish.Title})
+		}
+	}
+	// The list itself is exactly the explicit lines grouped by product.
+	var keyOrder []string
+	byKey := map[string][]Manual{}
+	for _, m := range manual {
+		if _, ok := byKey[m.ProductKey]; !ok {
+			keyOrder = append(keyOrder, m.ProductKey)
+		}
+		byKey[m.ProductKey] = append(byKey[m.ProductKey], m)
 	}
 
 	var out []Line
-	for key, a := range accs {
+	for _, key := range keyOrder {
+		ms := byKey[key]
 		p := products[key]
-		name := a.name
+		name := p.Name
 		if name == "" {
-			name = productName(p, key)
-		}
-		// Pantry subtraction, except for manual-only products without a
-		// catalogue entry (nothing to subtract from).
-		closed := false
-		if rows, ok := pantry[key]; ok && (a.hasG || len(a.byUnit) > 0 || len(a.noQty) > 0) {
-			closed = a.subtractPantry(p, rows)
-		} else if p.Staple && len(rowsOf(pantry, key)) == 0 {
-			// No "out" row: a staple is present (DESIGN §5).
-			if a.hasG || len(a.byUnit) > 0 {
-				closed = true
+			for _, m := range ms {
+				if trimmed := strings.TrimSpace(m.Name); trimmed != "" {
+					name = trimmed
+					break
+				}
 			}
 		}
-		if closed {
-			continue
+		if name == "" {
+			name = strings.TrimPrefix(key, "name:")
+		}
+
+		parts := make([]ManualPart, 0, len(ms))
+		var gramsTotal float64
+		hasG := false
+		byUnit := map[string]float64{}
+		hasNoQty := false
+		for _, m := range ms {
+			parts = append(parts, ManualPart{ID: m.ID, Name: m.Name, Qty: m.Qty, Unit: m.Unit,
+				AddedBy: m.AddedBy, AddedByName: m.AddedByName, Origin: m.Origin})
+			if m.Qty == nil {
+				hasNoQty = true
+				continue
+			}
+			if g, ok := grams(p, *m.Qty, m.Unit); ok {
+				gramsTotal += g
+				hasG = true
+				continue
+			}
+			byUnit[canonUnit(m.Unit)] += *m.Qty
 		}
 
 		ov := overrides[key]
 		edited := false
 		if ov.Qty != nil {
-			a.grams, a.hasG = *ov.Qty, true
-			if ov.Unit != "" {
-				// An override in its own unit replaces the computed total.
-				if canonUnit(ov.Unit) != "g" {
-					a.byUnit = map[string]float64{canonUnit(ov.Unit): *ov.Qty}
-					a.hasG = false
-					a.grams = 0
-				}
-			} else {
-				a.byUnit = map[string]float64{}
-			}
 			edited = true
+			gramsTotal, hasG = 0, false
+			byUnit = map[string]float64{}
+			if ov.Unit != "" && canonUnit(ov.Unit) != "g" {
+				byUnit[canonUnit(ov.Unit)] = *ov.Qty
+			} else {
+				gramsTotal, hasG = *ov.Qty, true
+			}
 		} else if ov.Unit != "" {
 			edited = true
 		}
 
-		var parts []ManualPart
-		hasManualNoQty := false
-		for _, m := range manual {
-			if m.ProductKey != key {
-				continue
-			}
-			if m.Qty == nil {
-				hasManualNoQty = true
-			}
-			parts = append(parts, a.addManual(p, m))
-		}
-		// An override quantity replaces the computed total but manual lines
-		// are added after it, so they survive (DESIGN §5 order).
-		if ov.Qty != nil && len(parts) == 0 {
-			// Nothing more to do: the single total stands.
-		}
-
-		pur, bought := purchases[key]
 		aisle := p.Aisle
 		if aisle == "" {
 			aisle = "other"
 		}
+		pur, bought := purchases[key]
 		base := Line{ProductKey: key, Name: name, Aisle: aisle,
-			Sources: dedupSources(a.sources),
-			Manual:  parts, Hidden: ov.Hidden, Edited: edited}
+			Sources: dedupSources(sourcesByKey[key]), Manual: parts,
+			Hidden: ov.Hidden, Edited: edited}
 		if bought {
 			base.Bought = true
 			base.BoughtQty = pur.Qty
 			base.BoughtUnit = pur.Unit
 		}
-		if ov.Hidden {
-			// Hidden lines are still returned so the client can restore
-			// them; they carry the computed quantity.
-			base.Hidden = true
+		emit := func(l Line) {
+			l.Have = haveStatus(p, pantry[key], l.Qty, l.Unit, l.NoQty)
+			out = append(out, l)
 		}
 		emitted := false
-		if a.hasG && a.grams >= epsilon {
-			q := a.grams
+		if hasG && gramsTotal >= epsilon {
+			q := gramsTotal
 			unit := "g"
 			if ov.Qty != nil && ov.Unit != "" {
 				unit = ov.Unit
 			}
 			l := base
 			l.Qty, l.Unit = &q, unit
-			l.Sources = dedupSources(a.gsrc)
-			out = append(out, l)
+			emit(l)
 			emitted = true
 		}
-		for u, q := range a.byUnit {
+		for _, u := range sortedUnitKeys(byUnit) {
+			q := byUnit[u]
 			if q < epsilon {
 				continue
 			}
-			l := base
-			qq := q
-			uu := u
+			qq, uu := q, u
 			if uu == "pcs" {
 				uu = ""
 			}
-			// An override in its own unit already collapsed the totals.
+			l := base
 			l.Qty, l.Unit = &qq, uu
-			l.Sources = append([]Source{}, a.usrc[u]...)
-			out = append(out, l)
+			emit(l)
 			emitted = true
 		}
-		if len(a.noQty) > 0 || hasManualNoQty {
+		if hasNoQty {
 			l := base
 			l.NoQty = true
-			l.Sources = append([]Source{}, a.noQty...)
-			out = append(out, l)
+			emit(l)
 			emitted = true
 		}
 		if !emitted && (ov.Hidden || bought) {
 			// A hidden or bought product with nothing left still shows so
 			// it can be restored or unbought.
-			out = append(out, base)
+			emit(base)
 		}
-		_ = dishOf
 	}
 
-	sort.Slice(out, func(i, j int) bool {
-		oi, okI := order[out[i].Aisle]
-		oj, okJ := order[out[j].Aisle]
-		if okI && okJ && oi != oj {
-			return oi < oj
-		}
-		if okI != okJ {
-			return okI
-		}
-		if out[i].Aisle != out[j].Aisle {
-			return out[i].Aisle < out[j].Aisle
-		}
-		if out[i].Name != out[j].Name {
-			return strings.ToLower(out[i].Name) < strings.ToLower(out[j].Name)
-		}
-		return out[i].ProductKey < out[j].ProductKey
-	})
+	sortLines(out, aisleOrder)
 	return out
 }
 
-func rowsOf(pantry map[string][]PantryRow, key string) []PantryRow { return pantry[key] }
+// haveStatus tells how the products at home cover the line: «have» (covered
+// or a bare "есть" row), «low» (only part is there or a low mark) or «none».
+// Expired and unrecognised rows are ignored. It is an annotation only and
+// never changes the line.
+func haveStatus(p Product, rows []PantryRow, qty *float64, unit string, noQty bool) string {
+	live := make([]PantryRow, 0, len(rows))
+	for _, r := range rows {
+		if r.Expired || !r.Recognised {
+			continue
+		}
+		live = append(live, r)
+	}
+	if p.Staple {
+		out, have, low := false, false, false
+		for _, r := range live {
+			switch r.Level {
+			case LevelOut:
+				out = true
+			case LevelHave:
+				have = true
+			case LevelLow:
+				low = true
+			}
+		}
+		switch {
+		case have:
+			return HaveHave
+		case !out:
+			if low {
+				return HaveLow
+			}
+			// A staple is present until marked out.
+			return HaveHave
+		default:
+			return HaveNone
+		}
+	}
+	anyHave, anyLow := false, false
+	var sumG float64
+	haveG := false
+	unitSum := map[string]float64{}
+	for _, r := range live {
+		switch r.Level {
+		case LevelLow:
+			anyLow = true
+		case LevelHave:
+			anyHave = true
+			if r.Qty == nil {
+				return HaveHave
+			}
+			if g, ok := grams(p, *r.Qty, r.Unit); ok {
+				sumG += g
+				haveG = true
+			}
+			unitSum[canonUnit(r.Unit)] += *r.Qty
+		}
+	}
+	if !anyHave {
+		if anyLow {
+			return HaveLow
+		}
+		return HaveNone
+	}
+	if noQty || qty == nil {
+		return HaveHave
+	}
+	if targetG, ok := grams(p, *qty, unit); ok && haveG {
+		switch {
+		case sumG >= targetG-epsilon:
+			return HaveHave
+		case sumG > epsilon:
+			return HaveLow
+		}
+	}
+	if have := unitSum[canonUnit(unit)]; have > epsilon {
+		if have >= *qty-epsilon {
+			return HaveHave
+		}
+		return HaveLow
+	}
+	if anyLow || haveG && sumG > epsilon {
+		return HaveLow
+	}
+	return HaveNone
+}
+
+func sortedUnitKeys(byUnit map[string]float64) []string {
+	keys := make([]string, 0, len(byUnit))
+	for u := range byUnit {
+		keys = append(keys, u)
+	}
+	sort.Strings(keys)
+	return keys
+}
+
+func sortLines(lines []Line, aisleOrder []string) {
+	order := map[string]int{}
+	for i, code := range aisleOrder {
+		order[code] = i
+	}
+	sort.Slice(lines, func(i, j int) bool {
+		a, b := lines[i], lines[j]
+		if lessAisle(a.Aisle, b.Aisle, order) {
+			return true
+		}
+		if lessAisle(b.Aisle, a.Aisle, order) {
+			return false
+		}
+		if a.Name != b.Name {
+			return strings.ToLower(a.Name) < strings.ToLower(b.Name)
+		}
+		if a.ProductKey != b.ProductKey {
+			return a.ProductKey < b.ProductKey
+		}
+		if a.Unit != b.Unit {
+			return a.Unit < b.Unit
+		}
+		return a.NoQty && !b.NoQty
+	})
+}
+
+func sortNeeded(needed []Needed, aisleOrder []string) {
+	order := map[string]int{}
+	for i, code := range aisleOrder {
+		order[code] = i
+	}
+	sort.Slice(needed, func(i, j int) bool {
+		a, b := needed[i], needed[j]
+		if lessAisle(a.Aisle, b.Aisle, order) {
+			return true
+		}
+		if lessAisle(b.Aisle, a.Aisle, order) {
+			return false
+		}
+		if a.Name != b.Name {
+			return strings.ToLower(a.Name) < strings.ToLower(b.Name)
+		}
+		if a.ProductKey != b.ProductKey {
+			return a.ProductKey < b.ProductKey
+		}
+		if a.Unit != b.Unit {
+			return a.Unit < b.Unit
+		}
+		return a.NoQty && !b.NoQty
+	})
+}
+
+// lessAisle orders aisle codes by the space order, with unknown codes after
+// the known ones in alphabetical order.
+func lessAisle(a, b string, order map[string]int) bool {
+	oa, okA := order[a]
+	ob, okB := order[b]
+	if okA != okB {
+		return okA
+	}
+	if okA && oa != ob {
+		return oa < ob
+	}
+	return a < b
+}
 
 // dedupSources merges source lists without repeats, keeping the order.
 func dedupSources(lists ...[]Source) []Source {

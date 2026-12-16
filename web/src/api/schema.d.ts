@@ -1605,17 +1605,17 @@ export interface paths {
         };
         /**
          * Shopping list of the week
-         * @description The computed "Купить" list of one week (Monday to Sunday): what the
-         *     planned cook entries need minus what is at home, with hand edits and
-         *     hand-added lines merged in. The list is computed on read from the plan,
-         *     the pantry, the manual lines, the overrides and the purchases; nothing
-         *     else is stored. One product may give several rows (grams total, one row
-         *     per unit that cannot be converted, one row without a quantity for
-         *     "по вкусу"). Hidden and bought rows are returned so the client can
-         *     restore and unbought them; the text export (F6-5) skips them. Every row
-         *     carries the dishes that need it and the hand-added parts with their
-         *     authors. Rows follow the aisle order of the space. Session only: a
-         *     personal access token gets `403`.
+         * @description The user-managed "Купить" list of one week (Monday to Sunday). The list
+         *     holds the explicit lines people added (by hand, by voice, by an agent
+         *     or with `POST /shopping/recipes`); the plan and the pantry never add or
+         *     remove lines on their own. Two annotations are computed on read for
+         *     every line: the dishes of the current week plan that need the product
+         *     (`sources`) and how the line is covered by what is at home (`have`).
+         *     One product may give several rows (grams total, one row per unit that
+         *     cannot be converted, one row without a quantity for "по вкусу").
+         *     Hidden and bought rows are returned so the client can restore and
+         *     unbought them; the text export (F6-5) skips them. Rows follow the aisle
+         *     order of the space. Session only: a personal access token gets `403`.
          */
         get: operations["getFoodShopping"];
         put?: never;
@@ -1646,14 +1646,47 @@ export interface paths {
          * @description Adds one or many hand-written lines to the week's list (a batch of one
          *     is how the client implements "добавить недостающее" for a recipe: it
          *     posts the missing products with their quantities at once). Every name
-         *     is matched against the reference ingredients like a pantry row, so a
-         *     manual line of the same product merges with the plan line into one row
-         *     with the sum. The `id` of each line may be chosen by the client: a
-         *     retry with the same `id` returns the row it made, an `id` used in
-         *     another space is `409 id_taken`. Session only: a personal access token
-         *     gets `403`.
+         *     is matched against the reference ingredients like a pantry row. An
+         *     added line always appears in the list, even when the product is at
+         *     home, hidden or needed by a recipe; adding it clears a hidden or
+         *     quantity override of the product. The `id` of each line may be chosen
+         *     by the client: a retry with the same `id` returns the row it made, an
+         *     `id` used in another space is `409 id_taken`. Session only: a personal
+         *     access token gets `403`.
          */
         post: operations["createFoodShoppingManual"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{id}/food/shopping/recipes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add every product the week's recipes need to the shopping list
+         * @description Materializes the products needed by the planned cook entries of the
+         *     week as explicit shopping lines. Products that already have a line in
+         *     the list are left untouched (and counted in `skipped`), so the call is
+         *     safe to repeat; the lines it adds behave like hand-added ones and are
+         *     removed, edited or bought the same way. Recipes never add products to
+         *     the list without this call. Session only: a personal access token gets
+         *     `403`.
+         */
+        post: operations["addFoodShoppingRecipes"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1680,9 +1713,9 @@ export interface paths {
         post?: never;
         /**
          * Remove a hand-added shopping line
-         * @description Deletes the line. A line that is already gone is not an error. The
-         *     computed plan part of the product stays. Session only: a personal
-         *     access token gets `403`.
+         * @description Deletes the line. A line that is already gone is not an error. When it
+         *     was the last line of the product, the row leaves the list. Session
+         *     only: a personal access token gets `403`.
          */
         delete: operations["deleteFoodShoppingManual"];
         options?: never;
@@ -1739,14 +1772,13 @@ export interface paths {
         };
         get?: never;
         /**
-         * Edit or hide a computed shopping row
-         * @description Replaces the computed quantity of the product (`qty` with its `unit`)
-         *     or hides the row (`hidden: true`); `hidden: false` shows it again. The
-         *     override is keyed by the product, so it survives recomputation when the
-         *     plan changes, and hand-added lines are added on top of it. Clearing (no
-         *     `qty`, `hidden: false`) removes the override and restores the computed
-         *     row. A `unit` without a `qty` is `400`. Session only: a personal access
-         *     token gets `403`.
+         * Edit or hide a shopping row
+         * @description Replaces the total quantity of the product (`qty` with its `unit`) or
+         *     hides the row (`hidden: true`); `hidden: false` shows it again. The
+         *     override is keyed by the product; adding the product again clears it.
+         *     Clearing (no `qty`, `hidden: false`) removes the override and restores
+         *     the product's own quantities. A `unit` without a `qty` is `400`.
+         *     Session only: a personal access token gets `403`.
          */
         put: operations["setFoodShoppingOverride"];
         post?: never;
@@ -3771,10 +3803,10 @@ export interface components {
             added_by: string;
             /** @description Display name of that member (empty when unknown). */
             added_by_name: string;
-            /** @description Where the line came from (`manual`, `voice` or `agent`). */
+            /** @description Where the line came from (`manual`, `voice`, `agent` or `recipe` for the «добавить всё для рецептов» button). */
             origin: string;
         };
-        /** @description One row of the computed shopping list. */
+        /** @description One row of the user-managed shopping list with computed annotations. */
         FoodShoppingLine: {
             /** @description Product the row is for (`ing:<ingredient id>` or `name:<normalized name>`). */
             product_key: string;
@@ -3786,16 +3818,21 @@ export interface components {
             aisle_name: string;
             /**
              * Format: double
-             * @description Computed quantity after the pantry and the hand edits; `null` for "по вкусу" rows.
+             * @description Total quantity of the row (its lines scaled to grams or summed per unit, then replaced by a quantity override); `null` for "по вкусу" rows.
              */
             qty: number | null;
             /** @description Unit code of `qty` (`g` for weighed totals); `null` is a bare count. */
             unit: string | null;
             /** @description True for rows without a number ("по вкусу"). */
             no_qty: boolean;
-            /** @description Dishes that need the row. */
+            /** @description Dishes of the current week plan that need the product; an annotation, it never adds or removes rows. */
             sources: components["schemas"]["FoodShoppingSource"][];
-            /** @description Hand-added parts merged into the row, with their authors. */
+            /**
+             * @description How the line is covered by what is at home; an annotation, it never adds or removes rows.
+             * @enum {string}
+             */
+            have: "have" | "low" | "none";
+            /** @description Explicit parts of the row (hand-added, voice, agent or recipe), with their authors. */
             manual: components["schemas"]["FoodShoppingManualPart"][];
             /** @description True when the product is marked bought this week. */
             bought: boolean;
@@ -3808,10 +3845,10 @@ export interface components {
             bought_unit: string | null;
             /** @description True when the row is hidden by an override. */
             hidden: boolean;
-            /** @description True when an override replaced the computed quantity. */
+            /** @description True when an override replaced the row's own quantity. */
             edited: boolean;
         };
-        /** @description The computed shopping list of one week. */
+        /** @description The user-managed shopping list of one week with computed annotations. */
         FoodShoppingList: {
             /**
              * Format: date
@@ -3892,13 +3929,28 @@ export interface components {
             added_by: string;
             /** @description Display name of that member (empty when unknown). */
             added_by_name: string;
-            /** @description Where the line came from (`manual`, `voice` or `agent`). */
+            /** @description Where the line came from (`manual`, `voice`, `agent` or `recipe`). */
             origin: string;
         };
         /** @description Hand-added lines that were created. */
         FoodShoppingManualList: {
             /** @description Created lines in the order they were sent. */
             items: components["schemas"]["FoodShoppingManual"][];
+        };
+        /** @description Add the products of the week's recipe plan to the shopping list. */
+        FoodShoppingRecipesAdd: {
+            /**
+             * Format: date
+             * @description Monday of the week the lines belong to.
+             */
+            week: string;
+        };
+        /** @description Outcome of adding the recipe products to the shopping list. */
+        FoodShoppingRecipesResult: {
+            /** @description Number of lines added (a product with several units adds one line per part). */
+            added: number;
+            /** @description Number of needed products already present in the list and left untouched. */
+            skipped: number;
         };
         /** @description A relative change of a hand-added line. */
         FoodShoppingManualAdjust: {
@@ -3910,7 +3962,7 @@ export interface components {
              */
             delta: number;
         };
-        /** @description A hand edit of a computed row. */
+        /** @description A hand edit of a shopping row. */
         FoodShoppingOverridePut: {
             /**
              * Format: date
@@ -3919,7 +3971,7 @@ export interface components {
             week: string;
             /**
              * Format: double
-             * @description Replacement quantity; absent keeps the computed one, and clearing sends no qty with hidden false.
+             * @description Replacement quantity; absent keeps the row's own total, and clearing sends no qty with hidden false.
              */
             qty?: number;
             /** @description Unit code of `qty`; a unit without a quantity is `400`. */
@@ -3927,7 +3979,7 @@ export interface components {
             /** @description True hides the row, false shows it again. */
             hidden?: boolean;
         };
-        /** @description The stored hand edit of a computed row (empty when cleared). */
+        /** @description The stored hand edit of a shopping row (empty when cleared). */
         FoodShoppingOverride: {
             /** @description Product the override is for. */
             product_key: string;
@@ -3938,7 +3990,7 @@ export interface components {
             week: string;
             /**
              * Format: double
-             * @description Replacement quantity; `null` keeps the computed one.
+             * @description Replacement quantity; `null` keeps the row's own total.
              */
             qty: number | null;
             /** @description Unit code of `qty`. */
@@ -9495,6 +9547,48 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+        };
+    };
+    addFoodShoppingRecipes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FoodShoppingRecipesAdd"];
+            };
+        };
+        responses: {
+            /** @description How many lines were added and how many products were already listed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoodShoppingRecipesResult"];
+                };
+            };
+            /** @description A value is invalid (bad week). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
         };
     };
     deleteFoodShoppingManual: {

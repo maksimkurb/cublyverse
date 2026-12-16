@@ -45,6 +45,7 @@ function line(overrides: Partial<FoodShoppingLine> = {}): FoodShoppingLine {
     unit: "г",
     no_qty: false,
     sources: [],
+    have: "none",
     manual: [],
     bought: false,
     bought_qty: null,

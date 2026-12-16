@@ -36,7 +36,8 @@ type ShoppingManualPart struct {
 	Origin      string
 }
 
-// ShoppingLine is one row of the computed "Купить" list.
+// ShoppingLine is one row of the user-managed "Купить" list with computed
+// annotations.
 type ShoppingLine struct {
 	ProductKey string
 	Name       string
@@ -46,6 +47,7 @@ type ShoppingLine struct {
 	Unit       string
 	NoQty      bool
 	Sources    []ShoppingSource
+	Have       string
 	Manual     []ShoppingManualPart
 	Bought     bool
 	BoughtQty  *float64
@@ -54,10 +56,18 @@ type ShoppingLine struct {
 	Edited     bool
 }
 
-// ShoppingList is the computed list of one week.
+// ShoppingList is the explicit list of one week with computed annotations.
 type ShoppingList struct {
 	Week  string
 	Lines []ShoppingLine
+}
+
+// ShoppingRecipeAddResult reports what «добавить всё для рецептов» did: the
+// number of explicit lines added and the number of already listed products
+// left untouched.
+type ShoppingRecipeAddResult struct {
+	Added   int
+	Skipped int
 }
 
 // ShoppingManualInput is one hand-added line to create. ID is chosen by the
@@ -142,10 +152,10 @@ func checkProductKey(key string) (string, error) {
 	return "", invalid("Неизвестный продукт «%s».", key)
 }
 
-// ShoppingList computes the "Купить" list of the week on read (DESIGN §5).
-// Only planned cook entries give products; the pantry, overrides, manual
-// lines and purchases shape the lines. Hidden and bought lines are returned
-// so the client can restore and unbought them.
+// ShoppingList computes the user-managed "Купить" list of the week on read
+// (DESIGN §5). Only explicit lines become rows; the plan and pantry annotate
+// them with needed dishes and how they are covered at home. Hidden and bought
+// lines are returned so the client can restore and unbought them.
 func (s *Service) ShoppingList(ctx context.Context, userID, workspaceID, week string) (ShoppingList, error) {
 	wid, monday, err := s.planWeekRange(ctx, userID, workspaceID, week)
 	if err != nil {
@@ -220,94 +230,7 @@ func (s *Service) ShoppingList(ctx context.Context, userID, workspaceID, week st
 		return ShoppingList{}, err
 	}
 
-	products := map[string]shopping.Product{}
-	productFor := func(id pgtype.UUID, raw string) shopping.Product {
-		if id.Valid {
-			key := productKeyOfIngredient(id)
-			if p, ok := products[key]; ok {
-				return p
-			}
-			p := shopping.Product{Key: key}
-			if in, ok := info[id]; ok {
-				p.Name = in.Name
-				p.Aisle = in.Aisle
-				p.Staple = in.Staple
-				if in.PieceGrams != nil {
-					p.PieceGrams = *in.PieceGrams
-				}
-				if in.MlGrams != nil {
-					p.MlGrams = *in.MlGrams
-				}
-				p.UnitGrams = decodeUnitGrams(in.UnitGrams)
-			} else {
-				p.Name = strings.TrimSpace(raw)
-			}
-			products[key] = p
-			return p
-		}
-		key := shopping.KeyForName(raw)
-		if p, ok := products[key]; ok {
-			return p
-		}
-		p := shopping.Product{Key: key, Name: strings.TrimSpace(raw), Aisle: "other"}
-		products[key] = p
-		return p
-	}
-
-	// Entries grouped by dish for sources.
-	type dishGroup struct {
-		dish  shopping.Dish
-		needs []shopping.Need
-	}
-	groups := map[string]*dishGroup{}
-	order := []string{}
-	for _, l := range planLines {
-		if !l.RecipeID.Valid {
-			continue
-		}
-		rid := workspace.FormatID(l.RecipeID)
-		g := groups[rid]
-		if g == nil {
-			g = &dishGroup{dish: shopping.Dish{RecipeID: rid, Title: l.TitleSnapshot}}
-			groups[rid] = g
-			order = append(order, rid)
-		}
-		factor := 1.0
-		if l.RecipeServings != nil && *l.RecipeServings > 0 {
-			factor = float64(l.EntryServings) / float64(*l.RecipeServings)
-		}
-		var key string
-		if l.IngredientID.Valid {
-			productFor(l.IngredientID, l.Raw)
-			key = productKeyOfIngredient(l.IngredientID)
-		} else {
-			productFor(pgtype.UUID{}, l.Raw)
-			key = shopping.KeyForName(l.Raw)
-		}
-		n := shopping.Need{ProductKey: key, Dish: g.dish}
-		if l.Unit != nil {
-			n.Unit = *l.Unit
-		}
-		if l.Qty != nil {
-			v := *l.Qty * factor
-			n.Qty = &v
-		}
-		if l.Grams != nil {
-			v := *l.Grams * factor
-			n.Grams = &v
-		}
-		g.needs = append(g.needs, n)
-	}
-	var entries []shopping.Entry
-	for _, rid := range order {
-		g := groups[rid]
-		entries = append(entries, shopping.Entry{
-			Dish: g.dish, Status: shopping.StatusPlanned, CookMode: shopping.CookModeCook, Needs: g.needs,
-		})
-	}
-	// Note: ListFoodShoppingPlanLines already filters to planned cook
-	// entries; the status is set here so Build stays correct on its own.
-
+	products, productFor := newShoppingProducts(info)
 	pantry := map[string][]shopping.PantryRow{}
 	purchaseIDs := map[pgtype.UUID]bool{}
 	for _, p := range purchaseRows {
@@ -381,28 +304,234 @@ func (s *Service) ShoppingList(ctx context.Context, userID, workspaceID, week st
 		aisleNames[a.Code] = a.Name
 	}
 
+	entries := buildShoppingEntries(planLines, productFor)
 	lines := shopping.Build(entries, pantry, products, manual, overrides, purchases, prefs.AisleOrder)
 	out := ShoppingList{Week: formatPlanDay(monday), Lines: make([]ShoppingLine, 0, len(lines))}
 	for _, l := range lines {
-		sources := make([]ShoppingSource, 0, len(l.Sources))
-		for _, sc := range l.Sources {
-			sources = append(sources, ShoppingSource{RecipeID: sc.RecipeID, Title: sc.Title})
-		}
-		parts := make([]ShoppingManualPart, 0, len(l.Manual))
-		for _, m := range l.Manual {
-			parts = append(parts, ShoppingManualPart{
-				ID: m.ID, Name: m.Name, Qty: m.Qty, Unit: m.Unit,
-				AddedBy: m.AddedBy, AddedByName: m.AddedByName, Origin: m.Origin,
-			})
-		}
-		out.Lines = append(out.Lines, ShoppingLine{
-			ProductKey: l.ProductKey, Name: l.Name, Aisle: l.Aisle, AisleName: aisleNames[l.Aisle],
-			Qty: l.Qty, Unit: l.Unit, NoQty: l.NoQty, Sources: sources, Manual: parts,
-			Bought: l.Bought, BoughtQty: l.BoughtQty, BoughtUnit: l.BoughtUnit,
-			Hidden: l.Hidden, Edited: l.Edited,
-		})
+		out.Lines = append(out.Lines, shoppingLineFromBuild(l, aisleNames[l.Aisle]))
 	}
 	return out, nil
+}
+
+// shoppingLineFromBuild maps one pure line of the shopping package into the
+// service shape (the field names of the API converter match).
+func shoppingLineFromBuild(l shopping.Line, aisleName string) ShoppingLine {
+	sources := make([]ShoppingSource, 0, len(l.Sources))
+	for _, sc := range l.Sources {
+		sources = append(sources, ShoppingSource{RecipeID: sc.RecipeID, Title: sc.Title})
+	}
+	parts := make([]ShoppingManualPart, 0, len(l.Manual))
+	for _, m := range l.Manual {
+		parts = append(parts, ShoppingManualPart{
+			ID: m.ID, Name: m.Name, Qty: m.Qty, Unit: m.Unit,
+			AddedBy: m.AddedBy, AddedByName: m.AddedByName, Origin: m.Origin,
+		})
+	}
+	return ShoppingLine{
+		ProductKey: l.ProductKey, Name: l.Name, Aisle: l.Aisle, AisleName: aisleName,
+		Qty: l.Qty, Unit: l.Unit, NoQty: l.NoQty, Sources: sources, Have: l.Have, Manual: parts,
+		Bought: l.Bought, BoughtQty: l.BoughtQty, BoughtUnit: l.BoughtUnit,
+		Hidden: l.Hidden, Edited: l.Edited,
+	}
+}
+
+// newShoppingProducts builds the product catalog map and the productFor
+// lookup shared by ShoppingList and AddShoppingRecipes.
+func newShoppingProducts(info map[pgtype.UUID]db.FoodIngredientsByIDsRow) (map[string]shopping.Product, func(pgtype.UUID, string) shopping.Product) {
+	products := map[string]shopping.Product{}
+	productFor := func(id pgtype.UUID, raw string) shopping.Product {
+		if id.Valid {
+			key := productKeyOfIngredient(id)
+			if p, ok := products[key]; ok {
+				return p
+			}
+			p := shopping.Product{Key: key}
+			if in, ok := info[id]; ok {
+				p.Name = in.Name
+				p.Aisle = in.Aisle
+				p.Staple = in.Staple
+				if in.PieceGrams != nil {
+					p.PieceGrams = *in.PieceGrams
+				}
+				if in.MlGrams != nil {
+					p.MlGrams = *in.MlGrams
+				}
+				p.UnitGrams = decodeUnitGrams(in.UnitGrams)
+			} else {
+				p.Name = strings.TrimSpace(raw)
+			}
+			products[key] = p
+			return p
+		}
+		key := shopping.KeyForName(raw)
+		if p, ok := products[key]; ok {
+			return p
+		}
+		p := shopping.Product{Key: key, Name: strings.TrimSpace(raw), Aisle: "other"}
+		products[key] = p
+		return p
+	}
+	return products, productFor
+}
+
+// buildShoppingEntries groups the plan lines by dish so annotations carry one
+// source per dish and sums the needs with the same portion scaling as the
+// shopping list.
+func buildShoppingEntries(planLines []db.ListFoodShoppingPlanLinesRow, productFor func(pgtype.UUID, string) shopping.Product) []shopping.Entry {
+	type dishGroup struct {
+		dish  shopping.Dish
+		needs []shopping.Need
+	}
+	groups := map[string]*dishGroup{}
+	order := []string{}
+	for _, l := range planLines {
+		if !l.RecipeID.Valid {
+			continue
+		}
+		rid := workspace.FormatID(l.RecipeID)
+		g := groups[rid]
+		if g == nil {
+			g = &dishGroup{dish: shopping.Dish{RecipeID: rid, Title: l.TitleSnapshot}}
+			groups[rid] = g
+			order = append(order, rid)
+		}
+		factor := 1.0
+		if l.RecipeServings != nil && *l.RecipeServings > 0 {
+			factor = float64(l.EntryServings) / float64(*l.RecipeServings)
+		}
+		var key string
+		if l.IngredientID.Valid {
+			productFor(l.IngredientID, l.Raw)
+			key = productKeyOfIngredient(l.IngredientID)
+		} else {
+			productFor(pgtype.UUID{}, l.Raw)
+			key = shopping.KeyForName(l.Raw)
+		}
+		n := shopping.Need{ProductKey: key, Dish: g.dish}
+		if l.Unit != nil {
+			n.Unit = *l.Unit
+		}
+		if l.Qty != nil {
+			v := *l.Qty * factor
+			n.Qty = &v
+		}
+		if l.Grams != nil {
+			v := *l.Grams * factor
+			n.Grams = &v
+		}
+		g.needs = append(g.needs, n)
+	}
+	var entries []shopping.Entry
+	for _, rid := range order {
+		g := groups[rid]
+		entries = append(entries, shopping.Entry{
+			Dish: g.dish, Status: shopping.StatusPlanned, CookMode: shopping.CookModeCook, Needs: g.needs,
+		})
+	}
+	return entries
+}
+
+// shoppingKeyOfManual is the product key of a stored explicit line.
+func shoppingKeyOfManual(ingredientID pgtype.UUID, name string) string {
+	if ingredientID.Valid {
+		return productKeyOfIngredient(ingredientID)
+	}
+	return shopping.KeyForName(name)
+}
+
+// AddShoppingRecipes materializes the products the week's planned recipes
+// need as explicit shopping lines («Добавить всё для рецептов»). Products that
+// already have a line are left untouched, so the button is safe to repeat and
+// a deleted product only comes back when pressed again. The added lines have
+// origin "recipe" and behave like hand-added ones.
+func (s *Service) AddShoppingRecipes(ctx context.Context, userID, workspaceID, week string) (ShoppingRecipeAddResult, error) {
+	wid, monday, err := s.planWeekRange(ctx, userID, workspaceID, week)
+	if err != nil {
+		return ShoppingRecipeAddResult{}, err
+	}
+	sunday := monday.AddDate(0, 0, 6)
+	q := s.st.Queries()
+	planLines, err := q.ListFoodShoppingPlanLines(ctx, db.ListFoodShoppingPlanLinesParams{
+		WorkspaceID: wid,
+		Day:         pgtype.Date{Time: monday, Valid: true},
+		Day_2:       pgtype.Date{Time: sunday, Valid: true},
+	})
+	if err != nil {
+		return ShoppingRecipeAddResult{}, fmt.Errorf("list plan lines: %w", err)
+	}
+	manualRows, err := q.ListFoodShoppingManual(ctx, db.ListFoodShoppingManualParams{
+		WorkspaceID: wid, Week: pgtype.Date{Time: monday, Valid: true},
+	})
+	if err != nil {
+		return ShoppingRecipeAddResult{}, fmt.Errorf("list manual lines: %w", err)
+	}
+	prefs, err := s.Prefs(ctx, userID, workspaceID)
+	if err != nil {
+		return ShoppingRecipeAddResult{}, err
+	}
+	var ingIDs []pgtype.UUID
+	seenIng := map[pgtype.UUID]bool{}
+	for _, l := range planLines {
+		if l.IngredientID.Valid && !seenIng[l.IngredientID] {
+			seenIng[l.IngredientID] = true
+			ingIDs = append(ingIDs, l.IngredientID)
+		}
+	}
+	info, err := s.ingredientInfo(ctx, ingIDs)
+	if err != nil {
+		return ShoppingRecipeAddResult{}, err
+	}
+	products, productFor := newShoppingProducts(info)
+	entries := buildShoppingEntries(planLines, productFor)
+	needed := shopping.PlanNeeds(entries, products, prefs.AisleOrder)
+
+	existing := map[string]bool{}
+	for _, m := range manualRows {
+		existing[shoppingKeyOfManual(m.IngredientID, m.Name)] = true
+	}
+	addedKeys := map[string]bool{}
+	skippedKeys := map[string]bool{}
+	added := 0
+	for _, n := range needed {
+		key := n.ProductKey
+		if existing[key] {
+			skippedKeys[key] = true
+			continue
+		}
+		if !addedKeys[key] {
+			// First line of this product: the button wins over an old hidden
+			// or quantity override, exactly like adding it by hand.
+			if _, err := q.DeleteFoodShoppingOverride(ctx, db.DeleteFoodShoppingOverrideParams{
+				WorkspaceID: wid, Week: pgtype.Date{Time: monday, Valid: true}, ProductKey: key,
+			}); err != nil {
+				return ShoppingRecipeAddResult{}, fmt.Errorf("clear shopping override: %w", err)
+			}
+			addedKeys[key] = true
+		}
+		var ing pgtype.UUID
+		if strings.HasPrefix(key, "ing:") {
+			if id, err := workspace.ParseID(strings.TrimPrefix(key, "ing:")); err == nil {
+				ing = id
+			}
+		}
+		name := strings.TrimSpace(n.Name)
+		if name == "" {
+			name = strings.TrimPrefix(key, "name:")
+		}
+		if _, err := q.CreateFoodShoppingManual(ctx, db.CreateFoodShoppingManualParams{
+			ID: newUUID(), WorkspaceID: wid,
+			Week:         pgtype.Date{Time: monday, Valid: true},
+			IngredientID: ing, Name: name, Qty: n.Qty, Unit: unitOrNil(n.Unit),
+			AddedBy: parseUser(userID), Origin: "recipe",
+		}); err != nil {
+			return ShoppingRecipeAddResult{}, fmt.Errorf("create recipe shopping line: %w", err)
+		}
+		added++
+	}
+	if added > 0 {
+		s.notify(ctx, workspaceID, NotifyShopping)
+	}
+	return ShoppingRecipeAddResult{Added: added, Skipped: len(skippedKeys)}, nil
 }
 
 func unitString(u *string) string {
@@ -415,7 +544,7 @@ func unitString(u *string) string {
 // validManualOrigin reports whether the origin of a hand-added line is known.
 func validManualOrigin(origin string) bool {
 	switch origin {
-	case "manual", "voice", "agent", "":
+	case "manual", "voice", "agent", "recipe", "":
 		return true
 	}
 	return false

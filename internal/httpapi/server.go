@@ -163,9 +163,10 @@ type FoodService interface {
 	CurrentGenerationJob(ctx context.Context, userID, workspaceID, week string) (food.GenerationJob, error)
 	SlotAlternatives(ctx context.Context, userID, workspaceID, day, slot string, seed *int64) (food.Alternatives, error)
 	SlotAlternativesWithLimit(ctx context.Context, userID, workspaceID, day, slot string, seed *int64, limit int) (food.Alternatives, error)
-	// Shopping list (F6-2): the list is computed on read; only manual
-	// lines and overrides are stored.
+	// Shopping list (F6-2): the list is user-managed; the plan and pantry
+	// only annotate its rows.
 	ShoppingList(ctx context.Context, userID, workspaceID, week string) (food.ShoppingList, error)
+	AddShoppingRecipes(ctx context.Context, userID, workspaceID, week string) (food.ShoppingRecipeAddResult, error)
 	CreateShoppingManualLines(ctx context.Context, userID, workspaceID string, items []food.ShoppingManualInput) ([]food.ShoppingManualLine, error)
 	DeleteShoppingManualLine(ctx context.Context, userID, workspaceID, lineID string) error
 	AdjustShoppingManualLine(ctx context.Context, userID, workspaceID, lineID, opID string, delta float64) (food.ShoppingManualLine, error)

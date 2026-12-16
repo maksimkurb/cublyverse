@@ -3997,6 +3997,11 @@ a.wish-link:focus-visible {
   gap: 8px;
 }
 
+.food-shop__recipes {
+  display: flex;
+  justify-content: flex-start;
+}
+
 .food-pantry__addrow {
   display: grid;
   grid-template-columns: 1fr 1fr;

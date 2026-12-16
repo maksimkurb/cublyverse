@@ -158,6 +158,9 @@ func TestProposalBotMessageLines(t *testing.T) {
 	if _, err := svc.SetPlanSlot(ctx, f.owner, f.space, f.monday, "dinner", f.recipe, nil, nil, true, nil); err != nil {
 		t.Fatalf("plan: %v", err)
 	}
+	if _, err := svc.AddShoppingRecipes(ctx, f.owner, f.space, f.monday); err != nil {
+		t.Fatalf("add recipes: %v", err)
+	}
 	list, err := svc.ShoppingList(ctx, f.owner, f.space, f.monday)
 	if err != nil || len(list.Lines) == 0 {
 		t.Fatalf("shopping = %+v (%v), want lines", list, err)

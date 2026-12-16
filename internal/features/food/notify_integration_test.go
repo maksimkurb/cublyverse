@@ -164,6 +164,10 @@ func TestNotifyWeeklySendsOnce(t *testing.T) {
 	}
 	e.exec(`INSERT INTO food_recipe_ingredients (recipe_id, pos, ingredient_id, raw, qty, unit, grams) VALUES ($1::uuid, 0, $2::uuid, 'морковь', 300, 'g', 300)`, recipe, ing)
 	e.exec(`INSERT INTO food_plan_entries (workspace_id, day, slot, recipe_id, title_snapshot, servings) VALUES ($1, '2026-12-21', 'dinner', $2::uuid, 'Суп', 2)`, e.space, recipe)
+	// The shopping list is explicit: add the recipe products with the button.
+	if _, err := e.svc.AddShoppingRecipes(ctx, e.owner, e.space, "2026-12-21"); err != nil {
+		t.Fatalf("add recipes: %v", err)
+	}
 
 	e.tick()
 	if got := e.delivery.count(); got != 1 {

@@ -6,9 +6,10 @@ import (
 
 func f(v float64) *float64 { return &v }
 
-func TestGramsSum(t *testing.T) {
+func TestPlanNeedsGramsAndToTaste(t *testing.T) {
 	products := map[string]Product{
 		"ing:carrot": {Key: "ing:carrot", Name: "морковь", Aisle: "produce", PieceGrams: 75},
+		"ing:herbs":  {Key: "ing:herbs", Name: "зелень", Aisle: "produce"},
 	}
 	entries := []Entry{{
 		Dish:     Dish{RecipeID: "r1", Title: "Суп"},
@@ -17,48 +18,26 @@ func TestGramsSum(t *testing.T) {
 		Needs: []Need{
 			{ProductKey: "ing:carrot", Grams: f(300), Dish: Dish{RecipeID: "r1", Title: "Суп"}},
 			{ProductKey: "ing:carrot", Qty: f(2), Unit: "pcs", Dish: Dish{RecipeID: "r1", Title: "Суп"}},
-		},
-	}}
-	got := Build(entries, nil, products, nil, nil, nil, []string{"produce"})
-	if len(got) != 1 {
-		t.Fatalf("lines = %d, want 1: %+v", len(got), got)
-	}
-	if got[0].Qty == nil || *got[0].Qty != 450 || got[0].Unit != "g" {
-		t.Errorf("qty = %v %q, want 450 g", got[0].Qty, got[0].Unit)
-	}
-}
-
-func TestToTasteNotSummed(t *testing.T) {
-	products := map[string]Product{
-		"ing:herbs": {Key: "ing:herbs", Name: "зелень", Aisle: "produce"},
-	}
-	entries := []Entry{{
-		Dish:     Dish{RecipeID: "r1", Title: "Суп"},
-		Status:   StatusPlanned,
-		CookMode: CookModeCook,
-		Needs: []Need{
 			{ProductKey: "ing:herbs", Qty: f(30), Unit: "g", Grams: f(30), Dish: Dish{RecipeID: "r1", Title: "Суп"}},
 			{ProductKey: "ing:herbs", Dish: Dish{RecipeID: "r2", Title: "Салат"}},
 		},
 	}}
-	got := Build(entries, nil, products, nil, nil, nil, []string{"produce"})
-	if len(got) != 2 {
-		t.Fatalf("lines = %d, want 2 (numeric + to-taste): %+v", len(got), got)
+	got := PlanNeeds(entries, products, []string{"produce"})
+	// carrot 450 g; herbs 30 g + a separate "по вкусу" row.
+	if len(got) != 3 {
+		t.Fatalf("needed = %+v, want 3", got)
 	}
-	var numeric, plain int
-	for _, l := range got {
-		if l.NoQty {
-			plain++
-		} else {
-			numeric++
-		}
+	carrot := findNeeded(got, "ing:carrot", false)
+	if carrot == nil || carrot.Qty == nil || *carrot.Qty != 450 || carrot.Unit != "g" {
+		t.Errorf("carrot = %+v, want 450 g", carrot)
 	}
-	if numeric != 1 || plain != 1 {
-		t.Errorf("numeric=%d plain=%d, want 1 and 1", numeric, plain)
+	herbsPlain := findNeeded(got, "ing:herbs", true)
+	if herbsPlain == nil {
+		t.Errorf("herbs no-qty row missing: %+v", got)
 	}
 }
 
-func TestDifferentUnitsStaySeparate(t *testing.T) {
+func TestPlanNeedsDifferentUnitsStaySeparate(t *testing.T) {
 	products := map[string]Product{
 		"ing:flour": {Key: "ing:flour", Name: "мука", Aisle: "grocery"},
 	}
@@ -67,96 +46,19 @@ func TestDifferentUnitsStaySeparate(t *testing.T) {
 		Status:   StatusPlanned,
 		CookMode: CookModeCook,
 		Needs: []Need{
-			{ProductKey: "ing:flour", Qty: f(2), Unit: "glass", Dish: Dish{RecipeID: "r1", Title: "Блины"}},
-			{ProductKey: "ing:flour", Qty: f(3), Unit: "pcs", Dish: Dish{RecipeID: "r2", Title: "Кекс"}},
+			{ProductKey: "ing:flour", Qty: f(2), Unit: "glass", Dish: Dish{RecipeID: "r1"}},
+			{ProductKey: "ing:flour", Qty: f(3), Unit: "pcs", Dish: Dish{RecipeID: "r2"}},
 		},
 	}}
-	// glass without ml_grams and pcs without piece_grams: no conversion.
-	got := Build(entries, nil, products, nil, nil, nil, []string{"grocery"})
+	got := PlanNeeds(entries, products, []string{"grocery"})
 	if len(got) != 2 {
-		t.Fatalf("lines = %d, want 2 separate units: %+v", len(got), got)
+		t.Fatalf("needed = %+v, want two separate units", got)
 	}
 }
 
-func TestPantrySubtraction(t *testing.T) {
+func TestPlanNeedsSkipsCookedSkippedLeftover(t *testing.T) {
 	products := map[string]Product{
-		"ing:milk": {Key: "ing:milk", Name: "молоко", Aisle: "dairy", MlGrams: 1},
-	}
-	newEntries := func() []Entry {
-		return []Entry{{
-			Dish:     Dish{RecipeID: "r1", Title: "Каша"},
-			Status:   StatusPlanned,
-			CookMode: CookModeCook,
-			Needs:    []Need{{ProductKey: "ing:milk", Qty: f(500), Unit: "ml", Grams: f(500), Dish: Dish{RecipeID: "r1", Title: "Каша"}}},
-		}}
-	}
-	tests := []struct {
-		name   string
-		pantry map[string][]PantryRow
-		want   *float64
-	}{
-		{"have with qty subtracts", map[string][]PantryRow{
-			"ing:milk": {{ProductKey: "ing:milk", Qty: f(200), Unit: "ml", Level: LevelHave, Recognised: true}},
-		}, f(300)},
-		{"have without qty closes", map[string][]PantryRow{
-			"ing:milk": {{ProductKey: "ing:milk", Level: LevelHave, Recognised: true}},
-		}, nil},
-		{"low does not close", map[string][]PantryRow{
-			"ing:milk": {{ProductKey: "ing:milk", Qty: f(200), Unit: "ml", Level: LevelLow, Recognised: true}},
-		}, f(500)},
-		{"out does not close", map[string][]PantryRow{
-			"ing:milk": {{ProductKey: "ing:milk", Level: LevelOut, Recognised: true}},
-		}, f(500)},
-		{"expired does not subtract", map[string][]PantryRow{
-			"ing:milk": {{ProductKey: "ing:milk", Qty: f(500), Unit: "ml", Level: LevelHave, Recognised: true, Expired: true}},
-		}, f(500)},
-		{"purchase rows do not subtract", map[string][]PantryRow{
-			"ing:milk": {{ProductKey: "ing:milk", Qty: f(500), Unit: "ml", Level: LevelHave, Recognised: true, FromPurchase: true}},
-		}, f(500)},
-		{"unrecognised subtracts nothing", map[string][]PantryRow{
-			"ing:milk": {{ProductKey: "ing:milk", Qty: f(500), Unit: "ml", Level: LevelHave, Recognised: false}},
-		}, f(500)},
-	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			got := Build(newEntries(), tc.pantry, products, nil, nil, nil, []string{"dairy"})
-			if tc.want == nil {
-				if len(got) != 0 {
-					t.Fatalf("lines = %+v, want none (closed)", got)
-				}
-				return
-			}
-			if len(got) != 1 || got[0].Qty == nil || *got[0].Qty != *tc.want {
-				t.Fatalf("lines = %+v, want qty %v", got, *tc.want)
-			}
-		})
-	}
-}
-
-func TestStapleClosedUnlessOut(t *testing.T) {
-	products := map[string]Product{
-		"ing:salt": {Key: "ing:salt", Name: "соль", Aisle: "grocery", Staple: true},
-	}
-	entries := []Entry{{
-		Dish:     Dish{RecipeID: "r1", Title: "Суп"},
-		Status:   StatusPlanned,
-		CookMode: CookModeCook,
-		Needs:    []Need{{ProductKey: "ing:salt", Qty: f(5), Unit: "g", Grams: f(5), Dish: Dish{RecipeID: "r1", Title: "Суп"}}},
-	}}
-	if got := Build(entries, nil, products, nil, nil, nil, []string{"grocery"}); len(got) != 0 {
-		t.Errorf("staple without out = %+v, want closed", got)
-	}
-	pantry := map[string][]PantryRow{
-		"ing:salt": {{ProductKey: "ing:salt", Level: LevelOut, Recognised: true}},
-	}
-	if got := Build(entries, pantry, products, nil, nil, nil, []string{"grocery"}); len(got) != 1 {
-		t.Errorf("staple with out = %+v, want one line", got)
-	}
-}
-
-func TestSkippedCookedLeftoverGiveNothing(t *testing.T) {
-	products := map[string]Product{
-		"ing:carrot": {Key: "ing:carrot", Name: "морковь", Aisle: "produce", PieceGrams: 75},
+		"ing:carrot": {Key: "ing:carrot", Name: "морковь", Aisle: "produce"},
 	}
 	mk := func(status, mode string) Entry {
 		return Entry{
@@ -167,80 +69,207 @@ func TestSkippedCookedLeftoverGiveNothing(t *testing.T) {
 	for _, tc := range []struct{ status, mode string }{
 		{"cooked", "cook"}, {"skipped", "cook"}, {"planned", "leftover"},
 	} {
-		if got := Build([]Entry{mk(tc.status, tc.mode)}, nil, products, nil, nil, nil, []string{"produce"}); len(got) != 0 {
+		if got := PlanNeeds([]Entry{mk(tc.status, tc.mode)}, products, nil); len(got) != 0 {
 			t.Errorf("%s/%s = %+v, want nothing", tc.status, tc.mode, got)
 		}
 	}
-	if got := Build([]Entry{mk("planned", "cook")}, nil, products, nil, nil, nil, []string{"produce"}); len(got) != 1 {
+	if got := PlanNeeds([]Entry{mk("planned", "cook")}, products, nil); len(got) != 1 {
 		t.Errorf("planned/cook = %+v, want one line", got)
 	}
 }
 
-func TestManualMergesWithPlan(t *testing.T) {
+func TestBuildIsExplicitOnly(t *testing.T) {
 	products := map[string]Product{
-		"ing:milk": {Key: "ing:milk", Name: "молоко", Aisle: "dairy", MlGrams: 1},
+		"ing:carrot": {Key: "ing:carrot", Name: "морковь", Aisle: "produce"},
 	}
 	entries := []Entry{{
-		Dish: Dish{RecipeID: "r1", Title: "Каша"}, Status: StatusPlanned, CookMode: CookModeCook,
-		Needs: []Need{{ProductKey: "ing:milk", Grams: f(500), Dish: Dish{RecipeID: "r1", Title: "Каша"}}},
+		Dish: Dish{RecipeID: "r1", Title: "Суп"}, Status: StatusPlanned, CookMode: CookModeCook,
+		Needs: []Need{{ProductKey: "ing:carrot", Grams: f(300), Dish: Dish{RecipeID: "r1", Title: "Суп"}}},
 	}}
-	manual := []Manual{{
-		ID: "m1", ProductKey: "ing:milk", Name: "молоко", Qty: f(200), Unit: "ml",
-		AddedBy: "u1", AddedByName: "Максим", Origin: "manual",
-	}}
-	got := Build(entries, nil, products, manual, nil, nil, []string{"dairy"})
+	// A plan need alone never creates a shopping row.
+	if got := Build(entries, nil, products, nil, nil, nil, []string{"produce"}); len(got) != 0 {
+		t.Fatalf("lines without explicit rows = %+v, want none", got)
+	}
+	// An explicit row gives the row and the plan only annotates it.
+	manual := []Manual{{ID: "m1", ProductKey: "ing:carrot", Name: "морковь", Qty: f(100), Unit: "g", Origin: "manual"}}
+	got := Build(entries, nil, products, manual, nil, nil, []string{"produce"})
 	if len(got) != 1 {
-		t.Fatalf("lines = %+v, want 1 merged", got)
+		t.Fatalf("lines = %+v, want 1 explicit line", got)
 	}
-	if got[0].Qty == nil || *got[0].Qty != 700 {
-		t.Errorf("qty = %v, want 700", got[0].Qty)
+	if got[0].Qty == nil || *got[0].Qty != 100 {
+		t.Errorf("qty = %v, want 100 (explicit only, plan not added)", got[0].Qty)
 	}
-	if len(got[0].Manual) != 1 || got[0].Manual[0].AddedByName != "Максим" {
-		t.Errorf("manual = %+v, want the author", got[0].Manual)
-	}
-	if len(got[0].Sources) != 1 || got[0].Sources[0].Title != "Каша" {
-		t.Errorf("sources = %+v, want the dish", got[0].Sources)
+	if len(got[0].Sources) != 1 || got[0].Sources[0].Title != "Суп" {
+		t.Errorf("sources = %+v, want the dish annotation", got[0].Sources)
 	}
 }
 
-func TestOverrideSurvives(t *testing.T) {
+func TestBuildManualGramsAndUnits(t *testing.T) {
+	products := map[string]Product{
+		"ing:carrot": {Key: "ing:carrot", Name: "морковь", Aisle: "produce", PieceGrams: 75},
+		"ing:flour":  {Key: "ing:flour", Name: "мука", Aisle: "grocery"},
+	}
+	manual := []Manual{
+		{ID: "m1", ProductKey: "ing:carrot", Name: "морковь", Qty: f(300), Unit: "g"},
+		{ID: "m2", ProductKey: "ing:carrot", Name: "морковь", Qty: f(2), Unit: "pcs"},
+		{ID: "m3", ProductKey: "ing:flour", Name: "мука", Qty: f(2), Unit: "glass"},
+		{ID: "m4", ProductKey: "ing:flour", Name: "мука", Qty: f(3), Unit: "pcs"},
+	}
+	got := Build(nil, nil, products, manual, nil, nil, []string{"produce", "grocery"})
+	if carrot := findLine(got, "ing:carrot", false); carrot == nil || carrot.Qty == nil || *carrot.Qty != 450 || carrot.Unit != "g" {
+		t.Errorf("carrot = %+v, want 450 g", carrot)
+	}
+	flour := 0
+	for _, l := range got {
+		if l.ProductKey == "ing:flour" {
+			flour++
+		}
+	}
+	if flour != 2 {
+		t.Errorf("flour lines = %d, want 2 separate units: %+v", flour, got)
+	}
+}
+
+func TestBuildManualToTaste(t *testing.T) {
+	products := map[string]Product{
+		"ing:herbs": {Key: "ing:herbs", Name: "зелень", Aisle: "produce"},
+	}
+	manual := []Manual{
+		{ID: "m1", ProductKey: "ing:herbs", Name: "зелень", Qty: f(30), Unit: "g"},
+		{ID: "m2", ProductKey: "ing:herbs", Name: "зелень"},
+	}
+	got := Build(nil, nil, products, manual, nil, nil, []string{"produce"})
+	if len(got) != 2 {
+		t.Fatalf("lines = %d, want 2 (numeric + to-taste): %+v", len(got), got)
+	}
+	if findLine(got, "ing:herbs", false) == nil || findLine(got, "ing:herbs", true) == nil {
+		t.Errorf("lines = %+v, want numeric and no-qty", got)
+	}
+}
+
+func TestBuildOverrideReplacesTotalAndHidden(t *testing.T) {
 	products := map[string]Product{
 		"ing:milk": {Key: "ing:milk", Name: "молоко", Aisle: "dairy", MlGrams: 1},
 	}
+	manual := []Manual{{ID: "m1", ProductKey: "ing:milk", Name: "молоко", Qty: f(500), Unit: "ml"}}
 	overrides := map[string]Override{"ing:milk": {Qty: f(100), Unit: "g"}}
-	entries := func(g float64) []Entry {
-		return []Entry{{
-			Dish: Dish{RecipeID: "r1", Title: "Каша"}, Status: StatusPlanned, CookMode: CookModeCook,
-			Needs: []Need{{ProductKey: "ing:milk", Grams: f(g), Dish: Dish{RecipeID: "r1", Title: "Каша"}}},
-		}}
-	}
-	for _, g := range []float64{500, 900} {
-		got := Build(entries(g), nil, products, nil, overrides, nil, []string{"dairy"})
-		if len(got) != 1 || got[0].Qty == nil || *got[0].Qty != 100 || !got[0].Edited {
-			t.Errorf("plan %v -> %+v, want override 100", g, got)
-		}
+	got := Build(nil, nil, products, manual, overrides, nil, []string{"dairy"})
+	if len(got) != 1 || got[0].Qty == nil || *got[0].Qty != 100 || got[0].Unit != "g" || !got[0].Edited {
+		t.Fatalf("edited = %+v, want override 100 g", got)
 	}
 	hidden := map[string]Override{"ing:milk": {Hidden: true}}
-	if got := Build(entries(500), nil, products, nil, hidden, nil, []string{"dairy"}); len(got) != 1 || !got[0].Hidden {
-		t.Errorf("hidden = %+v, want one hidden line", got)
+	got = Build(nil, nil, products, manual, hidden, nil, []string{"dairy"})
+	if len(got) != 1 || !got[0].Hidden || got[0].Qty == nil || *got[0].Qty != 500 {
+		t.Errorf("hidden = %+v, want hidden row with 500", got)
 	}
 }
 
-func TestAisleOrder(t *testing.T) {
+func TestBuildHaveAnnotation(t *testing.T) {
+	products := map[string]Product{
+		"ing:milk": {Key: "ing:milk", Name: "молоко", Aisle: "dairy", MlGrams: 1},
+		"ing:salt": {Key: "ing:salt", Name: "соль", Aisle: "grocery", Staple: true},
+	}
+	manual := []Manual{
+		{ID: "m1", ProductKey: "ing:milk", Name: "молоко", Qty: f(500), Unit: "ml"},
+		{ID: "m2", ProductKey: "ing:salt", Name: "соль", Qty: f(5), Unit: "g"},
+	}
+	tests := []struct {
+		name   string
+		pantry map[string][]PantryRow
+		milk   string
+		salt   string
+	}{
+		{"nothing at home", nil, HaveNone, HaveHave}, // a staple is present by default
+		{"have with qty covers", map[string][]PantryRow{
+			"ing:milk": {{ProductKey: "ing:milk", Qty: f(500), Unit: "ml", Level: LevelHave, Recognised: true}},
+		}, HaveHave, HaveHave},
+		{"have partial is low", map[string][]PantryRow{
+			"ing:milk": {{ProductKey: "ing:milk", Qty: f(200), Unit: "ml", Level: LevelHave, Recognised: true}},
+		}, HaveLow, HaveHave},
+		{"have without qty covers", map[string][]PantryRow{
+			"ing:milk": {{ProductKey: "ing:milk", Level: LevelHave, Recognised: true}},
+		}, HaveHave, HaveHave},
+		{"low mark only", map[string][]PantryRow{
+			"ing:milk": {{ProductKey: "ing:milk", Level: LevelLow, Recognised: true}},
+		}, HaveLow, HaveHave},
+		{"out only", map[string][]PantryRow{
+			"ing:milk": {{ProductKey: "ing:milk", Level: LevelOut, Recognised: true}},
+			"ing:salt": {{ProductKey: "ing:salt", Level: LevelOut, Recognised: true}},
+		}, HaveNone, HaveNone},
+		{"expired and unrecognised ignored", map[string][]PantryRow{
+			"ing:milk": {{ProductKey: "ing:milk", Qty: f(500), Unit: "ml", Level: LevelHave, Recognised: true, Expired: true},
+				{ProductKey: "ing:milk", Qty: f(500), Unit: "ml", Level: LevelHave, Recognised: false}},
+		}, HaveNone, HaveHave},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got := Build(nil, tc.pantry, products, manual, nil, nil, []string{"dairy", "grocery"})
+			milk := findLine(got, "ing:milk", false)
+			salt := findLine(got, "ing:salt", false)
+			if milk == nil || milk.Have != tc.milk {
+				t.Errorf("milk have = %+v, want %q", milk, tc.milk)
+			}
+			if salt == nil || salt.Have != tc.salt {
+				t.Errorf("salt have = %+v, want %q", salt, tc.salt)
+			}
+		})
+	}
+}
+
+func TestBuildPurchasesAndAisleOrder(t *testing.T) {
 	products := map[string]Product{
 		"ing:a": {Key: "ing:a", Name: "молоко", Aisle: "dairy"},
 		"ing:b": {Key: "ing:b", Name: "хлеб", Aisle: "bread"},
 	}
-	entries := []Entry{{
-		Dish: Dish{RecipeID: "r1", Title: "Завтрак"}, Status: StatusPlanned, CookMode: CookModeCook,
-		Needs: []Need{
-			{ProductKey: "ing:a", Qty: f(1), Unit: "l", Dish: Dish{RecipeID: "r1", Title: "Завтрак"}},
-			{ProductKey: "ing:b", Qty: f(1), Unit: "pcs", Dish: Dish{RecipeID: "r1", Title: "Завтрак"}},
-		},
-	}}
-	// Space order: bread first.
-	got := Build(entries, nil, products, nil, nil, nil, []string{"bread", "dairy"})
-	if len(got) != 2 || got[0].Aisle != "bread" || got[1].Aisle != "dairy" {
-		t.Errorf("order = %+v, want bread then dairy", got)
+	manual := []Manual{
+		{ID: "m1", ProductKey: "ing:a", Name: "молоко", Qty: f(1), Unit: "l"},
+		{ID: "m2", ProductKey: "ing:b", Name: "хлеб", Qty: f(1), Unit: "pcs"},
 	}
+	purchases := map[string]Purchase{"ing:a": {Qty: f(1), Unit: "l"}}
+	got := Build(nil, nil, products, manual, nil, purchases, []string{"bread", "dairy"})
+	if len(got) != 2 || got[0].Aisle != "bread" || got[1].Aisle != "dairy" {
+		t.Fatalf("order = %+v, want bread then dairy", got)
+	}
+	milk := findLine(got, "ing:a", false)
+	if milk == nil || !milk.Bought || milk.BoughtQty == nil || *milk.BoughtQty != 1 {
+		t.Errorf("milk = %+v, want bought", milk)
+	}
+}
+
+func TestBuildSourcesOnlyFromPlannedCook(t *testing.T) {
+	products := map[string]Product{
+		"ing:carrot": {Key: "ing:carrot", Name: "морковь", Aisle: "produce"},
+	}
+	manual := []Manual{{ID: "m1", ProductKey: "ing:carrot", Name: "морковь", Qty: f(100), Unit: "g"}}
+	entries := []Entry{
+		{Dish: Dish{RecipeID: "r1", Title: "Суп"}, Status: "cooked", CookMode: CookModeCook,
+			Needs: []Need{{ProductKey: "ing:carrot", Grams: f(100), Dish: Dish{RecipeID: "r1", Title: "Суп"}}}},
+		{Dish: Dish{RecipeID: "r2", Title: "Остатки"}, Status: StatusPlanned, CookMode: "leftover",
+			Needs: []Need{{ProductKey: "ing:carrot", Grams: f(100), Dish: Dish{RecipeID: "r2", Title: "Остатки"}}}},
+	}
+	got := Build(entries, nil, products, manual, nil, nil, []string{"produce"})
+	if len(got) != 1 {
+		t.Fatalf("lines = %+v, want 1 explicit line", got)
+	}
+	if len(got[0].Sources) != 0 {
+		t.Errorf("sources = %+v, want none from cooked/leftover", got[0].Sources)
+	}
+}
+
+func findNeeded(got []Needed, key string, noQty bool) *Needed {
+	for i := range got {
+		if got[i].ProductKey == key && got[i].NoQty == noQty {
+			return &got[i]
+		}
+	}
+	return nil
+}
+
+func findLine(got []Line, key string, noQty bool) *Line {
+	for i := range got {
+		if got[i].ProductKey == key && got[i].NoQty == noQty {
+			return &got[i]
+		}
+	}
+	return nil
 }

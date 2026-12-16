@@ -2879,17 +2879,17 @@ paths:
         - food
       summary: Shopping list of the week
       description: |
-        The computed "Купить" list of one week (Monday to Sunday): what the
-        planned cook entries need minus what is at home, with hand edits and
-        hand-added lines merged in. The list is computed on read from the plan,
-        the pantry, the manual lines, the overrides and the purchases; nothing
-        else is stored. One product may give several rows (grams total, one row
-        per unit that cannot be converted, one row without a quantity for
-        "по вкусу"). Hidden and bought rows are returned so the client can
-        restore and unbought them; the text export (F6-5) skips them. Every row
-        carries the dishes that need it and the hand-added parts with their
-        authors. Rows follow the aisle order of the space. Session only: a
-        personal access token gets `403`.
+        The user-managed "Купить" list of one week (Monday to Sunday). The list
+        holds the explicit lines people added (by hand, by voice, by an agent
+        or with `POST /shopping/recipes`); the plan and the pantry never add or
+        remove lines on their own. Two annotations are computed on read for
+        every line: the dishes of the current week plan that need the product
+        (`sources`) and how the line is covered by what is at home (`have`).
+        One product may give several rows (grams total, one row per unit that
+        cannot be converted, one row without a quantity for "по вкусу").
+        Hidden and bought rows are returned so the client can restore and
+        unbought them; the text export (F6-5) skips them. Rows follow the aisle
+        order of the space. Session only: a personal access token gets `403`.
       security:
         - bearerAuth: []
         - cookieAuth: []
@@ -2933,12 +2933,13 @@ paths:
         Adds one or many hand-written lines to the week's list (a batch of one
         is how the client implements "добавить недостающее" for a recipe: it
         posts the missing products with their quantities at once). Every name
-        is matched against the reference ingredients like a pantry row, so a
-        manual line of the same product merges with the plan line into one row
-        with the sum. The `id` of each line may be chosen by the client: a
-        retry with the same `id` returns the row it made, an `id` used in
-        another space is `409 id_taken`. Session only: a personal access token
-        gets `403`.
+        is matched against the reference ingredients like a pantry row. An
+        added line always appears in the list, even when the product is at
+        home, hidden or needed by a recipe; adding it clears a hidden or
+        quantity override of the product. The `id` of each line may be chosen
+        by the client: a retry with the same `id` returns the row it made, an
+        `id` used in another space is `409 id_taken`. Session only: a personal
+        access token gets `403`.
       security:
         - bearerAuth: []
         - cookieAuth: []
@@ -2970,6 +2971,51 @@ paths:
         "409":
           $ref: "#/components/responses/Conflict"
 
+  /workspaces/{id}/food/shopping/recipes:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+    post:
+      operationId: addFoodShoppingRecipes
+      tags:
+        - food
+      summary: Add every product the week's recipes need to the shopping list
+      description: |
+        Materializes the products needed by the planned cook entries of the
+        week as explicit shopping lines. Products that already have a line in
+        the list are left untouched (and counted in `skipped`), so the call is
+        safe to repeat; the lines it adds behave like hand-added ones and are
+        removed, edited or bought the same way. Recipes never add products to
+        the list without this call. Session only: a personal access token gets
+        `403`.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FoodShoppingRecipesAdd"
+      responses:
+        "200":
+          description: How many lines were added and how many products were already listed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FoodShoppingRecipesResult"
+        "400":
+          description: A value is invalid (bad week).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
   /workspaces/{id}/food/shopping/manual/{mid}:
     parameters:
       - $ref: "#/components/parameters/WorkspaceID"
@@ -2985,9 +3031,9 @@ paths:
         - food
       summary: Remove a hand-added shopping line
       description: |
-        Deletes the line. A line that is already gone is not an error. The
-        computed plan part of the product stays. Session only: a personal
-        access token gets `403`.
+        Deletes the line. A line that is already gone is not an error. When it
+        was the last line of the product, the row leaves the list. Session
+        only: a personal access token gets `403`.
       security:
         - bearerAuth: []
         - cookieAuth: []
@@ -3065,15 +3111,14 @@ paths:
       operationId: setFoodShoppingOverride
       tags:
         - food
-      summary: Edit or hide a computed shopping row
+      summary: Edit or hide a shopping row
       description: |
-        Replaces the computed quantity of the product (`qty` with its `unit`)
-        or hides the row (`hidden: true`); `hidden: false` shows it again. The
-        override is keyed by the product, so it survives recomputation when the
-        plan changes, and hand-added lines are added on top of it. Clearing (no
-        `qty`, `hidden: false`) removes the override and restores the computed
-        row. A `unit` without a `qty` is `400`. Session only: a personal access
-        token gets `403`.
+        Replaces the total quantity of the product (`qty` with its `unit`) or
+        hides the row (`hidden: true`); `hidden: false` shows it again. The
+        override is keyed by the product; adding the product again clears it.
+        Clearing (no `qty`, `hidden: false`) removes the override and restores
+        the product's own quantities. A `unit` without a `qty` is `400`.
+        Session only: a personal access token gets `403`.
       security:
         - bearerAuth: []
         - cookieAuth: []
@@ -6483,12 +6528,12 @@ components:
           description: Display name of that member (empty when unknown).
         origin:
           type: string
-          description: Where the line came from (`manual`, `voice` or `agent`).
+          description: Where the line came from (`manual`, `voice`, `agent` or `recipe` for the «добавить всё для рецептов» button).
 
     FoodShoppingLine:
       type: object
       additionalProperties: false
-      description: One row of the computed shopping list.
+      description: One row of the user-managed shopping list with computed annotations.
       required:
         - product_key
         - name
@@ -6498,6 +6543,7 @@ components:
         - unit
         - no_qty
         - sources
+        - have
         - manual
         - bought
         - bought_qty
@@ -6521,7 +6567,7 @@ components:
           type: number
           format: double
           nullable: true
-          description: Computed quantity after the pantry and the hand edits; `null` for "по вкусу" rows.
+          description: Total quantity of the row (its lines scaled to grams or summed per unit, then replaced by a quantity override); `null` for "по вкусу" rows.
         unit:
           type: string
           nullable: true
@@ -6533,12 +6579,16 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/FoodShoppingSource'
-          description: Dishes that need the row.
+          description: Dishes of the current week plan that need the product; an annotation, it never adds or removes rows.
+        have:
+          type: string
+          enum: [have, low, none]
+          description: How the line is covered by what is at home; an annotation, it never adds or removes rows.
         manual:
           type: array
           items:
             $ref: '#/components/schemas/FoodShoppingManualPart'
-          description: Hand-added parts merged into the row, with their authors.
+          description: Explicit parts of the row (hand-added, voice, agent or recipe), with their authors.
         bought:
           type: boolean
           description: True when the product is marked bought this week.
@@ -6556,12 +6606,12 @@ components:
           description: True when the row is hidden by an override.
         edited:
           type: boolean
-          description: True when an override replaced the computed quantity.
+          description: True when an override replaced the row's own quantity.
 
     FoodShoppingList:
       type: object
       additionalProperties: false
-      description: The computed shopping list of one week.
+      description: The user-managed shopping list of one week with computed annotations.
       required:
         - week
         - lines
@@ -6704,7 +6754,7 @@ components:
           description: Display name of that member (empty when unknown).
         origin:
           type: string
-          description: Where the line came from (`manual`, `voice` or `agent`).
+          description: Where the line came from (`manual`, `voice`, `agent` or `recipe`).
 
     FoodShoppingManualList:
       type: object
@@ -6718,6 +6768,33 @@ components:
           items:
             $ref: '#/components/schemas/FoodShoppingManual'
           description: Created lines in the order they were sent.
+
+    FoodShoppingRecipesAdd:
+      type: object
+      additionalProperties: false
+      description: Add the products of the week's recipe plan to the shopping list.
+      required:
+        - week
+      properties:
+        week:
+          type: string
+          format: date
+          description: Monday of the week the lines belong to.
+
+    FoodShoppingRecipesResult:
+      type: object
+      additionalProperties: false
+      description: Outcome of adding the recipe products to the shopping list.
+      required:
+        - added
+        - skipped
+      properties:
+        added:
+          type: integer
+          description: Number of lines added (a product with several units adds one line per part).
+        skipped:
+          type: integer
+          description: Number of needed products already present in the list and left untouched.
 
     FoodShoppingManualAdjust:
       type: object
@@ -6738,7 +6815,7 @@ components:
     FoodShoppingOverridePut:
       type: object
       additionalProperties: false
-      description: A hand edit of a computed row.
+      description: A hand edit of a shopping row.
       required:
         - week
       properties:
@@ -6749,7 +6826,7 @@ components:
         qty:
           type: number
           format: double
-          description: Replacement quantity; absent keeps the computed one, and clearing sends no qty with hidden false.
+          description: Replacement quantity; absent keeps the row's own total, and clearing sends no qty with hidden false.
         unit:
           type: string
           description: Unit code of `qty`; a unit without a quantity is `400`.
@@ -6760,7 +6837,7 @@ components:
     FoodShoppingOverride:
       type: object
       additionalProperties: false
-      description: The stored hand edit of a computed row (empty when cleared).
+      description: The stored hand edit of a shopping row (empty when cleared).
       required:
         - product_key
         - week
@@ -6779,7 +6856,7 @@ components:
           type: number
           format: double
           nullable: true
-          description: Replacement quantity; `null` keeps the computed one.
+          description: Replacement quantity; `null` keeps the row's own total.
         unit:
           type: string
           nullable: true

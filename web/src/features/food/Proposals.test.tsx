@@ -122,7 +122,7 @@ describe("ProposalCard", () => {
     proposalsMock.mockReturnValue(pendingQuery([makeProposal()]));
     renderWithProviders(<ProposalCard spaceId="space-1" proposal={makeProposal()} currentUserId="user-1" />);
     expect(await screen.findByText("План, 18 дек. Ужин: Блюдо recipe-1 → Блюдо recipe-2, 4 порции")).toBeInTheDocument();
-    expect(screen.getByText("Купить: скрыть соль")).toBeInTheDocument();
+    expect(screen.getByText("Купить: убрать соль из списка")).toBeInTheDocument();
     // The transcript is collapsed by default and unfolds on demand.
     const transcript = screen.getByText("Расшифровка").closest("details");
     expect(transcript).not.toBeNull();

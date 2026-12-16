@@ -99,7 +99,7 @@ func (f *Feature) registerMCP(server *mcpserver.Server) {
 
 	mcpserver.AddTool(server, &mcp.Tool{
 		Name: toolFoodShoppingList, Title: "Список покупок",
-		Description: "Вычисленный список «Купить» на неделю: строки с количеством, отделом, блюдами-источниками и отметками о покупке. Ничего не меняет.",
+		Description: "Список «Купить» на неделю: явные строки с количеством, отделом, блюдами-источниками и отметками о покупке. Ничего не меняет.",
 		Annotations: foodReadAnnotations("Список покупок"),
 	}, f.mcpShoppingList)
 

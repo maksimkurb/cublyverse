@@ -340,6 +340,14 @@ func (s *Service) CreateManualLine(ctx context.Context, userID, workspaceID stri
 		return db.FoodShoppingManual{}, fmt.Errorf("read shopping line: %w", err)
 	}
 	if n == 1 {
+		// An explicit addition is the user's command: it always appears, so
+		// a hidden row or a replaced total of the product is cleared.
+		key := shoppingKeyOfManual(in.IngredientID, in.Name)
+		if _, err := s.st.Queries().DeleteFoodShoppingOverride(ctx, db.DeleteFoodShoppingOverrideParams{
+			WorkspaceID: ws, Week: in.Week, ProductKey: key,
+		}); err != nil {
+			return db.FoodShoppingManual{}, fmt.Errorf("clear shopping override: %w", err)
+		}
 		s.notify(ctx, workspaceID, "shopping")
 	}
 	return line, nil

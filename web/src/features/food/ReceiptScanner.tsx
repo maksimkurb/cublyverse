@@ -326,7 +326,7 @@ export function ReceiptScanner({ workspaceId, onClose }: { workspaceId: string; 
 
         {stage === "parsing" && (
           <p className="page__state" role="status">
-            Читаю чек в ОФД…
+            Читаю чек и проверяю продукты…
           </p>
         )}
 

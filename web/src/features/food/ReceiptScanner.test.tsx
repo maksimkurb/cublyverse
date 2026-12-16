@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { makeFakeHost } from "../../test/fakeHost";
@@ -88,5 +88,27 @@ describe("ReceiptScanner", () => {
     expect(await screen.findByText("Базовых продуктов не нашлось")).toBeInTheDocument();
     expect(screen.getByText(/Пропущено позиций: 4/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Сканировать другой" })).toBeInTheDocument();
+  });
+
+  it("shows the parsing status while the receipt is in flight", async () => {
+    let resolveParse: (value: unknown) => void = () => {};
+    const parse = vi.fn(
+      () =>
+        new Promise((resolve) => {
+          resolveParse = resolve;
+        }),
+    );
+    parseMock.mockReturnValue({ mutateAsync: parse } as unknown as ReturnType<typeof useParseFoodReceipt>);
+    const host = makeFakeHost();
+    renderWithHost(<ReceiptScanner workspaceId="space-1" onClose={vi.fn()} />, host);
+
+    fireEvent.change(screen.getByLabelText("Или вставьте содержимое QR"), { target: { value: "t=1&fn=2&i=3&fp=4" } });
+    fireEvent.click(screen.getByRole("button", { name: "Разобрать" }));
+
+    expect(await screen.findByRole("status")).toHaveTextContent("Читаю чек и проверяю продукты…");
+    await act(async () => {
+      resolveParse({ merchant: "", date: "", total: null, skipped: 0, items: [] });
+    });
+    expect(await screen.findByText("Базовых продуктов не нашлось")).toBeInTheDocument();
   });
 });

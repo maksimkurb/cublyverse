@@ -1544,8 +1544,13 @@ export interface paths {
          *     line item is matched to the approved reference ingredient dictionary;
          *     sweets, drinks, household goods, pet food and other non-cooking lines
          *     are filtered out, and the remaining base products are returned with
-         *     quantities for review. Nothing is stored by this call. Session only: a
-         *     personal access token gets `403`.
+         *     quantities for review. When the food agent profile is configured, a
+         *     neural review double-checks the lines (it can fix a match, rescue a
+         *     missed base product or skip a line), but the server re-validates every
+         *     proposed name against the approved dictionary and the non-cooking
+         *     filter; an unavailable or unparsable review keeps the deterministic
+         *     result. Nothing is stored by this call. Session only: a personal
+         *     access token gets `403`.
          */
         post: operations["parseFoodReceipt"];
         delete?: never;

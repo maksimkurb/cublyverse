@@ -79,7 +79,7 @@ cublyverse migrate status
 | 00049 | `00049_food_shopping_widgets.sql` | «Покушать», Telegram-виджет «Купить» (§5): `food_shopping_widgets` — по строке на отправленное сообщение с виджетом (`workspace_id`, `user_id`, `week` с CHECK на понедельник, `platform`, `conversation_id`, `remote_message_id`, `created_at`/`updated_at`; уникальный `(platform, conversation_id, remote_message_id)`, индекс `(workspace_id, week)`). По ней запрос из виджета находит пространство, неделю и получателя. Down удаляет таблицу. |
 | 00050 | `00050_food_shopping_live_messages.sql` | «Покушать», живое сообщение «Купить» в Telegram и Matrix (§5): `food_shopping_live_messages` — по строке на отправленную копию (`workspace_id`, `user_id`, `week` с CHECK на понедельник, `platform`, `conversation_id`, `remote_message_id`, `created_at`/`updated_at`; уникальный `(platform, conversation_id, remote_message_id)`, индекс `(workspace_id, created_at)`). Текст не хранится: синхронизация пересобирает его из списка и правит сообщения 24 часа после отправки. Down удаляет таблицу. |
 
-Нумерация не переиспользуется: следующая миграция — `00050_<тема>.sql`.
+Нумерация не переиспользуется: следующая миграция — `00051_<тема>.sql`.
 `make check` сверяет, что каждый файл из `internal/store/migrations/*.sql`
 упомянут в этом документе.
 

@@ -3,6 +3,7 @@ package a2ui
 import (
 	"encoding/json"
 	"testing"
+	"unicode"
 
 	"github.com/maksimkurb/cublyverse/internal/features/food"
 )
@@ -47,12 +48,13 @@ func TestSurfaceShape(t *testing.T) {
 	if !ok || len(comps) == 0 {
 		t.Fatalf("components missing or empty: %v", comps)
 	}
-	// Root must be a card.
+	// Root must be the reserved v1.0 root id and a Card.
 	root := comps[0].(map[string]any)
-	if root["component"] != "A2uiCard" {
-		t.Fatalf("root component = %q, want A2uiCard", root["component"])
+	if root["component"] != "Card" || root["id"] != "root" {
+		t.Fatalf("root component = %q id = %q, want Card root", root["component"], root["id"])
 	}
-	// Every component must have component + id.
+	// Every component must have component + id, and ids must be unique.
+	seen := map[string]bool{}
 	for _, c := range comps {
 		comp := c.(map[string]any)
 		if comp["component"] == nil {
@@ -61,21 +63,34 @@ func TestSurfaceShape(t *testing.T) {
 		if comp["id"] == nil {
 			t.Errorf("component %v missing id field", comp["component"])
 		}
+		id, _ := comp["id"].(string)
+		if seen[id] {
+			t.Errorf("duplicate component id %q", id)
+		}
+		seen[id] = true
+		for i, r := range id {
+			valid := unicode.IsLetter(r) || r == '_' || (i > 0 && unicode.IsDigit(r))
+			if !valid {
+				t.Errorf("component id %q is not a UAX #31 identifier", id)
+				break
+			}
+		}
 	}
-	// Button actions must carry proposal id.
+	// Button actions must be a single A2UI v1.0 Action object with proposal id.
 	foundAccept := false
 	for _, c := range comps {
 		comp := c.(map[string]any)
-		if comp["component"] == "A2uiButton" {
-			actions := comp["action"].([]any)
-			for _, a := range actions {
-				ev := a.(map[string]any)["event"].(map[string]any)
-				if ev["name"] == "food.accept" {
-					foundAccept = true
-					ctx := ev["context"].(map[string]any)
-					if ctx["proposal_id"] != "prop-1" {
-						t.Errorf("action context proposal_id = %v", ctx["proposal_id"])
-					}
+		if comp["component"] == "Button" {
+			action, ok := comp["action"].(map[string]any)
+			if !ok {
+				t.Fatalf("button action is %T, want object", comp["action"])
+			}
+			ev := action["event"].(map[string]any)
+			if ev["name"] == "food.accept" {
+				foundAccept = true
+				ctx := ev["context"].(map[string]any)
+				if ctx["proposal_id"] != "prop-1" {
+					t.Errorf("action context proposal_id = %v", ctx["proposal_id"])
 				}
 			}
 		}

@@ -23,10 +23,25 @@ export function A2UIRendererCore({ surface, onAction, onError }: A2UIRendererCor
     let processor: MessageProcessor | null = null;
 
     try {
+      const fail = (cause: unknown) => {
+        if (cancelled) {
+          return;
+        }
+        const err = cause instanceof Error ? cause : new Error(String(cause));
+        setError(err);
+        setModel(null);
+        onErrorRef.current?.(err);
+      };
+
       processor = new MessageProcessor([foodCatalog] as never, (action) => {
         if (!cancelled) {
           onActionRef.current(action.name, (action.context ?? {}) as Record<string, unknown>);
         }
+      }, {
+        errorHandler: (problem) => {
+          const message = (problem as { error?: { message?: string } }).error?.message;
+          fail(new Error(message || "A2UI: ошибка поверхности"));
+        },
       });
 
       // FoodProposalA2UI matches the A2UI v1.0 CreateSurfaceMessage envelope.

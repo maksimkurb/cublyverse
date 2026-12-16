@@ -36,6 +36,7 @@ export function A2UIRenderer({ spaceId, proposal, currentUserId, onResolved }: A
   const [surface, setSurface] = useState<FoodProposalA2UI | null>(null);
   const [loadError, setLoadError] = useState<Error | null>(null);
   const [renderError, setRenderError] = useState<Error | null>(null);
+  const [showTyped, setShowTyped] = useState(false);
 
   const loadSurface = useCallback(async () => {
     setLoadError(null);
@@ -75,7 +76,8 @@ export function A2UIRenderer({ spaceId, proposal, currentUserId, onResolved }: A
             params: { path: { id: spaceId, pid: String(proposalId) } },
           });
         } else if (action === "edit") {
-          await host.showAlert("Редактирование доступно в типовой карточке предложения.");
+          setShowTyped(true);
+          return;
         }
         onResolved?.();
       } catch (cause) {
@@ -94,7 +96,7 @@ export function A2UIRenderer({ spaceId, proposal, currentUserId, onResolved }: A
     />
   );
 
-  const showFallback = loadError || renderError || !surface;
+  const showFallback = loadError || renderError || !surface || showTyped;
 
   return (
     <Suspense fallback={<p className="page__state" role="status">Загружаю интерактивную карточку…</p>}>

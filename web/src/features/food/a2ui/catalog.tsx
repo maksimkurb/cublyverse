@@ -36,15 +36,13 @@ const ButtonApi = {
     child: z.string(),
     variant: z.string().optional(),
     action: z
-      .array(
-        z.object({
-          event: z.object({
-            name: z.string(),
-            context: z.record(z.any()),
-            userMessage: z.string().optional(),
-          }),
-        })
-      )
+      .object({
+        event: z.object({
+          name: z.string(),
+          context: z.record(z.any()).optional(),
+          userMessage: z.string().optional(),
+        }),
+      })
       .optional(),
     weight: z.number().optional(),
   }),
@@ -76,9 +74,8 @@ function ButtonComponent({ props, buildChild, context }: ReactA2uiComponentProps
   const componentId = context.componentModel.id;
 
   const handleClick = async () => {
-    const action = props.action?.[0]?.event;
-    if (surface && action) {
-      await surface.dispatchAction(action, componentId);
+    if (surface && props.action) {
+      await surface.dispatchAction(props.action, componentId);
     }
   };
 

@@ -6,6 +6,8 @@ package a2ui
 
 import (
 	"fmt"
+	"strings"
+	"unicode"
 
 	"github.com/maksimkurb/cublyverse/internal/features/food"
 )
@@ -24,7 +26,6 @@ func SurfaceID(proposalID string) string {
 func Surface(p food.Proposal) map[string]any {
 	ids := &idGen{}
 
-	cardID := ids.next("card")
 	colMainID := ids.next("col-main")
 	txtExplainID := ids.next("txt-explain")
 	colActionsID := ids.next("col-actions")
@@ -36,20 +37,20 @@ func Surface(p food.Proposal) map[string]any {
 	}
 	mainChildren = append(mainChildren, colActionsID)
 
-	// Root card.
-	card := component("A2uiCard", cardID, map[string]any{
+	// Root card: A2UI v1.0 resolves the surface root by the reserved id "root".
+	card := component("Card", "root", map[string]any{
 		"child":  colMainID,
 		"weight": 1,
 	})
 	// Main column: explanation, op lines, action row.
-	colMain := component("A2uiColumn", colMainID, map[string]any{
+	colMain := component("Column", colMainID, map[string]any{
 		"children": mainChildren,
 		"justify":  "start",
 		"align":    "start",
 		"weight":   1,
 	})
 	// Explanation text.
-	txtExplain := component("A2uiText", txtExplainID, map[string]any{
+	txtExplain := component("Text", txtExplainID, map[string]any{
 		"text":    p.Explanation,
 		"variant": "body",
 		"weight":  1,
@@ -60,7 +61,7 @@ func Surface(p food.Proposal) map[string]any {
 	// Each op as its own caption line under the explanation.
 	for i, op := range p.Ops {
 		opTextID := mainChildren[i+1].(string)
-		components = append(components, component("A2uiText", opTextID, map[string]any{
+		components = append(components, component("Text", opTextID, map[string]any{
 			"text":    describeOp(op),
 			"variant": "caption",
 			"weight":  1,
@@ -68,7 +69,7 @@ func Surface(p food.Proposal) map[string]any {
 	}
 
 	// Action row with the three buttons.
-	colActions := component("A2uiColumn", colActionsID, map[string]any{
+	colActions := component("Column", colActionsID, map[string]any{
 		"children": []any{
 			btnID("accept", ids),
 			btnID("reject", ids),
@@ -89,9 +90,9 @@ func Surface(p food.Proposal) map[string]any {
 	return map[string]any{
 		"version": "1.0",
 		"createSurface": map[string]any{
-			"surfaceId":  SurfaceID(p.ID),
-			"catalogId":  CatalogID,
-			"components": components,
+			"surfaceId":     SurfaceID(p.ID),
+			"catalogId":     CatalogID,
+			"components":    components,
 			"sendDataModel": false,
 		},
 	}
@@ -103,7 +104,17 @@ type idGen struct {
 
 func (g *idGen) next(prefix string) string {
 	g.n++
-	return prefix + "-" + fmt.Sprintf("%d", g.n)
+	// A2UI v1.0 component ids are UAX #31 identifiers: letters/digits, no "-".
+	var b strings.Builder
+	for _, r := range prefix {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) || r == '_' {
+			b.WriteRune(r)
+		}
+	}
+	if b.Len() == 0 || unicode.IsDigit([]rune(b.String())[0]) {
+		b.WriteString("c")
+	}
+	return b.String() + fmt.Sprintf("%d", g.n)
 }
 
 func component(kind, id string, props map[string]any) map[string]any {
@@ -122,24 +133,22 @@ func btnID(action string, ids *idGen) string {
 // for one action. The button's `child` references the label id.
 func buttonComponent(action, label, actionName string, p food.Proposal, ids *idGen) (map[string]any, map[string]any) {
 	labelID := ids.next("btn-" + action + "-label")
-	labelComp := component("A2uiText", labelID, map[string]any{
+	labelComp := component("Text", labelID, map[string]any{
 		"text":    label,
 		"variant": "body",
 	})
 	btnID := ids.next("btn-" + action)
-	btn := component("A2uiButton", btnID, map[string]any{
-		"child":    labelID,
-		"variant":  "primary",
-		"action": []any{
-			map[string]any{
-				"event": map[string]any{
-					"name":    actionName,
-					"context": map[string]any{
-						"proposal_id": p.ID,
-						"action":      action,
-					},
-					"userMessage": label,
+	btn := component("Button", btnID, map[string]any{
+		"child":   labelID,
+		"variant": "primary",
+		"action": map[string]any{
+			"event": map[string]any{
+				"name": actionName,
+				"context": map[string]any{
+					"proposal_id": p.ID,
+					"action":      action,
 				},
+				"userMessage": label,
 			},
 		},
 		"weight": 1,

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -273,6 +274,38 @@ func TestResolveKazakhOofd(t *testing.T) {
 	}
 	if r.Provider != "oofd" || len(r.Items) != 1 || r.Items[0].Quantity != 2 {
 		t.Errorf("receipt = %+v", r)
+	}
+}
+
+func TestResolveKazakhOofdRelaxedTLS(t *testing.T) {
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"orgTitle":"MAGNUM","ticket":{"totalSum":500,"items":[{"itemType":1,"commodity":{"name":"Milk","quantity":2,"sum":500}}]}}`))
+	}))
+	srv.Config.ErrorLog = log.New(io.Discard, "", 0) // the strict-TLS attempt below is expected to fail
+	defer srv.Close()
+	raw := "https://consumer.oofd.kz/ticket?i=123&f=456&s=500&t=20260614T195301"
+
+	// consumer.oofd.kz serves an incomplete certificate chain, so the KZ
+	// client must accept it while the default client works.
+	client := NewClient(Options{OofdURL: srv.URL})
+	r, err := client.Resolve(context.Background(), raw)
+	if err != nil {
+		t.Fatalf("KZ resolve over self-signed TLS: %v", err)
+	}
+	if r.Provider != "oofd" || len(r.Items) != 1 {
+		t.Errorf("receipt = %+v", r)
+	}
+
+	// Russian portals keep strict TLS: the same certificate is rejected.
+	strict := NewClient(Options{OneOfdBaseURL: srv.URL, CheckOfdBaseURL: srv.URL})
+	if _, err := strict.Resolve(context.Background(), "t=20261215T1430&s=1.00&fn=1&i=2&fp=3&n=1"); err == nil {
+		t.Fatal("RU resolve over a self-signed certificate succeeded, want a TLS error")
+	}
+
+	// An explicit HTTPClient is still honored (tests, custom transports).
+	custom := NewClient(Options{OofdURL: srv.URL, HTTPClient: srv.Client()})
+	if _, err := custom.Resolve(context.Background(), raw); err != nil {
+		t.Fatalf("KZ resolve with explicit client: %v", err)
 	}
 }
 

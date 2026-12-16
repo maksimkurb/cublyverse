@@ -82,6 +82,41 @@ func TestReceiptParseFiltersBasicCookingProducts(t *testing.T) {
 	}
 }
 
+func TestReceiptParseKazakhReceiptWaterAndSourCream(t *testing.T) {
+	f := newShoppingFixture(t)
+	ctx := context.Background()
+	f.ingredient(t, "сметана", "dairy", false, 0, 0)
+	resolver := &fakeReceiptResolver{got: receipt.Receipt{
+		Country: "KZ", Provider: "oofd", Merchant: "MAGNUM", Total: 1788,
+		Items: []receipt.Item{
+			{Name: "Вода негаз asu пэт 5л", Quantity: 1, Sum: 300},
+			{Name: "Сметана село зеленое 15% 300гр", Quantity: 1, Sum: 450},
+		},
+	}}
+	svc := food.New(f.st, f.workspaces, food.WithReceipts(resolver))
+	const qr = "http://consumer.oofd.kz?i=1552097719&f=270304763171&s=1788.00&t=20261216T181727"
+	res, err := svc.ParseReceipt(ctx, f.user, f.space, qr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resolver.last != qr {
+		t.Errorf("QR payload = %q, want the raw receipt link", resolver.last)
+	}
+	if len(res.Items) != 1 {
+		t.Fatalf("items = %+v, want only sour cream", res.Items)
+	}
+	it := res.Items[0]
+	if it.Name != "сметана" || it.Qty != 300 || it.Unit != "g" {
+		t.Errorf("sour cream = %+v, want сметана 300 g", it)
+	}
+	if it.RawName != "Сметана село зеленое 15% 300гр" {
+		t.Errorf("raw name = %q", it.RawName)
+	}
+	if res.Skipped < 1 {
+		t.Errorf("skipped = %d, want at least the water", res.Skipped)
+	}
+}
+
 func TestReceiptParseErrors(t *testing.T) {
 	f := newShoppingFixture(t)
 	ctx := context.Background()

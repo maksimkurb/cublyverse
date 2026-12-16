@@ -3398,6 +3398,102 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
 
+  /workspaces/{id}/food/shopping/clear:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+    post:
+      operationId: clearFoodShopping
+      tags:
+        - food
+      summary: Clear the shopping list of a week
+      description: |
+        Empties the user-managed «Купить» list of one week: every explicit
+        line (hand-added, voice, agent or recipe), every row edit and every
+        bought mark of the week is removed. The plan and the recipes never add
+        rows on their own, so the week stays empty until someone adds a line
+        again (or presses «добавить всё для рецептов»). The «Дома» rows made by
+        a bought mark stay in the pantry. Answers the number of explicit lines
+        removed. Session only: a personal access token gets `403`.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FoodShoppingClearRequest"
+      responses:
+        "200":
+          description: The list is empty.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FoodShoppingClearResult"
+        "400":
+          description: The week is not a Monday.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /workspaces/{id}/food/shopping/live:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+    post:
+      operationId: shareFoodShoppingLive
+      tags:
+        - food
+      summary: Send the shopping list as a live message with a deep link
+      description: |
+        Sends the «Купить» list of one week as a plain message with a deep link
+        to the shopping tab of the WebApp (`<web app root>/food?tab=shopping&
+        week=YYYY-MM-DD`). `audience: self` sends only to the caller;
+        `audience: family` sends to every member of the space, the caller
+        included. Each member gets the message through their own delivery
+        mode and bindings (Telegram, Matrix or both), and every sent copy is
+        tracked per platform. Later shopping changes edit the tracked messages
+        in place for 24 hours: bought rows stay visible with ✓, hidden rows are
+        omitted, and long lists are clipped below the messenger limit with a
+        pointer to the app. Telegram gets an inline button that opens the
+        link; Matrix gets the link in the message body. An empty list (no
+        non-hidden rows) sends nothing and answers `empty: true`. Session
+        only: a personal access token gets `403`.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FoodShoppingLiveRequest"
+      responses:
+        "200":
+          description: Who received the live message.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FoodShoppingLiveResult"
+        "400":
+          description: The week is not a Monday or the audience is unknown.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
   /workspaces/{id}/food/shopping/{key}/bought:
     parameters:
       - $ref: "#/components/parameters/WorkspaceID"
@@ -7020,6 +7116,72 @@ components:
         unavailable:
           type: boolean
           description: True when Telegram refused HTML widgets for the bot (for example `INPUT_MEDIA_WIDGET_NOT_ALLOWED`), so no widget could be sent.
+
+    FoodShoppingClearRequest:
+      type: object
+      additionalProperties: false
+      description: Empties the shopping list of one week.
+      required:
+        - week
+      properties:
+        week:
+          type: string
+          format: date
+          description: Monday of the week (`YYYY-MM-DD`); a day that is not a Monday is `400`.
+
+    FoodShoppingClearResult:
+      type: object
+      additionalProperties: false
+      description: What clearing the shopping list removed.
+      required:
+        - cleared
+      properties:
+        cleared:
+          type: integer
+          description: Number of explicit lines removed.
+
+    FoodShoppingLiveRequest:
+      type: object
+      additionalProperties: false
+      description: Sends the «Купить» list of one week as a live message with a deep link to the app.
+      required:
+        - audience
+      properties:
+        week:
+          type: string
+          format: date
+          description: Monday of the week (`YYYY-MM-DD`) in the time zone of the space; defaults to the current week. A day that is not a Monday is `400`.
+        audience:
+          type: string
+          enum:
+            - self
+            - family
+          description: |
+            Who receives the live message: `self` only the caller,
+            `family` every member of the space (the caller included), each
+            through their own delivery mode and messenger bindings.
+
+    FoodShoppingLiveResult:
+      type: object
+      additionalProperties: false
+      description: Who received the live shopping message.
+      required:
+        - empty
+        - reached
+        - unreached
+      properties:
+        empty:
+          type: boolean
+          description: True when the list had no non-hidden rows; nothing was sent.
+        reached:
+          type: integer
+          description: Members who received at least one tracked message.
+        unreached:
+          type: array
+          items:
+            type: string
+            description: A display name.
+          description: Display names of the members without a linked messenger or with a failed send.
 
     FoodShoppingManual:
       type: object

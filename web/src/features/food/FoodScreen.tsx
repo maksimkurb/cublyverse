@@ -32,6 +32,24 @@ const TABS: ReadonlyArray<{ value: FoodTab; label: string }> = [
   { value: "pantry", label: "Дома" },
 ];
 
+const TAB_VALUES: readonly FoodTab[] = TABS.map((tab) => tab.value);
+
+/**
+ * Week from a `?week=YYYY-MM-DD` deep link: any valid calendar day is
+ * normalized to its Monday; a broken value is ignored so the panel opens the
+ * current week.
+ */
+export function shoppingWeekFromQuery(raw: string | null): string | null {
+  if (!raw || !/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
+    return null;
+  }
+  try {
+    return mondayOfISO(raw);
+  } catch {
+    return null;
+  }
+}
+
 /** Route of the full-screen recipe view, with the plan slot when opened from the week. */
 export function openRecipe(recipeId: string, day?: string, slot?: string): void {
   navigate(recipeRoute(recipeId, day, slot));
@@ -79,10 +97,13 @@ const TAB_VOICE_SCREEN: Record<FoodTab, FoodVoiceScreen> = {
  * and toasts; panels join the stream of the week they show.
  */
 export default function FoodScreen() {
-  const [tab, setTab] = useState<FoodTab>("week");
+  const query = new URLSearchParams(typeof window === "undefined" ? "" : window.location.search);
+  const initialTab = TAB_VALUES.find((value) => value === query.get("tab")) ?? "week";
+  const initialShoppingWeek = shoppingWeekFromQuery(query.get("week"));
+  const [tab, setTab] = useState<FoodTab>(initialTab);
   // Week the week/shopping panel currently shows (it pages on its own); the
   // voice FAB of the shell speaks for that week. Reset on tab switches.
-  const [panelWeek, setPanelWeek] = useState<string | null>(null);
+  const [panelWeek, setPanelWeek] = useState<string | null>(initialTab === "shopping" ? initialShoppingWeek : null);
   const route = useRoute();
   usePageTitle("Покушать");
 
@@ -129,7 +150,6 @@ export default function FoodScreen() {
       : null;
   })();
 
-  const query = new URLSearchParams(typeof window === "undefined" ? "" : window.location.search);
   const recipeDay = query.get("day");
   const recipeSlot = query.get("slot");
   const plan = useFoodPlan(current?.id ?? "", current && recipeMatch ? week : null);
@@ -204,7 +224,7 @@ export default function FoodScreen() {
           )}
           {tab === "recipes" && <CatalogPanel key={current.id} workspaceId={current.id} />}
           {tab === "shopping" && (
-            <ShoppingPanel key={current.id} workspaceId={current.id} onShownWeekChange={setPanelWeek} />
+            <ShoppingPanel key={`${current.id}:${initialTab === "shopping" ? initialShoppingWeek ?? "" : ""}`} workspaceId={current.id} initialWeek={initialTab === "shopping" ? initialShoppingWeek ?? undefined : undefined} onShownWeekChange={setPanelWeek} />
           )}
           {tab === "pantry" && <PantryPanel key={current.id} workspaceId={current.id} />}
         </>

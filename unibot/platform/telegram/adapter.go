@@ -481,7 +481,11 @@ func (a *Adapter) Edit(ctx context.Context, sent unibot.SentMessage, message uni
 	if len(keyboard.InlineKeyboard) > 0 {
 		payload["reply_markup"] = keyboard
 	}
-	return a.call(ctx, "editMessageText", payload, nil)
+	err = a.call(ctx, "editMessageText", payload, nil)
+	if err != nil && strings.Contains(err.Error(), "message is not modified") {
+		return nil
+	}
+	return err
 }
 
 // textPayload returns what Telegram should render: the HTML variant when it is

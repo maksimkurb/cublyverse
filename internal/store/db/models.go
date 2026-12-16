@@ -515,6 +515,18 @@ type FoodResolveRun struct {
 	Names int32       `json:"names"`
 }
 
+type FoodShoppingLiveMessage struct {
+	ID              pgtype.UUID `json:"id"`
+	WorkspaceID     pgtype.UUID `json:"workspace_id"`
+	UserID          pgtype.UUID `json:"user_id"`
+	Week            pgtype.Date `json:"week"`
+	Platform        string      `json:"platform"`
+	ConversationID  string      `json:"conversation_id"`
+	RemoteMessageID string      `json:"remote_message_id"`
+	CreatedAt       time.Time   `json:"created_at"`
+	UpdatedAt       time.Time   `json:"updated_at"`
+}
+
 type FoodShoppingManual struct {
 	ID           pgtype.UUID `json:"id"`
 	WorkspaceID  pgtype.UUID `json:"workspace_id"`

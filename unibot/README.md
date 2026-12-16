@@ -30,6 +30,7 @@ The same handler receives normalized `message`, `action`, and `choice` events re
 - Canonical identity through OIDC; messenger IDs are only verified bindings.
 - Telegram Bot API adapter without a Telegram-specific dependency.
 - Telegram inline callbacks, URL buttons, Mini App buttons, button styles, editing and deletion.
+- Telegram HTML widgets (Bot API 10.4): sending, state edits and query answering through optional transport interfaces.
 - Matrix client adapter based on `mautrix-go` with E2EE via `cryptohelper`.
 - Element-oriented actions rendered as **seeded reactions**.
 - Element choices rendered as Matrix polls (MSC3381 event format supported by Element).
@@ -99,6 +100,50 @@ limit:
 The interaction registry stores them (`Interaction.Payload`,
 `Interaction.PrincipalID`, `Interaction.ExpiresAt`). An expired button is not
 resolved, so it never reaches the handler.
+
+## Widgets
+
+Telegram Bot API 10.4 added HTML widgets: a self-contained HTML document drawn
+inside a message, with state the bot may change and small requests the widget
+may send. Widgets are an **optional** transport capability, so the Matrix
+adapter and existing transports keep their method set:
+
+```go
+type WidgetTransport interface {
+    SendWidget(ctx context.Context, address Address, widget Widget) (SentMessage, error)
+}
+type WidgetEditor interface {
+    EditWidgetData(ctx context.Context, sent SentMessage, chatData string) error
+}
+type WidgetAnswerer interface {
+    AnswerWidgetQuery(ctx context.Context, queryID, data string) error
+}
+```
+
+`unibot.Widget{HTML, Caption, AllowQueries, ChatData, PublicData, Width,
+Height, IsShared}` carries the document and its state; `unibot.ValidateWidget`
+checks the Bot API limits before a transport is called (32768 bytes of HTML,
+4096 after zlib level 9, no NUL, caption and state sizes). The Telegram adapter
+implements all three interfaces with `sendWidget`, `editMessageWidgetData` and
+`answerWidgetQuery`; an edit that changes nothing ("message is not modified")
+counts as success, and `widget_query` is included in `allowed_updates`.
+
+A widget request arrives as `EventWidgetQuery` with `Event.WidgetQuery`
+(`QueryID`, `Data`, `ChatInstance`, `MessageID`, `WidgetID`). `Event.AckToken`
+is the query id, and the runtime answers every query after the handler returns
+unless the handler answered it first:
+
+```go
+func handle(ctx context.Context, botctx *unibot.Context, evt unibot.ResolvedEvent) error {
+    // ... check evt.WidgetQuery.Data against your own state ...
+    return botctx.AnswerWidget(ctx, `{"ok":true}`) // <= 1024 bytes
+}
+```
+
+Runtime helpers dispatch to the optional interfaces:
+`SendWidgetToAddress`, `SendWidgetToPrincipal`, `EditWidgetData` and
+`AnswerWidgetQuery`. In production Telegram widgets work only in the private
+chat with the bot and cannot be forwarded.
 
 ## Runtime guarantees
 

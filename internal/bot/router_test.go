@@ -131,6 +131,44 @@ func actionEvent(actionID string) unibot.Event {
 	return unibot.Event{Kind: unibot.EventAction, Action: &unibot.ActionEvent{ActionID: actionID}}
 }
 
+func TestWidgetQueryRoutesBeforeBindingCheck(t *testing.T) {
+	// A widget query has no chat to send a login button to: it must reach the
+	// registered widget handler even for an account without a binding.
+	router := bot.NewRouter(bot.WithLoginLinks(&links{err: errors.New("must not be called")}))
+	received := make(chan unibot.ResolvedEvent, 1)
+	router.Widget(func(_ context.Context, _ *unibot.Context, event unibot.ResolvedEvent) error {
+		received <- event
+		return nil
+	})
+	h := newHarness(t, router, false)
+
+	h.transport.events <- unibot.Event{
+		Kind:           unibot.EventWidgetQuery,
+		Platform:       unibot.PlatformTelegram,
+		RemoteUserID:   "42",
+		ConversationID: "42",
+		ReceivedAt:     time.Now(),
+		AckToken:       "q-1",
+		WidgetQuery:    &unibot.WidgetQueryEvent{QueryID: "q-1", Data: "t:abc", MessageID: "7"},
+	}
+	select {
+	case event := <-received:
+		if event.WidgetQuery == nil || event.WidgetQuery.Data != "t:abc" {
+			t.Fatalf("event = %+v, want the widget query", event)
+		}
+		if event.Linked {
+			t.Errorf("unlinked account resolved as linked")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the widget handler was not called")
+	}
+	select {
+	case message := <-h.transport.sent:
+		t.Fatalf("the widget query got a login message: %+v", message)
+	default:
+	}
+}
+
 func TestUnlinkedAccountGetsLoginButton(t *testing.T) {
 	linker := &links{url: "https://cublyverse.example.com/auth/login?state=abc"}
 	router := bot.NewRouter(bot.WithLoginLinks(linker), bot.WithWebAppURL("https://cublyverse.example.com/app/"))

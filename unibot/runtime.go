@@ -377,17 +377,33 @@ func (r *Runtime) invoke(ctx context.Context, botctx *Context) {
 	}
 }
 
-// finishAck sends the empty acknowledgement the messenger expects when the
-// handler did not acknowledge the event itself.
+// finishAck answers the interactive event the messenger expects an answer
+// for when the handler did not answer it itself: a widget query always gets an
+// empty answerWidgetQuery, a button press an empty acknowledgement.
 func (r *Runtime) finishAck(ctx context.Context, botctx *Context) {
 	evt := botctx.event.Event
-	if evt.AckToken == "" || botctx.acknowledged() {
+	if evt.AckToken == "" {
 		return
 	}
-	// The event is already answered when the process stops: acknowledge with a
+	// The event is already answered when the process stops: answer with a
 	// context that is not cancelled by the shutdown.
 	ackCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), ackTimeout)
 	defer cancel()
+	if evt.Kind == EventWidgetQuery {
+		if botctx.widgetAnswered() {
+			return
+		}
+		if err := r.answerWidget(ackCtx, evt.Platform, evt.AckToken, ""); err != nil {
+			r.cfg.Logger.WarnContext(ackCtx, "answer widget query failed",
+				slog.String("platform", string(evt.Platform)),
+				slog.String("error", err.Error()),
+			)
+		}
+		return
+	}
+	if botctx.acknowledged() {
+		return
+	}
 	if err := r.ack(ackCtx, evt.Platform, evt.AckToken, "", false); err != nil {
 		r.cfg.Logger.WarnContext(ackCtx, "acknowledge messenger event failed",
 			slog.String("platform", string(evt.Platform)),
@@ -409,6 +425,24 @@ func (r *Runtime) ack(ctx context.Context, platform Platform, token, text string
 		return nil
 	}
 	return acknowledger.Ack(ctx, token, text, alert)
+}
+
+// answerWidget answers one widget query when the transport supports widgets.
+func (r *Runtime) answerWidget(ctx context.Context, platform Platform, queryID, data string) error {
+	if len(data) > MaxWidgetAnswerBytes {
+		return fmt.Errorf("widget answer is %d bytes, max %d", len(data), MaxWidgetAnswerBytes)
+	}
+	r.mu.RLock()
+	transport := r.transports[platform]
+	r.mu.RUnlock()
+	if transport == nil {
+		return fmt.Errorf("no transport for %s", platform)
+	}
+	answerer, ok := transport.(WidgetAnswerer)
+	if !ok {
+		return nil
+	}
+	return answerer.AnswerWidgetQuery(ctx, queryID, data)
 }
 
 // Close stops processing and closes every transport. It is safe to call more
@@ -486,9 +520,10 @@ func eventPrincipalRestriction(evt Event) PrincipalID {
 
 // Context is the per-event hand-off to the handler.
 type Context struct {
-	runtime *Runtime
-	event   ResolvedEvent
-	ackSent atomic.Bool
+	runtime          *Runtime
+	event            ResolvedEvent
+	ackSent          atomic.Bool
+	widgetAnswerSent atomic.Bool
 }
 
 func (c *Context) Event() ResolvedEvent { return c.event }
@@ -517,6 +552,32 @@ func (c *Context) Ack(ctx context.Context, text string, alert bool) error {
 }
 
 func (c *Context) acknowledged() bool { return c.ackSent.Load() }
+
+// AnswerWidget answers a widget query (Telegram answerWidgetQuery). data is
+// shown by the widget itself and is limited to MaxWidgetAnswerBytes; pass an
+// empty string for a bare answer. A handler that does not call it still gets
+// an empty answer from the runtime, so a request never times out. Calling it
+// twice sends nothing twice.
+func (c *Context) AnswerWidget(ctx context.Context, data string) error {
+	token := c.event.AckToken
+	if token == "" || c.event.Kind != EventWidgetQuery {
+		return nil
+	}
+	if len(data) > MaxWidgetAnswerBytes {
+		return fmt.Errorf("widget answer is %d bytes, max %d", len(data), MaxWidgetAnswerBytes)
+	}
+	if !c.widgetAnswerSent.CompareAndSwap(false, true) {
+		return nil
+	}
+	if err := c.runtime.answerWidget(ctx, c.event.Platform, token, data); err != nil {
+		// Let the runtime retry with an empty answer.
+		c.widgetAnswerSent.Store(false)
+		return fmt.Errorf("answer widget query: %w", err)
+	}
+	return nil
+}
+
+func (c *Context) widgetAnswered() bool { return c.widgetAnswerSent.Load() }
 
 func (c *Context) Reply(ctx context.Context, message Message) (SentMessage, error) {
 	return c.runtime.SendToAddress(ctx, Address{
@@ -561,6 +622,83 @@ func (r *Runtime) Delete(ctx context.Context, sent SentMessage) error {
 	return transport.Delete(ctx, sent)
 }
 
+// SendWidgetToAddress sends an HTML widget to one chat. Transports without
+// widget support (Matrix) fail with a clear error.
+func (r *Runtime) SendWidgetToAddress(ctx context.Context, address Address, widget Widget) (SentMessage, error) {
+	if err := ValidateWidget(widget); err != nil {
+		return SentMessage{}, err
+	}
+	transport, err := r.transport(address.Platform)
+	if err != nil {
+		return SentMessage{}, err
+	}
+	sender, ok := transport.(WidgetTransport)
+	if !ok {
+		return SentMessage{}, fmt.Errorf("%s does not support widgets", address.Platform)
+	}
+	return sender.SendWidget(ctx, address, widget)
+}
+
+// SendWidgetToPrincipal sends an HTML widget to the bindings of a principal
+// selected by the delivery options; the plain message rules are the same
+// (preferred order, fanout, platform filter).
+func (r *Runtime) SendWidgetToPrincipal(ctx context.Context, principal PrincipalID, widget Widget, opts DeliveryOptions) ([]SentMessage, error) {
+	if err := ValidateWidget(widget); err != nil {
+		return nil, err
+	}
+	ordered, err := r.orderedBindings(ctx, principal, opts)
+	if err != nil {
+		return nil, err
+	}
+	var sent []SentMessage
+	var errs error
+	for _, binding := range ordered {
+		msg, err := r.SendWidgetToAddress(ctx, Address{
+			Platform:       binding.Platform,
+			RemoteUserID:   binding.RemoteUserID,
+			ConversationID: binding.ConversationID,
+		}, widget)
+		if err != nil {
+			errs = errors.Join(errs, fmt.Errorf("%s: %w", binding.Platform, err))
+			continue
+		}
+		sent = append(sent, msg)
+		if !opts.Fanout {
+			return sent, nil
+		}
+	}
+	if len(sent) > 0 {
+		return sent, errs
+	}
+	if errs == nil {
+		errs = errors.New("no usable binding")
+	}
+	return nil, errs
+}
+
+// EditWidgetData rewrites the chat state of a sent widget. The transport must
+// support widgets; an edit that changes nothing counts as success.
+func (r *Runtime) EditWidgetData(ctx context.Context, sent SentMessage, chatData string) error {
+	if len(chatData) > MaxWidgetDataBytes {
+		return fmt.Errorf("widget chat data is %d bytes, max %d", len(chatData), MaxWidgetDataBytes)
+	}
+	transport, err := r.transport(sent.Platform)
+	if err != nil {
+		return err
+	}
+	editor, ok := transport.(WidgetEditor)
+	if !ok {
+		return fmt.Errorf("%s does not support widgets", sent.Platform)
+	}
+	return editor.EditWidgetData(ctx, sent, chatData)
+}
+
+// AnswerWidgetQuery answers one widget query. Transports without widget
+// support ignore it.
+func (r *Runtime) AnswerWidgetQuery(ctx context.Context, platform Platform, queryID, data string) error {
+	return r.answerWidget(ctx, platform, queryID, data)
+}
+
 // transport returns the registered transport of one platform.
 func (r *Runtime) transport(platform Platform) (Transport, error) {
 	r.mu.RLock()
@@ -586,21 +724,10 @@ func (r *Runtime) SendToPrincipal(ctx context.Context, principal PrincipalID, me
 	if err := message.Validate(); err != nil {
 		return nil, err
 	}
-	bindings, err := r.identity.Bindings(ctx, principal)
+	ordered, err := r.orderedBindings(ctx, principal, opts)
 	if err != nil {
 		return nil, err
 	}
-	if len(bindings) == 0 {
-		return nil, errors.New("principal has no bindings")
-	}
-
-	if len(opts.Platforms) > 0 {
-		bindings = filterBindings(bindings, opts.Platforms)
-		if len(bindings) == 0 {
-			return nil, errors.New("principal has no binding on the requested platforms")
-		}
-	}
-	ordered := orderBindings(bindings, opts.Preferred)
 	var sent []SentMessage
 	var errs error
 	for _, binding := range ordered {
@@ -625,6 +752,25 @@ func (r *Runtime) SendToPrincipal(ctx context.Context, principal PrincipalID, me
 		errs = errors.New("no usable binding")
 	}
 	return nil, errs
+}
+
+// orderedBindings resolves the bindings of a principal and applies the
+// platform filter and the preferred order of the delivery options.
+func (r *Runtime) orderedBindings(ctx context.Context, principal PrincipalID, opts DeliveryOptions) ([]Binding, error) {
+	bindings, err := r.identity.Bindings(ctx, principal)
+	if err != nil {
+		return nil, err
+	}
+	if len(bindings) == 0 {
+		return nil, errors.New("principal has no bindings")
+	}
+	if len(opts.Platforms) > 0 {
+		bindings = filterBindings(bindings, opts.Platforms)
+		if len(bindings) == 0 {
+			return nil, errors.New("principal has no binding on the requested platforms")
+		}
+	}
+	return orderBindings(bindings, opts.Preferred), nil
 }
 
 func filterBindings(bindings []Binding, platforms []Platform) []Binding {

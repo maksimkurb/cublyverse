@@ -25,15 +25,16 @@ type apiCall struct {
 
 // fakeBotAPI answers Telegram Bot API methods and records the calls.
 type fakeBotAPI struct {
-	mu     sync.Mutex
-	calls  []apiCall
-	fail   map[string]bool
-	server *httptest.Server
+	mu       sync.Mutex
+	calls    []apiCall
+	fail     map[string]bool
+	failText map[string]string
+	server   *httptest.Server
 }
 
 func newFakeBotAPI(t *testing.T) *fakeBotAPI {
 	t.Helper()
-	api := &fakeBotAPI{fail: map[string]bool{}}
+	api := &fakeBotAPI{fail: map[string]bool{}, failText: map[string]string{}}
 	server := httptest.NewServer(api)
 	t.Cleanup(server.Close)
 	api.server = server
@@ -51,18 +52,22 @@ func (a *fakeBotAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	a.mu.Lock()
 	shouldFail := a.fail[method]
+	description := a.failText[method]
 	a.calls = append(a.calls, apiCall{method: method, body: body})
 	a.mu.Unlock()
 
 	w.Header().Set("Content-Type", "application/json")
-	if shouldFail {
-		_, _ = w.Write([]byte(`{"ok":false,"description":"method is not available"}`))
+	if shouldFail || description != "" {
+		if description == "" {
+			description = "method is not available"
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "description": description})
 		return
 	}
 	switch method {
 	case "getUpdates":
 		_, _ = w.Write([]byte(`{"ok":true,"result":[]}`))
-	case "sendMessage", "editMessageText":
+	case "sendMessage", "editMessageText", "sendWidget":
 		_, _ = w.Write([]byte(`{"ok":true,"result":{"message_id":100,"chat":{"id":42,"type":"private"}}}`))
 	default:
 		_, _ = w.Write([]byte(`{"ok":true,"result":true}`))
@@ -73,6 +78,14 @@ func (a *fakeBotAPI) setFailure(method string) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.fail[method] = true
+}
+
+// setFailureText makes the method fail with a specific description, like
+// Telegram's "message is not modified".
+func (a *fakeBotAPI) setFailureText(method, description string) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.failText[method] = description
 }
 
 func (a *fakeBotAPI) callsOf(method string) []apiCall {

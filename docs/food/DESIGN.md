@@ -1649,8 +1649,10 @@ STT и паре агента. Параметры потоковой сегмен
 - Данные — react-query, мутации оптимистичные, обновление кэша по потоку
   (§6).
 - Офлайн: очередь операций с `op_id` в IndexedDB (`idb`); рецепт для готовки —
-  в IndexedDB; фото — Cache API через небольшой service worker для
-  `/api/v1/images` (нового в проекте). Без service worker рецепт открывается
+  в IndexedDB; фото — Cache API через единый root-scope service worker
+  `web/public/food-sw.js`, который держит и офлайн-оболочку WebApp
+  (`/api/v1/images` — отдельный кэш `food-images-v1`, см. `docs/WEBAPP.md`,
+  раздел «PWA и офлайн-оболочка»). Без service worker рецепт открывается
   без фото.
 - Компоненты `cv-*` и Base UI, без новых UI-библиотек. Бюджет чанка ≤ 60 КБ
   gzip проверяет `size-limit` в `make check`.

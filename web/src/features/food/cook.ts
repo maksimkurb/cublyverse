@@ -390,7 +390,9 @@ export function isFoodImageRequest(url: string): boolean {
 }
 
 /**
- * Registers the photo worker when cook mode opens. The wider scope needs the
+ * Registers the photo worker when cook mode opens. It is the same root-scope
+ * worker the app registers at startup (`src/pwa.ts`), so this call is
+ * idempotent and keeps cook mode self-sufficient. The wider scope needs the
  * `Service-Worker-Allowed: /` header the backend sends for `food-sw.js`
  * (`web/embed.go`); without it (or without worker support) photos simply
  * stay online-only and the recipe still opens.

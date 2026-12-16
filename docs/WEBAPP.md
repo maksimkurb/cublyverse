@@ -65,7 +65,8 @@ WebApp — единое приложение Cublyverse: оно открывае
 web/
   index.html                  точка входа; telegram-web-app.js и шрифты бренда
   src/
-    main.tsx                  host.init(), монтирование
+    main.tsx                  host.init(), регистрация service worker, монтирование
+    pwa.ts                    регистрация единого root-scope service worker (оболочка + фото)
     App.tsx                   QueryClient, HostContext, AuthProvider, router, AppShell
     styles.css                дизайн-система: токены, UI-кит `cv-*`, раскладка экранов
     ui/
@@ -256,6 +257,35 @@ Bearer-токена, cookie уходит автоматически. Измен�
 Глубокие ссылки: `/app/reminders`. `return_to` после OIDC принимает только
 относительные пути этого сайта (`docs/API.md`), поэтому вход всегда возвращает
 на `/app/`.
+
+## PWA и офлайн-оболочка
+
+Приложение устанавливается как PWA (в браузере; в Telegram это та же страница
+внутри Mini App):
+
+- `web/public/manifest.webmanifest` — имя и короткое имя «Cublyverse», русское
+  описание, `lang: "ru"`, `start_url` и `scope` `/app/`, `display:
+  "standalone"`, цвета из `styles.css` (`#f3f4ef` фон и `#15171c` ink) и иконки
+  192×192 / 512×512 (+ maskable) в `web/public/icons/`; там же
+  `apple-touch-icon` 180×180 и favicon 32×32 для iOS и вкладки браузера.
+- `web/index.html` подключает манифест, `theme-color`, `apple-mobile-web-app-*`,
+  `mobile-web-app-capable` и иконки. Скрипт Telegram и предзагрузка шрифтов
+  остаются как были.
+- Один service worker `web/public/food-sw.js` с областью `/` (широкую область
+  разрешает заголовок `Service-Worker-Allowed: /` в `web/embed.go`):
+  - кэш оболочки `app-shell-v1`: при установке кладёт `/app/`, манифест и
+    иконки; переходы под `/app/` идут сначала в сеть, а офлайн отдают
+    сохранённый index, поэтому SPA-маршруты (в том числе глубокая ссылка и
+    перезагрузка) работают без сети; статика `/app/assets/`, `/app/fonts/`,
+    `/app/icons/` и манифест кэшируются при первом обращении;
+  - кэш фото `food-images-v1`: `/api/v1/images` — cache-first, как раньше
+    (режим готовки);
+  - ответы API больше не кэшируются; при активации старые и неизвестные кэши
+    удаляются, клиенты сразу переходят на новый worker.
+- Регистрация — `web/src/pwa.ts` (`registerAppShell`, scope `/`) из `main.tsx`
+  при старте; `registerFoodSW` в режиме готовки регистрирует тот же файл ещё
+  раз (идемпотентно) и работает даже если стартовая регистрация не удалась.
+  Без поддержки service worker (и в тестах) всё молча пропускается.
 
 ## Данные
 
@@ -738,10 +768,12 @@ Bearer-токена, cookie уходит автоматически. Измен�
   только звёзды, причина и заметка (стори F3-3). Без сети кнопка неактивна
   с подписью «нужна сеть».
 - Рецепт после первого открытия лежит в IndexedDB (`food-cook`, в тестах
-  `fake-indexeddb`) и открывается без сети; фото шагов кэширует service
-  worker `web/public/food-sw.js` (чистый JS без плагинов, Cache API для
-  `/api/v1/images`, регистрируется при входе в готовку). Бэкенд отдаёт его
-  с `Service-Worker-Allowed: /` (`web/embed.go`), чтобы область покрывала
+  `fake-indexeddb`) и открывается без сети; фото шагов кэширует единый
+  root-scope service worker `web/public/food-sw.js` (чистый JS без плагинов,
+  Cache API `food-images-v1` для `/api/v1/images`; регистрируется при старте из
+  `src/pwa.ts` и повторно при входе в готовку). Тот же worker держит
+  офлайн-оболочку приложения (раздел «PWA и офлайн-оболочка»). Бэкенд отдаёт
+  его с `Service-Worker-Allowed: /` (`web/embed.go`), чтобы область покрывала
   `/api/v1/images`. Платформенные API используются только через проверку
   наличия с запасными путями (баннеры и мигание), итоги замеров F0-1 —
   в `docs/food/DESIGN.md` §15.

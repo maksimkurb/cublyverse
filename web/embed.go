@@ -27,6 +27,8 @@ func init() {
 	// A minimal container has no mime.types, and Go's built-in table lacks
 	// woff2; without it the font would be sniffed as octet-stream.
 	_ = mime.AddExtensionType(".woff2", "font/woff2")
+	// The PWA manifest is a public/ file: no bundler rewrites its type.
+	_ = mime.AddExtensionType(".webmanifest", "application/manifest+json")
 }
 
 // indexFile is the entry point of the single page application.
@@ -82,10 +84,18 @@ func (h *spaHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			case strings.HasPrefix(name, "fonts/"):
 				// Copied from public/ as is, so the names are not fingerprinted.
 				w.Header().Set("Cache-Control", "public, max-age=604800")
+			case name == "manifest.webmanifest":
+				// The manifest names the app and its icons; a stale copy would
+				// hide an update, but a long cache would pin it forever.
+				w.Header().Set("Cache-Control", "no-cache")
+			case strings.HasPrefix(name, "icons/"):
+				// PWA icons and the touch icon: stable names, changed rarely.
+				w.Header().Set("Cache-Control", "public, max-age=604800")
 			case name == "food-sw.js":
-				// The cook-mode photo worker registers with scope "/", so it
-				// can cache /api/v1/images; the wider scope needs this allowance.
-				// Never cached: an updated worker must reach clients at once.
+				// The root-scope worker of the PWA shell and the cook photo
+				// cache registers with scope "/"; the wider scope needs this
+				// allowance. Never cached: an updated worker must reach
+				// clients at once.
 				w.Header().Set("Service-Worker-Allowed", "/")
 				w.Header().Set("Cache-Control", "no-store")
 			default:

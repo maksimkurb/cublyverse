@@ -233,8 +233,10 @@ describe("platform fallbacks", () => {
   });
 });
 
-describe("photo service worker source", () => {
-  // Vitest runs with the `web/` root as the working directory.
+describe("photo cache of the shared service worker", () => {
+  // Vitest runs with the `web/` root as the working directory. The worker is
+  // shared with the PWA app shell (`src/pwa.test.ts`); these assertions cover
+  // the cook photo contract only.
   const source = readFileSync(resolve(process.cwd(), "public/food-sw.js"), "utf8");
 
   it("has no bundler imports", () => {
@@ -248,7 +250,7 @@ describe("photo service worker source", () => {
     expect(source).toContain("cache.match");
     expect(source).toContain("skipWaiting");
     expect(source).toContain("clients.claim");
-    // Only GET image requests are handled; nothing else is intercepted.
+    // Only GET requests are handled at all.
     expect(source).toContain('request.method !== "GET"');
     // A failed fetch still serves the saved photo when there is one.
     expect(source).toMatch(/catch[\s\S]*cache\.match/);

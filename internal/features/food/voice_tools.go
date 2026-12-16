@@ -201,41 +201,56 @@ func voiceToolRecipeSearch(ctx context.Context, call *voiceToolCall, args json.R
 	return voiceToolRecipeSearchSvc(ctx, call, args)
 }
 
+// recipeSearchArgs is the criteria set of food_recipe_search, shared by the
+// OpenAI tool and the text-protocol ```search block.
+type recipeSearchArgs struct {
+	Query              string   `json:"query"`
+	Cuisine            string   `json:"cuisine"`
+	MaxMin             *int     `json:"max_min"`
+	Labels             []string `json:"labels"`
+	Meal               string   `json:"meal"`
+	DishType           string   `json:"dish_type"`
+	IncludeIngredients []string `json:"include_ingredients"`
+	ExcludeIngredients []string `json:"exclude_ingredients"`
+	FiberMin           *float64 `json:"fiber_min"`
+	FiberMax           *float64 `json:"fiber_max"`
+	ProteinMin         *float64 `json:"protein_min"`
+	ProteinMax         *float64 `json:"protein_max"`
+	KcalMin            *float64 `json:"kcal_min"`
+	KcalMax            *float64 `json:"kcal_max"`
+	Limit              int      `json:"limit"`
+}
+
 // svc is bound below via receiver wrappers kept next to each tool for
 // readability; the registry stores plain funcs, so the service is taken
 // from the call context built by the dialog runner.
 func voiceToolRecipeSearchSvc(ctx context.Context, call *voiceToolCall, args json.RawMessage) (string, *Proposal, error) {
-	var in struct {
-		Query              string   `json:"query"`
-		Cuisine            string   `json:"cuisine"`
-		MaxMin             *int     `json:"max_min"`
-		Labels             []string `json:"labels"`
-		Meal               string   `json:"meal"`
-		DishType           string   `json:"dish_type"`
-		IncludeIngredients []string `json:"include_ingredients"`
-		ExcludeIngredients []string `json:"exclude_ingredients"`
-		FiberMin           *float64 `json:"fiber_min"`
-		FiberMax           *float64 `json:"fiber_max"`
-		ProteinMin         *float64 `json:"protein_min"`
-		ProteinMax         *float64 `json:"protein_max"`
-		KcalMin            *float64 `json:"kcal_min"`
-		KcalMax            *float64 `json:"kcal_max"`
-		Limit              int      `json:"limit"`
-	}
+	var in recipeSearchArgs
 	if err := decodeVoiceToolArgs(args, &in); err != nil {
 		return "", nil, err
 	}
-	s := call.svc
+	result, err := call.svc.execRecipeSearch(ctx, call, in, 10, 20)
+	if err != nil {
+		return "", nil, err
+	}
+	return result, nil, nil
+}
+
+// execRecipeSearch runs one criteria search through SearchRecipes (the same
+// safety filters as the catalogue search: unsafe and missing-equipment
+// recipes hidden) and renders the compact result of food_recipe_search.
+// defLimit/maxLimit bound the page (the text protocol asks for less).
+func (s *Service) execRecipeSearch(ctx context.Context, call *voiceToolCall, in recipeSearchArgs, defLimit, maxLimit int) (string, error) {
 	list, err := s.SearchRecipes(ctx, call.userID, call.workspace, SearchFilter{
 		Q: in.Query, Cuisine: in.Cuisine, MaxMin: in.MaxMin, Labels: in.Labels,
 		Meal: strings.TrimSpace(in.Meal), DishType: strings.TrimSpace(in.DishType),
 		IncludeIngredients: in.IncludeIngredients, ExcludeIngredients: in.ExcludeIngredients,
 		FiberMin: in.FiberMin, FiberMax: in.FiberMax, ProteinMin: in.ProteinMin, ProteinMax: in.ProteinMax,
 		KcalMin: in.KcalMin, KcalMax: in.KcalMax,
-		Limit: clampVoiceLimit(in.Limit, 10, 20),
+		Limit: clampVoiceLimit(in.Limit, defLimit, maxLimit),
 	})
 	if err != nil {
-		return "", nil, err
+		return "", err
 	}
 	items := make([]map[string]any, 0, len(list.Items))
 	for _, it := range list.Items {
@@ -257,7 +272,7 @@ func voiceToolRecipeSearchSvc(ctx context.Context, call *voiceToolCall, args jso
 		}
 		items = append(items, row)
 	}
-	return compactVoiceResult(map[string]any{"items": items}), nil, nil
+	return compactVoiceResult(map[string]any{"items": items}), nil
 }
 
 func voiceToolPlanRegenerateDay(ctx context.Context, call *voiceToolCall, args json.RawMessage) (string, *Proposal, error) {
@@ -279,7 +294,7 @@ func voiceToolPlanRegenerateDay(ctx context.Context, call *voiceToolCall, args j
 	result := compactVoiceResult(map[string]any{
 		"id": proposal.ID, "status": proposal.Status,
 		"ops_count": len(proposal.Ops),
-		"note": "Предложение показано человеку карточкой; он примет или отклонит его кнопкой. После принятия заменённые блюда можно вернуть одним тапом по запасным вариантам слота.",
+		"note":      "Предложение показано человеку карточкой; он примет или отклонит его кнопкой. После принятия заменённые блюда можно вернуть одним тапом по запасным вариантам слота.",
 	})
 	return result, &proposal, nil
 }
@@ -564,7 +579,7 @@ func voiceToolPrefsGet(ctx context.Context, call *voiceToolCall, args json.RawMe
 		"timezone": prefs.Timezone, "equipment": prefs.Equipment,
 		"servings": prefs.Servings, "cuisines_prefer": prefs.CuisinesPrefer,
 		"planner_instructions": prefs.PlannerInstructions,
-		"weekday_max_min": prefs.WeekdayMaxMin, "weekend_max_min": prefs.WeekendMaxMin, "breakfast_max_min": prefs.BreakfastMaxMin,
+		"weekday_max_min":      prefs.WeekdayMaxMin, "weekend_max_min": prefs.WeekendMaxMin, "breakfast_max_min": prefs.BreakfastMaxMin,
 		"mine": map[string]any{
 			"allergens": mine.Allergens, "never": names(mine.Never),
 			"dislike": names(mine.Dislike), "notes": notes,

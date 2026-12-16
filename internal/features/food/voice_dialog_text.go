@@ -2,17 +2,24 @@ package food
 
 // Text tool protocol of the voice dialog (FOOD_AGENT_TOOLS=text, the
 // default): the Hermes gateway streams plain text but ignores client OpenAI
-// tools, so the model answers in text only and proposes changes with one
-// fenced ```proposal block (voice_proposal_fence.go). The stable system
-// prompt carries the instructions plus the initial context snapshot; a
-// changed snapshot is refreshed per turn as an ephemeral user message that
-// is not stored in the history. A proposal goes through the same
-// CreateProposal validation as the tools mode and nothing is written until
-// the user accepts the card.
+// tools, so the model answers in text only and uses fenced blocks as tools
+// (voice_proposal_fence.go): ```search runs the same criteria search as the
+// food_recipe_search OpenAI tool, ```regenerate creates the same pending
+// day-rebuild proposal as food_plan_regenerate_day, and ```proposal carries
+// the changes for the confirmation card. Tool results return to the model
+// as ephemeral (non-user-visible) messages within the turn, bounded by
+// TextToolMaxRounds. The stable system prompt carries the instructions plus
+// the initial context snapshot; a changed snapshot is refreshed per turn as
+// an ephemeral user message that is not stored in the history. A proposal
+// goes through the same CreateProposal validation as the tools mode and
+// nothing is written until the user accepts the card.
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 
 	"github.com/google/uuid"
@@ -25,6 +32,24 @@ import (
 // one correction round.
 const textProposalErrorNote = "Не получилось оформить предложение: ассистент прислал его в непонятном виде. Ничего не записано — попробуйте ещё раз."
 
+// textToolErrorNote is the same visible note for a search/regenerate block
+// that stayed malformed or unterminated after the bounded tool rounds.
+const textToolErrorNote = "Не получилось подобрать рецепты: ассистент прислал запрос в непонятном виде. Ничего не записано — попробуйте ещё раз."
+
+// Bounds of the text-protocol tool loop of one user turn.
+const (
+	// TextToolMaxRounds caps the search/regenerate rounds of one turn.
+	TextToolMaxRounds = 4
+	// textSearchMaxQueries caps the queries of one ```search block.
+	textSearchMaxQueries = 4
+	// textToolMaxBlocksPerAnswer caps the tool blocks executed from one
+	// model answer; the rest is dropped with a note in the tool result.
+	textToolMaxBlocksPerAnswer = 4
+	// textToolResultMaxRunes caps the aggregate tool result fed back to
+	// the model in one round.
+	textToolResultMaxRunes = 10000
+)
+
 // voiceDialogTextSystemPrompt is the text-mode system prompt: instructions
 // plus the initial snapshot, stable for the conversation (prefix caching).
 // Later snapshot changes travel as ephemeral user messages, not here.
@@ -34,12 +59,15 @@ func voiceDialogTextSystemPrompt(screen, week, speaker, snapshot string) string 
 		who = speaker
 	}
 	base := `Ты — помощник семьи по еде «Покушать». Отвечай по-русски, коротко, обычным текстом. Говорит: ` + who + `. Неделя на экране: ` + week + ` (понедельник).
-Инструментов у тебя нет: все данные — план, «Дома», «Купить», кандидаты рецептов и настройки — в снимке экрана ниже. Id бери только из снимка, ничего не выдумывай.
+Все данные — план, «Дома», «Купить», кандидаты рецептов и настройки — в снимке экрана ниже. Id бери только из снимка или из результатов поиска ниже, ничего не выдумывай.
+Настоящих OpenAI-инструментов у тебя нет, но есть текстовые ручки — fence-блоки, которые сервер сам выполнит и вернёт результат следующим сообщением этого же хода (пользователь блоки и результаты не видит, только строку хода «Ищу рецепты…»):
+` + "```search\n{\"queries\":[{...}]}\n```" + ` — поиск рецептов по критериям (можно один запрос объектом без queries или несколько в queries, не больше 4): поля query (текст), cuisine, max_min, labels, meal (breakfast/lunch/dinner/snack), dish_type (soup, main, side, salad, porridge, breakfast, bake, dessert, drink, snack, other), include_ingredients и exclude_ingredients (списки названий продуктов), fiber_min/fiber_max, protein_min/protein_max, kcal_min/kcal_max (на порцию), limit. В этом ответе после блока поиска ничего не предлагай: сначала посмотри результаты.
+` + "```regenerate\n{\"day\":\"YYYY-MM-DD\"}\n```" + ` — сервер сам перестроит один день целиком и покажет человеку карточку предложения; после результата просто объясни текстом, блок proposal не прикладывай.
 Ты ничего не записываешь сам: изменения человек увидит карточкой и запишет их лишь когда нажмёт «Принять». Не говори «готово», пока карточка не принята.
 Чтобы предложить изменения, закончи ответ одним блоком (последним в ответе; после него ничего не пиши):
 ` + "```proposal\n{\"ops\":[...],\"memories\":[...]}\n```" + `
 В блоке только ops и memories, по одному объекту на операцию, с полями её операции:
-plan.set {day, slot, recipe_id}; plan.clear {day, slot}; shop.add {week, name}; shop.set_qty {week, product_key, qty}; shop.hide {week, product_key}; pantry.upsert {name}; pantry.level {pantry_id, level}; feedback.set {recipe_id, stars}. Даты YYYY-MM-DD, week — понедельник.
+plan.set {day, slot, recipe_id}; plan.clear {day, slot}; shop.add {week, name}; shop.set_qty {week, product_key, qty}; shop.hide {week, product_key}; pantry.upsert {name}; pantry.level {pantry_id, level}; feedback.set {recipe_id, stars}. Даты YYYY-MM-DD, week — понедельник. Recipe_id можно брать и из снимка, и из результатов поиска этого хода.
 Если изменений не надо — просто ответь текстом, без блока.
 «кончилось» — pantry.level out и shop.add; «надо купить» — только shop.add. Причины «жирно», «долго», «остро», «не люблю продукт» — это memories, а не правки.
 planner_instructions в снимке (prefs) — пожелания семьи для подбора. Учитывай их при выборе блюд и перестройке плана: они перевешивают разнообразие, но не аллергии, «не ем» и лимиты времени.
@@ -50,7 +78,7 @@ planner_instructions в снимке (prefs) — пожелания семьи �
 	case VoiceScreenShop:
 		base += "\nЭкран «Купить»: «надо купить X» и количества — по умолчанию shop-операции."
 	case VoiceScreenWeek:
-		base += "\nЭкран «Неделя»: вопросы и просьбы про план и готовку («что на ужин», «поставь суп в среду») — plan-операции; когда спрашивают совета — варианты из candidates снимка обычным текстом. Жалоба на блюда дня («два супа подряд», «убери гречку в среду») — правки plan.set/plan.clear по слотам из candidates снимка, по одному на слот."
+		base += "\nЭкран «Неделя»: вопросы и просьбы про план и готовку («что на ужин», «поставь суп в среду») — plan-операции; когда спрашивают совета — варианты из candidates снимка обычным текстом. Жалоба или просьба переделать («не нравится», «перестрой», «убери гречку в среду», «два супа подряд», запрос из поля «Что изменить?»): сначала ```search по критериям жалобы (meal/dish_type затронутых слотов, exclude_ingredients названных продуктов, max_min и границы питания, если они названы), затем закончи ответ блоком ```proposal с plan.set по КАЖДОМУ затронутому слоту — id из снимка и результатов поиска; перестройка всей недели одним proposal допустима (15–21 операция влезет). Целиком один день можно перестроить блоком ```regenerate вместо proposal. Запрос «Что изменить?» всегда заканчивай карточкой (proposal или regenerate), если изменение возможно, а не просто текстом."
 	case VoiceScreenCatalog:
 		base += "\nЭкран «Рецепты»: ответы про рецепты из снимка; feedback-операции — только когда прямо просят оценить или отметить."
 	case VoiceScreenCook:
@@ -86,7 +114,9 @@ func (a *textAnswer) proposalsOf() []string {
 func (a *textAnswer) unterminated() bool { return a.unterminatedKind != "" }
 
 // runTextDialogTurn drives one text-protocol user turn: plain streamed text,
-// one proposal block at most, one correction round on a validation error.
+// up to TextToolMaxRounds search/regenerate tool rounds with ephemeral
+// results, one proposal block at most, one correction round on a validation
+// error.
 func (s *Service) runTextDialogTurn(ctx context.Context, conv *voiceConversation, userText, runID string, emit func(VoiceDialogEvent)) error {
 	var snapshotMsg *agent.Message
 	if fresh, err := s.voiceSnapshot(ctx, conv.userID, conv.workspace, conv.screen, conv.week, conv.recipeID); err == nil && fresh != "" && fresh != conv.snapshot {
@@ -103,8 +133,7 @@ func (s *Service) runTextDialogTurn(ctx context.Context, conv *voiceConversation
 		conv.touch(s.now())
 		return nil
 	}
-	emitNote := func(ans *textAnswer) {
-		note := textProposalErrorNote
+	emitNote := func(ans *textAnswer, note string) {
 		text := ans.visible
 		if strings.TrimSpace(text) != "" {
 			if !strings.HasSuffix(text, "\n") {
@@ -126,12 +155,28 @@ func (s *Service) runTextDialogTurn(ctx context.Context, conv *voiceConversation
 			emit(VoiceDialogEvent{Type: EventTextEnd, MessageID: ans.messageID, RunID: runID})
 		}
 	}
-	for attempt := 0; attempt < 2; attempt++ {
+	// toolRounds counts the executed search/regenerate rounds (bounded by
+	// TextToolMaxRounds); their results ride in extra, an ephemeral part of
+	// this turn's requests that is never stored in the history and never
+	// emitted to the user. correctionUsed allows the one proposal
+	// correction round of the original text protocol.
+	var extra []agent.Message
+	toolRounds := 0
+	correctionUsed := false
+	noteFor := func(ans *textAnswer) string {
+		if ans.unterminatedKind == textBlockSearch || ans.unterminatedKind == textBlockRegenerate {
+			return textToolErrorNote
+		}
+		return textProposalErrorNote
+	}
+	for {
 		if ctx.Err() != nil {
 			emitRunError(emit, ctx.Err())
 			return ctx.Err()
 		}
-		ans, err := s.collectTextDialogAnswer(ctx, conv.textHistory(snapshotMsg), runID, emit)
+		messages := conv.textHistory(snapshotMsg)
+		messages = append(messages, extra...)
+		ans, err := s.collectTextDialogAnswer(ctx, messages, runID, emit)
 		if err != nil {
 			endTextSoft(ans, emit)
 			if ctx.Err() != nil {
@@ -142,17 +187,42 @@ func (s *Service) runTextDialogTurn(ctx context.Context, conv *voiceConversation
 			return err
 		}
 		proposals := ans.proposalsOf()
+		var toolBlocks []textBlock
+		for _, b := range ans.blocks {
+			if b.Kind == textBlockSearch || b.Kind == textBlockRegenerate {
+				toolBlocks = append(toolBlocks, b)
+			}
+		}
 		empty := strings.TrimSpace(ans.visible) == "" && len(ans.blocks) == 0 && !ans.unterminated()
-		if empty && attempt == 0 {
+		if empty && toolRounds == 0 && !correctionUsed {
 			err := voiceErr(VoiceAgentDis)
 			emitRunError(emit, err)
 			return err
 		}
 		if ans.unterminated() || len(proposals) > 1 || empty {
-			emitNote(ans)
+			emitNote(ans, noteFor(ans))
 			endText(ans)
 			conv.appendMessage(agent.Message{Role: "assistant", Content: ans.visible})
 			return finish()
+		}
+		if len(toolBlocks) > 0 {
+			if toolRounds >= TextToolMaxRounds {
+				emitNote(ans, textToolErrorNote)
+				endText(ans)
+				conv.appendMessage(agent.Message{Role: "assistant", Content: ans.visible})
+				return finish()
+			}
+			// Execute the fenced tools through the same service methods
+			// (and safety filters) as the OpenAI tools, feed the compact
+			// results back ephemerally and continue the turn. A proposal
+			// block in the same answer is not created yet: the model
+			// re-emits it next round with ids from the results.
+			endText(ans)
+			conv.appendMessage(agent.Message{Role: "assistant", Content: ans.visible})
+			result := s.executeTextToolBlocks(ctx, conv, userText, toolBlocks, runID, emit)
+			extra = append(extra, agent.Message{Role: "user", Content: result})
+			toolRounds++
+			continue
 		}
 		if len(proposals) == 0 {
 			endText(ans)
@@ -167,21 +237,22 @@ func (s *Service) runTextDialogTurn(ctx context.Context, conv *voiceConversation
 			return hardErr
 		}
 		if reason == textProposalMalformed {
-			emitNote(ans)
+			emitNote(ans, textProposalErrorNote)
 			endText(ans)
 			conv.appendMessage(agent.Message{Role: "assistant", Content: ans.visible})
 			return finish()
 		}
-		if reason != "" && attempt == 0 {
+		if reason != "" && !correctionUsed {
 			// One correction round: the exact validation error back to the
 			// model, as in the one-shot voice flow.
+			correctionUsed = true
 			endText(ans)
 			conv.appendMessage(agent.Message{Role: "assistant", Content: ans.visible})
 			conv.appendMessage(agent.Message{Role: "user", Content: "Предыдущий ответ отклонён: " + reason + ". Исправь ошибку, ответь текстом и при необходимости заверши ответ блоком ```proposal по схеме."})
 			continue
 		}
 		if reason != "" {
-			emitNote(ans)
+			emitNote(ans, textProposalErrorNote)
 			endText(ans)
 			conv.appendMessage(agent.Message{Role: "assistant", Content: ans.visible})
 			return finish()
@@ -192,7 +263,137 @@ func (s *Service) runTextDialogTurn(ctx context.Context, conv *voiceConversation
 		emit(VoiceDialogEvent{Type: EventCustom, Name: CustomProposal, Value: proposal})
 		return finish()
 	}
-	return finish()
+}
+
+// executeTextToolBlocks runs the search/regenerate blocks of one model
+// answer through the same service methods as the OpenAI tools
+// (execRecipeSearch over SearchRecipes, food_plan_regenerate_day over
+// ProposeRegenerateDay) and returns the aggregate result message to feed
+// back to the model. Progress rides the existing TOOL_CALL_START/END
+// events (the web sheet labels food_recipe_search «Ищу рецепты»); a
+// regenerate proposal is emitted as the usual CUSTOM proposal card at once.
+// Malformed blocks become error results the model can correct next round —
+// they never reach the user-visible text.
+func (s *Service) executeTextToolBlocks(ctx context.Context, conv *voiceConversation, userText string, blocks []textBlock, runID string, emit func(VoiceDialogEvent)) string {
+	call := &voiceToolCall{
+		svc: s, conv: conv, userText: userText,
+		screen: conv.screen, week: conv.week,
+		userID: conv.userID, workspace: conv.workspace,
+	}
+	var parts []string
+	executed := blocks
+	if len(executed) > textToolMaxBlocksPerAnswer {
+		parts = append(parts, fmt.Sprintf("[search/regenerate] В этом ответе блоков больше %d — выполнила только первые.", textToolMaxBlocksPerAnswer))
+		executed = executed[:textToolMaxBlocksPerAnswer]
+	}
+	toolEvent := func(name string, run func() (string, *Proposal)) string {
+		id := uuid.NewString()
+		emit(VoiceDialogEvent{Type: EventToolCallStart, ToolCallID: id, ToolName: name, RunID: runID})
+		result, proposal := run()
+		emit(VoiceDialogEvent{Type: EventToolCallEnd, ToolCallID: id, ToolName: name, RunID: runID})
+		if proposal != nil {
+			emit(VoiceDialogEvent{Type: EventCustom, Name: CustomProposal, Value: *proposal})
+		}
+		return result
+	}
+	for _, b := range executed {
+		if ctx.Err() != nil {
+			break
+		}
+		switch b.Kind {
+		case textBlockSearch:
+			queries, err := parseTextSearchQueries(b.Payload)
+			if err != nil {
+				result := toolEvent("food_recipe_search", func() (string, *Proposal) {
+					return compactVoiceResult(map[string]any{"error": "Блок search не читается: " + err.Error()}), nil
+				})
+				parts = append(parts, "[search] "+result)
+				continue
+			}
+			if len(queries) > textSearchMaxQueries {
+				parts = append(parts, fmt.Sprintf("[search] Запросов больше %d — выполнила только первые.", textSearchMaxQueries))
+				queries = queries[:textSearchMaxQueries]
+			}
+			if len(queries) == 0 {
+				parts = append(parts, `[search] {"error":"В блоке search нет ни одного запроса."}`)
+				continue
+			}
+			for i, q := range queries {
+				q := q
+				result := toolEvent("food_recipe_search", func() (string, *Proposal) {
+					out, err := s.execRecipeSearch(ctx, call, q, 6, 10)
+					if err != nil {
+						return compactVoiceResult(map[string]any{"error": err.Error()}), nil
+					}
+					return out, nil
+				})
+				parts = append(parts, fmt.Sprintf("[search %d] %s", i+1, result))
+			}
+		case textBlockRegenerate:
+			result := toolEvent("food_plan_regenerate_day", func() (string, *Proposal) {
+				out, proposal, err := s.runVoiceTool(ctx, call, "food_plan_regenerate_day", json.RawMessage(b.Payload))
+				if err != nil {
+					return compactVoiceResult(map[string]any{"error": err.Error()}), nil
+				}
+				return out, proposal
+			})
+			parts = append(parts, "[regenerate] "+result)
+		}
+	}
+	joined := strings.Join(parts, "\n")
+	if len([]rune(joined)) > textToolResultMaxRunes {
+		joined = truncRunes(joined, textToolResultMaxRunes) + "\n[результат обрезан]"
+	}
+	return "[Результаты инструментов из блоков search/regenerate (пользователь их не видит; бери id рецептов оттуда и из снимка, ничего не выдумывай):\n" +
+		joined +
+		"\nТеперь ответь снова по-русски: если нужна карточка — заверши ответ блоком ```proposal с id из снимка или результатов поиска; если regenerate уже создал карточку — просто объясни текстом.]"
+}
+
+// parseTextSearchQueries strictly decodes one ```search payload: either
+// {"queries":[{...},...]}, one criteria object, or a bare array of them.
+// Unknown fields are an error (the model can correct it next round).
+func parseTextSearchQueries(payload string) ([]recipeSearchArgs, error) {
+	trimmed := strings.TrimSpace(payload)
+	if trimmed == "" {
+		return nil, errors.New("пустой блок")
+	}
+	decodeOne := func(raw string, out any) error {
+		dec := json.NewDecoder(bytes.NewReader([]byte(raw)))
+		dec.DisallowUnknownFields()
+		if err := dec.Decode(out); err != nil {
+			return err
+		}
+		if dec.More() {
+			return errors.New("лишние данные после JSON")
+		}
+		return nil
+	}
+	if strings.HasPrefix(trimmed, "[") {
+		var queries []recipeSearchArgs
+		if err := decodeOne(trimmed, &queries); err != nil {
+			return nil, err
+		}
+		return queries, nil
+	}
+	var wrapper struct {
+		Queries []json.RawMessage `json:"queries"`
+	}
+	if err := decodeOne(trimmed, &wrapper); err == nil && wrapper.Queries != nil {
+		queries := make([]recipeSearchArgs, 0, len(wrapper.Queries))
+		for _, raw := range wrapper.Queries {
+			var q recipeSearchArgs
+			if err := decodeVoiceToolArgs(raw, &q); err != nil {
+				return nil, err
+			}
+			queries = append(queries, q)
+		}
+		return queries, nil
+	}
+	var single recipeSearchArgs
+	if err := decodeOne(trimmed, &single); err != nil {
+		return nil, err
+	}
+	return []recipeSearchArgs{single}, nil
 }
 
 func endTextSoft(ans *textAnswer, emit func(VoiceDialogEvent)) {

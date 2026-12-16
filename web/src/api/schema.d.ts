@@ -1540,7 +1540,8 @@ export interface paths {
          * Parse a receipt QR code into basic products for «Дома»
          * @description Resolves a raw receipt QR payload through public operator portals
          *     without API tokens: Russian fiscal receipts via consumer.1-ofd.ru and
-         *     check.ofd.ru, Kazakh receipts via consumer.oofd.kz and ofd1.kz. Every
+         *     check.ofd.ru, Kazakh receipts via consumer.oofd.kz, ofd1.kz and Wipon
+         *     (app.kassa.wipon.kz). Every
          *     line item is matched to the approved reference ingredient dictionary;
          *     sweets, drinks, household goods, pet food and other non-cooking lines
          *     are filtered out, and the remaining base products are returned with
@@ -3807,7 +3808,7 @@ export interface components {
         };
         /** @description Raw payload of a receipt QR code. */
         FoodReceiptParseRequest: {
-            /** @description Text decoded from the receipt QR code (Russian fiscal string or Kazakh oofd.kz/ofd1.kz link). */
+            /** @description Text decoded from the receipt QR code (Russian fiscal string or Kazakh oofd.kz/ofd1.kz/wipon.kz link). */
             qr: string;
         };
         /** @description One basic cooking product parsed from a receipt, ready for review. */

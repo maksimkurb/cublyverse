@@ -195,3 +195,13 @@ export function IconMic(props: IconProps) {
     </Icon>
   );
 }
+
+/** Receipt with a barcode for the «Сканировать чек» FAB. */
+export function IconReceiptScan(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M6 3h12v18l-3-1.5-3 1.5-3-1.5L6 21Z" />
+      <path d="M9 8v5M12 8v5M15 8v5" />
+    </Icon>
+  );
+}

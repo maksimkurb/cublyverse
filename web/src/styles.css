@@ -103,10 +103,13 @@
   --z-toast: 80;
   --z-lightbox: 90;
 
-  /* Voice FAB of the food shell: 56px round button, 16px from the edge and
+  /* Food shell FAB stack: 56px voice mic in the corner, compact 44px
+     receipt-scan button above it with an 8px gap; 16px from the edge and
      from the bottom tab bar (the .cv-nav box is 76px + safe-area tall). */
   --food-fab-size: 56px;
+  --food-fab-scan-size: 44px;
   --food-fab-gap: 16px;
+  --food-fab-stack-gap: 8px;
   --food-tabbar-height: 76px;
 
   --font-display: "Unbounded", "Onest", system-ui, sans-serif;
@@ -2302,14 +2305,15 @@ a.wish-link:focus-visible {
 
 /* Floating week cluster: fixed above the app tab bar (the .cv-nav box is
    76px + safe-area tall), below the cook screen and the sheets. It carries
-   the week menu and the day-comment button; the voice FAB of the food shell
-   sits below it in the same corner (see .food-voice-fab), so the cluster is
-   lifted by the FAB size plus its gap. */
+   the week menu and the day-comment button; the FAB stack of the food shell
+   (receipt scan above the voice mic) sits below it in the same corner, so
+   the cluster is lifted by both FAB sizes plus their gaps. */
 .food-cluster {
   position: fixed;
   right: var(--food-fab-gap);
   bottom: calc(
-    var(--food-tabbar-height) + env(safe-area-inset-bottom) + var(--food-fab-gap) + var(--food-fab-size) + 10px
+    var(--food-tabbar-height) + env(safe-area-inset-bottom) + var(--food-fab-gap) + var(--food-fab-size) +
+      var(--food-fab-stack-gap) + var(--food-fab-scan-size) + 10px
   );
   z-index: var(--z-cluster);
   display: flex;
@@ -2350,25 +2354,54 @@ a.wish-link:focus-visible {
   z-index: var(--z-fab);
 }
 
+/* Receipt-scan FAB: compact round surface button stacked directly above the
+   voice mic (8px gap) in the same corner. It is not tied to the voice flag,
+   so it is there even when the mic is not; without the mic it takes the
+   corner slot itself. */
+.food-receipt-fab {
+  position: fixed;
+  right: var(--food-fab-gap);
+  bottom: calc(
+    var(--food-tabbar-height) + env(safe-area-inset-bottom) + var(--food-fab-gap) + var(--food-fab-size) +
+      var(--food-fab-stack-gap)
+  );
+  z-index: var(--z-fab);
+}
+
+body:not(:has(.food-voice-fab)) .food-receipt-fab {
+  bottom: calc(var(--food-tabbar-height) + env(safe-area-inset-bottom) + var(--food-fab-gap));
+}
+
 @media (min-width: 860px) {
   .food-voice-fab {
     right: 24px;
     bottom: 24px;
   }
 
+  .food-receipt-fab {
+    right: 24px;
+    bottom: calc(24px + var(--food-fab-size) + var(--food-fab-stack-gap));
+  }
+
+  body:not(:has(.food-voice-fab)) .food-receipt-fab {
+    bottom: 24px;
+  }
+
   .food-cluster {
-    bottom: calc(24px + var(--food-fab-size) + 10px);
+    bottom: calc(24px + var(--food-fab-size) + var(--food-fab-stack-gap) + var(--food-fab-scan-size) + 10px);
   }
 }
 
-/* Food screens reserve room for the FAB so the last list row is never under
-   it; the week adds the height of its cluster above the FAB. */
+/* Food screens reserve room for the FAB stack so the last list row is never
+   under it; the week adds the height of its cluster above the stack. */
 .food-page {
-  padding-bottom: calc(var(--food-fab-size) + var(--food-fab-gap));
+  padding-bottom: calc(
+    var(--food-fab-size) + var(--food-fab-stack-gap) + var(--food-fab-scan-size) + var(--food-fab-gap)
+  );
 }
 
 .food-week {
-  padding-bottom: 116px;
+  padding-bottom: 168px;
 }
 
 /* Voice FAB: round primary mic button; hidden by the shell on scroll down. */
@@ -2396,6 +2429,34 @@ a.wish-link:focus-visible {
   opacity: 0;
   pointer-events: none;
   transform: translateY(calc(var(--food-fab-size) + var(--food-fab-gap)));
+}
+
+/* Receipt-scan FAB: compact surface button, hidden by the shell on scroll
+   down together with the mic. */
+.food-scan-fab {
+  display: grid;
+  place-items: center;
+  width: var(--food-fab-scan-size);
+  height: var(--food-fab-scan-size);
+  padding: 0;
+  border: var(--border);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--lift);
+  transition:
+    transform 160ms ease,
+    opacity 160ms ease;
+}
+
+.food-scan-fab:disabled {
+  opacity: 0.45;
+}
+
+.food-scan-fab--hidden {
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(calc(var(--food-fab-scan-size) + var(--food-fab-stack-gap)));
 }
 
 /* Live agent activity feed of the voice sheet. */
@@ -3875,12 +3936,15 @@ a.wish-link:focus-visible {
 }
 
 /* Group headers inside the dense lists: sticky while their group scrolls,
-   with the position count drawn by CSS (the heading text stays clean). */
+   with the position count drawn by CSS (the heading text stays clean).
+   The z-index must stay below --z-nav: the bottom tab bar is positioned
+   too, and a heading above it would paint over the nav while scrolling.
+   z-index 0 still keeps the heading above plain list rows. */
 .food-shop .page__subtitle,
 .food-pantry .page__subtitle {
   position: sticky;
   top: 0;
-  z-index: 2;
+  z-index: 0;
   margin: 2px 0;
   padding: 6px 2px;
   background: var(--bg);
@@ -3998,11 +4062,6 @@ a.wish-link:focus-visible {
 }
 
 .food-shop__recipes {
-  display: flex;
-  justify-content: flex-start;
-}
-
-.food-pantry__scan {
   display: flex;
   justify-content: flex-start;
 }
@@ -4931,11 +4990,12 @@ a.wish-link:focus-visible {
   line-height: 1;
 }
 
-/* On food screens the voice FAB owns the bottom-right corner: toasts stack
-   above it instead of under it. */
-body:has(.food-voice-fab) .cv-toasts {
+/* On food screens the FAB stack (receipt scan above the voice mic) owns the
+   bottom-right corner: toasts stack above it instead of under it. */
+body:has(.food-receipt-fab) .cv-toasts {
   bottom: calc(
-    var(--food-tabbar-height) + env(safe-area-inset-bottom) + var(--food-fab-gap) + var(--food-fab-size) + 4px
+    var(--food-tabbar-height) + env(safe-area-inset-bottom) + var(--food-fab-gap) + var(--food-fab-size) +
+      var(--food-fab-stack-gap) + var(--food-fab-scan-size) + 4px
   );
 }
 
@@ -4948,8 +5008,8 @@ body:has(.food-voice-fab) .cv-toasts {
     margin: 0;
   }
 
-  body:has(.food-voice-fab) .cv-toasts {
-    bottom: 88px;
+  body:has(.food-receipt-fab) .cv-toasts {
+    bottom: 136px;
   }
 }
 
@@ -5634,13 +5694,15 @@ button.cv-row:active {
   }
 }
 
-/* The sticky recipe dock would sit permanently under the voice FAB at the
+/* The sticky recipe dock would sit permanently under the FAB stack at the
    bottom-right corner; reserve the FAB column so «В план» stays visible. */
+body:has(.food-receipt-fab) .food-recipeview .food-dock,
 body:has(.food-voice-fab) .food-recipeview .food-dock {
   padding-right: calc(var(--food-fab-size) + var(--food-fab-gap) + 8px);
 }
 
 @media (min-width: 860px) {
+  body:has(.food-receipt-fab) .food-recipeview .food-dock,
   body:has(.food-voice-fab) .food-recipeview .food-dock {
     padding-right: calc(24px + var(--food-fab-size) + 8px);
   }

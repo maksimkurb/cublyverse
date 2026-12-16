@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import type { FoodIngredientRef, FoodPantryItem } from "../../api/client";
 import { describeApiError } from "../../api/errors";
@@ -28,8 +28,6 @@ import {
 } from "./lists";
 import { countQueuedOps, enqueueFoodOp, flushFoodQueue, isRowDeletedError, OFFLINE_MARKS_TEXT, OFFLINE_QUEUE_TEXT, type StoredFoodOp } from "./offline";
 import { browserTimeZone, formatQtyTimes, zonedToday } from "./week";
-
-const ReceiptScanner = lazy(() => import("./ReceiptScanner").then((m) => ({ default: m.ReceiptScanner })));
 
 type Level = "have" | "low" | "out";
 
@@ -417,7 +415,6 @@ export function PantryPanel({ workspaceId }: { workspaceId: string }) {
   const [message, setMessage] = useState<string | null>(null);
   const [queued, setQueued] = useState(0);
   const [editing, setEditing] = useState<FoodPantryItem | null>(null);
-  const [scanning, setScanning] = useState(false);
 
   async function runStored(op: StoredFoodOp): Promise<unknown> {
     if (op.kind === "pantry.adjust") {
@@ -508,11 +505,6 @@ export function PantryPanel({ workspaceId }: { workspaceId: string }) {
   return (
     <div className="food-pantry">
       <AddPantryForm workspaceId={workspaceId} online={online} onQueued={setMessage} />
-      <div className="food-pantry__scan">
-        <Button size="s" disabled={!online} onClick={() => setScanning(true)}>
-          Сканировать чек
-        </Button>
-      </div>
       {!online && <p className="page__state">{OFFLINE_MARKS_TEXT}</p>}
       {queued > 0 && (
         <Notice title={`В очереди: ${queued}`}>
@@ -556,11 +548,6 @@ export function PantryPanel({ workspaceId }: { workspaceId: string }) {
         ))}
       {editing && (
         <EditPantrySheet workspaceId={workspaceId} item={editing} online={online} onClose={() => setEditing(null)} onQueued={setMessage} />
-      )}
-      {scanning && (
-        <Suspense fallback={null}>
-          <ReceiptScanner workspaceId={workspaceId} onClose={() => setScanning(false)} />
-        </Suspense>
       )}
     </div>
   );

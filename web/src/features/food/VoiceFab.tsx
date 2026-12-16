@@ -49,8 +49,11 @@ export function reduceVoiceFabScroll(state: VoiceFabScrollState, scrollY: number
   return state;
 }
 
-/** Tracks the shell FAB visibility from the window scroll position. */
-function useVoiceFabHidden(): boolean {
+/**
+ * Tracks the shell FAB visibility from the window scroll position. Shared by
+ * the voice mic and the receipt-scan FAB so they hide and return together.
+ */
+export function useVoiceFabHidden(): boolean {
   const [state, setState] = useState<VoiceFabScrollState>(() => ({
     hidden: false,
     anchorY: typeof window === "undefined" ? 0 : window.scrollY,

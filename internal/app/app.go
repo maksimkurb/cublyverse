@@ -20,6 +20,7 @@ import (
 	"github.com/maksimkurb/cublyverse/internal/features/craft/catalog"
 	"github.com/maksimkurb/cublyverse/internal/features/food"
 	"github.com/maksimkurb/cublyverse/internal/features/food/agent"
+	"github.com/maksimkurb/cublyverse/internal/features/food/receipt"
 	"github.com/maksimkurb/cublyverse/internal/features/food/urlimport"
 	"github.com/maksimkurb/cublyverse/internal/features/reminders"
 	"github.com/maksimkurb/cublyverse/internal/httpapi"
@@ -147,7 +148,8 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 	}
 	foodService := food.New(st, workspaces, food.WithDelivery(delivery), food.WithNotifier(food.NewPgNotifier(st)),
 		food.WithMarkupEnricher(enrich, cfg.Food.EnrichDailyLimit), food.WithResolver(enrich, cfg.Food.ImportSync), food.WithVoice(voiceSTT, voiceChat), food.WithVoiceToolsProtocol(cfg.Food.AgentTools), food.WithPlanner(planner), food.WithWebAppURL(webAppURL),
-		food.WithURLImport(urlimport.NewFetcher(), importBrowser, planner))
+		food.WithURLImport(urlimport.NewFetcher(), importBrowser, planner),
+		food.WithReceipts(receipt.NewClient(receipt.Options{UserAgent: cfg.Food.ImportUserAgent})))
 	for _, opt := range foodOpts {
 		opt(foodService)
 	}

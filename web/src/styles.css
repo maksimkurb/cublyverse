@@ -4002,6 +4002,86 @@ a.wish-link:focus-visible {
   justify-content: flex-start;
 }
 
+.food-pantry__scan {
+  display: flex;
+  justify-content: flex-start;
+}
+
+.food-receipt {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.food-receipt__camera {
+  position: relative;
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  border-radius: 10px;
+  background: var(--bg-soft, #e9ecef);
+}
+
+.food-receipt__video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.food-receipt__camera-hint {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 12px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.food-receipt__file {
+  display: none;
+}
+
+.food-receipt__manual {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.food-receipt__meta {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.food-receipt__list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.food-receipt__rowhead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.food-receipt__name {
+  font-weight: 600;
+}
+
+.food-receipt__raw {
+  font-weight: 400;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.food-receipt__rowfields {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 8px;
+  margin-top: 6px;
+}
+
 .food-pantry__addrow {
   display: grid;
   grid-template-columns: 1fr 1fr;

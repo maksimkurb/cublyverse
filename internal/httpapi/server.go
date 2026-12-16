@@ -180,6 +180,10 @@ type FoodService interface {
 	// Shared shopping list (WebApp rework): the export text through the bot
 	// to every member of the space, with the name of who shared it.
 	ShareShoppingList(ctx context.Context, userID, workspaceID, week string) (food.ShareResult, error)
+	// Receipt QR parsing into basic cooking products and adding the reviewed
+	// ones to "Дома".
+	ParseReceipt(ctx context.Context, userID, workspaceID, rawQR string) (food.ReceiptParseResult, error)
+	ApplyReceiptItems(ctx context.Context, userID, workspaceID string, items []food.ReceiptApplyItem) (food.ReceiptApplyResult, error)
 	// Proposals (F9-2): agent suggestions that a person confirms.
 	CreateProposal(ctx context.Context, userID, workspaceID string, in food.ProposalInput) (food.Proposal, error)
 	ListProposals(ctx context.Context, userID, workspaceID, status string) ([]food.Proposal, error)

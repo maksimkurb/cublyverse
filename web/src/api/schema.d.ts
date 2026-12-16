@@ -1521,6 +1521,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{id}/food/pantry/receipt/parse": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Parse a receipt QR code into basic products for «Дома»
+         * @description Resolves a raw receipt QR payload through public operator portals
+         *     without API tokens: Russian fiscal receipts via consumer.1-ofd.ru and
+         *     check.ofd.ru, Kazakh receipts via consumer.oofd.kz and ofd1.kz. Every
+         *     line item is matched to the approved reference ingredient dictionary;
+         *     sweets, drinks, household goods, pet food and other non-cooking lines
+         *     are filtered out, and the remaining base products are returned with
+         *     quantities for review. Nothing is stored by this call. Session only: a
+         *     personal access token gets `403`.
+         */
+        post: operations["parseFoodReceipt"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{id}/food/pantry/receipt/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add reviewed receipt products to «Дома»
+         * @description Adds the reviewed products of a parsed receipt to the pantry. An
+         *     existing row of the same ingredient in the same place receives the
+         *     quantity (summed when the units are equal or convertible to grams),
+         *     otherwise a new row is created with the place and shelf date derived
+         *     from the ingredient. Every item is validated before anything is
+         *     written. Session only: a personal access token gets `403`.
+         */
+        post: operations["applyFoodReceipt"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspaces/{id}/food/pantry/{pid}": {
         parameters: {
             query?: never;
@@ -3735,6 +3799,65 @@ export interface components {
              * @description Default today plus `default_shelf_days`.
              */
             expires_on?: string;
+        };
+        /** @description Raw payload of a receipt QR code. */
+        FoodReceiptParseRequest: {
+            /** @description Text decoded from the receipt QR code (Russian fiscal string or Kazakh oofd.kz/ofd1.kz link). */
+            qr: string;
+        };
+        /** @description One basic cooking product parsed from a receipt, ready for review. */
+        FoodReceiptItem: {
+            /** @description Reference ingredient matched in the approved dictionary. */
+            ingredient_id: string;
+            /** @description Canonical ingredient name to store in "Дома". */
+            name: string;
+            /** @description Product line as written in the receipt. */
+            raw_name: string;
+            /**
+             * Format: double
+             * @description Quantity parsed from the receipt.
+             */
+            qty: number;
+            /** @description Canonical unit code of `qty` (`pcs`, `kg`, `g`, `l`, `ml`). */
+            unit: string;
+        };
+        /** @description Basic cooking products found in one receipt. */
+        FoodReceiptParse: {
+            /** @description Merchant name when the operator portal provides it. */
+            merchant: string;
+            /** @description Receipt date/time as reported by the operator portal (may be empty). */
+            date: string;
+            /**
+             * Format: double
+             * @description Receipt total, if known.
+             */
+            total: number | null;
+            /** @description Matched basic cooking products with quantities. */
+            items: components["schemas"]["FoodReceiptItem"][];
+            /** @description Receipt lines ignored as non-basic, non-cooking or unmatched. */
+            skipped: number;
+        };
+        /** @description One reviewed receipt product to add to "Дома". */
+        FoodReceiptApplyItem: {
+            /** @description Reference ingredient to add. */
+            ingredient_id: string;
+            /**
+             * Format: double
+             * @description Quantity to add; absent or null leaves an existing quantity unchanged.
+             */
+            qty?: number | null;
+            /** @description Unit code of `qty` (`pcs`, `kg`, `g`, `l`, `ml`, ...). */
+            unit?: string | null;
+        };
+        /** @description Reviewed receipt products to add to "Дома". */
+        FoodReceiptApply: {
+            /** @description Selected products with their quantities. */
+            items: components["schemas"]["FoodReceiptApplyItem"][];
+        };
+        /** @description Outcome of adding reviewed receipt products to "Дома". */
+        FoodReceiptApplyResult: {
+            /** @description Number of pantry rows created or updated. */
+            saved: number;
         };
         /** @description Fields to change; an absent field stays as it is. */
         FoodPantryPatch: {
@@ -9344,6 +9467,90 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+        };
+    };
+    parseFoodReceipt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FoodReceiptParseRequest"];
+            };
+        };
+        responses: {
+            /** @description Basic products found in the receipt. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoodReceiptParse"];
+                };
+            };
+            /** @description The QR payload is empty, unrecognised or the receipt was not found or could not be fetched. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    applyFoodReceipt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FoodReceiptApply"];
+            };
+        };
+        responses: {
+            /** @description How many pantry rows were created or updated. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoodReceiptApplyResult"];
+                };
+            };
+            /** @description Empty list, unknown ingredient, negative quantity or bad unit. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
         };
     };
     deleteFoodPantryItem: {

@@ -154,6 +154,7 @@ func proposalRowToAPI(row db.FoodProposal, authorName string) (Proposal, error) 
 	if ops == nil {
 		ops = []ProposalOp{}
 	}
+	ops = normalizeProposalOpsQty(ops)
 	var memories []ProposalMemory
 	if err := json.Unmarshal(row.Memories, &memories); err != nil {
 		return Proposal{}, fmt.Errorf("decode proposal memories: %w", err)
@@ -495,6 +496,7 @@ func (s *Service) CreateProposal(ctx context.Context, userID, workspaceID string
 	if err := s.validateProposalOps(ctx, wid, in.Ops, in.Memories); err != nil {
 		return Proposal{}, err
 	}
+	in.Ops = normalizeProposalOpsQty(in.Ops)
 	n, err := s.st.Queries().CountFoodPendingByAuthor(ctx, db.CountFoodPendingByAuthorParams{WorkspaceID: wid, UserID: uid})
 	if err != nil {
 		return Proposal{}, fmt.Errorf("count pending proposals: %w", err)

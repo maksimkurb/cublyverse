@@ -594,10 +594,10 @@ type foodProposalOp struct {
 	ExpectRecipeID *string `json:"expect_recipe_id,omitempty" jsonschema:"что было в слоте (id или null); пусто — не проверять"`
 	// shop.add / shop.set_qty / shop.hide
 	Week         *string  `json:"week,omitempty" jsonschema:"понедельник недели YYYY-MM-DD для shop.*"`
-	Name         *string  `json:"name,omitempty" jsonschema:"название для shop.add и pantry.upsert"`
+	Name         *string  `json:"name,omitempty" jsonschema:"название продукта без количества и веса («Картофель», не «Картофель 3шт») для shop.add и pantry.upsert"`
 	IngredientID *string  `json:"ingredient_id,omitempty" jsonschema:"id продукта справочника"`
-	Qty          *float64 `json:"qty,omitempty" jsonschema:"количество, 0 или больше"`
-	Unit         *string  `json:"unit,omitempty" jsonschema:"единица (g, kg, ml, l, pcs, tbsp, tsp, glass, pinch, clove, bunch, can, pack, packet, box, head, bottle, drop, slice, sprig)"`
+	Qty          *float64 `json:"qty,omitempty" jsonschema:"количество числом (три → 3) отдельно от названия, 0 или больше"`
+	Unit         *string  `json:"unit,omitempty" jsonschema:"единица: pcs для штук, g, kg, ml, l, tbsp, tsp, glass, pinch, clove, bunch, can, pack, packet, box, head, bottle, drop, slice, sprig"`
 	ProductKey   *string  `json:"product_key,omitempty" jsonschema:"ключ продукта для shop.set_qty и shop.hide"`
 	Hidden       *bool    `json:"hidden,omitempty" jsonschema:"скрыть строку (только чтение операции, всегда true)"`
 	// pantry.upsert / pantry.level

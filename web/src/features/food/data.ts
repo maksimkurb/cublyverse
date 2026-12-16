@@ -226,6 +226,19 @@ export function useAddFoodShoppingRecipes() {
   });
 }
 
+/** Parses a receipt QR code into basic cooking products for «Дома». */
+export function useParseFoodReceipt() {
+  return $api.useMutation("post", "/workspaces/{id}/food/pantry/receipt/parse");
+}
+
+/** Adds reviewed receipt products to «Дома». */
+export function useApplyFoodReceipt() {
+  const queryClient = useQueryClient();
+  return $api.useMutation("post", "/workspaces/{id}/food/pantry/receipt/apply", {
+    onSuccess: () => invalidateFood(queryClient),
+  });
+}
+
 /** «Дома» rows of the space, grouped by place on the screen. */
 export function useFoodPantry(spaceId: string) {
   return $api.useQuery(

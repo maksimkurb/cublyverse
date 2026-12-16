@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 
 import type { FoodIngredientRef, FoodPantryItem } from "../../api/client";
 import { describeApiError } from "../../api/errors";
@@ -27,7 +27,9 @@ import {
   LOCATION_NAMES,
 } from "./lists";
 import { countQueuedOps, enqueueFoodOp, flushFoodQueue, isRowDeletedError, OFFLINE_MARKS_TEXT, OFFLINE_QUEUE_TEXT, type StoredFoodOp } from "./offline";
-import { browserTimeZone, formatNeed, zonedToday } from "./week";
+import { browserTimeZone, formatQtyTimes, zonedToday } from "./week";
+
+const ReceiptScanner = lazy(() => import("./ReceiptScanner").then((m) => ({ default: m.ReceiptScanner })));
 
 type Level = "have" | "low" | "out";
 
@@ -52,7 +54,7 @@ function PantryRow({ item, today, actions }: { item: FoodPantryItem; today: stri
       <div className="food-pantry__main">
         <button type="button" className="food-pantry__text" aria-label={`Изменить: ${item.name}`} onClick={() => actions.onEdit(item)}>
           <span className="food-pantry__name">{item.name}</span>
-          <span className="food-pantry__qty">{formatNeed(item.qty, item.unit)}</span>
+          <span className="food-pantry__qty">{formatQtyTimes(item.qty, item.unit)}</span>
         </button>
         <button
           type="button"
@@ -190,7 +192,7 @@ function EditPantrySheet({
   const stepperNum = qty.trim() === "" ? null : Number(qty.trim().replace(",", "."));
   const stepperLabel =
     stepperNum !== null && Number.isFinite(stepperNum) && stepperNum >= 0
-      ? formatNeed(stepperNum, unit || null)
+      ? formatQtyTimes(stepperNum, unit || null)
       : qty.trim() === ""
         ? "без количества"
         : qty.trim();
@@ -387,7 +389,7 @@ function AddPantryForm({
                 <span className="pill">ожидает отправки</span>
               </div>
               <p className="food-pantry__meta">
-                Есть · {formatNeed(item.qty, item.unit)}
+                Есть · {formatQtyTimes(item.qty, item.unit)}
               </p>
             </li>
           ))}
@@ -415,6 +417,7 @@ export function PantryPanel({ workspaceId }: { workspaceId: string }) {
   const [message, setMessage] = useState<string | null>(null);
   const [queued, setQueued] = useState(0);
   const [editing, setEditing] = useState<FoodPantryItem | null>(null);
+  const [scanning, setScanning] = useState(false);
 
   async function runStored(op: StoredFoodOp): Promise<unknown> {
     if (op.kind === "pantry.adjust") {
@@ -505,6 +508,11 @@ export function PantryPanel({ workspaceId }: { workspaceId: string }) {
   return (
     <div className="food-pantry">
       <AddPantryForm workspaceId={workspaceId} online={online} onQueued={setMessage} />
+      <div className="food-pantry__scan">
+        <Button size="s" disabled={!online} onClick={() => setScanning(true)}>
+          Сканировать чек
+        </Button>
+      </div>
       {!online && <p className="page__state">{OFFLINE_MARKS_TEXT}</p>}
       {queued > 0 && (
         <Notice title={`В очереди: ${queued}`}>
@@ -548,6 +556,11 @@ export function PantryPanel({ workspaceId }: { workspaceId: string }) {
         ))}
       {editing && (
         <EditPantrySheet workspaceId={workspaceId} item={editing} online={online} onClose={() => setEditing(null)} onQueued={setMessage} />
+      )}
+      {scanning && (
+        <Suspense fallback={null}>
+          <ReceiptScanner workspaceId={workspaceId} onClose={() => setScanning(false)} />
+        </Suspense>
       )}
     </div>
   );

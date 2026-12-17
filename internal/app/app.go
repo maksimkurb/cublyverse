@@ -239,7 +239,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 		Food:         foodService,
 		FoodHub:      foodHub,
 		FoodVoice:    cfg.Food.VoiceEnabled(),
-		LiveKitVoice: cfg.LiveKit.Configured(),
+		LiveKitVoice: cfg.LiveKit.Configured() && cfg.Food.Agent.Configured(),
 		MCP:          mcpServer.Handler(),
 	})
 

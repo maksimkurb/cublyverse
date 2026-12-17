@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/maksimkurb/cublyverse/internal/features/food"
+	"github.com/maksimkurb/cublyverse/internal/features/food/agent"
 	"github.com/maksimkurb/cublyverse/internal/store"
 	"github.com/maksimkurb/cublyverse/internal/store/db"
 	"github.com/maksimkurb/cublyverse/internal/store/testdb"
@@ -47,12 +48,17 @@ func newLiveKitServer(t *testing.T) (server *httptest.Server, spaceID, userID st
 	if err != nil {
 		t.Fatal(err)
 	}
-	svc := food.New(st, wss, food.WithNotifier(food.NewPgNotifier(st)), food.WithLiveKit(food.LiveKitConfig{
-		URL:       "wss://livekit.example",
-		APIKey:    "api-key",
-		APISecret: "super-secret-value",
-		AgentName: "voice",
-	}))
+	svc := food.New(st, wss, food.WithNotifier(food.NewPgNotifier(st)),
+		food.WithVoice(
+			agent.NewSTT(agent.Config{BaseURL: "http://127.0.0.1:1", Model: "stt"}),
+			agent.NewChat(agent.Config{BaseURL: "http://127.0.0.1:1", Model: "agent"}),
+		),
+		food.WithLiveKit(food.LiveKitConfig{
+			URL:       "wss://livekit.example",
+			APIKey:    "api-key",
+			APISecret: "super-secret-value",
+			AgentName: "voice",
+		}))
 	server = httptest.NewServer(New(Deps{
 		Logger:       slog.New(slog.NewTextHandler(io.Discard, nil)),
 		Auth:         streamAuth{user: user, stranger: stranger},

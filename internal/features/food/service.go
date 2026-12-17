@@ -77,6 +77,9 @@ type Service struct {
 	// voiceDialogsMu; entries expire after VoiceDialogTTL of idleness.
 	voiceDialogsMu sync.Mutex
 	voiceDialogs   map[string]*voiceConversation
+	// voiceDialogTokens maps the internal worker token of a LiveKit room to
+	// its dialog id. Bound to the dialog lifetime like the map above.
+	voiceDialogTokens map[string]string
 	// planner is the agent client for Hermes-assisted week planning (the
 	// «ИИ-планировщик» pref). Nil (or unconfigured) means generation stays
 	// purely deterministic. It carries its own, longer timeout.

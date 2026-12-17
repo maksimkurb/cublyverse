@@ -77,55 +77,42 @@ type LiveKitVoiceSession struct {
 	ExpiresAt time.Time
 }
 
-// LiveKitVoiceSession validates the space and screen context and mints a
-// LiveKit access token for a new unique room, dispatching the configured
-// voice agent with the screen context in its metadata. Foreign and wrong-app
-// spaces look unknown (workspace.ErrNotFound); an unconfigured server returns
-// *VoiceError with code voice_disabled.
+// LiveKitVoiceSession validates the space and screen context, opens the
+// voice dialog of the room and mints a LiveKit access token that dispatches
+// the configured voice agent with the dialog credentials in its metadata.
+// Foreign and wrong-app spaces look unknown (workspace.ErrNotFound); an
+// unconfigured server returns *VoiceError with code voice_disabled.
 func (s *Service) LiveKitVoiceSession(ctx context.Context, userID, workspaceID string, in LiveKitVoiceInput) (LiveKitVoiceSession, error) {
-	screen := strings.TrimSpace(in.Screen)
-	if screen == "" {
-		screen = VoiceScreenHome
-	}
-	switch screen {
-	case VoiceScreenHome, VoiceScreenWeek, VoiceScreenShop, VoiceScreenCook, VoiceScreenCatalog:
-	default:
-		return LiveKitVoiceSession{}, invalid("Неизвестный экран «%s».", in.Screen)
-	}
-	week := strings.TrimSpace(in.Week)
-	if week != "" {
-		monday, err := parsePlanDay(week)
-		if err != nil {
-			return LiveKitVoiceSession{}, err
-		}
-		if monday.Weekday() != time.Monday {
-			return LiveKitVoiceSession{}, invalid("Неделя должна начинаться с понедельника.")
-		}
-	}
-	if _, err := s.Space(ctx, userID, workspaceID); err != nil {
+	conv, err := s.openVoiceDialog(ctx, userID, workspaceID, in.Screen, in.Week, "", nil)
+	if err != nil {
 		return LiveKitVoiceSession{}, err
 	}
 	if !s.livekit.Configured() {
+		s.CloseVoiceDialog(userID, conv.id)
 		return LiveKitVoiceSession{}, voiceErr(VoiceDisabled)
 	}
-	if week == "" {
-		def, err := s.DefaultWeek(ctx, userID, workspaceID)
-		if err != nil {
-			return LiveKitVoiceSession{}, err
-		}
-		week = def
+	token, err := s.registerVoiceDialogToken(conv)
+	if err != nil {
+		s.CloseVoiceDialog(userID, conv.id)
+		return LiveKitVoiceSession{}, err
 	}
+	return s.mintLiveKitSession(conv, token)
+}
+
+func (s *Service) mintLiveKitSession(conv *voiceConversation, dialogToken string) (LiveKitVoiceSession, error) {
 	metadata, err := json.Marshal(liveKitDispatchMetadata{
-		WorkspaceID: workspaceID,
-		Screen:      screen,
-		Week:        week,
+		WorkspaceID: conv.workspace,
+		Screen:      conv.screen,
+		Week:        conv.week,
+		DialogID:    conv.id,
+		DialogToken: dialogToken,
 	})
 	if err != nil {
 		return LiveKitVoiceSession{}, fmt.Errorf("marshal livekit metadata: %w", err)
 	}
-	room := "cublyverse-" + workspaceID + "-" + uuid.NewString()
+	room := "cublyverse-" + conv.workspace + "-" + uuid.NewString()
 	now := s.now().UTC()
-	token, expiresAt, err := mintLiveKitToken(s.livekit, userID, room, string(metadata), now)
+	token, expiresAt, err := mintLiveKitToken(s.livekit, conv.userID, room, string(metadata), now)
 	if err != nil {
 		return LiveKitVoiceSession{}, err
 	}
@@ -133,7 +120,7 @@ func (s *Service) LiveKitVoiceSession(ctx context.Context, userID, workspaceID s
 		URL:       s.livekit.URL,
 		Token:     token,
 		Room:      room,
-		Identity:  userID,
+		Identity:  conv.userID,
 		ExpiresAt: expiresAt,
 	}, nil
 }
@@ -144,6 +131,8 @@ type liveKitDispatchMetadata struct {
 	WorkspaceID string `json:"workspace_id"`
 	Screen      string `json:"screen"`
 	Week        string `json:"week"`
+	DialogID    string `json:"dialog_id"`
+	DialogToken string `json:"dialog_token"`
 }
 
 type liveKitVideoGrant struct {

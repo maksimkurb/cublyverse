@@ -162,6 +162,9 @@ func (s *Service) runTextDialogTurn(ctx context.Context, conv *voiceConversation
 	// emitted to the user. correctionUsed allows the one proposal
 	// correction round of the original text protocol.
 	var extra []agent.Message
+	if pending := conv.pendingProposalMessage(); pending != nil {
+		extra = append(extra, *pending)
+	}
 	toolRounds := 0
 	correctionUsed := false
 	noteFor := func(ans *textAnswer) string {
@@ -261,7 +264,7 @@ func (s *Service) runTextDialogTurn(ctx context.Context, conv *voiceConversation
 		endText(ans)
 		conv.appendMessage(agent.Message{Role: "assistant", Content: ans.visible})
 		conv.appendMessage(agent.Message{Role: "user", Content: "[Предложение создано и показано пользователю карточкой; изменения запишутся, только когда он нажмёт «Принять».]"})
-		emit(VoiceDialogEvent{Type: EventCustom, Name: CustomProposal, Value: proposal})
+		s.presentVoiceProposal(ctx, conv, proposal, emit)
 		return finish()
 	}
 }
@@ -293,7 +296,7 @@ func (s *Service) executeTextToolBlocks(ctx context.Context, conv *voiceConversa
 		result, proposal := run()
 		emit(VoiceDialogEvent{Type: EventToolCallEnd, ToolCallID: id, ToolName: name, RunID: runID})
 		if proposal != nil {
-			emit(VoiceDialogEvent{Type: EventCustom, Name: CustomProposal, Value: *proposal})
+			s.presentVoiceProposal(ctx, conv, *proposal, emit)
 		}
 		return result
 	}

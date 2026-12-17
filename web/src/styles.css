@@ -2829,7 +2829,9 @@ body:not(:has(.food-voice-fab)) .food-receipt-fab {
   animation: food-voice-answer 1.2s ease-in-out infinite;
 }
 
-.food-voice__big-mic--working {
+.food-voice__big-mic--working,
+.food-voice__big-mic--thinking,
+.food-voice__big-mic--answering {
   border-radius: 18px;
   background: var(--surface);
 }

@@ -14,12 +14,15 @@ package food
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -110,6 +113,18 @@ type VoiceDialogEvent struct {
 	Message    string // RUN_ERROR human-readable (Russian) text
 }
 
+// VoiceDialogSession identifies an open voice dialog and authenticates the
+// internal LiveKit worker bridge for it. Token is unguessable and only lives
+// in the LiveKit dispatch metadata and in the worker process.
+type VoiceDialogSession struct {
+	ID          string
+	Token       string
+	UserID      string
+	WorkspaceID string
+	Screen      string
+	Week        string
+}
+
 // voiceConversation is one open voice dialog.
 type voiceConversation struct {
 	id        string
@@ -124,6 +139,10 @@ type voiceConversation struct {
 	lastUsed  time.Time
 	snapshot  string // text protocol: last snapshot sent to the model
 	speaker   string // text protocol: who speaks, for the system prompt
+	// pending holds the proposal card(s) currently shown in this dialog so
+	// a follow-up voice correction can revise them by creating a new one.
+	pendingMu sync.Mutex
+	pending   []Proposal
 }
 
 // dialogStore lazily initialises the conversation map.
@@ -136,10 +155,94 @@ func (s *Service) dialogStore() map[string]*voiceConversation {
 	return s.voiceDialogs
 }
 
-// OpenVoiceDialog starts a conversation for the WebSocket flow: validates
-// the space/screen/week, resolves the default week, builds the stable
-// system prompt and enforces one open dialog per user.
+// OpenVoiceDialog starts a conversation and returns its id. Kept for the
+// service tests; LiveKit sessions use OpenLiveKitVoiceDialog which also
+// mints the internal worker token.
 func (s *Service) OpenVoiceDialog(ctx context.Context, userID, workspaceID, screen, week, recipeID string, step *int) (string, error) {
+	conv, err := s.openVoiceDialog(ctx, userID, workspaceID, screen, week, recipeID, step)
+	if err != nil {
+		return "", err
+	}
+	return conv.id, nil
+}
+
+// OpenLiveKitVoiceDialog opens the dialog of one LiveKit voice room and
+// returns the unguessable internal token the worker uses to run turns and
+// resolve proposals on behalf of the browser. The token is not a user
+// session: it only addresses this one conversation.
+func (s *Service) OpenLiveKitVoiceDialog(ctx context.Context, userID, workspaceID, screen, week, recipeID string, step *int) (VoiceDialogSession, error) {
+	conv, err := s.openVoiceDialog(ctx, userID, workspaceID, screen, week, recipeID, step)
+	if err != nil {
+		return VoiceDialogSession{}, err
+	}
+	token, err := s.registerVoiceDialogToken(conv)
+	if err != nil {
+		s.CloseVoiceDialog(userID, conv.id)
+		return VoiceDialogSession{}, err
+	}
+	return VoiceDialogSession{
+		ID: conv.id, Token: token, UserID: userID, WorkspaceID: workspaceID,
+		Screen: conv.screen, Week: conv.week,
+	}, nil
+}
+
+func (s *Service) registerVoiceDialogToken(conv *voiceConversation) (string, error) {
+	raw := make([]byte, 32)
+	if _, err := rand.Read(raw); err != nil {
+		return "", fmt.Errorf("generate voice dialog token: %w", err)
+	}
+	token := hex.EncodeToString(raw)
+	s.voiceDialogsMu.Lock()
+	if s.voiceDialogTokens == nil {
+		s.voiceDialogTokens = map[string]string{}
+	}
+	s.voiceDialogTokens[token] = conv.id
+	s.voiceDialogsMu.Unlock()
+	return token, nil
+}
+
+// VoiceDialogByToken resolves the internal worker token of an open dialog.
+// Expired or unknown tokens look absent.
+func (s *Service) VoiceDialogByToken(token string) (VoiceDialogSession, bool) {
+	if strings.TrimSpace(token) == "" {
+		return VoiceDialogSession{}, false
+	}
+	store := s.dialogStore()
+	s.voiceDialogsMu.Lock()
+	defer s.voiceDialogsMu.Unlock()
+	id, ok := s.voiceDialogTokens[token]
+	if !ok {
+		return VoiceDialogSession{}, false
+	}
+	conv, ok := store[id]
+	if !ok {
+		delete(s.voiceDialogTokens, token)
+		return VoiceDialogSession{}, false
+	}
+	if s.now().Sub(conv.lastUsed) > VoiceDialogTTL {
+		s.deleteVoiceDialogLocked(id)
+		return VoiceDialogSession{}, false
+	}
+	return VoiceDialogSession{
+		ID: conv.id, Token: token, UserID: conv.userID, WorkspaceID: conv.workspace,
+		Screen: conv.screen, Week: conv.week,
+	}, true
+}
+
+// deleteVoiceDialogLocked drops a dialog and every internal token bound to
+// it. The caller holds voiceDialogsMu.
+func (s *Service) deleteVoiceDialogLocked(id string) {
+	delete(s.voiceDialogs, id)
+	for token, convID := range s.voiceDialogTokens {
+		if convID == id {
+			delete(s.voiceDialogTokens, token)
+		}
+	}
+}
+
+// openVoiceDialog validates the space/screen/week, resolves the default
+// week, builds the stable system prompt and enforces the per-user cap.
+func (s *Service) openVoiceDialog(ctx context.Context, userID, workspaceID, screen, week, recipeID string, step *int) (*voiceConversation, error) {
 	screen = strings.TrimSpace(screen)
 	if screen == "" {
 		screen = VoiceScreenHome
@@ -147,28 +250,28 @@ func (s *Service) OpenVoiceDialog(ctx context.Context, userID, workspaceID, scre
 	switch screen {
 	case VoiceScreenHome, VoiceScreenWeek, VoiceScreenShop, VoiceScreenCook, VoiceScreenCatalog:
 	default:
-		return "", invalid("Неизвестный экран «%s».", screen)
+		return nil, invalid("Неизвестный экран «%s».", screen)
 	}
 	week = strings.TrimSpace(week)
 	if week != "" {
 		monday, err := parsePlanDay(week)
 		if err != nil {
-			return "", err
+			return nil, err
 		}
 		if monday.Weekday() != time.Monday {
-			return "", invalid("Неделя должна начинаться с понедельника.")
+			return nil, invalid("Неделя должна начинаться с понедельника.")
 		}
 	}
 	if _, err := s.Space(ctx, userID, workspaceID); err != nil {
-		return "", err
+		return nil, err
 	}
 	if s.voiceChat == nil || !s.voiceChat.Configured() {
-		return "", voiceErr(VoiceDisabled)
+		return nil, voiceErr(VoiceDisabled)
 	}
 	if week == "" {
 		def, err := s.DefaultWeek(ctx, userID, workspaceID)
 		if err != nil {
-			return "", err
+			return nil, err
 		}
 		week = def
 	}
@@ -191,21 +294,21 @@ func (s *Service) OpenVoiceDialog(ctx context.Context, userID, workspaceID, scre
 		// Text protocol: no read tools to pull from, so the snapshot goes
 		// into the (stable) system prompt. Building it ranks the whole
 		// catalogue (seconds), so it is built by the first turn
-		// (runTextDialogTurn), not here: the socket must open at once.
+		// (runTextDialogTurn), not here: the room must open at once.
 		conv.system = voiceDialogTextSystemPrompt(screen, week, speaker, "")
 	}
 	store := s.dialogStore()
 	s.voiceDialogsMu.Lock()
 	defer s.voiceDialogsMu.Unlock()
 	now := s.now()
-	// A user may keep a few dialogs (phone + desktop, a reload). A socket
+	// A user may keep a few dialogs (phone + desktop, a reload). A room
 	// that died silently (network switch) stays here until the TTL, so a
 	// new dialog beyond the cap evicts the least recently used one rather
 	// than being refused.
 	var own []string
 	for id, other := range store {
 		if now.Sub(other.lastUsed) > VoiceDialogTTL {
-			delete(store, id)
+			s.deleteVoiceDialogLocked(id)
 			continue
 		}
 		if other.userID == userID {
@@ -219,20 +322,20 @@ func (s *Service) OpenVoiceDialog(ctx context.Context, userID, workspaceID, scre
 				oldest = i
 			}
 		}
-		delete(store, own[oldest])
+		s.deleteVoiceDialogLocked(own[oldest])
 		own = append(own[:oldest], own[oldest+1:]...)
 	}
 	store[conv.id] = conv
-	return conv.id, nil
+	return conv, nil
 }
 
-// CloseVoiceDialog drops a conversation (sheet closed / socket gone).
+// CloseVoiceDialog drops a conversation (room closed / session ended).
 func (s *Service) CloseVoiceDialog(userID, conversationID string) {
 	store := s.dialogStore()
 	s.voiceDialogsMu.Lock()
 	defer s.voiceDialogsMu.Unlock()
 	if conv, ok := store[conversationID]; ok && conv.userID == userID {
-		delete(store, conversationID)
+		s.deleteVoiceDialogLocked(conversationID)
 	}
 }
 
@@ -248,6 +351,7 @@ func (s *Service) voiceDialogFor(userID, conversationID string) (*voiceConversat
 	}
 	if s.now().Sub(conv.lastUsed) > VoiceDialogTTL {
 		conv.messages = nil
+		conv.clearPendingProposals()
 	}
 	return conv, nil
 }
@@ -269,6 +373,89 @@ func (c *voiceConversation) history() []agent.Message {
 	out = append(out, agent.Message{Role: "system", Content: c.system})
 	out = append(out, c.messages...)
 	return out
+}
+
+// replacePendingProposal records the proposal now shown in the dialog and
+// returns the previous pending cards that it supersedes.
+func (c *voiceConversation) replacePendingProposal(p Proposal) []Proposal {
+	c.pendingMu.Lock()
+	defer c.pendingMu.Unlock()
+	old := c.pending
+	c.pending = []Proposal{p}
+	return old
+}
+
+func (c *voiceConversation) pendingProposals() []Proposal {
+	c.pendingMu.Lock()
+	defer c.pendingMu.Unlock()
+	return append([]Proposal(nil), c.pending...)
+}
+
+func (c *voiceConversation) dropPendingProposal(id string) {
+	c.pendingMu.Lock()
+	defer c.pendingMu.Unlock()
+	kept := c.pending[:0]
+	for _, p := range c.pending {
+		if p.ID != id {
+			kept = append(kept, p)
+		}
+	}
+	c.pending = kept
+}
+
+func (c *voiceConversation) clearPendingProposals() {
+	c.pendingMu.Lock()
+	c.pending = nil
+	c.pendingMu.Unlock()
+}
+
+// pendingProposalMessage is the ephemeral model context describing the
+// proposal card(s) currently on screen, so a spoken correction («убери
+// молоко», «добавь ещё хлеб») revises the card instead of starting over.
+func (c *voiceConversation) pendingProposalMessage() *agent.Message {
+	list := c.pendingProposals()
+	if len(list) == 0 {
+		return nil
+	}
+	type pendingProposal struct {
+		ID          string           `json:"id"`
+		Explanation string           `json:"explanation,omitempty"`
+		Ops         []ProposalOp     `json:"ops"`
+		Memories    []ProposalMemory `json:"memories,omitempty"`
+	}
+	payload := make([]pendingProposal, 0, len(list))
+	for _, p := range list {
+		payload = append(payload, pendingProposal{ID: p.ID, Explanation: p.Explanation, Ops: p.Ops, Memories: p.Memories})
+	}
+	raw, err := json.Marshal(payload)
+	if err != nil {
+		return nil
+	}
+	content := "Служебная заметка (пользователь её не видит): на экране показаны непринятые предложения: " + string(raw) +
+		". Если пользователь просит исправить, добавить или убрать что-то в карточке, создай новое предложение с полным исправленным списком ops — старая карточка заменится новой. Если пользователь подтверждает или отменяет, просто ответь коротко."
+	return &agent.Message{Role: "user", Content: content}
+}
+
+// presentVoiceProposal shows a proposal card and supersedes the previous
+// pending card of the same dialog: the old proposal is rejected, the client
+// receives proposal_resolved(superseded) and then the new proposal event.
+func (s *Service) presentVoiceProposal(ctx context.Context, conv *voiceConversation, proposal Proposal, emit func(VoiceDialogEvent)) {
+	for _, prev := range conv.replacePendingProposal(proposal) {
+		if prev.ID == proposal.ID {
+			continue
+		}
+		if _, err := s.RejectProposal(ctx, conv.userID, conv.workspace, prev.ID); err != nil {
+			slog.DebugContext(ctx, "voice proposal supersede failed", slog.String("proposal_id", prev.ID), slog.String("error", err.Error()))
+		}
+		if emit != nil {
+			emit(VoiceDialogEvent{Type: EventCustom, Name: CustomProposalResolved, Value: map[string]any{
+				"proposal_id": prev.ID, "status": "superseded",
+			}})
+		}
+	}
+	if emit != nil {
+		emit(VoiceDialogEvent{Type: EventCustom, Name: CustomProposal, Value: proposal})
+	}
 }
 
 // voiceDialogSystemPrompt is stable per screen/recipe (prefix caching).
@@ -443,7 +630,7 @@ func (s *Service) runVoiceDialogTurn(ctx context.Context, conv *voiceConversatio
 			}
 			conv.appendMessage(agent.Message{Role: "tool", ToolCallID: tc.ID, Content: result})
 			if proposal != nil {
-				emit(VoiceDialogEvent{Type: EventCustom, Name: CustomProposal, Value: *proposal})
+				s.presentVoiceProposal(ctx, conv, *proposal, emit)
 			}
 		}
 	}
@@ -658,6 +845,7 @@ func (s *Service) NoteVoiceProposalResolution(userID, conversationID string, pro
 		verb = "отклонено"
 	}
 	conv.appendMessage(agent.Message{Role: "user", Content: fmt.Sprintf("[Предложение %s %s пользователем.]", proposalID, verb)})
+	conv.dropPendingProposal(proposalID)
 	conv.touch(s.now())
 }
 

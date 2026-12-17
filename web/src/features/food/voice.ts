@@ -682,7 +682,12 @@ export function describeProposalOp(op: FoodProposalOp, titles: Record<string, st
   }
 }
 
-// --- voice dialog WebSocket (AG-UI subset) ------------------------------------
+// --- voice dialog live protocol (AG-UI subset over LiveKit data) --------------
+
+/** LiveKit data topic for dialog events published by the voice agent. */
+export const VOICE_SERVER_TOPIC = "cublyverse.food.voice";
+/** LiveKit data topic for text, cancel and proposal controls from the browser. */
+export const VOICE_CLIENT_TOPIC = "cublyverse.food.voice.client";
 
 /** One event of the dialog socket: an AG-UI-subset event (DESIGN §7). */
 export type FoodVoiceWsEvent =

@@ -3153,9 +3153,11 @@ export interface paths {
          *     (`cublyverse-<workspace>-<uuid>`), the token is a standard HS256 LiveKit
          *     JWT valid for about 10 minutes with room join, publish, subscribe and
          *     data grants, and its room configuration dispatches the configured voice
-         *     agent with `{workspace_id, screen, week}` metadata. The week defaults to
-         *     the current week of the space; a non-Monday date is rejected. Audio
-         *     then flows directly through LiveKit and is not stored by Cublyverse.
+         *     agent with `{workspace_id, screen, week, dialog_id, dialog_token}`
+         *     metadata. The token authenticates the worker's internal bridge for this
+         *     one dialog only. The week defaults to the current week of the space; a
+         *     non-Monday date is rejected. Audio, live transcripts and the streamed
+         *     answer flow through LiveKit; audio is not stored by Cublyverse.
          *     Session only: a personal access token gets `403`.
          */
         post: operations["createFoodVoiceLiveKitSession"];
@@ -3199,62 +3201,6 @@ export interface paths {
          *     `internal/httpapi/food_voice_stream.go`.
          */
         post: operations["foodVoiceStream"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/workspaces/{id}/food/voice/ws": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /**
-                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
-                 *     workspace that does not exist or that the caller does not belong to.
-                 */
-                id: components["parameters"]["WorkspaceID"];
-            };
-            cookie?: never;
-        };
-        /**
-         * Voice dialog over WebSocket (AG-UI-subset events)
-         * @description The live voice dialog: one WebSocket conversation while the voice
-         *     sheet is open. Session only (cookie, or a Bearer session — a
-         *     browser cannot set the `Authorization` header on a WebSocket, so a
-         *     Mini App Bearer token rides in the `Sec-WebSocket-Protocol`
-         *     subprotocol and the server echoes it back); a personal access
-         *     token gets `403`. The `Origin` header must be present and name
-         *     this host, otherwise the handshake is refused. One open dialog
-         *     per user (a second socket gets `409`); the server keeps the
-         *     conversation history in memory by conversation id and drops it on
-         *     close or after 10 minutes idle.
-         *
-         *     Client to server: raw PCM16LE mono 16000 Hz binary frames between
-         *     a `{"type":"start"}` and a `{"type":"stop"}` control message, plus
-         *     JSON controls `{"type":"text","text":"…"}`,
-         *     `{"type":"accept","proposal_id":"…","ops":[…],"memories":[…]}`,
-         *     `{"type":"reject","proposal_id":"…"}` and `{"type":"cancel"}`.
-         *     Screen context (`screen`, `week`, `recipe_id`, `step`) travels in
-         *     the query string. Server to client: JSON events that are a subset
-         *     of AG-UI with the same names and fields — `RUN_STARTED`,
-         *     `TEXT_MESSAGE_START`/`TEXT_MESSAGE_CONTENT`/`TEXT_MESSAGE_END`
-         *     (assistant text, streamed), `TOOL_CALL_START`/`TOOL_CALL_END`,
-         *     `CUSTOM` with `name` `transcript_partial`, `transcript_final`,
-         *     `reasoning` or `proposal` (the pending proposal in the
-         *     `GET /proposals/{pid}` shape), then `RUN_FINISHED` or `RUN_ERROR`
-         *     (`message` plus a voice `code`). The client ignores unknown
-         *     events. The model answers with plain streamed text through
-         *     `POST /v1/chat/completions` with `stream: true` and calls the
-         *     service-executed `food_*` tools; nothing is written before the
-         *     user accepts a proposal card. This operation is excluded from the
-         *     strict code generation (`api/oapi-codegen.yaml`); the handler
-         *     lives in `internal/httpapi/food_voice_ws.go`.
-         */
-        get: operations["foodVoiceWs"];
-        put?: never;
-        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -12027,69 +11973,6 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
-        };
-    };
-    foodVoiceWs: {
-        parameters: {
-            query?: {
-                /** @description Screen the dialog opened on. */
-                screen?: "home" | "week" | "shop" | "catalog" | "cook";
-                /** @description Monday of the week on the screen, `YYYY-MM-DD`; defaults to the current week. */
-                week?: string;
-                /** @description Recipe open on the screen (cook mode). */
-                recipe_id?: string;
-                /** @description Step open on the screen (cook mode). */
-                step?: number;
-            };
-            header?: never;
-            path: {
-                /**
-                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
-                 *     workspace that does not exist or that the caller does not belong to.
-                 */
-                id: components["parameters"]["WorkspaceID"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The WebSocket dialog stream (AG-UI-subset events). */
-            101: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description The screen context is invalid. */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
-            /** @description A voice dialog of this user is already open. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Voice is not configured on the server. */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
         };
     };
     foodVoice: {

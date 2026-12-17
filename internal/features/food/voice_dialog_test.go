@@ -975,3 +975,98 @@ func TestVoiceTextDialogMalformedSearchCorrected(t *testing.T) {
 		t.Errorf("last event = %s, want RUN_FINISHED", types[len(types)-1])
 	}
 }
+
+// TestVoiceDialogToken: a LiveKit room dialog mints an unguessable token that
+// maps back to its conversation and becomes invalid on close.
+func TestVoiceDialogToken(t *testing.T) {
+	chat := &dialogFakeChat{rounds: [][]agent.StreamDelta{{{Content: "Хорошо."}}}}
+	f := textDialogFixture(t, chat)
+	ctx := context.Background()
+	sess, err := f.food.OpenLiveKitVoiceDialog(ctx, f.owner, f.space, "shop", f.monday, "", nil)
+	if err != nil {
+		t.Fatalf("OpenLiveKitVoiceDialog: %v", err)
+	}
+	if len(sess.Token) < 32 || sess.ID == "" || sess.Screen != "shop" || sess.Week != f.monday {
+		t.Fatalf("session = %+v", sess)
+	}
+	got, ok := f.food.VoiceDialogByToken(sess.Token)
+	if !ok || got.ID != sess.ID || got.UserID != f.owner || got.WorkspaceID != f.space {
+		t.Fatalf("VoiceDialogByToken = %+v, %v; want %+v", got, ok, sess)
+	}
+	if _, ok := f.food.VoiceDialogByToken(sess.Token + "x"); ok {
+		t.Fatal("unknown token resolved")
+	}
+	f.food.CloseVoiceDialog(f.owner, sess.ID)
+	if _, ok := f.food.VoiceDialogByToken(sess.Token); ok {
+		t.Fatal("token still resolves after close")
+	}
+}
+
+// TestVoiceTextDialogPendingRevision: a follow-up spoken correction sees the
+// pending proposal in its ephemeral context, creates a corrected proposal and
+// supersedes the old card (old proposal rejected, proposal_resolved emitted).
+func TestVoiceTextDialogPendingRevision(t *testing.T) {
+	first := "Добавлю молоко.\n```proposal\n{\"ops\":[{\"op\":\"shop.add\",\"week\":\"2026-12-14\",\"name\":\"молоко\",\"qty\":2}]}\n```"
+	second := "Тогда хлеб.\n```proposal\n{\"ops\":[{\"op\":\"shop.add\",\"week\":\"2026-12-14\",\"name\":\"хлеб\"}]}\n```"
+	chat := &dialogFakeChat{rounds: [][]agent.StreamDelta{contentDeltas(first), contentDeltas(second)}}
+	f := textDialogFixture(t, chat)
+	convID := openDialog(t, f, "shop")
+	defer f.food.CloseVoiceDialog(f.owner, convID)
+	ctx := context.Background()
+	var events []food.VoiceDialogEvent
+	emit := func(e food.VoiceDialogEvent) { events = append(events, e) }
+	if err := f.food.VoiceDialogText(ctx, f.owner, convID, "надо купить молоко", emit); err != nil {
+		t.Fatalf("turn 1: %v", err)
+	}
+	old := findDialogProposal(events)
+	if old == nil {
+		t.Fatal("first turn created no proposal")
+	}
+	events = nil
+	if err := f.food.VoiceDialogText(ctx, f.owner, convID, "нет, убери молоко и добавь хлеб", emit); err != nil {
+		t.Fatalf("turn 2: %v", err)
+	}
+	req := chat.request(1)
+	var pendingNote string
+	for _, m := range req.Messages {
+		if strings.Contains(m.Content, "непринятые предложения") {
+			pendingNote = m.Content
+		}
+	}
+	if !strings.Contains(pendingNote, old.ID) || !strings.Contains(pendingNote, "молоко") {
+		t.Errorf("turn 2 model request lacks pending proposal context: %q", pendingNote)
+	}
+	storedOld, err := f.food.GetProposal(ctx, f.owner, f.space, old.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if storedOld.Status != "rejected" {
+		t.Errorf("superseded proposal status = %q, want rejected", storedOld.Status)
+	}
+	var newProposal *food.Proposal
+	sawResolved := false
+	for _, e := range events {
+		if e.Type == food.EventCustom && e.Name == food.CustomProposalResolved {
+			if v, ok := e.Value.(map[string]any); ok && v["proposal_id"] == old.ID && v["status"] == "superseded" {
+				sawResolved = true
+			}
+		}
+		if e.Type == food.EventCustom && e.Name == food.CustomProposal {
+			p := e.Value.(food.Proposal)
+			newProposal = &p
+		}
+	}
+	if !sawResolved {
+		t.Errorf("events %v lack proposal_resolved(superseded) for the old card", eventTypes(events))
+	}
+	if newProposal == nil || newProposal.ID == old.ID || len(newProposal.Ops) != 1 || newProposal.Ops[0].Name == nil || *newProposal.Ops[0].Name != "хлеб" {
+		t.Fatalf("new proposal = %+v, want хлеб", newProposal)
+	}
+	var pending int
+	if err := f.st.Pool().QueryRow(context.Background(), `SELECT count(*) FROM food_proposals WHERE status = 'pending'`).Scan(&pending); err != nil {
+		t.Fatal(err)
+	}
+	if pending != 1 {
+		t.Errorf("pending proposals = %d, want 1 (the corrected card)", pending)
+	}
+}

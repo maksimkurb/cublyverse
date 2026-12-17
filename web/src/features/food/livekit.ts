@@ -6,7 +6,6 @@
 
 import { useOptionalUser } from "../../auth/AuthProvider";
 import { getSessionToken, refreshSessionToken } from "../../auth/session";
-import { useFoodVoiceAvailable } from "./voice";
 
 /** Answer of `POST /workspaces/{id}/food/voice/livekit`. */
 export interface FoodLiveKitSession {
@@ -22,11 +21,9 @@ export function useLiveKitVoiceAvailable(): boolean {
   return useOptionalUser()?.features?.livekit_voice === true;
 }
 
-/** The voice button shows when either the legacy or the LiveKit voice works. */
+/** Voice is only the LiveKit room: WebSocket voice is gone. */
 export function useAnyVoiceAvailable(): boolean {
-  const legacy = useFoodVoiceAvailable();
-  const liveKit = useLiveKitVoiceAvailable();
-  return legacy || liveKit;
+  return useLiveKitVoiceAvailable();
 }
 
 /** Russian text for a non-OK LiveKit session answer. */

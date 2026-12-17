@@ -53,6 +53,10 @@ client secret) живут только в окружении и никогда �
 | `S3_ENDPOINT`, `S3_BUCKET`, `S3_ACCESS_KEY`, `S3_SECRET_KEY` | нет | — | S3-хранилище (MinIO) для фото импортированных рецептов: `host:port` без схемы, бакет и ключ только на этот бакет. Без них байты остаются в `food_recipe_photos.data`. При старте уже сохранённые в базе фото переносятся в бакет |
 | `S3_REGION`, `S3_USE_SSL` | нет | — | регион (если нужен) и `1` для TLS к S3 |
 | `FOOD_IMPORT_BROWSER_KEY` | нет | — | API-ключ Camofox (уходит `Authorization: Bearer` и `X-API-Key`); без него `/evaluate` у части экземпляров закрыт — импорт возьмёт snapshot |
+| `LIVEKIT_URL` | при LiveKit | — | публичный WebSocket-адрес LiveKit SFU (`wss://livekit.cubly.ru`; локально допустим `ws://`); задаётся вместе с ключом и секретом |
+| `LIVEKIT_API_KEY` | при `LIVEKIT_URL` | — | API key LiveKit для подписи комнатных токенов; в журнал и ответы API не попадает |
+| `LIVEKIT_API_SECRET` | при `LIVEKIT_URL` | — | секрет LiveKit (HS256) для подписи комнатных токенов; в журнал, ответы API и репозиторий не попадает |
+| `LIVEKIT_AGENT_NAME` | нет | `voice` | имя агента LiveKit, которого сервер диспатчит в каждую новую комнату голосового листа |
 
 Правила валидации (`internal/config`):
 
@@ -79,7 +83,15 @@ client secret) живут только в окружении и никогда �
   эндпоинтом (`FOOD_ENRICH_MODEL`): задача `food.resolve` раз в сутки при
   `FOOD_IMPORT_SYNC=1` и `food ingredients resolve` вручную, вместе не больше
   200 названий в сутки, неверный ответ LLM ничего не записывает;
-- `PUBLIC_BASE_URL` и `OIDC_REDIRECT_URL` обязаны быть абсолютными http(s) URL.
+- `PUBLIC_BASE_URL` и `OIDC_REDIRECT_URL` обязаны быть абсолютными http(s) URL;
+- `LIVEKIT_URL`, `LIVEKIT_API_KEY` и `LIVEKIT_API_SECRET` задаются вместе:
+  частичная настройка — ошибка старта, `LIVEKIT_URL` обязан быть абсолютным
+  `ws://` или `wss://` URL, `LIVEKIT_AGENT_NAME` не содержит пробелов. Ключ и
+  секрет пишутся только в окружение и не попадают в журнал и ответы API;
+  `GET /me` отдаёт лишь флаг `features.livekit_voice`. Сервер выдаёт браузеру
+  короткоживущий (10 минут) HS256-токен LiveKit на уникальную комнату с
+  диспатчем агента и контекстом `{workspace_id, screen, week}`, аудио после
+  этого идёт напрямую через LiveKit и Cublyverse его не хранит.
 
 Если транспорт настроен, но `OIDC_ISSUER` нет, транспорт не запускается: без
 входа пользователь не сможет привязать аккаунт. В лог пишется предупреждение.

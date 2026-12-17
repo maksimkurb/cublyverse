@@ -3119,6 +3119,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{id}/food/voice/livekit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mint a LiveKit voice session of a food space
+         * @description Creates a short-lived LiveKit access token for the signed-in member of
+         *     the food space so the WebApp can open a live voice dialog with the
+         *     self-hosted voice agent. The room is unique per call
+         *     (`cublyverse-<workspace>-<uuid>`), the token is a standard HS256 LiveKit
+         *     JWT valid for about 10 minutes with room join, publish, subscribe and
+         *     data grants, and its room configuration dispatches the configured voice
+         *     agent with `{workspace_id, screen, week}` metadata. The week defaults to
+         *     the current week of the space; a non-Monday date is rejected. Audio
+         *     then flows directly through LiveKit and is not stored by Cublyverse.
+         *     Session only: a personal access token gets `403`.
+         */
+        post: operations["createFoodVoiceLiveKitSession"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspaces/{id}/food/voice/stream": {
         parameters: {
             query?: never;
@@ -3502,12 +3537,18 @@ export interface components {
             /** @description Server capabilities the WebApp adapts to. */
             features?: {
                 /**
-                 * @description Whether voice requests of the food module are available
-                 *     (speech-to-text and the assistant are configured). Always
-                 *     `false` until the voice stories land.
+                 * @description Whether the legacy voice requests of the food module are
+                 *     available (speech-to-text and the assistant are configured).
                  * @example false
                  */
                 food_voice: boolean;
+                /**
+                 * @description Whether the food module can open a LiveKit voice session
+                 *     (LiveKit URL, API key and secret are configured). Only this
+                 *     flag is exposed; addresses and secrets never leave the server.
+                 * @example false
+                 */
+                livekit_voice: boolean;
             };
         };
         /**
@@ -5405,6 +5446,53 @@ export interface components {
         FoodProposalList: {
             /** @description Pending proposals. */
             items: components["schemas"]["FoodProposal"][];
+        };
+        /** @description Screen context of a LiveKit voice session. */
+        FoodLiveKitSessionRequest: {
+            /**
+             * @description Screen the voice sheet is opened on; defaults to `home`.
+             * @example week
+             * @enum {string}
+             */
+            screen?: "home" | "week" | "shop" | "catalog" | "cook";
+            /**
+             * @description Monday of the week on the screen, `YYYY-MM-DD`; defaults to the current week.
+             * @example 2026-12-14
+             */
+            week?: string;
+        };
+        /**
+         * @description A short-lived LiveKit voice session: the WebApp connects to `url` with
+         *     `token`, publishes its microphone in `room` and plays the voice agent's
+         *     audio. The token is scoped to one room and expires in about 10 minutes.
+         */
+        FoodLiveKitSession: {
+            /**
+             * @description Public LiveKit WebSocket URL, for example `wss://livekit.cubly.ru`.
+             * @example wss://livekit.cubly.ru
+             */
+            url: string;
+            /**
+             * @description Short-lived HS256 LiveKit access token with room join, publish, subscribe and data grants.
+             * @example eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJ2b2ljZSJ9.signature
+             */
+            token: string;
+            /**
+             * @description Unique room name created for this voice session.
+             * @example cublyverse-6f1c0a3e-5b9d-4a1f-9c2b-7e8d0f1a2b3c-2fd0e0f1-1a2b-4c3d-8e9f-0a1b2c3d4e5f
+             */
+            room: string;
+            /**
+             * @description Participant identity of the caller in the LiveKit room (the user id).
+             * @example 6f1c0a3e-5b9d-4a1f-9c2b-7e8d0f1a2b3c
+             */
+            identity: string;
+            /**
+             * Format: date-time
+             * @description When the LiveKit access token expires (about 10 minutes after it is minted).
+             * @example 2026-12-17T10:10:00Z
+             */
+            expires_at: string;
         };
         /** @description Options of an apply; checked memories are skipped. */
         FoodProposalApply: {
@@ -11813,6 +11901,57 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    createFoodVoiceLiveKitSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["FoodLiveKitSessionRequest"];
+            };
+        };
+        responses: {
+            /** @description A freshly minted LiveKit voice session. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoodLiveKitSession"];
+                };
+            };
+            /** @description The screen or week is invalid, or the body is not JSON. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description LiveKit voice is not configured on the server. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
         };
     };
     foodVoiceStream: {

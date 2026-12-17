@@ -10,6 +10,7 @@ import { VoiceMic, VoiceSheet } from "./VoiceSheet";
 
 const hoisted = vi.hoisted(() => ({
   voice: true as boolean,
+  livekit: false as boolean,
   getTitle: vi.fn(async (_path: string, init: { params: { path: { rid: string } } }) => ({
     data: { title: `Блюдо ${init.params.path.rid}` },
     error: null,
@@ -17,7 +18,7 @@ const hoisted = vi.hoisted(() => ({
 }));
 
 vi.mock("../../auth/AuthProvider", () => ({
-  useOptionalUser: () => ({ id: "user-1", features: { food_voice: hoisted.voice } }),
+  useOptionalUser: () => ({ id: "user-1", features: { food_voice: hoisted.voice, livekit_voice: hoisted.livekit } }),
 }));
 
 vi.mock("../../api/client", async (importOriginal) => {
@@ -202,6 +203,7 @@ function makeShopProposal(): FoodProposal {
 
 beforeEach(() => {
   hoisted.voice = true;
+  hoisted.livekit = false;
   Object.defineProperty(window.navigator, "onLine", { value: true, configurable: true });
   FakeWebSocket.instances = [];
   vi.stubGlobal("WebSocket", FakeWebSocket);
@@ -221,6 +223,13 @@ describe("VoiceMic", () => {
     renderWithProviders(<VoiceMic workspaceId="space-1" screen="week" week="2026-12-14" />);
     expect(screen.getByRole("button", { name: "Голосовой ввод (нужна сеть)" })).toBeDisabled();
     Object.defineProperty(window.navigator, "onLine", { value: true, configurable: true });
+  });
+
+  it("is visible when only the LiveKit voice flag is enabled", () => {
+    hoisted.voice = false;
+    hoisted.livekit = true;
+    renderWithProviders(<VoiceMic workspaceId="space-1" screen="week" week="2026-12-14" />);
+    expect(screen.getByRole("button", { name: "Голосовой ввод" })).toBeInTheDocument();
   });
 
   it("renders a round FAB without the Голосом text", () => {

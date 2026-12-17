@@ -227,6 +227,15 @@ HTTP — `docs/API.md`.
 (`GET /api/v1/images`, подписанные ссылки, только публичные адреса; см.
 [`API.md`](API.md)).
 
+Голос «Покушать» в LiveKit-режиме (`features.livekit_voice`): WebApp просит
+`POST /api/v1/workspaces/{id}/food/voice/livekit`, сервис `internal/features/food`
+проверяет пространство и минтит короткоживущий HS256-токен LiveKit (stdlib,
+без новой Go-зависимости) на уникальную комнату с диспатчем агента `voice` и
+метаданными экрана; ключ и секрет LiveKit остаются только в `internal/config`
+и на сервере. Аудио после рукопожатия идёт между браузером (`livekit-client`)
+и LiveKit SFU напрямую, Cublyverse его не хранит; прежний WebSocket-диалог и
+`POST /food/voice` остаются запасным путём.
+
 MCP живёт на `/mcp` (`internal/mcpserver`) и использует официальный
 `github.com/modelcontextprotocol/go-sdk`:
 

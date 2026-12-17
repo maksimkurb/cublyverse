@@ -17,24 +17,30 @@ func TestShoppingLiveMessage(t *testing.T) {
 		{Name: "скрытое", Aisle: "produce", AisleName: "Овощи", Hidden: true},
 		{Name: "соль", Aisle: "grocery", AisleName: "Бакалея", NoQty: true},
 	}}
-	message := ShoppingLiveMessage(list, "https://example.test/app/food?tab=shopping&week=2026-12-14")
+	message := ShoppingLiveMessage(list, "https://example.test/app/food?tab=shopping")
 	if strings.Contains(message.Text, "скрытое") {
 		t.Errorf("hidden line leaked into %q", message.Text)
 	}
-	if !strings.Contains(message.Text, "✓ морковь 500 г") {
-		t.Errorf("bought line is not marked: %q", message.Text)
+	if !strings.Contains(message.Text, "✅ морковь 500 г") {
+		t.Errorf("bought line is not marked with ✅: %q", message.Text)
 	}
-	if !strings.Contains(message.Text, "Молочные продукты\nмолоко 1 л\nяйца 10") {
+	if !strings.Contains(message.Text, "🟧 молоко 1 л") || !strings.Contains(message.Text, "🟧 яйца 10") || !strings.Contains(message.Text, "🟧 соль") {
+		t.Errorf("not-bought lines are not marked with 🟧: %q", message.Text)
+	}
+	if !strings.Contains(message.HTML, "✅ морковь 500 г") || !strings.Contains(message.HTML, "🟧 молоко 1 л") {
+		t.Errorf("html does not carry the status emoji: %q", message.HTML)
+	}
+	if !strings.Contains(message.Text, "Молочные продукты\n🟧 молоко 1 л\n🟧 яйца 10") {
 		t.Errorf("aisle section is not clean: %q", message.Text)
 	}
-	if !strings.Contains(message.Text, "соль") {
-		t.Errorf("no-quantity line missing: %q", message.Text)
+	if strings.Contains(message.Text, "неделя с") {
+		t.Errorf("single-list message still names a week: %q", message.Text)
 	}
 	if len(message.Actions) != 1 || len(message.Actions[0]) != 1 {
 		t.Fatalf("actions = %+v, want one deep-link button", message.Actions)
 	}
 	action := message.Actions[0][0]
-	if action.Kind != unibot.ActionOpenApp || action.URL != "https://example.test/app/food?tab=shopping&week=2026-12-14" {
+	if action.Kind != unibot.ActionOpenApp || action.URL != "https://example.test/app/food?tab=shopping" {
 		t.Errorf("action = %+v, want an open_app deep link", action)
 	}
 }
@@ -67,11 +73,37 @@ func TestShoppingLiveMessageClips(t *testing.T) {
 
 func TestShoppingLiveLink(t *testing.T) {
 	svc := &Service{webAppURL: "https://host.test/app/"}
-	if got, want := svc.ShoppingLiveLink("2026-12-14"), "https://host.test/app/food?tab=shopping&week=2026-12-14"; got != want {
+	if got, want := svc.ShoppingLiveLink("2026-12-14"), "https://host.test/app/food?tab=shopping"; got != want {
 		t.Errorf("link = %q, want %q", got, want)
 	}
 	empty := &Service{}
 	if got := empty.ShoppingLiveLink("2026-12-14"); got != "" {
 		t.Errorf("link without a WebApp root = %q, want empty", got)
+	}
+}
+
+func TestShoppingLiveMessageEmojiByteLimits(t *testing.T) {
+	lines := make([]ShoppingLine, 0, 300)
+	for i := 0; i < 300; i++ {
+		lines = append(lines, ShoppingLine{
+			Name:  fmt.Sprintf("продукт 🥕 с эмодзи %d", i),
+			Aisle: "produce", AisleName: "Овощи", NoQty: true,
+		})
+	}
+	message := ShoppingLiveMessage(ShoppingList{Lines: lines}, "")
+	if err := message.Validate(); err != nil {
+		t.Fatalf("emoji-heavy clipped message does not validate: %v", err)
+	}
+	if len(message.HTML) > unibot.MaxHTMLLength {
+		t.Errorf("html is %d bytes, over %d", len(message.HTML), unibot.MaxHTMLLength)
+	}
+	if len(message.Text) > unibot.MaxHTMLLength {
+		t.Errorf("text is %d bytes, over %d", len(message.Text), unibot.MaxHTMLLength)
+	}
+	if !strings.Contains(message.Text, "🟧 продукт 🥕") {
+		t.Errorf("status emoji missing: %q", message.Text[:80])
+	}
+	if !strings.Contains(message.Text, "…и ещё ") {
+		t.Error("emoji-heavy list was not clipped")
 	}
 }

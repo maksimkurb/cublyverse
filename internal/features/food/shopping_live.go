@@ -8,7 +8,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/maksimkurb/cublyverse/internal/store/db"
 	"github.com/maksimkurb/cublyverse/internal/workspace"
 	unibot "github.com/maksimkurb/cublyverse/unibot"
@@ -49,21 +48,23 @@ const (
 	shoppingLiveLinkLabel = "Открыть список"
 )
 
-// ShoppingLiveLink is the WebApp deep link to the shopping tab of a week, or
-// "" when no WebApp root is configured. The root is the same one the proposal
-// bot uses ("https://host/app/").
-func (s *Service) ShoppingLiveLink(week string) string {
+// ShoppingLiveLink is the WebApp deep link to the shopping tab, or "" when no
+// WebApp root is configured. The root is the same one the proposal bot uses
+// ("https://host/app/"). The optional legacy week argument is ignored: the
+// list is one per space.
+func (s *Service) ShoppingLiveLink(_ ...string) string {
 	root := strings.TrimSpace(s.webAppURL)
 	if root == "" {
 		return ""
 	}
-	return strings.TrimRight(root, "/") + "/food?tab=shopping&week=" + week
+	return strings.TrimRight(root, "/") + "/food?tab=shopping"
 }
 
-// ShoppingLiveMessage builds the live message of a list: clean aisle sections,
-// bought rows visible with ✓, hidden rows omitted, long lists clipped with a
-// pointer to the app. Telegram gets the deep link as an inline button and
-// Matrix renders it as a link in the body.
+// ShoppingLiveMessage builds the live message of the workspace list: clean
+// aisle sections, explicit status on every row (🟧 not bought yet, ✅ bought),
+// hidden rows omitted, long lists clipped with a pointer to the app. Limits
+// are byte limits and count UTF-8 emoji as their 4 bytes. Telegram gets the
+// deep link as an inline button and Matrix renders it as a link in the body.
 func ShoppingLiveMessage(list ShoppingList, link string) unibot.Message {
 	visible := make([]ShoppingLine, 0, len(list.Lines))
 	for i := range list.Lines {
@@ -71,12 +72,8 @@ func ShoppingLiveMessage(list ShoppingList, link string) unibot.Message {
 			visible = append(visible, list.Lines[i])
 		}
 	}
-	monday, err := time.Parse("2006-01-02", list.Week)
-	header := "Купить"
-	if err == nil {
-		header = fmt.Sprintf("Купить, неделя с %s", monday.Format("02.01"))
-	}
 
+	header := "Купить"
 	plain := header
 	rich := unibot.EscapeHTML(header)
 	shown := 0
@@ -87,12 +84,13 @@ func ShoppingLiveMessage(list ShoppingList, link string) unibot.Message {
 		if aisle == "" {
 			aisle = line.Aisle
 		}
-		row := line.Name
+		status := "🟧 "
+		if line.Bought {
+			status = "✅ "
+		}
+		row := status + line.Name
 		if qty := exportQty(line.Qty, line.Unit, line.NoQty); qty != "" {
 			row += " " + qty
-		}
-		if line.Bought {
-			row = "✓ " + row
 		}
 		plainBlock := "\n" + row
 		richBlock := "\n" + unibot.EscapeHTML(row)
@@ -100,6 +98,8 @@ func ShoppingLiveMessage(list ShoppingList, link string) unibot.Message {
 			plainBlock = "\n\n" + aisle + plainBlock
 			richBlock = "\n\n<b>" + unibot.EscapeHTML(aisle) + "</b>" + richBlock
 		}
+		// len(string) counts UTF-8 bytes, so the 4-byte status emoji are
+		// included in both the plain and the escaped HTML budgets.
 		if len(plain)+len(plainBlock) > shoppingLiveMaxBytes ||
 			len(rich)+len(richBlock) > shoppingLiveMaxBytes {
 			break
@@ -127,10 +127,11 @@ func ShoppingLiveMessage(list ShoppingList, link string) unibot.Message {
 	return message
 }
 
-// ShareShoppingLive sends the live message of one week's list to the caller or
-// to every member of the space (the caller included). Each member receives it
-// in their own delivery mode; every sent copy is tracked so later changes can
-// edit it. An empty list sends nothing.
+// ShareShoppingLive sends the live message of the workspace list to the caller
+// or to every member of the space (the caller included). Each member receives
+// it in their own delivery mode; every sent copy is tracked so later changes
+// can edit it. An empty list sends nothing. The legacy week argument is
+// validated and ignored.
 func (s *Service) ShareShoppingLive(ctx context.Context, userID, workspaceID, week, audience string) (ShoppingLiveResult, error) {
 	if audience != ShoppingLiveAudienceSelf && audience != ShoppingLiveAudienceFamily {
 		return ShoppingLiveResult{}, invalid("Неизвестная аудитория «%s».", audience)
@@ -162,11 +163,7 @@ func (s *Service) ShareShoppingLive(ctx context.Context, userID, workspaceID, we
 	if err != nil {
 		return ShoppingLiveResult{}, workspace.ErrNotFound
 	}
-	monday, err := time.Parse("2006-01-02", list.Week)
-	if err != nil {
-		return ShoppingLiveResult{}, fmt.Errorf("parse shopping week: %w", err)
-	}
-	message := ShoppingLiveMessage(list, s.ShoppingLiveLink(list.Week))
+	message := ShoppingLiveMessage(list, s.ShoppingLiveLink())
 	out := ShoppingLiveResult{Unreached: []string{}}
 	for _, member := range members {
 		if audience == ShoppingLiveAudienceSelf && member.UserID != userID {
@@ -181,7 +178,6 @@ func (s *Service) ShareShoppingLive(ctx context.Context, userID, workspaceID, we
 		for _, ref := range sent {
 			if _, err := s.st.Queries().UpsertFoodShoppingLiveMessage(ctx, db.UpsertFoodShoppingLiveMessageParams{
 				WorkspaceID: ws, UserID: parseUser(member.UserID),
-				Week:           pgtypeDate(monday),
 				Platform:       string(ref.Platform),
 				ConversationID: ref.ConversationID, RemoteMessageID: ref.RemoteMessageID,
 			}); err != nil {
@@ -222,7 +218,7 @@ func (s *Service) SyncShoppingLiveMessages(ctx context.Context, workspaceID stri
 		slog.WarnContext(ctx, "list shopping live messages failed", slog.String("error", err.Error()))
 		return
 	}
-	// One list and message per (week, recipient), however many copies they got.
+	// One list and message per recipient, however many copies they got.
 	messages := map[string]unibot.Message{}
 	failed := map[string]bool{}
 	for _, row := range rows {
@@ -236,8 +232,7 @@ func (s *Service) SyncShoppingLiveMessages(ctx context.Context, workspaceID stri
 			continue
 		}
 		userID := workspace.FormatID(row.UserID)
-		week := formatPlanDay(row.Week.Time)
-		cacheKey := week + "\x00" + userID
+		cacheKey := userID
 		message, cached := messages[cacheKey]
 		if !cached && !failed[cacheKey] {
 			if _, err := s.Space(ctx, userID, workspaceID); err != nil {
@@ -251,13 +246,13 @@ func (s *Service) SyncShoppingLiveMessages(ctx context.Context, workspaceID stri
 				slog.WarnContext(ctx, "shopping live space check failed", slog.String("error", err.Error()))
 				continue
 			}
-			list, err := s.ShoppingList(ctx, userID, workspaceID, week)
+			list, err := s.ShoppingList(ctx, userID, workspaceID, "")
 			if err != nil {
 				failed[cacheKey] = true
 				slog.WarnContext(ctx, "shopping live list failed", slog.String("error", err.Error()))
 				continue
 			}
-			message = ShoppingLiveMessage(list, s.ShoppingLiveLink(week))
+			message = ShoppingLiveMessage(list, s.ShoppingLiveLink())
 			messages[cacheKey] = message
 		}
 		if failed[cacheKey] {
@@ -299,6 +294,3 @@ func isMessageNotModified(err error) bool {
 	text := strings.ToLower(err.Error())
 	return strings.Contains(text, "message is not modified") || strings.Contains(text, "m_not_modified")
 }
-
-// pgtypeDate keeps the week argument of the tracker in the shape sqlc uses.
-func pgtypeDate(t time.Time) pgtype.Date { return pgtype.Date{Time: t, Valid: true} }

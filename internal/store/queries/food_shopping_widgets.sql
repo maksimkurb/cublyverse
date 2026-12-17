@@ -5,26 +5,25 @@
 -- name: UpsertFoodShoppingWidget :one
 -- A resend to the same message (the bot cannot send twice to one message id,
 -- but a retry may race) keeps one row per message.
-INSERT INTO food_shopping_widgets (workspace_id, user_id, week, platform, conversation_id, remote_message_id)
-VALUES ($1, $2, $3, $4, $5, $6)
+INSERT INTO food_shopping_widgets (workspace_id, user_id, platform, conversation_id, remote_message_id)
+VALUES ($1, $2, $3, $4, $5)
 ON CONFLICT (platform, conversation_id, remote_message_id)
 DO UPDATE SET workspace_id = excluded.workspace_id,
               user_id = excluded.user_id,
-              week = excluded.week,
               updated_at = now()
 RETURNING *;
 
 -- name: ListFoodShoppingWidgets :many
--- Every tracked widget of a space, oldest first, with its week: one sync pass
--- rebuilds the state per (week, recipient) from the shopping list.
+-- Every tracked widget of a space, oldest first: one sync pass rebuilds the
+-- state per recipient from the shopping list.
 SELECT *
 FROM food_shopping_widgets
 WHERE workspace_id = $1
-ORDER BY week, created_at, id;
+ORDER BY created_at, id;
 
 -- name: GetFoodShoppingWidgetByMessage :one
--- A widget query names the message it came from; the row says which space,
--- week and recipient it belongs to.
+-- A widget query names the message it came from; the row says which space
+-- and recipient it belongs to.
 SELECT *
 FROM food_shopping_widgets
 WHERE platform = $1

@@ -6,14 +6,12 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"log/slog"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/maksimkurb/cublyverse/internal/store/db"
 	"github.com/maksimkurb/cublyverse/internal/workspace"
@@ -101,7 +99,6 @@ func shoppingWidgetVisible(list ShoppingList) []ShoppingLine {
 // [shortID, name, qtyText, bought] to keep the 1024-byte budget for as many
 // rows as possible; More counts the rows that did not fit.
 type shoppingWidgetState struct {
-	Week  string  `json:"w"`
 	Total int     `json:"n"`
 	More  int     `json:"m"`
 	Rows  [][]any `json:"r"`
@@ -113,7 +110,7 @@ type shoppingWidgetState struct {
 // input. The result is always valid JSON within the limit.
 func BuildShoppingWidgetState(list ShoppingList) string {
 	lines := shoppingWidgetVisible(list)
-	state := shoppingWidgetState{Week: list.Week, Total: len(lines), More: len(lines), Rows: [][]any{}}
+	state := shoppingWidgetState{Total: len(lines), More: len(lines), Rows: [][]any{}}
 	for i := range lines {
 		line := &lines[i]
 		state.Rows = append(state.Rows, []any{
@@ -132,7 +129,7 @@ func BuildShoppingWidgetState(list ShoppingList) string {
 	encoded, err := json.Marshal(state)
 	if err != nil {
 		// The state is built from strings and ints only; this cannot happen.
-		return `{"w":"","n":0,"m":0,"r":[]}`
+		return `{"n":0,"m":0,"r":[]}`
 	}
 	return string(encoded)
 }
@@ -153,15 +150,10 @@ func clipRunes(value string, n int) string {
 	return string(runes[:n-1]) + "…"
 }
 
-// ShoppingWidgetCaption names the week and explains the synchronization.
-func ShoppingWidgetCaption(list ShoppingList) string {
-	monday, err := time.Parse("2006-01-02", list.Week)
-	if err != nil {
-		return "Список «Купить». Отмечайте купленное — галочки синхронизируются у всей семьи."
-	}
-	sunday := monday.AddDate(0, 0, 6)
-	return fmt.Sprintf("Список «Купить» на неделю %s–%s. Отмечайте купленное — галочки синхронизируются у всей семьи.",
-		monday.Format("02.01"), sunday.Format("02.01"))
+// ShoppingWidgetCaption explains the workspace list synchronization. The
+// argument is kept so older callers keep compiling; the list has no week.
+func ShoppingWidgetCaption(_ ShoppingList) string {
+	return "Список «Купить». Отмечайте купленное — галочки синхронизируются у всей семьи."
 }
 
 // ShoppingWidgetHTML is the widget document: one self-contained HTML page with
@@ -177,13 +169,11 @@ const ShoppingWidgetHTML = `<!doctype html>
 :root{color-scheme:light dark}
 html,body{margin:0;padding:0;background:transparent}
 body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:15px;line-height:1.35;color:var(--tg-theme-text-color,#111);padding:2px 0 4px}
-.week{color:var(--tg-theme-hint-color,#707579);font-size:12px;margin:0 0 6px;padding:0 2px}
 .list{display:flex;flex-direction:column;gap:2px;margin:0;padding:0;list-style:none}
 .row{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;padding:6px 8px;border:0;border-radius:10px;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer;-webkit-tap-highlight-color:transparent}
 .row:active{background:var(--tg-theme-secondary-bg-color,#f1f1f1)}
 .row[data-p="1"]{opacity:.55}
-.box{flex:none;width:22px;height:22px;border-radius:6px;border:2px solid var(--tg-theme-hint-color,#8e8e93);display:flex;align-items:center;justify-content:center;font-size:14px;line-height:1;color:var(--tg-theme-button-text-color,#fff)}
-.row[data-b="1"] .box{background:var(--tg-theme-button-color,#3390ec);border-color:var(--tg-theme-button-color,#3390ec)}
+.box{flex:none;width:22px;height:22px;display:flex;align-items:center;justify-content:center;font-size:13px;line-height:1}
 .name{flex:1;min-width:0;overflow-wrap:anywhere}
 .row[data-b="1"] .name{text-decoration:line-through;color:var(--tg-theme-hint-color,#707579)}
 .qty{flex:none;color:var(--tg-theme-hint-color,#707579);font-size:13px;white-space:nowrap}
@@ -193,7 +183,6 @@ body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:
 </style>
 </head>
 <body>
-<p class="week" id="week"></p>
 <ul class="list" id="list"></ul>
 <p class="more" id="more" hidden></p>
 <p class="err" id="err" role="status"></p>
@@ -203,7 +192,6 @@ body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:
   var W = window.TelegramWidget;
   if (!W) { return; }
   var listEl = document.getElementById("list");
-  var weekEl = document.getElementById("week");
   var moreEl = document.getElementById("more");
   var errEl = document.getElementById("err");
   var pending = {};
@@ -218,10 +206,6 @@ body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:
     if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) { return few; }
     return many;
   }
-  function weekText(week) {
-    if (!week || week.length < 10) { return ""; }
-    return "Неделя с " + week.slice(8, 10) + "." + week.slice(5, 7);
-  }
   function qtyText(qty) { return qty ? qty : "по вкусу"; }
 
   function render() {
@@ -229,7 +213,6 @@ body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:
     listEl.textContent = "";
     errEl.textContent = "";
     if (!state || !state.r || state.r.length === 0) {
-      weekEl.textContent = "Список «Купить»";
       var empty = document.createElement("li");
       empty.className = "empty";
       empty.textContent = "Список пуст.";
@@ -237,7 +220,6 @@ body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:
       moreEl.hidden = true;
       return;
     }
-    weekEl.textContent = weekText(state.w);
     for (var i = 0; i < state.r.length; i++) {
       var row = state.r[i];
       var li = document.createElement("li");
@@ -249,7 +231,7 @@ body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:
       btn.setAttribute("aria-pressed", row[3] ? "true" : "false");
       var box = document.createElement("span");
       box.className = "box";
-      box.textContent = row[3] ? "✓" : "";
+      box.textContent = row[3] ? "✅" : "🟧";
       var name = document.createElement("span");
       name.className = "name";
       name.textContent = row[1];
@@ -341,8 +323,8 @@ type WidgetQueryInput struct {
 }
 
 // HandleWidgetQuery serves one widget request: "t:<short row id>" toggles the
-// bought mark of that row. The tracked message decides the space, week and
-// recipient; the widget data only names a row of the current list. Every
+// bought mark of that row. The tracked message decides the space and
+// recipient; the widget data only names a row of the workspace list. Every
 // rejection is a small JSON answer the widget can show, never a mutation.
 func (s *Service) HandleWidgetQuery(ctx context.Context, in WidgetQueryInput) string {
 	if !in.Linked || in.UserID == "" {
@@ -371,8 +353,7 @@ func (s *Service) HandleWidgetQuery(ctx context.Context, in WidgetQueryInput) st
 	if !ok || shortID == "" {
 		return widgetError("Некорректный запрос.")
 	}
-	week := formatPlanDay(row.Week.Time)
-	list, err := s.ShoppingList(ctx, in.UserID, workspaceID, week)
+	list, err := s.ShoppingList(ctx, in.UserID, workspaceID, "")
 	if err != nil {
 		return widgetError("Не удалось изменить отметку.")
 	}
@@ -390,7 +371,7 @@ func (s *Service) HandleWidgetQuery(ctx context.Context, in WidgetQueryInput) st
 	if line == nil {
 		return widgetError("Строка уже не в списке.")
 	}
-	if _, err := s.SetShoppingBought(ctx, in.UserID, workspaceID, line.ProductKey, week, !line.Bought, uuid.NewString()); err != nil {
+	if _, err := s.SetShoppingBought(ctx, in.UserID, workspaceID, line.ProductKey, "", !line.Bought, uuid.NewString()); err != nil {
 		return widgetError("Не удалось изменить отметку.")
 	}
 	// SetShoppingBought notifies the space, and the notify hook pushes the new
@@ -398,9 +379,10 @@ func (s *Service) HandleWidgetQuery(ctx context.Context, in WidgetQueryInput) st
 	return widgetOK()
 }
 
-// ShareShoppingWidget sends the week widget to the caller or to every member
-// of the space with a Telegram binding (the caller included). Each send is
-// tracked, so later changes can update it. An empty list sends nothing.
+// ShareShoppingWidget sends the workspace list widget to the caller or to
+// every member of the space with a Telegram binding (the caller included).
+// Each send is tracked, so later changes can update it. An empty list sends
+// nothing. The legacy week argument is validated and ignored.
 func (s *Service) ShareShoppingWidget(ctx context.Context, userID, workspaceID, week, audience string) (ShoppingWidgetResult, error) {
 	if audience != ShoppingWidgetAudienceSelf && audience != ShoppingWidgetAudienceFamily {
 		return ShoppingWidgetResult{}, invalid("Неизвестная аудитория «%s».", audience)
@@ -426,10 +408,6 @@ func (s *Service) ShareShoppingWidget(ctx context.Context, userID, workspaceID, 
 	if err != nil {
 		return ShoppingWidgetResult{}, workspace.ErrNotFound
 	}
-	monday, err := time.Parse("2006-01-02", list.Week)
-	if err != nil {
-		return ShoppingWidgetResult{}, fmt.Errorf("parse shopping week: %w", err)
-	}
 	widget := unibot.Widget{
 		HTML:         ShoppingWidgetHTML,
 		Caption:      ShoppingWidgetCaption(list),
@@ -453,7 +431,6 @@ func (s *Service) ShareShoppingWidget(ctx context.Context, userID, workspaceID, 
 		for _, message := range sent {
 			if _, err := s.st.Queries().UpsertFoodShoppingWidget(ctx, db.UpsertFoodShoppingWidgetParams{
 				WorkspaceID: ws, UserID: parseUser(member.UserID),
-				Week:           pgtype.Date{Time: monday, Valid: true},
 				Platform:       string(message.Platform),
 				ConversationID: message.ConversationID, RemoteMessageID: message.RemoteMessageID,
 			}); err != nil {
@@ -494,7 +471,7 @@ func (s *Service) SyncShoppingWidgets(ctx context.Context, workspaceID string) {
 		slog.WarnContext(ctx, "list shopping widgets failed", slog.String("error", err.Error()))
 		return
 	}
-	// The list of one week is read once per recipient, however many widget
+	// The workspace list is read once per recipient, however many widget
 	// messages that recipient has.
 	states := map[string]string{}
 	failed := map[string]bool{}
@@ -503,8 +480,7 @@ func (s *Service) SyncShoppingWidgets(ctx context.Context, workspaceID string) {
 			return
 		}
 		userID := workspace.FormatID(row.UserID)
-		week := formatPlanDay(row.Week.Time)
-		cacheKey := week + "\x00" + userID
+		cacheKey := userID
 		state, cached := states[cacheKey]
 		if !cached && !failed[cacheKey] {
 			if _, err := s.Space(ctx, userID, workspaceID); err != nil {
@@ -518,7 +494,7 @@ func (s *Service) SyncShoppingWidgets(ctx context.Context, workspaceID string) {
 				slog.WarnContext(ctx, "shopping widget space check failed", slog.String("error", err.Error()))
 				continue
 			}
-			list, err := s.ShoppingList(ctx, userID, workspaceID, week)
+			list, err := s.ShoppingList(ctx, userID, workspaceID, "")
 			if err != nil {
 				failed[cacheKey] = true
 				slog.WarnContext(ctx, "shopping widget list failed", slog.String("error", err.Error()))

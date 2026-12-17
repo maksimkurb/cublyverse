@@ -226,20 +226,17 @@ function formatBareQty(value: number): string {
 }
 
 /**
- * Builds the share text like `GET /shopping/export` (F6-5): the first line
- * names the week («Купить, неделя с 15.12»), then each aisle gives its lines
+ * Builds the share text like `GET /shopping/export` (F6-5): the first line is
+ * «Купить» (the list is one per space), then each aisle gives its lines
  * («— морковь 450 г»); bought and hidden rows are skipped.
  */
 export function buildShoppingExport(
-  weekMonday: string,
   lines: ReadonlyArray<FoodShoppingLine>,
   aisleOrder: ReadonlyArray<string>,
 ): string {
-  const monday = /^(\d{4})-(\d{2})-(\d{2})$/.exec(weekMonday);
-  const head = monday ? `Купить, неделя с ${monday[3]}.${monday[2]}` : "Купить";
   const visible = lines.filter((line) => !line.bought && !line.hidden);
   const groups = groupShopping(visible, aisleOrder);
-  const out = [head];
+  const out = ["Купить"];
   for (const group of groups) {
     out.push(group.title);
     for (const line of group.lines) {

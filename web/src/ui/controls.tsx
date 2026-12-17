@@ -108,11 +108,12 @@ export function SelectField({
   hint,
   className,
   children,
+  hideLabel,
   ...rest
-}: FieldProps & SelectHTMLAttributes<HTMLSelectElement>) {
+}: FieldProps & SelectHTMLAttributes<HTMLSelectElement> & { hideLabel?: boolean }) {
   const id = useId();
   return (
-    <FieldShell id={id} label={label} hint={hint}>
+    <FieldShell id={id} label={label} hint={hint} hideLabel={hideLabel}>
       <select id={id} className={cx("cv-input cv-input--select", className)} {...rest}>
         {children}
       </select>
@@ -195,6 +196,8 @@ export interface MenuItem {
   disabled?: boolean;
   /** Toggle state, shown as a checkmark. */
   checked?: boolean;
+  /** Decorative leading icon of the menu item. */
+  icon?: ReactNode;
 }
 
 /** Anchor (wrapper/button) rectangle in viewport coordinates. */
@@ -222,6 +225,8 @@ export interface MenuPlacement {
   flipUp: boolean;
   /** Viewport x of the list's left edge, clamped 12px from both edges. */
   left: number;
+  /** Explicit list width in px: every item spans this full width. */
+  width: number;
   /** List max-width in px: at most the viewport minus the 12px margins. */
   maxWidth: number;
 }
@@ -246,7 +251,7 @@ export function computeMenuPlacement(
   const spaceAbove = anchor.top;
   const neededBelow = menu.height + 4 + margin;
   const flipUp = spaceBelow < neededBelow && spaceAbove > spaceBelow;
-  return { flipUp, left, maxWidth };
+  return { flipUp, left, width: maxWidth, maxWidth };
 }
 
 /**
@@ -257,9 +262,10 @@ export function computeMenuPlacement(
  */
 function estimateMenuListSize(items: MenuItem[]): MenuListSize {
   const hasCheck = items.some((item) => item.checked !== undefined);
+  const hasIcon = items.some((item) => item.icon !== undefined);
   const longest = items.reduce((max, item) => Math.max(max, item.label.length), 0);
   return {
-    width: Math.max(180, longest * 8 + 24 + (hasCheck ? 20 : 0)),
+    width: Math.max(260, longest * 8 + 40 + (hasCheck ? 20 : 0) + (hasIcon ? 28 : 0)),
     height: items.length * 56 + 8,
   };
 }
@@ -272,9 +278,10 @@ function estimateMenuListSize(items: MenuItem[]): MenuListSize {
  * is clamped horizontally near the side edges.
  */
 function menuListStyle(placement: MenuPlacement & { anchor: DOMRect }, floating: boolean): CSSProperties {
-  const { anchor, flipUp, left, maxWidth } = placement;
+  const { anchor, flipUp, left, width, maxWidth } = placement;
   // The non-flipped edge must be reset to auto explicitly: the stylesheet's
-  // top would otherwise stretch the list between the two edges.
+  // top would otherwise stretch the list between the two edges. The explicit
+  // width keeps the list and every full-width item from shrinking or clipping.
   if (floating) {
     return {
       position: "fixed",
@@ -282,6 +289,7 @@ function menuListStyle(placement: MenuPlacement & { anchor: DOMRect }, floating:
       bottom: flipUp ? window.innerHeight - anchor.top + 4 : "auto",
       left,
       right: "auto",
+      width,
       maxWidth,
     };
   }
@@ -290,6 +298,7 @@ function menuListStyle(placement: MenuPlacement & { anchor: DOMRect }, floating:
     bottom: flipUp ? "calc(100% + 4px)" : "auto",
     left: left - anchor.left,
     right: "auto",
+    width,
     maxWidth,
   };
 }
@@ -417,13 +426,18 @@ export function Menu({
                   item.onSelect();
                 }}
               >
+                {item.icon !== undefined && (
+                  <span className="cv-menu__icon" aria-hidden="true">
+                    {item.icon}
+                  </span>
+                )}
                 <span className="cv-menu__label">
                   {item.checked ? (
                     <span className="cv-menu__check" aria-hidden="true">
                       ✓
                     </span>
                   ) : null}
-                  {item.label}
+                  <span className="cv-menu__text">{item.label}</span>
                 </span>
               </button>
             </li>

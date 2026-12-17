@@ -48,10 +48,11 @@ func (h *handlers) AddFoodShoppingRecipes(ctx context.Context, request gen.AddFo
 	if !ok {
 		return gen.AddFoodShoppingRecipes401JSONResponse{UnauthorizedJSONResponse: unauthorizedFood()}, nil
 	}
-	if request.Body == nil {
-		return gen.AddFoodShoppingRecipes400JSONResponse(errorPayload(codeBadRequest, msgBadRequest)), nil
+	week := ""
+	if request.Body != nil {
+		week = planWeekParam(request.Body.Week)
 	}
-	res, err := h.deps.Food.AddShoppingRecipes(ctx, principal, request.Id, request.Body.Week.Format("2006-01-02"))
+	res, err := h.deps.Food.AddShoppingRecipes(ctx, principal, request.Id, week)
 	if err != nil {
 		switch status, code, message := pantryFailure(err); status {
 		case http.StatusBadRequest:
@@ -75,7 +76,7 @@ func (h *handlers) CreateFoodShoppingManual(ctx context.Context, request gen.Cre
 	}
 	items := make([]food.ShoppingManualInput, 0, len(request.Body.Items))
 	for _, b := range request.Body.Items {
-		in := food.ShoppingManualInput{Week: b.Week.Format("2006-01-02"), Name: b.Name, Qty: b.Qty}
+		in := food.ShoppingManualInput{Week: planWeekParam(b.Week), Name: b.Name, Qty: b.Qty}
 		if b.Id != nil {
 			in.ID = *b.Id
 		}
@@ -162,7 +163,7 @@ func (h *handlers) SetFoodShoppingOverride(ctx context.Context, request gen.SetF
 	}
 	b := request.Body
 	ov, err := h.deps.Food.SetShoppingOverride(ctx, principal, request.Id, request.Key,
-		b.Week.Format("2006-01-02"), b.Qty, b.Unit, b.Hidden != nil && *b.Hidden)
+		planWeekParam(b.Week), b.Qty, b.Unit, b.Hidden != nil && *b.Hidden)
 	if err != nil {
 		switch status, code, message := pantryFailure(err); status {
 		case http.StatusBadRequest:
@@ -211,10 +212,11 @@ func (h *handlers) ClearFoodShopping(ctx context.Context, request gen.ClearFoodS
 	if !ok {
 		return gen.ClearFoodShopping401JSONResponse{UnauthorizedJSONResponse: unauthorizedFood()}, nil
 	}
-	if request.Body == nil {
-		return gen.ClearFoodShopping400JSONResponse(errorPayload(codeBadRequest, msgBadRequest)), nil
+	week := ""
+	if request.Body != nil {
+		week = planWeekParam(request.Body.Week)
 	}
-	cleared, err := h.deps.Food.ClearShoppingList(ctx, principal, request.Id, request.Body.Week.Format("2006-01-02"))
+	cleared, err := h.deps.Food.ClearShoppingList(ctx, principal, request.Id, week)
 	if err != nil {
 		switch status, code, message := pantryFailure(err); status {
 		case http.StatusBadRequest:
@@ -241,7 +243,7 @@ func (h *handlers) SetFoodShoppingBought(ctx context.Context, request gen.SetFoo
 	}
 	b := request.Body
 	p, err := h.deps.Food.SetShoppingBought(ctx, principal, request.Id, request.Key,
-		b.Week.Format("2006-01-02"), b.Bought, b.OpId)
+		planWeekParam(b.Week), b.Bought, b.OpId)
 	if err != nil {
 		switch status, code, message := pantryFailure(err); status {
 		case http.StatusBadRequest:

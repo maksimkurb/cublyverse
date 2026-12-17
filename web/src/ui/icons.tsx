@@ -205,3 +205,64 @@ export function IconReceiptScan(props: IconProps) {
     </Icon>
   );
 }
+
+/** Shopping basket for the «В магазине» mode. */
+export function IconStore(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M4 8h16l-1.5 11h-13Z" />
+      <path d="M8 8a4 4 0 0 1 8 0" />
+    </Icon>
+  );
+}
+
+/** Eye for showing hidden rows. */
+export function IconEye(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6Z" />
+      <circle cx="12" cy="12" r="2.5" />
+    </Icon>
+  );
+}
+
+/** Sharing nodes for «Поделиться списком». */
+export function IconShare(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <circle cx="18" cy="5" r="2.5" />
+      <circle cx="6" cy="12" r="2.5" />
+      <circle cx="18" cy="19" r="2.5" />
+      <path d="m8.2 10.8 7.6-4.6M8.2 13.2l7.6 4.6" />
+    </Icon>
+  );
+}
+
+/** Paper plane for sending the list to the caller. */
+export function IconSend(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="m22 2-7 20-4-9-9-4Z" />
+      <path d="M22 2 11 13" />
+    </Icon>
+  );
+}
+
+/** Calendar for «Сегодня». */
+export function IconCalendar(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <rect x="3" y="5" width="18" height="16" rx="2" />
+      <path d="M8 3v4M16 3v4M3 10h18" />
+    </Icon>
+  );
+}
+
+/** Two arrows for replacing or moving a dish. */
+export function IconSwap(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M4 8h14m-4-4 4 4-4 4M20 16H6m4-4-4 4 4 4" />
+    </Icon>
+  );
+}

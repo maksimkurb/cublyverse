@@ -99,6 +99,11 @@ func (f *liveFixture) addManual(t *testing.T, name string, qty float64) {
 func TestShoppingLiveShareTracksEveryPlatformAndSyncs(t *testing.T) {
 	f := newLiveFixture(t)
 	f.addManual(t, "морковь", 2)
+	f.svc.WaitWidgetSync()
+	f.delivery.mu.Lock()
+	f.delivery.edits = nil
+	f.delivery.texts = nil
+	f.delivery.mu.Unlock()
 	ctx := context.Background()
 
 	result, err := f.svc.ShareShoppingLive(ctx, f.owner, f.space, "2026-12-14", "self")
@@ -109,7 +114,7 @@ func TestShoppingLiveShareTracksEveryPlatformAndSyncs(t *testing.T) {
 		t.Fatalf("result = %+v, want one reached member", result)
 	}
 	message := f.delivery.last(f.owner)
-	if len(message.Actions) != 1 || message.Actions[0][0].URL != "https://host.test/app/food?tab=shopping&week=2026-12-14" {
+	if len(message.Actions) != 1 || message.Actions[0][0].URL != "https://host.test/app/food?tab=shopping" {
 		t.Errorf("message = %+v, want the deep link action", message)
 	}
 	var tracked int

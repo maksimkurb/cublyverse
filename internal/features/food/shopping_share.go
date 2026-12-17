@@ -41,12 +41,13 @@ const shareRateWindow = time.Minute
 // limit (unibot.MaxHTMLLength), leaving room for the HTML escaping.
 const shareChunkChars = 3500
 
-// ShareShoppingList sends the «Купить» list of one week (the export text,
-// without bought and hidden rows) through the bot to every member of the
-// space except the caller, each in their own delivery mode. The message names
-// who shared it; long lists are split into several messages. An empty list
-// sends nothing and reports Empty. Members without a linked messenger are
-// reported by name in Unreached instead of failing the whole share.
+// ShareShoppingList sends the one «Купить» list of the space (the export
+// text, without bought and hidden rows) through the bot to every member of
+// the space except the caller, each in their own delivery mode. The message
+// names who shared it; long lists are split into several messages. An empty
+// list sends nothing and reports Empty. Members without a linked messenger are
+// reported by name in Unreached instead of failing the whole share. The legacy
+// week argument is validated and ignored.
 func (s *Service) ShareShoppingList(ctx context.Context, userID, workspaceID, week string) (ShareResult, error) {
 	if _, err := s.Space(ctx, userID, workspaceID); err != nil {
 		return ShareResult{}, err

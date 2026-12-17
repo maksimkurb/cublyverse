@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/maksimkurb/cublyverse/internal/features/food"
 	"github.com/maksimkurb/cublyverse/internal/store/db"
@@ -271,12 +270,12 @@ func TestStreamMethodEventTable(t *testing.T) {
 			return err
 		}},
 		{"create manual line", "shopping", func() error {
-			_, err := f.recSvc.CreateManualLine(ctx, f.user, f.space, food.ManualLineInput{ID: uuid.NewString(), Week: pgtype.Date{Time: time.Date(2026, 12, 14, 0, 0, 0, 0, time.UTC), Valid: true}, Name: "молоко"})
+			_, err := f.recSvc.CreateManualLine(ctx, f.user, f.space, food.ManualLineInput{ID: uuid.NewString(), Name: "молоко"})
 			return err
 		}},
 		{"adjust manual line", "shopping", func() error {
 			id := uuid.NewString()
-			if _, err := f.recSvc.CreateManualLine(ctx, f.user, f.space, food.ManualLineInput{ID: id, Week: pgtype.Date{Time: time.Date(2026, 12, 14, 0, 0, 0, 0, time.UTC), Valid: true}, Name: "кефир"}); err != nil {
+			if _, err := f.recSvc.CreateManualLine(ctx, f.user, f.space, food.ManualLineInput{ID: id, Name: "кефир"}); err != nil {
 				return err
 			}
 			_, err := f.recSvc.AdjustManualLineQty(ctx, f.user, f.space, id, uuid.NewString(), 1)
@@ -284,7 +283,7 @@ func TestStreamMethodEventTable(t *testing.T) {
 		}},
 		{"set manual line", "shopping", func() error {
 			id := uuid.NewString()
-			if _, err := f.recSvc.CreateManualLine(ctx, f.user, f.space, food.ManualLineInput{ID: id, Week: pgtype.Date{Time: time.Date(2026, 12, 14, 0, 0, 0, 0, time.UTC), Valid: true}, Name: "ряженка"}); err != nil {
+			if _, err := f.recSvc.CreateManualLine(ctx, f.user, f.space, food.ManualLineInput{ID: id, Name: "ряженка"}); err != nil {
 				return err
 			}
 			_, err := f.recSvc.SetManualLineQty(ctx, f.user, f.space, id, uuid.NewString(), f64(3))

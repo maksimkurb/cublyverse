@@ -289,6 +289,10 @@ func TestShareShoppingWidgetRejectsUnknownAudience(t *testing.T) {
 func TestWidgetQueryTogglesBoughtAndSyncs(t *testing.T) {
 	f := newWidgetFixture(t)
 	f.addManual(t, "Молоко", 1, "l")
+	f.svc.WaitWidgetSync()
+	f.widgets.mu.Lock()
+	f.widgets.edits = nil
+	f.widgets.mu.Unlock()
 	if _, err := f.svc.ShareShoppingWidget(context.Background(), f.owner, f.space, "2026-12-14", food.ShoppingWidgetAudienceFamily); err != nil {
 		t.Fatal(err)
 	}
@@ -381,8 +385,8 @@ func TestWidgetQueryAfterMemberLeft(t *testing.T) {
 	// A row that survived (old data, or a removal racing the query) is still
 	// checked against membership and answers no access.
 	if _, err := f.st.Pool().Exec(context.Background(),
-		`INSERT INTO food_shopping_widgets (workspace_id, user_id, week, platform, conversation_id, remote_message_id)
-		 VALUES ($1, $2, '2026-12-14', 'telegram', $3, $4)`,
+		`INSERT INTO food_shopping_widgets (workspace_id, user_id, platform, conversation_id, remote_message_id)
+		 VALUES ($1, $2, 'telegram', $3, $4)`,
 		mustUUID(t, f.space), mustUUID(t, f.friend), conversation, message); err != nil {
 		t.Fatal(err)
 	}
@@ -445,8 +449,8 @@ func TestWidgetSyncCleansUpDepartedMembers(t *testing.T) {
 	// A sync keeps tolerating rows that survived (for example an old row of a
 	// member removed before the hook existed) and removes them.
 	if _, err := f.st.Pool().Exec(context.Background(),
-		`INSERT INTO food_shopping_widgets (workspace_id, user_id, week, platform, conversation_id, remote_message_id)
-		 VALUES ($1, $2, '2026-12-14', 'telegram', 'gone', 'gone-1')`,
+		`INSERT INTO food_shopping_widgets (workspace_id, user_id, platform, conversation_id, remote_message_id)
+		 VALUES ($1, $2, 'telegram', 'gone', 'gone-1')`,
 		mustUUID(t, f.space), mustUUID(t, f.friend)); err != nil {
 		t.Fatal(err)
 	}

@@ -118,9 +118,8 @@ vi.mock("../../api/client", async (importOriginal) => {
   return { ...actual, api: { GET: hoisted.getTitle } };
 });
 
-function renderWithProviders(ui: ReactElement) {
+function renderWithProviders(ui: ReactElement, host = makeFakeHost()) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const host = makeFakeHost();
   return {
     host,
     ...render(
@@ -205,6 +204,11 @@ beforeEach(() => {
     value: { getUserMedia: vi.fn().mockResolvedValue({ getTracks: () => [] }) },
     configurable: true,
   });
+  Object.defineProperty(window, "RTCPeerConnection", {
+    value: function FakeRTCPeerConnection() {},
+    configurable: true,
+    writable: true,
+  });
   vi.stubGlobal("fetch", vi.fn(async () => jsonResponse(hoisted.session)));
 });
 
@@ -248,7 +252,10 @@ describe("VoiceSheet over LiveKit", () => {
     const room = latestRoom();
     expect(room.connect).toHaveBeenCalledWith(hoisted.session.url, hoisted.session.token);
     expect(room.startAudio).toHaveBeenCalled();
-    expect(room.localParticipant.setMicrophoneEnabled).toHaveBeenCalledWith(true);
+    expect(room.localParticipant.setMicrophoneEnabled).toHaveBeenCalledWith(
+      true,
+      expect.objectContaining({ echoCancellation: true, noiseSuppression: true, autoGainControl: true }),
+    );
 
     const element = document.createElement("audio");
     const play = vi.fn(async () => undefined);
@@ -364,7 +371,12 @@ describe("VoiceSheet over LiveKit", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "Включить микрофон" })).toBeInTheDocument());
     expect(screen.getByText("Микрофон выключен")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Включить микрофон" }));
-    await waitFor(() => expect(room.localParticipant.setMicrophoneEnabled).toHaveBeenLastCalledWith(true));
+    await waitFor(() =>
+      expect(room.localParticipant.setMicrophoneEnabled).toHaveBeenLastCalledWith(
+        true,
+        expect.objectContaining({ echoCancellation: true }),
+      ),
+    );
 
     emitServer(room, { type: "CUSTOM", name: "transcript_final", value: { text: "замени пятницу" } });
     emitServer(room, { type: "RUN_STARTED", threadId: "t1", runId: "r1" });
@@ -417,6 +429,26 @@ describe("VoiceSheet over LiveKit", () => {
     expect(screen.getByText("Нужна сеть.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Начать разговор" })).toBeDisabled();
     expect(globalThis.fetch).not.toHaveBeenCalled();
+  });
+
+  it("explains Telegram Desktop's locked WebRTC/mic APIs without requesting a room", async () => {
+    Object.defineProperty(window, "RTCPeerConnection", { value: undefined, configurable: true, writable: true });
+    const openExternal = vi.fn();
+    const host = makeFakeHost({ kind: "telegram", isTelegram: true, openExternal });
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    renderWithProviders(
+      <VoiceSheet workspaceId="space-1" screen="week" week="2026-12-14" currentUserId="user-1" onClose={() => undefined} autoStart />,
+      host,
+    );
+
+    expect(await screen.findByText(/встроенный браузер отключает микрофон и WebRTC/)).toBeInTheDocument();
+    expect(screen.getByText("Голос недоступен")).toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(hoisted.FakeRoom.instances).toHaveLength(0);
+    fireEvent.click(screen.getByRole("button", { name: "Открыть в браузере" }));
+    expect(openExternal).toHaveBeenCalledWith(window.location.href);
+    expect(screen.queryByLabelText("Текст просьбы")).not.toBeInTheDocument();
   });
 
   it("disconnects and detaches audio on unmount", async () => {

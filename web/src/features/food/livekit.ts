@@ -130,6 +130,21 @@ function errorName(cause: unknown): string {
   return "";
 }
 
+/**
+ * Whether this webview exposes WebRTC and microphone capture. Telegram Desktop
+ * (WebKitGTK) injects a policy that locks RTCPeerConnection, mediaDevices and
+ * getUserMedia in every Mini App, so LiveKit cannot run there; detect it before
+ * requesting a room token and show a clear message instead.
+ */
+export function liveKitSupported(): boolean {
+  if (typeof window === "undefined" || typeof navigator === "undefined") {
+    return false;
+  }
+  const rtc = (window as unknown as { RTCPeerConnection?: unknown }).RTCPeerConnection;
+  const media = (navigator as Navigator & { mediaDevices?: { getUserMedia?: unknown } }).mediaDevices;
+  return typeof rtc === "function" && typeof media?.getUserMedia === "function";
+}
+
 /** Russian text for a microphone or LiveKit connection failure. */
 export function liveKitErrorText(cause: unknown): string {
   const name = errorName(cause);
@@ -141,6 +156,9 @@ export function liveKitErrorText(cause: unknown): string {
   }
   if (name === "NotReadableError") {
     return "Микрофон занят другим приложением. Закройте его и попробуйте снова.";
+  }
+  if (cause instanceof Error && /doesn't seem to be supported|not supported/i.test(cause.message)) {
+    return "Этот браузер не поддерживает голосовую связь (WebRTC).";
   }
   if (cause instanceof Error && /[А-Яа-яЁё]/.test(cause.message)) {
     return cause.message;

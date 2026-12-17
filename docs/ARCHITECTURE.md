@@ -224,10 +224,15 @@ TTL попадает в `interactions.expires_at`; просроченная кн
   `PUBLIC_BASE_URL`. Ошибки этих вызовов логируются и не мешают работе бота.
   Голосовые (`voice`) и аудио-файлы (`audio`) скачиваются через `getFile` в
   `IncomingMessage.Audio` с лимитом 2 МБ (`unibot.MaxIncomingAudioBytes`).
+  Статус «пишет…» — `sendChatAction` с `action: typing` (действие живёт около
+  5 секунд, `Context.StartTyping` обновляет его каждые 4 секунды).
 - **Matrix** — `mautrix-go` с E2EE. Действия рендерятся «засеянными» реакциями,
   выборы — опросами (MSC3381). Подтверждение нажатия не требуется. `m.audio`
   и `m.file` с аудио-MIME скачиваются в `IncomingMessage.Audio`; файл с
   `EncryptedFile` расшифровывается ключом из события, лимит тот же — 2 МБ.
+  Статус «пишет…» — `PUT /rooms/{roomId}/typing/{userId}` (`m.typing`) с
+  тайм-аутом 5 секунд; `Context.StartTyping` обновляет его до ответа и снимает
+  перед отправкой (`typing: false`).
 
 ## 6. HTTP API и MCP
 

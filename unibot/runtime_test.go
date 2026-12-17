@@ -35,6 +35,7 @@ type testTransport struct {
 	sends    int
 	events   chan Event
 	acks     []ackCall
+	typings  []bool
 }
 
 func (t *testTransport) Platform() Platform         { return t.platform }
@@ -68,6 +69,19 @@ func (t *testTransport) Ack(_ context.Context, token, text string, alert bool) e
 	defer t.mu.Unlock()
 	t.acks = append(t.acks, ackCall{token: token, text: text, alert: alert})
 	return nil
+}
+
+func (t *testTransport) Typing(_ context.Context, _ Address, typing bool) error {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.typings = append(t.typings, typing)
+	return nil
+}
+
+func (t *testTransport) typingMarks() []bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return append([]bool(nil), t.typings...)
 }
 
 func (t *testTransport) eventChan() chan Event {
@@ -201,6 +215,90 @@ func startTestRuntime(t *testing.T, cfg RuntimeConfig, handler Handler, identity
 		_ = runtime.Close()
 	})
 	return runtime, cancel
+}
+
+// TestStartTypingRefreshesAndClears checks that Context.StartTyping sends the
+// first "typing..." mark synchronously, refreshes it on the configured
+// interval until stop, and clears it afterwards (Matrix); no refresh follows
+// stop.
+func TestStartTypingRefreshesAndClears(t *testing.T) {
+	transport := &testTransport{platform: PlatformTelegram}
+	release := make(chan struct{})
+	handler := func(ctx context.Context, botctx *Context, event ResolvedEvent) error {
+		if event.RemoteUserID != "42" || event.ConversationID != "42" {
+			t.Errorf("event address = %s/%s, want 42/42", event.RemoteUserID, event.ConversationID)
+		}
+		stop := botctx.StartTyping(ctx)
+		defer stop()
+		<-release
+		return nil
+	}
+	runtime, err := NewRuntimeWithConfig(RuntimeConfig{
+		Logger:                discardLogger(),
+		TypingRefreshInterval: 5 * time.Millisecond,
+	}, &testIdentity{}, handler, transport)
+	if err != nil {
+		t.Fatalf("NewRuntimeWithConfig: %v", err)
+	}
+	done := make(chan struct{})
+	go func() {
+		runtime.handleEvent(context.Background(), Event{
+			Kind:           EventMessage,
+			Platform:       PlatformTelegram,
+			RemoteUserID:   "42",
+			ConversationID: "42",
+		})
+		close(done)
+	}()
+
+	deadline := time.Now().Add(time.Second)
+	for {
+		if marks := transport.typingMarks(); len(marks) >= 2 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("typing marks = %v, want the initial mark and at least one refresh", transport.typingMarks())
+		}
+		time.Sleep(time.Millisecond)
+	}
+	close(release)
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("handler did not finish")
+	}
+
+	marks := transport.typingMarks()
+	if len(marks) < 3 {
+		t.Fatalf("typing marks = %v, want start, refresh and clear", marks)
+	}
+	if !marks[0] {
+		t.Errorf("first mark = %v, want true", marks[0])
+	}
+	if marks[len(marks)-1] {
+		t.Fatalf("last mark = %v, want clear (false)", marks[len(marks)-1])
+	}
+	stoppedAt := len(marks)
+	time.Sleep(20 * time.Millisecond)
+	if got := len(transport.typingMarks()); got != stoppedAt {
+		t.Fatalf("typing refreshed after stop: %d marks, want %d", got, stoppedAt)
+	}
+}
+
+// TestStartTypingWithoutCapabilityIsNoop checks that a transport without
+// TypingIndicator simply gets no typing calls and handlers keep working.
+func TestStartTypingWithoutCapabilityIsNoop(t *testing.T) {
+	handler := func(ctx context.Context, botctx *Context, _ ResolvedEvent) error {
+		stop := botctx.StartTyping(ctx)
+		defer stop()
+		stop()
+		return nil
+	}
+	runtime, err := NewRuntime(&testIdentity{}, handler)
+	if err != nil {
+		t.Fatalf("NewRuntime: %v", err)
+	}
+	runtime.handleEvent(context.Background(), Event{Kind: EventMessage, Platform: PlatformTelegram, RemoteUserID: "42", ConversationID: "42"})
 }
 
 // TestPerUserOrdering is the M2-4 acceptance test: events of one remote user

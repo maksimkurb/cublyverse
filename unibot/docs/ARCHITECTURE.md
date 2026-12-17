@@ -165,3 +165,15 @@ content with the crypto client. Downloads are bounded by
 with no data, a failed download keeps `Audio` with empty `Data`, and audio
 messages never carry a parsed slash command. Feature code reads only `unibot`
 types, never platform packages.
+
+## 13. Typing indicator
+
+`TypingIndicator` is an optional transport capability: `Typing(ctx, address,
+typing bool) error` shows or clears the "typing..." status. Telegram implements
+it with `sendChatAction` (`action: typing`; `false` is a no-op, the action
+expires after about 5 seconds); Matrix uses `PUT /rooms/{roomId}/typing/{userId}`
+with a 5-second timeout and clears with `typing: false`. `Context.StartTyping`
+sends the first mark synchronously, refreshes it every
+`RuntimeConfig.TypingRefreshInterval` (default 4 seconds) until the handler
+calls the returned stop function or its context ends, then clears it where
+supported. Transports without the interface ignore the call.

@@ -410,6 +410,23 @@ func (a *Adapter) Ack(ctx context.Context, token, text string, alert bool) error
 	return a.call(ctx, "answerCallbackQuery", payload, nil)
 }
 
+// Typing implements unibot.TypingIndicator with sendChatAction. Telegram's
+// typing action expires after about 5 seconds and has no cancel call:
+// typing=false is a no-op and Context.StartTyping refreshes the mark while the
+// handler runs.
+func (a *Adapter) Typing(ctx context.Context, address unibot.Address, typing bool) error {
+	if !typing {
+		return nil
+	}
+	if err := a.call(ctx, "sendChatAction", map[string]any{
+		"chat_id": chatIDValue(address.ConversationID),
+		"action":  "typing",
+	}, nil); err != nil {
+		return errors.New("telegram sendChatAction failed")
+	}
+	return nil
+}
+
 func (a *Adapter) emit(ctx context.Context, event unibot.Event) {
 	select {
 	case a.events <- event:

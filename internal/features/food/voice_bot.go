@@ -49,10 +49,15 @@ func (f *Feature) handleVoiceMessage(ctx context.Context, botctx *unibot.Context
 	if len(audio.Data) == 0 {
 		return true, replyVoiceBot(ctx, botctx, voiceBotDownloadFailed)
 	}
+	// The voice note is held here: show "typing..." while STT and the agent
+	// work (refreshed by the runtime), then clear it before sending the reply.
+	stopTyping := botctx.StartTyping(ctx)
+	defer stopTyping()
 	out, err := f.service.VoiceBot(ctx, string(event.PrincipalID), VoiceInput{
 		Audio: audio.Data,
 		Mime:  audio.MIMEType,
 	})
+	stopTyping()
 	if err != nil {
 		if !isVoiceBotUserError(err) {
 			slog.WarnContext(ctx, "food voice bot failed", slog.String("error", err.Error()))

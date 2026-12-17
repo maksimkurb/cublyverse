@@ -65,7 +65,7 @@ services:
       # The end-to-end encryption state lives on the appdata volume, not in the
       # container: losing it makes old Matrix messages undecryptable.
       MATRIX_CRYPTO_DB: /data/matrix-crypto.db
-      BOT_HANDLER_TIMEOUT: ${BOT_HANDLER_TIMEOUT:-30s}
+      BOT_HANDLER_TIMEOUT: ${BOT_HANDLER_TIMEOUT:-5m}
       REMINDERS_TICK_INTERVAL: ${REMINDERS_TICK_INTERVAL:-15s}
     volumes:
       - appdata:/data

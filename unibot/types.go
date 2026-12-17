@@ -165,12 +165,34 @@ const (
 	EventWidgetQuery EventKind = "widget_query"
 )
 
+// MaxIncomingAudioBytes bounds the audio bytes a transport downloads for one
+// incoming voice note or audio attachment. A larger file is surfaced as
+// Audio.TooLarge without downloading its data.
+const MaxIncomingAudioBytes = 2 << 20
+
+// Audio is a voice note or audio attachment carried by IncomingMessage. The
+// transport downloads the bytes before emitting the event; Data is nil when
+// the download failed or the file exceeds MaxIncomingAudioBytes (TooLarge).
+type Audio struct {
+	// MIMEType is the declared content type, for example audio/ogg.
+	MIMEType string
+	// FileName is the optional original file name.
+	FileName string
+	// Data is the downloaded audio (never longer than MaxIncomingAudioBytes).
+	Data []byte
+	// TooLarge reports a file over MaxIncomingAudioBytes; Data is empty.
+	TooLarge bool
+}
+
 type IncomingMessage struct {
 	Text string
 	// Command is set when the text starts with a slash command. Transports
 	// fill it through ParseCommand so every messenger exposes /start, /help
 	// and /cmd@botname args identically.
 	Command *Command
+	// Audio is set for a voice note or audio attachment. When it is present,
+	// the transport does not parse Text as a command.
+	Audio *Audio
 }
 
 // Command is a parsed slash command.

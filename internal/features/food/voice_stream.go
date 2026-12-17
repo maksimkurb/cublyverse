@@ -90,7 +90,7 @@ func (s *Service) VoiceStream(ctx context.Context, userID, workspaceID string, i
 		screen = VoiceScreenHome
 	}
 	switch screen {
-	case VoiceScreenHome, VoiceScreenWeek, VoiceScreenShop, VoiceScreenCook, VoiceScreenCatalog:
+	case VoiceScreenHome, VoiceScreenWeek, VoiceScreenShop, VoiceScreenCook, VoiceScreenCatalog, VoiceScreenChat:
 	default:
 		return VoiceOutcome{}, invalid("Неизвестный экран «%s».", in.Screen)
 	}

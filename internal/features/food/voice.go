@@ -79,6 +79,9 @@ const (
 	VoiceScreenShop    = "shop"
 	VoiceScreenCook    = "cook"
 	VoiceScreenCatalog = "catalog"
+	// VoiceScreenChat is a voice message sent to the messenger bot: there is
+	// no visible screen, the intent is inferred from the wording.
+	VoiceScreenChat = "chat"
 )
 
 // voiceTranscriber is the STT endpoint; *agent.STT implements it, tests
@@ -160,7 +163,7 @@ func (s *Service) Voice(ctx context.Context, userID, workspaceID string, in Voic
 		screen = VoiceScreenHome
 	}
 	switch screen {
-	case VoiceScreenHome, VoiceScreenWeek, VoiceScreenShop, VoiceScreenCook, VoiceScreenCatalog:
+	case VoiceScreenHome, VoiceScreenWeek, VoiceScreenShop, VoiceScreenCook, VoiceScreenCatalog, VoiceScreenChat:
 	default:
 		return VoiceOutcome{}, invalid("Неизвестный экран «%s».", in.Screen)
 	}
@@ -210,7 +213,13 @@ func (s *Service) Voice(ctx context.Context, userID, workspaceID string, in Voic
 	transcript := text
 	if transcript == "" {
 		got, err := s.voiceSTT.Transcribe(ctx, in.Audio, in.Mime)
-		if err != nil || strings.TrimSpace(got) == "" {
+		if err != nil {
+			if errors.Is(err, agent.ErrAudioTooLong) {
+				return VoiceOutcome{}, voiceErr(VoiceTooLong)
+			}
+			return VoiceOutcome{}, voiceErr(VoiceSTTFailed)
+		}
+		if strings.TrimSpace(got) == "" {
 			return VoiceOutcome{}, voiceErr(VoiceSTTFailed)
 		}
 		transcript = strings.TrimSpace(got)
@@ -389,6 +398,7 @@ const voiceSystemPrompt = `Ты — помощник семьи по еде. О�
 - screen "shop" (экран «Купить»): «надо купить X» и количества — по умолчанию shop-операции;
 - screen "week": вопросы и просьбы про план и готовку («что на ужин», «поставь суп в среду») — plan-операции, а когда спрашивают совета — варианты из candidates в reply;
 - screen "catalog" и "cook": ответы про рецепты; feedback-операции — только когда прямо просят оценить или отметить;
+- screen "chat" (голосовое сообщение боту): экрана нет, намерение определяй по формулировке («дома есть…», «купи…», «поставь…», «убери…»); если из фразы неясно, что менять, задай один короткий уточняющий вопрос в reply и верни пустые ops и memories;
 - если намерение действительно неоднозначно — задай ОДИН короткий уточняющий вопрос в reply и верни пустые ops и memories: лучше переспросить, чем записать не то. Неоднозначность — не ошибка.`
 
 // extractJSONObject returns the first {...} span of the model content

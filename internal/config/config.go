@@ -23,8 +23,9 @@ import (
 const DefaultHTTPAddr = ":8080"
 
 // DefaultBotHandlerTimeout bounds one bot handler run when
-// BOT_HANDLER_TIMEOUT is not set.
-const DefaultBotHandlerTimeout = 30 * time.Second
+// BOT_HANDLER_TIMEOUT is not set. A voice message spends up to the STT and
+// agent timeouts inside its handler, so the default leaves room for both.
+const DefaultBotHandlerTimeout = 5 * time.Minute
 
 // DefaultRemindersTickInterval is how often the reminders scheduler looks for
 // due work when REMINDERS_TICK_INTERVAL is not set.
@@ -61,7 +62,7 @@ type Config struct {
 
 // BotConfig holds messenger-runtime settings.
 type BotConfig struct {
-	// HandlerTimeout bounds one bot handler run. Default 30 seconds.
+	// HandlerTimeout bounds one bot handler run. Default 5 minutes.
 	HandlerTimeout time.Duration
 }
 

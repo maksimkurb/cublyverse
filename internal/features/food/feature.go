@@ -29,6 +29,7 @@ func (f *Feature) Service() *Service { return f.service }
 // widget query handler.
 func (f *Feature) RegisterBot(router *bot.Router) {
 	f.registerProposalBot(router)
+	f.registerVoiceBot(router)
 	f.registerWidgetBot(router)
 }
 

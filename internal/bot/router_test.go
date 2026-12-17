@@ -343,6 +343,52 @@ func TestActionPrefixRouting(t *testing.T) {
 	}
 }
 
+// TestMessageHandlersChain covers the message-handler chain: handlers run in
+// registration order, a false result passes to the next handler, the first
+// handled message stops the chain, and an unhandled message reaches the
+// fallback. Slash commands bypass the chain.
+func TestMessageHandlersChain(t *testing.T) {
+	router := bot.NewRouter()
+	var calls []string
+	router.Message(func(ctx context.Context, botctx *unibot.Context, event unibot.ResolvedEvent) (bool, error) {
+		calls = append(calls, "first:"+event.Message.Text)
+		return false, nil
+	})
+	router.Message(func(ctx context.Context, botctx *unibot.Context, event unibot.ResolvedEvent) (bool, error) {
+		calls = append(calls, "second:"+event.Message.Text)
+		if event.Message.Text == "one" {
+			_, err := botctx.Reply(ctx, unibot.Message{Text: "handled one"})
+			return true, err
+		}
+		return false, nil
+	})
+	h := newHarness(t, router, true)
+
+	if got := h.send(t, textEvent("one")).Text; got != "handled one" {
+		t.Fatalf("reply = %q, want handled one", got)
+	}
+	wantCalls := []string{"first:one", "second:one"}
+	if strings.Join(calls, ",") != strings.Join(wantCalls, ",") {
+		t.Fatalf("calls = %v, want %v", calls, wantCalls)
+	}
+
+	calls = nil
+	if got := h.send(t, textEvent("two")).Text; !strings.Contains(got, "Откройте приложение") {
+		t.Fatalf("fallback reply = %q, want the app hint", got)
+	}
+	if strings.Join(calls, ",") != "first:two,second:two" {
+		t.Fatalf("fallback calls = %v, want both handlers", calls)
+	}
+
+	calls = nil
+	if got := h.send(t, textEvent("/start")).Text; !strings.Contains(got, "Cublyverse") {
+		t.Fatalf("command reply = %q, want a greeting", got)
+	}
+	if len(calls) != 0 {
+		t.Fatalf("command ran message handlers: %v", calls)
+	}
+}
+
 func TestCommandsInRegistrationOrder(t *testing.T) {
 	router := bot.NewRouter()
 	router.Command("reminders", "напоминания", func(context.Context, *unibot.Context, unibot.ResolvedEvent) error {

@@ -115,6 +115,8 @@ var voiceScreenTools = map[string][]string{
 	VoiceScreenShop:    {"food_shopping_list", "food_pantry_list", "food_recipe_search", "food_prefs_get", "food_propose"},
 	VoiceScreenCatalog: {"food_recipe_search", "food_recipe_get", "food_propose"},
 	VoiceScreenCook:    {"food_recipe_get", "food_plan_get", "food_propose"},
+	// The bot has no screen: the full chat tool set is available.
+	VoiceScreenChat: {"food_plan_get", "food_plan_suggest", "food_plan_regenerate_day", "food_recipe_search", "food_recipe_get", "food_pantry_list", "food_shopping_list", "food_prefs_get", "food_propose"},
 }
 
 // voiceToolsForScreen returns the stable tool list of one screen.

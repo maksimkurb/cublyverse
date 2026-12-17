@@ -186,7 +186,8 @@ func TestWyomingTranscribeErrorEvent(t *testing.T) {
 func TestWyomingTranscribeTimeout(t *testing.T) {
 	addr, _, _ := fakeWyomingServer(t, "slow")
 	start := time.Now()
-	_, err := wyomingClient(addr, 150*time.Millisecond).Transcribe(context.Background(), []byte{1, 2}, "")
+	wav := encodeWAV(AudioFormat{Rate: 16000, Width: 2, Channels: 1}, make([]byte, 6400))
+	_, err := wyomingClient(addr, 150*time.Millisecond).Transcribe(context.Background(), wav, "audio/wav")
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("err = %v, want deadline exceeded", err)
 	}

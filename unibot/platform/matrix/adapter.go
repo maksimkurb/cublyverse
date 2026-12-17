@@ -5,7 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"html"
+	"io"
 	"log/slog"
+	"net/http"
 	"strings"
 	"sync"
 	"time"
@@ -218,9 +220,14 @@ func (a *Adapter) onMessage(ctx context.Context, evt *event.Event) {
 	if content == nil {
 		return
 	}
-	message := &unibot.IncomingMessage{Text: content.Body}
-	if command, ok := unibot.ParseCommand(content.Body); ok {
-		message.Command = &command
+	message := &unibot.IncomingMessage{}
+	if audio := a.incomingAudio(ctx, content); audio != nil {
+		message.Audio = audio
+	} else {
+		message.Text = content.Body
+		if command, ok := unibot.ParseCommand(content.Body); ok {
+			message.Command = &command
+		}
 	}
 	a.emit(ctx, unibot.Event{
 		Kind:           unibot.EventMessage,
@@ -231,6 +238,105 @@ func (a *Adapter) onMessage(ctx context.Context, evt *event.Event) {
 		ReceivedAt:     time.Now(),
 		Message:        message,
 	})
+}
+
+// mediaDownloadTimeout bounds one voice note or audio download so a slow
+// homeserver cannot stall the sync loop for long.
+const mediaDownloadTimeout = 30 * time.Second
+
+// matrixAudioMessage reports whether content is a voice note or an audio
+// attachment, and its MIME type. A voice message without an explicit MIME is
+// OGG/Opus per the Matrix audio message convention.
+func matrixAudioMessage(content *event.MessageEventContent) (string, bool) {
+	if content == nil {
+		return "", false
+	}
+	mimeType := ""
+	switch content.MsgType {
+	case event.MsgAudio:
+		mimeType = "audio/ogg"
+	case event.MsgFile:
+		if content.Info == nil || !strings.HasPrefix(strings.ToLower(content.Info.MimeType), "audio/") {
+			return "", false
+		}
+		mimeType = content.Info.MimeType
+	default:
+		return "", false
+	}
+	if content.Info != nil && content.Info.MimeType != "" {
+		mimeType = content.Info.MimeType
+	}
+	return mimeType, true
+}
+
+// incomingAudio downloads the voice note or audio attachment of a message,
+// decrypting an encrypted media file (E2EE rooms). It returns nil for a
+// non-audio message, an Audio without Data when the download failed, and an
+// Audio with TooLarge when the file exceeds the shared cap.
+func (a *Adapter) incomingAudio(parent context.Context, content *event.MessageEventContent) *unibot.Audio {
+	mimeType, ok := matrixAudioMessage(content)
+	if !ok {
+		return nil
+	}
+	audio := &unibot.Audio{MIMEType: mimeType, FileName: content.GetFileName()}
+	if content.Info != nil && content.Info.Size > unibot.MaxIncomingAudioBytes {
+		audio.TooLarge = true
+		return audio
+	}
+	uri := content.URL
+	if content.File != nil {
+		uri = content.File.URL
+	}
+	parsed, err := uri.Parse()
+	if err != nil || parsed.IsEmpty() {
+		return audio
+	}
+	ctx, cancel := context.WithTimeout(parent, mediaDownloadTimeout)
+	defer cancel()
+	resp, err := a.client.Download(ctx, parsed)
+	if err != nil {
+		a.cfg.Logger.WarnContext(ctx, "matrix audio download failed", slog.String("error", "request failed"))
+		return audio
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		a.cfg.Logger.WarnContext(ctx, "matrix audio download failed", slog.Int("status", resp.StatusCode))
+		return audio
+	}
+	var reader io.Reader = resp.Body
+	var closer io.Closer
+	if content.File != nil {
+		if err := content.File.PrepareForDecryption(); err != nil {
+			a.cfg.Logger.WarnContext(ctx, "matrix audio decrypt failed", slog.String("error", "prepare"))
+			return audio
+		}
+		stream := content.File.DecryptStream(resp.Body)
+		reader = stream
+		closer = stream
+	}
+	data, readErr := io.ReadAll(io.LimitReader(reader, unibot.MaxIncomingAudioBytes+1))
+	if readErr != nil {
+		if closer != nil {
+			_ = closer.Close()
+		}
+		a.cfg.Logger.WarnContext(ctx, "matrix audio download failed", slog.String("error", "read"))
+		return audio
+	}
+	if len(data) > unibot.MaxIncomingAudioBytes {
+		if closer != nil {
+			_ = closer.Close()
+		}
+		audio.TooLarge = true
+		return audio
+	}
+	if closer != nil {
+		if err := closer.Close(); err != nil {
+			a.cfg.Logger.WarnContext(ctx, "matrix audio decrypt failed", slog.String("error", "hash"))
+			return audio
+		}
+	}
+	audio.Data = data
+	return audio
 }
 
 // Ack implements unibot.Acknowledger. A Matrix reaction needs no

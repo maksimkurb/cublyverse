@@ -9,6 +9,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"sync"
@@ -180,7 +181,9 @@ func (a *Adapter) handleUpdate(ctx context.Context, update tgUpdate) {
 			return
 		}
 		message := &unibot.IncomingMessage{Text: update.Message.Text}
-		if command, ok := unibot.ParseCommand(update.Message.Text); ok {
+		if audio := a.incomingAudio(ctx, update.Message); audio != nil {
+			message.Audio = audio
+		} else if command, ok := unibot.ParseCommand(update.Message.Text); ok {
 			message.Command = &command
 		}
 		a.emit(ctx, unibot.Event{
@@ -259,6 +262,103 @@ func (a *Adapter) answerQuietly(ctx context.Context, id string) {
 	if err := a.Ack(ctx, id, "", false); err != nil {
 		a.logger.WarnContext(ctx, "telegram answerCallbackQuery failed", slog.String("error", err.Error()))
 	}
+}
+
+// mediaDownloadTimeout bounds one voice note or audio download so a slow file
+// server cannot stall the polling loop for long.
+const mediaDownloadTimeout = 30 * time.Second
+
+// incomingAudio downloads the voice note or audio attachment of a message. It
+// returns nil for a text message, an Audio without Data when the download
+// failed, and an Audio with TooLarge when the file exceeds the shared cap.
+func (a *Adapter) incomingAudio(parent context.Context, msg *tgMessage) *unibot.Audio {
+	if msg == nil {
+		return nil
+	}
+	var media *tgMedia
+	mimeType := ""
+	switch {
+	case msg.Voice != nil:
+		media = msg.Voice
+		mimeType = media.MimeType
+		if mimeType == "" {
+			mimeType = "audio/ogg"
+		}
+	case msg.Audio != nil:
+		media = msg.Audio
+		mimeType = media.MimeType
+		if mimeType == "" {
+			mimeType = "audio/mpeg"
+		}
+	default:
+		return nil
+	}
+	audio := &unibot.Audio{MIMEType: mimeType, FileName: media.FileName}
+	if media.FileSize > unibot.MaxIncomingAudioBytes {
+		audio.TooLarge = true
+		return audio
+	}
+	if media.FileID == "" {
+		return audio
+	}
+	ctx, cancel := context.WithTimeout(parent, mediaDownloadTimeout)
+	defer cancel()
+	var file tgFile
+	if err := a.call(ctx, "getFile", map[string]any{"file_id": media.FileID}, &file); err != nil {
+		// The Bot API URL carries the token: log that the call failed without
+		// repeating the transport error text.
+		a.logger.WarnContext(ctx, "telegram getFile failed")
+		return audio
+	}
+	if file.FileSize > unibot.MaxIncomingAudioBytes {
+		audio.TooLarge = true
+		return audio
+	}
+	if file.FilePath == "" {
+		return audio
+	}
+	data, tooLarge, err := a.downloadFile(ctx, file.FilePath)
+	if err != nil {
+		a.logger.WarnContext(ctx, "telegram file download failed", slog.String("error", err.Error()))
+		return audio
+	}
+	if tooLarge {
+		audio.TooLarge = true
+		return audio
+	}
+	audio.Data = data
+	return audio
+}
+
+// downloadFile fetches one Bot API file by its path. The result is capped at
+// MaxIncomingAudioBytes; the extra byte detects an oversized file without
+// keeping it.
+func (a *Adapter) downloadFile(ctx context.Context, filePath string) ([]byte, bool, error) {
+	parts := strings.Split(strings.TrimPrefix(filePath, "/"), "/")
+	for i := range parts {
+		parts[i] = url.PathEscape(parts[i])
+	}
+	endpoint := strings.TrimRight(a.cfg.BaseURL, "/") + "/file/bot" + a.cfg.Token + "/" + strings.Join(parts, "/")
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+	if err != nil {
+		return nil, false, errors.New("telegram file download: request failed")
+	}
+	resp, err := a.http.Do(req)
+	if err != nil {
+		return nil, false, errors.New("telegram file download: request failed")
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, false, fmt.Errorf("telegram file download: status %d", resp.StatusCode)
+	}
+	data, err := io.ReadAll(io.LimitReader(resp.Body, unibot.MaxIncomingAudioBytes+1))
+	if err != nil {
+		return nil, false, errors.New("telegram file download: read failed")
+	}
+	if len(data) > unibot.MaxIncomingAudioBytes {
+		return nil, true, nil
+	}
+	return data, false, nil
 }
 
 // handleWidgetQuery turns a widget_query update into an EventWidgetQuery.
@@ -668,10 +768,27 @@ type tgCallbackQuery struct {
 }
 
 type tgMessage struct {
-	MessageID int64   `json:"message_id"`
-	From      *tgUser `json:"from"`
-	Chat      tgChat  `json:"chat"`
-	Text      string  `json:"text"`
+	MessageID int64    `json:"message_id"`
+	From      *tgUser  `json:"from"`
+	Chat      tgChat   `json:"chat"`
+	Text      string   `json:"text"`
+	Voice     *tgMedia `json:"voice"`
+	Audio     *tgMedia `json:"audio"`
+}
+
+// tgMedia is one voice note or audio attachment of a message (the fields the
+// adapter needs for STT; Telegram sends voice as OGG/Opus).
+type tgMedia struct {
+	FileID   string `json:"file_id"`
+	FileName string `json:"file_name"`
+	MimeType string `json:"mime_type"`
+	FileSize int64  `json:"file_size"`
+}
+
+type tgFile struct {
+	FileID   string `json:"file_id"`
+	FileSize int64  `json:"file_size"`
+	FilePath string `json:"file_path"`
 }
 
 type tgUser struct {

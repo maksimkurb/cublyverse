@@ -64,6 +64,13 @@ unibot.Message{
 
 ## Commands, acknowledgements, action data
 
+Incoming voice notes and audio attachments arrive as `IncomingMessage.Audio`
+(`MIMEType`, `FileName`, `Data`, `TooLarge`). Telegram downloads `voice`/`audio`
+through `getFile`; Matrix downloads `m.audio` and audio `m.file` (decrypting an
+encrypted media file). Both stop at `MaxIncomingAudioBytes` (2 MB): a larger
+file sets `TooLarge` without its bytes, a failed download leaves `Data` empty,
+and audio messages do not parse commands.
+
 Incoming texts starting with `/` are parsed by `unibot.ParseCommand` into
 `IncomingMessage.Command` (`Name`, `Addressee` from `/cmd@botname`, `Args`), so
 command handling is transport independent.

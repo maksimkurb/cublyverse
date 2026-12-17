@@ -1674,18 +1674,21 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Shopping list of the week
-         * @description The user-managed "Купить" list of one week (Monday to Sunday). The list
-         *     holds the explicit lines people added (by hand, by voice, by an agent
-         *     or with `POST /shopping/recipes`); the plan and the pantry never add or
-         *     remove lines on their own. Two annotations are computed on read for
-         *     every line: the dishes of the current week plan that need the product
-         *     (`sources`) and how the line is covered by what is at home (`have`).
+         * Shopping list of the space
+         * @description The one user-managed "Купить" list of the space. The list holds the
+         *     explicit lines people added (by hand, by voice, by an agent or with
+         *     `POST /shopping/recipes`) across all weeks, merged into one list; the
+         *     plan and the pantry never add or remove lines on their own. Two
+         *     annotations are computed on read for every line: the dishes of the
+         *     selected week plan that need the product (`sources`, default the
+         *     current week) and how the line is covered by what is at home (`have`).
          *     One product may give several rows (grams total, one row per unit that
          *     cannot be converted, one row without a quantity for "по вкусу").
          *     Hidden and bought rows are returned so the client can restore and
          *     unbought them; the text export (F6-5) skips them. Rows follow the aisle
-         *     order of the space. Session only: a personal access token gets `403`.
+         *     order of the space. `week` is accepted for backward compatibility as
+         *     the plan week for `sources`; it no longer splits the list. Session
+         *     only: a personal access token gets `403`.
          */
         get: operations["getFoodShopping"];
         put?: never;
@@ -1713,15 +1716,16 @@ export interface paths {
         put?: never;
         /**
          * Add hand-written lines to the shopping list
-         * @description Adds one or many hand-written lines to the week's list (a batch of one
-         *     is how the client implements "добавить недостающее" for a recipe: it
-         *     posts the missing products with their quantities at once). Every name
-         *     is matched against the reference ingredients like a pantry row. An
-         *     added line always appears in the list, even when the product is at
-         *     home, hidden or needed by a recipe; adding it clears a hidden or
+         * @description Adds one or many hand-written lines to the one workspace list (a batch
+         *     of one is how the client implements "добавить недостающее" for a
+         *     recipe: it posts the missing products with their quantities at once).
+         *     Every name is matched against the reference ingredients like a pantry
+         *     row. An added line always appears in the list, even when the product is
+         *     at home, hidden or needed by a recipe; adding it clears a hidden or
          *     quantity override of the product. The `id` of each line may be chosen
          *     by the client: a retry with the same `id` returns the row it made, an
-         *     `id` used in another space is `409 id_taken`. Session only: a personal
+         *     `id` used in another space is `409 id_taken`. `week` is accepted as
+         *     legacy/ignored; the list is one per space. Session only: a personal
          *     access token gets `403`.
          */
         post: operations["createFoodShoppingManual"];
@@ -1749,11 +1753,13 @@ export interface paths {
         /**
          * Add every product the week's recipes need to the shopping list
          * @description Materializes the products needed by the planned cook entries of the
-         *     week as explicit shopping lines. Products that already have a line in
-         *     the list are left untouched (and counted in `skipped`), so the call is
-         *     safe to repeat; the lines it adds behave like hand-added ones and are
-         *     removed, edited or bought the same way. Recipes never add products to
-         *     the list without this call. Session only: a personal access token gets
+         *     selected plan week as explicit lines of the one workspace shopping
+         *     list. Products that already have a line in the list are left untouched
+         *     (and counted in `skipped`), so the call is safe to repeat; the lines it
+         *     adds behave like hand-added ones and are removed, edited or bought the
+         *     same way. The `week` selects the plan week (default current when
+         *     omitted) and never splits the list. Recipes never add products to the
+         *     list without this call. Session only: a personal access token gets
          *     `403`.
          */
         post: operations["addFoodShoppingRecipes"];
@@ -1845,9 +1851,10 @@ export interface paths {
          * Edit or hide a shopping row
          * @description Replaces the total quantity of the product (`qty` with its `unit`) or
          *     hides the row (`hidden: true`); `hidden: false` shows it again. The
-         *     override is keyed by the product; adding the product again clears it.
-         *     Clearing (no `qty`, `hidden: false`) removes the override and restores
-         *     the product's own quantities. A `unit` without a `qty` is `400`.
+         *     override is keyed by the product in the one workspace list; adding the
+         *     product again clears it. Clearing (no `qty`, `hidden: false`) removes
+         *     the override and restores the product's own quantities. A `unit`
+         *     without a `qty` is `400`. `week` is accepted as legacy/ignored.
          *     Session only: a personal access token gets `403`.
          */
         put: operations["setFoodShoppingOverride"];
@@ -1873,12 +1880,13 @@ export interface paths {
         };
         /**
          * Shopping list as plain text
-         * @description The "Купить" list of one week as plain text for sharing: one line per
-         *     row grouped under its aisle in the aisle order of the space. Bought and
-         *     hidden rows are skipped. The first line is the week ("Купить, неделя с
-         *     15.12"), then each aisle gives its name and lines like "— морковь
-         *     450 г"; rows without a quantity ("по вкусу") give the name only.
-         *     Session only: a personal access token gets `403`.
+         * @description The one "Купить" list of the space as plain text for sharing: one line
+         *     per row grouped under its aisle in the aisle order of the space. Bought
+         *     and hidden rows are skipped. The first line is "Купить", then each
+         *     aisle gives its name and lines like "— морковь 450 г"; rows without a
+         *     quantity ("по вкусу") give the name only. The legacy `week` parameter
+         *     is accepted and ignored. Session only: a personal access token gets
+         *     `403`.
          */
         get: operations["getFoodShoppingExport"];
         put?: never;
@@ -1906,7 +1914,7 @@ export interface paths {
         put?: never;
         /**
          * Send the shopping list to every member of the space
-         * @description Sends the «Купить» list of one week (the same text as
+         * @description Sends the one «Купить» list of the space (the same text as
          *     `GET /food/shopping/export`, without bought and hidden rows) through
          *     the bot to every member of the space, each in their own delivery mode,
          *     with the name of who shared it. Long lists are split into several
@@ -1915,8 +1923,8 @@ export interface paths {
          *     list sends nothing and answers `empty: true`. The answer tells how many
          *     members received it (`reached`) and names the members without a linked
          *     messenger (`unreached`), so the client can toast the result and offer
-         *     copying the text when nobody could be reached. Session only:
-         *     a personal access token gets `403`.
+         *     copying the text when nobody could be reached. `week` is
+         *     legacy/ignored. Session only: a personal access token gets `403`.
          */
         post: operations["shareFoodShoppingList"];
         delete?: never;
@@ -1942,21 +1950,22 @@ export interface paths {
         put?: never;
         /**
          * Send the shopping list as an interactive Telegram widget
-         * @description Sends the «Купить» list of one week as an interactive Telegram HTML
-         *     widget: one tap row per non-hidden line (bought rows included, struck
-         *     through) that toggles the bought mark. The bot owns the widget state:
-         *     a tap calls `setFoodShoppingBought` through the bot and pushes the new
-         *     state to every active widget of the space and to the WebApp stream, so
-         *     the whole family sees the same checks. `audience: self` sends only to
-         *     the caller's private Telegram chat; `audience: family` sends to every
-         *     member of the space who has a Telegram binding, the caller included,
-         *     each in their own private chat. Widgets are Telegram only: members
-         *     without a Telegram binding or with a failed send are named in
-         *     `unreached`. When Telegram refuses HTML widgets for the bot, no widget
-         *     is sent and `unavailable` is true; the plain-text share
+         * @description Sends the one «Купить» list of the space as an interactive Telegram
+         *     HTML widget: one tap row per non-hidden line (bought rows included,
+         *     struck through) that toggles the bought mark. The bot owns the widget
+         *     state: a tap calls `setFoodShoppingBought` through the bot and pushes
+         *     the new state to every active widget of the space and to the WebApp
+         *     stream, so the whole family sees the same checks. `audience: self`
+         *     sends only to the caller's private Telegram chat; `audience: family`
+         *     sends to every member of the space who has a Telegram binding, the
+         *     caller included, each in their own private chat. Widgets are Telegram
+         *     only: members without a Telegram binding or with a failed send are
+         *     named in `unreached`. When Telegram refuses HTML widgets for the bot,
+         *     no widget is sent and `unavailable` is true; the plain-text share
          *     `POST /food/shopping/share` remains available as a fallback. An empty
          *     list (no non-hidden rows) sends nothing and answers `empty: true`.
-         *     Session only: a personal access token gets `403`.
+         *     `week` is legacy/ignored. Session only: a personal access token gets
+         *     `403`.
          */
         post: operations["shareFoodShoppingWidget"];
         delete?: never;
@@ -1981,14 +1990,15 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Clear the shopping list of a week
-         * @description Empties the user-managed «Купить» list of one week: every explicit
+         * Clear the shopping list
+         * @description Empties the one user-managed «Купить» list of the space: every explicit
          *     line (hand-added, voice, agent or recipe), every row edit and every
-         *     bought mark of the week is removed. The plan and the recipes never add
-         *     rows on their own, so the week stays empty until someone adds a line
-         *     again (or presses «добавить всё для рецептов»). The «Дома» rows made by
-         *     a bought mark stay in the pantry. Answers the number of explicit lines
-         *     removed. Session only: a personal access token gets `403`.
+         *     bought mark is removed. The plan and the recipes never add rows on
+         *     their own, so the list stays empty until someone adds a line again (or
+         *     presses «добавить всё для рецептов»). The «Дома» rows made by a bought
+         *     mark stay in the pantry. Answers the number of explicit lines removed.
+         *     `week` is accepted as legacy/ignored. Session only: a personal access
+         *     token gets `403`.
          */
         post: operations["clearFoodShopping"];
         delete?: never;
@@ -2014,19 +2024,20 @@ export interface paths {
         put?: never;
         /**
          * Send the shopping list as a live message with a deep link
-         * @description Sends the «Купить» list of one week as a plain message with a deep link
-         *     to the shopping tab of the WebApp (`<web app root>/food?tab=shopping&
-         *     week=YYYY-MM-DD`). `audience: self` sends only to the caller;
-         *     `audience: family` sends to every member of the space, the caller
-         *     included. Each member gets the message through their own delivery
-         *     mode and bindings (Telegram, Matrix or both), and every sent copy is
-         *     tracked per platform. Later shopping changes edit the tracked messages
-         *     in place for 24 hours: bought rows stay visible with ✓, hidden rows are
-         *     omitted, and long lists are clipped below the messenger limit with a
-         *     pointer to the app. Telegram gets an inline button that opens the
+         * @description Sends the one «Купить» list of the space as a plain message with a deep
+         *     link to the shopping tab of the WebApp (`<web app root>/food?tab=
+         *     shopping`). `audience: self` sends only to the caller; `audience:
+         *     family` sends to every member of the space, the caller included. Each
+         *     member gets the message through their own delivery mode and bindings
+         *     (Telegram, Matrix or both), and every sent copy is tracked per
+         *     platform. Later shopping changes edit the tracked messages in place for
+         *     24 hours: every row carries an explicit status, 🟧 for not bought yet
+         *     and ✅ for bought, hidden rows are omitted, and long lists are clipped
+         *     below the messenger byte limit with a pointer to the app (emoji are
+         *     counted as UTF-8 bytes). Telegram gets an inline button that opens the
          *     link; Matrix gets the link in the message body. An empty list (no
-         *     non-hidden rows) sends nothing and answers `empty: true`. Session
-         *     only: a personal access token gets `403`.
+         *     non-hidden rows) sends nothing and answers `empty: true`. `week` is
+         *     legacy/ignored. Session only: a personal access token gets `403`.
          */
         post: operations["shareFoodShoppingLive"];
         delete?: never;
@@ -4137,7 +4148,7 @@ export interface components {
             unit: string | null;
             /** @description True for rows without a number ("по вкусу"). */
             no_qty: boolean;
-            /** @description Dishes of the current week plan that need the product; an annotation, it never adds or removes rows. */
+            /** @description Dishes of the selected plan week that need the product; an annotation, it never adds or removes rows. */
             sources: components["schemas"]["FoodShoppingSource"][];
             /**
              * @description How the line is covered by what is at home; an annotation, it never adds or removes rows.
@@ -4146,7 +4157,7 @@ export interface components {
             have: "have" | "low" | "none";
             /** @description Explicit parts of the row (hand-added, voice, agent or recipe), with their authors. */
             manual: components["schemas"]["FoodShoppingManualPart"][];
-            /** @description True when the product is marked bought this week. */
+            /** @description True when the product is marked bought in the workspace list. */
             bought: boolean;
             /**
              * Format: double
@@ -4160,11 +4171,12 @@ export interface components {
             /** @description True when an override replaced the row's own quantity. */
             edited: boolean;
         };
-        /** @description The user-managed shopping list of one week with computed annotations. */
+        /** @description The one user-managed shopping list of the space with computed annotations. */
         FoodShoppingList: {
             /**
              * Format: date
-             * @description Monday of the week.
+             * @deprecated
+             * @description Legacy Monday identifying the plan week used for `sources` annotations (current or requested week); the stored list itself is one per space.
              */
             week: string;
             /** @description Rows ordered by the aisle order of the space, then by name. */
@@ -4176,9 +4188,10 @@ export interface components {
             id?: string;
             /**
              * Format: date
-             * @description Monday of the week the line belongs to.
+             * @deprecated
+             * @description Legacy/ignored week; all explicit lines belong to the one workspace list.
              */
-            week: string;
+            week?: string;
             /** @description A reference ingredient picked by the client; overrides matching the text. */
             ingredient_id?: string;
             /** @description Free text. */
@@ -4198,11 +4211,12 @@ export interface components {
             /** @description Lines to add; one batch is how the client posts "добавить недостающее". */
             items: components["schemas"]["FoodShoppingManualCreate"][];
         };
-        /** @description Sends the «Купить» list of one week to every member of the space. */
+        /** @description Sends the one «Купить» list of the space to every member. */
         FoodShoppingShareRequest: {
             /**
              * Format: date
-             * @description Monday of the week (`YYYY-MM-DD`) in the time zone of the space; defaults to the current week. A day that is not a Monday is `400`.
+             * @deprecated
+             * @description Legacy/ignored week (`YYYY-MM-DD`); a day that is not a Monday is `400`.
              */
             week?: string;
         };
@@ -4217,11 +4231,12 @@ export interface components {
             /** @description Messages sent per reached member (long lists are split). */
             chunks: number;
         };
-        /** @description Sends the «Купить» list of one week as an interactive Telegram widget. */
+        /** @description Sends the one «Купить» list of the space as an interactive Telegram widget. */
         FoodShoppingWidgetRequest: {
             /**
              * Format: date
-             * @description Monday of the week (`YYYY-MM-DD`) in the time zone of the space; defaults to the current week. A day that is not a Monday is `400`.
+             * @deprecated
+             * @description Legacy/ignored week (`YYYY-MM-DD`); a day that is not a Monday is `400`.
              */
             week?: string;
             /**
@@ -4243,24 +4258,26 @@ export interface components {
             /** @description True when Telegram refused HTML widgets for the bot (for example `INPUT_MEDIA_WIDGET_NOT_ALLOWED`), so no widget could be sent. */
             unavailable: boolean;
         };
-        /** @description Empties the shopping list of one week. */
+        /** @description Empties the one shopping list of the space. */
         FoodShoppingClearRequest: {
             /**
              * Format: date
-             * @description Monday of the week (`YYYY-MM-DD`); a day that is not a Monday is `400`.
+             * @deprecated
+             * @description Legacy/ignored week (`YYYY-MM-DD`); a day that is not a Monday is `400`.
              */
-            week: string;
+            week?: string;
         };
         /** @description What clearing the shopping list removed. */
         FoodShoppingClearResult: {
             /** @description Number of explicit lines removed. */
             cleared: number;
         };
-        /** @description Sends the «Купить» list of one week as a live message with a deep link to the app. */
+        /** @description Sends the one «Купить» list of the space as a live message with a deep link to the app. */
         FoodShoppingLiveRequest: {
             /**
              * Format: date
-             * @description Monday of the week (`YYYY-MM-DD`) in the time zone of the space; defaults to the current week. A day that is not a Monday is `400`.
+             * @deprecated
+             * @description Legacy/ignored week (`YYYY-MM-DD`); a day that is not a Monday is `400`.
              */
             week?: string;
             /**
@@ -4286,7 +4303,8 @@ export interface components {
             id: string;
             /**
              * Format: date
-             * @description Monday of the week the line belongs to.
+             * @deprecated
+             * @description Legacy/ignored week; all explicit lines belong to the one workspace list.
              */
             week: string;
             /** @description Reference ingredient the text was matched to; `null` means not recognised. */
@@ -4312,13 +4330,13 @@ export interface components {
             /** @description Created lines in the order they were sent. */
             items: components["schemas"]["FoodShoppingManual"][];
         };
-        /** @description Add the products of the week's recipe plan to the shopping list. */
+        /** @description Add the products of the selected week's recipe plan to the shopping list. */
         FoodShoppingRecipesAdd: {
             /**
              * Format: date
-             * @description Monday of the week the lines belong to.
+             * @description Monday of the plan week whose recipes are added (`YYYY-MM-DD`); omitted means the current week. It never splits the stored list.
              */
-            week: string;
+            week?: string;
         };
         /** @description Outcome of adding the recipe products to the shopping list. */
         FoodShoppingRecipesResult: {
@@ -4341,9 +4359,10 @@ export interface components {
         FoodShoppingOverridePut: {
             /**
              * Format: date
-             * @description Monday of the week the row belongs to.
+             * @deprecated
+             * @description Legacy/ignored week; the override belongs to the one workspace list.
              */
-            week: string;
+            week?: string;
             /**
              * Format: double
              * @description Replacement quantity; absent keeps the row's own total, and clearing sends no qty with hidden false.
@@ -4360,7 +4379,8 @@ export interface components {
             product_key: string;
             /**
              * Format: date
-             * @description Monday of the week the override belongs to.
+             * @deprecated
+             * @description Legacy week value (current week at response time); the list is one per space.
              */
             week: string;
             /**
@@ -4377,9 +4397,10 @@ export interface components {
         FoodShoppingBoughtPut: {
             /**
              * Format: date
-             * @description Monday of the week the row belongs to.
+             * @deprecated
+             * @description Legacy/ignored week; the mark belongs to the one workspace list.
              */
-            week: string;
+            week?: string;
             /** @description True marks the product bought, false takes the mark back. */
             bought: boolean;
             /** @description Client operation id; a repeat changes nothing, another operation with the same id is `409 op_conflict`. */
@@ -4394,7 +4415,7 @@ export interface components {
              * @description Monday of the week the purchase belongs to.
              */
             week: string;
-            /** @description True when the product is marked bought this week. */
+            /** @description True when the product is marked bought in the workspace list. */
             bought: boolean;
             /**
              * Format: double
@@ -10008,7 +10029,7 @@ export interface operations {
     getFoodShopping: {
         parameters: {
             query?: {
-                /** @description Monday of the week (`YYYY-MM-DD`) in the time zone of the space; defaults to the current week. A day that is not a Monday is `400`. */
+                /** @description Legacy Monday (`YYYY-MM-DD`) of the plan week whose dishes annotate `sources`; defaults to the current week. It never splits the stored list. A day that is not a Monday is `400`. */
                 week?: string;
             };
             header?: never;
@@ -10032,7 +10053,7 @@ export interface operations {
                     "application/json": components["schemas"]["FoodShoppingList"];
                 };
             };
-            /** @description The week is not a Monday. */
+            /** @description A value is invalid (bad legacy week). */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -10074,7 +10095,7 @@ export interface operations {
                     "application/json": components["schemas"]["FoodShoppingManualList"];
                 };
             };
-            /** @description A value is invalid (empty name, unknown unit, negative quantity, unknown ingredient, bad week). */
+            /** @description A value is invalid (empty name, unknown unit, negative quantity, unknown ingredient, bad legacy week). */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -10102,7 +10123,7 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody: {
+        requestBody?: {
             content: {
                 "application/json": components["schemas"]["FoodShoppingRecipesAdd"];
             };
@@ -10235,7 +10256,7 @@ export interface operations {
                     "application/json": components["schemas"]["FoodShoppingOverride"];
                 };
             };
-            /** @description A value is invalid (bad product key, negative quantity, unit without quantity, bad week). */
+            /** @description A value is invalid (bad product key, negative quantity, unit without quantity, bad legacy week). */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -10252,7 +10273,10 @@ export interface operations {
     getFoodShoppingExport: {
         parameters: {
             query?: {
-                /** @description Monday of the week (`YYYY-MM-DD`) in the time zone of the space; defaults to the current week. A day that is not a Monday is `400`. */
+                /**
+                 * @deprecated
+                 * @description Legacy Monday (`YYYY-MM-DD`) accepted for backward compatibility and ignored; a day that is not a Monday is `400`.
+                 */
                 week?: string;
             };
             header?: never;
@@ -10276,7 +10300,7 @@ export interface operations {
                     "text/plain": string;
                 };
             };
-            /** @description The week is not a Monday. */
+            /** @description A value is invalid (bad legacy week). */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -10318,7 +10342,7 @@ export interface operations {
                     "application/json": components["schemas"]["FoodShoppingShareResult"];
                 };
             };
-            /** @description The week is not a Monday. */
+            /** @description A value is invalid (bad legacy week). */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -10369,7 +10393,7 @@ export interface operations {
                     "application/json": components["schemas"]["FoodShoppingWidgetResult"];
                 };
             };
-            /** @description The week is not a Monday or the audience is unknown. */
+            /** @description A value is invalid (bad legacy week or unknown audience). */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -10396,7 +10420,7 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody: {
+        requestBody?: {
             content: {
                 "application/json": components["schemas"]["FoodShoppingClearRequest"];
             };
@@ -10411,7 +10435,7 @@ export interface operations {
                     "application/json": components["schemas"]["FoodShoppingClearResult"];
                 };
             };
-            /** @description The week is not a Monday. */
+            /** @description A value is invalid (bad legacy week). */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -10453,7 +10477,7 @@ export interface operations {
                     "application/json": components["schemas"]["FoodShoppingLiveResult"];
                 };
             };
-            /** @description The week is not a Monday or the audience is unknown. */
+            /** @description A value is invalid (bad legacy week or unknown audience). */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -10497,7 +10521,7 @@ export interface operations {
                     "application/json": components["schemas"]["FoodShoppingBought"];
                 };
             };
-            /** @description A value is invalid (bad product key, bad week, no `op_id`). */
+            /** @description A value is invalid (bad product key, bad legacy week, no `op_id`). */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -10882,7 +10906,7 @@ export interface operations {
                     "application/json": components["schemas"]["FoodPlan"];
                 };
             };
-            /** @description The week is not a Monday. */
+            /** @description A value is invalid (bad legacy week). */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -10965,7 +10989,7 @@ export interface operations {
                     "application/json": components["schemas"]["FoodGenerationJob"];
                 };
             };
-            /** @description The week is not a Monday. */
+            /** @description A value is invalid (bad legacy week). */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -11405,7 +11429,7 @@ export interface operations {
                     "application/json": components["schemas"]["FoodPlanCommentList"];
                 };
             };
-            /** @description The week is not a Monday. */
+            /** @description A value is invalid (bad legacy week). */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -12162,7 +12186,7 @@ export interface operations {
                     "text/event-stream": string;
                 };
             };
-            /** @description The week is not a Monday. */
+            /** @description A value is invalid (bad legacy week). */
             400: {
                 headers: {
                     [name: string]: unknown;

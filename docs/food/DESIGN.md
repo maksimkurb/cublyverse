@@ -193,11 +193,11 @@ MCP-инструменты с аргументом `space`, свой `Service.Re
 | `food_plan_entries` | `id`, `workspace_id`, `day date`, `slot`, `recipe_id NULL`, `title_snapshot`, `servings`, `cook_mode`, `leftover_of NULL`, `status`, `version`, `alternatives jsonb`, `updated_by`, `updated_at` | Уникальный `(workspace_id, day, slot)`. `cook_mode` ∈ `cook`, `leftover`. `status` ∈ `planned`, `cooked`, `skipped`. `leftover_of → food_plan_entries(id) ON DELETE SET NULL`. `alternatives` (00047) — до двух id готовых запасных рецептов слота (§4); заменённое блюдо становится первым. |
 | `food_plan_comments` | `id`, `workspace_id`, `day`, `slot NULL`, `user_id`, `text`, `created_at` | Индекс `(workspace_id, day)`. |
 | `food_pantry_items` | `id`, `workspace_id`, `ingredient_id NULL`, `name`, `qty NULL`, `unit NULL`, `level`, `location`, `expires_on NULL`, `purchase_id NULL`, `updated_by`, `updated_at` | `level` ∈ `have`, `low`, `out`. `location` ∈ `fridge`, `freezer`, `pantry`. `qty ≥ 0`. `purchase_id → food_purchases ON DELETE SET NULL`. |
-| `food_shopping_manual` | `id`, `workspace_id`, `week`, `ingredient_id NULL`, `name`, `qty NULL`, `unit NULL`, `added_by`, `origin`, `created_at`, `updated_at` | `origin` ∈ `manual`, `voice`, `agent`, `recipe` (`recipe` — строки кнопки «Добавить всё для рецептов», 00048). `qty ≥ 0`. Это и есть явный список «Купить» (§5). |
-| `food_shopping_overrides` | `workspace_id`, `week`, `product_key`, `qty NULL`, `unit NULL`, `hidden`, `updated_at` | PK `(workspace_id, week, product_key)`. `qty` заменяет итог строки, `hidden` скрывает её; явное добавление продукта очищает правку. |
-| `food_shopping_widgets` | `id`, `workspace_id`, `user_id`, `week`, `platform`, `conversation_id`, `remote_message_id`, `created_at`, `updated_at` | Отправленные виджеты «Купить» в Telegram (00049, §5): одна строка на сообщение с виджетом, `UNIQUE (platform, conversation_id, remote_message_id)`, индекс `(workspace_id, week)`. По ней запрос из виджета находит пространство, неделю и получателя; HTML в Telegram неизменен, состояние (`chat_data`) не хранится и пересобирается из списка. Уходит с пространством или пользователем; при выходе участника его строки удаляет хук членства, синхронизация дочищает оставшиеся. |
-| `food_shopping_live_messages` | `id`, `workspace_id`, `user_id`, `week`, `platform`, `conversation_id`, `remote_message_id`, `created_at`, `updated_at` | Живые сообщения «Купить» в Telegram и Matrix (00050, §5): одна строка на отправленную копию, `UNIQUE (platform, conversation_id, remote_message_id)`, индекс `(workspace_id, created_at)`. Текст не хранится и пересобирается из списка; по строкам синхронизация правит сообщения 24 часа после отправки. Уходит с пространством или пользователем; хук членства удаляет строки ушедшего. |
-| `food_purchases` | `id`, `workspace_id`, `week`, `product_key`, `qty NULL`, `unit NULL`, `bought_by`, `bought_at` | Уникальный `(workspace_id, week, product_key)`. |
+| `food_shopping_manual` | `id`, `workspace_id`, `ingredient_id NULL`, `name`, `qty NULL`, `unit NULL`, `added_by`, `origin`, `created_at`, `updated_at` | `origin` ∈ `manual`, `voice`, `agent`, `recipe` (`recipe` — строки кнопки «Добавить всё для рецептов», 00048). `qty ≥ 0`. Это и есть явный список «Купить» (§5); список один на пространство, `week` удалён миграцией 00051 (строки прежних недель сохранены и суммируются по продукту). |
+| `food_shopping_overrides` | `workspace_id`, `product_key`, `qty NULL`, `unit NULL`, `hidden`, `updated_at` | PK `(workspace_id, product_key)` (00051; из прежних недель осталась последняя правка по продукту). `qty` заменяет итог строки, `hidden` скрывает её; явное добавление продукта очищает правку. |
+| `food_shopping_widgets` | `id`, `workspace_id`, `user_id`, `platform`, `conversation_id`, `remote_message_id`, `created_at`, `updated_at` | Отправленные виджеты «Купить» в Telegram (00049, §5; `week` удалён в 00051): одна строка на сообщение с виджетом, `UNIQUE (platform, conversation_id, remote_message_id)`, индекс `(workspace_id, created_at)`. По ней запрос из виджета находит пространство и получателя; HTML в Telegram неизменен, состояние (`chat_data`) не хранится и пересобирается из единого списка. Уходит с пространством или пользователем; при выходе участника его строки удаляет хук членства, синхронизация дочищает оставшиеся. |
+| `food_shopping_live_messages` | `id`, `workspace_id`, `user_id`, `platform`, `conversation_id`, `remote_message_id`, `created_at`, `updated_at` | Живые сообщения «Купить» в Telegram и Matrix (00050, §5; `week` удалён в 00051): одна строка на отправленную копию, `UNIQUE (platform, conversation_id, remote_message_id)`, индекс `(workspace_id, created_at)`. Текст не хранится и пересобирается из единого списка; по строкам синхронизация правит сообщения 24 часа после отправки. Уходит с пространством или пользователем; хук членства удаляет строки ушедшего. |
+| `food_purchases` | `id`, `workspace_id`, `product_key`, `qty NULL`, `unit NULL`, `bought_by`, `bought_at` | Уникальный `(workspace_id, product_key)` (00051; из прежних недель осталась последняя покупка по продукту, ссылки «Дома» перенесены на неё). |
 | `food_applied_ops` | `workspace_id`, `op_id`, `kind`, `applied_at` | PK `(workspace_id, op_id)`. `kind` — имя операции; тот же `op_id` с другой операцией → `409`. |
 | `food_presence` | `workspace_id`, `user_id`, `last_seen` | PK `(workspace_id, user_id)`. |
 | `food_proposals` | `id`, `workspace_id`, `user_id`, `source`, `screen NULL`, `transcript NULL`, `explanation`, `ops jsonb`, `memories jsonb`, `status`, `personal_status`, `error jsonb NULL`, `created_at`, `apply_until`, `purge_at`, `updated_at` | `source` ∈ `voice`, `mcp`. `screen` — `NULL` у MCP. `status` ∈ `pending`, `applied`, `rejected`, `expired`. `personal_status` ∈ `none`, `pending`, `applied`, `dropped` — личная часть (§7). |
@@ -961,19 +961,20 @@ WebApp, явно нажав «всё равно поставить» (`allow_all
 
 ## 5. Список «Купить»
 
-«Купить» — явный список, которым управляет человек. Строками становятся
-только сохранённые строки `food_shopping_manual` этой недели (добавленные
-руками, голосом, агентом или кнопкой «Добавить всё для рецептов»). План и
-«Дома» никогда не добавляют и не удаляют строки сами: они лишь размечают их
-при чтении. Расчёт — чистая функция `shopping.Build(entries, pantry, products,
-manual, overrides, purchases, aisle_order) → []Line`.
+«Купить» — один явный список на пространство, которым управляет человек; он
+не делится по неделям. Строками становятся только сохранённые строки
+`food_shopping_manual` (добавленные руками, голосом, агентом или кнопкой
+«Добавить всё для рецептов»; строки прежних недель слиты миграцией 00051).
+План и «Дома» никогда не добавляют и не удаляют строки сами: они лишь
+размечают их при чтении. Расчёт — чистая функция `shopping.Build(entries,
+pantry, products, manual, overrides, purchases, aisle_order) → []Line`.
 
 1. Строки одного `product_key` складываются в граммах, если известны
    `grams`, `piece_grams` или `ml_grams`; иначе — только в одинаковых
    единицах, разные единицы остаются отдельными подстроками. Неточные строки
    («по вкусу», «пучок», без числа) не суммируются и показываются рядом с
    числовой.
-2. Применяются `food_shopping_overrides` этой недели: `qty` заменяет итог
+2. Применяются `food_shopping_overrides` пространства: `qty` заменяет итог
    строки, `hidden` скрывает её. Явное добавление продукта (руками, голосом,
    предложением или кнопкой рецептов) очищает правку, так что команда
    человека всегда первоочередна: добавленное видно, даже если продукт есть
@@ -993,9 +994,10 @@ manual, overrides, purchases, aisle_order) → []Line`.
    граммах/той же единице не меньше количества строки — `have`; меньше или
    только `low` — `low`; иначе `none`. Базовый продукт (`staple`) — `have`,
    пока нет строки `out`.
-7. **«Добавить всё для рецептов»** (`POST /shopping/recipes {week}`) считает
-   продукты записей `planned`/`cook` функцией `shopping.PlanNeeds` и создаёт
-   из них явные строки с `origin = recipe`. Продукты, у которых в списке уже
+7. **«Добавить всё для рецептов»** (`POST /shopping/recipes {week?}`) считает
+   продукты записей `planned`/`cook` выбранной недели плана (по умолчанию
+   текущей) функцией `shopping.PlanNeeds` и создаёт из них явные строки с
+   `origin = recipe` в едином списке. Продукты, у которых в списке уже
    есть строка, не трогаются (`skipped`), поэтому повтор безопасен; удалённый
    продукт вернётся, только если нажать кнопку снова. Яичные желтки и белки
    перед материализацией сводятся к яйцам (`shopping.MergeEggNeeds`): одно
@@ -1003,11 +1005,11 @@ manual, overrides, purchases, aisle_order) → []Line`.
    большее из числа желтков и белков, округлённое вверх; граммы переводятся
    по весу штуки. Несводимые единицы остаются отдельными строками.
 
-**Очистка недели.** `POST /shopping/clear {week}` удаляет все явные строки
-недели, правки строк и отметки покупок. План и рецепты строк не создают, так
-что после очистки неделя пуста, пока человек снова что-нибудь не добавит;
-строки «Дома», созданные покупками, остаются в кладовой. Ответ —
-`{cleared}`.
+**Очистка списка.** `POST /shopping/clear {week?}` удаляет все явные строки
+единого списка пространства, правки строк и отметки покупок. План и рецепты
+строк не создают, так что после очистки список пуст, пока человек снова
+что-нибудь не добавит; строки «Дома», созданные покупками, остаются в
+кладовой. Ответ — `{cleared}`; устаревший `week` принимается и игнорируется.
 
 **Есть ли дома** (FR-REC-3; та же функция для фильтра «есть дома», `have_min`
 и очков подбора). Для ингредиента рецепта с нужным количеством под порции:
@@ -1024,7 +1026,7 @@ manual, overrides, purchases, aisle_order) → []Line`.
 появляются в списке только через «Добавить всё для рецептов» или это
 добавление).
 
-**Покупка.** `PUT /shopping/{product_key}/bought {week, bought: true, op_id}`
+**Покупка.** `PUT /shopping/{product_key}/bought {bought: true, op_id}` (устаревший `week` игнорируется)
 создаёт `food_purchases` с количеством строки и строку «Дома»: `name` —
 название строки списка, `level = have`, количество из покупки, `location` по
 отделу продукта (`frozen` → `freezer`; `produce`, `dairy`, `meat_fish` →
@@ -1035,9 +1037,9 @@ manual, overrides, purchases, aisle_order) → []Line`.
 
 ### Виджет в Telegram
 
-`POST /shopping/widget {week?, audience}` отправляет список недели
+`POST /shopping/widget {week?, audience}` отправляет единый список
 интерактивным HTML-виджетом Telegram (Bot API 10.4, статический виджет без
-`is_shared`, `allow_queries = true`): `audience = self` — только в личный чат
+`is_shared`, `allow_queries = true`; `week` устарел и игнорируется): `audience = self` — только в личный чат
 вызывающего, `family` — каждому участнику пространства с привязкой Telegram
 (включая вызывающего), каждому в его личный чат. Виджеты работают только в
 личных чатах с ботом и не пересылаются; участник без привязки попадает в
@@ -1049,9 +1051,9 @@ manual, overrides, purchases, aisle_order) → []Line`.
 
 - **Код и состояние.** HTML неизменен после отправки; состояние живёт в
   `chat_data` сообщения (≤ 1024 байт UTF-8) и пересобирается из списка при
-  каждом изменении. Компактный JSON: `w` — понедельник, `n` — всего строк,
-  `m` — сколько не поместилось, `r` — строки `[короткий id, название,
-  количество, куплено 0/1]` в порядке списка. Названия и количества режутся,
+  каждом изменении. Компактный JSON: `n` — всего строк, `m` — сколько не
+  поместилось, `r` — строки `[короткий id, название, количество, куплено
+  0/1]` в порядке списка; статус в HTML показан явно (`🟧`/`✅`). Названия и количества режутся,
   строки добавляются, пока JSON помещается в лимит; при переполнении
   остаётся валидный JSON с префиксом строк и счётчиком `m`. Сам HTML
   проверяется на 32768 байт и 4096 байт после zlib уровня 9
@@ -1064,7 +1066,7 @@ manual, overrides, purchases, aisle_order) → []Line`.
   бот получает `widget_query` (нужен `widget_query` в `allowed_updates`),
   проверяет отслеживаемое сообщение по `(platform, conversation_id,
   remote_message_id)`, что оно принадлежит именно этому пользователю и он
-  ещё участник пространства, находит строку по короткому id и вызывает
+  ещё участник пространства, находит строку по короткому id в едином списке и вызывает
   `SetShoppingBought` с новым `op_id` (`!line.Bought`). Ответ
   `answerWidgetQuery` — маленький JSON `{"ok":true}` или
   `{"ok":false,"e":"короткий текст"}`; ровно один ответ на запрос обязателен
@@ -1080,20 +1082,21 @@ manual, overrides, purchases, aisle_order) → []Line`.
 
 ### Живое сообщение списка
 
-`POST /shopping/live {week?, audience}` отправляет список недели обычным
+`POST /shopping/live {week?, audience}` отправляет единый список обычным
 сообщением со ссылкой на вкладку «Купить» в WebApp:
-`<корень приложения>/food?tab=shopping&week=YYYY-MM-DD` (корень тот же
-`webAppURL`, что у кнопки предложений). `self` — только вызывающему,
+`<корень приложения>/food?tab=shopping` (корень тот же `webAppURL`, что у
+кнопки предложений; `week` устарел и игнорируется). `self` — только вызывающему,
 `family` — всем участникам пространства, включая вызывающего. Сообщение идёт
 через существующий `food.Delivery`: каждый получает его своим способом
 доставки и привязками (`auth.User.DeliveryMode`: Telegram, Matrix или оба с
 fanout и запасным вариантом), а каждая отправленная копия пишется в
 `food_shopping_live_messages` по платформе.
 
-- **Текст.** Отделы в порядке пространства, купленные строки видны с ✓,
-  скрытые не выводятся. Длина ограничена заметно ниже лимита Telegram
-  (4096); при обрезке добавляется «…и ещё N позиций — откройте список в
-  приложении.».
+- **Текст.** Отделы в порядке пространства; у каждой позиции явный статус:
+  `🟧` — не куплено ещё, `✅` — куплено; скрытые не выводятся. Длина
+  ограничена заметно ниже лимита Telegram (4096 байт; эмодзи считаются UTF-8
+  байтами в обоих вариантах — plain и HTML); при обрезке добавляется «…и ещё
+  N позиций — откройте список в приложении.».
 - **Ссылка.** В Telegram — inline-кнопка `open_app` на ссылку (в личном чате
   WebApp-кнопка работает), в Matrix — ссылка в `body` и `formatted_body`.
   Правка в Matrix тоже рендерит ссылочные действия, поэтому ссылка не
@@ -1128,15 +1131,16 @@ fanout и запасным вариантом), а каждая отправле
 Поток событий (SSE) `GET /api/v1/workspaces/{id}/food/stream?week=<понедельник>`.
 Защита от рассинхрона — первым сообщением всегда идёт снимок: любое
 подключение и переподключение начинается с полного состояния, догонять
-пропущенное не нужно.
+пропущенное не нужно. Поток по-прежнему привязан к неделе плана, но
+`shopping` в снимке и событиях — единый список «Купить» пространства.
 
 **События:**
 
 | Событие | Данные | Когда |
 |---|---|---|
-| `snapshot` | план недели, «Дома», «Купить» недели (явный список с подсказками), ручные строки, настройки и предпочтения (как `GET /prefs`), предложения `pending`, присутствие, `server_time`; каждая секция — в той же форме, что одноимённый REST-ответ, чтобы клиент клал её в кэш как есть | первым сообщением |
+| `snapshot` | план недели, «Дома», единый список «Купить» пространства (явный список с подсказками недели плана), ручные строки, настройки и предпочтения (как `GET /prefs`), предложения `pending`, присутствие, `server_time`; каждая секция — в той же форме, что одноимённый REST-ответ, чтобы клиент клал её в кэш как есть | первым сообщением |
 | `change` | `{entity, key, week?, op: upsert\|delete, row?}` | после коммита изменения |
-| `shopping` | «Купить» недели целиком | после изменений, влияющих на список, не чаще раза в 300 мс |
+| `shopping` | Единый список «Купить» пространства целиком | после изменений, влияющих на список, не чаще раза в 300 мс |
 | `presence` | список участников в модуле | при подключении и отключении участника |
 | `keepalive` | — | раз в 15 с, даже если поток не простаивает |
 
@@ -1505,9 +1509,9 @@ WebApp ─ JSON {audio_base64+mime | text, screen, week, recipe_id?, step?} ─�
 ```text
 plan.set        { day, slot, recipe_id, servings?, cook_mode?, expect_recipe_id }   expect_recipe_id: что было в слоте (null — пусто)
 plan.clear      { day, slot, expect_recipe_id }
-shop.add        { week, name, ingredient_id?, qty?, unit? }                        новая ручная строка
-shop.set_qty    { week, product_key, qty, unit }                                    правка итога строки
-shop.hide       { week, product_key }
+shop.add        { week, name, ingredient_id?, qty?, unit? }                        новая ручная строка (week — legacy, список один на пространство)
+shop.set_qty    { week, product_key, qty, unit }                                    правка итога строки (week — legacy)
+shop.hide       { week, product_key }                                              (week — legacy)
 pantry.upsert   { name, ingredient_id?, qty?, unit?, level, location, expires_on? }
 pantry.level    { pantry_id, level }
 feedback.set    { recipe_id, stars?, never_suggest?, reason? }
@@ -1545,7 +1549,7 @@ feedback.set    { recipe_id, stars?, never_suggest?, reason? }
   транзакции, сравнивают её с `expect_recipe_id` и передают сервису её
   текущий `version`; слот изменился — `409 {code: plan_changed, op_index}`.
   `shop.set_qty` и `shop.hide` для `product_key`, которого нет в текущем
-  «Купить» недели, — `409 {code: shop_changed, op_index}`.
+  единый список «Купить», — `409 {code: shop_changed, op_index}`.
 - Любая ошибка откатывает всё, включая смену статуса: предложение остаётся
   `pending`, в `error` записывается причина, клиент её показывает.
 - Тело запроса: `{skip_memories: [номера]}`. **Личная часть** —
@@ -1684,7 +1688,7 @@ STT и паре агента. Параметры потоковой сегмен
 | `food_plan_get` | read | План недели с ярлыками, комментариями и статусами. |
 | `food_plan_suggest` | read | Кандидаты на слот или неделю с причинами; небезопасные не возвращаются (как и `food_recipe_search`). |
 | `food_pantry_list` | read | «Дома». |
-| `food_shopping_list` | read | «Купить» на неделю. |
+| `food_shopping_list` | read | Единый список «Купить» пространства (`week` — только неделя плана для подсказок `sources`). |
 | `food_prefs_get` | read | Настройки пространства и предпочтения участников; чужие `notes` и `notify` не отдаются. |
 | `food_propose` | propose | Создать предложение из операций §7. Ничего не применяет. |
 
@@ -1728,16 +1732,16 @@ STT и паре агента. Параметры потоковой сегмен
 | `GET /plan/comments?week=`, `POST /plan/comments`, `DELETE /plan/comments/{cid}` | Комментарии. |
 | `GET /pantry`, `POST /pantry`, `PATCH /pantry/{pid}`, `POST /pantry/{pid}/adjust`, `DELETE /pantry/{pid}` | «Дома». |
 | `POST /pantry/receipt/parse`, `POST /pantry/receipt/apply` | Скан QR фискального чека РФ/КЗ через публичные ОФД без токенов → превью базовых продуктов → добавление выбранных в «Дома» (FR-PANTRY-7). |
-| `GET /shopping?week=` | Явный список «Купить» недели с подсказками: `sources` (блюда плана, которым нужен продукт) и `have` (`have`/`low`/`none` — насколько закрывает «Дома»). План и «Дома» строки не добавляют и не убирают. |
-| `POST /shopping/recipes {week}` | «Добавить всё для рецептов недели»: материализует продукты записей `planned`/`cook` в явные строки (`origin = recipe`), уже имеющиеся продукты не трогает. Ответ — `{added, skipped}`. |
-| `GET /shopping/export?week=` | Текст списка по отделам: «Купить, неделя с ДД.ММ», затем название отдела и строки «— продукт количество единица»; «по вкусу» — без количества; купленное и скрытое не выводится. |
+| `GET /shopping?week=` | Единый список «Купить» пространства с подсказками: `sources` (блюда выбранной недели плана, которой нужен продукт; `week` устарел и задаёт только неделю плана) и `have` (`have`/`low`/`none` — насколько закрывает «Дома»). План и «Дома» строки не добавляют и не убирают. |
+| `POST /shopping/recipes {week?}` | «Добавить всё для рецептов»: материализует продукты записей `planned`/`cook` выбранной недели плана (по умолчанию текущей) в явные строки (`origin = recipe`) единого списка, уже имеющиеся продукты не трогает. Ответ — `{added, skipped}`. |
+| `GET /shopping/export?week=` | Текст единого списка по отделам: первая строка «Купить», затем название отдела и строки «— продукт количество единица»; «по вкусу» — без количества; купленное и скрытое не выводится; `week` устарел и игнорируется. |
 | `POST /shopping/share {week?}` | Тот же текст через бота всем участникам пространства, кроме автора: у каждого свой способ доставки, в начале — кто поделился. Длинные списки режутся на несколько сообщений в пределах лимитов (HTML экранирован); второй вызов раньше чем через минуту — `429 rate_limited` (строка `kind = share` в `food_rate_events`); пустой список ничего не отправляет. Ответ — `{empty, reached, unreached[], chunks}`. |
-| `POST /shopping/widget {week?, audience}` | Интерактивный HTML-виджет списка в Telegram (`self` — только себе, `family` — всем участникам с привязкой Telegram, включая вызывающего). Строка на каждую не скрытую позицию; нажатие переключает «куплено» через бота, состояние уходит во все активные виджеты пространства и в поток WebApp. Ответ — `{empty, reached, unreached[], unavailable}`; `unavailable: true`, когда Telegram отклонил HTML-виджеты для бота. Пустой список ничего не отправляет. |
-| `POST /shopping/live {week?, audience}` | Живое сообщение списка со ссылкой на «Купить» в WebApp (`self` — себе, `family` — всем участникам): каждый получает его своим способом доставки и привязками, копии отслеживаются по платформам и правятся на месте 24 часа после изменений списка. Ответ — `{empty, reached, unreached[]}`. |
-| `POST /shopping/clear {week}` | Очищает неделю: удаляет явные строки, правки и отметки покупок; план и рецепты сами строк не добавляют. Ответ — `{cleared}`. |
+| `POST /shopping/widget {week?, audience}` | Интерактивный HTML-виджет единого списка в Telegram (`self` — только себе, `family` — всем участникам с привязкой Telegram, включая вызывающего). Строка на каждую не скрытую позицию со статусом `🟧`/`✅`; нажатие переключает «куплено» через бота, состояние уходит во все активные виджеты пространства и в поток WebApp. Ответ — `{empty, reached, unreached[], unavailable}`; `unavailable: true`, когда Telegram отклонил HTML-виджеты для бота. Пустой список ничего не отправляет. |
+| `POST /shopping/live {week?, audience}` | Живое сообщение единого списка со ссылкой на «Купить» в WebApp (`/food?tab=shopping`; `self` — себе, `family` — всем участникам): у каждой позиции явный статус `🟧`/`✅`, каждый получает сообщение своим способом доставки и привязками, копии отслеживаются по платформам и правятся на месте 24 часа после изменений списка. Ответ — `{empty, reached, unreached[]}`. |
+| `POST /shopping/clear {week?}` | Очищает единый список пространства: удаляет явные строки, правки и отметки покупок; план и рецепты сами строк не добавляют. Ответ — `{cleared}`. |
 | `POST /shopping/manual`, `POST /shopping/manual/{mid}/adjust`, `DELETE /shopping/manual/{mid}` | Явные строки; добавление всегда видно и очищает правку продукта. |
-| `PUT /shopping/{product_key}/bought` `{week, bought, op_id}` | Куплено или снять. |
-| `PUT /shopping/{product_key}/override` `{week, qty?, unit?, hidden?}` | Правка итога строки или скрытие; явное добавление продукта очищает правку. |
+| `PUT /shopping/{product_key}/bought` `{bought, op_id}` | Куплено или снять (`week` устарел и игнорируется). |
+| `PUT /shopping/{product_key}/override` `{qty?, unit?, hidden?}` | Правка итога строки или скрытие в едином списке; явное добавление продукта очищает правку (`week` устарел). |
 | `GET /prefs`, `PATCH /prefs`, `GET /prefs/me`, `PATCH /prefs/me`, `DELETE /prefs/me/notes/{nid}` | Настройки и запомненное. `meals.days` — пословное расписание (7 списков пн..вс, только `breakfast`/`lunch`/`dinner`, пустой день — выходной; `snack` в расписании недопустим). `prefs/me` и `members` отдают «не ем»/«не люблю» дважды: `never_ingredients`/`dislike_ingredients` (id для записи) и `never`/`dislike` (`{id, name, aisle}` для показа). |
 | `GET /ingredients?q=&limit=` | Поиск по справочнику для выбора «не ем»/«не люблю» и форм «Дома»/«Купить»: префикс по имени и синонимам после той же нормализации (`ё` → `е`), триграммный запасной вариант с явными порогами (`similarity > 0.2`, `word_similarity > 0.35`), так что «памидор» находит помидор; только `approved`; пустой запрос — пустой список. Ответ несёт и быстрые количества: `default_qty`/`default_unit` (пин `suggest_qty`/`suggest_unit` справочника или вывод из весов: одна пачка, кило produce, круглое число штук, кило сухого; `null` — без подсказки, как у специй) и `suggestions` (до трёх чипов, первый — `default`). |
 | `GET /stream?week=` | Поток событий (§6). |

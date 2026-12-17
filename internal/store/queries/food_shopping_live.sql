@@ -4,22 +4,21 @@
 
 -- name: UpsertFoodShoppingLiveMessage :one
 -- A retry that races with itself keeps one row per message.
-INSERT INTO food_shopping_live_messages (workspace_id, user_id, week, platform, conversation_id, remote_message_id)
-VALUES ($1, $2, $3, $4, $5, $6)
+INSERT INTO food_shopping_live_messages (workspace_id, user_id, platform, conversation_id, remote_message_id)
+VALUES ($1, $2, $3, $4, $5)
 ON CONFLICT (platform, conversation_id, remote_message_id)
 DO UPDATE SET workspace_id = excluded.workspace_id,
               user_id = excluded.user_id,
-              week = excluded.week,
               updated_at = now()
 RETURNING *;
 
 -- name: ListFoodShoppingLiveMessages :many
 -- Every tracked message of a space, oldest first, so a sync pass can rebuild
--- the text per (week, recipient) once.
+-- the text per recipient once.
 SELECT *
 FROM food_shopping_live_messages
 WHERE workspace_id = $1
-ORDER BY week, created_at, id;
+ORDER BY created_at, id;
 
 -- name: DeleteFoodShoppingLiveMessage :execrows
 DELETE FROM food_shopping_live_messages

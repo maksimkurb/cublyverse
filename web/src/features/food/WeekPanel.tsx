@@ -4,7 +4,7 @@ import type { FoodGenerationJob, FoodMeal, FoodPlanEntry } from "../../api/clien
 import { describeApiError } from "../../api/errors";
 import { useHost } from "../../host/HostContext";
 import { Button, EmptyState, Menu, Notice, Segmented, Sheet, Skeleton, type MenuItem } from "../../ui/controls";
-import { IconMic } from "../../ui/icons";
+import { IconBack, IconCalendar, IconCheck, IconClose, IconMic, IconSwap, IconTrash, IconUtensils } from "../../ui/icons";
 import { useOptionalUser } from "../../auth/AuthProvider";
 import { Lightbox, Photo } from "../../ui/photo";
 import { pushToast } from "../../ui/toasts";
@@ -440,23 +440,23 @@ export function WeekPanel({
   function menuItems(entry: FoodPlanEntry): MenuItem[] {
     const markDisabled = !online;
     if (entry.status === "cooked" || entry.status === "skipped") {
-      const items: MenuItem[] = [{ label: "Вернуть", disabled: markDisabled, onSelect: () => void handleMark(entry, "reopen") }];
+      const items: MenuItem[] = [{ label: "Вернуть", icon: <IconBack size={16} />, disabled: markDisabled, onSelect: () => void handleMark(entry, "reopen") }];
       if (entry.status === "skipped") {
-        items.push({ label: "Перенести…", onSelect: () => setMoving(entry) });
+        items.push({ label: "Перенести…", icon: <IconCalendar size={16} />, onSelect: () => setMoving(entry) });
       }
-      items.push({ label: "Убрать", danger: true, onSelect: () => void handleClear(entry) });
+      items.push({ label: "Убрать", icon: <IconTrash size={16} />, danger: true, onSelect: () => void handleClear(entry) });
       return items;
     }
     const items: MenuItem[] = [
-      { label: "Приготовили", disabled: markDisabled, onSelect: () => setCooking(entry) },
+      { label: "Приготовили", icon: <IconCheck size={16} />, disabled: markDisabled, onSelect: () => setCooking(entry) },
     ];
     if (entry.recipe_id) {
-      items.push({ label: "Готовить", onSelect: () => setCookMode(entry) });
+      items.push({ label: "Готовить", icon: <IconUtensils size={16} />, onSelect: () => setCookMode(entry) });
     }
     items.push(
-      { label: "Заменить", onSelect: () => setReplacing({ day: entry.day, slot: entry.slot }) },
-      { label: "Пропустили", disabled: markDisabled, onSelect: () => void handleMark(entry, "skip") },
-      { label: "Убрать", danger: true, onSelect: () => void handleClear(entry) },
+      { label: "Заменить", icon: <IconSwap size={16} />, onSelect: () => setReplacing({ day: entry.day, slot: entry.slot }) },
+      { label: "Пропустили", icon: <IconClose size={16} />, disabled: markDisabled, onSelect: () => void handleMark(entry, "skip") },
+      { label: "Убрать", icon: <IconTrash size={16} />, danger: true, onSelect: () => void handleClear(entry) },
     );
     return items;
   }
@@ -604,6 +604,7 @@ export function WeekPanel({
       : [
           {
             label: "Сегодня",
+            icon: <IconCalendar size={16} />,
             onSelect: () => {
               setWeek(null);
               setSelectedDay(null);

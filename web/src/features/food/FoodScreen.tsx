@@ -101,9 +101,10 @@ export default function FoodScreen() {
   const initialTab = TAB_VALUES.find((value) => value === query.get("tab")) ?? "week";
   const initialShoppingWeek = shoppingWeekFromQuery(query.get("week"));
   const [tab, setTab] = useState<FoodTab>(initialTab);
-  // Week the week/shopping panel currently shows (it pages on its own); the
-  // voice FAB of the shell speaks for that week. Reset on tab switches.
-  const [panelWeek, setPanelWeek] = useState<string | null>(initialTab === "shopping" ? initialShoppingWeek : null);
+  // Week the week panel currently shows (it pages on its own); the voice FAB
+  // of the shell speaks for that week. The shopping deep link keeps its week
+  // only as the target of recipe actions, not as a list split.
+  const [panelWeek, setPanelWeek] = useState<string | null>(null);
   const route = useRoute();
   usePageTitle("Покушать");
 
@@ -176,7 +177,13 @@ export default function FoodScreen() {
   const voiceScreen: FoodVoiceScreen =
     recipeMatch !== null ? (recipeDay && recipeSlot ? "week" : "catalog") : TAB_VOICE_SCREEN[tab];
   const voiceWeek =
-    recipeMatch !== null ? (recipeDay ? mondayOfISO(recipeDay) : week) : (panelWeek ?? week);
+    recipeMatch !== null
+      ? (recipeDay ? mondayOfISO(recipeDay) : week)
+      : tab === "shopping" && initialShoppingWeek
+        ? initialShoppingWeek
+        : tab === "week"
+          ? (panelWeek ?? week)
+          : week;
 
   return (
     <div className="page food-page">
@@ -224,7 +231,7 @@ export default function FoodScreen() {
           )}
           {tab === "recipes" && <CatalogPanel key={current.id} workspaceId={current.id} />}
           {tab === "shopping" && (
-            <ShoppingPanel key={`${current.id}:${initialTab === "shopping" ? initialShoppingWeek ?? "" : ""}`} workspaceId={current.id} initialWeek={initialTab === "shopping" ? initialShoppingWeek ?? undefined : undefined} onShownWeekChange={setPanelWeek} />
+            <ShoppingPanel key={`${current.id}:${initialShoppingWeek ?? ""}`} workspaceId={current.id} initialWeek={initialShoppingWeek ?? undefined} />
           )}
           {tab === "pantry" && <PantryPanel key={current.id} workspaceId={current.id} />}
         </>

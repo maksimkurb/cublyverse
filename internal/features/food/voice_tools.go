@@ -85,7 +85,7 @@ var voiceToolRegistry = []voiceTool{
 	},
 	{
 		Name:        "food_shopping_list",
-		Description: "The user-managed shopping list (Купить) of a week with product keys, quantities, at-home marks and needed-for dishes. Read-only.",
+		Description: "The one user-managed shopping list (Купить) of the space with product keys, quantities, bought marks, at-home marks and the plan week's needed-for dishes. Read-only.",
 		Parameters:  `{"type":"object","additionalProperties":false,"properties":{"week":{"type":"string"},"limit":{"type":"integer","minimum":1,"maximum":100}}}`,
 		run:         voiceToolShoppingList,
 	},

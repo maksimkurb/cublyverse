@@ -133,11 +133,11 @@ func (e *env) planFixture(t *testing.T, spaceID, userID string) (recipeID, entry
 	e.exec(t, `INSERT INTO food_favorites (workspace_id, recipe_id, added_by) VALUES ($1, $2, $3)`, spaceID, recipeID, userID)
 	e.exec(t, `INSERT INTO food_prefs (workspace_id) VALUES ($1)`, spaceID)
 	e.exec(t, `INSERT INTO food_member_prefs (workspace_id, user_id) VALUES ($1, $2)`, spaceID, userID)
-	e.exec(t, `INSERT INTO food_purchases (workspace_id, week, product_key, bought_by) VALUES ($1, '2026-12-14', 'name:соль', $2)`, spaceID, userID)
+	e.exec(t, `INSERT INTO food_purchases (workspace_id, product_key, bought_by) VALUES ($1, 'name:соль', $2)`, spaceID, userID)
 	e.exec(t, `INSERT INTO food_pantry_items (workspace_id, name, purchase_id, updated_by)
 		SELECT $1, 'соль', id, $2 FROM food_purchases`, spaceID, userID)
-	e.exec(t, `INSERT INTO food_shopping_manual (workspace_id, week, name, added_by) VALUES ($1, '2026-12-14', 'хлеб', $2)`, spaceID, userID)
-	e.exec(t, `INSERT INTO food_shopping_overrides (workspace_id, week, product_key, hidden) VALUES ($1, '2026-12-14', 'name:соль', true)`, spaceID)
+	e.exec(t, `INSERT INTO food_shopping_manual (workspace_id, name, added_by) VALUES ($1, 'хлеб', $2)`, spaceID, userID)
+	e.exec(t, `INSERT INTO food_shopping_overrides (workspace_id, product_key, hidden) VALUES ($1, 'name:соль', true)`, spaceID)
 	e.exec(t, `INSERT INTO food_applied_ops (workspace_id, op_id, kind) VALUES ($1, 'op-1', 'plan.set')`, spaceID)
 	return recipeID, entryID
 }
@@ -230,17 +230,18 @@ func TestSharedRowsOutliveTheirAuthor(t *testing.T) {
 	}
 }
 
-func TestShoppingWeekMustBeMonday(t *testing.T) {
+func TestShoppingTablesHaveNoWeekColumn(t *testing.T) {
 	e := newEnv(t)
 	ctx := context.Background()
-	owner := e.user(t, "owner")
-	space, err := e.workspaces.Create(ctx, owner, "food", "Семья")
-	if err != nil {
-		t.Fatal(err)
-	}
-	// 2026-12-15 is a Tuesday.
-	_, err = e.st.Pool().Exec(ctx, `INSERT INTO food_shopping_manual (workspace_id, week, name) VALUES ($1, '2026-12-15', 'хлеб')`, space.ID)
-	if err == nil {
-		t.Error("a week that is not a Monday was accepted")
+	for _, table := range []string{"food_shopping_manual", "food_shopping_overrides", "food_purchases", "food_shopping_widgets", "food_shopping_live_messages"} {
+		var exists bool
+		if err := e.st.Pool().QueryRow(ctx,
+			`SELECT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = $1 AND column_name = 'week')`,
+			table).Scan(&exists); err != nil {
+			t.Fatalf("check %s: %v", table, err)
+		}
+		if exists {
+			t.Errorf("%s still has a week column; the list is one per workspace", table)
+		}
 	}
 }

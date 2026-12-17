@@ -32,7 +32,6 @@ func TestBuildShoppingWidgetState(t *testing.T) {
 	}
 	raw := food.BuildShoppingWidgetState(food.ShoppingList{Week: "2026-12-14", Lines: lines})
 	var state struct {
-		Week  string          `json:"w"`
 		Total int             `json:"n"`
 		More  int             `json:"m"`
 		Rows  [][]interface{} `json:"r"`
@@ -40,7 +39,7 @@ func TestBuildShoppingWidgetState(t *testing.T) {
 	if err := json.Unmarshal([]byte(raw), &state); err != nil {
 		t.Fatalf("state is not valid JSON: %v (%s)", err, raw)
 	}
-	if state.Week != "2026-12-14" || state.Total != 3 || state.More != 0 || len(state.Rows) != 3 {
+	if state.Total != 3 || state.More != 0 || len(state.Rows) != 3 {
 		t.Fatalf("state = %+v, want the 3 visible rows", state)
 	}
 	if state.Rows[0][0] != food.ShoppingWidgetShortID("ing:a") || state.Rows[0][1] != "Молоко" || state.Rows[0][2] != "1 л" || state.Rows[0][3] != float64(0) {
@@ -142,7 +141,7 @@ func TestShoppingWidgetDocumentLimits(t *testing.T) {
 	if strings.Contains(food.ShoppingWidgetHTML, "innerHTML") {
 		t.Error("the widget must not use innerHTML for user data")
 	}
-	for _, want := range []string{"chatDataChanged", "TelegramWidget", "W.ready()", "--tg-theme-"} {
+	for _, want := range []string{"chatDataChanged", "TelegramWidget", "W.ready()", "--tg-theme-", "🟧", "✅"} {
 		if !strings.Contains(food.ShoppingWidgetHTML, want) {
 			t.Errorf("widget html misses %q", want)
 		}
@@ -151,10 +150,13 @@ func TestShoppingWidgetDocumentLimits(t *testing.T) {
 
 func TestShoppingWidgetCaption(t *testing.T) {
 	caption := food.ShoppingWidgetCaption(food.ShoppingList{Week: "2026-12-14"})
-	for _, want := range []string{"«Купить»", "14.12", "20.12", "синхронизируются"} {
+	for _, want := range []string{"«Купить»", "синхронизируются"} {
 		if !strings.Contains(caption, want) {
 			t.Errorf("caption %q misses %q", caption, want)
 		}
+	}
+	if strings.Contains(caption, "неделю") {
+		t.Errorf("caption %q still names a week", caption)
 	}
 	if n := len([]rune(caption)); n > unibot.MaxWidgetCaptionChars {
 		t.Errorf("caption is %d characters, max %d", n, unibot.MaxWidgetCaptionChars)

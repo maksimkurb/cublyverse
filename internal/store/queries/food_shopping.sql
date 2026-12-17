@@ -1,6 +1,7 @@
 -- The computed "Купить" list (docs/food/DESIGN.md §5, story F6-2): the list
 -- itself is never stored, only the facts (plan, pantry, manual lines,
--- overrides, purchases). These queries read one week for shopping.Build.
+-- overrides, purchases). These queries read the single workspace list; only
+-- the plan lines are scoped to the week whose plan annotates the list.
 
 -- name: ListFoodShoppingPlanLines :many
 -- Ingredient lines of the dishes standing in the week, with the weights that
@@ -36,10 +37,9 @@ WHERE e.workspace_id = $1
 ORDER BY e.day, e.slot, ri.pos;
 
 -- name: ListFoodShoppingManual :many
--- Hand-added lines of the week with the display name of who added them (empty
--- when the user is gone).
+-- Hand-added lines of the workspace list with the display name of who added
+-- them (empty when the user is gone).
 SELECT m.id,
-       m.week,
        m.ingredient_id,
        m.name,
        m.qty,
@@ -50,7 +50,6 @@ SELECT m.id,
 FROM food_shopping_manual m
 LEFT JOIN users u ON u.id = m.added_by
 WHERE m.workspace_id = $1
-  AND m.week = $2
 ORDER BY m.created_at, m.id;
 
 -- name: DeleteFoodShoppingManual :execrows
@@ -60,13 +59,12 @@ WHERE workspace_id = $1
 
 -- name: ListFoodShoppingOverrides :many
 SELECT * FROM food_shopping_overrides
-WHERE workspace_id = $1
-  AND week = $2;
+WHERE workspace_id = $1;
 
 -- name: UpsertFoodShoppingOverride :one
-INSERT INTO food_shopping_overrides (workspace_id, week, product_key, qty, unit, hidden)
-VALUES ($1, $2, $3, $4, $5, $6)
-ON CONFLICT (workspace_id, week, product_key)
+INSERT INTO food_shopping_overrides (workspace_id, product_key, qty, unit, hidden)
+VALUES ($1, $2, $3, $4, $5)
+ON CONFLICT (workspace_id, product_key)
 DO UPDATE SET qty = excluded.qty,
               unit = excluded.unit,
               hidden = excluded.hidden,
@@ -76,29 +74,26 @@ RETURNING *;
 -- name: DeleteFoodShoppingOverride :execrows
 DELETE FROM food_shopping_overrides
 WHERE workspace_id = $1
-  AND week = $2
-  AND product_key = $3;
+  AND product_key = $2;
 
 -- name: ListFoodPurchases :many
 SELECT * FROM food_purchases
-WHERE workspace_id = $1
-  AND week = $2;
+WHERE workspace_id = $1;
 
 -- name: GetFoodPurchase :one
--- One week's purchase of a product, if it is marked bought.
+-- The purchase of a product, if it is marked bought.
 SELECT * FROM food_purchases
 WHERE workspace_id = $1
-  AND week = $2
-  AND product_key = $3;
+  AND product_key = $2;
 
 -- name: UpsertFoodPurchase :one
 -- Marks the product bought with the quantity of the shopping row. A second
 -- mark (two clients tapping "bought") rewrites the quantity but keeps the
 -- first bought_at, so the "Дома" row still counts as untouched. Bought rows
 -- are read back by ListFoodPurchases for shopping.Build.
-INSERT INTO food_purchases (workspace_id, week, product_key, qty, unit, bought_by)
-VALUES ($1, $2, $3, $4, $5, $6)
-ON CONFLICT (workspace_id, week, product_key)
+INSERT INTO food_purchases (workspace_id, product_key, qty, unit, bought_by)
+VALUES ($1, $2, $3, $4, $5)
+ON CONFLICT (workspace_id, product_key)
 DO UPDATE SET qty = excluded.qty,
               unit = excluded.unit
 RETURNING *;
@@ -108,8 +103,7 @@ RETURNING *;
 -- untouched "Дома" row (updated_at not after bought_at) from an edited one.
 DELETE FROM food_purchases
 WHERE workspace_id = $1
-  AND week = $2
-  AND product_key = $3
+  AND product_key = $2
 RETURNING id, bought_at;
 
 -- name: ListFoodPantryByPurchase :many
@@ -150,20 +144,17 @@ WHERE workspace_id = $1
 SELECT code, name, sort FROM food_aisles
 ORDER BY sort, code;
 
--- name: DeleteFoodShoppingManualForWeek :execrows
--- «Очистить список»: every explicit line of the week goes.
+-- name: DeleteFoodShoppingManualAll :execrows
+-- «Очистить список»: every explicit line of the workspace list goes.
 DELETE FROM food_shopping_manual
-WHERE workspace_id = $1
-  AND week = $2;
+WHERE workspace_id = $1;
 
--- name: DeleteFoodShoppingOverridesForWeek :execrows
+-- name: DeleteFoodShoppingOverridesAll :execrows
 DELETE FROM food_shopping_overrides
-WHERE workspace_id = $1
-  AND week = $2;
+WHERE workspace_id = $1;
 
--- name: DeleteFoodPurchasesForWeek :execrows
+-- name: DeleteFoodPurchasesAll :execrows
 -- Bought marks go too, so a product added again starts clean. The "Дома"
 -- rows the purchases made stay in the pantry.
 DELETE FROM food_purchases
-WHERE workspace_id = $1
-  AND week = $2;
+WHERE workspace_id = $1;

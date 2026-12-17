@@ -65,7 +65,7 @@ SET qty        = greatest(0, coalesce(qty, 0) + $3::double precision),
     updated_at = now()
 WHERE workspace_id = $1
   AND id = $2
-RETURNING id, workspace_id, week, ingredient_id, name, qty, unit, added_by, origin, created_at, updated_at
+RETURNING id, workspace_id, ingredient_id, name, qty, unit, added_by, origin, created_at, updated_at
 `
 
 type AdjustFoodShoppingManualQtyParams struct {
@@ -80,7 +80,6 @@ func (q *Queries) AdjustFoodShoppingManualQty(ctx context.Context, arg AdjustFoo
 	err := row.Scan(
 		&i.ID,
 		&i.WorkspaceID,
-		&i.Week,
 		&i.IngredientID,
 		&i.Name,
 		&i.Qty,
@@ -133,15 +132,14 @@ func (q *Queries) CreateFoodPantryItem(ctx context.Context, arg CreateFoodPantry
 }
 
 const createFoodShoppingManual = `-- name: CreateFoodShoppingManual :execrows
-INSERT INTO food_shopping_manual (id, workspace_id, week, ingredient_id, name, qty, unit, added_by, origin)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+INSERT INTO food_shopping_manual (id, workspace_id, ingredient_id, name, qty, unit, added_by, origin)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 ON CONFLICT (id) DO NOTHING
 `
 
 type CreateFoodShoppingManualParams struct {
 	ID           pgtype.UUID `json:"id"`
 	WorkspaceID  pgtype.UUID `json:"workspace_id"`
-	Week         pgtype.Date `json:"week"`
 	IngredientID pgtype.UUID `json:"ingredient_id"`
 	Name         string      `json:"name"`
 	Qty          *float64    `json:"qty"`
@@ -154,7 +152,6 @@ func (q *Queries) CreateFoodShoppingManual(ctx context.Context, arg CreateFoodSh
 	result, err := q.db.Exec(ctx, createFoodShoppingManual,
 		arg.ID,
 		arg.WorkspaceID,
-		arg.Week,
 		arg.IngredientID,
 		arg.Name,
 		arg.Qty,
@@ -357,7 +354,7 @@ func (q *Queries) GetFoodPrefs(ctx context.Context, workspaceID pgtype.UUID) (Fo
 }
 
 const getFoodShoppingManual = `-- name: GetFoodShoppingManual :one
-SELECT id, workspace_id, week, ingredient_id, name, qty, unit, added_by, origin, created_at, updated_at FROM food_shopping_manual
+SELECT id, workspace_id, ingredient_id, name, qty, unit, added_by, origin, created_at, updated_at FROM food_shopping_manual
 WHERE workspace_id = $1
   AND id = $2
 `
@@ -373,7 +370,6 @@ func (q *Queries) GetFoodShoppingManual(ctx context.Context, arg GetFoodShopping
 	err := row.Scan(
 		&i.ID,
 		&i.WorkspaceID,
-		&i.Week,
 		&i.IngredientID,
 		&i.Name,
 		&i.Qty,
@@ -788,7 +784,7 @@ SET qty        = $3,
     updated_at = now()
 WHERE workspace_id = $1
   AND id = $2
-RETURNING id, workspace_id, week, ingredient_id, name, qty, unit, added_by, origin, created_at, updated_at
+RETURNING id, workspace_id, ingredient_id, name, qty, unit, added_by, origin, created_at, updated_at
 `
 
 type SetFoodShoppingManualQtyParams struct {
@@ -803,7 +799,6 @@ func (q *Queries) SetFoodShoppingManualQty(ctx context.Context, arg SetFoodShopp
 	err := row.Scan(
 		&i.ID,
 		&i.WorkspaceID,
-		&i.Week,
 		&i.IngredientID,
 		&i.Name,
 		&i.Qty,

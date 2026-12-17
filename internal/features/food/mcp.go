@@ -99,7 +99,7 @@ func (f *Feature) registerMCP(server *mcpserver.Server) {
 
 	mcpserver.AddTool(server, &mcp.Tool{
 		Name: toolFoodShoppingList, Title: "Список покупок",
-		Description: "Список «Купить» на неделю: явные строки с количеством, отделом, блюдами-источниками и отметками о покупке. Ничего не меняет.",
+		Description: "Единый список «Купить» пространства: явные строки с количеством, отделом, отметками о покупке и блюдами выбранной недели плана. Ничего не меняет.",
 		Annotations: foodReadAnnotations("Список покупок"),
 	}, f.mcpShoppingList)
 
@@ -485,7 +485,7 @@ type foodPantryListOutput struct {
 
 type foodShoppingListInput struct {
 	foodSpace
-	Week  string `json:"week,omitempty" jsonschema:"понедельник недели YYYY-MM-DD; пусто — текущая неделя"`
+	Week  string `json:"week,omitempty" jsonschema:"legacy week YYYY-MM-DD for plan sources annotations; empty — current week; the list is one per space"`
 	Limit int    `json:"limit,omitempty" jsonschema:"строк не больше 1..200, по умолчанию 100"`
 }
 
@@ -504,7 +504,7 @@ type foodShoppingLine struct {
 }
 
 type foodShoppingListOutput struct {
-	Week      string             `json:"week" jsonschema:"понедельник недели YYYY-MM-DD"`
+	Week      string             `json:"week" jsonschema:"legacy plan week YYYY-MM-DD (current week at response); the list is one per space"`
 	Lines     []foodShoppingLine `json:"lines" jsonschema:"строки «Купить»"`
 	Total     int                `json:"total" jsonschema:"всего строк"`
 	Truncated bool               `json:"truncated" jsonschema:"список обрезан лимитом"`
@@ -593,7 +593,7 @@ type foodProposalOp struct {
 	Servings       *int    `json:"servings,omitempty" jsonschema:"порций для plan.set (1..24)"`
 	ExpectRecipeID *string `json:"expect_recipe_id,omitempty" jsonschema:"что было в слоте (id или null); пусто — не проверять"`
 	// shop.add / shop.set_qty / shop.hide
-	Week         *string  `json:"week,omitempty" jsonschema:"понедельник недели YYYY-MM-DD для shop.*"`
+	Week         *string  `json:"week,omitempty" jsonschema:"понедельник недели YYYY-MM-DD; для shop.* — legacy, список один на пространство"`
 	Name         *string  `json:"name,omitempty" jsonschema:"название продукта без количества и веса («Картофель», не «Картофель 3шт») для shop.add и pantry.upsert"`
 	IngredientID *string  `json:"ingredient_id,omitempty" jsonschema:"id продукта справочника"`
 	Qty          *float64 `json:"qty,omitempty" jsonschema:"количество числом (три → 3) отдельно от названия, 0 или больше"`

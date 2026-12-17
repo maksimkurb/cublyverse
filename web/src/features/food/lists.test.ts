@@ -139,9 +139,8 @@ describe("shoppingLineQty", () => {
 });
 
 describe("buildShoppingExport", () => {
-  it("matches the server text: week head, aisles, bought and hidden skipped", () => {
+  it("matches the server text: single-list head, aisles, bought and hidden skipped", () => {
     const text = buildShoppingExport(
-      "2026-12-14",
       [
         line({ product_key: "milk", name: "молоко", aisle: "dairy", aisle_name: "Молочка", qty: 700, unit: "г" }),
         line({ product_key: "bread", name: "хлеб", aisle: "other", aisle_name: "Прочее", qty: 1, unit: "" }),
@@ -151,6 +150,6 @@ describe("buildShoppingExport", () => {
       ],
       ["produce", "dairy", "other"],
     );
-    expect(text).toBe("Купить, неделя с 14.12\nМолочка\n— молоко 700 г\nПрочее\n— перец\n— хлеб 1");
+    expect(text).toBe("Купить\nМолочка\n— молоко 700 г\nПрочее\n— перец\n— хлеб 1");
   });
 });

@@ -4061,9 +4061,9 @@ body:not(:has(.food-voice-fab)) .food-receipt-fab {
   gap: 8px;
 }
 
-.food-shop__recipes {
+.food-shop__toolbar {
   display: flex;
-  justify-content: flex-start;
+  justify-content: flex-end;
 }
 
 .food-receipt {
@@ -4145,6 +4145,34 @@ body:not(:has(.food-voice-fab)) .food-receipt-fab {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 8px;
+}
+
+/* Quantity field with −/+ buttons on its sides; used by the shopping forms. */
+.cv-qty-stepper {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.cv-qty-stepper__step {
+  flex: none;
+  width: 44px;
+  min-width: 44px;
+  padding: 0;
+  font-size: 20px;
+  line-height: 1;
+}
+
+.cv-qty-stepper__input {
+  flex: 1;
+  min-width: 0;
+  text-align: center;
+}
+
+.cv-select,
+.cv-input--select {
+  appearance: auto;
 }
 
 .food-pantry__expiry {
@@ -4859,22 +4887,29 @@ body:not(:has(.food-voice-fab)) .food-receipt-fab {
   z-index: var(--z-menu);
   display: flex;
   flex-direction: column;
-  min-width: 180px;
+  width: min(260px, calc(100dvw - 24px));
+  min-width: 0;
   max-width: calc(100dvw - 24px);
   padding: 4px;
   border: var(--border);
   border-radius: var(--radius-card);
   background: var(--surface);
   box-shadow: var(--lift);
+  box-sizing: border-box;
   animation: cv-menu-in 120ms ease;
+}
+
+.cv-menu__list > li {
+  width: 100%;
 }
 
 .cv-menu__item {
   display: flex;
   align-items: center;
   justify-content: flex-start;
+  width: 100%;
   min-height: 44px;
-  padding: 0 24px 0 14px;
+  padding: 6px 14px;
   border: 0;
   border-radius: var(--radius);
   background: transparent;
@@ -4882,7 +4917,19 @@ body:not(:has(.food-voice-fab)) .food-receipt-fab {
   font-size: 14px;
   font-weight: 500;
   text-align: left;
-  white-space: nowrap;
+  white-space: normal;
+  box-sizing: border-box;
+  gap: 10px;
+}
+
+.cv-menu__icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  color: var(--muted);
 }
 
 .cv-menu__item:active:not(:disabled) {
@@ -4906,17 +4953,29 @@ body:not(:has(.food-voice-fab)) .food-receipt-fab {
   color: var(--danger);
 }
 
-/* Left-aligned item: the check (when present) sits inline before the text. */
+/* The label fills the remaining item width so long texts wrap, never clip. */
 .cv-menu__label {
-  display: inline-flex;
+  display: flex;
+  flex: 1;
   align-items: center;
   gap: 6px;
+  min-width: 0;
+}
+
+.cv-menu__text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .cv-menu__check {
   flex: none;
   color: var(--text);
   font-weight: 700;
+}
+
+.cv-menu__item[data-danger] .cv-menu__icon {
+  color: currentColor;
 }
 
 .cv-menu__item:disabled {
@@ -5663,11 +5722,6 @@ button.cv-row:active {
 .cv-combo__hint {
   color: var(--muted);
   font-size: 13px;
-}
-
-/* The add row and the week pager must not touch. */
-.food-shop .food-week__pager {
-  margin-top: 8px;
 }
 
 /* The recipe view dock sits above the sticky bottom bar, both buttons in one row. */

@@ -43,7 +43,7 @@ func (q *Queries) DeleteFoodShoppingWidgetsForMember(ctx context.Context, arg De
 }
 
 const getFoodShoppingWidgetByMessage = `-- name: GetFoodShoppingWidgetByMessage :one
-SELECT id, workspace_id, user_id, week, platform, conversation_id, remote_message_id, created_at, updated_at
+SELECT id, workspace_id, user_id, platform, conversation_id, remote_message_id, created_at, updated_at
 FROM food_shopping_widgets
 WHERE platform = $1
   AND conversation_id = $2
@@ -56,8 +56,8 @@ type GetFoodShoppingWidgetByMessageParams struct {
 	RemoteMessageID string `json:"remote_message_id"`
 }
 
-// A widget query names the message it came from; the row says which space,
-// week and recipient it belongs to.
+// A widget query names the message it came from; the row says which space
+// and recipient it belongs to.
 func (q *Queries) GetFoodShoppingWidgetByMessage(ctx context.Context, arg GetFoodShoppingWidgetByMessageParams) (FoodShoppingWidget, error) {
 	row := q.db.QueryRow(ctx, getFoodShoppingWidgetByMessage, arg.Platform, arg.ConversationID, arg.RemoteMessageID)
 	var i FoodShoppingWidget
@@ -65,7 +65,6 @@ func (q *Queries) GetFoodShoppingWidgetByMessage(ctx context.Context, arg GetFoo
 		&i.ID,
 		&i.WorkspaceID,
 		&i.UserID,
-		&i.Week,
 		&i.Platform,
 		&i.ConversationID,
 		&i.RemoteMessageID,
@@ -76,14 +75,14 @@ func (q *Queries) GetFoodShoppingWidgetByMessage(ctx context.Context, arg GetFoo
 }
 
 const listFoodShoppingWidgets = `-- name: ListFoodShoppingWidgets :many
-SELECT id, workspace_id, user_id, week, platform, conversation_id, remote_message_id, created_at, updated_at
+SELECT id, workspace_id, user_id, platform, conversation_id, remote_message_id, created_at, updated_at
 FROM food_shopping_widgets
 WHERE workspace_id = $1
-ORDER BY week, created_at, id
+ORDER BY created_at, id
 `
 
-// Every tracked widget of a space, oldest first, with its week: one sync pass
-// rebuilds the state per (week, recipient) from the shopping list.
+// Every tracked widget of a space, oldest first: one sync pass rebuilds the
+// state per recipient from the shopping list.
 func (q *Queries) ListFoodShoppingWidgets(ctx context.Context, workspaceID pgtype.UUID) ([]FoodShoppingWidget, error) {
 	rows, err := q.db.Query(ctx, listFoodShoppingWidgets, workspaceID)
 	if err != nil {
@@ -97,7 +96,6 @@ func (q *Queries) ListFoodShoppingWidgets(ctx context.Context, workspaceID pgtyp
 			&i.ID,
 			&i.WorkspaceID,
 			&i.UserID,
-			&i.Week,
 			&i.Platform,
 			&i.ConversationID,
 			&i.RemoteMessageID,
@@ -116,20 +114,18 @@ func (q *Queries) ListFoodShoppingWidgets(ctx context.Context, workspaceID pgtyp
 
 const upsertFoodShoppingWidget = `-- name: UpsertFoodShoppingWidget :one
 
-INSERT INTO food_shopping_widgets (workspace_id, user_id, week, platform, conversation_id, remote_message_id)
-VALUES ($1, $2, $3, $4, $5, $6)
+INSERT INTO food_shopping_widgets (workspace_id, user_id, platform, conversation_id, remote_message_id)
+VALUES ($1, $2, $3, $4, $5)
 ON CONFLICT (platform, conversation_id, remote_message_id)
 DO UPDATE SET workspace_id = excluded.workspace_id,
               user_id = excluded.user_id,
-              week = excluded.week,
               updated_at = now()
-RETURNING id, workspace_id, user_id, week, platform, conversation_id, remote_message_id, created_at, updated_at
+RETURNING id, workspace_id, user_id, platform, conversation_id, remote_message_id, created_at, updated_at
 `
 
 type UpsertFoodShoppingWidgetParams struct {
 	WorkspaceID     pgtype.UUID `json:"workspace_id"`
 	UserID          pgtype.UUID `json:"user_id"`
-	Week            pgtype.Date `json:"week"`
 	Platform        string      `json:"platform"`
 	ConversationID  string      `json:"conversation_id"`
 	RemoteMessageID string      `json:"remote_message_id"`
@@ -144,7 +140,6 @@ func (q *Queries) UpsertFoodShoppingWidget(ctx context.Context, arg UpsertFoodSh
 	row := q.db.QueryRow(ctx, upsertFoodShoppingWidget,
 		arg.WorkspaceID,
 		arg.UserID,
-		arg.Week,
 		arg.Platform,
 		arg.ConversationID,
 		arg.RemoteMessageID,
@@ -154,7 +149,6 @@ func (q *Queries) UpsertFoodShoppingWidget(ctx context.Context, arg UpsertFoodSh
 		&i.ID,
 		&i.WorkspaceID,
 		&i.UserID,
-		&i.Week,
 		&i.Platform,
 		&i.ConversationID,
 		&i.RemoteMessageID,

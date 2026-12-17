@@ -99,8 +99,8 @@ WHERE workspace_id = $1
   AND id = $2;
 
 -- name: CreateFoodShoppingManual :execrows
-INSERT INTO food_shopping_manual (id, workspace_id, week, ingredient_id, name, qty, unit, added_by, origin)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+INSERT INTO food_shopping_manual (id, workspace_id, ingredient_id, name, qty, unit, added_by, origin)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 ON CONFLICT (id) DO NOTHING;
 
 -- name: AdjustFoodShoppingManualQty :one

@@ -102,8 +102,8 @@ func (f *shoppingFixture) pantry(t *testing.T, name string, qty *float64, unit, 
 
 func (f *shoppingFixture) purchase(t *testing.T, productKey string, qty *float64, unit string) {
 	t.Helper()
-	f.exec(t, `INSERT INTO food_purchases (workspace_id, week, product_key, qty, unit) VALUES
-		((SELECT id FROM workspaces WHERE id::text = $1), '2026-12-14', $2, $3, $4)`,
+	f.exec(t, `INSERT INTO food_purchases (workspace_id, product_key, qty, unit) VALUES
+		((SELECT id FROM workspaces WHERE id::text = $1), $2, $3, $4)`,
 		f.space, productKey, qty, unit)
 }
 
@@ -352,7 +352,7 @@ func TestShoppingPurchasesAndAisleOrder(t *testing.T) {
 	f.purchase(t, "ing:"+f.ids["молоко"], f64(100), "ml")
 	f.exec(t, `INSERT INTO food_pantry_items (workspace_id, ingredient_id, name, qty, unit, level, purchase_id) VALUES
 		((SELECT id FROM workspaces WHERE id::text = $1), $2::uuid, 'молоко', 100, 'ml', 'have',
-		(SELECT id FROM food_purchases WHERE workspace_id = (SELECT id FROM workspaces WHERE id::text = $1) AND week = '2026-12-14' AND product_key = $3))`,
+		(SELECT id FROM food_purchases WHERE workspace_id = (SELECT id FROM workspaces WHERE id::text = $1) AND product_key = $3))`,
 		f.space, f.ids["молоко"], "ing:"+f.ids["молоко"])
 	list, err := f.svc.ShoppingList(ctx, f.user, f.space, "2026-12-14")
 	if err != nil {
@@ -503,46 +503,49 @@ func strp(s string) *string { return &s }
 var _ = uuid.NewString
 var _ pgtype.UUID
 
-func TestShoppingClearWeek(t *testing.T) {
+func TestShoppingClearSingleList(t *testing.T) {
 	f := newShoppingFixture(t)
 	ctx := context.Background()
 	qty := 2.0
-	add := func(week string) {
+	// Lines with different legacy weeks merge into the same workspace list.
+	for _, week := range []string{"2026-12-14", "2026-12-21"} {
 		if _, err := f.svc.CreateShoppingManualLines(ctx, f.user, f.space,
 			[]food.ShoppingManualInput{{Week: week, Name: "морковь", Qty: &qty, Unit: "pcs"}}); err != nil {
 			t.Fatalf("add line: %v", err)
 		}
 	}
-	add("2026-12-14")
-	add("2026-12-21")
 	if _, err := f.svc.SetShoppingOverride(ctx, f.user, f.space, "name:соль", "2026-12-14", &qty, nil, true); err != nil {
 		t.Fatalf("set override: %v", err)
 	}
 	f.purchase(t, "name:соль", &qty, "pcs")
 
-	cleared, err := f.svc.ClearShoppingList(ctx, f.user, f.space, "2026-12-14")
-	if err != nil {
-		t.Fatalf("clear: %v", err)
-	}
-	if cleared != 1 {
-		t.Errorf("cleared = %d, want 1", cleared)
-	}
 	list, err := f.svc.ShoppingList(ctx, f.user, f.space, "2026-12-14")
 	if err != nil {
 		t.Fatalf("list: %v", err)
 	}
-	if len(list.Lines) != 0 {
-		t.Errorf("cleared week has %d lines, want 0: %+v", len(list.Lines), list.Lines)
+	carrot := shoppingQty(t, list.Lines, "ing:"+f.ids["морковь"])
+	if carrot == nil || carrot.Qty == nil || *carrot.Qty != 300 || carrot.Unit != "g" || len(carrot.Manual) != 2 {
+		t.Fatalf("merged carrot = %+v, want 300 g (4 pcs from two weeks)", carrot)
 	}
-	other, err := f.svc.ShoppingList(ctx, f.user, f.space, "2026-12-21")
+
+	cleared, err := f.svc.ClearShoppingList(ctx, f.user, f.space, "2026-12-14")
 	if err != nil {
-		t.Fatalf("list other week: %v", err)
+		t.Fatalf("clear: %v", err)
 	}
-	if len(other.Lines) != 1 {
-		t.Errorf("other week has %d lines, want 1", len(other.Lines))
+	if cleared != 2 {
+		t.Errorf("cleared = %d, want 2 explicit lines", cleared)
+	}
+	for _, week := range []string{"2026-12-14", "2026-12-21"} {
+		list, err := f.svc.ShoppingList(ctx, f.user, f.space, week)
+		if err != nil {
+			t.Fatalf("list after clear: %v", err)
+		}
+		if len(list.Lines) != 0 {
+			t.Errorf("list has %d lines after clear, want 0: %+v", len(list.Lines), list.Lines)
+		}
 	}
 	if _, err := f.svc.ClearShoppingList(ctx, f.user, f.space, "2026-12-15"); err == nil {
-		t.Error("clearing a non-Monday week did not fail")
+		t.Error("clearing with a non-Monday legacy week did not fail")
 	}
 }
 

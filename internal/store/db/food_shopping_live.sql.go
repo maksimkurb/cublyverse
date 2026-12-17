@@ -64,14 +64,14 @@ func (q *Queries) DeleteFoodShoppingLiveMessagesForMember(ctx context.Context, a
 }
 
 const listFoodShoppingLiveMessages = `-- name: ListFoodShoppingLiveMessages :many
-SELECT id, workspace_id, user_id, week, platform, conversation_id, remote_message_id, created_at, updated_at
+SELECT id, workspace_id, user_id, platform, conversation_id, remote_message_id, created_at, updated_at
 FROM food_shopping_live_messages
 WHERE workspace_id = $1
-ORDER BY week, created_at, id
+ORDER BY created_at, id
 `
 
 // Every tracked message of a space, oldest first, so a sync pass can rebuild
-// the text per (week, recipient) once.
+// the text per recipient once.
 func (q *Queries) ListFoodShoppingLiveMessages(ctx context.Context, workspaceID pgtype.UUID) ([]FoodShoppingLiveMessage, error) {
 	rows, err := q.db.Query(ctx, listFoodShoppingLiveMessages, workspaceID)
 	if err != nil {
@@ -85,7 +85,6 @@ func (q *Queries) ListFoodShoppingLiveMessages(ctx context.Context, workspaceID 
 			&i.ID,
 			&i.WorkspaceID,
 			&i.UserID,
-			&i.Week,
 			&i.Platform,
 			&i.ConversationID,
 			&i.RemoteMessageID,
@@ -104,20 +103,18 @@ func (q *Queries) ListFoodShoppingLiveMessages(ctx context.Context, workspaceID 
 
 const upsertFoodShoppingLiveMessage = `-- name: UpsertFoodShoppingLiveMessage :one
 
-INSERT INTO food_shopping_live_messages (workspace_id, user_id, week, platform, conversation_id, remote_message_id)
-VALUES ($1, $2, $3, $4, $5, $6)
+INSERT INTO food_shopping_live_messages (workspace_id, user_id, platform, conversation_id, remote_message_id)
+VALUES ($1, $2, $3, $4, $5)
 ON CONFLICT (platform, conversation_id, remote_message_id)
 DO UPDATE SET workspace_id = excluded.workspace_id,
               user_id = excluded.user_id,
-              week = excluded.week,
               updated_at = now()
-RETURNING id, workspace_id, user_id, week, platform, conversation_id, remote_message_id, created_at, updated_at
+RETURNING id, workspace_id, user_id, platform, conversation_id, remote_message_id, created_at, updated_at
 `
 
 type UpsertFoodShoppingLiveMessageParams struct {
 	WorkspaceID     pgtype.UUID `json:"workspace_id"`
 	UserID          pgtype.UUID `json:"user_id"`
-	Week            pgtype.Date `json:"week"`
 	Platform        string      `json:"platform"`
 	ConversationID  string      `json:"conversation_id"`
 	RemoteMessageID string      `json:"remote_message_id"`
@@ -131,7 +128,6 @@ func (q *Queries) UpsertFoodShoppingLiveMessage(ctx context.Context, arg UpsertF
 	row := q.db.QueryRow(ctx, upsertFoodShoppingLiveMessage,
 		arg.WorkspaceID,
 		arg.UserID,
-		arg.Week,
 		arg.Platform,
 		arg.ConversationID,
 		arg.RemoteMessageID,
@@ -141,7 +137,6 @@ func (q *Queries) UpsertFoodShoppingLiveMessage(ctx context.Context, arg UpsertF
 		&i.ID,
 		&i.WorkspaceID,
 		&i.UserID,
-		&i.Week,
 		&i.Platform,
 		&i.ConversationID,
 		&i.RemoteMessageID,

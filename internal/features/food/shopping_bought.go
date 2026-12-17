@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -16,7 +15,8 @@ import (
 )
 
 // ShoppingPurchase is the stored mark of one shopping row: the bought quantity
-// of the week, or not bought once the mark is taken back.
+// in the one workspace list, or not bought once the mark is taken back. Week
+// is the legacy plan week for older clients.
 type ShoppingPurchase struct {
 	ProductKey string
 	Week       string
@@ -46,7 +46,7 @@ func (s *Service) SetShoppingBought(ctx context.Context, userID, workspaceID, pr
 	if err != nil {
 		return ShoppingPurchase{}, err
 	}
-	monday, err := parseShoppingWeek(week)
+	weekStr, err := s.shoppingWeek(ctx, userID, workspaceID, week)
 	if err != nil {
 		return ShoppingPurchase{}, err
 	}
@@ -54,10 +54,9 @@ func (s *Service) SetShoppingBought(ctx context.Context, userID, workspaceID, pr
 	if err != nil {
 		return ShoppingPurchase{}, workspace.ErrNotFound
 	}
-	weekStr := formatPlanDay(monday)
 	current := func(q *db.Queries) (ShoppingPurchase, error) {
 		p, err := q.GetFoodPurchase(ctx, db.GetFoodPurchaseParams{
-			WorkspaceID: ws, Week: pgtype.Date{Time: monday, Valid: true}, ProductKey: key,
+			WorkspaceID: ws, ProductKey: key,
 		})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ShoppingPurchase{ProductKey: key, Week: weekStr}, nil
@@ -65,7 +64,7 @@ func (s *Service) SetShoppingBought(ctx context.Context, userID, workspaceID, pr
 		if err != nil {
 			return ShoppingPurchase{}, fmt.Errorf("read purchase: %w", err)
 		}
-		return ShoppingPurchase{ProductKey: p.ProductKey, Week: formatPlanDay(p.Week.Time),
+		return ShoppingPurchase{ProductKey: p.ProductKey, Week: weekStr,
 			Bought: true, Qty: p.Qty, Unit: unitString(p.Unit)}, nil
 	}
 
@@ -82,7 +81,7 @@ func (s *Service) SetShoppingBought(ctx context.Context, userID, workspaceID, pr
 				return err
 			}
 			stored, err := q.GetFoodPurchase(ctx, db.GetFoodPurchaseParams{
-				WorkspaceID: ws, Week: pgtype.Date{Time: monday, Valid: true}, ProductKey: key,
+				WorkspaceID: ws, ProductKey: key,
 			})
 			if errors.Is(err, pgx.ErrNoRows) {
 				return nil
@@ -106,7 +105,7 @@ func (s *Service) SetShoppingBought(ctx context.Context, userID, workspaceID, pr
 				return fmt.Errorf("delete untouched pantry rows: %w", err)
 			}
 			if _, err := rowOrDeleted(q.DeleteFoodPurchase(ctx, db.DeleteFoodPurchaseParams{
-				WorkspaceID: ws, Week: pgtype.Date{Time: monday, Valid: true}, ProductKey: key,
+				WorkspaceID: ws, ProductKey: key,
 			})); err != nil {
 				return err
 			}
@@ -187,13 +186,13 @@ func (s *Service) SetShoppingBought(ctx context.Context, userID, workspaceID, pr
 			return err
 		}
 		purchase, err := q.UpsertFoodPurchase(ctx, db.UpsertFoodPurchaseParams{
-			WorkspaceID: ws, Week: pgtype.Date{Time: monday, Valid: true}, ProductKey: key,
+			WorkspaceID: ws, ProductKey: key,
 			Qty: qty, Unit: unitOrNil(unit), BoughtBy: parseUser(userID),
 		})
 		if err != nil {
 			return fmt.Errorf("upsert purchase: %w", err)
 		}
-		out = ShoppingPurchase{ProductKey: purchase.ProductKey, Week: formatPlanDay(purchase.Week.Time),
+		out = ShoppingPurchase{ProductKey: purchase.ProductKey, Week: weekStr,
 			Bought: true, Qty: purchase.Qty, Unit: unitString(purchase.Unit)}
 		rows, err := q.ListFoodPantryByPurchase(ctx, db.ListFoodPantryByPurchaseParams{
 			WorkspaceID: ws, PurchaseID: purchase.ID,
@@ -231,22 +230,18 @@ func unitOrNil(unit string) *string {
 	return &unit
 }
 
-// ExportShoppingList renders the week as plain text for sharing (DESIGN §10):
-// the first line names the week ("Купить, неделя с 15.12"), then every aisle
-// with rows gives its name and lines like "— морковь 450 г". Bought and hidden
-// rows are skipped; rows without a quantity ("по вкусу") give the name only;
-// hand-added lines read like the rest.
+// ExportShoppingList renders the workspace list as plain text for sharing
+// (DESIGN §10): the first line is "Купить", then every aisle with rows gives
+// its name and lines like "— морковь 450 г". Bought and hidden rows are
+// skipped; rows without a quantity ("по вкусу") give the name only; hand-added
+// lines read like the rest. The legacy week argument is validated and ignored.
 func (s *Service) ExportShoppingList(ctx context.Context, userID, workspaceID, week string) (string, error) {
 	list, err := s.ShoppingList(ctx, userID, workspaceID, week)
 	if err != nil {
 		return "", err
 	}
-	monday, err := time.Parse("2006-01-02", list.Week)
-	if err != nil {
-		return "", fmt.Errorf("parse shopping week: %w", err)
-	}
 	var b strings.Builder
-	b.WriteString("Купить, неделя с " + monday.Format("02.01"))
+	b.WriteString("Купить")
 	aisle := ""
 	for i := range list.Lines {
 		l := &list.Lines[i]

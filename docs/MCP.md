@@ -6559,7 +6559,7 @@ Change the quantity, priority, note or status of a wish list entry. Omitted fiel
             ]
           },
           "week": {
-            "description": "понедельник недели YYYY-MM-DD для shop.*",
+            "description": "понедельник недели YYYY-MM-DD; для shop.* — legacy, список один на пространство",
             "type": [
               "null",
               "string"
@@ -7364,7 +7364,7 @@ Change the quantity, priority, note or status of a wish list entry. Omitted fiel
 
 Список покупок
 
-Список «Купить» на неделю: явные строки с количеством, отделом, блюдами-источниками и отметками о покупке. Ничего не меняет.
+Единый список «Купить» пространства: явные строки с количеством, отделом, отметками о покупке и блюдами выбранной недели плана. Ничего не меняет.
 
 **Доступ:** только чтение. Инструмент ничего не меняет, его можно вызывать свободно.
 
@@ -7383,7 +7383,7 @@ Change the quantity, priority, note or status of a wish list entry. Omitted fiel
       "type": "string"
     },
     "week": {
-      "description": "понедельник недели YYYY-MM-DD; пусто — текущая неделя",
+      "description": "legacy week YYYY-MM-DD for plan sources annotations; empty — current week; the list is one per space",
       "type": "string"
     }
   },
@@ -7484,7 +7484,7 @@ Change the quantity, priority, note or status of a wish list entry. Omitted fiel
       "type": "boolean"
     },
     "week": {
-      "description": "понедельник недели YYYY-MM-DD",
+      "description": "legacy plan week YYYY-MM-DD (current week at response); the list is one per space",
       "type": "string"
     }
   },

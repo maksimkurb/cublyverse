@@ -177,8 +177,8 @@ function pantryPredicate(spaceId: string) {
   return foodQueryPredicate("/workspaces/{id}/food/pantry", spaceId, null, true);
 }
 
-function shoppingPredicate(spaceId: string, week: string) {
-  return foodQueryPredicate("/workspaces/{id}/food/shopping", spaceId, week, true);
+function shoppingPredicate(spaceId: string) {
+  return foodQueryPredicate("/workspaces/{id}/food/shopping", spaceId, null, true);
 }
 
 function prefsPredicate(spaceId: string) {
@@ -214,7 +214,7 @@ export function applyFoodSnapshot(queryClient: QueryClient, spaceId: string, sna
     queryClient.setQueriesData({ predicate: pantryPredicate(spaceId) }, snapshot.pantry);
   }
   if (snapshot.shopping !== undefined && snapshot.shopping !== null) {
-    queryClient.setQueriesData({ predicate: shoppingPredicate(spaceId, week) }, snapshot.shopping);
+    queryClient.setQueriesData({ predicate: shoppingPredicate(spaceId) }, snapshot.shopping);
   }
   if (snapshot.prefs !== undefined && snapshot.prefs !== null) {
     queryClient.setQueriesData({ predicate: prefsPredicate(spaceId) }, snapshot.prefs);
@@ -247,7 +247,7 @@ export function applyFoodChange(queryClient: QueryClient, spaceId: string, week:
     case "manual":
     case "override":
     case "purchase":
-      targets.push(shoppingPredicate(spaceId, week));
+      targets.push(shoppingPredicate(spaceId));
       break;
     case "prefs":
     case "member_prefs":
@@ -280,7 +280,7 @@ export function applyFoodChange(queryClient: QueryClient, spaceId: string, week:
 
 /** Applies the full recomputed «Купить» list without a refetch. */
 export function applyFoodShopping(queryClient: QueryClient, spaceId: string, shopping: FoodShoppingList): void {
-  queryClient.setQueriesData({ predicate: shoppingPredicate(spaceId, shopping.week) }, shopping);
+  queryClient.setQueriesData({ predicate: shoppingPredicate(spaceId) }, shopping);
 }
 
 // --- toasts ----------------------------------------------------------------

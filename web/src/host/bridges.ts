@@ -137,6 +137,12 @@ export function createBrowserBridge(win: HostWindow, kind: "browser" | "matrix" 
         win.location.assign(url);
       }
     },
+    openExternal(url) {
+      const opened = win.open?.(url, "_blank");
+      if (!opened && win.location?.assign) {
+        win.location.assign(url);
+      }
+    },
     close() {
       win.close?.();
     },
@@ -208,6 +214,11 @@ export function createTelegramBridge(win: HostWindow, webApp: TelegramWebApp): H
         win.location?.assign?.(url);
         return;
       }
+      webApp.openLink(url);
+    },
+    openExternal(url) {
+      // Telegram Desktop opens openLink in the system browser; this is the
+      // only way to get LiveKit/WebRTC out of its restricted webview.
       webApp.openLink(url);
     },
     close() {

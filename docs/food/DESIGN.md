@@ -1328,6 +1328,13 @@ WebApp ─ JSON {audio_base64+mime | text, screen, week, recipe_id?, step?} ─�
   отказе микрофона чат остаётся доступен текстом. Звук разблокируется по
   жесту (`room.startAudio()`), при блокировке автовоспроизведения есть
   «Включить звук». Старый WebSocket-диалог `GET /food/voice/ws` удалён.
+  Telegram Desktop на Linux (WebKitGTK) подменяет в Mini App
+  `RTCPeerConnection`, `navigator.mediaDevices`, `getUserMedia` и
+  `AudioContext` на `undefined`, поэтому LiveKit/микрофон там технически
+  невозможны; WebApp проверяет это до запроса комнатного токена, не спамит
+  `POST /voice/livekit` и показывает русское объяснение с кнопкой «Открыть в
+  браузере» (через `Telegram.WebApp.openLink` в системный браузер). На
+  телефоне и в Firefox/Chrome голос работает как раньше.
 - **LiveKit-сессия и токен диалога (`POST /food/voice/livekit`)**: при
   настроенных `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` и
   настроенном агенте (`features.livekit_voice` в `GET /me`) сервер проверяет
@@ -1352,8 +1359,13 @@ WebApp ─ JSON {audio_base64+mime | text, screen, week, recipe_id?, step?} ─�
   раньше), воркер пересылает их в комнату. Озвучивается только последний
   видимый текст ответа через локальный Silero TTS (потоково, без
   размышлений и без JSON-блока предложения); речь пользователя прерывает
-  TTS и активный ход (`barge-in`). Принятие/отклонение/правка карточки и
-  текстовые реплики идут с data-канала в
+  TTS и активный ход (`barge-in`). Пока идёт синтез и проигрывание ответа
+  (до `AudioSource.wait_for_playout()` плюс 1 с хвоста), воркер полностью
+  гейтит микрофонный STT и сбрасывает незавершённый сегмент — эхо из
+  колонок не превращается в новую реплику пользователя; браузерный захват
+  дополнительно запрашивает `echoCancellation`, `noiseSuppression`,
+  `autoGainControl`. Принятие/отклонение/правка карточки и текстовые
+  реплики идут с data-канала в
   `POST /internal/food/voice/resolve`/`turn`. При закрытии комнаты воркер
   зовёт `POST /internal/food/voice/close`. Внутренние маршруты не входят в
   публичный OpenAPI и без валидного `dialog_token` отвечают `401`.

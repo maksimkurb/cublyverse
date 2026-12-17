@@ -55,6 +55,8 @@ export interface HostBridge {
    * page; anything else goes to the host's external browser.
    */
   openLink(url: string): void;
+  /** Opens a URL outside the embedding webview (system browser / new tab). */
+  openExternal(url: string): void;
   /** Closes the Mini App / window. */
   close(): void;
   /** Back button of the host. */

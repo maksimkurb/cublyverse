@@ -89,4 +89,20 @@ describe("Telegram bridge", () => {
     expect(properties.get("--tg-theme-bg-color")).toBe("#212121");
     expect(selectionChanged).toBe(1);
   });
+
+  it("opens external links through Telegram even for the same origin", () => {
+    const opened: string[] = [];
+    const webApp = telegramApp({
+      openLink: (url) => {
+        opened.push(url);
+      },
+    });
+    const win = windowWith({
+      Telegram: { WebApp: webApp },
+      location: { href: "https://example.com/app/food", hash: "", search: "", origin: "https://example.com" },
+    });
+    const host = createHostBridge(win);
+    host.openExternal("https://example.com/app/food");
+    expect(opened).toEqual(["https://example.com/app/food"]);
+  });
 });

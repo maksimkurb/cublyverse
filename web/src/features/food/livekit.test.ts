@@ -4,6 +4,7 @@ import { resetSessionState, setSessionRefresher, setSessionToken } from "../../a
 import {
   liveKitErrorText,
   liveKitHttpError,
+  liveKitSupported,
   requestLiveKitSession,
 } from "./livekit";
 
@@ -97,11 +98,50 @@ describe("liveKit errors", () => {
     expect(liveKitHttpError(500)).toMatch("связи");
   });
 
+  it("detects WebRTC and microphone support", () => {
+    const rtc = globalThis.RTCPeerConnection;
+    const media = navigator.mediaDevices;
+    try {
+      Object.defineProperty(window, "RTCPeerConnection", {
+        value: function FakeRTC() {},
+        configurable: true,
+        writable: true,
+      });
+      Object.defineProperty(navigator, "mediaDevices", {
+        value: { getUserMedia: vi.fn() },
+        configurable: true,
+      });
+      expect(liveKitSupported()).toBe(true);
+
+      Object.defineProperty(window, "RTCPeerConnection", {
+        value: undefined,
+        configurable: true,
+        writable: true,
+      });
+      expect(liveKitSupported()).toBe(false);
+
+      Object.defineProperty(window, "RTCPeerConnection", {
+        value: function FakeRTC() {},
+        configurable: true,
+        writable: true,
+      });
+      Object.defineProperty(navigator, "mediaDevices", {
+        value: undefined,
+        configurable: true,
+      });
+      expect(liveKitSupported()).toBe(false);
+    } finally {
+      Object.defineProperty(window, "RTCPeerConnection", { value: rtc, configurable: true, writable: true });
+      Object.defineProperty(navigator, "mediaDevices", { value: media, configurable: true });
+    }
+  });
+
   it("maps microphone and connection failures to Russian", () => {
     expect(liveKitErrorText({ name: "NotAllowedError" })).toMatch("Нет доступа к микрофону");
     expect(liveKitErrorText({ name: "NotFoundError" })).toMatch("не найден");
     expect(liveKitErrorText({ name: "NotReadableError" })).toMatch("занят");
     expect(liveKitErrorText(new Error("boom"))).toMatch("Не удалось подключиться");
+    expect(liveKitErrorText(new Error("LiveKit doesn't seem to be supported on this browser."))).toMatch("не поддерживает");
     expect(liveKitErrorText(new Error("Пространство не найдено."))).toBe("Пространство не найдено.");
   });
 });

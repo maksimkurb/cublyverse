@@ -15,6 +15,7 @@ import { IconMic } from "../../ui/icons";
 import { playVoiceTone } from "./feedback";
 import {
   liveKitErrorText,
+  liveKitSupported,
   loadLiveKitClient,
   requestLiveKitSession,
   useAnyVoiceAvailable,
@@ -65,7 +66,7 @@ function hasMicrophone(): boolean {
   );
 }
 
-type ConnectionPhase = "idle" | "connecting" | "connected" | "error";
+type ConnectionPhase = "idle" | "connecting" | "connected" | "error" | "unsupported";
 
 export interface VoiceSheetProps {
   workspaceId: string;
@@ -528,7 +529,11 @@ export function VoiceSheet({
       return false;
     }
     try {
-      await room.localParticipant.setMicrophoneEnabled(true);
+      await room.localParticipant.setMicrophoneEnabled(true, {
+        echoCancellation: true,
+        noiseSuppression: true,
+        autoGainControl: true,
+      });
       if (!mountedRef.current) {
         return false;
       }
@@ -550,6 +555,16 @@ export function VoiceSheet({
 
   async function start(enableMicrophone: boolean) {
     if (startingRef.current) {
+      return;
+    }
+    if (!liveKitSupported()) {
+      cleanupRoom();
+      setFailure(
+        host.isTelegram
+          ? "В Telegram на компьютере встроенный браузер отключает микрофон и WebRTC, поэтому голосовой разговор здесь недоступен. Откройте приложение в Firefox или Chrome — там голос работает."
+          : "Этот браузер не поддерживает микрофон и WebRTC, поэтому голосовой разговор недоступен. Откройте приложение в Firefox или Chrome.",
+      );
+      setPhase("unsupported");
       return;
     }
     if (!online) {
@@ -881,20 +896,25 @@ export function VoiceSheet({
               : micOn
                 ? "Слушаю…"
                 : "Микрофон выключен"
-          : "Голос не сработал";
+          : phase === "unsupported"
+            ? "Голос недоступен"
+            : "Голос не сработал";
   const micLabel =
     phase === "connecting"
       ? "Подключение…"
-      : phase === "error"
-        ? "Начать разговор"
-        : phase === "idle"
+      : phase === "unsupported"
+        ? "Голос недоступен"
+        : phase === "error"
           ? "Начать разговор"
-          : assistantBusy
-            ? "Остановить"
-            : micOn
-              ? "Выключить микрофон"
-              : "Включить микрофон";
-  const actionDisabled = phase === "connecting" || (!online && phase !== "connected");
+          : phase === "idle"
+            ? "Начать разговор"
+            : assistantBusy
+              ? "Остановить"
+              : micOn
+                ? "Выключить микрофон"
+                : "Включить микрофон";
+  const actionDisabled =
+    phase === "connecting" || phase === "unsupported" || (!online && phase !== "connected");
 
   const liveUserText = chat.livePartial || chat.live?.userText || "";
 
@@ -995,6 +1015,24 @@ export function VoiceSheet({
           {!chat.live && chat.livePartial && renderTurn({ id: -1, userText: chat.livePartial, assistantText: "", reasoning: "", tools: [], proposals: [] }, true)}
         </div>
 
+        {phase === "unsupported" && (
+          <div className="food-voice__error">
+            <Notice tone="error" title="Голос в этом браузере недоступен">
+              <span>
+                {failure ??
+                  "Этот браузер не поддерживает микрофон и WebRTC, поэтому голосовой разговор недоступен."}
+              </span>
+            </Notice>
+            {host.isTelegram && (
+              <span className="food-dialog__actions">
+                <Button onClick={() => host.openExternal(window.location.href)}>
+                  Открыть в браузере
+                </Button>
+              </span>
+            )}
+          </div>
+        )}
+
         {phase === "error" && (
           <div className="food-voice__error">
             <Notice tone="error" title="Голос не сработал">
@@ -1022,56 +1060,60 @@ export function VoiceSheet({
           </div>
         )}
 
-        <form
-          className="food-voice__textform"
-          onSubmit={(event) => {
-            event.preventDefault();
-            sendTextTurn(draft);
-          }}
-        >
-          <input
-            className="cv-input food-voice__textinput"
-            value={draft}
-            maxLength={1000}
-            placeholder="Напишите сообщение…"
-            aria-label="Текст просьбы"
-            disabled={phase !== "connected"}
-            onChange={(event) => setDraft(event.target.value)}
-          />
-          <Button
-            variant="primary"
-            type="submit"
-            disabled={draft.trim() === "" || !online || phase !== "connected" || assistantBusy}
-          >
-            Отправить
-          </Button>
-        </form>
-
-        <div className="food-voice__controls">
-          <button
-            type="button"
-            className={`food-voice__big-mic food-voice__big-mic--${orbState}`}
-            aria-label={micLabel}
-            disabled={actionDisabled}
-            onClick={() => {
-              if (phase === "connected") {
-                if (assistantBusy) {
-                  interruptWork();
-                } else {
-                  void toggleMic();
-                }
-              } else if (phase !== "connecting") {
-                void start(phase === "idle" ? autoStart || !hasMicrophone() : autoStart);
-              }
+        {phase !== "unsupported" && (
+          <form
+            className="food-voice__textform"
+            onSubmit={(event) => {
+              event.preventDefault();
+              sendTextTurn(draft);
             }}
           >
-            {phase === "connected" && assistantBusy ? (
-              <span className="food-voice__stop-square" aria-hidden="true" />
-            ) : (
-              <IconMic size={28} aria-hidden="true" />
-            )}
-          </button>
-        </div>
+            <input
+              className="cv-input food-voice__textinput"
+              value={draft}
+              maxLength={1000}
+              placeholder="Напишите сообщение…"
+              aria-label="Текст просьбы"
+              disabled={phase !== "connected"}
+              onChange={(event) => setDraft(event.target.value)}
+            />
+            <Button
+              variant="primary"
+              type="submit"
+              disabled={draft.trim() === "" || !online || phase !== "connected" || assistantBusy}
+            >
+              Отправить
+            </Button>
+          </form>
+        )}
+
+        {phase !== "unsupported" && (
+          <div className="food-voice__controls">
+            <button
+              type="button"
+              className={`food-voice__big-mic food-voice__big-mic--${orbState}`}
+              aria-label={micLabel}
+              disabled={actionDisabled}
+              onClick={() => {
+                if (phase === "connected") {
+                  if (assistantBusy) {
+                    interruptWork();
+                  } else {
+                    void toggleMic();
+                  }
+                } else if (phase !== "connecting") {
+                  void start(phase === "idle" ? autoStart || !hasMicrophone() : autoStart);
+                }
+              }}
+            >
+              {phase === "connected" && assistantBusy ? (
+                <span className="food-voice__stop-square" aria-hidden="true" />
+              ) : (
+                <IconMic size={28} aria-hidden="true" />
+              )}
+            </button>
+          </div>
+        )}
         {!online && phase !== "connected" && <p className="page__state">Нужна сеть.</p>}
         {currentUserId === null && null}
       </div>

@@ -1364,10 +1364,15 @@ WebApp ─ JSON {audio_base64+mime | text, screen, week, recipe_id?, step?} ─�
   формате OpenAI; TTL простоя — 10 минут, при закрытии шторки история
   удаляется. Сессий провайдера (Hermes) диалог не заводит и не удаляет —
   смена `FOOD_AGENT_*` контекст не ломает.
-- **LiveKit-голос (лист v5, `POST /food/voice/livekit`)**: когда на сервере
-  заданы `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`
-  (`features.livekit_voice` в `GET /me`), WebApp открывает голосовой лист
-  через LiveKit SFU вместо WebSocket-диалога. Бэкенд проверяет членство в
+- **LiveKit-голос (запасной лист, `POST /food/voice/livekit`)**: при
+  настроенных `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`
+  (`features.livekit_voice` в `GET /me`) сервер умеет выдать короткоживущий
+  комнатный токен, но WebApp открывает этот голосовой лист только если
+  основной WebSocket-диалог недоступен (`features.food_voice = false`).
+  Боевой голосовой UX — чат с живой расшифровкой, пузырями сообщений,
+  ответом модели и интерактивными карточками предложений (A2UI/виджеты) —
+  всегда идёт через WebSocket-диалог выше; LiveKit-лист без текстовой ленты
+  и предложений не подменяет его. Бэкенд проверяет членство в
   пространстве и контекст экрана (`screen`, `week`; пустая неделя — текущая
   неделя пространства), минтит стандартный HS256 JWT LiveKit (iss — API key,
   sub — id пользователя, exp/nbf — около 10 минут, `video` с `roomJoin`,

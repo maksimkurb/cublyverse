@@ -18,6 +18,7 @@ import { Button, Checkbox, Notice, Sheet } from "../../ui/controls";
 import { IconMic } from "../../ui/icons";
 import { playVoiceTone } from "./feedback";
 import { useAnyVoiceAvailable, useLiveKitVoiceAvailable } from "./livekit";
+import { useFoodVoiceAvailable } from "./voice";
 import { useProposalRecipeTitles } from "./Proposals";
 import {
   applyVoiceQtyDelta,
@@ -308,33 +309,29 @@ const LiveKitVoiceSheetLazy = lazy(() =>
 );
 
 /**
- * Voice dialog sheet dispatcher: when the server exposes LiveKit voice
- * (`features.livekit_voice`) and the caller did not hand over an initial text
- * turn, it opens the LiveKit live voice sheet; otherwise it keeps the legacy
- * WebSocket dialog (text turns, transcript and proposal cards). The user can
- * always switch from LiveKit to the legacy dialog with «Текст и предложения».
+ * Voice dialog sheet dispatcher. The product's voice flow is the WebSocket
+ * chat dialog (live transcript bubbles, streamed assistant text, proposal
+ * widgets/A2UI); it stays the primary path whenever `features.food_voice` is
+ * configured, even if LiveKit is also exposed. The standalone LiveKit voice
+ * sheet is only a fallback for deployments without the legacy voice endpoint.
  */
 export function VoiceSheet(props: VoiceSheetProps) {
+  const foodVoice = useFoodVoiceAvailable();
   const liveKit = useLiveKitVoiceAvailable();
-  // A non-empty initialText is the legacy dialog's typed first turn.
-  const [legacy, setLegacy] = useState(() => (props.initialText ?? "").trim() !== "");
-  if (liveKit && !legacy) {
-    return (
-      <Suspense fallback={null}>
-        <LiveKitVoiceSheetLazy
-          workspaceId={props.workspaceId}
-          screen={props.screen}
-          week={props.week}
-          autoStart={props.autoStart}
-          onClose={props.onClose}
-          onUseLegacy={() => setLegacy(true)}
-        />
-      </Suspense>
-    );
+  if (foodVoice || !liveKit) {
+    return <LegacyVoiceSheet {...props} />;
   }
-  // Switching from LiveKit is an explicit text/proposal fallback: do not grab
-  // the microphone again on mount; the legacy dialog's mic button still works.
-  return <LegacyVoiceSheet {...props} autoStart={liveKit ? false : props.autoStart} />;
+  return (
+    <Suspense fallback={null}>
+      <LiveKitVoiceSheetLazy
+        workspaceId={props.workspaceId}
+        screen={props.screen}
+        week={props.week}
+        autoStart={props.autoStart}
+        onClose={props.onClose}
+      />
+    </Suspense>
+  );
 }
 
 /**

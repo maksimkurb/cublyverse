@@ -241,6 +241,15 @@ describe("VoiceMic", () => {
 });
 
 describe("VoiceSheet dialog over WebSocket", () => {
+  it("keeps the chat dialog over WebSocket when both food_voice and livekit_voice are enabled", () => {
+    hoisted.livekit = true;
+    renderWithProviders(<VoiceMic workspaceId="space-1" screen="week" week="2026-12-14" />);
+    fireEvent.click(screen.getByRole("button", { name: "Голосовой ввод" }));
+    const ws = lastWs();
+    expect(ws.url).toContain("/api/v1/workspaces/space-1/food/voice/ws");
+    expect(screen.queryByRole("button", { name: "Текст и предложения" })).not.toBeInTheDocument();
+  });
+
   it("streams an audio turn, edits the proposal quantity and accepts it over the socket", async () => {
     const FakeAudioContext = installFakeAudioContext();
     const holder = window as unknown as { AudioContext?: unknown };

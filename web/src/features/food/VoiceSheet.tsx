@@ -8,7 +8,7 @@
 // be opened, recording falls back to the one-shot `POST /food/voice`
 // WAV upload (the server keeps that endpoint as fallback).
 
-import { useEffect, useReducer, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useReducer, useRef, useState } from "react";
 
 import { describeApiError } from "../../api/errors";
 import { useOptionalUser } from "../../auth/AuthProvider";
@@ -17,6 +17,7 @@ import { useHost } from "../../host/HostContext";
 import { Button, Checkbox, Notice, Sheet } from "../../ui/controls";
 import { IconMic } from "../../ui/icons";
 import { playVoiceTone } from "./feedback";
+import { useAnyVoiceAvailable, useLiveKitVoiceAvailable } from "./livekit";
 import { useProposalRecipeTitles } from "./Proposals";
 import {
   applyVoiceQtyDelta,
@@ -31,7 +32,6 @@ import {
   reduceVoiceChat,
   resampleLinear,
   sendFoodVoiceRequest,
-  useFoodVoiceAvailable,
   useVoiceOnline,
   VoiceSilenceTracker,
   voiceErrorText,
@@ -301,11 +301,47 @@ function EditableProposalCard({
   );
 }
 
+// The LiveKit sheet is loaded only when that mode actually opens, keeping the
+// legacy dialog and the food shell chunks untouched.
+const LiveKitVoiceSheetLazy = lazy(() =>
+  import("./LiveKitVoiceSheet").then((module) => ({ default: module.LiveKitVoiceSheet })),
+);
+
 /**
- * Voice dialog sheet. Closed mid-flight, it stops the capture and closes
- * the socket (the server drops the conversation).
+ * Voice dialog sheet dispatcher: when the server exposes LiveKit voice
+ * (`features.livekit_voice`) and the caller did not hand over an initial text
+ * turn, it opens the LiveKit live voice sheet; otherwise it keeps the legacy
+ * WebSocket dialog (text turns, transcript and proposal cards). The user can
+ * always switch from LiveKit to the legacy dialog with «Текст и предложения».
  */
-export function VoiceSheet({ workspaceId, screen, week, currentUserId, onClose, autoStart = false, initialText = "" }: VoiceSheetProps) {
+export function VoiceSheet(props: VoiceSheetProps) {
+  const liveKit = useLiveKitVoiceAvailable();
+  // A non-empty initialText is the legacy dialog's typed first turn.
+  const [legacy, setLegacy] = useState(() => (props.initialText ?? "").trim() !== "");
+  if (liveKit && !legacy) {
+    return (
+      <Suspense fallback={null}>
+        <LiveKitVoiceSheetLazy
+          workspaceId={props.workspaceId}
+          screen={props.screen}
+          week={props.week}
+          autoStart={props.autoStart}
+          onClose={props.onClose}
+          onUseLegacy={() => setLegacy(true)}
+        />
+      </Suspense>
+    );
+  }
+  // Switching from LiveKit is an explicit text/proposal fallback: do not grab
+  // the microphone again on mount; the legacy dialog's mic button still works.
+  return <LegacyVoiceSheet {...props} autoStart={liveKit ? false : props.autoStart} />;
+}
+
+/**
+ * Legacy WebSocket voice dialog. Closed mid-flight, it stops the capture and
+ * closes the socket (the server drops the conversation).
+ */
+function LegacyVoiceSheet({ workspaceId, screen, week, currentUserId, onClose, autoStart = false, initialText = "" }: VoiceSheetProps) {
   const host = useHost();
   const online = useVoiceOnline();
   const [phase, setPhase] = useState<VoicePhase>(() => (voiceCaptureSupported() ? { name: "idle" } : { name: "edit" }));
@@ -1181,11 +1217,11 @@ export interface VoiceMicProps {
 }
 
 /**
- * Mic button of one food screen. Hidden without `features.food_voice`;
- * disabled offline with a «нужна сеть» note.
+ * Mic button of one food screen. Hidden without `features.food_voice` or
+ * `features.livekit_voice`; disabled offline with a «нужна сеть» note.
  */
 export function VoiceMic({ workspaceId, screen, week, variant = "inline", hidden = false }: VoiceMicProps) {
-  const available = useFoodVoiceAvailable();
+  const available = useAnyVoiceAvailable();
   const online = useVoiceOnline();
   const currentUserId = useOptionalUser()?.id ?? null;
   const [open, setOpen] = useState(false);

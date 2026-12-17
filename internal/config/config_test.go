@@ -355,3 +355,81 @@ func TestFoodConfig(t *testing.T) {
 		}
 	}
 }
+
+func TestLiveKitConfig(t *testing.T) {
+	base := map[string]string{"DATABASE_URL": "postgres://u:p@localhost/db"}
+	with := func(extra map[string]string) func(string) string {
+		m := map[string]string{}
+		for k, v := range base {
+			m[k] = v
+		}
+		for k, v := range extra {
+			m[k] = v
+		}
+		return env(m)
+	}
+
+	cfg, err := LoadFrom(with(nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.LiveKit.Configured() {
+		t.Error("LiveKit configured by default")
+	}
+	if got, want := cfg.LiveKit.AgentName, DefaultLiveKitAgentName; got != want {
+		t.Errorf("LiveKit.AgentName = %q, want %q", got, want)
+	}
+
+	cfg, err = LoadFrom(with(map[string]string{
+		"LIVEKIT_URL":        "wss://livekit.cubly.ru/",
+		"LIVEKIT_API_KEY":    "api-key",
+		"LIVEKIT_API_SECRET": "super-secret",
+		"LIVEKIT_AGENT_NAME": "voice",
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !cfg.LiveKit.Configured() || cfg.LiveKit.URL != "wss://livekit.cubly.ru" || cfg.LiveKit.AgentName != "voice" {
+		t.Errorf("LiveKit = %+v", cfg.LiveKit)
+	}
+	if cfg.LiveKit.AgentNameOrDefault() != "voice" {
+		t.Errorf("AgentNameOrDefault = %q", cfg.LiveKit.AgentNameOrDefault())
+	}
+
+	// Empty agent name falls back to "voice" and ws:// works for local dev.
+	cfg, err = LoadFrom(with(map[string]string{
+		"LIVEKIT_URL": "ws://localhost:7880", "LIVEKIT_API_KEY": "k", "LIVEKIT_API_SECRET": "s",
+		"LIVEKIT_AGENT_NAME": "  ",
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.LiveKit.AgentNameOrDefault() != DefaultLiveKitAgentName || !cfg.LiveKit.Configured() {
+		t.Errorf("LiveKit = %+v", cfg.LiveKit)
+	}
+
+	// Programmatic config without an agent name still dispatches the default.
+	if got := (LiveKitConfig{URL: "wss://x", APIKey: "k", APISecret: "s"}).AgentNameOrDefault(); got != DefaultLiveKitAgentName {
+		t.Errorf("AgentNameOrDefault(empty) = %q, want %q", got, DefaultLiveKitAgentName)
+	}
+
+	for name, extra := range map[string]map[string]string{
+		"url only":         {"LIVEKIT_URL": "wss://livekit.example"},
+		"key only":         {"LIVEKIT_API_KEY": "k"},
+		"secret only":      {"LIVEKIT_API_SECRET": "s"},
+		"url and key":      {"LIVEKIT_URL": "wss://livekit.example", "LIVEKIT_API_KEY": "k"},
+		"http url":         {"LIVEKIT_URL": "https://livekit.example", "LIVEKIT_API_KEY": "k", "LIVEKIT_API_SECRET": "s"},
+		"relative url":     {"LIVEKIT_URL": "/livekit", "LIVEKIT_API_KEY": "k", "LIVEKIT_API_SECRET": "s"},
+		"agent whitespace": {"LIVEKIT_URL": "wss://livekit.example", "LIVEKIT_API_KEY": "k", "LIVEKIT_API_SECRET": "s", "LIVEKIT_AGENT_NAME": "two words"},
+	} {
+		_, err := LoadFrom(with(extra))
+		if err == nil {
+			t.Errorf("%s: want validation error", name)
+			continue
+		}
+		// Secrets must never be echoed in a configuration error.
+		if strings.Contains(err.Error(), "super-secret") || strings.Contains(err.Error(), `"s"`) {
+			t.Errorf("%s: error leaks a secret: %v", name, err)
+		}
+	}
+}

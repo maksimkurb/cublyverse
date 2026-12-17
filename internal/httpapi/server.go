@@ -218,6 +218,9 @@ type FoodService interface {
 	VoiceDialogAudio(ctx context.Context, userID, conversationID string, frames <-chan []byte, emit func(food.VoiceDialogEvent)) error
 	ResolveVoiceProposal(ctx context.Context, userID, workspaceID, proposalID string, ops []food.ProposalOp, memories []food.ProposalMemory) (food.Proposal, error)
 	NoteVoiceProposalResolution(userID, conversationID string, proposalID, status string)
+	// LiveKitVoiceSession mints a short-lived LiveKit room token for the
+	// live voice sheet of the food module.
+	LiveKitVoiceSession(ctx context.Context, userID, workspaceID string, in food.LiveKitVoiceInput) (food.LiveKitVoiceSession, error)
 }
 
 // CraftService is the craft supplies business logic. The real implementation is
@@ -341,6 +344,10 @@ type Deps struct {
 	// FoodVoice is reported as features.food_voice in GET /me: true when the
 	// speech-to-text and agent endpoints are configured.
 	FoodVoice bool
+	// LiveKitVoice is reported as features.livekit_voice in GET /me: true when
+	// the LiveKit URL, API key and secret are configured. Never expose the
+	// address or credentials, only this flag.
+	LiveKitVoice bool
 	// Images proxies product photos. Without it items carry no proxied address.
 	Images ImageProxy
 }

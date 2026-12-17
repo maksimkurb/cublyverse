@@ -89,7 +89,7 @@ MCP-инструменты с аргументом `space`, свой `Service.Re
 |---|---|
 | `internal/workspace/workspace.go` | `AppFood = "food"` в `ValidApp`. Методы модуля вызывают `RequireApp(ctx, user, ws, AppFood)`, а не `Require`: иначе id склада прошёл бы как пространство еды. `OnCreate` для food ничего не обязан создавать: отсутствующие строки настроек читаются как значения по умолчанию (§2). Новый реестр рядом с `hooks`: `OnMemberRemoved(app string, fn func(ctx context.Context, q *db.Queries, ws, user pgtype.UUID) error)`. `RemoveMember` сохраняет `Workspace` из `Require`, чтобы знать `app`, и вызывает хук внутри своего `InTx`. `Delete` переписывается на `InTx`: читает пространство и участников, вызывает хук для каждого, затем удаляет. Food в хуке делает `pg_notify` (§6). |
 | новая миграция `00024_food_app.sql` | `ALTER TABLE workspaces DROP CONSTRAINT workspaces_app_check`, затем `ADD CONSTRAINT … CHECK (app IN ('warehouse','reminders','food'))`. Down сначала удаляет пространства `food`, затем возвращает прежнее ограничение (только для разработки, как остальные Down в `docs/DATABASE.md`). |
-| `api/openapi.yaml` | `food` в `SpaceApp`; `food:read`, `food:propose` в `APITokenScope`; новый необязательный объект `features` в `Me` с полем `food_voice`; общий ответ `Conflict` (409) со схемой `{code, message, current?}` рядом с существующими встроенными 409; операции модуля (§10). Операции `foodStream`, `foodVoice`, `foodVoiceStream` и `foodVoiceWs` исключены из strict-кодогенерации. |
+| `api/openapi.yaml` | `food` в `SpaceApp`; `food:read`, `food:propose` в `APITokenScope`; новый необязательный объект `features` в `Me` с полями `food_voice` и `livekit_voice`; общий ответ `Conflict` (409) со схемой `{code, message, current?}` рядом с существующими встроенными 409; операции модуля (§10). Операции `foodStream`, `foodVoice`, `foodVoiceStream` и `foodVoiceWs` исключены из strict-кодогенерации. |
 | `api/oapi-codegen.yaml` | `output-options.exclude-operation-ids: [foodStream, foodVoice]` рядом с существующим `skip-prune`. |
 | `internal/httpapi/server.go` | Интерфейс `FoodService` в `Deps`; адреса фото — через существующий `Deps.Images.URL()`; `food_stream.go`, `food_voice.go` и `food_voice_ws.go` регистрируются на `apiMux` до `gen.Handler`, то есть внутри `sessionMiddleware`. Bearer-сессия Mini App для голосового WebSocket едет в подпротоколе `Sec-WebSocket-Protocol`, `sessionMiddleware` переводит его в заголовок `Authorization` только для пути `/food/voice/ws`; `responseRecorder` пробрасывает `Hijack` для upgrade. |
 | `internal/httpapi/session.go` | Без изменений: `patPermission` уже закрывает для PAT все незаписанные пути. Добавить тест, что маршруты food с PAT получают 403. |
@@ -127,7 +127,7 @@ MCP-инструменты с аргументом `space`, свой `Service.Re
 - PostgreSQL: `pg_trgm`. С PostgreSQL 13 расширение доверенное, его создаёт
   роль с правом `CREATE` на базу; в `postgres:17` из compose и в
   testcontainers оно есть. Это первая миграция с `CREATE EXTENSION`.
-- Web: `idb` (обёртка IndexedDB), `size-limit`; для тестов — `fake-indexeddb`. Библиотеки для «Шефа» — после
+- Web: `idb` (обёртка IndexedDB), `size-limit`, `livekit-client` (официальный клиент LiveKit для голосового листа, загружается лениво); для тестов — `fake-indexeddb`. Библиотеки для «Шефа» — после
   F0-1 (§7).
 
 ## 2. Модель данных
@@ -1360,6 +1360,26 @@ WebApp ─ JSON {audio_base64+mime | text, screen, week, recipe_id?, step?} ─�
   формате OpenAI; TTL простоя — 10 минут, при закрытии шторки история
   удаляется. Сессий провайдера (Hermes) диалог не заводит и не удаляет —
   смена `FOOD_AGENT_*` контекст не ломает.
+- **LiveKit-голос (лист v5, `POST /food/voice/livekit`)**: когда на сервере
+  заданы `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`
+  (`features.livekit_voice` в `GET /me`), WebApp открывает голосовой лист
+  через LiveKit SFU вместо WebSocket-диалога. Бэкенд проверяет членство в
+  пространстве и контекст экрана (`screen`, `week`; пустая неделя — текущая
+  неделя пространства), минтит стандартный HS256 JWT LiveKit (iss — API key,
+  sub — id пользователя, exp/nbf — около 10 минут, `video` с `roomJoin`,
+  `room`, `canPublish`, `canSubscribe`, `canPublishData`) на уникальную
+  комнату `cublyverse-<workspace>-<uuid>` и кладёт в `roomConfig.agents`
+  `[{agentName, metadata}]`, где `metadata` — JSON
+  `{workspace_id, screen, week}` для агента `voice`. Ответ
+  `{url, token, room, identity, expires_at}`; API key и секрет никогда не
+  возвращаются. Браузер подключается официальным `livekit-client`
+  (загружается лениво), публикует микрофон, играет удалённый звук агента,
+  показывает состояния «Подключаюсь…», «Слушаю…», «Ассистент отвечает…»,
+  «Микрофон выключен», разблокировку звука после жеста и русские ошибки;
+  закрытие листа останавливает микрофон, отцепляет аудио и отключает комнату.
+  Кнопка «Текст и предложения» переключает на прежний WebSocket-диалог с
+  текстом и карточками предложений (он же остаётся основным при
+  `features.livekit_voice = false`).
 - **События диалога — подмножество AG-UI** (те же имена и поля, без
   библиотеки): `RUN_STARTED`, `TEXT_MESSAGE_START`/`CONTENT`/`END`
   (текст ассистента потоком), `TOOL_CALL_START`/`END`, `CUSTOM` с
@@ -1634,9 +1654,16 @@ feedback.set    { recipe_id, stars?, never_suggest?, reason? }
 | `FOOD_IMPORT_SYNC` | `0`/`1`, `0` | Фоновая задача разбора неопознанных ингредиентов (F2-10). После выпуска — ещё и обновление каталога из sitemap сайтов (F2-3). |
 | `FOOD_IMPORT_DELAY` | длительность, `2.5s` | **После выпуска** (F2-3). Пауза между запросами к сайту. Загрузке датасетов не нужна. |
 | `FOOD_IMPORT_USER_AGENT` | строка, `CublyverseBot/1.0 (+<PUBLIC_BASE_URL>)` | **После выпуска** (F2-3). User-Agent обхода сайтов; владелец может заменить. |
+| `LIVEKIT_URL` | строка (ws/wss), пусто | Публичный WebSocket-адрес LiveKit SFU (`wss://livekit.cubly.ru`); задаётся вместе с ключом и секретом. |
+| `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` | строки, пусто | API key и секрет LiveKit для подписи короткоживущих комнатных токенов; в журнал и ответы API не попадают. |
+| `LIVEKIT_AGENT_NAME` | строка, `voice` | Имя агента LiveKit, которого сервер диспатчит в каждую новую комнату (`roomConfig.agents`). |
 
 Голос доступен, если заданы обе ручки; это отражает `GET /me` →
-`features.food_voice`, и WebApp скрывает микрофон без него. Для Wyoming
+`features.food_voice`, и WebApp скрывает микрофон без него. Отдельно
+`features.livekit_voice` включается, когда заданы все три `LIVEKIT_*`
+(URL, ключ, секрет); кнопка микрофона видна при любом из двух флагов, а лист
+выбирает LiveKit-режим при `livekit_voice` и оставляет явный переход «Текст и
+предложения» к прежнему диалогу. Для Wyoming
 модель распознавания не нужна — только адрес; голос включается по адресу
 STT и паре агента. Параметры потоковой сегментации (§7: кадр 100 мс,
 порог RMS 0.02, хвост тишины 500 мс, минимум речи 300 мс, принудительная
@@ -1715,6 +1742,7 @@ STT и паре агента. Параметры потоковой сегмен
 | `GET /ingredients?q=&limit=` | Поиск по справочнику для выбора «не ем»/«не люблю» и форм «Дома»/«Купить»: префикс по имени и синонимам после той же нормализации (`ё` → `е`), триграммный запасной вариант с явными порогами (`similarity > 0.2`, `word_similarity > 0.35`), так что «памидор» находит помидор; только `approved`; пустой запрос — пустой список. Ответ несёт и быстрые количества: `default_qty`/`default_unit` (пин `suggest_qty`/`suggest_unit` справочника или вывод из весов: одна пачка, кило produce, круглое число штук, кило сухого; `null` — без подсказки, как у специй) и `suggestions` (до трёх чипов, первый — `default`). |
 | `GET /stream?week=` | Поток событий (§6). |
 | `POST /voice` | Голос (§7), ответ — поток событий. |
+| `POST /voice/livekit` | LiveKit-сессия голосового листа (§7): `{screen?, week?}` → `{url, token, room, identity, expires_at}`, уникальная комната и диспатч агента; только сессия, без LiveKit настроек — `503`. |
 | `GET /voice/ws` | Голосовой диалог по WebSocket (§7): кадры PCM и JSON-контроли туда, события AG-UI-подмножества обратно; до трёх диалогов на пользователя (старейший вытесняется), сервер раз в 15 с шлёт `CUSTOM ping`, клиент отвечает `{"type":"pong"}`; после первого pong 40 с тишины закрывают сокет и освобождают диалог (неотвечающий клиент старой сборки держится прежние 10 мин), токен — `403`, чужой `Origin` — отказ handshake. |
 | `GET /proposals?status=pending`, `GET /proposals/{pid}`, `GET /proposals/{pid}/a2ui`, `POST /proposals/{pid}/apply`, `POST /proposals/{pid}/reject` | Предложения: список/одно, A2UI-поверхность карточки (v1.0, food-каталог) и apply/reject. |
 | `POST /proposals/{pid}/apply-personal`, `POST /proposals/{pid}/drop-personal` | Личная часть (заметки, оценки) — только автор (§7). |

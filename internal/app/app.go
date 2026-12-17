@@ -149,7 +149,13 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 	foodService := food.New(st, workspaces, food.WithDelivery(delivery), food.WithWidgetDelivery(delivery), food.WithNotifier(food.NewPgNotifier(st)),
 		food.WithMarkupEnricher(enrich, cfg.Food.EnrichDailyLimit), food.WithResolver(enrich, cfg.Food.ImportSync), food.WithVoice(voiceSTT, voiceChat), food.WithVoiceToolsProtocol(cfg.Food.AgentTools), food.WithPlanner(planner), food.WithWebAppURL(webAppURL),
 		food.WithURLImport(urlimport.NewFetcher(), importBrowser, planner),
-		food.WithReceipts(receipt.NewClient(receipt.Options{UserAgent: cfg.Food.ImportUserAgent})))
+		food.WithReceipts(receipt.NewClient(receipt.Options{UserAgent: cfg.Food.ImportUserAgent})),
+		food.WithLiveKit(food.LiveKitConfig{
+			URL:       cfg.LiveKit.URL,
+			APIKey:    cfg.LiveKit.APIKey,
+			APISecret: cfg.LiveKit.APISecret,
+			AgentName: cfg.LiveKit.AgentNameOrDefault(),
+		}))
 	for _, opt := range foodOpts {
 		opt(foodService)
 	}
@@ -217,23 +223,24 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 	photos := imageproxy.New(imageKey, logger)
 	food.WithPhotoSign(photos.URL)(foodService)
 	handler := httpapi.New(httpapi.Deps{
-		Images:      photos,
-		OAuth:       oauthHandler,
-		Connections: connections,
-		Version:     version.String(),
-		Logger:      logger,
-		Ready:       st.Ping,
-		Web:         webassets.Handler(),
-		Spec:        api.OpenAPISpec,
-		Auth:        authService,
-		AuthPages:   authService.Handler(),
-		Reminders:   reminderService,
-		Workspaces:  workspaces,
-		Craft:       craftService,
-		Food:        foodService,
-		FoodHub:     foodHub,
-		FoodVoice:   cfg.Food.VoiceEnabled(),
-		MCP:         mcpServer.Handler(),
+		Images:       photos,
+		OAuth:        oauthHandler,
+		Connections:  connections,
+		Version:      version.String(),
+		Logger:       logger,
+		Ready:        st.Ping,
+		Web:          webassets.Handler(),
+		Spec:         api.OpenAPISpec,
+		Auth:         authService,
+		AuthPages:    authService.Handler(),
+		Reminders:    reminderService,
+		Workspaces:   workspaces,
+		Craft:        craftService,
+		Food:         foodService,
+		FoodHub:      foodHub,
+		FoodVoice:    cfg.Food.VoiceEnabled(),
+		LiveKitVoice: cfg.LiveKit.Configured(),
+		MCP:          mcpServer.Handler(),
 	})
 
 	application.server = &http.Server{

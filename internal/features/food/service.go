@@ -68,6 +68,10 @@ type Service struct {
 	// ready-made swap options triggered by week reads (swap.go).
 	swapBackfillMu       sync.Mutex
 	swapBackfillInFlight map[string]bool
+	// livekit holds the server-side LiveKit SFU settings of the live voice
+	// sheet (URL, key, secret and dispatch agent). Unconfigured keeps
+	// /food/voice/livekit answering voice_disabled.
+	livekit LiveKitConfig
 	// Voice dialog conversations (WebSocket flow): in-memory histories
 	// keyed by conversation id, one open dialog per user. Guarded by
 	// voiceDialogsMu; entries expire after VoiceDialogTTL of idleness.

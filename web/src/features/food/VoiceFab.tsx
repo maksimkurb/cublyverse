@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 
-import { useFoodVoiceAvailable, type FoodVoiceScreen } from "./voice";
+import { useAnyVoiceAvailable } from "./livekit";
+import type { FoodVoiceScreen } from "./voice";
 
 // The sheet is heavy and opens only on tap: load it on demand, like the
 // link-import form, to keep the food chunk small.
@@ -88,7 +89,7 @@ export function VoiceFab({
   screen: FoodVoiceScreen;
   week: string;
 }) {
-  const available = useFoodVoiceAvailable();
+  const available = useAnyVoiceAvailable();
   const hidden = useVoiceFabHidden();
   if (!available) {
     return null;

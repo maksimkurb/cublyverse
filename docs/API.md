@@ -47,7 +47,7 @@ api/openapi.yaml ──┬─ oapi-codegen ───────→ internal/htt
 | Тег | Операции | Назначение |
 |---|---|---|
 | `system` | `GET /health` | версия и живость HTTP-процесса; без аутентификации. |
-| `identity` | `GET /me`, `PATCH /me` | профиль, привязки, способ доставки напоминаний (`delivery_mode`) и возможности сервера (`features.food_voice`, пока всегда `false`). |
+| `identity` | `GET /me`, `PATCH /me` | профиль, привязки, способ доставки напоминаний (`delivery_mode`) и возможности сервера (`features.food_voice` — прежний голос STT+агент, `features.livekit_voice` — LiveKit-голос; адреса и ключи не отдаются). |
 | `auth` | `POST /auth/logout`, `POST /auth/telegram` | сессия браузера/Mini App; HTML-страницы входа живут вне спецификации. |
 | `reminders` | `GET/POST /reminders`, `GET/PUT/DELETE /reminders/{id}`, `POST /reminders/{id}/complete` | правила напоминаний и подтверждение активного срабатывания. |
 | `tokens` | `GET/POST /tokens`, `DELETE /tokens/{id}` | персональные токены для MCP и скриптов; только сессия. |
@@ -605,6 +605,17 @@ JSON в чат не попадает); при `openai` агент зовёт и�
 пишется до «Принять». Правки карточки клиент шлёт в `accept`, сервер
 валидирует список заново: неизменённый применяет сохранённое предложение,
 отредактированный применяет свежевалидированное и отклоняет исходное.
+
+`POST /api/v1/workspaces/{id}/food/voice/livekit` — короткоживущая
+LiveKit-сессия голосового листа, только сессия (токен — `403`), чужое
+пространство — `404`, без настроек LiveKit — `503`. Тело необязательное:
+`{screen?, week?}` (`screen` из `home`, `week`, `shop`, `catalog`, `cook`;
+`week` — понедельник, по умолчанию текущая неделя пространства). Ответ
+`{url, token, room, identity, expires_at}`: `token` — стандартный HS256 JWT
+LiveKit на ~10 минут с `roomJoin`, `room`, `canPublish`, `canSubscribe`,
+`canPublishData` и `roomConfig.agents` `[{agentName, metadata}]`
+(`metadata` — `{workspace_id, screen, week}`); комната уникальна на каждый
+вызов. API key/secret LiveKit не возвращаются.
 
 `POST /api/v1/workspaces/{id}/food/voice` — голосовая просьба (запасной путь
 без WebSocket), только сессия

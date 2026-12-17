@@ -100,6 +100,20 @@ func voiceBotReply(t *testing.T, h *proposalBotHarness, remote string, audio *un
 	}
 }
 
+// drainTyping returns the typing marks buffered so far without blocking.
+func drainTyping(t *testing.T, ch <-chan bool) []bool {
+	t.Helper()
+	var out []bool
+	for {
+		select {
+		case mark := <-ch:
+			out = append(out, mark)
+		default:
+			return out
+		}
+	}
+}
+
 // TestVoiceBotMessageFlow covers Telegram/Matrix bot replies for a voice
 // message: the answer includes the transcript and the proposal card with
 // apply/reject buttons; pressing apply changes the data and reject does not.
@@ -117,6 +131,10 @@ func TestVoiceBotMessageFlow(t *testing.T) {
 	chat.Configure(voiceAnswer(t, "Куплю молоко.",
 		[]food.ProposalOp{{Op: food.OpShopAdd, Week: pStr(f.monday), Name: pStr("Молоко")}}, nil))
 	message := voiceBotReply(t, h, "42", &unibot.Audio{MIMEType: "audio/ogg", Data: []byte("ogg-opus")})
+	typings := drainTyping(t, h.transport.typings)
+	if len(typings) < 2 || !typings[0] || typings[len(typings)-1] {
+		t.Fatalf("typing marks = %v, want true then false around the voice request", typings)
+	}
 	for _, want := range []string{"Вы сказали: кончилось молоко", "Куплю молоко.", "Купить: — → Молоко"} {
 		if !strings.Contains(message.Text, want) {
 			t.Errorf("reply %q does not contain %q", message.Text, want)

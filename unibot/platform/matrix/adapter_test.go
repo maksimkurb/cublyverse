@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"unicode/utf8"
@@ -171,6 +172,61 @@ func nextEvent(t *testing.T, adapter *Adapter) unibot.Event {
 	default:
 		t.Fatal("the message produced no event")
 		return unibot.Event{}
+	}
+}
+
+// TestMatrixTypingSendsTypingEvent checks the Matrix typing capability: PUT
+// m.typing with typing=true and the short timeout, then typing=false to clear.
+func TestMatrixTypingSendsTypingEvent(t *testing.T) {
+	type putRequest struct {
+		method string
+		path   string
+		body   map[string]any
+	}
+	var mu sync.Mutex
+	var requests []putRequest
+	adapter := newMediaAdapter(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		mu.Lock()
+		requests = append(requests, putRequest{method: r.Method, path: r.URL.Path, body: body})
+		mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{}`))
+	}))
+	address := unibot.Address{
+		Platform:       unibot.PlatformMatrix,
+		RemoteUserID:   "@alice:example.org",
+		ConversationID: "!room:example.org",
+	}
+	ctx := context.Background()
+	if err := adapter.Typing(ctx, address, true); err != nil {
+		t.Fatalf("Typing(true): %v", err)
+	}
+	if err := adapter.Typing(ctx, address, false); err != nil {
+		t.Fatalf("Typing(false): %v", err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(requests) != 2 {
+		t.Fatalf("requests = %+v, want two typing requests", requests)
+	}
+	for _, req := range requests {
+		if req.method != http.MethodPut || !strings.Contains(req.path, "/typing/") || !strings.Contains(req.path, "!room:example.org") {
+			t.Errorf("request = %+v, want PUT /rooms/.../typing/...", req)
+		}
+	}
+	if requests[0].body["typing"] != true {
+		t.Errorf("first typing = %v, want true", requests[0].body["typing"])
+	}
+	if requests[0].body["timeout"] != float64(5000) {
+		t.Errorf("first timeout = %v, want 5000 ms", requests[0].body["timeout"])
+	}
+	if requests[1].body["typing"] != false {
+		t.Errorf("second typing = %v, want false", requests[1].body["typing"])
+	}
+	if _, hasTimeout := requests[1].body["timeout"]; hasTimeout {
+		t.Errorf("clear timeout = %v, want omitted", requests[1].body["timeout"])
 	}
 }
 

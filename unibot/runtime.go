@@ -30,6 +30,14 @@ const (
 	defaultEventQueueSize = 256
 	// ackTimeout bounds the acknowledgement of an interactive event.
 	ackTimeout = 5 * time.Second
+	// DefaultTypingRefreshInterval is how often Context.StartTyping re-sends
+	// "typing..." while a handler prepares an answer. Telegram's chat action
+	// expires after about 5 seconds and Matrix clients clear typing after the
+	// requested timeout; 4 seconds keeps both visible during long work (STT
+	// and the agent of a voice message) without flooding the API.
+	DefaultTypingRefreshInterval = 4 * time.Second
+	// typingClearTimeout bounds the explicit clear call when StartTyping stops.
+	typingClearTimeout = 3 * time.Second
 	// shutdownGrace is added to the handler timeout when waiting for workers in
 	// Close, so a stuck handler cannot hang the process forever.
 	shutdownGrace = 5 * time.Second
@@ -49,6 +57,9 @@ type RuntimeConfig struct {
 	MaxPendingEvents int
 	// QueueSize bounds the channel between the transports and the scheduler.
 	QueueSize int
+	// TypingRefreshInterval is how often Context.StartTyping re-sends the
+	// typing status. Zero means DefaultTypingRefreshInterval.
+	TypingRefreshInterval time.Duration
 }
 
 func (c RuntimeConfig) withDefaults() RuntimeConfig {
@@ -66,6 +77,9 @@ func (c RuntimeConfig) withDefaults() RuntimeConfig {
 	}
 	if c.QueueSize <= 0 {
 		c.QueueSize = defaultEventQueueSize
+	}
+	if c.TypingRefreshInterval <= 0 {
+		c.TypingRefreshInterval = DefaultTypingRefreshInterval
 	}
 	return c
 }
@@ -445,6 +459,31 @@ func (r *Runtime) answerWidget(ctx context.Context, platform Platform, queryID, 
 	return answerer.AnswerWidgetQuery(ctx, queryID, data)
 }
 
+// typing marks or clears the chat status when the transport supports typing.
+func (r *Runtime) typing(ctx context.Context, address Address, typing bool) error {
+	r.mu.RLock()
+	transport := r.transports[address.Platform]
+	r.mu.RUnlock()
+	if transport == nil {
+		return fmt.Errorf("no transport for %s", address.Platform)
+	}
+	indicator, ok := transport.(TypingIndicator)
+	if !ok {
+		return nil
+	}
+	return indicator.Typing(ctx, address, typing)
+}
+
+// typingIndicator returns the optional typing capability of a platform, or nil
+// when the transport does not support it.
+func (r *Runtime) typingIndicator(platform Platform) TypingIndicator {
+	r.mu.RLock()
+	transport := r.transports[platform]
+	r.mu.RUnlock()
+	indicator, _ := transport.(TypingIndicator)
+	return indicator
+}
+
 // Close stops processing and closes every transport. It is safe to call more
 // than once and also when Start was never called.
 func (r *Runtime) Close() error {
@@ -578,6 +617,75 @@ func (c *Context) AnswerWidget(ctx context.Context, data string) error {
 }
 
 func (c *Context) widgetAnswered() bool { return c.widgetAnswerSent.Load() }
+
+// StartTyping marks the chat of the event as "typing..." while the handler
+// prepares an answer. The first mark is sent synchronously and the status is
+// refreshed every RuntimeConfig.TypingRefreshInterval until the returned stop
+// function is called or ctx ends. stop also clears the status where the
+// transport supports explicit cancellation (Matrix; Telegram expires on its
+// own); it is safe to call more than once. Transports without a typing
+// indicator ignore the call and StartTyping returns a no-op stop.
+func (c *Context) StartTyping(ctx context.Context) func() {
+	address := Address{
+		Platform:       c.event.Platform,
+		RemoteUserID:   c.event.RemoteUserID,
+		ConversationID: c.event.ConversationID,
+	}
+	if c.runtime.typingIndicator(address.Platform) == nil {
+		return func() {}
+	}
+	typingCtx, cancel := context.WithCancel(ctx)
+	if err := c.runtime.typing(typingCtx, address, true); err != nil {
+		cancel()
+		if ctx.Err() == nil {
+			c.runtime.cfg.Logger.WarnContext(ctx, "start typing indicator failed",
+				slog.String("platform", string(address.Platform)),
+				slog.String("error", err.Error()),
+			)
+		}
+		return func() {}
+	}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		ticker := time.NewTicker(c.runtime.cfg.TypingRefreshInterval)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-typingCtx.Done():
+				return
+			case <-ticker.C:
+				if err := c.runtime.typing(typingCtx, address, true); err != nil {
+					if typingCtx.Err() == nil {
+						c.runtime.cfg.Logger.WarnContext(ctx, "refresh typing indicator failed",
+							slog.String("platform", string(address.Platform)),
+							slog.String("error", err.Error()),
+						)
+					}
+					return
+				}
+			}
+		}
+	}()
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			cancel()
+			<-done
+			if ctx.Err() != nil {
+				return
+			}
+			clearCtx, clearCancel := context.WithTimeout(context.WithoutCancel(ctx), typingClearTimeout)
+			defer clearCancel()
+			if err := c.runtime.typing(clearCtx, address, false); err != nil && clearCtx.Err() == nil {
+				c.runtime.cfg.Logger.WarnContext(clearCtx, "clear typing indicator failed",
+					slog.String("platform", string(address.Platform)),
+					slog.String("error", err.Error()),
+				)
+			}
+		})
+	}
+}
 
 func (c *Context) Reply(ctx context.Context, message Message) (SentMessage, error) {
 	return c.runtime.SendToAddress(ctx, Address{

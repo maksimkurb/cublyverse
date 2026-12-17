@@ -563,6 +563,31 @@ func TestCommandParsing(t *testing.T) {
 	}
 }
 
+// TestTypingSendsChatAction checks the Telegram typing capability:
+// sendChatAction with action=typing for true, and no call for false (Telegram
+// has no cancel call).
+func TestTypingSendsChatAction(t *testing.T) {
+	api := newFakeBotAPI(t)
+	adapter := newTestAdapter(t, api, nil)
+	ctx := context.Background()
+	if err := adapter.Typing(ctx, privateAddress(), true); err != nil {
+		t.Fatalf("Typing(true): %v", err)
+	}
+	call := api.waitForCall(t, "sendChatAction")
+	if call.body["action"] != "typing" {
+		t.Errorf("action = %v, want typing", call.body["action"])
+	}
+	if call.body["chat_id"] != float64(42) {
+		t.Errorf("chat_id = %v, want 42", call.body["chat_id"])
+	}
+	if err := adapter.Typing(ctx, privateAddress(), false); err != nil {
+		t.Fatalf("Typing(false): %v", err)
+	}
+	if calls := api.callsOf("sendChatAction"); len(calls) != 1 {
+		t.Errorf("sendChatAction calls = %d, want 1", len(calls))
+	}
+}
+
 // TestVoiceMessageDownloadsAudio covers Telegram voice notes: getFile resolves
 // the path and the OGG/Opus bytes land in IncomingMessage.Audio.
 func TestVoiceMessageDownloadsAudio(t *testing.T) {

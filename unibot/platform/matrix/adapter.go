@@ -343,6 +343,24 @@ func (a *Adapter) incomingAudio(parent context.Context, content *event.MessageEv
 // acknowledgement, so the call is accepted and ignored.
 func (a *Adapter) Ack(context.Context, string, string, bool) error { return nil }
 
+// matrixTypingTimeout is the m.typing timeout sent with each mark; the
+// runtime refreshes it every few seconds while a handler is running, and a
+// missed clear disappears once it elapses.
+const matrixTypingTimeout = 5 * time.Second
+
+// Typing implements unibot.TypingIndicator with the client-server typing
+// endpoint (m.typing). typing=false clears the status immediately.
+func (a *Adapter) Typing(ctx context.Context, address unibot.Address, typing bool) error {
+	timeout := time.Duration(0)
+	if typing {
+		timeout = matrixTypingTimeout
+	}
+	if _, err := a.client.UserTyping(ctx, id.RoomID(address.ConversationID), typing, timeout); err != nil {
+		return errors.New("matrix typing request failed")
+	}
+	return nil
+}
+
 func (a *Adapter) onReaction(ctx context.Context, evt *event.Event) {
 	if evt.Sender == a.client.UserID {
 		return // seed reaction from the bot itself

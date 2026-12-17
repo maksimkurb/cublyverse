@@ -303,6 +303,16 @@ type Acknowledger interface {
 	Ack(ctx context.Context, token, text string, alert bool) error
 }
 
+// TypingIndicator is an optional Transport capability: it shows or clears the
+// "typing..." status in the chat before a handler sends its answer. Telegram
+// implements it with sendChatAction (action typing; false is a no-op because
+// Telegram has no cancel call and the action expires on its own), Matrix with
+// the m.typing PUT request (false clears it). Context.StartTyping refreshes the
+// status until the handler stops it or its context ends.
+type TypingIndicator interface {
+	Typing(ctx context.Context, address Address, typing bool) error
+}
+
 // WidgetTransport is an optional Transport capability: it sends HTML widgets
 // to a chat. Telegram implements it; Matrix does not, so a widget send there
 // fails with a clear error instead of silently degrading.

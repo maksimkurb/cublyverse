@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/maksimkurb/cublyverse/internal/features/food"
+	"github.com/maksimkurb/cublyverse/internal/features/food/agent"
 	"github.com/maksimkurb/cublyverse/internal/workspace"
 )
 
@@ -52,6 +53,7 @@ func TestLiveKitVoiceSession(t *testing.T) {
 	fixed := time.Date(2026, 12, 17, 9, 30, 0, 0, time.UTC)
 	cfg := food.LiveKitConfig{URL: "wss://livekit.example/", APIKey: "api-key", APISecret: "super-secret-value", AgentName: "voice"}
 	svc := food.New(e.st, e.workspaces,
+		food.WithVoice(&utteranceSTT{}, &dialogFakeChat{rounds: [][]agent.StreamDelta{{{Content: "Хорошо."}}}}),
 		food.WithLiveKit(cfg),
 		food.WithClock(func() time.Time { return fixed }),
 	)
@@ -116,12 +118,21 @@ func TestLiveKitVoiceSession(t *testing.T) {
 		WorkspaceID string `json:"workspace_id"`
 		Screen      string `json:"screen"`
 		Week        string `json:"week"`
+		DialogID    string `json:"dialog_id"`
+		DialogToken string `json:"dialog_token"`
 	}
 	if err := json.Unmarshal([]byte(agent["metadata"].(string)), &meta); err != nil {
 		t.Fatalf("metadata is not JSON: %v", err)
 	}
 	if meta.WorkspaceID != space.ID || meta.Screen != "week" || meta.Week != "2026-12-14" {
 		t.Errorf("metadata = %+v, want workspace/screen/default week", meta)
+	}
+	if meta.DialogID == "" || meta.DialogToken == "" {
+		t.Fatalf("metadata = %+v, want dialog credentials", meta)
+	}
+	dialog, ok := svc.VoiceDialogByToken(meta.DialogToken)
+	if !ok || dialog.ID != meta.DialogID || dialog.UserID != owner || dialog.WorkspaceID != space.ID {
+		t.Errorf("VoiceDialogByToken = %+v, %v; want dialog %s", dialog, ok, meta.DialogID)
 	}
 
 	// A second open gets a fresh room.

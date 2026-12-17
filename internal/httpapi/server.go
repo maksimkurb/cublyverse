@@ -210,12 +210,11 @@ type FoodService interface {
 	// VoiceStream is the streaming variant: PCM frames in, NDJSON events
 	// (partials, transcript, reply deltas, done) out.
 	VoiceStream(ctx context.Context, userID, workspaceID string, in food.VoiceStreamInput, emit func(food.VoiceStreamEvent)) (food.VoiceOutcome, error)
-	// Voice dialog over WebSocket: one in-memory conversation per user,
+	// Voice dialog: one in-memory conversation per LiveKit room,
 	// AG-UI-subset events out, edited proposal resolution back in.
-	OpenVoiceDialog(ctx context.Context, userID, workspaceID, screen, week, recipeID string, step *int) (string, error)
 	CloseVoiceDialog(userID, conversationID string)
+	VoiceDialogByToken(token string) (food.VoiceDialogSession, bool)
 	VoiceDialogText(ctx context.Context, userID, conversationID, text string, emit func(food.VoiceDialogEvent)) error
-	VoiceDialogAudio(ctx context.Context, userID, conversationID string, frames <-chan []byte, emit func(food.VoiceDialogEvent)) error
 	ResolveVoiceProposal(ctx context.Context, userID, workspaceID, proposalID string, ops []food.ProposalOp, memories []food.ProposalMemory) (food.Proposal, error)
 	NoteVoiceProposalResolution(userID, conversationID string, proposalID, status string)
 	// LiveKitVoiceSession mints a short-lived LiveKit room token for the
@@ -404,8 +403,6 @@ func New(deps Deps) http.Handler {
 	// The voice request speaks SSE too: same registration, same exclusion.
 	apiMux.HandleFunc("POST /workspaces/{id}/food/voice", h.foodVoice)
 	apiMux.HandleFunc("POST /workspaces/{id}/food/voice/stream", h.foodVoiceStream)
-	// The WebSocket voice dialog: same registration, same exclusion.
-	apiMux.HandleFunc("GET /workspaces/{id}/food/voice/ws", h.foodVoiceWs)
 	strict := gen.NewStrictHandlerWithOptions(h, nil, gen.StrictHTTPServerOptions{
 		RequestErrorHandlerFunc:  rejectRequest,
 		ResponseErrorHandlerFunc: failRequest,
@@ -419,6 +416,14 @@ func New(deps Deps) http.Handler {
 	apiMux.HandleFunc("/", notFound)
 	apiChain := http.StripPrefix(apiBaseURL, cacheRecipePhotos(h.sessionMiddleware(apiMux)))
 	mux.Handle("/api/v1/", apiChain)
+	// Internal LiveKit voice worker bridge (not exported by the public API
+	// surface and authenticated with the per-dialog token in LiveKit room
+	// dispatch metadata).
+	if deps.Food != nil {
+		mux.HandleFunc("POST /internal/food/voice/turn", h.foodVoiceInternalTurn)
+		mux.HandleFunc("POST /internal/food/voice/resolve", h.foodVoiceInternalResolve)
+		mux.HandleFunc("POST /internal/food/voice/close", h.foodVoiceInternalClose)
+	}
 	// A stored recipe photo with the signature issued next to the card needs
 	// no session; without a valid signature the usual session rules apply.
 	mux.HandleFunc("GET "+apiBaseURL+"/workspaces/{id}/food/recipe-photos/{pid}", func(w http.ResponseWriter, r *http.Request) {

@@ -78,9 +78,9 @@ vi.mock("../workspaces/selection", () => ({
   useCurrentWorkspace: () => ({ current: { id: "space-1", name: "Семья" } }),
 }));
 const voiceHoisted = vi.hoisted(() => ({ available: false }));
-vi.mock("./voice", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("./voice")>();
-  return { ...actual, useFoodVoiceAvailable: () => voiceHoisted.available };
+vi.mock("./livekit", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./livekit")>();
+  return { ...actual, useAnyVoiceAvailable: () => voiceHoisted.available };
 });
 vi.mock("./stream", () => ({
   useFoodStream: () => undefined,

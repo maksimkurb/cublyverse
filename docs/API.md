@@ -47,7 +47,7 @@ api/openapi.yaml ──┬─ oapi-codegen ───────→ internal/htt
 | Тег | Операции | Назначение |
 |---|---|---|
 | `system` | `GET /health` | версия и живость HTTP-процесса; без аутентификации. |
-| `identity` | `GET /me`, `PATCH /me` | профиль, привязки, способ доставки напоминаний (`delivery_mode`) и возможности сервера (`features.food_voice` — прежний голос STT+агент, `features.livekit_voice` — LiveKit-голос; адреса и ключи не отдаются). |
+| `identity` | `GET /me`, `PATCH /me` | профиль, привязки, способ доставки напоминаний (`delivery_mode`) и возможности сервера (`features.food_voice` — прежний HTTP-голос STT+агент, `features.livekit_voice` — LiveKit-голос, включая настроенный агент; адреса и ключи не отдаются). |
 | `auth` | `POST /auth/logout`, `POST /auth/telegram` | сессия браузера/Mini App; HTML-страницы входа живут вне спецификации. |
 | `reminders` | `GET/POST /reminders`, `GET/PUT/DELETE /reminders/{id}`, `POST /reminders/{id}/complete` | правила напоминаний и подтверждение активного срабатывания. |
 | `tokens` | `GET/POST /tokens`, `DELETE /tokens/{id}` | персональные токены для MCP и скриптов; только сессия. |
@@ -570,43 +570,14 @@ F3-1): по каждому рецепту — сколько строк ингр
 
 ## Голос («Покушать»)
 
-`GET /api/v1/workspaces/{id}/food/voice/ws?screen=&week=` — живой голосовой
-диалог по WebSocket, только сессия (токен — `403` handshake); заголовок
-`Origin` обязан присутствовать и называть свой хост. Bearer-сессия Mini App
-едет в подпротоколе `Sec-WebSocket-Protocol` (браузер не умеет заголовок
-`Authorization` у WebSocket). Один открытый диалог на пользователя (второй
-сокет — `409`); история реплик живёт в памяти сервера по conversation id и
-удаляется при закрытии или после 10 минут простоя. Клиент шлёт бинарные
-кадры PCM16LE моно 16000 Гц между JSON-контролями `{"type":"start"}` и
-`{"type":"stop"}`, а также `{"type":"text","text":"…"}`,
-`{"type":"accept","proposal_id":"…","ops":[…],"memories":[…]}`,
-`{"type":"reject","proposal_id":"…"}` и `{"type":"cancel"}`. Сервер отвечает
-JSON-событиями — подмножеством AG-UI с теми же именами и полями:
-`RUN_STARTED`, `TEXT_MESSAGE_START`/`TEXT_MESSAGE_CONTENT`/`TEXT_MESSAGE_END`
-(текст ассистента потоком), `TOOL_CALL_START`/`TOOL_CALL_END`, `CUSTOM` с
-именами `transcript_partial`, `transcript_final`, `reasoning` (только если
-провайдер стримит размышления) и `proposal` (карточка в форме
-`GET /proposals/{pid}`), затем `RUN_FINISHED` или `RUN_ERROR` (`message` и
-голосовой `code`: `voice_disabled`, `stt_failed`, `agent_failed`,
-`agent_invalid`, `too_long`, `rate_limited`). Модель вызывается через
-OpenAI-совместимый `/v1/chat/completions` с `stream: true`. Протокол
-инструментов задаёт сервер (`FOOD_AGENT_TOOLS`, клиенту не виден; события те
-же): по умолчанию `text` — агент отвечает обычным потоковым текстом,
-инструменты зовёт fence-блоками ` ```search ` и ` ```regenerate `, которые
-сервер выполняет теми же методами и фильтрами, что OpenAI-инструменты
-(не больше 4 раундов, результаты эфемерны), контекст (план, «Дома»,
-«Купить», кандидаты) сервер кладёт в системную подсказку и обновляет при
-изменениях, а изменения модель прикладывает в
-конце ответа блоком ` ```proposal ` с JSON `{ops, memories}`; сервер вырезает
-блок из видимого текста, валидирует строго как предложение и только при
-ошибке валидации делает один корректирующий раунд, а битый или
-незакрытый блок показывает русской пометкой «ничего не записано» (сырой
-JSON в чат не попадает); при `openai` агент зовёт инструменты `food_*`,
-выполняемые сервисом (чтение зеркалит MCP компактно, `food_propose`
-валидирует строго, события `TOOL_CALL_*`). В обоих режимах ничего не
-пишется до «Принять». Правки карточки клиент шлёт в `accept`, сервер
-валидирует список заново: неизменённый применяет сохранённое предложение,
-отредактированный применяет свежевалидированное и отклоняет исходное.
+Голосовой диалог WebApp работает только через LiveKit: отдельного
+WebSocket-эндпоинта больше нет. Браузер получает комнату и токен запросом
+`POST /api/v1/workspaces/{id}/food/voice/livekit`; после подключения аудио и
+события диалога (AG-UI-подмножество) идут по LiveKit-комнате и её data-каналам.
+Внутренний мост воркера (`/internal/food/voice/{turn,resolve,close}`) не
+входит в публичный API и защищён одноразовым токеном диалога из метаданных
+LiveKit. Описание событий диалога и протокола модели — ниже и в
+`docs/food/DESIGN.md` §7.
 
 `POST /api/v1/workspaces/{id}/food/voice/livekit` — короткоживущая
 LiveKit-сессия голосового листа, только сессия (токен — `403`), чужое
@@ -616,11 +587,13 @@ LiveKit-сессия голосового листа, только сессия 
 `{url, token, room, identity, expires_at}`: `token` — стандартный HS256 JWT
 LiveKit на ~10 минут с `roomJoin`, `room`, `canPublish`, `canSubscribe`,
 `canPublishData` и `roomConfig.agents` `[{agentName, metadata}]`
-(`metadata` — `{workspace_id, screen, week}`); комната уникальна на каждый
-вызов. API key/secret LiveKit не возвращаются.
+(`metadata` — `{workspace_id, screen, week, dialog_id, dialog_token}`, где
+`dialog_token` — одноразовый секрет именно этого диалога для внутреннего
+моста воркера); комната уникальна на каждый вызов. API key/secret LiveKit не
+возвращаются.
 
-`POST /api/v1/workspaces/{id}/food/voice` — голосовая просьба (запасной путь
-без WebSocket), только сессия
+`POST /api/v1/workspaces/{id}/food/voice` — голосовая просьба (HTTP-совместимость;
+WebApp этот путь не использует), только сессия
 (токен — `403`); чужое пространство, пространство другого приложения и неверный
 id — `404`. Тело — JSON: либо `audio_base64` с `mime` (запись `MediaRecorder`
 как есть, до 60 секунд и 2 МБ до кодирования), либо исправленная расшифровка

@@ -981,14 +981,16 @@ partial до EOF загрузки; длительность не огранич�
 страховочный предел стрима — 900 с. Подробно — DESIGN §7.
 
 Сделано (LiveKit-голос): при `features.livekit_voice` (env `LIVEKIT_URL`,
-`LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`, `LIVEKIT_AGENT_NAME`) лист голоса
-работает через `POST /workspaces/{id}/food/voice/livekit`: сервис `food`
-проверяет пространство и контекст экрана, минтит HS256 JWT LiveKit на
+`LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`, `LIVEKIT_AGENT_NAME`) сервер умеет
+выдавать комнатный токен `POST /workspaces/{id}/food/voice/livekit`: сервис
+`food` проверяет пространство и контекст экрана, минтит HS256 JWT LiveKit на
 уникальную комнату с диспатчем агента `voice` и метаданными
-`{workspace_id, screen, week}`; браузер на `livekit-client` публикует
+`{workspace_id, screen, week}`; запасной `livekit-client`-лист публикует
 микрофон, проигрывает звук агента и освобождает ресурсы при закрытии.
-Прежний WebSocket-диалог с текстом и карточками предложений сохранён
-(переключатель «Текст и предложения» и режим без `livekit_voice`).
+Основной голосовой UX — прежний WebSocket-чат с живой расшифровкой,
+сообщениями, ответом и карточками предложений/A2UI: он используется всегда
+при `features.food_voice`, а LiveKit-лист остаётся только для конфигураций
+без рабочего WebSocket-голоса.
 
 ### ✅ F9-5 — Бот: предложения · S
 Что сделать: сообщение автору о предложении из `food_propose` с действиями

@@ -32,7 +32,7 @@ export interface LiveKitVoiceSheetProps {
   /** Connect and enable the microphone as soon as the sheet opens. */
   autoStart?: boolean;
   /** Switches to the legacy WebSocket dialog (text and proposal cards). */
-  onUseLegacy: () => void;
+  onUseLegacy?: () => void;
 }
 
 function formatElapsed(totalSeconds: number): string {
@@ -438,7 +438,7 @@ export function LiveKitVoiceSheet({
               <Button disabled={!online} onClick={() => void start()}>
                 Повторить
               </Button>
-              <Button onClick={onUseLegacy}>Текст и предложения</Button>
+              {onUseLegacy && <Button onClick={onUseLegacy}>Текст и предложения</Button>}
             </span>
           </div>
         )}
@@ -463,7 +463,7 @@ export function LiveKitVoiceSheet({
               <IconMic size={28} aria-hidden="true" />
             )}
           </button>
-          {phase !== "error" && (
+          {phase !== "error" && onUseLegacy && (
             <Button size="s" variant="ghost" onClick={onUseLegacy}>
               Текст и предложения
             </Button>

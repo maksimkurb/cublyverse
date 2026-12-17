@@ -322,6 +322,8 @@ export function VoiceSheet({
   const initialTextRef = useRef(initialText.trim());
   const threadRef = useRef<HTMLDivElement | null>(null);
   const waitersRef = useRef(new Map<string, ResolveWaiter>());
+  const workerReadyRef = useRef(false);
+  const pendingClientRef = useRef<Array<Record<string, unknown>>>([]);
 
   function stopTimer() {
     if (timerRef.current !== null) {
@@ -380,6 +382,8 @@ export function VoiceSheet({
         // Already disconnected.
       }
     }
+    workerReadyRef.current = false;
+    pendingClientRef.current = [];
     if (mountedRef.current) {
       setMicOn(false);
       setAgentSpeaking(false);
@@ -400,7 +404,7 @@ export function VoiceSheet({
     }
   }
 
-  async function publishClient(payload: Record<string, unknown>): Promise<boolean> {
+  async function publishRawClient(payload: Record<string, unknown>): Promise<boolean> {
     const room = roomRef.current;
     const participant = room?.localParticipant as
       | { publishData?: (data: Uint8Array, options?: { reliable?: boolean; topic?: string }) => Promise<void> | void }
@@ -415,6 +419,56 @@ export function VoiceSheet({
     } catch {
       return false;
     }
+  }
+
+  function roomHasAgent(room: Room | null): boolean {
+    if (!room) {
+      return false;
+    }
+    try {
+      const participants = (room as unknown as { remoteParticipants?: Map<string, { isAgent?: boolean }> }).remoteParticipants;
+      if (!participants) {
+        return false;
+      }
+      return Array.from(participants.values()).some((participant) => Boolean(participant?.isAgent));
+    } catch {
+      return false;
+    }
+  }
+
+  async function flushPendingClient() {
+    if (!workerReadyRef.current) {
+      return;
+    }
+    const queued = pendingClientRef.current;
+    pendingClientRef.current = [];
+    for (const payload of queued) {
+      const sent = await publishRawClient(payload);
+      if (!sent) {
+        pendingClientRef.current.unshift(payload);
+        break;
+      }
+    }
+  }
+
+  function markWorkerReady() {
+    if (workerReadyRef.current) {
+      return;
+    }
+    workerReadyRef.current = true;
+    void flushPendingClient();
+  }
+
+  async function publishClient(payload: Record<string, unknown>): Promise<boolean> {
+    if (!workerReadyRef.current) {
+      // The browser joins the LiveKit room slightly before the dispatched
+      // worker does: data packets are not stored, so hold the first turns
+      // (notably «Что изменить?»'s initialText) until the agent participant
+      // is visible in the room.
+      pendingClientRef.current.push(payload);
+      return true;
+    }
+    return publishRawClient(payload);
   }
 
   function resolveWaiter(proposalId: string, result: { ok: boolean; message?: string }) {
@@ -602,6 +656,11 @@ export function VoiceSheet({
           }
         },
       );
+      room.on(livekit.RoomEvent.ParticipantConnected, (participant) => {
+        if (participant.isAgent) {
+          markWorkerReady();
+        }
+      });
       room.on(livekit.RoomEvent.Reconnecting, () => {
         if (mountedRef.current) {
           setPhase("connecting");
@@ -631,6 +690,9 @@ export function VoiceSheet({
       if (!mountedRef.current) {
         cleanupRoom();
         return;
+      }
+      if (roomHasAgent(room)) {
+        markWorkerReady();
       }
       await tryStartAudio(room);
       if (!mountedRef.current) {

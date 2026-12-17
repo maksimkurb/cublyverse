@@ -34,6 +34,7 @@ const hoisted = vi.hoisted(() => {
       publishData: ReturnType<typeof vi.fn>;
       trackPublications: Map<string, unknown>;
     };
+    remoteParticipants = new Map<string, { identity: string; isAgent: boolean }>();
 
     constructor(options?: unknown) {
       this.options = options;
@@ -66,6 +67,12 @@ const hoisted = vi.hoisted(() => {
         callback(...args);
       }
     }
+
+    addAgent() {
+      const agent = { identity: "agent-1", isAgent: true };
+      this.remoteParticipants.set(agent.identity, agent);
+      this.emit("participantConnected", agent);
+    }
   }
   return {
     FakeRoom,
@@ -83,6 +90,7 @@ const hoisted = vi.hoisted(() => {
       AudioPlaybackStatusChanged: "audioPlaybackStatusChanged",
       Disconnected: "disconnected",
       DataReceived: "dataReceived",
+      ParticipantConnected: "participantConnected",
     },
     Track: { Kind: { Audio: "audio", Video: "video" } },
     session: {
@@ -133,6 +141,13 @@ function latestRoom() {
     throw new Error("no LiveKit room created");
   }
   return room;
+}
+
+async function markAgentPresent(room: ReturnType<typeof latestRoom>) {
+  act(() => {
+    room.addAgent();
+  });
+  await waitFor(() => expect(room.localParticipant.publishData).toBeDefined());
 }
 
 function emitServer(room: InstanceType<typeof hoisted.FakeRoom>, value: unknown) {
@@ -257,6 +272,7 @@ describe("VoiceSheet over LiveKit", () => {
     );
     expect(await screen.findByText("Слушаю…")).toBeInTheDocument();
     const room = latestRoom();
+    await markAgentPresent(room);
 
     emitServer(room, { type: "CUSTOM", name: "transcript_partial", value: { text: "надо купить мо" } });
     expect(await screen.findByText("надо купить мо")).toBeInTheDocument();
@@ -306,6 +322,10 @@ describe("VoiceSheet over LiveKit", () => {
     );
     await screen.findByText("Микрофон выключен");
     const room = latestRoom();
+    // Data packets are not stored by LiveKit: the initial text waits for the
+    // dispatched agent participant to appear in the room.
+    expect(published(room)).toEqual([]);
+    await markAgentPresent(room);
     await waitFor(() => expect(published(room)).toContainEqual({ type: "text", text: "убери гречку в среду" }));
     expect(room.localParticipant.setMicrophoneEnabled).not.toHaveBeenCalledWith(true);
   });
@@ -316,6 +336,7 @@ describe("VoiceSheet over LiveKit", () => {
     );
     await screen.findByText("Микрофон выключен");
     const room = latestRoom();
+    await markAgentPresent(room);
     fireEvent.change(screen.getByLabelText("Текст просьбы"), { target: { value: "что купить?" } });
     fireEvent.click(screen.getByRole("button", { name: "Отправить" }));
     await waitFor(() => expect(published(room)).toContainEqual({ type: "text", text: "что купить?" }));
@@ -337,6 +358,7 @@ describe("VoiceSheet over LiveKit", () => {
     );
     expect(await screen.findByText("Слушаю…")).toBeInTheDocument();
     const room = latestRoom();
+    await markAgentPresent(room);
 
     fireEvent.click(screen.getByRole("button", { name: "Выключить микрофон" }));
     await waitFor(() => expect(screen.getByRole("button", { name: "Включить микрофон" })).toBeInTheDocument());
@@ -363,6 +385,7 @@ describe("VoiceSheet over LiveKit", () => {
     expect(await screen.findByText(/Нет доступа к микрофону/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Включить микрофон" })).toBeInTheDocument();
     const room = latestRoom();
+    await markAgentPresent(room);
     expect(room.disconnect).not.toHaveBeenCalled();
     fireEvent.change(screen.getByLabelText("Текст просьбы"), { target: { value: "что купить?" } });
     fireEvent.click(screen.getByRole("button", { name: "Отправить" }));

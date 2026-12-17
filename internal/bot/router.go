@@ -17,6 +17,10 @@ import (
 // Handler answers one resolved messenger event.
 type Handler func(context.Context, *unibot.Context, unibot.ResolvedEvent) error
 
+// MessageHandler answers a non-command message. It returns handled false to
+// let the next registered message handler, or the fallback, answer.
+type MessageHandler func(context.Context, *unibot.Context, unibot.ResolvedEvent) (handled bool, err error)
+
 // CommandInfo describes a registered command. It feeds /help and the Telegram
 // command menu (setMyCommands).
 type CommandInfo struct {
@@ -39,6 +43,7 @@ type Router struct {
 
 	commands        []CommandInfo
 	commandHandlers map[string]Handler
+	messages        []MessageHandler
 	actions         []actionEntry
 	widget          Handler
 	unlinked        Handler
@@ -105,6 +110,16 @@ func (r *Router) Command(name, description string, handler Handler) {
 		r.commands = append(r.commands, CommandInfo{Name: name, Description: description})
 	}
 	r.commandHandlers[name] = handler
+}
+
+// Message registers a handler for non-command messages of a linked account.
+// Handlers run in registration order; the first returning handled true (or an
+// error) stops the chain. When no handler takes the message the fallback
+// answers.
+func (r *Router) Message(handler MessageHandler) {
+	if handler != nil {
+		r.messages = append(r.messages, handler)
+	}
 }
 
 // Action registers the handler for actions whose id starts with prefix, for
@@ -189,6 +204,12 @@ func (r *Router) Handle(ctx context.Context, botctx *unibot.Context, event unibo
 				return handler(ctx, botctx, event)
 			}
 			return r.replyUnknownCommand(ctx, botctx)
+		}
+		for _, handler := range r.messages {
+			handled, err := handler(ctx, botctx, event)
+			if err != nil || handled {
+				return err
+			}
 		}
 	case unibot.EventAction:
 		if event.Action != nil {

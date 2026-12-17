@@ -248,7 +248,7 @@ func (s *Service) openVoiceDialog(ctx context.Context, userID, workspaceID, scre
 		screen = VoiceScreenHome
 	}
 	switch screen {
-	case VoiceScreenHome, VoiceScreenWeek, VoiceScreenShop, VoiceScreenCook, VoiceScreenCatalog:
+	case VoiceScreenHome, VoiceScreenWeek, VoiceScreenShop, VoiceScreenCook, VoiceScreenCatalog, VoiceScreenChat:
 	default:
 		return nil, invalid("Неизвестный экран «%s».", screen)
 	}
@@ -483,6 +483,8 @@ func voiceDialogSystemPrompt(screen, week, speaker string) string {
 		return base + "\nЭкран «Рецепты»: ответы про рецепты; feedback-операции — только когда прямо просят оценить или отметить."
 	case VoiceScreenCook:
 		return base + "\nЭкран готовки: ответы про открытый рецепт и его шаги (food_recipe_get); feedback — только по прямой просьбе."
+	case VoiceScreenChat:
+		return base + "\nГолосовое сообщение боту (экрана нет): определи намерение по формулировке; если неясно, что менять, задай один короткий уточняющий вопрос и ничего не предлагай."
 	default:
 		return base
 	}

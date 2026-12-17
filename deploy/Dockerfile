@@ -45,7 +45,7 @@ RUN go build -trimpath \
 FROM mirror.gcr.io/library/debian:bookworm-slim
 
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates tzdata wget libolm3 \
+    && apt-get install -y --no-install-recommends ca-certificates tzdata wget libolm3 ffmpeg \
     && rm -rf /var/lib/apt/lists/*
 
 RUN useradd --system --create-home --uid 10001 cublyverse

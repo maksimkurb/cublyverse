@@ -38,7 +38,7 @@ import { SwipeToDeleteRow } from "./SwipeToDeleteRow";
 import { countQueuedOps, enqueueFoodOp, flushFoodQueue, isRowDeletedError, OFFLINE_MARKS_TEXT, OFFLINE_QUEUE_TEXT, type StoredFoodOp } from "./offline";
 import { useOnline, useStreamResync } from "./online";
 import { useFoodStream } from "./stream";
-import { browserTimeZone, currentMonday, formatNeed, weekdayShort } from "./week";
+import { addWeeksISO, browserTimeZone, currentMonday, formatNeed, weekRangeLabel, weekdayShort } from "./week";
 
 /** How long a press on a shopping row must be held to open its editor. */
 export const SHOPPING_LONG_PRESS_MS = 500;
@@ -506,17 +506,33 @@ function AddShoppingForm({
 export function ShoppingPanel({
   workspaceId,
   initialWeek,
+  week: selectedWeek = undefined,
+  onWeekChange,
 }: {
   workspaceId: string;
-  /** Legacy week deep link: only targets recipe actions, never splits the list. */
+  /** Initial week deep link: targets recipe actions and sources, never splits the list. */
   initialWeek?: string;
+  /** Controlled target week selected from the week tab or the food screen. */
+  week?: string | null;
+  onWeekChange?: (week: string) => void;
 }) {
   const host = useHost();
   const online = useOnline();
   const prefs = useFoodPrefs(workspaceId);
   const timeZone = prefs.data?.timezone ?? browserTimeZone();
-  const [week] = useState<string | null>(initialWeek ?? null);
-  const recipeWeek = week ?? currentMonday(timeZone);
+  const [localWeek, setLocalWeek] = useState<string | null>(selectedWeek ?? initialWeek ?? null);
+  useEffect(() => {
+    if (selectedWeek !== undefined) {
+      setLocalWeek(selectedWeek);
+    }
+  }, [selectedWeek]);
+  const recipeWeek = localWeek ?? currentMonday(timeZone);
+
+  function shiftRecipeWeek(delta: number) {
+    const next = addWeeksISO(recipeWeek, delta);
+    setLocalWeek(next);
+    onWeekChange?.(next);
+  }
 
   const shopping = useFoodShopping(workspaceId, recipeWeek);
   useFoodStream(workspaceId, recipeWeek);
@@ -774,6 +790,27 @@ export function ShoppingPanel({
       <AddShoppingForm workspaceId={workspaceId} online={online} focusSignal={addFocus} />
 
       <div className="food-shop__toolbar">
+        <div className="food-shop__week" role="group" aria-label="Неделя рецептов">
+          <button
+            type="button"
+            className="cv-iconbtn"
+            aria-label="Предыдущая неделя рецептов"
+            onClick={() => shiftRecipeWeek(-1)}
+          >
+            <span aria-hidden="true">←</span>
+          </button>
+          <span className="food-shop__week-label" title="Неделя для подсказок и добавления рецептов">
+            Рецепты недели: {weekRangeLabel(recipeWeek)}
+          </span>
+          <button
+            type="button"
+            className="cv-iconbtn"
+            aria-label="Следующая неделя рецептов"
+            onClick={() => shiftRecipeWeek(1)}
+          >
+            <span aria-hidden="true">→</span>
+          </button>
+        </div>
         <Menu
           label="Действия списка"
           active={storeMode || showHidden}

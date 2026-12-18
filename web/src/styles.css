@@ -7571,3 +7571,26 @@ body:has(.food-receipt-fab) .cv-toasts {
   flex-wrap: wrap;
   gap: 4px;
 }
+
+/* Shopping list: the week selector only targets recipe annotations/actions,
+   the list itself stays one per workspace. */
+.food-shop__toolbar {
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.food-shop__week {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.food-shop__week-label {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}

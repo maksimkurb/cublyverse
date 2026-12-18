@@ -336,12 +336,31 @@ describe("ShoppingPanel", () => {
     const host = makeFakeHost();
     renderWithHost(<ShoppingPanel workspaceId="space-1" initialWeek="2026-12-21" />, host);
     expect(shoppingMock).toHaveBeenCalledWith("space-1", "2026-12-21");
+    expect(screen.getByText(/Рецепты недели: 21–27 дек/)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Действия списка" }));
     fireEvent.click(screen.getByRole("menuitem", { name: "Добавить всё для рецептов" }));
     await waitFor(() =>
       expect(addRecipes).toHaveBeenCalledWith(
         expect.objectContaining({ params: { path: { id: "space-1" } }, body: { week: "2026-12-21" } }),
+      ),
+    );
+  });
+
+  it("shows and switches the recipe week from the shopping toolbar", async () => {
+    const addRecipes = vi.fn().mockResolvedValue({ added: 1, skipped: 0 });
+    addRecipesMock.mockReturnValue(castMutation(addRecipes));
+    const host = makeFakeHost();
+    renderWithHost(<ShoppingPanel workspaceId="space-1" week="2026-12-21" />, host);
+
+    expect(screen.getByText(/Рецепты недели: 21–27 дек/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Следующая неделя рецептов" }));
+    expect(screen.getByText(/Рецепты недели: 28 дек/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Действия списка" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Добавить всё для рецептов" }));
+    await waitFor(() =>
+      expect(addRecipes).toHaveBeenCalledWith(
+        expect.objectContaining({ body: { week: "2026-12-28" } }),
       ),
     );
   });

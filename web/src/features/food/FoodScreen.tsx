@@ -247,7 +247,13 @@ export default function FoodScreen() {
           )}
           {tab === "recipes" && <CatalogPanel key={current.id} workspaceId={current.id} />}
           {tab === "shopping" && (
-            <ShoppingPanel key={`${current.id}:${panelWeek ?? ""}`} workspaceId={current.id} initialWeek={panelWeek ?? undefined} />
+            <ShoppingPanel
+              key={current.id}
+              workspaceId={current.id}
+              initialWeek={panelWeek ?? undefined}
+              week={panelWeek}
+              onWeekChange={setPanelWeek}
+            />
           )}
           {tab === "pantry" && <PantryPanel key={current.id} workspaceId={current.id} />}
         </>

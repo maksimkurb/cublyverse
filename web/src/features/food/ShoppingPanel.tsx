@@ -59,7 +59,6 @@ function ShoppingRow({
   onEdit: (line: FoodShoppingLine) => void;
   onDelete: (line: FoodShoppingLine) => void;
 }) {
-  const removeManual = useDeleteFoodShoppingManual();
   const adjustManual = useAdjustFoodShoppingManual();
   const host = useHost();
   const pressTimer = useRef<number | null>(null);
@@ -129,19 +128,6 @@ function ShoppingRow({
     onBought(line, !line.bought);
   }
 
-  async function eraseManual(mid: string, name: string) {
-    if (!(await host.showConfirm(`Убрать «${name}» из «Купить»?`))) {
-      return;
-    }
-    try {
-      await removeManual.mutateAsync({ params: { path: { id: workspaceId, mid } } });
-      host.haptic("success");
-    } catch (cause) {
-      host.haptic("error");
-      await host.showAlert(`Не удалось убрать: ${describeApiError(cause)}`);
-    }
-  }
-
   async function stepManual(mid: string, delta: number) {
     try {
       await adjustManual.mutateAsync({
@@ -156,7 +142,7 @@ function ShoppingRow({
   }
 
   const qty = shoppingLineQty(line);
-  const haveText = line.have === "have" ? "есть дома" : line.have === "low" ? "мало дома" : "нет дома";
+  const haveText = line.have === "have" ? "есть дома" : line.have === "low" ? "мало дома" : null;
   const sourceParts = line.sources
     .map((source) => `${source.title}, ${weekdayShort(source.day)}`.trim())
     .filter((text) => text !== "");
@@ -167,7 +153,6 @@ function ShoppingRow({
   const singlePart = line.manual.length === 1;
   const singleRecipe = singlePart && line.manual[0]?.origin === "recipe";
   const sub = [
-    haveText,
     !singleRecipe && sourcesText !== "" ? `нужно для: ${sourcesText}` : null,
     line.edited ? "исправлено" : null,
     line.hidden ? "скрыто" : null,
@@ -191,13 +176,34 @@ function ShoppingRow({
       .join(" · ");
   }
 
+  function renderStepper(part: FoodShoppingLine["manual"][number], full = false) {
+    const step = qtyStep(part.unit ?? "");
+    return (
+      <span
+        className={`food-shop__stepper${full ? " food-shop__stepper--full" : ""}`}
+        role="group"
+        aria-label={part.name}
+      >
+        <Button size="s" variant="ghost" aria-label={`Меньше: ${part.name}`} onClick={() => void stepManual(part.id, -step)}>
+          −
+        </Button>
+        <span className="food-shop__stepvalue">
+          {part.qty !== null && part.qty !== undefined ? formatNeed(part.qty, part.unit) : "—"}
+        </span>
+        <Button size="s" variant="ghost" aria-label={`Больше: ${part.name}`} onClick={() => void stepManual(part.id, step)}>
+          +
+        </Button>
+      </span>
+    );
+  }
+
   return (
     <SwipeToDeleteRow
       deleteLabel={`Убрать «${line.name}» из «Купить»`}
       onDelete={() => onDelete(line)}
     >
       <div
-        className={`card food-shop__row${storeMode ? " food-shop__row--store" : ""}${line.bought ? " food-shop__row--bought" : ""}`}
+        className={`card food-shop__row${singlePart ? " food-shop__row--single" : ""}${storeMode ? " food-shop__row--store" : ""}${line.bought ? " food-shop__row--bought" : ""}`}
         onPointerDown={startPress}
         onPointerMove={movePress}
         onPointerUp={finishPress}
@@ -210,58 +216,48 @@ function ShoppingRow({
         }}
         onClick={toggleFromRow}
       >
-        <div className="food-shop__main">
-          <Checkbox
-            checked={line.bought}
-            onCheckedChange={(checked) => onBought(line, checked)}
-            aria-label={line.bought ? `Снять отметку: ${line.name}` : `Куплено: ${line.name}`}
-          />
-          <button
-            type="button"
-            className="food-shop__text"
-            aria-label={line.bought ? `Снять отметку: ${line.name}` : `Куплено: ${line.name}`}
-            title="Нажмите, чтобы отметить; удерживайте, чтобы изменить"
-            onClick={() => {
-              if (longPressed.current) {
-                longPressed.current = false;
-                return;
-              }
-              onBought(line, !line.bought);
-            }}
-          >
-            <span className="food-shop__name">
-              {line.name}
-              {sub !== "" && <span className="food-shop__inline"> · {sub}</span>}
-            </span>
-            <span className="food-shop__qty">{qty === "" ? "по вкусу" : qty}</span>
-          </button>
-        </div>
-        {line.manual.length > 0 && (
-          <span className="food-shop__manual">
-            {line.manual.map((part) => {
-              const step = qtyStep(part.unit ?? "");
-              return (
+        <div className="food-shop__content">
+          <div className="food-shop__main">
+            <Checkbox
+              checked={line.bought}
+              onCheckedChange={(checked) => onBought(line, checked)}
+              aria-label={line.bought ? `Снять отметку: ${line.name}` : `Куплено: ${line.name}`}
+            />
+            <button
+              type="button"
+              className="food-shop__text"
+              aria-label={line.bought ? `Снять отметку: ${line.name}` : `Куплено: ${line.name}`}
+              title="Нажмите, чтобы отметить; удерживайте, чтобы изменить"
+              onClick={() => {
+                if (longPressed.current) {
+                  longPressed.current = false;
+                  return;
+                }
+                onBought(line, !line.bought);
+              }}
+            >
+              <span className="food-shop__name">
+                {line.name}
+                {haveText !== null && <span className="food-shop__have"> · {haveText}</span>}
+                {sub !== "" && <span className="food-shop__inline"> · {sub}</span>}
+              </span>
+              {line.manual.length === 0 && (
+                <span className="food-shop__qty">{qty === "" ? "по вкусу" : qty}</span>
+              )}
+            </button>
+          </div>
+          {line.manual.length > 0 && (
+            <span className="food-shop__manual">
+              {line.manual.map((part) => (
                 <span key={part.id} className="food-shop__part">
                   <span className="food-shop__partname">{partLabel(part)}</span>
-                  <span className="food-shop__stepper" role="group" aria-label={part.name}>
-                    <Button size="s" variant="ghost" aria-label={`Меньше: ${part.name}`} onClick={() => void stepManual(part.id, -step)}>
-                      −
-                    </Button>
-                    <span className="food-shop__stepvalue">
-                      {part.qty !== null && part.qty !== undefined ? formatNeed(part.qty, part.unit) : "—"}
-                    </span>
-                    <Button size="s" variant="ghost" aria-label={`Больше: ${part.name}`} onClick={() => void stepManual(part.id, step)}>
-                      +
-                    </Button>
-                    <Button size="s" variant="ghost" aria-label={`Убрать вручную добавленное: ${part.name}`} onClick={() => void eraseManual(part.id, part.name)}>
-                      ×
-                    </Button>
-                  </span>
+                  {!singlePart && renderStepper(part)}
                 </span>
-              );
-            })}
-          </span>
-        )}
+              ))}
+            </span>
+          )}
+        </div>
+        {singlePart && line.manual[0] && renderStepper(line.manual[0], true)}
       </div>
     </SwipeToDeleteRow>
   );
@@ -507,32 +503,18 @@ export function ShoppingPanel({
   workspaceId,
   initialWeek,
   week: selectedWeek = undefined,
-  onWeekChange,
 }: {
   workspaceId: string;
-  /** Initial week deep link: targets recipe actions and sources, never splits the list. */
+  /** Initial week deep link: targets recipe sources, never splits the list. */
   initialWeek?: string;
-  /** Controlled target week selected from the week tab or the food screen. */
+  /** Target week selected from the week tab or the food screen for recipe sources. */
   week?: string | null;
-  onWeekChange?: (week: string) => void;
 }) {
   const host = useHost();
   const online = useOnline();
   const prefs = useFoodPrefs(workspaceId);
   const timeZone = prefs.data?.timezone ?? browserTimeZone();
-  const [localWeek, setLocalWeek] = useState<string | null>(selectedWeek ?? initialWeek ?? null);
-  useEffect(() => {
-    if (selectedWeek !== undefined) {
-      setLocalWeek(selectedWeek);
-    }
-  }, [selectedWeek]);
-  const recipeWeek = localWeek ?? currentMonday(timeZone);
-
-  function shiftRecipeWeek(delta: number) {
-    const next = addWeeksISO(recipeWeek, delta);
-    setLocalWeek(next);
-    onWeekChange?.(next);
-  }
+  const recipeWeek = selectedWeek ?? initialWeek ?? currentMonday(timeZone);
 
   const shopping = useFoodShopping(workspaceId, recipeWeek);
   useFoodStream(workspaceId, recipeWeek);
@@ -547,6 +529,10 @@ export function ShoppingPanel({
   const [showHidden, setShowHidden] = useState(false);
   const [editing, setEditing] = useState<FoodShoppingLine | null>(null);
   const [addFocus, setAddFocus] = useState(0);
+  const [weekPickerOpen, setWeekPickerOpen] = useState(false);
+  const [addingWeek, setAddingWeek] = useState<"current" | "next" | null>(null);
+  const currentWeek = currentMonday(timeZone);
+  const nextWeek = addWeeksISO(currentWeek, 1);
 
   useFabAction("Добавить продукт", () => setAddFocus((count) => count + 1));
 
@@ -638,19 +624,27 @@ export function ShoppingPanel({
     }
   }
 
-  /** «Добавить всё для рецептов»: turns the target plan week's needs into explicit lines. */
-  async function addWeekRecipes() {
+  /** «Добавить всё для рецептов»: turns the chosen plan week's needs into explicit lines. */
+  async function addWeekRecipes(which: "current" | "next") {
+    if (addingWeek !== null) {
+      return;
+    }
+    const week = which === "current" ? currentWeek : nextWeek;
+    setAddingWeek(which);
     try {
       const result = await addRecipes.mutateAsync({
         params: { path: { id: workspaceId } },
-        body: { week: recipeWeek },
+        body: { week },
       });
       host.haptic("success");
       const added = result?.added ?? 0;
       pushToast(added > 0 ? `Добавлено в «Купить»: ${added}.` : "Всё нужное уже в списке.");
+      setWeekPickerOpen(false);
     } catch (cause) {
       host.haptic("error");
       await host.showAlert(`Не удалось добавить рецепты: ${describeApiError(cause)}`);
+    } finally {
+      setAddingWeek(null);
     }
   }
 
@@ -790,27 +784,6 @@ export function ShoppingPanel({
       <AddShoppingForm workspaceId={workspaceId} online={online} focusSignal={addFocus} />
 
       <div className="food-shop__toolbar">
-        <div className="food-shop__week" role="group" aria-label="Неделя рецептов">
-          <button
-            type="button"
-            className="cv-iconbtn"
-            aria-label="Предыдущая неделя рецептов"
-            onClick={() => shiftRecipeWeek(-1)}
-          >
-            <span aria-hidden="true">←</span>
-          </button>
-          <span className="food-shop__week-label" title="Неделя для подсказок и добавления рецептов">
-            Рецепты недели: {weekRangeLabel(recipeWeek)}
-          </span>
-          <button
-            type="button"
-            className="cv-iconbtn"
-            aria-label="Следующая неделя рецептов"
-            onClick={() => shiftRecipeWeek(1)}
-          >
-            <span aria-hidden="true">→</span>
-          </button>
-        </div>
         <Menu
           label="Действия списка"
           active={storeMode || showHidden}
@@ -818,7 +791,7 @@ export function ShoppingPanel({
             {
               label: "Добавить всё для рецептов",
               icon: <IconPlus size={16} />,
-              onSelect: () => void addWeekRecipes(),
+              onSelect: () => setWeekPickerOpen(true),
             },
             {
               label: "В магазине",
@@ -833,17 +806,17 @@ export function ShoppingPanel({
               onSelect: () => setShowHidden((value) => !value),
             },
             {
-              label: "Поделиться списком",
+              label: "Отправить текст списка всем",
               icon: <IconShare size={16} />,
               onSelect: () => void share(),
             },
             {
-              label: "Отправить список себе",
+              label: "Отправить живой список себе",
               icon: <IconSend size={16} />,
               onSelect: () => void shareLive("self"),
             },
             {
-              label: "Отправить список семье",
+              label: "Отправить живой список семье",
               icon: <IconUsers size={16} />,
               onSelect: () => void shareLive("family"),
             },
@@ -893,6 +866,36 @@ export function ShoppingPanel({
             </ul>
           </section>
         ))}
+
+      {weekPickerOpen && (
+        <Sheet
+          title="Добавить всё для рецептов"
+          onClose={() => {
+            if (addingWeek === null) {
+              setWeekPickerOpen(false);
+            }
+          }}
+        >
+          <p className="page__state">За какую неделю добавить продукты из плана?</p>
+          <div className="food-dialog__actions food-week-choice">
+            <Button
+              variant="primary"
+              loading={addingWeek === "current"}
+              disabled={addingWeek !== null}
+              onClick={() => void addWeekRecipes("current")}
+            >
+              Текущая неделя · {weekRangeLabel(currentWeek)}
+            </Button>
+            <Button
+              loading={addingWeek === "next"}
+              disabled={addingWeek !== null}
+              onClick={() => void addWeekRecipes("next")}
+            >
+              Следующая неделя · {weekRangeLabel(nextWeek)}
+            </Button>
+          </div>
+        </Sheet>
+      )}
 
       {editing && (
         <EditShoppingSheet

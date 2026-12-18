@@ -151,11 +151,11 @@ func TestSwapPlanSlotRefusals(t *testing.T) {
 func TestGenerationStoresSwapOptions(t *testing.T) {
 	f := newPlanFixture(t)
 	ctx := context.Background()
-	week := "2026-12-14"
+	week, friday := upcomingPlanDates()
 	seed := int64(11)
 	// One day scope: the tiny fixture pool is exhausted by a whole week, so
 	// options only exist when other candidates remain outside the day.
-	gen, err := f.svc.GeneratePlan(ctx, f.owner, f.space, food.GenerateInput{Week: week, Day: "2026-12-18", Mode: food.GenerateEmpty, Seed: &seed})
+	gen, err := f.svc.GeneratePlan(ctx, f.owner, f.space, food.GenerateInput{Week: week, Day: friday, Mode: food.GenerateEmpty, Seed: &seed})
 	if err != nil {
 		t.Fatal(err)
 	}

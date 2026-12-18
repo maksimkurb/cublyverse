@@ -692,9 +692,10 @@ func TestVoiceDialogAutoProtocol(t *testing.T) {
 // food_plan_regenerate_day and the person sees the proposal card; nothing
 // is written until it is accepted.
 func TestVoiceDialogRegenerateDayToolLoop(t *testing.T) {
+	monday, friday := upcomingPlanDates()
 	chat := &dialogFakeChat{rounds: [][]agent.StreamDelta{
 		toolDelta("call_1", "food_recipe_search", `{"dish_type":"main","exclude_ingredients":["рыба"]}`),
-		toolDelta("call_2", "food_plan_regenerate_day", `{"day":"2026-12-18"}`),
+		toolDelta("call_2", "food_plan_regenerate_day", `{"day":"`+friday+`"}`),
 		{{Content: "Переделала пятницу, посмотрите карточку."}},
 	}}
 	f := dialogFixture(t, chat)
@@ -740,17 +741,17 @@ func TestVoiceDialogRegenerateDayToolLoop(t *testing.T) {
 		t.Fatalf("proposal ops empty: %+v", proposal.Ops)
 	}
 	for _, op := range proposal.Ops {
-		if op.Op != food.OpPlanSet || op.Day == nil || *op.Day != "2026-12-18" {
-			t.Fatalf("regen op = %+v, want plan.set for 2026-12-18", op)
+		if op.Op != food.OpPlanSet || op.Day == nil || *op.Day != friday {
+			t.Fatalf("regen op = %+v, want plan.set for %s", op, friday)
 		}
 	}
 	// Nothing written before accept.
-	plan, err := f.food.WeekPlan(ctx, f.owner, f.space, "2026-12-14")
+	plan, err := f.food.WeekPlan(ctx, f.owner, f.space, monday)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, e := range plan.Entries {
-		if e.Day == "2026-12-18" {
+		if e.Day == friday {
 			t.Fatalf("plan written before accept: %+v", e)
 		}
 	}
@@ -758,13 +759,13 @@ func TestVoiceDialogRegenerateDayToolLoop(t *testing.T) {
 	if _, err := f.food.ResolveVoiceProposal(ctx, f.owner, f.space, proposal.ID, nil, nil); err != nil {
 		t.Fatal(err)
 	}
-	plan, err = f.food.WeekPlan(ctx, f.owner, f.space, "2026-12-14")
+	plan, err = f.food.WeekPlan(ctx, f.owner, f.space, monday)
 	if err != nil {
 		t.Fatal(err)
 	}
 	found := false
 	for _, e := range plan.Entries {
-		if e.Day == "2026-12-18" {
+		if e.Day == friday {
 			found = true
 		}
 	}
@@ -885,8 +886,9 @@ func TestVoiceTextDialogSearchThenProposal(t *testing.T) {
 // disliked day through the same handle as the OpenAI tool and shows the
 // proposal card while the model explains in text.
 func TestVoiceTextDialogRegenerateBlock(t *testing.T) {
+	monday, friday := upcomingPlanDates()
 	chat := &dialogFakeChat{rounds: [][]agent.StreamDelta{
-		contentDeltas("Перестрою пятницу.\n```regenerate\n{\"day\":\"2026-12-18\"}\n```"),
+		contentDeltas("Перестрою пятницу.\n```regenerate\n{\"day\":\"" + friday + "\"}\n```"),
 		contentDeltas("Готово, посмотрите карточку."),
 	}}
 	f := textDialogFixture(t, chat)
@@ -915,20 +917,20 @@ func TestVoiceTextDialogRegenerateBlock(t *testing.T) {
 		t.Fatalf("proposal = %+v, want the rebuilt day card", p)
 	}
 	for _, op := range p.Ops {
-		if op.Op != food.OpPlanSet || op.Day == nil || *op.Day != "2026-12-18" {
-			t.Fatalf("regen op = %+v, want plan.set for 2026-12-18", op)
+		if op.Op != food.OpPlanSet || op.Day == nil || *op.Day != friday {
+			t.Fatalf("regen op = %+v, want plan.set for %s", op, friday)
 		}
 	}
 	if _, err := f.food.ResolveVoiceProposal(ctx, f.owner, f.space, p.ID, nil, nil); err != nil {
 		t.Fatalf("accept: %v", err)
 	}
-	plan, err := f.food.WeekPlan(ctx, f.owner, f.space, "2026-12-14")
+	plan, err := f.food.WeekPlan(ctx, f.owner, f.space, monday)
 	if err != nil {
 		t.Fatal(err)
 	}
 	found := false
 	for _, e := range plan.Entries {
-		if e.Day == "2026-12-18" {
+		if e.Day == friday {
 			found = true
 		}
 	}

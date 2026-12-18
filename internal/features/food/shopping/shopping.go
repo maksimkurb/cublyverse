@@ -177,6 +177,25 @@ func canonUnit(u string) string {
 	return u
 }
 
+// keepsOwnUnit reports whether a single-group line should keep its natural
+// mass/volume unit instead of being converted to grams by product density.
+func keepsOwnUnit(u string) bool {
+	switch u {
+	case "g", "kg", "ml", "l":
+		return true
+	default:
+		return false
+	}
+}
+
+// byUnitKey returns the only key of a one-element unit map.
+func byUnitKey(m map[string]float64) string {
+	for k := range m {
+		return k
+	}
+	return ""
+}
+
 // grams converts qty of unit to grams with the product's own weights, the
 // typical weight of the unit, or the piece weight — the same order the recipe
 // importer uses (DESIGN §3).
@@ -342,8 +361,6 @@ func Build(entries []Entry, pantry map[string][]PantryRow, products map[string]P
 		}
 
 		parts := make([]ManualPart, 0, len(ms))
-		var gramsTotal float64
-		hasG := false
 		byUnit := map[string]float64{}
 		hasNoQty := false
 		for _, m := range ms {
@@ -353,12 +370,24 @@ func Build(entries []Entry, pantry map[string][]PantryRow, products map[string]P
 				hasNoQty = true
 				continue
 			}
-			if g, ok := grams(p, *m.Qty, m.Unit); ok {
-				gramsTotal += g
-				hasG = true
-				continue
-			}
 			byUnit[canonUnit(m.Unit)] += *m.Qty
+		}
+		// Keep a single mass/volume unit as entered: 500 ml of kefir stays
+		// 500 ml instead of turning into its 515 g density equivalent. Count
+		// units and mixed convertible units still sum in grams.
+		var gramsTotal float64
+		hasG := false
+		if len(byUnit) > 1 || (len(byUnit) == 1 && !keepsOwnUnit(byUnitKey(byUnit))) {
+			rest := map[string]float64{}
+			for u, q := range byUnit {
+				if g, ok := grams(p, q, u); ok {
+					gramsTotal += g
+					hasG = true
+					continue
+				}
+				rest[u] = q
+			}
+			byUnit = rest
 		}
 
 		ov := overrides[key]

@@ -3997,6 +3997,14 @@ body:not(:has(.food-voice-fab)) .food-receipt-fab {
   font-size: 13px;
 }
 
+/* At-home stock note is the only row annotation shown in yellow; «нет дома»
+   stays silent so available products stand out. */
+.food-shop__have {
+  color: var(--warn);
+  font-weight: 600;
+  font-size: 13px;
+}
+
 .food-shop__qty {
   flex: none;
   font-weight: 600;
@@ -7457,16 +7465,30 @@ body:has(.food-recipeview) {
   padding: 0;
 }
 
-/* Shopping rows: compact two-line layout; quantity sits right and manual-part
-   steppers keep a large touch target on phones while the value sits between
-   the minus and plus buttons. */
+/* Shopping rows: the quantity lives only in the part stepper (no duplicate
+   total on the name line); with a single manual part the − qty + control sits
+   on the right and spans the full height of the card, with large grams and
+   buttons. Deletion is swipe-left only. */
 .food-shop__row {
   gap: 0;
-  padding: 2px 10px;
+  padding: 6px 10px;
+}
+
+.food-shop__row--single {
+  flex-direction: row;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.food-shop__content {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
 }
 
 .food-shop__main {
-  min-height: 36px;
+  min-height: 40px;
 }
 
 .food-shop__text {
@@ -7475,6 +7497,20 @@ body:has(.food-recipeview) {
 
 .food-shop__qty {
   margin-left: auto;
+  font-size: 15px;
+}
+
+.food-shop__manual {
+  gap: 0;
+}
+
+.food-shop__part {
+  gap: 8px;
+  min-height: 44px;
+}
+
+.food-shop__row--single .food-shop__part {
+  min-height: 24px;
 }
 
 .food-shop__partname {
@@ -7487,24 +7523,69 @@ body:has(.food-recipeview) {
 }
 
 .food-shop__stepper .cv-btn {
-  min-width: 32px;
-  min-height: 32px;
+  min-width: 40px;
+  min-height: 40px;
   padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1;
 }
 
 .food-shop__stepvalue {
-  min-width: 3ch;
+  min-width: 4.5ch;
   color: var(--text);
-  font-weight: 600;
+  font-size: 16px;
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
-  text-align: right;
+  text-align: center;
+}
+
+.food-shop__stepper--full {
+  align-self: stretch;
+  align-items: stretch;
+}
+
+.food-shop__stepper--full .cv-btn {
+  min-height: 0;
+  font-size: 24px;
+}
+
+.food-shop__stepper--full .food-shop__stepvalue {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 5.5ch;
+  font-size: 17px;
 }
 
 @media (max-width: 859px) {
   .food-shop__stepper .cv-btn {
-    min-width: 40px;
-    min-height: 36px;
+    min-width: 46px;
+    min-height: 44px;
+    font-size: 22px;
   }
+
+  .food-shop__stepvalue {
+    min-width: 5ch;
+    font-size: 17px;
+  }
+
+  .food-shop__stepper--full .food-shop__stepvalue {
+    font-size: 18px;
+  }
+}
+
+/* Week choice sheet for «Добавить всё для рецептов». */
+.food-week-choice {
+  flex-direction: column;
+}
+
+.food-week-choice > .cv-btn {
+  justify-content: center;
+  width: 100%;
 }
 
 /* Bottom notifications: fixed to the bottom of the app above the tab bar and
@@ -7572,25 +7653,3 @@ body:has(.food-receipt-fab) .cv-toasts {
   gap: 4px;
 }
 
-/* Shopping list: the week selector only targets recipe annotations/actions,
-   the list itself stays one per workspace. */
-.food-shop__toolbar {
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.food-shop__week {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  min-width: 0;
-}
-
-.food-shop__week-label {
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 600;
-  white-space: nowrap;
-}

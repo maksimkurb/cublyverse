@@ -1,6 +1,6 @@
 import "fake-indexeddb/auto";
 
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { FoodShoppingLine } from "../../api/client";
@@ -23,7 +23,7 @@ import {
 import { clearFoodQueueForTests, listFoodOps } from "./offline";
 import { ShoppingPanel } from "./ShoppingPanel";
 import { ToastHost, resetToastsForTests } from "../../ui/toasts";
-import { currentMonday } from "./week";
+import { addWeeksISO, currentMonday } from "./week";
 
 vi.mock("./stream", () => ({
   useFoodStream: () => undefined,
@@ -322,6 +322,11 @@ describe("ShoppingPanel", () => {
     const item = screen.getByRole("menuitem", { name: "Добавить всё для рецептов" });
     expect(item.querySelector(".cv-menu__icon")).not.toBeNull();
     fireEvent.click(item);
+    expect(addRecipes).not.toHaveBeenCalled();
+    const dialog = await screen.findByRole("dialog", { name: "Добавить всё для рецептов" });
+    expect(within(dialog).getByRole("button", { name: /Текущая неделя/ })).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: /Следующая неделя/ })).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole("button", { name: /Текущая неделя/ }));
     await waitFor(() => expect(addRecipes).toHaveBeenCalledTimes(1));
     expect(addRecipes.mock.calls[0]?.[0]).toEqual({
       params: { path: { id: "space-1" } },
@@ -330,37 +335,38 @@ describe("ShoppingPanel", () => {
     expect(await screen.findByText("Добавлено в «Купить»: 3.")).toBeInTheDocument();
   });
 
-  it("keeps the week deep link as the target of the recipe action", async () => {
+  it("keeps the week deep link as the target of recipe sources, while the add action asks current or next", async () => {
     const addRecipes = vi.fn().mockResolvedValue({ added: 1, skipped: 0 });
     addRecipesMock.mockReturnValue(castMutation(addRecipes));
     const host = makeFakeHost();
     renderWithHost(<ShoppingPanel workspaceId="space-1" initialWeek="2026-12-21" />, host);
     expect(shoppingMock).toHaveBeenCalledWith("space-1", "2026-12-21");
-    expect(screen.getByText(/Рецепты недели: 21–27 дек/)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Действия списка" }));
     fireEvent.click(screen.getByRole("menuitem", { name: "Добавить всё для рецептов" }));
+    const dialog = await screen.findByRole("dialog", { name: "Добавить всё для рецептов" });
+    fireEvent.click(within(dialog).getByRole("button", { name: /Следующая неделя/ }));
     await waitFor(() =>
       expect(addRecipes).toHaveBeenCalledWith(
-        expect.objectContaining({ params: { path: { id: "space-1" } }, body: { week: "2026-12-21" } }),
+        expect.objectContaining({ params: { path: { id: "space-1" } }, body: { week: addWeeksISO(WEEK, 1) } }),
       ),
     );
   });
 
-  it("shows and switches the recipe week from the shopping toolbar", async () => {
+  it("asks for the current or next week when adding recipe products", async () => {
     const addRecipes = vi.fn().mockResolvedValue({ added: 1, skipped: 0 });
     addRecipesMock.mockReturnValue(castMutation(addRecipes));
     const host = makeFakeHost();
-    renderWithHost(<ShoppingPanel workspaceId="space-1" week="2026-12-21" />, host);
+    renderWithHost(<ShoppingPanel workspaceId="space-1" />, host);
 
-    expect(screen.getByText(/Рецепты недели: 21–27 дек/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Следующая неделя рецептов" }));
-    expect(screen.getByText(/Рецепты недели: 28 дек/)).toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "Неделя рецептов" })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Действия списка" }));
     fireEvent.click(screen.getByRole("menuitem", { name: "Добавить всё для рецептов" }));
+    const dialog = await screen.findByRole("dialog", { name: "Добавить всё для рецептов" });
+    fireEvent.click(within(dialog).getByRole("button", { name: /Следующая неделя/ }));
     await waitFor(() =>
       expect(addRecipes).toHaveBeenCalledWith(
-        expect.objectContaining({ body: { week: "2026-12-28" } }),
+        expect.objectContaining({ body: { week: addWeeksISO(WEEK, 1) } }),
       ),
     );
   });
@@ -381,8 +387,25 @@ describe("ShoppingPanel", () => {
     const host = makeFakeHost();
     renderWithHost(<ShoppingPanel workspaceId="space-1" />, host);
 
-    expect(screen.getByText(/мало дома/)).toBeInTheDocument();
+    expect(screen.getByText(/мало дома/)).toHaveClass("food-shop__have");
     expect(screen.getByText(/нужно для: Борщ/)).toBeInTheDocument();
+  });
+
+  it("omits «нет дома» and highlights available stock in the at-home color", () => {
+    shoppingMock.mockReturnValue(
+      castQuery({
+        week: WEEK,
+        lines: [
+          line({ product_key: "a", name: "Морковь", have: "none" }),
+          line({ product_key: "b", name: "Свёкла", have: "have" }),
+        ],
+      }),
+    );
+    const host = makeFakeHost();
+    renderWithHost(<ShoppingPanel workspaceId="space-1" />, host);
+
+    expect(screen.queryByText(/нет дома/)).not.toBeInTheDocument();
+    expect(screen.getByText(/есть дома/)).toHaveClass("food-shop__have");
   });
 
   it("returns a hidden row to the list from the edit sheet without a week", async () => {
@@ -423,6 +446,29 @@ describe("ShoppingPanel", () => {
     const call = override.mock.calls[0]?.[0] as { body: { qty: number; unit: string; hidden: boolean; week?: unknown } };
     expect(call.body).toMatchObject({ qty: 550, unit: "g", hidden: false });
     expect(call.body).not.toHaveProperty("week");
+  });
+
+  it("shows the quantity once in the part stepper and deletes only by swipe", () => {
+    shoppingMock.mockReturnValue(
+      castQuery({
+        week: WEEK,
+        lines: [
+          line({
+            name: "Морковь",
+            qty: 450,
+            unit: "г",
+            manual: [{ id: "m1", name: "Морковь", qty: 450, unit: "g", added_by: "u1", added_by_name: "Аня", origin: "manual" }],
+          }),
+        ],
+      }),
+    );
+    const host = makeFakeHost();
+    renderWithHost(<ShoppingPanel workspaceId="space-1" />, host);
+
+    expect(screen.getAllByText("450 г")).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: /Убрать вручную/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Меньше: Морковь" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Больше: Морковь" })).toBeInTheDocument();
   });
 
   it("steps manual row parts by unit (100 for grams)", async () => {
@@ -548,7 +594,7 @@ describe("ShoppingPanel", () => {
     );
 
     fireEvent.click(screen.getByRole("button", { name: "Действия списка" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: "Поделиться списком" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Отправить текст списка всем" }));
     expect(host.showConfirm).toHaveBeenCalledWith("Отправить список всем участникам?");
     await waitFor(() => {
       expect(postMock).toHaveBeenCalledWith(
@@ -574,7 +620,7 @@ describe("ShoppingPanel", () => {
     );
 
     fireEvent.click(screen.getByRole("button", { name: "Действия списка" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: "Поделиться списком" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Отправить текст списка всем" }));
     expect(await screen.findByText("Отправлено: 1. Не дошли до: Аня.")).toBeInTheDocument();
   });
 
@@ -592,14 +638,14 @@ describe("ShoppingPanel", () => {
     );
 
     fireEvent.click(screen.getByRole("button", { name: "Действия списка" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: "Поделиться списком" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Отправить текст списка всем" }));
     expect(await screen.findByText("Список пуст — отправлять нечего.")).toBeInTheDocument();
 
     postMock.mockImplementation(
       async () => ({ data: undefined, error: { code: "rate_limited", message: "Подождите" } }),
     );
     fireEvent.click(screen.getByRole("button", { name: "Действия списка" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: "Поделиться списком" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Отправить текст списка всем" }));
     expect(await screen.findByText("Список уже отправляли меньше минуты назад, подождите.")).toBeInTheDocument();
   });
 
@@ -616,7 +662,7 @@ describe("ShoppingPanel", () => {
     );
 
     fireEvent.click(screen.getByRole("button", { name: "Действия списка" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: "Отправить список себе" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Отправить живой список себе" }));
     expect(host.showConfirm).not.toHaveBeenCalled();
     await waitFor(() =>
       expect(send).toHaveBeenCalledWith(
@@ -639,7 +685,7 @@ describe("ShoppingPanel", () => {
     );
 
     fireEvent.click(screen.getByRole("button", { name: "Действия списка" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: "Отправить список семье" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Отправить живой список семье" }));
     expect(host.showConfirm).toHaveBeenCalledWith("Отправить список всей семье?");
     await waitFor(() =>
       expect(send).toHaveBeenCalledWith(
@@ -662,7 +708,7 @@ describe("ShoppingPanel", () => {
     );
 
     fireEvent.click(screen.getByRole("button", { name: "Действия списка" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: "Отправить список себе" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Отправить живой список себе" }));
     expect(await screen.findByText("Список не доставлен: Аня.")).toBeInTheDocument();
   });
 
@@ -679,7 +725,7 @@ describe("ShoppingPanel", () => {
     );
 
     fireEvent.click(screen.getByRole("button", { name: "Действия списка" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: "Отправить список себе" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Отправить живой список себе" }));
     expect(await screen.findByText("Список пуст — отправлять нечего.")).toBeInTheDocument();
   });
 

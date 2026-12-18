@@ -1,6 +1,7 @@
 package shopping
 
 import (
+	"math"
 	"testing"
 )
 
@@ -127,6 +128,25 @@ func TestBuildManualGramsAndUnits(t *testing.T) {
 	}
 	if flour != 2 {
 		t.Errorf("flour lines = %d, want 2 separate units: %+v", flour, got)
+	}
+}
+
+func TestBuildPreservesSingleUnitWithoutDensityConversion(t *testing.T) {
+	products := map[string]Product{
+		"ing:kefir": {Key: "ing:kefir", Name: "кефир", Aisle: "dairy", MlGrams: 1.03},
+	}
+	manual := []Manual{
+		{ID: "m1", ProductKey: "ing:kefir", Name: "Кефир", Qty: f(500), Unit: "ml", Origin: "manual"},
+	}
+	got := Build(nil, nil, products, manual, nil, nil, []string{"dairy"})
+	if len(got) != 1 || got[0].Qty == nil || math.Abs(*got[0].Qty-500) > 1e-9 || got[0].Unit != "ml" {
+		t.Fatalf("lines = %+v, want one 500 ml line (not 515 g)", got)
+	}
+	// Two ml parts of the same product add up in ml as well.
+	manual = append(manual, Manual{ID: "m2", ProductKey: "ing:kefir", Name: "Кефир", Qty: f(250), Unit: "ml", Origin: "recipe"})
+	got = Build(nil, nil, products, manual, nil, nil, []string{"dairy"})
+	if len(got) != 1 || got[0].Qty == nil || math.Abs(*got[0].Qty-750) > 1e-9 || got[0].Unit != "ml" {
+		t.Fatalf("lines = %+v, want one 750 ml line", got)
 	}
 }
 

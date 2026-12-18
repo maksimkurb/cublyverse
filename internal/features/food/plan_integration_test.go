@@ -37,6 +37,22 @@ func (n *recNotifier) count(kind string) int {
 	return out
 }
 
+// upcomingPlanDates returns next week's Monday and Friday in the default
+// food time zone so day-scoped proposals never depend on today's date.
+func upcomingPlanDates() (monday, friday string) {
+	loc, err := time.LoadLocation(food.DefaultTimezone)
+	if err != nil {
+		loc = time.UTC
+	}
+	now := time.Now().In(loc)
+	delta := (int(time.Monday) - int(now.Weekday()) + 7) % 7
+	if delta == 0 {
+		delta = 7
+	}
+	m := now.AddDate(0, 0, delta)
+	return m.Format("2006-01-02"), m.AddDate(0, 0, 4).Format("2006-01-02")
+}
+
 // planFixture is a space with two members and six recipes. Allergies are set
 // per test, so the fixture leaves every diet empty.
 type planFixture struct {

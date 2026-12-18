@@ -1,12 +1,11 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 
 import type { FoodIngredientRef, FoodShoppingLine, FoodShoppingManualCreate } from "../../api/client";
-import { api } from "../../api/client";
 import { describeApiError } from "../../api/errors";
 import { useHost } from "../../host/HostContext";
 import { Button, Checkbox, EmptyState, Menu, Notice, Sheet, Skeleton } from "../../ui/controls";
 import { useFabAction } from "../../ui/fabs";
-import { IconEye, IconPlus, IconSend, IconShare, IconStore, IconTrash, IconUsers } from "../../ui/icons";
+import { IconEye, IconPlus, IconSend, IconStore, IconTrash, IconUsers } from "../../ui/icons";
 import { pushToast } from "../../ui/toasts";
 import {
   IngredientNameField,
@@ -33,7 +32,7 @@ import {
   type FoodShoppingBatchBody,
   type FoodShoppingBoughtBody,
 } from "./data";
-import { buildShoppingExport, groupShopping, shoppingLineQty, storeLines } from "./lists";
+import { groupShopping, shoppingLineQty, storeLines } from "./lists";
 import { SwipeToDeleteRow } from "./SwipeToDeleteRow";
 import { countQueuedOps, enqueueFoodOp, flushFoodQueue, isRowDeletedError, OFFLINE_MARKS_TEXT, OFFLINE_QUEUE_TEXT, type StoredFoodOp } from "./offline";
 import { useOnline, useStreamResync } from "./online";
@@ -177,7 +176,7 @@ function ShoppingRow({
   }
 
   function renderStepper(part: FoodShoppingLine["manual"][number], full = false) {
-    const step = qtyStep(part.unit ?? "");
+    const step = qtyStep(part.unit ?? "", part.qty ?? 0);
     return (
       <span
         className={`food-shop__stepper${full ? " food-shop__stepper--full" : ""}`}
@@ -723,53 +722,6 @@ export function ShoppingPanel({
     }
   }
 
-  /** Sends the workspace list to every member of the space through the bot. */
-  async function share() {
-    if (!(await host.showConfirm("Отправить список всем участникам?"))) {
-      return;
-    }
-    try {
-      const { data, error } = await api.POST("/workspaces/{id}/food/shopping/share", {
-        params: { path: { id: workspaceId } },
-      });
-      if (error) {
-        const code = (error as { code?: string }).code;
-        if (code === "rate_limited") {
-          pushToast("Список уже отправляли меньше минуты назад, подождите.");
-        } else {
-          await host.showAlert(`Не удалось отправить: ${describeApiError(error)}`);
-        }
-        return;
-      }
-      if (data.empty) {
-        pushToast("Список пуст — отправлять нечего.");
-        return;
-      }
-      host.haptic("success");
-      if (data.reached === 0) {
-        const fallback = buildShoppingExport(shopping.data?.lines ?? [], aisleOrder);
-        const failed = data.unreached.length > 0 ? `Список не доставлен: ${data.unreached.join(", ")}.` : "Никто не получил список.";
-        pushToast(failed, {
-          action: {
-            label: "Скопировать",
-            onPress: () => {
-              void navigator.clipboard.writeText(fallback).then(
-                () => pushToast("Список скопирован — вставьте его, где удобно."),
-                () => pushToast("Не удалось скопировать."),
-              );
-            },
-          },
-        });
-        return;
-      }
-      const unreached = data.unreached.length > 0 ? ` Не дошли до: ${data.unreached.join(", ")}.` : "";
-      pushToast(`Отправлено: ${data.reached}.${unreached}`);
-    } catch (cause) {
-      host.haptic("error");
-      await host.showAlert(`Не удалось отправить: ${describeApiError(cause)}`);
-    }
-  }
-
   const lines = useMemo(() => {
     const all = shopping.data?.lines ?? [];
     const visible = showHidden ? all : all.filter((line) => !line.hidden);
@@ -804,11 +756,6 @@ export function ShoppingPanel({
               icon: <IconEye size={16} />,
               checked: showHidden,
               onSelect: () => setShowHidden((value) => !value),
-            },
-            {
-              label: "Отправить текст списка всем",
-              icon: <IconShare size={16} />,
-              onSelect: () => void share(),
             },
             {
               label: "Отправить живой список себе",

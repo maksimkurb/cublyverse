@@ -4,7 +4,6 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { FoodShoppingLine } from "../../api/client";
-import { api } from "../../api/client";
 import { makeFakeHost } from "../../test/fakeHost";
 import { renderWithHost } from "../../test/render";
 import {
@@ -150,14 +149,7 @@ beforeEach(async () => {
   removeManualMock.mockReturnValue(castMutation(vi.fn().mockResolvedValue({})));
   clearMock.mockReturnValue(castMutation(vi.fn().mockResolvedValue({ cleared: 0 })));
   ingredientsMock.mockReturnValue(castQuery([]));
-  postMock = vi.spyOn(api, "POST").mockImplementation(
-    async () => ({ data: { empty: false, reached: 2, unreached: [], chunks: 1 }, error: undefined }),
-  );
 });
-
-// Network stub of the share endpoint; recreated every test (restoreMocks).
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-let postMock: any;
 
 describe("ShoppingPanel", () => {
   it("groups rows by aisle in the space order", () => {
@@ -428,7 +420,7 @@ describe("ShoppingPanel", () => {
     expect(call.body).not.toHaveProperty("week");
   });
 
-  it("uses a 100 g step in the edit sheet quantity controls", async () => {
+  it("scales the quantity step in the edit sheet with the current value", async () => {
     shoppingMock.mockReturnValue(castQuery({ week: WEEK, lines: [line({ name: "Морковь", qty: 450, unit: "g" })] }));
     const override = vi.fn().mockResolvedValue({});
     overrideMock.mockReturnValue(castMutation(override));
@@ -437,14 +429,15 @@ describe("ShoppingPanel", () => {
 
     openEdit("Морковь");
     fireEvent.click(screen.getByRole("button", { name: "Больше: Количество" }));
-    expect(screen.getByLabelText("Количество")).toHaveValue("550");
+    expect(screen.getByLabelText("Количество")).toHaveValue("500");
     fireEvent.click(screen.getByRole("button", { name: "Меньше: Количество" }));
-    expect(screen.getByLabelText("Количество")).toHaveValue("450");
+    expect(screen.getByLabelText("Количество")).toHaveValue("400");
     fireEvent.click(screen.getByRole("button", { name: "Больше: Количество" }));
+    expect(screen.getByLabelText("Количество")).toHaveValue("450");
     fireEvent.click(screen.getByRole("button", { name: "Сохранить" }));
     await waitFor(() => expect(override).toHaveBeenCalledTimes(1));
     const call = override.mock.calls[0]?.[0] as { body: { qty: number; unit: string; hidden: boolean; week?: unknown } };
-    expect(call.body).toMatchObject({ qty: 550, unit: "g", hidden: false });
+    expect(call.body).toMatchObject({ qty: 450, unit: "g", hidden: false });
     expect(call.body).not.toHaveProperty("week");
   });
 
@@ -471,7 +464,7 @@ describe("ShoppingPanel", () => {
     expect(screen.getByRole("button", { name: "Больше: Морковь" })).toBeInTheDocument();
   });
 
-  it("steps manual row parts by unit (100 for grams)", async () => {
+  it("steps manual row parts with a scale based on the current quantity", async () => {
     shoppingMock.mockReturnValue(
       castQuery({
         week: WEEK,
@@ -479,6 +472,11 @@ describe("ShoppingPanel", () => {
           line({
             name: "Морковь",
             manual: [{ id: "m1", name: "Морковь", qty: 450, unit: "g", added_by: "u1", added_by_name: "Аня", origin: "manual" }],
+          }),
+          line({
+            product_key: "ing:2",
+            name: "Кефир",
+            manual: [{ id: "m2", name: "Кефир", qty: 500, unit: "ml", added_by: "u1", added_by_name: "Аня", origin: "manual" }],
           }),
         ],
       }),
@@ -492,7 +490,13 @@ describe("ShoppingPanel", () => {
     await waitFor(() => expect(adjust).toHaveBeenCalledTimes(1));
     expect(adjust.mock.calls[0]?.[0]).toEqual({
       params: { path: { id: "space-1", mid: "m1" } },
-      body: { op_id: expect.any(String), delta: 100 },
+      body: { op_id: expect.any(String), delta: 50 },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Меньше: Кефир" }));
+    await waitFor(() => expect(adjust).toHaveBeenCalledTimes(2));
+    expect(adjust.mock.calls[1]?.[0]).toEqual({
+      params: { path: { id: "space-1", mid: "m2" } },
+      body: { op_id: expect.any(String), delta: -100 },
     });
   });
 
@@ -572,81 +576,6 @@ describe("ShoppingPanel", () => {
     expect(typeof call.body.items[0]?.id).toBe("string");
     expect(call.body.items[0]?.name).toBe("хлеб");
     expect(call.body.items[0]).not.toHaveProperty("week");
-  });
-
-  it("shares the list with every member after a confirmation", async () => {
-    shoppingMock.mockReturnValue(
-      castQuery({
-        week: WEEK,
-        lines: [
-          line({ product_key: "milk", name: "молоко", aisle: "dairy", aisle_name: "Молочка", qty: 700, unit: "g" }),
-          line({ product_key: "bread", name: "хлеб", aisle: "other", aisle_name: "Прочее", qty: 1, unit: "" }),
-        ],
-      }),
-    );
-    const host = makeFakeHost();
-    renderWithHost(
-      <>
-        <ShoppingPanel workspaceId="space-1" />
-        <ToastHost />
-      </>,
-      host,
-    );
-
-    fireEvent.click(screen.getByRole("button", { name: "Действия списка" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: "Отправить текст списка всем" }));
-    expect(host.showConfirm).toHaveBeenCalledWith("Отправить список всем участникам?");
-    await waitFor(() => {
-      expect(postMock).toHaveBeenCalledWith(
-        "/workspaces/{id}/food/shopping/share",
-        expect.objectContaining({ params: { path: { id: "space-1" } } }),
-      );
-      expect(postMock.mock.calls[0]?.[1]).not.toHaveProperty("body");
-    });
-    expect(await screen.findByText("Отправлено: 2.")).toBeInTheDocument();
-  });
-
-  it("names the members the list did not reach", async () => {
-    postMock.mockImplementation(
-      async () => ({ data: { empty: false, reached: 1, unreached: ["Аня"], chunks: 2 }, error: undefined }),
-    );
-    const host = makeFakeHost();
-    renderWithHost(
-      <>
-        <ShoppingPanel workspaceId="space-1" />
-        <ToastHost />
-      </>,
-      host,
-    );
-
-    fireEvent.click(screen.getByRole("button", { name: "Действия списка" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: "Отправить текст списка всем" }));
-    expect(await screen.findByText("Отправлено: 1. Не дошли до: Аня.")).toBeInTheDocument();
-  });
-
-  it("reports an empty list and a rate limit as toasts", async () => {
-    postMock.mockImplementation(
-      async () => ({ data: { empty: true, reached: 0, unreached: [], chunks: 0 }, error: undefined }),
-    );
-    const host = makeFakeHost();
-    renderWithHost(
-      <>
-        <ShoppingPanel workspaceId="space-1" />
-        <ToastHost />
-      </>,
-      host,
-    );
-
-    fireEvent.click(screen.getByRole("button", { name: "Действия списка" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: "Отправить текст списка всем" }));
-    expect(await screen.findByText("Список пуст — отправлять нечего.")).toBeInTheDocument();
-
-    postMock.mockImplementation(
-      async () => ({ data: undefined, error: { code: "rate_limited", message: "Подождите" } }),
-    );
-    fireEvent.click(screen.getByRole("button", { name: "Действия списка" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: "Отправить текст списка всем" }));
-    expect(await screen.findByText("Список уже отправляли меньше минуты назад, подождите.")).toBeInTheDocument();
   });
 
   it("sends the live list to the caller without a confirmation and no week", async () => {
@@ -804,7 +733,7 @@ describe("ShoppingPanel", () => {
     expect(call.body.items[0]).toMatchObject({ name: "батон", qty: 1, unit: "pcs" });
   });
 
-  it("uses a unit dropdown and 100 g quantity stepper in the add form", async () => {
+  it("uses a unit dropdown and an adaptive quantity stepper in the add form", async () => {
     const add = vi.fn().mockResolvedValue({});
     addMock.mockReturnValue(castMutation(add));
     const host = makeFakeHost();
@@ -815,13 +744,14 @@ describe("ShoppingPanel", () => {
     expect(unit.tagName).toBe("SELECT");
     fireEvent.change(unit, { target: { value: "g" } });
     fireEvent.click(screen.getByRole("button", { name: "Больше: Количество" }));
-    expect(screen.getByLabelText("Количество")).toHaveValue("100");
+    expect(screen.getByLabelText("Количество")).toHaveValue("1");
+    fireEvent.change(screen.getByLabelText("Количество"), { target: { value: "50" } });
     fireEvent.click(screen.getByRole("button", { name: "Больше: Количество" }));
-    expect(screen.getByLabelText("Количество")).toHaveValue("200");
+    expect(screen.getByLabelText("Количество")).toHaveValue("60");
     fireEvent.click(screen.getByRole("button", { name: "Добавить в «Купить»" }));
     await waitFor(() => expect(add).toHaveBeenCalledTimes(1));
     const call = add.mock.calls[0]?.[0] as { body: { items: Array<Record<string, unknown>> } };
-    expect(call.body.items[0]).toMatchObject({ name: "мука", qty: 200, unit: "g" });
+    expect(call.body.items[0]).toMatchObject({ name: "мука", qty: 60, unit: "g" });
   });
 
   it("queues an offline bought mark and sends it after reconnect without a week", async () => {

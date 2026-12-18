@@ -722,6 +722,34 @@ describe("FoodScreen week", () => {
     expect(screen.getByRole("button", { name: "Открыть рецепт: Ужин: Борщ" })).toBeInTheDocument();
   });
 
+  it("shows today's hero once and keeps it out of the meal cards", () => {
+    window.history.pushState(null, "", "/app/food");
+    planMock.mockReturnValue(
+      castQuery(
+        makePlan([
+          makeEntry({ slot: "breakfast", title: "Овсянка" }),
+          makeEntry({ slot: "dinner", title: "Борщ" }),
+        ]),
+      ),
+    );
+    renderScreen();
+
+    expect(screen.getByRole("region", { name: "Сегодня: Овсянка" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Открыть рецепт: Завтрак: Овсянка" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Открыть рецепт: Ужин: Борщ" })).toBeInTheDocument();
+  });
+
+  it("opens a recipe from a week-row miniature", async () => {
+    window.history.pushState(null, "", "/app/food");
+    planMock.mockReturnValue(castQuery(makePlan([makeEntry()])));
+    renderScreen();
+
+    fireEvent.click(screen.getByRole("button", { name: "Открыть рецепт из недели: Борщ" }));
+
+    expect(window.location.pathname).toBe("/app/food/recipe/recipe-1");
+    expect(await screen.findByRole("button", { name: "Назад" })).toBeInTheDocument();
+  });
+
   it("opens the settings from the gear button", async () => {
     window.history.pushState(null, "", "/app/food");
     myPrefsMock.mockReturnValue(castQuery(makeMyPrefs()));

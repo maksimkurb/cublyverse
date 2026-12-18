@@ -6,7 +6,7 @@ import { useHost } from "../../host/HostContext";
 import { Button, EmptyState, Menu, Notice, Segmented, Sheet, Skeleton, type MenuItem } from "../../ui/controls";
 import { IconBack, IconCalendar, IconCheck, IconClose, IconMic, IconSwap, IconTrash, IconUtensils } from "../../ui/icons";
 import { useOptionalUser } from "../../auth/AuthProvider";
-import { Lightbox, Photo } from "../../ui/photo";
+import { Lightbox, Photo, isPhotoPlaceholder } from "../../ui/photo";
 import { pushToast } from "../../ui/toasts";
 import { plural } from "./units";
 import {
@@ -190,6 +190,11 @@ export function WeekPanel({
   const snackEntry = entryBySlot.get(`${shownDay}|snack`);
   const dayHasEntries = entries.some((entry) => entry.day === shownDay);
   const dayOff = meals.length === 0 && !dayHasEntries;
+
+  // A hero for today's menu only when the day actually has a menu: with a
+  // single dish the card below already is the hero.
+  const todayEntries = entries.filter((entry) => entry.day === shownDay && entry.status === "planned");
+  const heroEntry = shownDay === today && todayEntries.length >= 2 ? todayEntries[0] : null;
 
   const offSchedule = useMemo(() => entries.filter((entry) => entry.off_schedule), [entries]);
   const slotComments = useMemo(() => (comments.data?.items ?? []).filter((comment) => comment.slot), [comments.data]);
@@ -657,24 +662,47 @@ export function WeekPanel({
         {plan.isSuccess && (
           <div className="food-days" role="group" aria-label="Дни недели">
             {shownDays.map((day) => {
-              const count = entries.filter((entry) => entry.day === day).length;
+              const dayEntries = entries.filter((entry) => entry.day === day);
+              const count = dayEntries.length;
               return (
-                <button
-                  key={day}
-                  type="button"
-                  className="food-day"
-                  aria-pressed={day === shownDay}
-                  aria-label={`${dayHeading(day)}${count > 0 ? `, блюд: ${count}` : ""}`}
-                  onClick={() => setSelectedDay(day)}
-                >
-                  <span className="food-day__weekday" aria-hidden="true">
-                    {weekdayShort(day)}
+                <div className="food-day-row" key={day}>
+                  <button
+                    type="button"
+                    className="food-day"
+                    aria-pressed={day === shownDay}
+                    aria-label={`${dayHeading(day)}${count > 0 ? `, блюд: ${count}` : ""}`}
+                    onClick={() => setSelectedDay(day)}
+                  >
+                    <span className="food-day__weekday" aria-hidden="true">
+                      {weekdayShort(day)}
+                    </span>
+                    <span className="food-day__num" aria-hidden="true">
+                      {day.slice(8)}
+                    </span>
+                  </button>
+                  <span className="food-day__thumbs">
+                    {dayEntries.slice(0, 3).map((entry) => (
+                      <button
+                        type="button"
+                        className="food-day__thumb"
+                        key={entry.id}
+                        aria-label={`Открыть рецепт из недели: ${entry.title}`}
+                        onClick={() => openEntry(entry)}
+                      >
+                        {entry.photo && !isPhotoPlaceholder(entry.photo) ? (
+                          <img src={entry.photo} alt="" loading="lazy" />
+                        ) : (
+                          <span aria-hidden="true">{Array.from(entry.title)[0] ?? "·"}</span>
+                        )}
+                      </button>
+                    ))}
                   </span>
-                  <span className="food-day__num" aria-hidden="true">
-                    {day.slice(8)}
-                  </span>
-                  {count > 0 && <span className="food-day__dot" aria-hidden="true" />}
-                </button>
+                  {count > 3 && (
+                    <span className="food-day__more" aria-hidden="true">
+                      +{count - 3}
+                    </span>
+                  )}
+                </div>
               );
             })}
           </div>
@@ -767,14 +795,51 @@ export function WeekPanel({
 
       {plan.isSuccess && (
         <>
+          {heroEntry && (
+            <section className="food-today" aria-label={`Сегодня: ${heroEntry.title}`}>
+              {heroEntry.photo && !isPhotoPlaceholder(heroEntry.photo) && (
+                <div className="food-today__photo">
+                  <Photo url={heroEntry.photo} alt={heroEntry.title} ratio="16 / 9" eager />
+                </div>
+              )}
+              <div>
+                <span className="food-today__eyebrow">
+                  Сегодня · {mealLabel(heroEntry.slot)}
+                </span>
+                <div className="food-today__row">
+                  <div>
+                    <div className="food-today__title">{heroEntry.title}</div>
+                    <div className="food-today__meta">
+                      {heroEntry.servings} {plural(heroEntry.servings, ["порция", "порции", "порций"])}
+                      {heroEntry.warning ? ` · ${heroEntry.warning}` : ""}
+                    </div>
+                  </div>
+                  <Button
+                    size="s"
+                    variant="primary"
+                    onClick={() => (heroEntry.recipe_id ? openEntry(heroEntry) : setReplacing({ day: heroEntry.day, slot: heroEntry.slot }))}
+                  >
+                    {heroEntry.recipe_id ? "Открыть рецепт" : "Подобрать"}
+                  </Button>
+                </div>
+              </div>
+            </section>
+          )}
+
           <section aria-label={dayHeading(shownDay)}>
             {!online && <p className="page__state">Отметки слота без сети недоступны: нужна сеть.</p>}
             {dayOff ? (
               <p className="food-day__off">В этот день готовки нет</p>
             ) : (
-              <ul className="card-list" aria-label="Приёмы пищи">
-                {meals.map((slot) => renderSlot(shownDay, slot, entryBySlot.get(`${shownDay}|${slot}`), false))}
-                {snackEntry && renderSlot(shownDay, "snack", snackEntry, false)}
+              <ul className="card-list food-meals" aria-label="Приёмы пищи">
+                {meals.map((slot) => {
+                  const entry = entryBySlot.get(`${shownDay}|${slot}`);
+                  if (heroEntry && entry?.id === heroEntry.id) {
+                    return null;
+                  }
+                  return renderSlot(shownDay, slot, entry, false);
+                })}
+                {snackEntry && snackEntry.id !== heroEntry?.id && renderSlot(shownDay, "snack", snackEntry, false)}
               </ul>
             )}
             {!snackEntry && (

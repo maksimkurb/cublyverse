@@ -4,7 +4,8 @@ import type { APIToken, CreatedToken } from "../../api/client";
 import { describeApiError } from "../../api/errors";
 import { useHost } from "../../host/HostContext";
 import { Button, EmptyState, Notice } from "../../ui/controls";
-import { IconCheck, IconCopy, IconPlus } from "../../ui/icons";
+import { useFabAction } from "../../ui/fabs";
+import { IconCheck, IconCopy } from "../../ui/icons";
 import { ConnectionsSection } from "./ConnectionsSection";
 import { TokenCreateDialog } from "./TokenCreateDialog";
 import { TokenRevealDialog } from "./TokenRevealDialog";
@@ -30,6 +31,8 @@ export default function TokensSection() {
   const [copied, setCopied] = useState(false);
 
   const mcpUrl = `${window.location.origin}/mcp`;
+
+  useFabAction("Новый токен", () => setCreateOpen(true));
 
   async function copyMcpUrl() {
     const ok = await copyToken(mcpUrl);
@@ -71,10 +74,6 @@ export default function TokensSection() {
     <section className="page__section" aria-label="Токены и MCP">
       <header className="page__head">
         <h2 className="page__heading">Токены и MCP</h2>
-        <Button variant="primary" aria-label="Новый токен" onClick={() => setCreateOpen(true)}>
-          <IconPlus />
-          Новый
-        </Button>
       </header>
 
       <section className="mcp" aria-label="MCP-сервер">

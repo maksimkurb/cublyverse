@@ -3,7 +3,7 @@ import { useState } from "react";
 import type { Wish } from "../../api/client";
 import { describeApiError } from "../../api/errors";
 import { Button, EmptyState, Notice } from "../../ui/controls";
-import { IconPlus } from "../../ui/icons";
+import { useFabAction } from "../../ui/fabs";
 import { useWishes } from "./data";
 import { Swatch } from "./Swatch";
 import { itemMeta } from "./format";
@@ -71,17 +71,12 @@ export default function PurchasesPanel({ workspaceId }: { workspaceId: string })
   const [buying, setBuying] = useState<Wish | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
 
+  useFabAction("Добавить в закупки", () => setCreateOpen(true));
+
   const groups = groupWishes(query.data ?? []);
 
   return (
     <section className="page__section" aria-label="Закупки">
-      <div className="craft-actions">
-        <Button variant="primary" onClick={() => setCreateOpen(true)}>
-          <IconPlus />
-          Добавить в закупки
-        </Button>
-      </div>
-
       {query.isPending && (
         <p className="page__state" role="status">
           Загрузка…
@@ -103,9 +98,7 @@ export default function PurchasesPanel({ workspaceId }: { workspaceId: string })
 
       {groups.map((group) => (
         <section className="page__section" key={group.status} aria-label={group.label}>
-          <h2 className="page__subtitle">
-            {group.label} <span className="badge">{group.wishes.length}</span>
-          </h2>
+          <h2 className="page__subtitle">{group.label}</h2>
           <ul className="card-list" aria-label={group.label}>
             {group.wishes.map((wish) => (
               <WishCard key={wish.id} wish={wish} onEdit={setEditing} onBought={setBuying} />

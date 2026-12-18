@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import type { FoodIngredientRef, FoodPantryItem } from "../../api/client";
 import { describeApiError } from "../../api/errors";
 import { useHost } from "../../host/HostContext";
 import { Button, EmptyState, Notice, SelectField, Sheet, Skeleton, TextField } from "../../ui/controls";
+import { useFabAction } from "../../ui/fabs";
 import {
   useAdjustFoodPantry,
   useCreateFoodPantry,
@@ -233,10 +234,12 @@ function AddPantryForm({
   workspaceId,
   online,
   onQueued,
+  focusSignal = 0,
 }: {
   workspaceId: string;
   online: boolean;
   onQueued: (message: string) => void;
+  focusSignal?: number;
 }) {
   const host = useHost();
   const create = useCreateFoodPantry();
@@ -246,6 +249,13 @@ function AddPantryForm({
   const [ingredientId, setIngredientId] = useState<string | null>(null);
   const [picked, setPicked] = useState<FoodIngredientRef | null>(null);
   const [pending, setPending] = useState<FoodPantryItem[]>([]);
+  const rootRef = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    if (focusSignal > 0) {
+      rootRef.current?.querySelector("input")?.focus();
+    }
+  }, [focusSignal]);
 
   function changeName(next: string) {
     setName(next);
@@ -335,7 +345,7 @@ function AddPantryForm({
   }
 
   return (
-    <section aria-label="Добавить в «Дома»">
+    <section aria-label="Добавить в «Дома»" ref={rootRef}>
       <form
         className="food-pantry__add"
         onSubmit={(event) => {
@@ -415,6 +425,9 @@ export function PantryPanel({ workspaceId }: { workspaceId: string }) {
   const [message, setMessage] = useState<string | null>(null);
   const [queued, setQueued] = useState(0);
   const [editing, setEditing] = useState<FoodPantryItem | null>(null);
+  const [addFocus, setAddFocus] = useState(0);
+
+  useFabAction("Добавить продукт", () => setAddFocus((count) => count + 1));
 
   async function runStored(op: StoredFoodOp): Promise<unknown> {
     if (op.kind === "pantry.adjust") {
@@ -504,7 +517,7 @@ export function PantryPanel({ workspaceId }: { workspaceId: string }) {
 
   return (
     <div className="food-pantry">
-      <AddPantryForm workspaceId={workspaceId} online={online} onQueued={setMessage} />
+      <AddPantryForm workspaceId={workspaceId} online={online} onQueued={setMessage} focusSignal={addFocus} />
       {!online && <p className="page__state">{OFFLINE_MARKS_TEXT}</p>}
       {queued > 0 && (
         <Notice title={`В очереди: ${queued}`}>

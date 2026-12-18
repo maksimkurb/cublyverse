@@ -3,6 +3,7 @@ import { lazy, Suspense, useEffect, useState } from "react";
 import type { FoodMeal, FoodPlanAlternative, FoodRecipeSummary } from "../../api/client";
 import { describeApiError } from "../../api/errors";
 import { Button, EmptyState, Notice, Skeleton, TextField } from "../../ui/controls";
+import { useFabAction } from "../../ui/fabs";
 import { IconClose } from "../../ui/icons";
 import { Photo } from "../../ui/photo";
 import { cuisineLabel, equipmentLabel, haveLine, importStatusLabel, labelName, proteinLabel, ratingLine, variantsLine } from "./catalog";
@@ -254,6 +255,8 @@ export function CatalogPanel({ workspaceId, choose = null }: { workspaceId: stri
   const [importing, setImporting] = useState(false);
   const [reviewingId, setReviewingId] = useState<string | null>(null);
 
+  useFabAction(choose === null ? "Новый рецепт" : null, () => setCreating(true));
+
   // The list updates while typing; the request waits 300 ms after a keystroke.
   useEffect(() => {
     const timer = window.setTimeout(() => setDebouncedQ(q.trim()), 300);
@@ -493,9 +496,6 @@ export function CatalogPanel({ workspaceId, choose = null }: { workspaceId: stri
 
       {choose === null && (
         <div className="food-catalog__foot">
-          <Button size="s" onClick={() => setCreating(true)}>
-            Новый рецепт
-          </Button>
           <Button size="s" onClick={() => setImporting(true)}>
             Из ссылки
           </Button>

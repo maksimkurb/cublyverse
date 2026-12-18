@@ -1,7 +1,8 @@
-import type { ComponentType, ReactNode } from "react";
+import { useEffect, type ComponentType, type ReactNode } from "react";
 
 import { features } from "../features/registry";
 import { Link } from "../router/router";
+import { VoiceAssistantFab } from "./fabs";
 import { IconUser, Logo } from "./icons";
 
 interface NavItem {
@@ -19,15 +20,42 @@ export const navItems: NavItem[] = [
 /** The route a bare `/app/` opens: the first feature. */
 export const homeRoute = navItems[0].route;
 
+/** The mini-app a route belongs to, used for the per-app accent tint. */
+export function appOfRoute(route: string): string {
+  if (route.startsWith("/food")) {
+    return "food";
+  }
+  if (route.startsWith("/craft")) {
+    return "craft";
+  }
+  if (route.startsWith("/profile") || route.startsWith("/tokens")) {
+    return "profile";
+  }
+  return "reminders";
+}
+
 /**
  * Frame of every signed-in screen: the brand, the section navigation (a bottom
- * bar on a phone, a sidebar on a wide screen) and the screen itself.
+ * bar on a phone, a sidebar on a wide screen) and the screen itself. The shell
+ * carries the 2px accent bar and the accent of the open mini-app; the shared
+ * voice FAB sits in the corner on every section.
  */
 export function AppShell({ route, children }: { route: string; children: ReactNode }) {
   const current = route === "/" ? homeRoute : route;
+  const app = appOfRoute(current);
+
+  // Portals (sheets, menus) render next to #root, so the accent lives on the
+  // document element as well to tint them too.
+  useEffect(() => {
+    document.documentElement.dataset.app = app;
+    return () => {
+      delete document.documentElement.dataset.app;
+    };
+  }, [app]);
 
   return (
-    <div className="cv-shell">
+    <div className="cv-shell" data-app={app}>
+      <div className="cv-accent-bar" aria-hidden="true" />
       <header className="cv-shell__brand">
         <Logo />
         <span className="cv-wordmark">cublyverse</span>
@@ -54,6 +82,8 @@ export function AppShell({ route, children }: { route: string; children: ReactNo
       </nav>
 
       <main className="cv-shell__main">{children}</main>
+
+      <VoiceAssistantFab />
     </div>
   );
 }

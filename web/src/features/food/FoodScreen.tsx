@@ -4,11 +4,13 @@ import { useOptionalUser } from "../../auth/AuthProvider";
 import { useHost } from "../../host/HostContext";
 import { navigate, usePageTitle, useRoute } from "../../router/router";
 import { Segmented } from "../../ui/controls";
+import { useFabAction, useRegisterVoiceFab } from "../../ui/fabs";
 import { IconSettings } from "../../ui/icons";
 import { useCurrentWorkspace } from "../workspaces/selection";
 import { SpaceState } from "../workspaces/SpaceBar";
 import { CatalogPanel } from "./CatalogPanel";
 import { useFoodPlan, useFoodPrefs, useMyFoodPrefs, useUpdateFoodPrefs } from "./data";
+import { useAnyVoiceAvailable } from "./livekit";
 import { Onboarding } from "./Onboarding";
 import { PantryPanel } from "./PantryPanel";
 import { needsOnboarding } from "./prefs";
@@ -19,7 +21,6 @@ import { ShoppingPanel } from "./ShoppingPanel";
 import { useFoodPresence, useFoodStream } from "./stream";
 import type { FoodPresenceMember } from "./stream";
 import { browserTimeZone, currentMonday, mondayOfISO } from "./week";
-import { VoiceFab } from "./VoiceFab";
 import type { FoodVoiceScreen } from "./voice";
 import { WeekPanel } from "./WeekPanel";
 
@@ -174,6 +175,7 @@ export default function FoodScreen() {
   // cooking mode is a fixed overlay above the FAB layer, so it covers the
   // button while open. A recipe opened from a plan slot speaks for the
   // week, any other recipe for the catalogue.
+  const voiceAvailable = useAnyVoiceAvailable();
   const voiceScreen: FoodVoiceScreen =
     recipeMatch !== null ? (recipeDay && recipeSlot ? "week" : "catalog") : TAB_VOICE_SCREEN[tab];
   const voiceWeek =
@@ -185,10 +187,27 @@ export default function FoodScreen() {
           ? (panelWeek ?? week)
           : week;
 
+  // One voice assistant for the whole app: food owns the real sheet and
+  // registers its context here; other sections get the honest fallback.
+  useRegisterVoiceFab(
+    current && settingsMatch === null
+      ? { workspaceId: current.id, screen: voiceScreen, week: voiceWeek, available: voiceAvailable }
+      : null,
+  );
+
+  // The week tab has no inline add control: the FAB sends to the recipe
+  // catalogue, where a dish can be opened and put into the plan.
+  useFabAction(
+    !showOnboarding && recipeMatch === null && settingsMatch === null && tab === "week"
+      ? "Добавить блюдо в план"
+      : null,
+    () => changeTab("recipes"),
+  );
+
   return (
     <div className="page food-page">
       {recipeMatch === null && settingsMatch === null && (
-        <header className="page__head page__head--food">
+        <header className="page__head page__head--app page__head--food">
           {/* During onboarding the tabs and gear would only pretend to work. */}
           {!showOnboarding && (
             <div className="food-tabs">
@@ -237,12 +256,7 @@ export default function FoodScreen() {
         </>
       )}
 
-      {current && !showOnboarding && settingsMatch === null && (
-        <>
-          <ReceiptFab workspaceId={current.id} />
-          <VoiceFab workspaceId={current.id} screen={voiceScreen} week={voiceWeek} />
-        </>
-      )}
+      {current && !showOnboarding && settingsMatch === null && <ReceiptFab workspaceId={current.id} />}
     </div>
   );
 }

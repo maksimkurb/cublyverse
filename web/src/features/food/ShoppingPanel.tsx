@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import type { FoodIngredientRef, FoodShoppingLine, FoodShoppingManualCreate } from "../../api/client";
 import { api } from "../../api/client";
 import { describeApiError } from "../../api/errors";
 import { useHost } from "../../host/HostContext";
 import { Button, Checkbox, EmptyState, Menu, Notice, Sheet, Skeleton } from "../../ui/controls";
+import { useFabAction } from "../../ui/fabs";
 import { IconEye, IconPlus, IconSend, IconShare, IconStore, IconTrash, IconUsers } from "../../ui/icons";
 import { pushToast } from "../../ui/toasts";
 import {
@@ -225,7 +226,15 @@ function EditShoppingSheet({
 }
 
 /** Add form: a streamlined combobox with one-tap quick chips and a manual row. */
-function AddShoppingForm({ workspaceId, online }: { workspaceId: string; online: boolean }) {
+function AddShoppingForm({
+  workspaceId,
+  online,
+  focusSignal = 0,
+}: {
+  workspaceId: string;
+  online: boolean;
+  focusSignal?: number;
+}) {
   const host = useHost();
   const add = useAddFoodShoppingManual();
   const [name, setName] = useState("");
@@ -234,6 +243,13 @@ function AddShoppingForm({ workspaceId, online }: { workspaceId: string; online:
   const [ingredientId, setIngredientId] = useState<string | null>(null);
   const [picked, setPicked] = useState<FoodIngredientRef | null>(null);
   const { refs } = useIngredientSuggest(workspaceId, name);
+  const rootRef = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    if (focusSignal > 0) {
+      rootRef.current?.querySelector("input")?.focus();
+    }
+  }, [focusSignal]);
 
   function changeName(next: string) {
     setName(next);
@@ -325,7 +341,7 @@ function AddShoppingForm({ workspaceId, online }: { workspaceId: string; online:
   const quick = quickSuggestionsFor(picked);
 
   return (
-    <section aria-label="Добавить в «Купить»">
+    <section aria-label="Добавить в «Купить»" ref={rootRef}>
       <form
         className="food-shop__add"
         onSubmit={(event) => {
@@ -407,6 +423,9 @@ export function ShoppingPanel({
   const [editing, setEditing] = useState<FoodShoppingLine | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [queued, setQueued] = useState(0);
+  const [addFocus, setAddFocus] = useState(0);
+
+  useFabAction("Добавить продукт", () => setAddFocus((count) => count + 1));
 
   const aisleOrder = useMemo(() => prefs.data?.aisle_order ?? [], [prefs.data]);
 
@@ -633,7 +652,7 @@ export function ShoppingPanel({
 
   return (
     <div className={`food-shop${storeMode ? " food-shop--store" : ""}`}>
-      <AddShoppingForm workspaceId={workspaceId} online={online} />
+      <AddShoppingForm workspaceId={workspaceId} online={online} focusSignal={addFocus} />
 
       <div className="food-shop__toolbar">
         <Menu

@@ -4,7 +4,8 @@ import type { ProjectMaterial } from "../../api/client";
 import { describeApiError } from "../../api/errors";
 import { useHost, useHostBackButton } from "../../host/HostContext";
 import { Button, EmptyState, Notice } from "../../ui/controls";
-import { IconEdit, IconPlus } from "../../ui/icons";
+import { useFabAction } from "../../ui/fabs";
+import { IconEdit } from "../../ui/icons";
 import { useProjects, useProject, useRemoveProjectMaterial, useShortageToWishlist } from "./data";
 import { Swatch } from "./Swatch";
 import { itemMeta } from "./format";
@@ -81,6 +82,8 @@ function ProjectDetail({ workspaceId, projectId, onBack }: { workspaceId: string
   const [removing, setRemoving] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
+  useFabAction("Добавить материал", () => setAddOpen(true));
+
   const project = query.data;
 
   async function handleShortage() {
@@ -150,10 +153,6 @@ function ProjectDetail({ workspaceId, projectId, onBack }: { workspaceId: string
           {project.notes && <p className="page__state">{project.notes}</p>}
 
           <div className="craft-actions craft-actions--fill">
-            <Button variant="primary" onClick={() => setAddOpen(true)}>
-              <IconPlus />
-              Добавить материал
-            </Button>
             <Button onClick={() => void handleShortage()} loading={shortage.isPending}>
               Недостающее в закупки
             </Button>
@@ -214,6 +213,8 @@ export default function ProjectsPanel({ workspaceId }: { workspaceId: string }) 
   const [createOpen, setCreateOpen] = useState(false);
   const query = useProjects(workspaceId);
 
+  useFabAction(selectedId ? null : "Новый проект", () => setCreateOpen(true));
+
   if (selectedId) {
     return <ProjectDetail workspaceId={workspaceId} projectId={selectedId} onBack={() => setSelectedId(null)} />;
   }
@@ -222,13 +223,6 @@ export default function ProjectsPanel({ workspaceId }: { workspaceId: string }) 
 
   return (
     <section className="page__section" aria-label="Проекты">
-      <div className="craft-actions">
-        <Button variant="primary" onClick={() => setCreateOpen(true)}>
-          <IconPlus />
-          Новый проект
-        </Button>
-      </div>
-
       {query.isPending && (
         <p className="page__state" role="status">
           Загрузка…

@@ -68,24 +68,25 @@ func Surface(p food.Proposal) map[string]any {
 		}))
 	}
 
-	// Action row with the three buttons. Generate the Button ids once and
-	// reuse them as the column's children, otherwise the column points at
+	// Horizontal action row with the three buttons. Generate the Button ids
+	// once and reuse them as the row's children, otherwise the row points at
 	// ids that do not exist and the renderer drops every action button.
 	acceptBtnID := btnID("accept", ids)
 	rejectBtnID := btnID("reject", ids)
 	editBtnID := btnID("edit", ids)
-	colActions := component("Column", colActionsID, map[string]any{
+	rowActions := component("Row", colActionsID, map[string]any{
 		"children": []any{acceptBtnID, rejectBtnID, editBtnID},
 		"justify":  "start",
-		"align":    "start",
+		"align":    "center",
 		"weight":   1,
 	})
-	components = append(components, colActions)
+	components = append(components, rowActions)
 
-	// Buttons, each with a label text component.
-	acceptLabelID, acceptBtn := buttonComponent("accept", acceptBtnID, "Принять", "food.accept", p, ids)
-	rejectLabelID, rejectBtn := buttonComponent("reject", rejectBtnID, "Отклонить", "food.reject", p, ids)
-	editLabelID, editBtn := buttonComponent("edit", editBtnID, "Редактировать", "food.edit", p, ids)
+	// Buttons, each with a label text component; only the accept action is
+	// the card's primary button.
+	acceptLabelID, acceptBtn := buttonComponent("accept", acceptBtnID, "Принять", "food.accept", "primary", p, ids)
+	rejectLabelID, rejectBtn := buttonComponent("reject", rejectBtnID, "Отклонить", "food.reject", "outline", p, ids)
+	editLabelID, editBtn := buttonComponent("edit", editBtnID, "Редактировать", "food.edit", "outline", p, ids)
 	components = append(components, acceptLabelID, acceptBtn, rejectLabelID, rejectBtn, editLabelID, editBtn)
 
 	return map[string]any{
@@ -133,7 +134,7 @@ func btnID(action string, ids *idGen) string {
 // buttonComponent returns the label text component and the button component
 // for one action. The button's `child` references the label id; `buttonID` is
 // the id the action column already lists as its child.
-func buttonComponent(action, buttonID, label, actionName string, p food.Proposal, ids *idGen) (map[string]any, map[string]any) {
+func buttonComponent(action, buttonID, label, actionName, variant string, p food.Proposal, ids *idGen) (map[string]any, map[string]any) {
 	labelID := ids.next("btn-" + action + "-label")
 	labelComp := component("Text", labelID, map[string]any{
 		"text":    label,
@@ -141,7 +142,7 @@ func buttonComponent(action, buttonID, label, actionName string, p food.Proposal
 	})
 	btn := component("Button", buttonID, map[string]any{
 		"child":   labelID,
-		"variant": "primary",
+		"variant": variant,
 		"action": map[string]any{
 			"event": map[string]any{
 				"name": actionName,

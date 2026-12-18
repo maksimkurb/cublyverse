@@ -6867,6 +6867,58 @@ body {
   min-width: 0;
 }
 
+/* A2UI proposal surface: padded card, breathing room between text lines,
+   compact horizontal action buttons instead of three full-width rows. */
+.food-a2ui__card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+}
+
+.food-a2ui__column {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.food-a2ui__row {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.food-a2ui__text {
+  margin: 0;
+}
+
+.food-a2ui__text--body {
+  color: var(--text);
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+
+.food-a2ui__text--caption {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.food-a2ui__button {
+  flex: 0 0 auto;
+  width: auto;
+}
+
+.food-a2ui__button .food-a2ui__text {
+  font-size: 12px;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
 /* Sync/list rows: swipe right-to-left to delete. */
 .cv-swipe-row {
   position: relative;

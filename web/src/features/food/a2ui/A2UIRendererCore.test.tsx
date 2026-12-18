@@ -67,4 +67,30 @@ describe("A2UIRendererCore", () => {
     render(<A2UIRendererCore surface={broken} onAction={vi.fn()} onError={onError} />);
     await waitFor(() => expect(onError).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringContaining("btnGhost") })));
   });
+
+  it("renders a Row of action buttons as one horizontal group", async () => {
+    const rowSurface = {
+      ...surface,
+      createSurface: {
+        ...surface.createSurface,
+        components: [
+          { component: "Card", id: "root", child: "colMain" },
+          { component: "Column", id: "colMain", children: ["txtExplain", "rowActions"] },
+          { component: "Text", id: "txtExplain", text: "Заменю ужин пятницы на плов.", variant: "body" },
+          { component: "Row", id: "rowActions", children: ["btnAccept", "btnReject"] },
+          { component: "Text", id: "btnAcceptLabel", text: "Принять", variant: "body" },
+          { component: "Button", id: "btnAccept", child: "btnAcceptLabel", variant: "primary" },
+          { component: "Text", id: "btnRejectLabel", text: "Отклонить", variant: "body" },
+          { component: "Button", id: "btnReject", child: "btnRejectLabel", variant: "outline" },
+        ],
+      },
+    } as unknown as FoodProposalA2UI;
+    render(<A2UIRendererCore surface={rowSurface} onAction={vi.fn()} />);
+
+    expect(await screen.findByText("Заменю ужин пятницы на плов.")).toBeInTheDocument();
+    const accept = screen.getByRole("button", { name: "Принять" });
+    const reject = screen.getByRole("button", { name: "Отклонить" });
+    expect(accept.closest(".food-a2ui__row")).not.toBeNull();
+    expect(reject.closest(".food-a2ui__row")).toBe(accept.closest(".food-a2ui__row"));
+  });
 });

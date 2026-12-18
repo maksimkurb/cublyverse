@@ -22,6 +22,16 @@ const ColumnApi = {
   }),
 };
 
+const RowApi = {
+  name: "Row",
+  schema: z.object({
+    children: z.array(z.string()),
+    justify: z.string().optional(),
+    align: z.string().optional(),
+    weight: z.number().optional(),
+  }),
+};
+
 const CardApi = {
   name: "Card",
   schema: z.object({
@@ -57,7 +67,15 @@ function TextComponent({ props }: ReactA2uiComponentProps<z.infer<typeof TextApi
 
 function ColumnComponent({ props, buildChild }: ReactA2uiComponentProps<z.infer<typeof ColumnApi.schema>>) {
   return (
-    <div className="food-a2ui__column" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+    <div className="food-a2ui__column">
+      {props.children.map((id: string) => buildChild(id))}
+    </div>
+  );
+}
+
+function RowComponent({ props, buildChild }: ReactA2uiComponentProps<z.infer<typeof RowApi.schema>>) {
+  return (
+    <div className="food-a2ui__row">
       {props.children.map((id: string) => buildChild(id))}
     </div>
   );
@@ -94,6 +112,7 @@ export const foodCatalog = new Catalog(
   [
     createComponentImplementation(TextApi, TextComponent as unknown as Parameters<typeof createComponentImplementation>[1]),
     createComponentImplementation(ColumnApi, ColumnComponent as unknown as Parameters<typeof createComponentImplementation>[1]),
+    createComponentImplementation(RowApi, RowComponent as unknown as Parameters<typeof createComponentImplementation>[1]),
     createComponentImplementation(CardApi, CardComponent as unknown as Parameters<typeof createComponentImplementation>[1]),
     createComponentImplementation(ButtonApi, ButtonComponent as unknown as Parameters<typeof createComponentImplementation>[1]),
   ],

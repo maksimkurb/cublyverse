@@ -140,17 +140,17 @@ func TestSurfaceReferencesResolve(t *testing.T) {
 			if child != "" && !ids[child] {
 				t.Errorf("Button %q references missing label %q", id, child)
 			}
-		case "Column":
+		case "Column", "Row":
 			children, _ := comp["children"].([]any)
 			for _, raw := range children {
 				child, _ := raw.(string)
 				if child != "" && !ids[child] {
-					t.Errorf("Column %q references missing child %q", id, child)
+					t.Errorf("%s %q references missing child %q", comp["component"], id, child)
 				}
 			}
 		}
 	}
-	// The action column must point at all three real Button components.
+	// The action row must be horizontal and point at all three real Button components.
 	var actionButtons []string
 	for _, c := range comps {
 		comp := c.(map[string]any)
@@ -162,20 +162,25 @@ func TestSurfaceReferencesResolve(t *testing.T) {
 	if len(actionButtons) != 3 {
 		t.Fatalf("buttons = %v, want 3", actionButtons)
 	}
+	foundRow := false
 	for _, c := range comps {
 		comp := c.(map[string]any)
-		if comp["component"] != "Column" || comp["id"] != "colActions3" {
+		if comp["component"] != "Row" {
 			continue
 		}
-		children := comp["children"].([]any)
+		foundRow = true
+		children, _ := comp["children"].([]any)
 		if len(children) != 3 {
-			t.Fatalf("action column children = %v, want 3", children)
+			t.Fatalf("action row children = %v, want 3", children)
 		}
 		for i, raw := range children {
 			if raw != actionButtons[i] {
-				t.Errorf("action column child %d = %v, want Button id %q", i, raw, actionButtons[i])
+				t.Errorf("action row child %d = %v, want Button id %q", i, raw, actionButtons[i])
 			}
 		}
+	}
+	if !foundRow {
+		t.Error("action row not found")
 	}
 }
 

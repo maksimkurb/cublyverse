@@ -4186,17 +4186,19 @@ body:not(:has(.food-voice-fab)) .food-receipt-fab {
 }
 
 .food-pantry__expiry {
+  flex: none;
+  color: var(--muted);
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 500;
   white-space: nowrap;
 }
 
 .food-pantry__expiry--soon {
-  color: var(--amber-ink, #8a4b00);
+  color: var(--warn);
 }
 
 .food-pantry__expiry--expired {
-  color: var(--danger, #e5484d);
+  color: var(--danger);
 }
 
 .food-shop--store .food-shop__row {
@@ -7288,19 +7290,26 @@ ul[aria-label="Найденные рецепты"]:not(:has(.food-recipe--choose
   line-height: 1.35;
 }
 
-/* Pantry row: the edit target covers both the title line and the expiry note. */
+/* Pantry row: name (plus status note) on the left, expiry and quantity on
+   the right; the quantity stays vertically centered even when a status note
+   makes the left column two lines tall. */
 .food-pantry__text {
-  flex-direction: column;
-  align-items: stretch;
-  justify-content: center;
-  gap: 2px;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
 }
 
-.food-pantry__line {
+.food-pantry__info {
   display: flex;
-  align-items: baseline;
-  gap: 8px;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
   min-width: 0;
+}
+
+.food-pantry__info .food-pantry__name {
+  flex: none;
 }
 
 /* ---------- Refinements: shared stack, compact controls, bento details ---------- */

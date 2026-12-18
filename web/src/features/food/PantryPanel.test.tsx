@@ -153,6 +153,9 @@ describe("PantryPanel", () => {
     const expired = screen.getByText(/просрочено/);
     expect(expired.closest("button")).toHaveAttribute("aria-label", "Изменить: Что-то");
     expect(screen.getByText(/скоро испортится/)).toBeInTheDocument();
+    const button = unrecognised.closest("button") as HTMLElement;
+    expect(within(button).getByText(/^до /)).toHaveClass("food-pantry__expiry");
+    expect(expired).not.toHaveClass("food-pantry__expiry");
     fireEvent.click(unrecognised);
     expect(screen.getByRole("dialog", { name: "Изменить: Что-то" })).toBeInTheDocument();
   });

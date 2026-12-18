@@ -48,9 +48,10 @@ interface PantryActions {
 function PantryRow({ item, today, actions }: { item: FoodPantryItem; today: string; actions: PantryActions }) {
   const badge = expiryBadge(item.expires_on, today);
   const unrecognised = isUnrecognisedPantry(item);
-  const sub = [unrecognised ? "не распознано" : null, badge ? badge.text : null, item.expires_on ? expiryLabel(item.expires_on) : null]
+  const status = [unrecognised ? "не распознано" : null, badge ? badge.text : null]
     .filter((part) => part !== null)
     .join(" · ");
+  const expiry = item.expires_on ? expiryLabel(item.expires_on) : "";
 
   function cycleLevel() {
     const order: Level[] = ["have", "low", "out"];
@@ -66,11 +67,16 @@ function PantryRow({ item, today, actions }: { item: FoodPantryItem; today: stri
       <div className="card food-pantry__row">
         <div className="food-pantry__main">
           <button type="button" className="food-pantry__text" aria-label={`Изменить: ${item.name}`} onClick={() => actions.onEdit(item)}>
-            <span className="food-pantry__line">
+            <span className="food-pantry__info">
               <span className="food-pantry__name">{item.name}</span>
-              <span className="food-pantry__qty">{formatQtyTimes(item.qty, item.unit)}</span>
+              {status !== "" && <span className="food-pantry__sub">{status}</span>}
             </span>
-            {sub !== "" && <span className="food-pantry__sub">{sub}</span>}
+            {expiry !== "" && (
+              <span className={`food-pantry__expiry${badge ? ` food-pantry__expiry--${badge.kind}` : ""}`}>
+                {expiry}
+              </span>
+            )}
+            <span className="food-pantry__qty">{formatQtyTimes(item.qty, item.unit)}</span>
           </button>
           <button
             type="button"

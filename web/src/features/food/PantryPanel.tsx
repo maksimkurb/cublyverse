@@ -5,6 +5,7 @@ import { describeApiError } from "../../api/errors";
 import { useHost } from "../../host/HostContext";
 import { Button, EmptyState, Menu, Notice, SelectField, Sheet, Skeleton, TextField } from "../../ui/controls";
 import { useFabAction } from "../../ui/fabs";
+import { pushToast } from "../../ui/toasts";
 import { IconPlus } from "../../ui/icons";
 import {
   useAddFoodShoppingManual,
@@ -407,8 +408,6 @@ export function PantryPanel({ workspaceId }: { workspaceId: string }) {
   const adjustShopping = useAdjustFoodShoppingManual();
   const timeZone = prefs.data?.timezone ?? browserTimeZone();
   const today = zonedToday(timeZone);
-  const [message, setMessage] = useState<string | null>(null);
-  const [queued, setQueued] = useState(0);
   const [editing, setEditing] = useState<FoodPantryItem | null>(null);
   const [addFocus, setAddFocus] = useState(0);
   const [conflicts, setConflicts] = useState<FoodPantryItem[] | null>(null);
@@ -442,29 +441,41 @@ export function PantryPanel({ workspaceId }: { workspaceId: string }) {
 
   async function flushNow(): Promise<void> {
     try {
-      await flushFoodQueue({ run: runStored, notify: (text) => setMessage(String(text)) });
-      setQueued(await countQueuedOps(workspaceId));
+      await flushFoodQueue({ run: runStored, notify: (text) => { pushToast(String(text)); } });
     } catch (cause) {
       if (isRowDeletedError(cause)) {
-        setMessage("Строка удалена.");
+        pushToast("Строка удалена.");
         return;
       }
       host.haptic("error");
-      await host.showAlert(`Не удалось отправить очередь: ${describeApiError(cause)}`);
+      pushToast(`Не удалось отправить очередь: ${describeApiError(cause)}`);
     }
   }
 
   useEffect(() => {
-    void countQueuedOps(workspaceId).then(setQueued);
-  }, [workspaceId, message, pantry.dataUpdatedAt]);
-
-  useEffect(() => {
     if (!online) {
+      pushToast(OFFLINE_MARKS_TEXT);
       return;
     }
     void flushNow();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [online]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void countQueuedOps(workspaceId).then((count) => {
+      if (!cancelled && count > 0) {
+        pushToast(`В очереди: ${count}. ${OFFLINE_QUEUE_TEXT}`, {
+          action: { label: "Проверить очередь", onPress: () => void flushNow() },
+        });
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+    // Queue status is rechecked when the pantry data changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [workspaceId, pantry.dataUpdatedAt]);
 
   useStreamResync(() => void flushNow());
 
@@ -480,8 +491,7 @@ export function PantryPanel({ workspaceId }: { workspaceId: string }) {
         spaceId: workspaceId,
         targetId: item.id,
       });
-      setMessage("Без сети: удаление уйдёт, когда появится связь.");
-      setQueued(await countQueuedOps(workspaceId));
+      pushToast("Без сети: удаление уйдёт, когда появится связь.");
       host.haptic("success");
       return;
     }
@@ -491,7 +501,7 @@ export function PantryPanel({ workspaceId }: { workspaceId: string }) {
     } catch (cause) {
       host.haptic("error");
       if (isRowDeletedError(cause)) {
-        setMessage("Строка удалена.");
+        pushToast("Строка удалена.");
         return;
       }
       await host.showAlert(`Не удалось убрать: ${describeApiError(cause)}`);
@@ -509,8 +519,7 @@ export function PantryPanel({ workspaceId }: { workspaceId: string }) {
         targetId: item.id,
         body: { level },
       });
-      setMessage("Без сети: отметка уйдёт, когда появится связь.");
-      setQueued(await countQueuedOps(workspaceId));
+      pushToast("Без сети: отметка уйдёт, когда появится связь.");
       return;
     }
     try {
@@ -522,7 +531,7 @@ export function PantryPanel({ workspaceId }: { workspaceId: string }) {
     } catch (cause) {
       host.haptic("error");
       if (isRowDeletedError(cause)) {
-        setMessage("Строка удалена.");
+        pushToast("Строка удалена.");
         return;
       }
       await host.showAlert(`Не удалось отметить: ${describeApiError(cause)}`);
@@ -587,18 +596,18 @@ export function PantryPanel({ workspaceId }: { workspaceId: string }) {
   async function addLevelToShopping(level: Level) {
     const targets = items.filter((entry) => entry.level === level);
     if (targets.length === 0) {
-      setMessage(level === "low" ? "Нет продуктов с отметкой «Мало»." : "Нет продуктов с отметкой «Нет».");
+      pushToast(level === "low" ? "Нет продуктов с отметкой «Мало»." : "Нет продуктов с отметкой «Нет».");
       return;
     }
     const fresh = targets.filter((entry) => !findShoppingLine(entry));
     const clashing = targets.filter((entry) => Boolean(findShoppingLine(entry)));
     const added = await addShoppingItems(fresh);
-    if (clashing.length > 0) {
-      setMessage(added > 0 ? `Добавлено в «Купить»: ${added}.` : null);
-      setConflicts(clashing);
-      return;
+    if (added > 0) {
+      pushToast(`Добавлено в «Купить»: ${added}.`);
     }
-    setMessage(`Добавлено в «Купить»: ${added}.`);
+    if (clashing.length > 0) {
+      setConflicts(clashing);
+    }
   }
 
   async function resolveConflict(item: FoodPantryItem, mode: "merge" | "add") {
@@ -621,7 +630,7 @@ export function PantryPanel({ workspaceId }: { workspaceId: string }) {
     } else {
       const added = await addShoppingItems([item]);
       if (added > 0) {
-        setMessage(`Добавлено в «Купить»: ${added}.`);
+        pushToast(`Добавлено в «Купить»: ${added}.`);
       }
     }
     advanceConflict(item);
@@ -639,7 +648,7 @@ export function PantryPanel({ workspaceId }: { workspaceId: string }) {
 
   return (
     <div className="food-pantry">
-      <AddPantryForm workspaceId={workspaceId} online={online} onQueued={setMessage} focusSignal={addFocus} />
+      <AddPantryForm workspaceId={workspaceId} online={online} onQueued={(text) => pushToast(text)} focusSignal={addFocus} />
       {items.length > 0 && (
         <div className="food-shop__toolbar">
           <Menu
@@ -658,23 +667,6 @@ export function PantryPanel({ workspaceId }: { workspaceId: string }) {
             ]}
           />
         </div>
-      )}
-      {!online && <p className="page__state">{OFFLINE_MARKS_TEXT}</p>}
-      {queued > 0 && (
-        <Notice title={`В очереди: ${queued}`}>
-          <span>{OFFLINE_QUEUE_TEXT}</span>
-          <Button size="s" onClick={() => void flushNow()}>
-            Проверить очередь
-          </Button>
-        </Notice>
-      )}
-      {message && (
-        <Notice title="Очередь">
-          <span>{message}</span>
-          <Button size="s" variant="ghost" onClick={() => setMessage(null)}>
-            Скрыть
-          </Button>
-        </Notice>
       )}
       {pantry.isPending && <Skeleton rows={4} />}
       {pantry.isError && (
@@ -701,7 +693,7 @@ export function PantryPanel({ workspaceId }: { workspaceId: string }) {
           </section>
         ))}
       {editing && (
-        <EditPantrySheet workspaceId={workspaceId} item={editing} online={online} onClose={() => setEditing(null)} onQueued={setMessage} />
+        <EditPantrySheet workspaceId={workspaceId} item={editing} online={online} onClose={() => setEditing(null)} onQueued={(text) => pushToast(text)} />
       )}
       {conflicts && conflicts.length > 0 && (
         <Sheet title="Уже в «Купить»" onClose={() => setConflicts(null)}>

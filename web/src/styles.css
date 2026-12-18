@@ -6924,7 +6924,7 @@ body {
   position: relative;
   overflow: hidden;
   border-radius: var(--radius);
-  background: #b42318;
+  background: transparent;
   list-style: none;
   touch-action: pan-y;
 }
@@ -6943,6 +6943,12 @@ body {
   font-weight: 800;
   letter-spacing: 0.04em;
   text-transform: uppercase;
+  opacity: 0;
+}
+
+.cv-swipe-row.is-dragging .cv-swipe-row__action,
+.cv-swipe-row.is-armed .cv-swipe-row__action {
+  opacity: 1;
 }
 
 .cv-swipe-row.is-armed .cv-swipe-row__action {
@@ -7498,5 +7504,32 @@ body:has(.food-recipeview) {
   .food-shop__stepper .cv-btn {
     min-width: 40px;
     min-height: 36px;
+  }
+}
+
+/* Bottom notifications: fixed to the bottom of the app above the tab bar and
+   independent of the right FAB stack; on phones the stack is narrowed on the
+   right so it clears the buttons without floating higher. */
+.cv-toasts {
+  right: calc(var(--fab-gap, 14px) + var(--fab-voice-size, 50px) + 8px);
+  bottom: calc(var(--food-tabbar-height) + env(safe-area-inset-bottom));
+  left: 12px;
+}
+
+body:has(.food-receipt-fab) .cv-toasts {
+  bottom: calc(var(--food-tabbar-height) + env(safe-area-inset-bottom));
+}
+
+@media (min-width: 860px) {
+  .cv-toasts {
+    right: auto;
+    bottom: 16px;
+    left: 244px;
+    width: min(420px, calc(100vw - 244px - 90px));
+    margin: 0;
+  }
+
+  body:has(.food-receipt-fab) .cv-toasts {
+    bottom: 16px;
   }
 }

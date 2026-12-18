@@ -530,8 +530,6 @@ export function ShoppingPanel({
   const [storeMode, setStoreMode] = useState(false);
   const [showHidden, setShowHidden] = useState(false);
   const [editing, setEditing] = useState<FoodShoppingLine | null>(null);
-  const [message, setMessage] = useState<string | null>(null);
-  const [queued, setQueued] = useState(0);
   const [addFocus, setAddFocus] = useState(0);
 
   useFabAction("Добавить продукт", () => setAddFocus((count) => count + 1));
@@ -556,28 +554,41 @@ export function ShoppingPanel({
 
   async function flushNow(): Promise<void> {
     try {
-      await flushFoodQueue({ run: runStored, notify: (text) => setMessage(String(text)) });
-      setQueued(await countQueuedOps(workspaceId));
+      await flushFoodQueue({ run: runStored, notify: (text) => { pushToast(String(text)); } });
     } catch (cause) {
       if (isRowDeletedError(cause)) {
-        setMessage("Строка удалена.");
+        pushToast("Строка удалена.");
         return;
       }
       host.haptic("error");
-      await host.showAlert(`Не удалось отправить очередь: ${describeApiError(cause)}`);
+      pushToast(`Не удалось отправить очередь: ${describeApiError(cause)}`);
     }
   }
 
   useEffect(() => {
-    void countQueuedOps(workspaceId).then(setQueued);
-  }, [workspaceId, message, shopping.dataUpdatedAt]);
-
-  useEffect(() => {
-    if (online) {
-      void flushNow();
+    if (!online) {
+      pushToast(OFFLINE_MARKS_TEXT);
+      return;
     }
+    void flushNow();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [online]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void countQueuedOps(workspaceId).then((count) => {
+      if (!cancelled && count > 0) {
+        pushToast(`В очереди: ${count}. ${OFFLINE_QUEUE_TEXT}`, {
+          action: { label: "Проверить очередь", onPress: () => void flushNow() },
+        });
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+    // Queue status is rechecked when the shopping list changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [workspaceId, shopping.dataUpdatedAt]);
 
   useStreamResync(() => void flushNow());
 
@@ -593,8 +604,7 @@ export function ShoppingPanel({
         productKey: line.product_key,
         body: { bought: next },
       });
-      setMessage("Без сети: отметка уйдёт, когда появится связь.");
-      setQueued(await countQueuedOps(workspaceId));
+      pushToast("Без сети: отметка уйдёт, когда появится связь.");
       return;
     }
     try {
@@ -811,27 +821,6 @@ export function ShoppingPanel({
       </div>
 
       {storeMode && <p className="page__state">В магазине: купленное скрыто, отделы в порядке вашего магазина, строки крупные.</p>}
-      {!online && (
-        <Notice>
-          <span>{OFFLINE_MARKS_TEXT}</span>
-        </Notice>
-      )}
-      {queued > 0 && (
-        <Notice title={`В очереди: ${queued}`}>
-          <span>{OFFLINE_QUEUE_TEXT}</span>
-          <Button size="s" onClick={() => void flushNow()}>
-            Проверить очередь
-          </Button>
-        </Notice>
-      )}
-      {message && (
-        <Notice title="Покупки">
-          <span>{message}</span>
-          <Button size="s" variant="ghost" onClick={() => setMessage(null)}>
-            Скрыть
-          </Button>
-        </Notice>
-      )}
 
       {shopping.isPending && <Skeleton rows={4} />}
       {shopping.isError && (

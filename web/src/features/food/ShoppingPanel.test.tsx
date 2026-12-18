@@ -767,7 +767,13 @@ describe("ShoppingPanel", () => {
     const bought = vi.fn().mockResolvedValue({});
     boughtMock.mockReturnValue(castMutation(bought));
     const host = makeFakeHost();
-    renderWithHost(<ShoppingPanel workspaceId="space-1" />, host);
+    renderWithHost(
+      <>
+        <ShoppingPanel workspaceId="space-1" />
+        <ToastHost />
+      </>,
+      host,
+    );
 
     fireEvent.click(screen.getByRole("checkbox", { name: "Куплено: Морковь" }));
     await waitFor(() => expect(screen.getByText(/Без сети: отметка уйдёт/)).toBeInTheDocument());

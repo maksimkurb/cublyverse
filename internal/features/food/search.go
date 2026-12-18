@@ -83,6 +83,9 @@ type SearchFilter struct {
 	// RatedByMe keeps only recipes the caller rated with stars (a feedback
 	// row of the caller with non-null stars, any value).
 	RatedByMe bool
+	// Mine keeps only recipes of the space itself (hand-written and imported
+	// own recipes), excluding the shared catalogue.
+	Mine bool
 	// Sort is the order: empty keeps the default (rating without text, text
 	// score with text), "random" shuffles a bounded pool of that order.
 	Sort string
@@ -514,7 +517,7 @@ func (s *Service) searchRecipes(ctx context.Context, userID, workspaceID string,
 				Labels: orEmpty(labels), DishTypes: orEmpty(dishTypes),
 				HasAllergy: hasAllergy, Allergens: orEmpty(allergens), NeverIds: orEmpty(neverIDs),
 				IngredientIds: orEmpty(ingredientIDs), Equipment: orEmpty(prefs.Equipment),
-				FavoritesOnly: f.FavoritesOnly, RatedByMe: f.RatedByMe, CallerID: callerID,
+				FavoritesOnly: f.FavoritesOnly, RatedByMe: f.RatedByMe, Mine: f.Mine, CallerID: callerID,
 			})
 		} else {
 			hidden, err = q.CountFoodRecipesMissingEquipment(ctx, db.CountFoodRecipesMissingEquipmentParams{
@@ -522,7 +525,7 @@ func (s *Service) searchRecipes(ctx context.Context, userID, workspaceID string,
 				Labels: orEmpty(labels), DishTypes: orEmpty(dishTypes),
 				HasAllergy: hasAllergy, Allergens: orEmpty(allergens), NeverIds: orEmpty(neverIDs),
 				IngredientIds: orEmpty(ingredientIDs), Equipment: orEmpty(prefs.Equipment),
-				FavoritesOnly: f.FavoritesOnly, RatedByMe: f.RatedByMe, CallerID: callerID,
+				FavoritesOnly: f.FavoritesOnly, RatedByMe: f.RatedByMe, Mine: f.Mine, CallerID: callerID,
 			})
 		}
 		if err != nil {
@@ -558,7 +561,7 @@ func (s *Service) searchRecipes(ctx context.Context, userID, workspaceID string,
 				Labels: orEmpty(labels), DishTypes: orEmpty(dishTypes),
 				HasAllergy: hasAllergy, Allergens: orEmpty(allergens), NeverIds: orEmpty(neverIDs),
 				IngredientIds: orEmpty(ingredientIDs), Equipment: orEmpty(prefs.Equipment),
-				FavoritesOnly: f.FavoritesOnly, RatedByMe: f.RatedByMe, CallerID: callerID,
+				FavoritesOnly: f.FavoritesOnly, RatedByMe: f.RatedByMe, Mine: f.Mine, CallerID: callerID,
 				RequireEquipment: !f.ShowAllEquipment,
 				ScoreCursor:      float64Ptr(cursorPos.Value, f.Cursor != ""),
 				ViewsCursor:      int64Ptr(cursorPos.Views, f.Cursor != ""),
@@ -577,7 +580,7 @@ func (s *Service) searchRecipes(ctx context.Context, userID, workspaceID string,
 				Labels: orEmpty(labels), DishTypes: orEmpty(dishTypes),
 				HasAllergy: hasAllergy, Allergens: orEmpty(allergens), NeverIds: orEmpty(neverIDs),
 				IngredientIds: orEmpty(ingredientIDs), Equipment: orEmpty(prefs.Equipment),
-				FavoritesOnly: f.FavoritesOnly, RatedByMe: f.RatedByMe, CallerID: callerID,
+				FavoritesOnly: f.FavoritesOnly, RatedByMe: f.RatedByMe, Mine: f.Mine, CallerID: callerID,
 				RequireEquipment: !f.ShowAllEquipment,
 				RatingCursor:     float64Ptr(cursorPos.Value, f.Cursor != "" || cursorPos.Value != 0),
 				ViewsCursor:      int64Ptr(cursorPos.Views, f.Cursor != "" || cursorPos.Value != 0),
@@ -659,7 +662,7 @@ func (s *Service) searchRandom(ctx context.Context, userID, workspaceID string, 
 			Labels: orEmpty(in.labels), DishTypes: orEmpty(in.dishTypes),
 			HasAllergy: in.hasAllergy, Allergens: orEmpty(in.allergens), NeverIds: orEmpty(in.neverIDs),
 			IngredientIds: orEmpty(ingredientIDs), Equipment: orEmpty(in.prefs.Equipment),
-			FavoritesOnly: f.FavoritesOnly, RatedByMe: f.RatedByMe, CallerID: callerID,
+			FavoritesOnly: f.FavoritesOnly, RatedByMe: f.RatedByMe, Mine: f.Mine, CallerID: callerID,
 			RequireEquipment: !f.ShowAllEquipment,
 			PageSize:         randomPoolSize,
 		})
@@ -675,7 +678,7 @@ func (s *Service) searchRandom(ctx context.Context, userID, workspaceID string, 
 			Labels: orEmpty(in.labels), DishTypes: orEmpty(in.dishTypes),
 			HasAllergy: in.hasAllergy, Allergens: orEmpty(in.allergens), NeverIds: orEmpty(in.neverIDs),
 			IngredientIds: orEmpty(ingredientIDs), Equipment: orEmpty(in.prefs.Equipment),
-			FavoritesOnly: f.FavoritesOnly, RatedByMe: f.RatedByMe, CallerID: callerID,
+			FavoritesOnly: f.FavoritesOnly, RatedByMe: f.RatedByMe, Mine: f.Mine, CallerID: callerID,
 			RequireEquipment: !f.ShowAllEquipment,
 			PageSize:         randomPoolSize,
 		})

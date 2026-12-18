@@ -441,6 +441,7 @@ func (q *Queries) ListFoodShoppingOverrides(ctx context.Context, workspaceID pgt
 const listFoodShoppingPlanLines = `-- name: ListFoodShoppingPlanLines :many
 
 SELECT e.recipe_id,
+       e.day,
        e.title_snapshot,
        e.servings AS entry_servings,
        r.servings AS recipe_servings,
@@ -477,6 +478,7 @@ type ListFoodShoppingPlanLinesParams struct {
 
 type ListFoodShoppingPlanLinesRow struct {
 	RecipeID        pgtype.UUID `json:"recipe_id"`
+	Day             pgtype.Date `json:"day"`
 	TitleSnapshot   string      `json:"title_snapshot"`
 	EntryServings   int32       `json:"entry_servings"`
 	RecipeServings  *int32      `json:"recipe_servings"`
@@ -513,6 +515,7 @@ func (q *Queries) ListFoodShoppingPlanLines(ctx context.Context, arg ListFoodSho
 		var i ListFoodShoppingPlanLinesRow
 		if err := rows.Scan(
 			&i.RecipeID,
+			&i.Day,
 			&i.TitleSnapshot,
 			&i.EntryServings,
 			&i.RecipeServings,

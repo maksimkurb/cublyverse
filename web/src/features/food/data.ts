@@ -136,6 +136,7 @@ export function useFoodSearch(
     have_min?: number;
     favorites_only?: boolean;
     rated_by_me?: boolean;
+    mine?: boolean;
     sort?: "random";
     seed?: number;
     cursor?: string;
@@ -300,11 +301,16 @@ export function useDeleteFoodPantry() {
 }
 
 /** One user-managed «Купить» list of the space with computed annotations. */
-export function useFoodShopping(spaceId: string) {
+export function useFoodShopping(spaceId: string, week?: string) {
   return $api.useQuery(
     "get",
     "/workspaces/{id}/food/shopping",
-    { params: { path: { id: spaceId } } },
+    {
+      params: {
+        path: { id: spaceId },
+        ...(week ? { query: { week } } : {}),
+      },
+    },
     { enabled: spaceId !== "" },
   );
 }

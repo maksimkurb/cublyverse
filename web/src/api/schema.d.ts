@@ -4054,6 +4054,11 @@ export interface components {
             recipe_id: string;
             /** @description Title of the dish as it stands in the plan. */
             title: string;
+            /**
+             * Format: date
+             * @description Calendar day of the plan entry that needs the product (`YYYY-MM-DD`).
+             */
+            day: string;
         };
         /** @description A hand-added part of the shopping row with its author. */
         FoodShoppingManualPart: {
@@ -4895,6 +4900,26 @@ export interface components {
              *     recipe without one or a deleted recipe.
              */
             photo: string | null;
+            /**
+             * Format: double
+             * @description Energy per portion of the dish; `null` when unknown or the recipe is gone.
+             */
+            kcal: number | null;
+            /**
+             * Format: double
+             * @description Protein per portion in grams; `null` when unknown or the recipe is gone.
+             */
+            protein: number | null;
+            /**
+             * Format: double
+             * @description Fat per portion in grams; `null` when unknown or the recipe is gone.
+             */
+            fat: number | null;
+            /**
+             * Format: double
+             * @description Carbohydrates per portion in grams; `null` when unknown or the recipe is gone.
+             */
+            carbs: number | null;
             /**
              * @description Ready-made swap options of the slot (at most two), computed when
              *     the week was generated (or lazily on read for older entries):
@@ -10501,6 +10526,8 @@ export interface operations {
                 favorites_only?: boolean;
                 /** @description `true` keeps only recipes the caller has rated with stars (a feedback row of the caller with non-null stars). */
                 rated_by_me?: boolean;
+                /** @description `true` keeps only recipes of the space itself (hand-written and imported own recipes, `workspace_id` of the space), without the shared catalogue. */
+                mine?: boolean;
                 /** @description Minimum share of ingredients at home, 0 to 1. */
                 have_min?: number;
                 /** @description `random` shuffles a bounded pool taken in the default order (rating without `q`, text score with `q`) with `seed`; absent keeps the default order. */

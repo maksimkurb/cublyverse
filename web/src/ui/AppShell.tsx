@@ -2,7 +2,6 @@ import { useEffect, type ComponentType, type ReactNode } from "react";
 
 import { features } from "../features/registry";
 import { Link } from "../router/router";
-import { VoiceAssistantFab } from "./fabs";
 import { IconUser, Logo } from "./icons";
 
 interface NavItem {
@@ -83,7 +82,6 @@ export function AppShell({ route, children }: { route: string; children: ReactNo
 
       <main className="cv-shell__main">{children}</main>
 
-      <VoiceAssistantFab />
     </div>
   );
 }

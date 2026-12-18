@@ -102,10 +102,10 @@ export default function FoodScreen() {
   const initialTab = TAB_VALUES.find((value) => value === query.get("tab")) ?? "week";
   const initialShoppingWeek = shoppingWeekFromQuery(query.get("week"));
   const [tab, setTab] = useState<FoodTab>(initialTab);
-  // Week the week panel currently shows (it pages on its own); the voice FAB
-  // of the shell speaks for that week. The shopping deep link keeps its week
-  // only as the target of recipe actions, not as a list split.
-  const [panelWeek, setPanelWeek] = useState<string | null>(null);
+  // Week the user selected in the week panel (or from a deep link): the week
+  // panel, the voice FAB and the shopping recipe actions all follow it; the
+  // list itself stays one per workspace.
+  const [panelWeek, setPanelWeek] = useState<string | null>(initialShoppingWeek);
   const route = useRoute();
   usePageTitle("Покушать");
 
@@ -166,7 +166,6 @@ export default function FoodScreen() {
   }
 
   function changeTab(next: FoodTab) {
-    setPanelWeek(null);
     setTab(next);
     window.scrollTo(0, 0);
   }
@@ -181,11 +180,9 @@ export default function FoodScreen() {
   const voiceWeek =
     recipeMatch !== null
       ? (recipeDay ? mondayOfISO(recipeDay) : week)
-      : tab === "shopping" && initialShoppingWeek
-        ? initialShoppingWeek
-        : tab === "week"
-          ? (panelWeek ?? week)
-          : week;
+      : tab === "shopping"
+        ? (panelWeek ?? initialShoppingWeek ?? week)
+        : (panelWeek ?? week);
 
   // One voice assistant for the whole app: food owns the real sheet and
   // registers its context here; other sections get the honest fallback.
@@ -246,11 +243,11 @@ export default function FoodScreen() {
       {current && !showOnboarding && recipeMatch === null && settingsMatch === null && (
         <>
           {tab === "week" && (
-            <WeekPanel key={current.id} workspaceId={current.id} onShownWeekChange={setPanelWeek} />
+            <WeekPanel key={current.id} workspaceId={current.id} initialWeek={panelWeek} onShownWeekChange={setPanelWeek} />
           )}
           {tab === "recipes" && <CatalogPanel key={current.id} workspaceId={current.id} />}
           {tab === "shopping" && (
-            <ShoppingPanel key={`${current.id}:${initialShoppingWeek ?? ""}`} workspaceId={current.id} initialWeek={initialShoppingWeek ?? undefined} />
+            <ShoppingPanel key={`${current.id}:${panelWeek ?? ""}`} workspaceId={current.id} initialWeek={panelWeek ?? undefined} />
           )}
           {tab === "pantry" && <PantryPanel key={current.id} workspaceId={current.id} />}
         </>

@@ -11,7 +11,9 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/maksimkurb/cublyverse/internal/features/food/importer"
 	"github.com/maksimkurb/cublyverse/internal/features/food/shopping"
+	"github.com/maksimkurb/cublyverse/internal/features/food/units"
 	"github.com/maksimkurb/cublyverse/internal/store/db"
 	"github.com/maksimkurb/cublyverse/internal/workspace"
 )
@@ -23,6 +25,7 @@ const NotifyShopping = "shopping"
 type ShoppingSource struct {
 	RecipeID string
 	Title    string
+	Day      string
 }
 
 // ShoppingManualPart is a hand-added part of the line with its author.
@@ -329,7 +332,7 @@ func (s *Service) ShoppingList(ctx context.Context, userID, workspaceID, week st
 func shoppingLineFromBuild(l shopping.Line, aisleName string) ShoppingLine {
 	sources := make([]ShoppingSource, 0, len(l.Sources))
 	for _, sc := range l.Sources {
-		sources = append(sources, ShoppingSource{RecipeID: sc.RecipeID, Title: sc.Title})
+		sources = append(sources, ShoppingSource{RecipeID: sc.RecipeID, Title: sc.Title, Day: sc.Day})
 	}
 	parts := make([]ShoppingManualPart, 0, len(l.Manual))
 	for _, m := range l.Manual {
@@ -391,6 +394,7 @@ func newShoppingProducts(info map[pgtype.UUID]db.FoodIngredientsByIDsRow) (map[s
 func buildShoppingEntries(planLines []db.ListFoodShoppingPlanLinesRow, productFor func(pgtype.UUID, string) shopping.Product) []shopping.Entry {
 	type dishGroup struct {
 		dish  shopping.Dish
+		day   string
 		needs []shopping.Need
 	}
 	groups := map[string]*dishGroup{}
@@ -400,43 +404,62 @@ func buildShoppingEntries(planLines []db.ListFoodShoppingPlanLinesRow, productFo
 			continue
 		}
 		rid := workspace.FormatID(l.RecipeID)
-		g := groups[rid]
+		day := formatPlanDay(l.Day.Time)
+		groupKey := rid + "\x00" + day
+		g := groups[groupKey]
 		if g == nil {
-			g = &dishGroup{dish: shopping.Dish{RecipeID: rid, Title: l.TitleSnapshot}}
-			groups[rid] = g
-			order = append(order, rid)
+			g = &dishGroup{dish: shopping.Dish{RecipeID: rid, Title: l.TitleSnapshot}, day: day}
+			groups[groupKey] = g
+			order = append(order, groupKey)
 		}
 		factor := 1.0
 		if l.RecipeServings != nil && *l.RecipeServings > 0 {
 			factor = float64(l.EntryServings) / float64(*l.RecipeServings)
+		}
+		qty, unit, grams := l.Qty, l.Unit, l.Grams
+		rawName, amountText := importer.SplitLine(l.Raw)
+		if !l.IngredientID.Valid {
+			// Free-text lines keep the dish name; when the line was stored
+			// without parsed quantities, read the amount written in the raw
+			// line the same way the importer does, so «Лук — 1 шт» becomes
+			// «Лук · 1 шт» rather than a bare «по вкусу» row.
+			if qty == nil && grams == nil && amountText != "" {
+				a := units.Parse(amountText)
+				if a.Kind == units.KindQty {
+					q := a.Qty
+					qty = &q
+					u := a.Unit
+					unit = &u
+				}
+			}
 		}
 		var key string
 		if l.IngredientID.Valid {
 			productFor(l.IngredientID, l.Raw)
 			key = productKeyOfIngredient(l.IngredientID)
 		} else {
-			productFor(pgtype.UUID{}, l.Raw)
-			key = shopping.KeyForName(l.Raw)
+			productFor(pgtype.UUID{}, rawName)
+			key = shopping.KeyForName(rawName)
 		}
 		n := shopping.Need{ProductKey: key, Dish: g.dish}
-		if l.Unit != nil {
-			n.Unit = *l.Unit
+		if unit != nil && *unit != "" {
+			n.Unit = *unit
 		}
-		if l.Qty != nil {
-			v := *l.Qty * factor
+		if qty != nil {
+			v := *qty * factor
 			n.Qty = &v
 		}
-		if l.Grams != nil {
-			v := *l.Grams * factor
+		if grams != nil {
+			v := *grams * factor
 			n.Grams = &v
 		}
 		g.needs = append(g.needs, n)
 	}
 	var entries []shopping.Entry
-	for _, rid := range order {
-		g := groups[rid]
+	for _, groupKey := range order {
+		g := groups[groupKey]
 		entries = append(entries, shopping.Entry{
-			Dish: g.dish, Status: shopping.StatusPlanned, CookMode: shopping.CookModeCook, Needs: g.needs,
+			Dish: g.dish, Day: g.day, Status: shopping.StatusPlanned, CookMode: shopping.CookModeCook, Needs: g.needs,
 		})
 	}
 	return entries

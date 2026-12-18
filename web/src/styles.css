@@ -7134,10 +7134,83 @@ body:has(.food-receipt-fab) .cv-toasts {
   filter: none;
 }
 
+/* One shared corner stack: every floating button of the shell folds away as
+   a single block on scroll down instead of animating on its own. */
+.cv-fab-stack {
+  position: fixed;
+  right: var(--fab-gap);
+  bottom: var(--fab-bottom);
+  z-index: var(--z-cluster);
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: flex-end;
+  gap: var(--fab-stack-gap, 8px);
+  pointer-events: none;
+  transition:
+    transform 160ms ease,
+    opacity 160ms ease;
+}
+
+.cv-fab-stack > * {
+  pointer-events: auto;
+}
+
+.cv-fab-stack--hidden,
+.cv-fab-stack--hidden > * {
+  pointer-events: none;
+}
+
+.cv-fab-stack--hidden {
+  opacity: 0;
+  transform: translateY(12px);
+}
+
+.cv-fab-stack .cv-fab,
+.cv-fab-stack .cv-voice-fab,
+.cv-fab-stack .food-voice-fab {
+  position: static;
+  right: auto;
+  bottom: auto;
+  z-index: auto;
+}
+
+.cv-fab-stack .cv-fab--voice,
+.cv-fab-stack .cv-voice-fab {
+  order: 0;
+}
+
+.cv-fab-stack .cv-fab--feature {
+  order: 1;
+}
+
+body .cv-fab-stack .food-receipt-fab {
+  position: static;
+  right: auto;
+  bottom: auto;
+  z-index: auto;
+  order: 2;
+}
+
+body .cv-fab-stack .food-cluster {
+  position: static;
+  right: auto;
+  bottom: auto;
+  z-index: auto;
+  order: 3;
+}
+
+.cv-fab-stack .cv-fab--hidden,
+.cv-fab-stack .voice-mic--fab--hidden,
+.cv-fab-stack .food-scan-fab--hidden {
+  opacity: 1;
+  transform: none;
+}
+
 /* ---------- Motion preferences ---------- */
 
 @media (prefers-reduced-motion: reduce) {
   .cv-fab,
+  .cv-fab-stack,
   .cv-btn,
   .cv-nav__item,
   .cv-segmented__item,
@@ -7199,4 +7272,216 @@ ul[aria-label="Найденные рецепты"]:not(:has(.food-recipe--choose
   font-family: var(--font-mono);
   font-size: 9px;
   line-height: 1.35;
+}
+
+/* ---------- Refinements: shared stack, compact controls, bento details ---------- */
+
+/* The sticky bottom bar must stay above scrolling rows, stamps and sheets of
+   the page (it sits below the FAB stack, menus and modals). */
+:root {
+  --z-nav: 30;
+}
+
+/* Weekday tiles show the dish's KBJU on the right of the meal meta line. */
+.food-tile__sub {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.food-tile__meta {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.food-tile__nut {
+  flex: none;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* «Баланс недели» is always visible; its title matches the card labels. */
+.food-summary__title {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.food-summary--inline {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* Food tabs use the same 36px control height as the settings button. */
+.food-tabs .cv-segmented {
+  box-sizing: border-box;
+  height: 36px;
+}
+
+.food-tabs .cv-segmented__item {
+  height: 30px;
+  min-height: 0;
+}
+
+/* Catalogue filters: the cuisine select matches the compact chips. */
+.food-filters__select {
+  min-height: 32px;
+  height: 32px;
+  padding: 0 6px;
+  font-size: 13px;
+}
+
+.food-filters__select.cv-input {
+  min-height: 32px;
+}
+
+/* The dice button next to the choose-mode search is icon-only and as tall as
+   the input field. */
+.food-catalog__random {
+  flex: none;
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
+  min-height: 44px;
+  padding: 0;
+}
+
+/* Choose actions: «Выбрать» plus quick «впрок» +1/+2/+3 to the right. */
+.food-choose-actions {
+  display: inline-flex;
+  flex: none;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.food-choose-ahead {
+  display: inline-flex;
+  gap: 2px;
+}
+
+.food-choose-ahead .cv-btn {
+  min-width: 32px;
+  padding: 0 6px;
+}
+
+.food-recipe--choose {
+  flex-wrap: wrap;
+}
+
+.food-recipe--choose > .food-recipe__main {
+  flex: 1 1 180px;
+}
+
+/* Recipe view dock: full-width action buttons; the FAB stack is lifted above
+   the dock instead of squeezing the buttons sideways. */
+.food-recipeview .food-dock > .cv-btn--primary,
+.food-recipeview .food-dock > .cv-btn:not(.cv-btn--primary) {
+  flex: 1 1 0;
+  width: auto;
+  min-width: 0;
+}
+
+.food-recipeview .food-dock--choose > .cv-btn--primary {
+  flex: 1 1 auto;
+}
+
+.food-recipeview .food-dock--choose > .cv-btn:not(.cv-btn--primary) {
+  flex: 0 0 auto;
+  width: 36px;
+  min-width: 36px;
+  padding: 0;
+}
+
+body:has(.food-receipt-fab) .food-recipeview .food-dock,
+body:has(.food-voice-fab) .food-recipeview .food-dock {
+  padding-right: 0;
+}
+
+body:has(.food-recipeview) {
+  --fab-bottom: calc(76px + env(safe-area-inset-bottom) + var(--fab-gap) + 66px);
+}
+
+@media (min-width: 860px) {
+  body:has(.food-recipeview) {
+    --fab-bottom: calc(24px + 66px);
+  }
+}
+
+/* Proposal actions: one full-width row like a button group; the edit action
+   is a compact icon-only pencil on the right. */
+.food-a2ui__row {
+  flex-wrap: nowrap;
+  align-items: stretch;
+}
+
+.food-a2ui__row .food-a2ui__button {
+  flex: 1 1 0;
+  width: auto;
+  min-width: 0;
+}
+
+.food-a2ui__row .food-a2ui__button--icon {
+  flex: 0 0 36px;
+  width: 36px;
+  padding: 0;
+}
+
+/* Shopping rows: compact two-line layout; quantity sits right and manual-part
+   steppers keep a large touch target on phones while the value sits between
+   the minus and plus buttons. */
+.food-shop__row {
+  gap: 0;
+  padding: 2px 10px;
+}
+
+.food-shop__main {
+  min-height: 36px;
+}
+
+.food-shop__text {
+  align-items: center;
+}
+
+.food-shop__qty {
+  margin-left: auto;
+}
+
+.food-shop__partname {
+  white-space: normal;
+}
+
+.food-shop__stepper {
+  gap: 4px;
+  align-items: center;
+}
+
+.food-shop__stepper .cv-btn {
+  min-width: 32px;
+  min-height: 32px;
+  padding: 0;
+}
+
+.food-shop__stepvalue {
+  min-width: 3ch;
+  color: var(--text);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+@media (max-width: 859px) {
+  .food-shop__stepper .cv-btn {
+    min-width: 40px;
+    min-height: 36px;
+  }
 }

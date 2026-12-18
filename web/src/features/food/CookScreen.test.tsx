@@ -163,6 +163,10 @@ function entry(): FoodPlanEntry {
     missing_equipment: [],
     warning: null,
     photo: null,
+    kcal: null,
+    protein: null,
+    fat: null,
+    carbs: null,
     alternatives: [],
   };
 }

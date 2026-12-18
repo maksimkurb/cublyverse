@@ -201,6 +201,10 @@ function makeEntry(overrides: Partial<FoodPlanEntry> = {}): FoodPlanEntry {
     missing_equipment: [],
     warning: null,
     photo: null,
+    kcal: null,
+    protein: null,
+    fat: null,
+    carbs: null,
     alternatives: [],
     ...overrides,
   };
@@ -428,7 +432,7 @@ describe("FoodScreen week", () => {
     expect(screen.queryByRole("button", { name: "Открыть рецепт: Ужин: Борщ" })).not.toBeInTheDocument();
 
     // «Варим ещё на N дней» still applies to the new dish.
-    fireEvent.click(screen.getByRole("button", { name: "Варим ещё на 2 дня" }));
+    fireEvent.click(screen.getByRole("button", { name: "Варим ещё на 2 дня: Щи" }));
     fireEvent.click(screen.getByRole("button", { name: "Выбрать: Щи" }));
     await waitFor(() =>
       expect(apply).toHaveBeenCalledWith({

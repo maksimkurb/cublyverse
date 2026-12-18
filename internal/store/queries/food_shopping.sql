@@ -9,6 +9,7 @@
 -- the product. Only entries with status planned and cook_mode cook are listed:
 -- leftovers, cooked and skipped never go to the list.
 SELECT e.recipe_id,
+       e.day,
        e.title_snapshot,
        e.servings AS entry_servings,
        r.servings AS recipe_servings,

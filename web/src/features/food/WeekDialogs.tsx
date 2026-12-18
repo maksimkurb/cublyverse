@@ -24,7 +24,7 @@ import {
 } from "./data";
 import { $api } from "../../api/query";
 import { CatalogPanel } from "./CatalogPanel";
-import { addDaysISO, dayHeading, formatNeed, leftoverLabel, mealLabel, MEAL_ORDER, unsafeLabel, weekDays } from "./week";
+import { addDaysISO, dayHeading, formatNeed, mealLabel, MEAL_ORDER, unsafeLabel, weekDays } from "./week";
 
 /** How many planner candidates the replacement list starts from. */
 const REPLACE_CANDIDATES_LIMIT = 20;
@@ -39,8 +39,6 @@ interface CloseProps {
 }
 
 /* ---------- Replace ---------- */
-
-const LEFTOVER_CHOICES = [0, 1, 2, 3] as const;
 
 /**
  * Replacement of a slot by searching: the catalogue screen in choose mode
@@ -61,7 +59,7 @@ export function ReplaceSearch({
   day: string;
   slot: FoodMeal;
   entry: FoodPlanEntry | undefined;
-  onOpenRecipe: (recipeId: string, choose: (recipeId: string) => void) => void;
+  onOpenRecipe: (recipeId: string, choose: (recipeId: string, leftoverDays?: number) => void) => void;
 }) {
   const host = useHost();
   useHostBackButton(onClose);
@@ -69,7 +67,6 @@ export function ReplaceSearch({
   const setSlot = useSetFoodPlanSlot();
   const [candidates, setCandidates] = useState<FoodPlanAlternative[] | null>(null);
   const [candidatesError, setCandidatesError] = useState<string | null>(null);
-  const [leftoverDays, setLeftoverDays] = useState(0);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [unsafe, setUnsafe] = useState<{ recipeId: string; message: string } | null>(null);
 
@@ -94,7 +91,7 @@ export function ReplaceSearch({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [workspaceId, day, slot]);
 
-  async function apply(recipeId: string, allowUnsafe: boolean) {
+  async function apply(recipeId: string, allowUnsafe: boolean, leftoverDays = 0) {
     setBusyId(recipeId);
     setUnsafe(null);
     try {
@@ -150,38 +147,18 @@ export function ReplaceSearch({
           </span>
         </Notice>
       ) : (
-        <>
-          <fieldset className="food-leftover">
-            <legend className="cv-field__label">Варим впрок</legend>
-            <div className="food-leftover__row" role="group" aria-label="Варим ещё на N дней">
-              {LEFTOVER_CHOICES.map((days) => (
-                <button
-                  key={days}
-                  type="button"
-                  className="cv-btn cv-btn--s"
-                  aria-pressed={leftoverDays === days}
-                  aria-label={leftoverLabel(days)}
-                  onClick={() => setLeftoverDays(days)}
-                >
-                  {days === 0 ? "0" : `+${days}`}
-                </button>
-              ))}
-            </div>
-            <p className="cv-field__hint">{leftoverLabel(leftoverDays)}: остатки займут следующие пустые слоты того же приёма.</p>
-          </fieldset>
-
-          <CatalogPanel
-            workspaceId={workspaceId}
-            choose={{
-              slot,
-              candidates,
-              candidatesError,
-              busy: busyId !== null,
-              onChoose: (recipeId) => void apply(recipeId, false),
-              onOpen: (recipeId) => onOpenRecipe(recipeId, (chosen) => void apply(chosen, false)),
-            }}
-          />
-        </>
+        <CatalogPanel
+          workspaceId={workspaceId}
+          choose={{
+            slot,
+            candidates,
+            candidatesError,
+            busy: busyId !== null,
+            onChoose: (recipeId) => void apply(recipeId, false, 0),
+            onChooseAhead: (recipeId, days) => void apply(recipeId, false, days),
+            onOpen: (recipeId) => onOpenRecipe(recipeId, (chosen, days) => void apply(chosen, false, days ?? 0)),
+          }}
+        />
       )}
     </div>
   );

@@ -2,6 +2,7 @@ import { z } from "zod";
 import { Catalog } from "@a2ui/web_core";
 import { createComponentImplementation, useA2uiSurface, type ReactA2uiComponentProps } from "@a2ui/react";
 import { Button } from "../../../ui/controls";
+import { IconEdit } from "../../../ui/icons";
 
 const TextApi = {
   name: "Text",
@@ -98,10 +99,22 @@ function ButtonComponent({ props, buildChild, context }: ReactA2uiComponentProps
   };
 
   const variant = props.variant === "primary" ? "primary" : "outline";
+  const isEdit = props.action?.event?.context?.action === "edit";
+  const editLabel =
+    typeof props.action?.event?.userMessage === "string" && props.action.event.userMessage !== ""
+      ? props.action.event.userMessage
+      : "Редактировать";
 
   return (
-    <Button variant={variant} size="s" onClick={handleClick} className="food-a2ui__button">
-      {buildChild(props.child)}
+    <Button
+      variant={variant}
+      size="s"
+      onClick={handleClick}
+      className={isEdit ? "food-a2ui__button food-a2ui__button--icon" : "food-a2ui__button"}
+      aria-label={isEdit ? editLabel : undefined}
+      title={isEdit ? editLabel : undefined}
+    >
+      {isEdit ? <IconEdit size={16} aria-hidden="true" /> : buildChild(props.child)}
     </Button>
   );
 }

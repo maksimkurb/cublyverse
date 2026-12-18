@@ -452,6 +452,28 @@ func TestPlanNeverEatMarksUnsafe(t *testing.T) {
 	}
 }
 
+func TestPlanEntryNutritionPerPortion(t *testing.T) {
+	f := newPlanFixture(t)
+	ctx := context.Background()
+	owner, space := f.owner, f.space
+	rid := f.recipes["borsch"]
+	f.exec(t, `UPDATE food_recipes SET kcal = 210, protein = 12.5, fat = 8, carbs = 24 WHERE id = $1::uuid`, rid)
+	if _, err := f.svc.SetPlanSlot(ctx, owner, space, "2026-12-14", "dinner", rid, nil, nil, false, nil); err != nil {
+		t.Fatal(err)
+	}
+	plan, err := f.svc.WeekPlan(ctx, owner, space, "2026-12-14")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(plan.Entries) != 1 {
+		t.Fatalf("entries = %+v, want one", plan.Entries)
+	}
+	e := plan.Entries[0]
+	if e.Kcal == nil || *e.Kcal != 210 || e.Protein == nil || *e.Protein != 12.5 || e.Fat == nil || *e.Fat != 8 || e.Carbs == nil || *e.Carbs != 24 {
+		t.Fatalf("nutrition = %v/%v/%v/%v, want 210/12.5/8/24", e.Kcal, e.Protein, e.Fat, e.Carbs)
+	}
+}
+
 func TestPlanSummaryCounts(t *testing.T) {
 	f := newPlanFixture(t)
 	ctx := context.Background()

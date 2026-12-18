@@ -92,6 +92,12 @@ function castMutation<T>(mutateAsync: ReturnType<typeof vi.fn>): T {
   return { mutateAsync } as unknown as T;
 }
 
+function openEdit(name: string) {
+  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const button = screen.getByRole("button", { name: new RegExp(`^(Куплено|Снять отметку): ${escaped}$`) });
+  fireEvent.contextMenu(button);
+}
+
 function line(overrides: Partial<FoodShoppingLine> = {}): FoodShoppingLine {
   return {
     product_key: "ing:1",
@@ -224,6 +230,26 @@ describe("ShoppingPanel", () => {
     expect(typeof call.body.op_id).toBe("string");
   });
 
+  it("toggles bought by tapping the row and keeps long press for editing", async () => {
+    shoppingMock.mockReturnValue(
+      castQuery({ week: WEEK, lines: [line({ product_key: "ing:1", name: "Морковь" })] }),
+    );
+    const bought = vi.fn().mockResolvedValue({});
+    boughtMock.mockReturnValue(castMutation(bought));
+    const host = makeFakeHost();
+    renderWithHost(<ShoppingPanel workspaceId="space-1" />, host);
+
+    fireEvent.click(screen.getByRole("button", { name: "Куплено: Морковь" }));
+    await waitFor(() =>
+      expect(bought).toHaveBeenCalledWith({
+        params: { path: { id: "space-1", key: "ing:1" } },
+        body: { bought: true, op_id: expect.any(String) },
+      }),
+    );
+    openEdit("Морковь");
+    expect(await screen.findByRole("dialog", { name: "Исправить: Морковь" })).toBeInTheDocument();
+  });
+
   it("toasts «Куплено» with an undo action in the store mode", async () => {
     shoppingMock.mockReturnValue(
       castQuery({
@@ -272,7 +298,7 @@ describe("ShoppingPanel", () => {
     renderWithHost(<ShoppingPanel workspaceId="space-1" />, host);
 
     expect(screen.queryByRole("button", { name: "Действия: Морковь" })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Исправить: Морковь" }));
+    openEdit("Морковь");
     fireEvent.click(screen.getByRole("button", { name: "Убрать из списка" }));
     await waitFor(() => expect(remove).toHaveBeenCalledTimes(1));
     expect(remove.mock.calls[0]?.[0]).toEqual({ params: { path: { id: "space-1", mid: "m1" } } });
@@ -309,6 +335,7 @@ describe("ShoppingPanel", () => {
     addRecipesMock.mockReturnValue(castMutation(addRecipes));
     const host = makeFakeHost();
     renderWithHost(<ShoppingPanel workspaceId="space-1" initialWeek="2026-12-21" />, host);
+    expect(shoppingMock).toHaveBeenCalledWith("space-1", "2026-12-21");
 
     fireEvent.click(screen.getByRole("button", { name: "Действия списка" }));
     fireEvent.click(screen.getByRole("menuitem", { name: "Добавить всё для рецептов" }));
@@ -327,7 +354,7 @@ describe("ShoppingPanel", () => {
           line({
             name: "Морковь",
             have: "low",
-            sources: [{ recipe_id: "r1", title: "Борщ" }],
+            sources: [{ recipe_id: "r1", title: "Борщ", day: "2026-12-14" }],
           }),
         ],
       }),
@@ -350,7 +377,7 @@ describe("ShoppingPanel", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Действия списка" }));
     fireEvent.click(screen.getByRole("menuitemcheckbox", { name: /Показать скрытые/ }));
-    fireEvent.click(screen.getByRole("button", { name: "Исправить: Морковь" }));
+    openEdit("Морковь");
     expect(screen.queryByRole("button", { name: "Скрыть строку" })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Вернуть в список" }));
     await waitFor(() => expect(override).toHaveBeenCalledTimes(1));
@@ -366,7 +393,7 @@ describe("ShoppingPanel", () => {
     const host = makeFakeHost();
     renderWithHost(<ShoppingPanel workspaceId="space-1" />, host);
 
-    fireEvent.click(screen.getByRole("button", { name: "Исправить: Морковь" }));
+    openEdit("Морковь");
     fireEvent.click(screen.getByRole("button", { name: "Больше: Количество" }));
     expect(screen.getByLabelText("Количество")).toHaveValue("550");
     fireEvent.click(screen.getByRole("button", { name: "Меньше: Количество" }));
@@ -411,7 +438,7 @@ describe("ShoppingPanel", () => {
         lines: [
           line({
             name: "Морковь",
-            sources: [{ recipe_id: "r1", title: "Борщ" }],
+            sources: [{ recipe_id: "r1", title: "Борщ", day: "2026-12-14" }],
             manual: [
               {
                 id: "m1",
@@ -432,6 +459,38 @@ describe("ShoppingPanel", () => {
 
     expect(screen.getByText(/для: Борщ/)).toBeInTheDocument();
     expect(screen.getByText(/Аня/)).toBeInTheDocument();
+  });
+
+  it("shows dish and weekday for recipe parts, and author for custom ones", () => {
+    shoppingMock.mockReturnValue(
+      castQuery({
+        week: WEEK,
+        lines: [
+          line({
+            name: "Бульон — 1,5 л",
+            sources: [{ recipe_id: "r1", title: "Щи", day: "2026-12-16" }],
+            manual: [
+              { id: "m1", name: "Бульон", qty: 1.5, unit: "l", added_by: "u1", added_by_name: "Максим", origin: "recipe" },
+            ],
+          }),
+          line({
+            product_key: "name:соль",
+            name: "Соль",
+            qty: 5,
+            unit: "g",
+            manual: [
+              { id: "m2", name: "Соль", qty: 5, unit: "g", added_by: "u1", added_by_name: "Максим", origin: "manual" },
+            ],
+          }),
+        ],
+      }),
+    );
+    const host = makeFakeHost();
+    renderWithHost(<ShoppingPanel workspaceId="space-1" />, host);
+
+    expect(screen.getByText("Для: Щи, ср")).toBeInTheDocument();
+    expect(screen.getByText("Добавил: Максим")).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Бульон" })).toHaveTextContent("1,5 л");
   });
 
   it("adds a manual row with a client-generated id and no week", async () => {

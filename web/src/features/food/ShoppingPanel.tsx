@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 
 import type { FoodIngredientRef, FoodShoppingLine, FoodShoppingManualCreate } from "../../api/client";
 import { api } from "../../api/client";
@@ -38,9 +38,12 @@ import { SwipeToDeleteRow } from "./SwipeToDeleteRow";
 import { countQueuedOps, enqueueFoodOp, flushFoodQueue, isRowDeletedError, OFFLINE_MARKS_TEXT, OFFLINE_QUEUE_TEXT, type StoredFoodOp } from "./offline";
 import { useOnline, useStreamResync } from "./online";
 import { useFoodStream } from "./stream";
-import { browserTimeZone, currentMonday, formatNeed } from "./week";
+import { browserTimeZone, currentMonday, formatNeed, weekdayShort } from "./week";
 
-/** One computed row: bought mark, sources, hand-added parts, edits. */
+/** How long a press on a shopping row must be held to open its editor. */
+export const SHOPPING_LONG_PRESS_MS = 500;
+
+/** One computed row: tap toggles bought, long press edits, swipe left deletes. */
 function ShoppingRow({
   line,
   storeMode,
@@ -59,6 +62,59 @@ function ShoppingRow({
   const removeManual = useDeleteFoodShoppingManual();
   const adjustManual = useAdjustFoodShoppingManual();
   const host = useHost();
+  const pressTimer = useRef<number | null>(null);
+  const pressStart = useRef<{ x: number; y: number } | null>(null);
+  const longPressed = useRef(false);
+
+  useEffect(() => {
+    return () => {
+      if (pressTimer.current !== null) {
+        window.clearTimeout(pressTimer.current);
+      }
+    };
+  }, []);
+
+  function clearPress() {
+    if (pressTimer.current !== null) {
+      window.clearTimeout(pressTimer.current);
+      pressTimer.current = null;
+    }
+    pressStart.current = null;
+  }
+
+  function startPress(event: ReactPointerEvent<HTMLDivElement>) {
+    if (event.pointerType === "mouse" && event.button !== 0) {
+      return;
+    }
+    const target = event.target as HTMLElement | null;
+    if (target?.closest(".cv-check, .food-shop__stepper")) {
+      return;
+    }
+    clearPress();
+    longPressed.current = false;
+    pressStart.current = { x: event.clientX, y: event.clientY };
+    pressTimer.current = window.setTimeout(() => {
+      pressTimer.current = null;
+      longPressed.current = true;
+      pressStart.current = null;
+      host.haptic("selection");
+      onEdit(line);
+    }, SHOPPING_LONG_PRESS_MS);
+  }
+
+  function movePress(event: ReactPointerEvent<HTMLDivElement>) {
+    const start = pressStart.current;
+    if (!start) {
+      return;
+    }
+    if (Math.abs(event.clientX - start.x) > 8 || Math.abs(event.clientY - start.y) > 8) {
+      clearPress();
+    }
+  }
+
+  function finishPress() {
+    clearPress();
+  }
 
   async function eraseManual(mid: string, name: string) {
     if (!(await host.showConfirm(`Убрать «${name}» из «Купить»?`))) {
@@ -88,22 +144,58 @@ function ShoppingRow({
 
   const qty = shoppingLineQty(line);
   const haveText = line.have === "have" ? "есть дома" : line.have === "low" ? "мало дома" : "нет дома";
+  const sourceParts = line.sources
+    .map((source) => `${source.title}, ${weekdayShort(source.day)}`.trim())
+    .filter((text) => text !== "");
+  const sourcesText =
+    sourceParts.length > 2
+      ? `${sourceParts.slice(0, 2).join("; ")} и ещё ${sourceParts.length - 2}`
+      : sourceParts.join("; ");
+  const singlePart = line.manual.length === 1;
+  const singleRecipe = singlePart && line.manual[0]?.origin === "recipe";
   const sub = [
     haveText,
-    line.sources.length > 0 ? `нужно для: ${line.sources.map((source) => source.title).join(", ")}` : null,
+    !singleRecipe && sourcesText !== "" ? `нужно для: ${sourcesText}` : null,
     line.edited ? "исправлено" : null,
     line.hidden ? "скрыто" : null,
   ]
     .filter((part) => part !== null)
     .join(" · ");
-  const singlePart = line.manual.length === 1;
+
+  function partLabel(part: FoodShoppingLine["manual"][number]): string {
+    if (singlePart) {
+      if (part.origin === "recipe") {
+        return sourcesText !== "" ? `Для: ${sourcesText}` : "Из рецептов";
+      }
+      return part.added_by_name ? `Добавил: ${part.added_by_name}` : "Добавлено вручную";
+    }
+    return [
+      part.name,
+      part.qty !== null && part.qty !== undefined ? formatNeed(part.qty, part.unit) : null,
+      part.origin === "recipe" ? (sourcesText !== "" ? `для: ${sourcesText}` : "из рецептов") : part.added_by_name,
+    ]
+      .filter((piece) => piece !== null && piece !== "")
+      .join(" · ");
+  }
 
   return (
     <SwipeToDeleteRow
       deleteLabel={`Убрать «${line.name}» из «Купить»`}
       onDelete={() => onDelete(line)}
     >
-      <div className={`card food-shop__row${storeMode ? " food-shop__row--store" : ""}${line.bought ? " food-shop__row--bought" : ""}`}>
+      <div
+        className={`card food-shop__row${storeMode ? " food-shop__row--store" : ""}${line.bought ? " food-shop__row--bought" : ""}`}
+        onPointerDown={startPress}
+        onPointerMove={movePress}
+        onPointerUp={finishPress}
+        onPointerCancel={finishPress}
+        onPointerLeave={finishPress}
+        onContextMenu={(event) => {
+          event.preventDefault();
+          clearPress();
+          onEdit(line);
+        }}
+      >
         <div className="food-shop__main">
           <Checkbox
             checked={line.bought}
@@ -113,8 +205,15 @@ function ShoppingRow({
           <button
             type="button"
             className="food-shop__text"
-            aria-label={`Исправить: ${line.name}`}
-            onClick={() => onEdit(line)}
+            aria-label={line.bought ? `Снять отметку: ${line.name}` : `Куплено: ${line.name}`}
+            title="Нажмите, чтобы отметить; удерживайте, чтобы изменить"
+            onClick={() => {
+              if (longPressed.current) {
+                longPressed.current = false;
+                return;
+              }
+              onBought(line, !line.bought);
+            }}
           >
             <span className="food-shop__name">
               {line.name}
@@ -129,26 +228,14 @@ function ShoppingRow({
               const step = qtyStep(part.unit ?? "");
               return (
                 <span key={part.id} className="food-shop__part">
-                  <span className="food-shop__partname">
-                    {singlePart
-                      ? [
-                          part.added_by_name ? `Добавил: ${part.added_by_name}` : null,
-                          part.origin === "recipe" ? "из рецептов" : null,
-                        ]
-                          .filter((piece) => piece !== null)
-                          .join(" · ")
-                      : [
-                          part.name,
-                          part.qty !== null && part.qty !== undefined ? formatNeed(part.qty, part.unit) : null,
-                          part.added_by_name,
-                        ]
-                          .filter((piece) => piece !== null && piece !== "")
-                          .join(" · ")}
-                  </span>
+                  <span className="food-shop__partname">{partLabel(part)}</span>
                   <span className="food-shop__stepper" role="group" aria-label={part.name}>
                     <Button size="s" variant="ghost" aria-label={`Меньше: ${part.name}`} onClick={() => void stepManual(part.id, -step)}>
                       −
                     </Button>
+                    <span className="food-shop__stepvalue">
+                      {part.qty !== null && part.qty !== undefined ? formatNeed(part.qty, part.unit) : "—"}
+                    </span>
                     <Button size="s" variant="ghost" aria-label={`Больше: ${part.name}`} onClick={() => void stepManual(part.id, step)}>
                       +
                     </Button>
@@ -417,7 +504,7 @@ export function ShoppingPanel({
   const [week] = useState<string | null>(initialWeek ?? null);
   const recipeWeek = week ?? currentMonday(timeZone);
 
-  const shopping = useFoodShopping(workspaceId);
+  const shopping = useFoodShopping(workspaceId, recipeWeek);
   useFoodStream(workspaceId, recipeWeek);
   const bought = useSetFoodShoppingBought();
   const addManual = useAddFoodShoppingManual();

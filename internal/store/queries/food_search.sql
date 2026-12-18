@@ -14,6 +14,7 @@ SELECT r.id, r.workspace_id, r.source, r.source_id, r.source_url,
 FROM food_recipes r
 JOIN food_sources s ON s.code = r.source
 WHERE (r.workspace_id = sqlc.arg(workspace_id)::uuid OR r.workspace_id IS NULL)
+  AND (NOT sqlc.arg(mine)::bool OR r.workspace_id = sqlc.arg(workspace_id)::uuid)
   AND r.canonical_id IS NULL
   AND r.hidden_at IS NULL
   AND (NOT sqlc.arg(favorites_only)::bool OR EXISTS (
@@ -80,6 +81,7 @@ FROM (
     FROM food_recipes r
     JOIN food_sources s ON s.code = r.source
     WHERE (r.workspace_id = sqlc.arg(workspace_id)::uuid OR r.workspace_id IS NULL)
+  AND (NOT sqlc.arg(mine)::bool OR r.workspace_id = sqlc.arg(workspace_id)::uuid)
       AND r.canonical_id IS NULL
       AND r.hidden_at IS NULL
       AND (r.search @@ websearch_to_tsquery('russian', craft_search_text(sqlc.arg(query_text)::text))
@@ -128,6 +130,7 @@ LIMIT sqlc.arg(page_size)::int;
 SELECT count(*)::bigint AS missing
 FROM food_recipes r
 WHERE (r.workspace_id = sqlc.arg(workspace_id)::uuid OR r.workspace_id IS NULL)
+  AND (NOT sqlc.arg(mine)::bool OR r.workspace_id = sqlc.arg(workspace_id)::uuid)
   AND r.canonical_id IS NULL
   AND r.hidden_at IS NULL
   AND (NOT sqlc.arg(favorites_only)::bool OR EXISTS (
@@ -164,6 +167,7 @@ WHERE (r.workspace_id = sqlc.arg(workspace_id)::uuid OR r.workspace_id IS NULL)
 SELECT count(*)::bigint AS missing
 FROM food_recipes r
 WHERE (r.workspace_id = sqlc.arg(workspace_id)::uuid OR r.workspace_id IS NULL)
+  AND (NOT sqlc.arg(mine)::bool OR r.workspace_id = sqlc.arg(workspace_id)::uuid)
   AND r.canonical_id IS NULL
   AND r.hidden_at IS NULL
   AND (r.search @@ websearch_to_tsquery('russian', craft_search_text(sqlc.arg(query_text)::text))

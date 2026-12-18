@@ -134,8 +134,8 @@ func TestShoppingGramsAndToTaste(t *testing.T) {
 	if l == nil || l.Qty == nil || *l.Qty != 450 {
 		t.Fatalf("carrot = %+v, want 450 g", l)
 	}
-	if len(l.Sources) != 1 || l.Sources[0].Title != "Блюдо" {
-		t.Errorf("sources = %+v, want the dish", l.Sources)
+	if len(l.Sources) != 1 || l.Sources[0].Title != "Блюдо" || l.Sources[0].Day != "2026-12-14" {
+		t.Errorf("sources = %+v, want the dish and its day", l.Sources)
 	}
 }
 
@@ -367,6 +367,27 @@ func TestShoppingPurchasesAndAisleOrder(t *testing.T) {
 	}
 	if len(milk.Sources) != 1 {
 		t.Errorf("sources = %+v, want the dish", milk.Sources)
+	}
+}
+
+func TestShoppingAddRecipesReadsRawAmounts(t *testing.T) {
+	f := newShoppingFixture(t)
+	ctx := context.Background()
+	rid := f.recipe(t, "Щи", 1, []any{"Лук — 1 шт", nil, nil, nil})
+	f.plan(t, "2026-12-14", "dinner", rid, 1, "cook", "planned")
+	if _, err := f.svc.AddShoppingRecipes(ctx, f.user, f.space, "2026-12-14"); err != nil {
+		t.Fatal(err)
+	}
+	list, err := f.svc.ShoppingList(ctx, f.user, f.space, "2026-12-14")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(list.Lines) != 1 {
+		t.Fatalf("lines = %+v, want one line", list.Lines)
+	}
+	l := list.Lines[0]
+	if l.Name != "Лук" || l.Qty == nil || *l.Qty != 1 || l.NoQty || len(l.Manual) != 1 || l.Manual[0].Name != "Лук" {
+		t.Fatalf("line = %+v, want Лук 1 with no «по вкусу»", l)
 	}
 }
 

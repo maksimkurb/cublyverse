@@ -11,6 +11,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { createPortal } from "react-dom";
 
 import type { FoodVoiceScreen } from "../features/food/voice";
 import { navigate, useRoute } from "../router/router";
@@ -49,6 +50,19 @@ interface FabStore {
 
 const FabContext = createContext<FabStore | null>(null);
 const VoiceFabContext = createContext<VoiceFabValue | null>(null);
+const FabHiddenContext = createContext(false);
+const FabStackContext = createContext<HTMLDivElement | null>(null);
+
+/** Current scroll-hidden state of the shared corner stack. */
+export function useFabHidden(): boolean {
+  return useContext(FabHiddenContext);
+}
+
+/** Renders a floating action inside the single shared corner stack. */
+export function FabPortal({ children }: { children: ReactNode }) {
+  const target = useContext(FabStackContext);
+  return target ? createPortal(children, target) : <>{children}</>;
+}
 
 /**
  * Holds the registered actions and renders the primary-action FAB. Mounted
@@ -81,27 +95,38 @@ export function FabProvider({ children }: { children: ReactNode }) {
   const store = useMemo(() => ({ register, registerVoice }), [register, registerVoice]);
   const entry = entries.current[entries.current.length - 1] ?? null;
   const voice = voiceEntries.current[voiceEntries.current.length - 1] ?? null;
-  // The primary-action FAB lives in the same corner stack as the voice and
-  // receipt buttons: it hides with them on scroll down and returns on scroll up.
+  // The whole corner stack shares one visibility state, so the voice, feature,
+  // receipt and week buttons fold away as one block on scroll down.
   const hidden = useVoiceFabHidden();
+  const [stack, setStack] = useState<HTMLDivElement | null>(null);
 
   return (
     <FabContext.Provider value={store}>
       <VoiceFabContext.Provider value={voice}>
-        {children}
-        {entry && (
-          <button
-            type="button"
-            className={hidden ? "cv-fab cv-fab--feature cv-fab--hidden" : "cv-fab cv-fab--feature"}
-            aria-label={entry.label}
-            aria-hidden={hidden || undefined}
-            tabIndex={hidden ? -1 : undefined}
-            title={entry.label}
-            onClick={() => entry.run()}
-          >
-            <IconPlus size={20} aria-hidden="true" />
-          </button>
-        )}
+        <FabHiddenContext.Provider value={hidden}>
+          <FabStackContext.Provider value={stack}>
+            {children}
+            <div
+              ref={setStack}
+              className={hidden ? "cv-fab-stack cv-fab-stack--hidden" : "cv-fab-stack"}
+            >
+              <VoiceAssistantFab />
+              {entry && (
+                <button
+                  type="button"
+                  className={hidden ? "cv-fab cv-fab--feature cv-fab--hidden" : "cv-fab cv-fab--feature"}
+                  aria-label={entry.label}
+                  aria-hidden={hidden || undefined}
+                  tabIndex={hidden ? -1 : undefined}
+                  title={entry.label}
+                  onClick={() => entry.run()}
+                >
+                  <IconPlus size={20} aria-hidden="true" />
+                </button>
+              )}
+            </div>
+          </FabStackContext.Provider>
+        </FabHiddenContext.Provider>
       </VoiceFabContext.Provider>
     </FabContext.Provider>
   );
@@ -231,7 +256,7 @@ function sectionOf(route: string): string {
 export function VoiceAssistantFab() {
   const route = useRoute();
   const voice = useVoiceFab();
-  const hidden = useVoiceFabHidden();
+  const hidden = useFabHidden();
   const [open, setOpen] = useState(false);
   const section = sectionOf(route);
 

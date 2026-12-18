@@ -73,6 +73,7 @@ type Need struct {
 // Entry is one dish standing in the plan week.
 type Entry struct {
 	Dish     Dish
+	Day      string
 	Status   string
 	CookMode string
 	Needs    []Need
@@ -119,6 +120,7 @@ type Purchase struct {
 type Source struct {
 	RecipeID string
 	Title    string
+	Day      string
 }
 
 // ManualPart is an explicit part of the row with its author.
@@ -309,7 +311,7 @@ func Build(entries []Entry, pantry map[string][]PantryRow, products map[string]P
 		}
 		for _, n := range e.Needs {
 			sourcesByKey[n.ProductKey] = append(sourcesByKey[n.ProductKey],
-				Source{RecipeID: n.Dish.RecipeID, Title: n.Dish.Title})
+				Source{RecipeID: n.Dish.RecipeID, Title: n.Dish.Title, Day: e.Day})
 		}
 	}
 	// The list itself is exactly the explicit lines grouped by product.
@@ -601,7 +603,7 @@ func dedupSources(lists ...[]Source) []Source {
 	var out []Source
 	for _, l := range lists {
 		for _, s := range l {
-			k := s.RecipeID + "\x00" + s.Title
+			k := s.RecipeID + "\x00" + s.Title + "\x00" + s.Day
 			if seen[k] {
 				continue
 			}

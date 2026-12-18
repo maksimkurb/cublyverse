@@ -411,6 +411,7 @@ export function PantryPanel({ workspaceId }: { workspaceId: string }) {
   const [editing, setEditing] = useState<FoodPantryItem | null>(null);
   const [addFocus, setAddFocus] = useState(0);
   const [conflicts, setConflicts] = useState<FoodPantryItem[] | null>(null);
+  const [conflictBusy, setConflictBusy] = useState<string | null>(null);
 
   useFabAction("Добавить продукт", () => setAddFocus((count) => count + 1));
 
@@ -610,7 +611,7 @@ export function PantryPanel({ workspaceId }: { workspaceId: string }) {
     }
   }
 
-  async function resolveConflict(item: FoodPantryItem, mode: "merge" | "add") {
+  async function applyConflict(item: FoodPantryItem, mode: "merge" | "add"): Promise<{ added: number; adjusted: boolean }> {
     const existing = findShoppingLine(item);
     const compatible =
       mode === "merge" && item.qty !== null && item.qty !== undefined && item.qty > 0
@@ -623,17 +624,56 @@ export function PantryPanel({ workspaceId }: { workspaceId: string }) {
           body: { op_id: newOpId(), delta: item.qty as number },
         });
         host.haptic("success");
+        return { added: 0, adjusted: true };
       } catch (cause) {
         host.haptic("error");
         await host.showAlert(`Не удалось объединить: ${describeApiError(cause)}`);
+        return { added: 0, adjusted: false };
       }
-    } else {
-      const added = await addShoppingItems([item]);
+    }
+    const added = await addShoppingItems([item]);
+    return { added, adjusted: false };
+  }
+
+  async function resolveConflict(item: FoodPantryItem, mode: "merge" | "add") {
+    if (conflictBusy !== null) {
+      return;
+    }
+    setConflictBusy(item.id);
+    const result = await applyConflict(item, mode);
+    if (result.added > 0) {
+      pushToast(`Добавлено в «Купить»: ${result.added}.`);
+    }
+    advanceConflict(item);
+    setConflictBusy(null);
+  }
+
+  async function resolveAllConflicts(mode: "merge" | "add") {
+    if (!conflicts || conflicts.length === 0 || conflictBusy !== null) {
+      return;
+    }
+    setConflictBusy("all");
+    if (mode === "add") {
+      const added = await addShoppingItems(conflicts);
       if (added > 0) {
         pushToast(`Добавлено в «Купить»: ${added}.`);
       }
+    } else {
+      let added = 0;
+      let adjusted = 0;
+      for (const item of conflicts) {
+        const result = await applyConflict(item, "merge");
+        added += result.added;
+        adjusted += result.adjusted ? 1 : 0;
+      }
+      if (added > 0) {
+        pushToast(`Добавлено в «Купить»: ${added}.`);
+      } else if (adjusted > 0) {
+        pushToast(`Объединено в «Купить»: ${adjusted}.`);
+      }
     }
-    advanceConflict(item);
+    setConflicts(null);
+    setConflictBusy(null);
   }
 
   function advanceConflict(item: FoodPantryItem) {
@@ -696,27 +736,71 @@ export function PantryPanel({ workspaceId }: { workspaceId: string }) {
         <EditPantrySheet workspaceId={workspaceId} item={editing} online={online} onClose={() => setEditing(null)} onQueued={(text) => pushToast(text)} />
       )}
       {conflicts && conflicts.length > 0 && (
-        <Sheet title="Уже в «Купить»" onClose={() => setConflicts(null)}>
-          <p className="page__state">
-            «{conflicts[0]?.name}» уже есть в списке. Объединить с ним или добавить сверху, увеличив количество?
-          </p>
+        <Sheet
+          title="Уже в «Купить»"
+          onClose={() => {
+            if (conflictBusy === null) {
+              setConflicts(null);
+            }
+          }}
+        >
+          {conflicts.length === 1 ? (
+            <p className="page__state">
+              «{conflicts[0]?.name}» уже есть в списке. Объединить с ним или добавить сверху, увеличив количество?
+            </p>
+          ) : (
+            <>
+              <p className="page__state">
+                Эти продукты уже есть в списке. Выберите действие для каждого или примените его ко всем.
+              </p>
+              <ul className="food-pantry__conflicts" aria-label="Уже в «Купить»">
+                {conflicts.map((item) => (
+                  <li key={item.id} className="food-pantry__conflict">
+                    <span className="food-pantry__conflict-name">{item.name}</span>
+                    <span className="food-pantry__conflict-actions">
+                      <Button
+                        size="s"
+                        aria-label={`Объединить: ${item.name}`}
+                        disabled={conflictBusy !== null}
+                        onClick={() => void resolveConflict(item, "merge")}
+                      >
+                        Объединить
+                      </Button>
+                      <Button
+                        size="s"
+                        aria-label={`Добавить сверху: ${item.name}`}
+                        disabled={conflictBusy !== null}
+                        onClick={() => void resolveConflict(item, "add")}
+                      >
+                        Добавить сверху
+                      </Button>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
           <div className="food-dialog__actions">
             <Button
               variant="primary"
-              loading={addShopping.isPending || adjustShopping.isPending}
-              onClick={() => conflicts[0] && void resolveConflict(conflicts[0], "merge")}
+              loading={conflictBusy === "all"}
+              disabled={conflictBusy !== null}
+              onClick={() => void resolveAllConflicts("merge")}
             >
-              Объединить
+              {conflicts.length > 1 ? "Объединить всё" : "Объединить"}
             </Button>
             <Button
-              loading={addShopping.isPending || adjustShopping.isPending}
-              onClick={() => conflicts[0] && void resolveConflict(conflicts[0], "add")}
+              loading={conflictBusy === "all"}
+              disabled={conflictBusy !== null}
+              onClick={() => void resolveAllConflicts("add")}
             >
-              Добавить сверху
+              {conflicts.length > 1 ? "Добавить всё" : "Добавить сверху"}
             </Button>
-            <Button variant="ghost" onClick={() => conflicts[0] && advanceConflict(conflicts[0])}>
-              Пропустить
-            </Button>
+            {conflicts.length === 1 && (
+              <Button variant="ghost" disabled={conflictBusy !== null} onClick={() => setConflicts(null)}>
+                Пропустить
+              </Button>
+            )}
           </div>
         </Sheet>
       )}

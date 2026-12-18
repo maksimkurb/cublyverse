@@ -1,6 +1,6 @@
 import "fake-indexeddb/auto";
 
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { FoodPantryItem } from "../../api/client";
@@ -355,6 +355,40 @@ describe("PantryPanel", () => {
     expect(screen.getByRole("button", { name: "Объединить" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Добавить сверху" }));
     await waitFor(() => expect(add).toHaveBeenCalledTimes(1));
+  });
+
+  it("lists several conflicting products and resolves them all at once", async () => {
+    pantryMock.mockReturnValue(
+      castQuery({
+        items: [
+          item({ id: "p1", name: "Молоко", level: "low" }),
+          item({ id: "p2", name: "Хлеб", level: "low" }),
+        ],
+      }),
+    );
+    shoppingMock.mockReturnValue(
+      castQuery({
+        week: "2026-12-14",
+        lines: [
+          { product_key: "ing:ing-1", name: "Молоко", manual: [], sources: [] },
+          { product_key: "name:хлеб", name: "Хлеб", manual: [], sources: [] },
+        ],
+      }),
+    );
+    const add = vi.fn().mockResolvedValue({});
+    addShoppingMock.mockReturnValue(castMutation(add));
+    const host = makeFakeHost();
+    renderWithHost(<><PantryPanel workspaceId="space-1" /><ToastHost /></>, host);
+
+    fireEvent.click(screen.getByRole("button", { name: "Действия «Дома»" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "В «Купить»: чего мало" }));
+    const dialog = await screen.findByRole("dialog", { name: "Уже в «Купить»" });
+    expect(within(dialog).getByRole("button", { name: "Объединить: Молоко" })).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Добавить сверху: Хлеб" })).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Добавить всё" }));
+    await waitFor(() => expect(add).toHaveBeenCalledTimes(1));
+    const call = add.mock.calls[0]?.[0] as { body: { items: Array<Record<string, unknown>> } };
+    expect(call.body.items.map((entry) => entry.name)).toEqual(["Молоко", "Хлеб"]);
   });
 
   it("leaves receipt scanning to the shell FAB: no scan button inside «Дома»", () => {

@@ -7533,3 +7533,41 @@ body:has(.food-receipt-fab) .cv-toasts {
     bottom: 16px;
   }
 }
+
+/* Pantry conflicts: one sheet lists every product already in «Купить». */
+.food-pantry__conflicts {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 40vh;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.food-pantry__conflict {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.food-pantry__conflict:last-child {
+  border-bottom: 0;
+}
+
+.food-pantry__conflict-name {
+  min-width: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.food-pantry__conflict-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}

@@ -135,6 +135,30 @@ describe("PantryPanel", () => {
     expect(screen.getByRole("heading", { name: "Шкаф" })).toBeInTheDocument();
   });
 
+  it("filters rows by name and hides the quantity for «Нет»", () => {
+    pantryMock.mockReturnValue(
+      castQuery({
+        items: [
+          item({ id: "a", name: "Молоко", qty: 500, unit: "г", level: "have", location: "fridge" }),
+          item({ id: "b", name: "Свёкла", qty: 2, unit: "шт", level: "out", location: "fridge" }),
+        ],
+      }),
+    );
+    const host = makeFakeHost();
+    renderWithHost(<><PantryPanel workspaceId="space-1" /><ToastHost /></>, host);
+
+    const search = screen.getByRole("searchbox", { name: "Поиск в «Дома»" });
+    fireEvent.change(search, { target: { value: "свек" } });
+    expect(screen.getByRole("button", { name: "Изменить: Свёкла" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Изменить: Молоко" })).not.toBeInTheDocument();
+    expect(
+      within(screen.getByRole("button", { name: "Изменить: Свёкла" })).queryByText("2 шт"),
+    ).not.toBeInTheDocument();
+
+    fireEvent.change(search, { target: { value: "нет такого" } });
+    expect(screen.getByText("Ничего не найдено.")).toBeInTheDocument();
+  });
+
   it("marks an unrecognised row and keeps expiry notes inside the edit button", () => {
     const today = zonedToday("Europe/Moscow");
     pantryMock.mockReturnValue(

@@ -4,8 +4,7 @@ import type { FoodGenerationJob, FoodMeal, FoodPlanEntry } from "../../api/clien
 import { describeApiError } from "../../api/errors";
 import { useHost } from "../../host/HostContext";
 import { Button, EmptyState, Menu, Notice, Segmented, Sheet, Skeleton, type MenuItem } from "../../ui/controls";
-import { FabPortal } from "../../ui/fabs";
-import { IconBack, IconCalendar, IconCheck, IconClose, IconSwap, IconTrash, IconUtensils } from "../../ui/icons";
+import { IconBack, IconCalendar, IconCheck, IconClose, IconDice, IconSwap, IconTrash, IconUtensils } from "../../ui/icons";
 import { Lightbox, Photo } from "../../ui/photo";
 import { pushToast } from "../../ui/toasts";
 import { plural } from "./units";
@@ -116,6 +115,7 @@ function RebuildSheet({
           </div>
         </div>
         <Button variant="primary" block loading={busy} onClick={onSubmit}>
+          <IconDice size={16} aria-hidden="true" />
           {scope === "day" ? "Пересобрать день" : "Пересобрать неделю"}
         </Button>
       </div>
@@ -126,8 +126,8 @@ function RebuildSheet({
 /**
  * «Неделя»: one compact head row (week arrows with the day buttons between
  * them), dish tiles with photos, summary below the dishes and off-schedule
- * entries. The week actions («Сегодня» away from the current week) live in a
- * fixed bottom-right cluster above the shell voice FAB; «↻ Пересобрать…» at
+ * entries. Away from the current week the header shows a «Сегодня» button to
+ * jump back; «Пересобрать…» with the dice icon sits at
  * the bottom of the day opens the rebuild sheet. A tile tap
  * opens the full-screen recipe; the «⋯» menu holds
  * Готовить/Приготовили/Пропустили/Вернуть/Заменить/Перенести/Убрать.
@@ -593,26 +593,6 @@ export function WeekPanel({
       ? (shownProgress ?? 0.05)
       : null;
 
-  // (Re)building lives in the day's «↻ Пересобрать…» sheet, not here; the
-  // week menu only jumps back to the current week. An empty menu is not
-  // rendered at all (see the cluster below).
-  function weekActionItems(): MenuItem[] {
-    return weekIsCurrent
-      ? []
-      : [
-          {
-            label: "Сегодня",
-            icon: <IconCalendar size={16} />,
-            onSelect: () => {
-              setWeek(null);
-              setSelectedDay(null);
-            },
-          },
-        ];
-  }
-
-  const weekMenuItems = weekActionItems();
-
   return (
     <div className="food-week">
       {replacing ? (
@@ -627,30 +607,46 @@ export function WeekPanel({
       ) : (
         <>
       <div className="food-week__head">
-        <div className="food-week__pager" role="group" aria-label={`Неделя: ${weekRangeLabel(shownWeek)}`}>
-          <button
-            type="button"
-            className="cv-iconbtn"
-            aria-label="Предыдущая неделя"
-            onClick={() => {
-              setWeek(addWeeksISO(shownWeek, -1));
-              setSelectedDay(null);
-            }}
-          >
-            <span aria-hidden="true">←</span>
-          </button>
-          <p className="food-week__range">{weekRangeLabel(shownWeek)}</p>
-          <button
-            type="button"
-            className="cv-iconbtn"
-            aria-label="Следующая неделя"
-            onClick={() => {
-              setWeek(addWeeksISO(shownWeek, 1));
-              setSelectedDay(null);
-            }}
-          >
-            <span aria-hidden="true">→</span>
-          </button>
+        <div className="food-week__top">
+          <div className="food-week__pager" role="group" aria-label={`Неделя: ${weekRangeLabel(shownWeek)}`}>
+            <button
+              type="button"
+              className="cv-iconbtn"
+              aria-label="Предыдущая неделя"
+              onClick={() => {
+                setWeek(addWeeksISO(shownWeek, -1));
+                setSelectedDay(null);
+              }}
+            >
+              <span aria-hidden="true">←</span>
+            </button>
+            <p className="food-week__range">{weekRangeLabel(shownWeek)}</p>
+            <button
+              type="button"
+              className="cv-iconbtn"
+              aria-label="Следующая неделя"
+              onClick={() => {
+                setWeek(addWeeksISO(shownWeek, 1));
+                setSelectedDay(null);
+              }}
+            >
+              <span aria-hidden="true">→</span>
+            </button>
+          </div>
+          {!weekIsCurrent && (
+            <Button
+              size="s"
+              variant="outline"
+              className="food-week__today"
+              onClick={() => {
+                setWeek(null);
+                setSelectedDay(null);
+              }}
+            >
+              <IconCalendar size={16} aria-hidden="true" />
+              Сегодня
+            </Button>
+          )}
         </div>
         {plan.isSuccess && (
           <div className="food-days" role="group" aria-label="Дни недели">
@@ -661,6 +657,7 @@ export function WeekPanel({
                   key={day}
                   type="button"
                   className="food-day"
+                  data-today={day === today ? "true" : undefined}
                   aria-pressed={day === shownDay}
                   aria-label={`${dayHeading(day)}${count > 0 ? `, блюд: ${count}` : ""}`}
                   onClick={() => setSelectedDay(day)}
@@ -708,6 +705,7 @@ export function WeekPanel({
             disabled={generating}
             onClick={() => void handleGenerate("empty")}
           >
+            <IconDice size={16} aria-hidden="true" />
             Собрать неделю
           </Button>
         </EmptyState>
@@ -774,16 +772,9 @@ export function WeekPanel({
               setRebuildOpen(true);
             }}
           >
-            ↻ Пересобрать…
+            <IconDice size={16} aria-hidden="true" />
+            Пересобрать…
           </Button>
-
-          {weekMenuItems.length > 0 && (
-            <FabPortal>
-              <div className="food-cluster">
-                <Menu label="Действия недели" items={weekMenuItems} triggerClassName="food-cluster__menu-btn" />
-              </div>
-            </FabPortal>
-          )}
 
           {rebuildOpen && (
             <RebuildSheet

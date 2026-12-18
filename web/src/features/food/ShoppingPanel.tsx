@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEven
 import type { FoodIngredientRef, FoodShoppingLine, FoodShoppingManualCreate } from "../../api/client";
 import { describeApiError } from "../../api/errors";
 import { useHost } from "../../host/HostContext";
-import { Button, Checkbox, EmptyState, Menu, Notice, Sheet, Skeleton } from "../../ui/controls";
+import { Button, Checkbox, EmptyState, Menu, Notice, Sheet, Skeleton, TextField } from "../../ui/controls";
 import { useFabAction } from "../../ui/fabs";
 import { IconEye, IconPlus, IconSend, IconStore, IconTrash, IconUsers } from "../../ui/icons";
 import { pushToast } from "../../ui/toasts";
@@ -528,6 +528,7 @@ export function ShoppingPanel({
   const [showHidden, setShowHidden] = useState(false);
   const [editing, setEditing] = useState<FoodShoppingLine | null>(null);
   const [addFocus, setAddFocus] = useState(0);
+  const [query, setQuery] = useState("");
   const [weekPickerOpen, setWeekPickerOpen] = useState(false);
   const [addingWeek, setAddingWeek] = useState<"current" | "next" | null>(null);
   const currentWeek = currentMonday(timeZone);
@@ -722,18 +723,38 @@ export function ShoppingPanel({
     }
   }
 
-  const lines = useMemo(() => {
-    const all = shopping.data?.lines ?? [];
-    const visible = showHidden ? all : all.filter((line) => !line.hidden);
-    return storeMode ? storeLines(visible) : visible;
-  }, [shopping.data, showHidden, storeMode]);
+  const normalizedQuery = query.trim().toLowerCase().replace(/ё/g, "е");
+  const allLines = useMemo(() => shopping.data?.lines ?? [], [shopping.data]);
+  const matchedLines = useMemo(() => {
+    const visible = showHidden ? allLines : allLines.filter((line) => !line.hidden);
+    if (normalizedQuery === "") {
+      return visible;
+    }
+    return visible.filter((line) => line.name.toLowerCase().replace(/ё/g, "е").includes(normalizedQuery));
+  }, [allLines, showHidden, normalizedQuery]);
+  const lines = useMemo(
+    () => (storeMode ? storeLines(matchedLines) : matchedLines),
+    [matchedLines, storeMode],
+  );
 
   const groups = useMemo(() => groupShopping(lines, aisleOrder), [lines, aisleOrder]);
-  const hiddenCount = useMemo(() => (shopping.data?.lines ?? []).filter((line) => line.hidden).length, [shopping.data]);
+  const hiddenCount = useMemo(() => allLines.filter((line) => line.hidden).length, [allLines]);
 
   return (
     <div className={`food-shop${storeMode ? " food-shop--store" : ""}`}>
       <AddShoppingForm workspaceId={workspaceId} online={online} focusSignal={addFocus} />
+
+      {shopping.isSuccess && allLines.length > 0 && (
+        <TextField
+          label="Поиск в «Купить»"
+          hideLabel
+          type="search"
+          className="food-list-filter"
+          placeholder="Поиск в «Купить»…"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+        />
+      )}
 
       <div className="food-shop__toolbar">
         <Menu
@@ -788,9 +809,15 @@ export function ShoppingPanel({
           </Button>
         </Notice>
       )}
-      {shopping.isSuccess && lines.length === 0 && (
-        <EmptyState title="Покупать нечего">Добавьте продукты в список — или нажмите «Добавить всё для рецептов» в меню действий.</EmptyState>
-      )}
+      {shopping.isSuccess &&
+        lines.length === 0 &&
+        (normalizedQuery !== "" ? (
+          <p className="page__state">Ничего не найдено.</p>
+        ) : (
+          <EmptyState title="Покупать нечего">
+            Добавьте продукты в список — или нажмите «Добавить всё для рецептов» в меню действий.
+          </EmptyState>
+        ))}
       {shopping.isSuccess &&
         lines.length > 0 &&
         groups.map((group) => (

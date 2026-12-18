@@ -460,7 +460,7 @@ ul {
   height: 26px;
   padding: 2px;
   border: 1.5px solid var(--muted);
-  border-radius: 8px;
+  border-radius: 999px;
   background: var(--surface);
   cursor: pointer;
 }
@@ -468,7 +468,7 @@ ul {
 .cv-switch__thumb {
   width: 18px;
   height: 18px;
-  border-radius: 5px;
+  border-radius: 50%;
   background: var(--muted);
   transition: transform 120ms ease;
 }
@@ -496,7 +496,7 @@ ul {
   width: 24px;
   height: 24px;
   border: var(--border);
-  border-radius: 6px;
+  border-radius: 8px;
   background: var(--surface);
   color: var(--ink);
   cursor: pointer;
@@ -5222,44 +5222,16 @@ body:has(.food-receipt-fab) .cv-toasts {
   display: none;
 }
 
-/* Each slide is a whole slot card; the next one peeks in from the side. */
+/* Each slide is a whole slot card; the next one peeks in from the side so
+   the horizontal swipe is obvious without any dots underneath. */
 .food-swipe__card {
-  flex: 0 0 calc(100% - 20px);
+  flex: 0 0 calc(100% - 26px);
   justify-content: center;
   scroll-snap-align: start;
 }
 
 .food-swipe__card:last-child {
   scroll-snap-align: end;
-}
-
-.food-swipe__dots {
-  display: flex;
-  justify-content: center;
-}
-
-.food-swipe__dot {
-  display: grid;
-  place-items: center;
-  width: 24px;
-  height: 20px;
-  padding: 0;
-  border: 0;
-  background: none;
-  cursor: pointer;
-}
-
-.food-swipe__dot::before {
-  content: "";
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--muted);
-  opacity: 0.35;
-}
-
-.food-swipe__dot[aria-current="true"]::before {
-  opacity: 1;
 }
 
 .food-tile:active,
@@ -5775,18 +5747,19 @@ body:has(.food-voice-fab) .food-recipeview .food-dock {
 }
 
 /* ==========================================================================
-   Square 4 px × Bento Mosaic
+   Rounded × Bento Mosaic
    --------------------------------------------------------------------------
-   The layer on top of the original ink-outline system: square 4 px radii
-   (nested 2–3 px), 1 px lines, a soft shadow instead of the hard lift, one
-   accent per mini-app and a bento grid that goes from two columns on a phone
-   to three next to the desktop rail. Only colours, geometry and layout change
-   here; behaviour stays in the components.
+   The layer on top of the original ink-outline system: rounded radii
+   (12 px controls, 16 px cards, pill switches, round FABs), 1 px lines, a
+   soft shadow instead of the hard lift, one accent per mini-app and a bento
+   grid that goes from two columns on a phone to three next to the desktop
+   rail. Only colours, geometry and layout change here; behaviour stays in
+   the components.
    ========================================================================== */
 
 :root {
-  --radius: 4px;
-  --radius-card: 4px;
+  --radius: 12px;
+  --radius-card: 16px;
   --border: 1px solid var(--line);
   --lift: 0 1px 2px rgb(0 0 0 / 4%);
   --shadow: 0 1px 2px rgb(0 0 0 / 4%);
@@ -5845,16 +5818,16 @@ body:has(.food-voice-fab) .food-recipeview .food-dock {
   --solid-text: #0e0f12;
   --side-bg: #16181d;
   --side-text: #f0f1f4;
-  --violet-soft: rgba(167, 139, 250 / 15%);
+  --violet-soft: rgba(167, 139, 250, 0.15);
   --violet-ink: #ddd6fe;
   --focus: #a78bfa;
   --danger: #fda29b;
   --backdrop: rgb(0 0 0 / 62%);
   --ok: #75e0a7;
-  --ok-soft: rgba(23, 178, 106 / 16%);
+  --ok-soft: rgba(23, 178, 106, 0.16);
   --warn: #fbbf24;
-  --warn-soft: rgba(251, 191, 36 / 14%);
-  --danger-soft: rgba(240, 68, 56 / 16%);
+  --warn-soft: rgba(251, 191, 36, 0.14);
+  --danger-soft: rgba(240, 68, 56, 0.16);
 }
 
 /* Per-app accents: light */
@@ -5890,25 +5863,25 @@ body:has(.food-voice-fab) .food-recipeview .food-dock {
 /* Per-app accents: dark */
 :root[data-theme="dark"][data-app="reminders"] {
   --accent: #6b84f8;
-  --accent-soft: rgba(107, 132, 248 / 14%);
+  --accent-soft: rgba(107, 132, 248, 0.14);
   --accent-ink: #b8c5ff;
   --accent-text: #0b1024;
 }
 :root[data-theme="dark"][data-app="food"] {
   --accent: #f07b4f;
-  --accent-soft: rgba(240, 123, 79 / 14%);
+  --accent-soft: rgba(240, 123, 79, 0.14);
   --accent-ink: #ffbba1;
   --accent-text: #1c0c05;
 }
 :root[data-theme="dark"][data-app="craft"] {
   --accent: #2dd4bf;
-  --accent-soft: rgba(45, 212, 191 / 13%);
+  --accent-soft: rgba(45, 212, 191, 0.13);
   --accent-ink: #99f6e4;
   --accent-text: #06211e;
 }
 :root[data-theme="dark"][data-app="profile"] {
   --accent: #a78bfa;
-  --accent-soft: rgba(167, 139, 250 / 15%);
+  --accent-soft: rgba(167, 139, 250, 0.15);
   --accent-ink: #ddd6fe;
   --accent-text: #140b29;
 }
@@ -5956,7 +5929,7 @@ body {
 .cv-nav__item {
   gap: 2px;
   min-height: 46px;
-  border-radius: 3px;
+  border-radius: 10px;
   color: var(--muted);
   font-size: 10px;
   font-weight: 600;
@@ -5967,7 +5940,7 @@ body {
   width: 40px;
   height: 24px;
   border: 0;
-  border-radius: 3px;
+  border-radius: 10px;
 }
 
 .cv-nav__item[aria-current="page"] {
@@ -6004,7 +5977,7 @@ body {
   .cv-nav__item {
     min-height: 40px;
     padding: 0 8px;
-    border-radius: 3px;
+    border-radius: 10px;
     color: var(--muted);
     font-size: 13px;
     font-weight: 500;
@@ -6070,7 +6043,7 @@ body {
   flex: none;
   width: 10px;
   height: 10px;
-  border-radius: 1px;
+  border-radius: 3px;
   background: var(--accent);
 }
 
@@ -6087,7 +6060,7 @@ body {
   min-height: 30px;
   padding: 0 8px;
   border: 1px solid var(--line);
-  border-radius: 3px;
+  border-radius: 10px;
   background: var(--surface);
   box-shadow: var(--shadow);
   color: var(--text);
@@ -6102,7 +6075,7 @@ body {
   gap: 5px;
   padding: 7px 8px;
   border: 1px solid var(--line);
-  border-radius: 3px;
+  border-radius: 10px;
   background: var(--surface);
   box-shadow: var(--shadow);
   color: var(--text);
@@ -6117,7 +6090,7 @@ body {
   display: block;
   width: 6px;
   height: 6px;
-  border-radius: 1px;
+  border-radius: 3px;
   background: var(--accent);
 }
 
@@ -6229,7 +6202,7 @@ body {
   width: 36px;
   height: 36px;
   border: 1px solid var(--line);
-  border-radius: 3px;
+  border-radius: 10px;
   background: var(--surface);
   box-shadow: var(--shadow);
 }
@@ -6246,7 +6219,7 @@ body {
   min-height: 34px;
   padding: 0 6px;
   border: 0;
-  border-radius: 2px;
+  border-radius: 8px;
   font-size: 11.5px;
   font-weight: 600;
   white-space: nowrap;
@@ -6266,7 +6239,7 @@ body {
 .pill {
   padding: 2px 5px;
   border: 1px solid transparent;
-  border-radius: 2px;
+  border-radius: 8px;
   background: var(--surface-2);
   color: var(--muted);
   font-family: var(--font-mono);
@@ -6305,7 +6278,7 @@ body {
 
 .cv-photo,
 .cv-photo__open {
-  border-radius: 3px;
+  border-radius: 10px;
 }
 
 /* ---------- Reminders ---------- */
@@ -6329,7 +6302,7 @@ body {
 .pending__time {
   padding: 2px 5px;
   border: 1px solid var(--line);
-  border-radius: 2px;
+  border-radius: 8px;
   background: var(--surface);
   color: var(--text);
   font-size: 10px;
@@ -6384,7 +6357,7 @@ body {
 
 .reminder__time {
   padding: 2px 5px;
-  border-radius: 2px;
+  border-radius: 8px;
   background: var(--accent-soft);
   color: var(--accent-ink);
   font-size: 10px;
@@ -6422,7 +6395,7 @@ body {
   height: 22px;
   padding: 0 5px;
   border: 1px solid var(--line);
-  border-radius: 3px;
+  border-radius: 10px;
   background: var(--surface-2);
   color: var(--text);
   font-family: var(--font-mono);
@@ -6479,7 +6452,7 @@ body {
 .mcp__url {
   padding: 6px 7px;
   border: 1px solid var(--line);
-  border-radius: 2px;
+  border-radius: 8px;
   background: var(--surface-2);
   color: var(--text);
   font-size: 10px;
@@ -6512,7 +6485,7 @@ body {
 
 .token__prefix {
   padding: 2px 5px;
-  border-radius: 2px;
+  border-radius: 8px;
   background: var(--surface-2);
   font-size: 10px;
 }
@@ -6531,7 +6504,7 @@ body {
 .scope-chip {
   padding: 2px 4px;
   border: 1px solid var(--line);
-  border-radius: 2px;
+  border-radius: 8px;
   background: var(--surface-2);
   color: var(--muted);
   font-family: var(--font-mono);
@@ -6575,7 +6548,7 @@ body {
 
 .swatch,
 .cv-swatch {
-  border-radius: 2px;
+  border-radius: 8px;
 }
 
 .project-card,
@@ -6598,7 +6571,7 @@ body {
   place-items: center;
   width: 42px;
   height: 42px;
-  border-radius: 3px;
+  border-radius: 10px;
   background: var(--accent);
   color: var(--accent-text);
   font-size: 17px;
@@ -6661,7 +6634,7 @@ body {
   place-items: center;
   width: 18px;
   height: 18px;
-  border-radius: 2px;
+  border-radius: 8px;
   background: var(--accent-soft);
   color: var(--accent-ink);
   font-size: 10px;
@@ -6740,7 +6713,7 @@ body {
   flex: none;
   width: 7px;
   height: 7px;
-  border-radius: 1px;
+  border-radius: 3px;
   background: var(--accent);
   opacity: 0.7;
 }
@@ -6846,22 +6819,39 @@ body {
   background: var(--accent);
 }
 
+/* Selection is a quiet neutral fill; only today gets the accent highlight.
+   Typography stays identical across all days. */
 .food-day[aria-pressed="true"] {
-  border-color: color-mix(in srgb, var(--accent) 35%, var(--line));
+  border-color: var(--line-strong);
+  background: var(--surface-2);
+  color: var(--text);
+  box-shadow: none;
+}
+
+.food-day[aria-pressed="true"]:hover {
+  background: var(--surface-2);
+}
+
+.food-day[aria-pressed="true"] .food-day__weekday {
+  color: var(--muted);
+}
+
+.food-day[data-today="true"] {
+  border-color: var(--accent);
   background: var(--accent-soft);
   color: var(--accent-ink);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 28%, transparent);
 }
 
-.food-day[aria-pressed="true"]:hover {
+.food-day[data-today="true"]:hover {
   background: var(--accent-soft);
 }
 
-.food-day[aria-pressed="true"] .food-day__weekday {
+.food-day[data-today="true"] .food-day__weekday {
   color: var(--accent-ink);
 }
 
-.food-day[aria-pressed="true"] .food-day__dot {
+.food-day[data-today="true"] .food-day__dot {
   background: var(--accent-ink);
 }
 
@@ -6991,7 +6981,7 @@ body {
   display: grid;
   place-items: center;
   padding: 0;
-  border-radius: var(--radius);
+  border-radius: 50%;
   transition: transform 100ms ease, background-color 150ms ease, opacity 150ms ease;
 }
 
@@ -7040,7 +7030,7 @@ body {
   width: var(--fab-voice-size);
   height: var(--fab-voice-size);
   border: 1px solid var(--accent);
-  border-radius: var(--radius);
+  border-radius: 50%;
   background: var(--accent);
   color: var(--accent-text);
   box-shadow: 0 8px 20px color-mix(in srgb, var(--accent) 32%, transparent), 0 2px 4px rgb(0 0 0 / 12%);
@@ -7084,7 +7074,7 @@ body:not(:has(.cv-fab--feature)) .food-cluster {
   width: var(--food-fab-scan-size);
   height: var(--food-fab-scan-size);
   border: 1px solid var(--line);
-  border-radius: var(--radius);
+  border-radius: 50%;
   background: var(--surface);
   color: var(--text);
   box-shadow: var(--shadow);
@@ -7267,7 +7257,7 @@ ul[aria-label="Найденные рецепты"]:not(:has(.food-recipe--choose
 
 ul[aria-label="Найденные рецепты"]:not(:has(.food-recipe--choose)) .food-recipe__thumb {
   width: 100%;
-  border-radius: 3px;
+  border-radius: 10px;
 }
 
 ul[aria-label="Найденные рецепты"]:not(:has(.food-recipe--choose)) .food-recipe__thumb .cv-photo,
@@ -7275,7 +7265,7 @@ ul[aria-label="Найденные рецепты"]:not(:has(.food-recipe--choose
   width: 100%;
   height: 86px;
   object-fit: cover;
-  border-radius: 3px;
+  border-radius: 10px;
 }
 
 ul[aria-label="Найденные рецепты"]:not(:has(.food-recipe--choose)) .food-recipe__title {
@@ -7662,3 +7652,23 @@ body:has(.food-receipt-fab) .cv-toasts {
   gap: 4px;
 }
 
+/* Rounded-refresh helpers: week today shortcut, list filters. */
+.food-week__top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.food-week__top .food-week__pager {
+  flex: 1;
+  min-width: 0;
+}
+
+.food-week__today {
+  flex: none;
+}
+
+.cv-input.food-list-filter {
+  min-height: 36px;
+  font-size: 14px;
+}

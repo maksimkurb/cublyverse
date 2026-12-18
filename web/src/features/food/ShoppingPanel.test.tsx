@@ -169,6 +169,29 @@ describe("ShoppingPanel", () => {
     expect(headings.indexOf("Овощи")).toBeLessThan(headings.indexOf("Прочее"));
   });
 
+  it("filters shopping rows by name", () => {
+    shoppingMock.mockReturnValue(
+      castQuery({
+        week: WEEK,
+        lines: [
+          line({ product_key: "a", name: "Морковь", aisle: "produce", aisle_name: "Овощи" }),
+          line({ product_key: "b", name: "Хлеб", aisle: "other", aisle_name: "Прочее", qty: 1, unit: "" }),
+        ],
+      }),
+    );
+    const host = makeFakeHost();
+    renderWithHost(<ShoppingPanel workspaceId="space-1" />, host);
+
+    const search = screen.getByRole("searchbox", { name: "Поиск в «Купить»" });
+    fireEvent.change(search, { target: { value: "хле" } });
+    expect(screen.getByText("Хлеб")).toBeInTheDocument();
+    expect(screen.queryByText("Морковь")).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Овощи" })).not.toBeInTheDocument();
+
+    fireEvent.change(search, { target: { value: "нет такого" } });
+    expect(screen.getByText("Ничего не найдено.")).toBeInTheDocument();
+  });
+
   it("has no week pager or per-week navigation", () => {
     const host = makeFakeHost();
     renderWithHost(<ShoppingPanel workspaceId="space-1" />, host);

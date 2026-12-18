@@ -76,7 +76,9 @@ function PantryRow({ item, today, actions }: { item: FoodPantryItem; today: stri
                 {expiry}
               </span>
             )}
-            <span className="food-pantry__qty">{formatQtyTimes(item.qty, item.unit)}</span>
+            {item.level !== "out" && (
+              <span className="food-pantry__qty">{formatQtyTimes(item.qty, item.unit)}</span>
+            )}
           </button>
           <button
             type="button"
@@ -416,6 +418,7 @@ export function PantryPanel({ workspaceId }: { workspaceId: string }) {
   const today = zonedToday(timeZone);
   const [editing, setEditing] = useState<FoodPantryItem | null>(null);
   const [addFocus, setAddFocus] = useState(0);
+  const [query, setQuery] = useState("");
   const [conflicts, setConflicts] = useState<FoodPantryItem[] | null>(null);
   const [conflictBusy, setConflictBusy] = useState<string | null>(null);
 
@@ -487,6 +490,11 @@ export function PantryPanel({ workspaceId }: { workspaceId: string }) {
   useStreamResync(() => void flushNow());
 
   const items = useMemo(() => pantry.data?.items ?? [], [pantry.data]);
+  const normalizedQuery = query.trim().toLowerCase().replace(/ё/g, "е");
+  const filteredItems =
+    normalizedQuery === ""
+      ? items
+      : items.filter((item) => item.name.toLowerCase().replace(/ё/g, "е").includes(normalizedQuery));
 
   async function removeItem(item: FoodPantryItem) {
     if (!online) {
@@ -696,6 +704,17 @@ export function PantryPanel({ workspaceId }: { workspaceId: string }) {
     <div className="food-pantry">
       <AddPantryForm workspaceId={workspaceId} online={online} onQueued={(text) => pushToast(text)} focusSignal={addFocus} />
       {items.length > 0 && (
+        <TextField
+          label="Поиск в «Дома»"
+          hideLabel
+          type="search"
+          className="food-list-filter"
+          placeholder="Поиск в «Дома»…"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+        />
+      )}
+      {items.length > 0 && (
         <div className="food-shop__toolbar">
           <Menu
             label="Действия «Дома»"
@@ -724,9 +743,12 @@ export function PantryPanel({ workspaceId }: { workspaceId: string }) {
         </Notice>
       )}
       {pantry.isSuccess && items.length === 0 && <EmptyState title="Дома пусто">Добавьте первое — достаточно названия.</EmptyState>}
+      {pantry.isSuccess && items.length > 0 && filteredItems.length === 0 && (
+        <p className="page__state">Ничего не найдено.</p>
+      )}
       {pantry.isSuccess &&
-        items.length > 0 &&
-        groupPantry(items).map((group) => (
+        filteredItems.length > 0 &&
+        groupPantry(filteredItems).map((group) => (
           <section key={group.location} aria-label={group.title}>
             <h2 className="page__subtitle" data-count={group.items.length}>
               {group.title}

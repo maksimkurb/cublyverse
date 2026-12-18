@@ -117,7 +117,7 @@ export function ReplaceSearch({
         onClose();
       } else {
         host.haptic("error");
-        await host.showAlert(`Не удалось заменить блюдо: ${describeApiError(cause)}`);
+        await host.showAlert(`Не удалось ${entry ? "заменить" : "добавить"} блюдо: ${describeApiError(cause)}`);
       }
     } finally {
       setBusyId(null);
@@ -132,7 +132,9 @@ export function ReplaceSearch({
             <IconBack />
           </button>
         )}
-        <h2 className="food-recipeview__title">{`Заменить: ${mealLabel(slot).toLowerCase()}`}</h2>
+        <h2 className="food-recipeview__title">
+          {`${entry ? "Заменить" : "Добавить"}: ${mealLabel(slot).toLowerCase()}`}
+        </h2>
       </header>
       {unsafe ? (
         <Notice tone="error" title="Блюдо небезопасно">

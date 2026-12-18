@@ -7274,6 +7274,21 @@ ul[aria-label="Найденные рецепты"]:not(:has(.food-recipe--choose
   line-height: 1.35;
 }
 
+/* Pantry row: the edit target covers both the title line and the expiry note. */
+.food-pantry__text {
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+  gap: 2px;
+}
+
+.food-pantry__line {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
 /* ---------- Refinements: shared stack, compact controls, bento details ---------- */
 
 /* The sticky bottom bar must stay above scrolling rows, stamps and sheets of

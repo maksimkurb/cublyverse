@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 
 import type { FoodIngredientRef, FoodShoppingLine, FoodShoppingManualCreate } from "../../api/client";
 import { api } from "../../api/client";
@@ -116,6 +116,19 @@ function ShoppingRow({
     clearPress();
   }
 
+  /** A tap anywhere on the row (outside controls) toggles the bought mark. */
+  function toggleFromRow(event: ReactMouseEvent<HTMLDivElement>) {
+    const target = event.target as HTMLElement | null;
+    if (target?.closest(".cv-check, .food-shop__stepper, .food-shop__text")) {
+      return;
+    }
+    if (longPressed.current) {
+      longPressed.current = false;
+      return;
+    }
+    onBought(line, !line.bought);
+  }
+
   async function eraseManual(mid: string, name: string) {
     if (!(await host.showConfirm(`Убрать «${name}» из «Купить»?`))) {
       return;
@@ -195,6 +208,7 @@ function ShoppingRow({
           clearPress();
           onEdit(line);
         }}
+        onClick={toggleFromRow}
       >
         <div className="food-shop__main">
           <Checkbox

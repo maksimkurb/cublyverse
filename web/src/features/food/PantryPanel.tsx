@@ -47,6 +47,9 @@ interface PantryActions {
 function PantryRow({ item, today, actions }: { item: FoodPantryItem; today: string; actions: PantryActions }) {
   const badge = expiryBadge(item.expires_on, today);
   const unrecognised = isUnrecognisedPantry(item);
+  const sub = [unrecognised ? "не распознано" : null, badge ? badge.text : null, item.expires_on ? expiryLabel(item.expires_on) : null]
+    .filter((part) => part !== null)
+    .join(" · ");
 
   function cycleLevel() {
     const order: Level[] = ["have", "low", "out"];
@@ -62,8 +65,11 @@ function PantryRow({ item, today, actions }: { item: FoodPantryItem; today: stri
       <div className="card food-pantry__row">
         <div className="food-pantry__main">
           <button type="button" className="food-pantry__text" aria-label={`Изменить: ${item.name}`} onClick={() => actions.onEdit(item)}>
-            <span className="food-pantry__name">{item.name}</span>
-            <span className="food-pantry__qty">{formatQtyTimes(item.qty, item.unit)}</span>
+            <span className="food-pantry__line">
+              <span className="food-pantry__name">{item.name}</span>
+              <span className="food-pantry__qty">{formatQtyTimes(item.qty, item.unit)}</span>
+            </span>
+            {sub !== "" && <span className="food-pantry__sub">{sub}</span>}
           </button>
           <button
             type="button"
@@ -76,13 +82,6 @@ function PantryRow({ item, today, actions }: { item: FoodPantryItem; today: stri
             {LEVEL_NAMES[item.level] ?? item.level}
           </button>
         </div>
-        {(unrecognised || badge || item.expires_on) && (
-          <p className="food-pantry__sub">
-            {[unrecognised ? "не распознано" : null, badge ? badge.text : null, item.expires_on ? expiryLabel(item.expires_on) : null]
-              .filter((part) => part !== null)
-              .join(" · ")}
-          </p>
-        )}
       </div>
     </SwipeToDeleteRow>
   );
@@ -530,16 +529,29 @@ export function PantryPanel({ workspaceId }: { workspaceId: string }) {
     }
   }
 
-  function productKey(item: FoodPantryItem): string {
-    if (item.ingredient_id) {
-      return `ing:${item.ingredient_id}`;
-    }
-    const norm = item.name
+  function normalizeProductName(name: string): string {
+    return (name ?? "")
       .toLowerCase()
       .replace(/ё/g, "е")
       .trim()
       .replace(/\s+/g, " ");
-    return `name:${norm}`;
+  }
+
+  function productKey(item: FoodPantryItem): string {
+    if (item.ingredient_id) {
+      return `ing:${item.ingredient_id}`;
+    }
+    return `name:${normalizeProductName(item.name)}`;
+  }
+
+  /** A shopping row may be keyed by ingredient id while the pantry row was
+   * saved by name (or vice versa), so match by key or normalized name. */
+  function findShoppingLine(item: FoodPantryItem) {
+    const key = productKey(item);
+    const name = normalizeProductName(item.name);
+    return (shopping.data?.lines ?? []).find(
+      (line) => line.product_key === key || normalizeProductName(line.name) === name,
+    );
   }
 
   function shoppingItem(item: FoodPantryItem) {
@@ -578,9 +590,8 @@ export function PantryPanel({ workspaceId }: { workspaceId: string }) {
       setMessage(level === "low" ? "Нет продуктов с отметкой «Мало»." : "Нет продуктов с отметкой «Нет».");
       return;
     }
-    const existing = new Map((shopping.data?.lines ?? []).map((line) => [line.product_key, line]));
-    const fresh = targets.filter((entry) => !existing.has(productKey(entry)));
-    const clashing = targets.filter((entry) => existing.has(productKey(entry)));
+    const fresh = targets.filter((entry) => !findShoppingLine(entry));
+    const clashing = targets.filter((entry) => Boolean(findShoppingLine(entry)));
     const added = await addShoppingItems(fresh);
     if (clashing.length > 0) {
       setMessage(added > 0 ? `Добавлено в «Купить»: ${added}.` : null);
@@ -591,7 +602,7 @@ export function PantryPanel({ workspaceId }: { workspaceId: string }) {
   }
 
   async function resolveConflict(item: FoodPantryItem, mode: "merge" | "add") {
-    const existing = (shopping.data?.lines ?? []).find((line) => line.product_key === productKey(item));
+    const existing = findShoppingLine(item);
     const compatible =
       mode === "merge" && item.qty !== null && item.qty !== undefined && item.qty > 0
         ? existing?.manual.find((part) => (part.unit ?? "") === (item.unit ?? ""))

@@ -133,7 +133,7 @@ describe("PantryPanel", () => {
     expect(screen.getByRole("heading", { name: "Шкаф" })).toBeInTheDocument();
   });
 
-  it("marks an unrecognised row and shows expiry badges in Russian", () => {
+  it("marks an unrecognised row and keeps expiry notes inside the edit button", () => {
     const today = zonedToday("Europe/Moscow");
     pantryMock.mockReturnValue(
       castQuery({
@@ -146,9 +146,13 @@ describe("PantryPanel", () => {
     const host = makeFakeHost();
     renderWithHost(<PantryPanel workspaceId="space-1" />, host);
 
-    expect(screen.getByText(/не распознано/)).toBeInTheDocument();
-    expect(screen.getByText(/просрочено/)).toBeInTheDocument();
+    const unrecognised = screen.getByText(/не распознано/);
+    expect(unrecognised.closest("button")).toHaveAttribute("aria-label", "Изменить: Что-то");
+    const expired = screen.getByText(/просрочено/);
+    expect(expired.closest("button")).toHaveAttribute("aria-label", "Изменить: Что-то");
     expect(screen.getByText(/скоро испортится/)).toBeInTheDocument();
+    fireEvent.click(unrecognised);
+    expect(screen.getByRole("dialog", { name: "Изменить: Что-то" })).toBeInTheDocument();
   });
 
   it("sends marks with an op id; the edit sheet takes the quantity as a simple number", async () => {

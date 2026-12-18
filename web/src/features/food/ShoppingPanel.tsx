@@ -34,6 +34,7 @@ import {
   type FoodShoppingBoughtBody,
 } from "./data";
 import { buildShoppingExport, groupShopping, shoppingLineQty, storeLines } from "./lists";
+import { SwipeToDeleteRow } from "./SwipeToDeleteRow";
 import { countQueuedOps, enqueueFoodOp, flushFoodQueue, isRowDeletedError, OFFLINE_MARKS_TEXT, OFFLINE_QUEUE_TEXT, type StoredFoodOp } from "./offline";
 import { useOnline, useStreamResync } from "./online";
 import { useFoodStream } from "./stream";
@@ -46,12 +47,14 @@ function ShoppingRow({
   workspaceId,
   onBought,
   onEdit,
+  onDelete,
 }: {
   line: FoodShoppingLine;
   storeMode: boolean;
   workspaceId: string;
   onBought: (line: FoodShoppingLine, bought: boolean) => void;
   onEdit: (line: FoodShoppingLine) => void;
+  onDelete: (line: FoodShoppingLine) => void;
 }) {
   const removeManual = useDeleteFoodShoppingManual();
   const adjustManual = useAdjustFoodShoppingManual();
@@ -96,65 +99,70 @@ function ShoppingRow({
   const singlePart = line.manual.length === 1;
 
   return (
-    <li className={`card food-shop__row${storeMode ? " food-shop__row--store" : ""}${line.bought ? " food-shop__row--bought" : ""}`}>
-      <div className="food-shop__main">
-        <Checkbox
-          checked={line.bought}
-          onCheckedChange={(checked) => onBought(line, checked)}
-          aria-label={line.bought ? `Снять отметку: ${line.name}` : `Куплено: ${line.name}`}
-        />
-        <button
-          type="button"
-          className="food-shop__text"
-          aria-label={`Исправить: ${line.name}`}
-          onClick={() => onEdit(line)}
-        >
-          <span className="food-shop__name">
-            {line.name}
-            {sub !== "" && <span className="food-shop__inline"> · {sub}</span>}
+    <SwipeToDeleteRow
+      deleteLabel={`Убрать «${line.name}» из «Купить»`}
+      onDelete={() => onDelete(line)}
+    >
+      <div className={`card food-shop__row${storeMode ? " food-shop__row--store" : ""}${line.bought ? " food-shop__row--bought" : ""}`}>
+        <div className="food-shop__main">
+          <Checkbox
+            checked={line.bought}
+            onCheckedChange={(checked) => onBought(line, checked)}
+            aria-label={line.bought ? `Снять отметку: ${line.name}` : `Куплено: ${line.name}`}
+          />
+          <button
+            type="button"
+            className="food-shop__text"
+            aria-label={`Исправить: ${line.name}`}
+            onClick={() => onEdit(line)}
+          >
+            <span className="food-shop__name">
+              {line.name}
+              {sub !== "" && <span className="food-shop__inline"> · {sub}</span>}
+            </span>
+            <span className="food-shop__qty">{qty === "" ? "по вкусу" : qty}</span>
+          </button>
+        </div>
+        {line.manual.length > 0 && (
+          <span className="food-shop__manual">
+            {line.manual.map((part) => {
+              const step = qtyStep(part.unit ?? "");
+              return (
+                <span key={part.id} className="food-shop__part">
+                  <span className="food-shop__partname">
+                    {singlePart
+                      ? [
+                          part.added_by_name ? `Добавил: ${part.added_by_name}` : null,
+                          part.origin === "recipe" ? "из рецептов" : null,
+                        ]
+                          .filter((piece) => piece !== null)
+                          .join(" · ")
+                      : [
+                          part.name,
+                          part.qty !== null && part.qty !== undefined ? formatNeed(part.qty, part.unit) : null,
+                          part.added_by_name,
+                        ]
+                          .filter((piece) => piece !== null && piece !== "")
+                          .join(" · ")}
+                  </span>
+                  <span className="food-shop__stepper" role="group" aria-label={part.name}>
+                    <Button size="s" variant="ghost" aria-label={`Меньше: ${part.name}`} onClick={() => void stepManual(part.id, -step)}>
+                      −
+                    </Button>
+                    <Button size="s" variant="ghost" aria-label={`Больше: ${part.name}`} onClick={() => void stepManual(part.id, step)}>
+                      +
+                    </Button>
+                    <Button size="s" variant="ghost" aria-label={`Убрать вручную добавленное: ${part.name}`} onClick={() => void eraseManual(part.id, part.name)}>
+                      ×
+                    </Button>
+                  </span>
+                </span>
+              );
+            })}
           </span>
-          <span className="food-shop__qty">{qty === "" ? "по вкусу" : qty}</span>
-        </button>
+        )}
       </div>
-      {line.manual.length > 0 && (
-        <span className="food-shop__manual">
-          {line.manual.map((part) => {
-            const step = qtyStep(part.unit ?? "");
-            return (
-              <span key={part.id} className="food-shop__part">
-                <span className="food-shop__partname">
-                  {singlePart
-                    ? [
-                        part.added_by_name ? `Добавил: ${part.added_by_name}` : null,
-                        part.origin === "recipe" ? "из рецептов" : null,
-                      ]
-                        .filter((piece) => piece !== null)
-                        .join(" · ")
-                    : [
-                        part.name,
-                        part.qty !== null && part.qty !== undefined ? formatNeed(part.qty, part.unit) : null,
-                        part.added_by_name,
-                      ]
-                        .filter((piece) => piece !== null && piece !== "")
-                        .join(" · ")}
-                </span>
-                <span className="food-shop__stepper" role="group" aria-label={part.name}>
-                  <Button size="s" variant="ghost" aria-label={`Меньше: ${part.name}`} onClick={() => void stepManual(part.id, -step)}>
-                    −
-                  </Button>
-                  <Button size="s" variant="ghost" aria-label={`Больше: ${part.name}`} onClick={() => void stepManual(part.id, step)}>
-                    +
-                  </Button>
-                  <Button size="s" variant="ghost" aria-label={`Убрать вручную добавленное: ${part.name}`} onClick={() => void eraseManual(part.id, part.name)}>
-                    ×
-                  </Button>
-                </span>
-              </span>
-            );
-          })}
-        </span>
-      )}
-    </li>
+    </SwipeToDeleteRow>
   );
 }
 
@@ -521,8 +529,8 @@ export function ShoppingPanel({
 
   /** Removes a row from the user-managed list: deletes its explicit parts and
    * a row edit, so nothing brings it back until the person adds it again. */
-  async function deleteLine(line: FoodShoppingLine) {
-    if (!(await host.showConfirm(`Убрать «${line.name}» из «Купить»?`))) {
+  async function deleteLine(line: FoodShoppingLine, confirm = true) {
+    if (confirm && !(await host.showConfirm(`Убрать «${line.name}» из «Купить»?`))) {
       return;
     }
     try {
@@ -752,6 +760,7 @@ export function ShoppingPanel({
                   workspaceId={workspaceId}
                   onBought={(row, next) => void toggleBought(row, next)}
                   onEdit={setEditing}
+                  onDelete={(row) => void deleteLine(row, false)}
                 />
               ))}
             </ul>

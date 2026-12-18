@@ -10,6 +10,45 @@ export interface A2UIRendererCoreProps {
   onError?: (error: Error) => void;
 }
 
+/**
+ * The A2UI processor silently skips a child id that does not exist. A missing
+ * action button would then leave a proposal card with no way to accept or
+ * reject it, so reject such surfaces and let the typed fallback card render.
+ */
+export function findMissingSurfaceReference(surface: FoodProposalA2UI): string | null {
+  const components = (surface as unknown as { createSurface?: { components?: unknown } }).createSurface?.components;
+  if (!Array.isArray(components) || components.length === 0) {
+    return "A2UI: пустая поверхность";
+  }
+  const ids = new Set<string>();
+  for (const item of components) {
+    const id = (item as { id?: unknown }).id;
+    if (typeof id === "string") {
+      ids.add(id);
+    }
+  }
+  for (const item of components) {
+    const comp = item as { id?: unknown; child?: unknown; children?: unknown };
+    const refs: string[] = [];
+    if (typeof comp.child === "string") {
+      refs.push(comp.child);
+    }
+    if (Array.isArray(comp.children)) {
+      for (const child of comp.children) {
+        if (typeof child === "string") {
+          refs.push(child);
+        }
+      }
+    }
+    for (const ref of refs) {
+      if (!ids.has(ref)) {
+        return `A2UI: компонент ${String(comp.id)} ссылается на отсутствующий ${ref}`;
+      }
+    }
+  }
+  return null;
+}
+
 export function A2UIRendererCore({ surface, onAction, onError }: A2UIRendererCoreProps) {
   const onActionRef = useRef(onAction);
   onActionRef.current = onAction;
@@ -43,6 +82,11 @@ export function A2UIRendererCore({ surface, onAction, onError }: A2UIRendererCor
           fail(new Error(message || "A2UI: ошибка поверхности"));
         },
       });
+
+      const missing = findMissingSurfaceReference(surface);
+      if (missing) {
+        throw new Error(missing);
+      }
 
       // FoodProposalA2UI matches the A2UI v1.0 CreateSurfaceMessage envelope.
       processor.processMessages([surface as never]);

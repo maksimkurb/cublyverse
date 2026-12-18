@@ -81,6 +81,9 @@ export function FabProvider({ children }: { children: ReactNode }) {
   const store = useMemo(() => ({ register, registerVoice }), [register, registerVoice]);
   const entry = entries.current[entries.current.length - 1] ?? null;
   const voice = voiceEntries.current[voiceEntries.current.length - 1] ?? null;
+  // The primary-action FAB lives in the same corner stack as the voice and
+  // receipt buttons: it hides with them on scroll down and returns on scroll up.
+  const hidden = useVoiceFabHidden();
 
   return (
     <FabContext.Provider value={store}>
@@ -89,8 +92,10 @@ export function FabProvider({ children }: { children: ReactNode }) {
         {entry && (
           <button
             type="button"
-            className="cv-fab cv-fab--feature"
+            className={hidden ? "cv-fab cv-fab--feature cv-fab--hidden" : "cv-fab cv-fab--feature"}
             aria-label={entry.label}
+            aria-hidden={hidden || undefined}
+            tabIndex={hidden ? -1 : undefined}
             title={entry.label}
             onClick={() => entry.run()}
           >

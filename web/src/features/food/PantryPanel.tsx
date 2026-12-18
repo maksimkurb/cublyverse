@@ -18,6 +18,7 @@ import {
   type FoodPantryPatchBody,
 } from "./data";
 import { IngredientNameField, parseQtyInput, QtyChips, UnitField } from "./IngredientField";
+import { SwipeToDeleteRow } from "./SwipeToDeleteRow";
 import { useOnline, useStreamResync } from "./online";
 import {
   expiryBadge,
@@ -35,6 +36,7 @@ type Level = "have" | "low" | "out";
 interface PantryActions {
   mark: (item: FoodPantryItem, level: Level) => void;
   onEdit: (item: FoodPantryItem) => void;
+  onDelete: (item: FoodPantryItem) => void;
 }
 
 /** One «Дома» row: name, quantity and a level chip that cycles on tap. */
@@ -49,31 +51,36 @@ function PantryRow({ item, today, actions }: { item: FoodPantryItem; today: stri
   }
 
   return (
-    <li className="card food-pantry__row">
-      <div className="food-pantry__main">
-        <button type="button" className="food-pantry__text" aria-label={`Изменить: ${item.name}`} onClick={() => actions.onEdit(item)}>
-          <span className="food-pantry__name">{item.name}</span>
-          <span className="food-pantry__qty">{formatQtyTimes(item.qty, item.unit)}</span>
-        </button>
-        <button
-          type="button"
-          className="cv-btn cv-btn--s food-pantry__level"
-          data-level={item.level}
-          aria-label={`Отметка: ${LEVEL_NAMES[item.level] ?? item.level}. Нажать, чтобы сменить`}
-          onClick={cycleLevel}
-        >
-          <span aria-hidden="true">{item.level === "have" ? "● " : item.level === "low" ? "◐ " : "○ "}</span>
-          {LEVEL_NAMES[item.level] ?? item.level}
-        </button>
+    <SwipeToDeleteRow
+      deleteLabel={`Убрать «${item.name}» из «Дома»`}
+      onDelete={() => actions.onDelete(item)}
+    >
+      <div className="card food-pantry__row">
+        <div className="food-pantry__main">
+          <button type="button" className="food-pantry__text" aria-label={`Изменить: ${item.name}`} onClick={() => actions.onEdit(item)}>
+            <span className="food-pantry__name">{item.name}</span>
+            <span className="food-pantry__qty">{formatQtyTimes(item.qty, item.unit)}</span>
+          </button>
+          <button
+            type="button"
+            className="cv-btn cv-btn--s food-pantry__level"
+            data-level={item.level}
+            aria-label={`Отметка: ${LEVEL_NAMES[item.level] ?? item.level}. Нажать, чтобы сменить`}
+            onClick={cycleLevel}
+          >
+            <span aria-hidden="true">{item.level === "have" ? "● " : item.level === "low" ? "◐ " : "○ "}</span>
+            {LEVEL_NAMES[item.level] ?? item.level}
+          </button>
+        </div>
+        {(unrecognised || badge || item.expires_on) && (
+          <p className="food-pantry__sub">
+            {[unrecognised ? "не распознано" : null, badge ? badge.text : null, item.expires_on ? expiryLabel(item.expires_on) : null]
+              .filter((part) => part !== null)
+              .join(" · ")}
+          </p>
+        )}
       </div>
-      {(unrecognised || badge || item.expires_on) && (
-        <p className="food-pantry__sub">
-          {[unrecognised ? "не распознано" : null, badge ? badge.text : null, item.expires_on ? expiryLabel(item.expires_on) : null]
-            .filter((part) => part !== null)
-            .join(" · ")}
-        </p>
-      )}
-    </li>
+    </SwipeToDeleteRow>
   );
 }
 
@@ -484,6 +491,34 @@ export function PantryPanel({ workspaceId }: { workspaceId: string }) {
 
   const items = useMemo(() => pantry.data?.items ?? [], [pantry.data]);
 
+  async function removeItem(item: FoodPantryItem) {
+    if (!online) {
+      await enqueueFoodOp({
+        opId: newOpId(),
+        at: Date.now(),
+        kind: "pantry.delete",
+        label: `${item.name}: убрать`,
+        spaceId: workspaceId,
+        targetId: item.id,
+      });
+      setMessage("Без сети: удаление уйдёт, когда появится связь.");
+      setQueued(await countQueuedOps(workspaceId));
+      host.haptic("success");
+      return;
+    }
+    try {
+      await remove.mutateAsync({ params: { path: { id: workspaceId, pid: item.id } } });
+      host.haptic("success");
+    } catch (cause) {
+      host.haptic("error");
+      if (isRowDeletedError(cause)) {
+        setMessage("Строка удалена.");
+        return;
+      }
+      await host.showAlert(`Не удалось убрать: ${describeApiError(cause)}`);
+    }
+  }
+
   async function mark(item: FoodPantryItem, level: Level) {
     if (!online) {
       await enqueueFoodOp({
@@ -554,7 +589,7 @@ export function PantryPanel({ workspaceId }: { workspaceId: string }) {
             </h2>
             <ul className="card-list" aria-label={`Дома: ${group.title}`}>
               {group.items.map((item) => (
-                <PantryRow key={item.id} item={item} today={today} actions={{ mark, onEdit: setEditing }} />
+                <PantryRow key={item.id} item={item} today={today} actions={{ mark, onEdit: setEditing, onDelete: (entry) => void removeItem(entry) }} />
               ))}
             </ul>
           </section>

@@ -67,4 +67,24 @@ describe("FabProvider", () => {
     );
     expect(screen.getByRole("button", { name: "Снаружи" })).toBeInTheDocument();
   });
+
+  it("hides the feature FAB together with the voice and receipt buttons on scroll down", () => {
+    let scrollY = 0;
+    Object.defineProperty(window, "scrollY", { configurable: true, get: () => scrollY });
+    render(
+      <FabProvider>
+        <Screen label="Новое напоминание" onSelect={() => {}} />
+      </FabProvider>,
+    );
+    const fab = screen.getByRole("button", { name: "Новое напоминание" });
+    expect(fab).not.toHaveClass("cv-fab--hidden");
+
+    scrollY = 200;
+    fireEvent.scroll(window);
+    expect(fab).toHaveClass("cv-fab--hidden");
+
+    scrollY = 0;
+    fireEvent.scroll(window);
+    expect(fab).not.toHaveClass("cv-fab--hidden");
+  });
 });

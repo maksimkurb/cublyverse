@@ -467,18 +467,14 @@ describe("FoodScreen week", () => {
     expect(screen.getByRole("button", { name: "Заменить на: Плов" })).toBeInTheDocument();
   });
 
-  it("shows the «Что изменить?» field with a voice button on the week screen", async () => {
+  it("uses the shared microphone FAB instead of an inline «Что изменить?» row", () => {
     voiceHoisted.available = true;
     planMock.mockReturnValue(castQuery(makePlan([makeEntry()])));
     renderScreen();
 
-    const field = screen.getByLabelText("Что изменить в плане?");
-    expect(field).toHaveAttribute("placeholder", "Что изменить? Например: убери гречку в среду");
-    const ask = screen.getByRole("button", { name: "Спросить" });
-    expect(ask).toBeDisabled();
-    fireEvent.change(field, { target: { value: "убери гречку в среду" } });
-    expect(ask).not.toBeDisabled();
-    expect(screen.getByRole("button", { name: "Сказать голосом" })).toBeInTheDocument();
+    expect(screen.queryByLabelText("Что изменить в плане?")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Спросить" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Сказать голосом" })).not.toBeInTheDocument();
   });
 
   it("returns from the replace search to the week with the back button", async () => {
@@ -722,7 +718,7 @@ describe("FoodScreen week", () => {
     expect(screen.getByRole("button", { name: "Открыть рецепт: Ужин: Борщ" })).toBeInTheDocument();
   });
 
-  it("shows today's hero once and keeps it out of the meal cards", () => {
+  it("shows every meal slot one under another without pulling one out as a hero", () => {
     window.history.pushState(null, "", "/app/food");
     planMock.mockReturnValue(
       castQuery(
@@ -734,20 +730,20 @@ describe("FoodScreen week", () => {
     );
     renderScreen();
 
-    expect(screen.getByRole("region", { name: "Сегодня: Овсянка" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Открыть рецепт: Завтрак: Овсянка" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Сегодня: Овсянка" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Открыть рецепт: Завтрак: Овсянка" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Открыть рецепт: Ужин: Борщ" })).toBeInTheDocument();
+    const mealsList = screen.getByRole("list", { name: "Приёмы пищи" });
+    expect(mealsList).toHaveClass("food-meals");
   });
 
-  it("opens a recipe from a week-row miniature", async () => {
+  it("keeps recipe thumbnails out of the day strip", () => {
     window.history.pushState(null, "", "/app/food");
     planMock.mockReturnValue(castQuery(makePlan([makeEntry()])));
     renderScreen();
 
-    fireEvent.click(screen.getByRole("button", { name: "Открыть рецепт из недели: Борщ" }));
-
-    expect(window.location.pathname).toBe("/app/food/recipe/recipe-1");
-    expect(await screen.findByRole("button", { name: "Назад" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Открыть рецепт из недели/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Дни недели" })).toBeInTheDocument();
   });
 
   it("opens the settings from the gear button", async () => {

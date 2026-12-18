@@ -1,12 +1,11 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import type { FoodGenerationJob, FoodMeal, FoodPlanEntry } from "../../api/client";
 import { describeApiError } from "../../api/errors";
 import { useHost } from "../../host/HostContext";
 import { Button, EmptyState, Menu, Notice, Segmented, Sheet, Skeleton, type MenuItem } from "../../ui/controls";
-import { IconBack, IconCalendar, IconCheck, IconClose, IconMic, IconSwap, IconTrash, IconUtensils } from "../../ui/icons";
-import { useOptionalUser } from "../../auth/AuthProvider";
-import { Lightbox, Photo, isPhotoPlaceholder } from "../../ui/photo";
+import { IconBack, IconCalendar, IconCheck, IconClose, IconSwap, IconTrash, IconUtensils } from "../../ui/icons";
+import { Lightbox, Photo } from "../../ui/photo";
 import { pushToast } from "../../ui/toasts";
 import { plural } from "./units";
 import {
@@ -30,12 +29,7 @@ import { RecipeView } from "./RecipeView";
 import { SwipeCards } from "./SwipeCards";
 import { CookedDialog, MoveDialog, RatingDialog, ReplaceSearch } from "./WeekDialogs";
 import { CookScreen } from "./CookScreen";
-import { useAnyVoiceAvailable } from "./livekit";
 import { useOnline } from "./online";
-
-// The voice sheet stays a lazy chunk (the shell FAB loads it the same
-// way); the week screen only borrows its dialog for «Что изменить?».
-const VoiceSheetLazy = lazy(() => import("./VoiceSheet").then((module) => ({ default: module.VoiceSheet })));
 import {
   addWeeksISO,
   browserTimeZone,
@@ -191,11 +185,6 @@ export function WeekPanel({
   const dayHasEntries = entries.some((entry) => entry.day === shownDay);
   const dayOff = meals.length === 0 && !dayHasEntries;
 
-  // A hero for today's menu only when the day actually has a menu: with a
-  // single dish the card below already is the hero.
-  const todayEntries = entries.filter((entry) => entry.day === shownDay && entry.status === "planned");
-  const heroEntry = shownDay === today && todayEntries.length >= 2 ? todayEntries[0] : null;
-
   const offSchedule = useMemo(() => entries.filter((entry) => entry.off_schedule), [entries]);
   const slotComments = useMemo(() => (comments.data?.items ?? []).filter((comment) => comment.slot), [comments.data]);
 
@@ -257,15 +246,6 @@ export function WeekPanel({
   const clearSlot = useClearFoodPlanSlot();
   const swapSlot = useSwapFoodPlanSlot();
   const [swappingKey, setSwappingKey] = useState<string | null>(null);
-
-  // «Что изменить?» — replanning by words: the typed (or dictated) request
-  // opens the existing voice dialog on the week screen; the agent reads
-  // the plan, searches recipes and proposes changes as a card.
-  const voiceAvailable = useAnyVoiceAvailable();
-  const currentUserId = useOptionalUser()?.id ?? null;
-  const [askDraft, setAskDraft] = useState("");
-  const [askOpen, setAskOpen] = useState(false);
-  const [askText, setAskText] = useState("");
 
   const [replacing, setReplacing] = useState<SlotTarget | null>(null);
   const [cooking, setCooking] = useState<FoodPlanEntry | null>(null);
@@ -662,47 +642,24 @@ export function WeekPanel({
         {plan.isSuccess && (
           <div className="food-days" role="group" aria-label="Дни недели">
             {shownDays.map((day) => {
-              const dayEntries = entries.filter((entry) => entry.day === day);
-              const count = dayEntries.length;
+              const count = entries.filter((entry) => entry.day === day).length;
               return (
-                <div className="food-day-row" key={day}>
-                  <button
-                    type="button"
-                    className="food-day"
-                    aria-pressed={day === shownDay}
-                    aria-label={`${dayHeading(day)}${count > 0 ? `, блюд: ${count}` : ""}`}
-                    onClick={() => setSelectedDay(day)}
-                  >
-                    <span className="food-day__weekday" aria-hidden="true">
-                      {weekdayShort(day)}
-                    </span>
-                    <span className="food-day__num" aria-hidden="true">
-                      {day.slice(8)}
-                    </span>
-                  </button>
-                  <span className="food-day__thumbs">
-                    {dayEntries.slice(0, 3).map((entry) => (
-                      <button
-                        type="button"
-                        className="food-day__thumb"
-                        key={entry.id}
-                        aria-label={`Открыть рецепт из недели: ${entry.title}`}
-                        onClick={() => openEntry(entry)}
-                      >
-                        {entry.photo && !isPhotoPlaceholder(entry.photo) ? (
-                          <img src={entry.photo} alt="" loading="lazy" />
-                        ) : (
-                          <span aria-hidden="true">{Array.from(entry.title)[0] ?? "·"}</span>
-                        )}
-                      </button>
-                    ))}
+                <button
+                  key={day}
+                  type="button"
+                  className="food-day"
+                  aria-pressed={day === shownDay}
+                  aria-label={`${dayHeading(day)}${count > 0 ? `, блюд: ${count}` : ""}`}
+                  onClick={() => setSelectedDay(day)}
+                >
+                  <span className="food-day__weekday" aria-hidden="true">
+                    {weekdayShort(day)}
                   </span>
-                  {count > 3 && (
-                    <span className="food-day__more" aria-hidden="true">
-                      +{count - 3}
-                    </span>
-                  )}
-                </div>
+                  <span className="food-day__num" aria-hidden="true">
+                    {day.slice(8)}
+                  </span>
+                  {count > 0 && <span className="food-day__dot" aria-hidden="true" />}
+                </button>
               );
             })}
           </div>
@@ -716,56 +673,6 @@ export function WeekPanel({
       )}
 
       <ProposalsSection workspaceId={workspaceId} />
-
-      {voiceAvailable && (
-        <form
-          className="food-ask"
-          onSubmit={(event) => {
-            event.preventDefault();
-            setAskText(askDraft.trim());
-            setAskOpen(true);
-          }}
-        >
-          <input
-            type="text"
-            className="cv-input food-ask__input"
-            aria-label="Что изменить в плане?"
-            placeholder="Что изменить? Например: убери гречку в среду"
-            maxLength={1000}
-            value={askDraft}
-            onChange={(event) => setAskDraft(event.target.value)}
-          />
-          <Button type="submit" size="s" variant="primary" disabled={!online || askDraft.trim() === ""}>
-            Спросить
-          </Button>
-          <button
-            type="button"
-            className="cv-iconbtn food-ask__mic"
-            aria-label="Сказать голосом"
-            title={online ? "Сказать голосом" : "Нужна сеть"}
-            disabled={!online}
-            onClick={() => {
-              setAskText("");
-              setAskOpen(true);
-            }}
-          >
-            <IconMic size={22} aria-hidden="true" />
-          </button>
-        </form>
-      )}
-      {askOpen && (
-        <Suspense fallback={null}>
-          <VoiceSheetLazy
-            workspaceId={workspaceId}
-            screen="week"
-            week={shownWeek}
-            currentUserId={currentUserId}
-            initialText={askText}
-            autoStart={askText === ""}
-            onClose={() => setAskOpen(false)}
-          />
-        </Suspense>
-      )}
 
       {plan.isPending && <Skeleton rows={3} />}
       {plan.isError && (
@@ -795,51 +702,14 @@ export function WeekPanel({
 
       {plan.isSuccess && (
         <>
-          {heroEntry && (
-            <section className="food-today" aria-label={`Сегодня: ${heroEntry.title}`}>
-              {heroEntry.photo && !isPhotoPlaceholder(heroEntry.photo) && (
-                <div className="food-today__photo">
-                  <Photo url={heroEntry.photo} alt={heroEntry.title} ratio="16 / 9" eager />
-                </div>
-              )}
-              <div>
-                <span className="food-today__eyebrow">
-                  Сегодня · {mealLabel(heroEntry.slot)}
-                </span>
-                <div className="food-today__row">
-                  <div>
-                    <div className="food-today__title">{heroEntry.title}</div>
-                    <div className="food-today__meta">
-                      {heroEntry.servings} {plural(heroEntry.servings, ["порция", "порции", "порций"])}
-                      {heroEntry.warning ? ` · ${heroEntry.warning}` : ""}
-                    </div>
-                  </div>
-                  <Button
-                    size="s"
-                    variant="primary"
-                    onClick={() => (heroEntry.recipe_id ? openEntry(heroEntry) : setReplacing({ day: heroEntry.day, slot: heroEntry.slot }))}
-                  >
-                    {heroEntry.recipe_id ? "Открыть рецепт" : "Подобрать"}
-                  </Button>
-                </div>
-              </div>
-            </section>
-          )}
-
           <section aria-label={dayHeading(shownDay)}>
             {!online && <p className="page__state">Отметки слота без сети недоступны: нужна сеть.</p>}
             {dayOff ? (
               <p className="food-day__off">В этот день готовки нет</p>
             ) : (
               <ul className="card-list food-meals" aria-label="Приёмы пищи">
-                {meals.map((slot) => {
-                  const entry = entryBySlot.get(`${shownDay}|${slot}`);
-                  if (heroEntry && entry?.id === heroEntry.id) {
-                    return null;
-                  }
-                  return renderSlot(shownDay, slot, entry, false);
-                })}
-                {snackEntry && snackEntry.id !== heroEntry?.id && renderSlot(shownDay, "snack", snackEntry, false)}
+                {meals.map((slot) => renderSlot(shownDay, slot, entryBySlot.get(`${shownDay}|${slot}`), false))}
+                {snackEntry && renderSlot(shownDay, "snack", snackEntry, false)}
               </ul>
             )}
             {!snackEntry && (

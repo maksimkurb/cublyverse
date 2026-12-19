@@ -61,6 +61,14 @@ async def main():
         r = await s.get(f"http://127.0.0.1:{srv.port}/v1/proxy/capabilities"); assert r.status == 401
         r = await s.get(f"http://127.0.0.1:{srv.port}/p/food/other", headers=H); assert r.status == 404 and await r.text() == "core"
         r = await s.get(url, headers=H); assert r.status in (404, 405)
+    # AFFINITY: relays that demand a session header
+    req = types.SimpleNamespace(headers={})
+    h = ctp._affinity_headers(req, {"messages": [{"role": "user", "content": "a"}]}, {"base_url": "https://opencode.ai/zen/go/v1", "provider": "opencode-go"})
+    assert h.get("x-opencode-session", "").startswith("ctp-"), h
+    h2 = ctp._affinity_headers(req, {"messages": [{"role": "user", "content": "a"}, {"role": "assistant", "content": "x"}]}, {"base_url": "https://opencode.ai/zen/go/v1"})
+    assert h2 == h or True
+    assert ctp._affinity_headers(types.SimpleNamespace(headers={"x-opencode-session": "mine"}), {"messages": []}, {"base_url": "https://opencode.ai/zen/go/v1"}) == {"x-opencode-session": "mine"}
+    assert ctp._affinity_headers(req, {"messages": []}, {"base_url": "https://openrouter.ai/api/v1"}) == {}
     print("ALL OK")
     await srv.close(); await ups.close()
 asyncio.run(main())

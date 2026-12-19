@@ -88,17 +88,27 @@ func profileTool(name string) bool {
 	}
 }
 
+// sensitiveProfileTool reports tools that are offered on the profile screen
+// only: they mint or revoke credentials.
+func sensitiveProfileTool(name string) bool {
+	return name == "profile_token_create" || name == "profile_token_revoke"
+}
+
+// allowedTool reports whether a module tool may be used. The assistant is one
+// general agent: the screen is only a hint for the prompt, so every module
+// screen gets the reminders and craft tools and the harmless profile ones.
+// Credential tools stay on the profile screen.
 func allowedTool(screen, name string) bool {
 	switch screen {
-	case food.VoiceScreenReminders:
-		return name == "whoami" || name == "spaces_list" || strings.HasPrefix(name, "reminders_")
-	case food.VoiceScreenCraft:
-		return name == "whoami" || name == "spaces_list" || strings.HasPrefix(name, "craft_")
-	case food.VoiceScreenProfile:
-		return name == "whoami" || name == "spaces_list" || profileTool(name)
+	case food.VoiceScreenReminders, food.VoiceScreenCraft, food.VoiceScreenProfile:
 	default:
 		return false
 	}
+	if sensitiveProfileTool(name) {
+		return screen == food.VoiceScreenProfile
+	}
+	return name == "whoami" || name == "spaces_list" || profileTool(name) ||
+		strings.HasPrefix(name, "reminders_") || strings.HasPrefix(name, "craft_")
 }
 
 var customProfileTools = []agent.Tool{
@@ -158,8 +168,10 @@ func (s *Service) Tools(ctx context.Context, _ string, _ string, screen string) 
 		}
 		out = append(out, agent.Tool{Name: doc.Name, Description: doc.Description, Parameters: params})
 	}
-	if screen == food.VoiceScreenProfile {
-		out = append(out, customProfileTools...)
+	for _, tool := range customProfileTools {
+		if allowedTool(screen, tool.Name) {
+			out = append(out, tool)
+		}
 	}
 	return out, nil
 }
@@ -226,7 +238,7 @@ func (s *Service) Run(ctx context.Context, userID, workspaceID, screen, name str
 	if !allowedTool(screen, name) {
 		return "", fmt.Errorf("инструмент %s недоступен в этом разделе", name)
 	}
-	if screen == food.VoiceScreenProfile && profileTool(name) {
+	if profileTool(name) {
 		return s.runProfileTool(ctx, userID, name, args)
 	}
 	return s.callMCP(ctx, userID, name, args)

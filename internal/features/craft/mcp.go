@@ -116,6 +116,7 @@ func (f *Feature) registerMCP(server *mcpserver.Server) {
 	}, f.mcpItemLink)
 
 	f.registerWishlistMCP(server)
+	f.registerBatchMCP(server)
 }
 
 // --- shapes ----------------------------------------------------------------

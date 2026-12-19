@@ -2971,38 +2971,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/workspaces/{id}/food/proposals/{pid}/a2ui": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /**
-                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
-                 *     workspace that does not exist or that the caller does not belong to.
-                 */
-                id: components["parameters"]["WorkspaceID"];
-                /** @description Id of the proposal. */
-                pid: string;
-            };
-            cookie?: never;
-        };
-        /**
-         * Proposal as an A2UI surface
-         * @description One pending proposal rendered as an A2UI v1.0 `CreateSurfaceMessage`
-         *     with the Russian food catalog: accept/reject/edit buttons that call
-         *     back through the typed proposal API. Falls back to the typed card
-         *     when the client cannot render A2UI. Session only: a personal access
-         *     token gets `403`.
-         */
-        get: operations["getFoodProposalA2UI"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/workspaces/{id}/food/proposals/{pid}/apply": {
         parameters: {
             query?: never;
@@ -3152,6 +3120,75 @@ export interface paths {
          *     Session only: a personal access token gets `403`.
          */
         post: operations["createAssistantVoiceLiveKitSession"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/assistant/chat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Text chat of the shared assistant (AG-UI run)
+         * @description One run of the shared «Куби» assistant over the AG-UI protocol. The
+         *     body is an AG-UI `RunAgentInput`: `threadId` names the chat (8..64
+         *     characters of `A-Za-z0-9_-`; the server keeps the conversation under
+         *     it, shared with a LiveKit voice session of the same thread), the last
+         *     `user` message is the new request and earlier user/assistant text
+         *     seeds a conversation the server no longer has. `tools` are the
+         *     frontend tools of the browser (for example the generative-UI
+         *     `present`); the model may call them and the server answers with an
+         *     acknowledgement, the browser renders their arguments.
+         *     `forwardedProps` carries the screen context: `screen`
+         *     (`home`, `week`, `shop`, `catalog`, `cook`, `reminders`, `craft`,
+         *     `profile`), `workspace_id`, `week` and `timezone`. The screen is only
+         *     a hint: every module's tools are available in every chat.
+         *     The answer is `text/event-stream`, one AG-UI event per `data:` line:
+         *     `RUN_STARTED`, `TEXT_MESSAGE_*`, `REASONING_*`, `TOOL_CALL_START`,
+         *     `TOOL_CALL_ARGS`, `TOOL_CALL_END`, `TOOL_CALL_RESULT`, `CUSTOM` and
+         *     `RUN_FINISHED` or `RUN_ERROR`. Session only: a personal access token
+         *     gets `403`.
+         *     This operation is excluded from the strict code generation
+         *     (`api/oapi-codegen.yaml`); the handler lives in
+         *     `internal/httpapi/assistant_chat.go`.
+         */
+        post: operations["assistantChat"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/assistant/transcribe": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Dictation of the chat composer (speech to text)
+         * @description Recognises one recorded utterance (`audio_base64` of the recording as
+         *     the browser makes it, for example `audio/webm;codecs=opus` named in
+         *     `mime`; the body is at most 6 MiB) and returns the text.
+         *     The chat puts it into the input box and sends it as an ordinary
+         *     message. No model runs and nothing is stored. Answers `503` with
+         *     `voice_disabled` when no speech-to-text endpoint is configured.
+         *     Session only: a personal access token gets `403`.
+         *     This operation is excluded from the strict code generation
+         *     (`api/oapi-codegen.yaml`); the handler lives in
+         *     `internal/httpapi/assistant_chat.go`.
+         */
+        post: operations["assistantTranscribe"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5429,40 +5466,6 @@ export interface components {
              * @description Last change of the proposal.
              */
             updated_at: string;
-        };
-        /** @description One pending proposal rendered as an A2UI v1.0 `CreateSurfaceMessage` with the Russian food catalog. */
-        FoodProposalA2UI: {
-            /**
-             * @description A2UI protocol version; always `1.0`.
-             * @enum {string}
-             */
-            version: "1.0";
-            /** @description A2UI v1.0 createSurface payload rendered by the client. */
-            createSurface: {
-                /** @description Stable id of the surface the renderer mounts. */
-                surfaceId: string;
-                /** @description Id of the food catalog the surface uses. */
-                catalogId?: string;
-                /** @description A2UI component tree of the proposal (cards, text, buttons). */
-                components?: {
-                    [key: string]: unknown;
-                }[];
-                /** @description Optional data model exposed to the surface. */
-                dataModel?: {
-                    [key: string]: unknown;
-                };
-                /** @description Optional A2UI surface metadata. */
-                metadata?: {
-                    /** @description Optional extension metadata map. */
-                    extensions?: {
-                        [key: string]: unknown;
-                    };
-                } & {
-                    [key: string]: unknown;
-                };
-                /** @description Whether the renderer reports the data model back. */
-                sendDataModel?: boolean;
-            };
         };
         /** @description Pending proposals of the space, oldest first. */
         FoodProposalList: {
@@ -11762,37 +11765,6 @@ export interface operations {
             404: components["responses"]["NotFound"];
         };
     };
-    getFoodProposalA2UI: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /**
-                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
-                 *     workspace that does not exist or that the caller does not belong to.
-                 */
-                id: components["parameters"]["WorkspaceID"];
-                /** @description Id of the proposal. */
-                pid: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The proposal as an A2UI surface message. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["FoodProposalA2UI"];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
-        };
-    };
     applyFoodProposal: {
         parameters: {
             query?: never;
@@ -11989,6 +11961,97 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             /** @description LiveKit voice is not configured on the server. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    assistantChat: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    threadId: string;
+                    runId?: string;
+                    messages: Record<string, never>[];
+                    tools?: Record<string, never>[];
+                    forwardedProps?: Record<string, never>;
+                };
+            };
+        };
+        responses: {
+            /** @description The AG-UI event stream. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": string;
+                };
+            };
+            /** @description The screen, workspace or body is invalid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    assistantTranscribe: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    audio_base64: string;
+                    mime?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The recognised text (may be empty for silence). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        text: string;
+                    };
+                };
+            };
+            /** @description The recording is empty, too long or could not be recognised. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description Speech recognition is not configured. */
             503: {
                 headers: {
                     [name: string]: unknown;

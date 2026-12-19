@@ -159,11 +159,13 @@ reverse proxy (в бэклоге — `docs/PLAN.md` §7).
 | `craft_project_use_material` | Use material for a project | изменяет |
 | `craft_reference` | Warehouse reference data | только чтение |
 | `craft_stock_adjust` | Change stock by a delta | изменяет |
+| `craft_stock_check` | Check stock of many items | только чтение |
 | `craft_stock_remove` | Remove an item from stock | изменяет и удаляет |
 | `craft_stock_set` | Set stock to a value | изменяет |
 | `craft_unit_delete` | Delete a unit | изменяет и удаляет |
 | `craft_unit_save` | Create or rename a unit | изменяет |
 | `craft_wishlist_add` | Add a wish | изменяет |
+| `craft_wishlist_add_many` | Add many items to the wish list | изменяет |
 | `craft_wishlist_link_add` | Add a shop link to a wish | изменяет |
 | `craft_wishlist_link_remove` | Remove a shop link from a wish | изменяет и удаляет |
 | `craft_wishlist_list` | List the wish list | только чтение |
@@ -3407,6 +3409,132 @@ Add to or use up material: delta is positive to add and negative to use. Identif
 }
 ```
 
+### `craft_stock_check`
+
+Check stock of many items
+
+Check a list of items at once (for example every thread colour of a pattern): each entry is named by item_id or by manufacturer + article (+ category when ambiguous). The answer is compact: per entry a status (in_stock, out_of_stock, ambiguous, not_found), the item id, name, quantity and unit. Use it instead of one search per item.
+
+**Доступ:** только чтение. Инструмент ничего не меняет, его можно вызывать свободно.
+
+**Входная схема**
+
+```json
+{
+  "additionalProperties": false,
+  "properties": {
+    "items": {
+      "description": "items to check, 1..50",
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "article": {
+            "description": "article number, with manufacturer, instead of item_id",
+            "type": "string"
+          },
+          "category": {
+            "description": "category slug, only to disambiguate manufacturer + article",
+            "type": "string"
+          },
+          "item_id": {
+            "description": "catalogue item id (UUID); use it when known",
+            "type": "string"
+          },
+          "manufacturer": {
+            "description": "manufacturer name, with article, instead of item_id",
+            "type": "string"
+          },
+          "space": {
+            "description": "warehouse space id or name (see spaces_list); may be omitted when the user has exactly one",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "type": [
+        "null",
+        "array"
+      ]
+    },
+    "space": {
+      "description": "warehouse space id or name (see spaces_list); may be omitted when the user has exactly one",
+      "type": "string"
+    }
+  },
+  "required": [
+    "items"
+  ],
+  "type": "object"
+}
+```
+
+**Выходная схема**
+
+```json
+{
+  "additionalProperties": false,
+  "properties": {
+    "results": {
+      "description": "one result per entry, in order",
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "article": {
+            "description": "article number",
+            "type": "string"
+          },
+          "detail": {
+            "description": "why the entry did not resolve",
+            "type": "string"
+          },
+          "item_id": {
+            "description": "resolved catalogue item",
+            "type": "string"
+          },
+          "manufacturer": {
+            "description": "manufacturer",
+            "type": "string"
+          },
+          "name": {
+            "description": "item name",
+            "type": "string"
+          },
+          "qty": {
+            "description": "stock held, in unit",
+            "type": "number"
+          },
+          "ref": {
+            "description": "the entry as given: item_id or manufacturer article",
+            "type": "string"
+          },
+          "status": {
+            "description": "in_stock, out_of_stock, not_found, ambiguous, added, already_wanted or error",
+            "type": "string"
+          },
+          "unit": {
+            "description": "unit of qty",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ref",
+          "status"
+        ],
+        "type": "object"
+      },
+      "type": [
+        "null",
+        "array"
+      ]
+    }
+  },
+  "required": [
+    "results"
+  ],
+  "type": "object"
+}
+```
+
 ### `craft_stock_remove`
 
 Remove an item from stock
@@ -4010,6 +4138,139 @@ Add an entry to the wish list: either a catalogue item (catalog_item_id) or free
     "links",
     "created_at",
     "updated_at"
+  ],
+  "type": "object"
+}
+```
+
+### `craft_wishlist_add_many`
+
+Add many items to the wish list
+
+Add several catalogue items to the wish list in one call. Each entry is named by item_id or by manufacturer + article and may carry qty_wanted. Items that are already wanted are reported as already_wanted, unresolved ones as not_found or ambiguous; the others are added. Nothing is rolled back: every entry has its own status.
+
+**Доступ:** изменяет. Каждый вызов создаёт новое состояние.
+
+**Входная схема**
+
+```json
+{
+  "additionalProperties": false,
+  "properties": {
+    "items": {
+      "description": "items to add, 1..50",
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "article": {
+            "description": "article number, with manufacturer, instead of item_id",
+            "type": "string"
+          },
+          "category": {
+            "description": "category slug, only to disambiguate manufacturer + article",
+            "type": "string"
+          },
+          "item_id": {
+            "description": "catalogue item id (UUID); use it when known",
+            "type": "string"
+          },
+          "manufacturer": {
+            "description": "manufacturer name, with article, instead of item_id",
+            "type": "string"
+          },
+          "qty_wanted": {
+            "description": "quantity to buy, positive; only for the wish list",
+            "type": [
+              "null",
+              "number"
+            ]
+          },
+          "space": {
+            "description": "warehouse space id or name (see spaces_list); may be omitted when the user has exactly one",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "type": [
+        "null",
+        "array"
+      ]
+    },
+    "space": {
+      "description": "warehouse space id or name (see spaces_list); may be omitted when the user has exactly one",
+      "type": "string"
+    }
+  },
+  "required": [
+    "items"
+  ],
+  "type": "object"
+}
+```
+
+**Выходная схема**
+
+```json
+{
+  "additionalProperties": false,
+  "properties": {
+    "results": {
+      "description": "one result per entry, in order",
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "article": {
+            "description": "article number",
+            "type": "string"
+          },
+          "detail": {
+            "description": "why the entry did not resolve",
+            "type": "string"
+          },
+          "item_id": {
+            "description": "resolved catalogue item",
+            "type": "string"
+          },
+          "manufacturer": {
+            "description": "manufacturer",
+            "type": "string"
+          },
+          "name": {
+            "description": "item name",
+            "type": "string"
+          },
+          "qty": {
+            "description": "stock held, in unit",
+            "type": "number"
+          },
+          "ref": {
+            "description": "the entry as given: item_id or manufacturer article",
+            "type": "string"
+          },
+          "status": {
+            "description": "in_stock, out_of_stock, not_found, ambiguous, added, already_wanted or error",
+            "type": "string"
+          },
+          "unit": {
+            "description": "unit of qty",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ref",
+          "status"
+        ],
+        "type": "object"
+      },
+      "type": [
+        "null",
+        "array"
+      ]
+    }
+  },
+  "required": [
+    "results"
   ],
   "type": "object"
 }

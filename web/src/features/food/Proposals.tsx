@@ -25,7 +25,6 @@ import {
   type FoodProposalApplyBody,
 } from "./data";
 import { describeProposalOp, useVoiceOnline, voiceErrorText } from "./voice";
-import { A2UIRenderer } from "./a2ui/A2UIRenderer";
 
 /** Recipe titles of every dish a proposal touches, for the «было → стало» lines. */
 export function useProposalRecipeTitles(spaceId: string, ops: FoodProposalOp[]): Record<string, string> {
@@ -357,7 +356,7 @@ export function ProposalsSection({ workspaceId }: { workspaceId: string }) {
       <ul className="card-list" aria-label="Ожидающие предложения">
         {items.map((proposal) => (
           <li key={proposal.id}>
-            <A2UIRenderer spaceId={workspaceId} proposal={proposal} currentUserId={currentUserId} />
+            <ProposalCard spaceId={workspaceId} proposal={proposal} currentUserId={currentUserId} />
           </li>
         ))}
       </ul>

@@ -38,6 +38,8 @@ import {
 } from "./voice";
 import { formatQtyTimes } from "./week";
 import type { FoodProposal, FoodProposalOp } from "../../api/client";
+import { AssistantSheet } from "../../assistant/AssistantSheet";
+import { newThreadId } from "../../assistant/agent";
 
 /** Human label for an agent tool step; unknown tools stay unnamed jargon-free. */
 const TOOL_STEP_LABELS: Record<string, string> = {
@@ -1177,8 +1179,10 @@ export interface VoiceMicProps {
 export function VoiceMic({ workspaceId, screen, week, variant = "inline", hidden = false }: VoiceMicProps) {
   const available = useAnyVoiceAvailable();
   const online = useVoiceOnline();
-  const currentUserId = null;
+  // The tap opens the assistant chat and starts dictation. One thread id
+  // keeps the server conversation across reopens.
   const [open, setOpen] = useState(false);
+  const [threadId] = useState(() => newThreadId());
   if (!available) {
     return null;
   }
@@ -1210,13 +1214,11 @@ export function VoiceMic({ workspaceId, screen, week, variant = "inline", hidden
         </Button>
       )}
       {open && (
-        <VoiceSheet
-          workspaceId={workspaceId}
-          screen={screen}
-          week={week}
-          currentUserId={currentUserId}
+        <AssistantSheet
+          context={{ screen, workspaceId, week }}
+          threadId={threadId}
           onClose={() => setOpen(false)}
-          autoStart
+          autoDictate
         />
       )}
     </>

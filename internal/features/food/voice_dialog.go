@@ -73,7 +73,7 @@ const (
 	// VoiceDialogMaxMessages caps the kept history (oldest turns drop).
 	VoiceDialogMaxMessages = 48
 	// VoiceDialogMaxRounds caps tool-call rounds of one user turn.
-	VoiceDialogMaxRounds = 6
+	VoiceDialogMaxRounds = 10
 	// VoiceDialogMaxContentRunes caps one history message.
 	VoiceDialogMaxContentRunes = 3000
 )
@@ -88,6 +88,7 @@ const (
 	EventTextEnd            = "TEXT_MESSAGE_END"
 	EventToolCallStart      = "TOOL_CALL_START"
 	EventToolCallEnd        = "TOOL_CALL_END"
+	EventToolCallResult     = "TOOL_CALL_RESULT"
 	EventCustom             = "CUSTOM"
 	CustomTranscriptPartial = "transcript_partial"
 	CustomTranscriptFinal   = "transcript_final"
@@ -107,6 +108,8 @@ type VoiceDialogEvent struct {
 	Delta      string // TEXT_MESSAGE_CONTENT chunk
 	ToolCallID string
 	ToolName   string
+	ToolArgs   string // TOOL_CALL_END: the complete JSON arguments
+	Result     string // TOOL_CALL_RESULT: the compact tool result
 	Name       string // CUSTOM name
 	Value      any    // CUSTOM value
 	Code       string // RUN_ERROR voice code
@@ -145,6 +148,10 @@ type voiceConversation struct {
 	// voiceModuleSystemPrompt instead of the food registry/snapshot.
 	isModule bool
 	tools    []agent.Tool
+	// clientTools are the frontend tools of the browser (the generative-UI
+	// `present`); they are refreshed on every chat turn.
+	clientToolsMu sync.Mutex
+	clientTools   []agent.Tool
 	// pending holds the proposal card(s) currently shown in this dialog so
 	// a follow-up voice correction can revise them by creating a new one.
 	pendingMu sync.Mutex
@@ -648,6 +655,7 @@ func (s *Service) runVoiceDialogTurn(ctx context.Context, conv *voiceConversatio
 	if !conv.isModule {
 		tools = voiceToolsForScreen(conv.screen)
 	}
+	tools = withClientTools(tools, conv.clientToolList())
 	call := &voiceToolCall{
 		svc: s, conv: conv, userText: userText,
 		screen: conv.screen, week: conv.week,
@@ -658,7 +666,13 @@ func (s *Service) runVoiceDialogTurn(ctx context.Context, conv *voiceConversatio
 			emitRunError(emit, ctx.Err())
 			return ctx.Err()
 		}
-		toolCalls, err := s.voiceDialogRound(ctx, conv, tools, call, runID, emit)
+		roundTools := tools
+		if round == VoiceDialogMaxRounds-1 {
+			// Last round: no tools, so the model has to answer with what it
+			// found instead of the turn ending in an error.
+			roundTools = nil
+		}
+		toolCalls, err := s.voiceDialogRound(ctx, conv, roundTools, call, runID, emit)
 		if err != nil {
 			if ctx.Err() != nil {
 				emitRunError(emit, ctx.Err())
@@ -677,11 +691,23 @@ func (s *Service) runVoiceDialogTurn(ctx context.Context, conv *voiceConversatio
 				emitRunError(emit, ctx.Err())
 				return ctx.Err()
 			}
-			result, proposal, terr := s.runVoiceTool(ctx, call, tc.Name, tc.Arguments)
+			var (
+				result   string
+				proposal *Proposal
+				terr     error
+			)
+			if conv.isClientTool(tc.Name) {
+				// A frontend tool (the generative-UI `present`): the browser
+				// renders its arguments, the model only needs the ack.
+				result = clientToolAck
+			} else {
+				result, proposal, terr = s.runVoiceTool(ctx, call, tc.Name, tc.Arguments)
+			}
 			if terr != nil {
 				result = compactVoiceResult(map[string]any{"error": terr.Error()})
 			}
 			conv.appendMessage(agent.Message{Role: "tool", ToolCallID: tc.ID, Content: result})
+			emit(VoiceDialogEvent{Type: EventToolCallResult, ToolCallID: tc.ID, Result: result, RunID: runID})
 			if proposal != nil {
 				s.presentVoiceProposal(ctx, conv, *proposal, emit)
 			}
@@ -743,7 +769,7 @@ func (s *Service) voiceDialogRound(ctx context.Context, conv *voiceConversation,
 			id = fmt.Sprintf("call_%d_%d", i, time.Now().UnixNano()%100000)
 		}
 		emit(VoiceDialogEvent{Type: EventToolCallStart, ToolCallID: id, ToolName: tc.Name, RunID: runID})
-		emit(VoiceDialogEvent{Type: EventToolCallEnd, ToolCallID: id, RunID: runID})
+		emit(VoiceDialogEvent{Type: EventToolCallEnd, ToolCallID: id, ToolArgs: string(tc.Arguments), RunID: runID})
 		calls = append(calls, voiceRoundToolCall{ID: id, Name: tc.Name, Arguments: tc.Arguments})
 	}
 	msg := agent.Message{Role: "assistant", Content: resp.Content}
@@ -819,7 +845,7 @@ func (s *Service) collectVoiceStream(ctx context.Context, conv *voiceConversatio
 	msg := agent.Message{Role: "assistant", Content: content.String()}
 	for _, idx := range order {
 		a := accs[idx]
-		emit(VoiceDialogEvent{Type: EventToolCallEnd, ToolCallID: a.id, RunID: runID})
+		emit(VoiceDialogEvent{Type: EventToolCallEnd, ToolCallID: a.id, ToolArgs: a.args, RunID: runID})
 		calls = append(calls, voiceRoundToolCall{ID: a.id, Name: a.name, Arguments: json.RawMessage(a.args)})
 		msg.ToolCalls = append(msg.ToolCalls, agent.MessageToolCall{
 			ID: a.id, Type: "function",

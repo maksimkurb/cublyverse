@@ -4286,11 +4286,6 @@ body:not(:has(.food-voice-fab)) .food-receipt-fab {
   min-height: 36px;
 }
 
-.food-mealsday__off {
-  flex: 0 0 auto;
-  color: var(--muted);
-  font-size: 12px;
-}
 
 /* «Перекус» on-demand row of the week screen. */
 .food-snackrow {

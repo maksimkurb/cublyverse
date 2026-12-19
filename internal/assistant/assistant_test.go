@@ -44,7 +44,7 @@ func newTestMCPServer(t *testing.T) *mcpserver.Server {
 	return server
 }
 
-func TestToolsAreSelectedByScreen(t *testing.T) {
+func TestAllModuleToolsAreOfferedOnEveryScreen(t *testing.T) {
 	svc := New(newTestMCPServer(t), nil, nil)
 	rem, err := svc.Tools(context.Background(), "u1", "w1", food.VoiceScreenReminders)
 	if err != nil {
@@ -57,24 +57,22 @@ func TestToolsAreSelectedByScreen(t *testing.T) {
 	if !names["reminders_echo"] || !names["spaces_list"] {
 		t.Errorf("reminders tools = %v, want reminders_echo and spaces_list", names)
 	}
-	if names["craft_echo"] || names["profile_get"] {
-		t.Errorf("reminders tools leaked other module tools: %v", names)
+	if !names["craft_echo"] || !names["profile_get"] {
+		t.Errorf("reminders screen lacks other module tools: %v", names)
+	}
+	if names["profile_token_create"] || names["profile_token_revoke"] {
+		t.Errorf("credential tools offered outside the profile screen: %v", names)
 	}
 	craft, err := svc.Tools(context.Background(), "u1", "w1", food.VoiceScreenCraft)
 	if err != nil {
 		t.Fatal(err)
 	}
-	foundCraft := false
+	craftNames := map[string]bool{}
 	for _, tool := range craft {
-		if tool.Name == "craft_echo" {
-			foundCraft = true
-		}
-		if tool.Name == "reminders_echo" {
-			t.Errorf("craft tools include reminders echo: %+v", tool)
-		}
+		craftNames[tool.Name] = true
 	}
-	if !foundCraft {
-		t.Error("craft tools do not include craft_echo")
+	if !craftNames["craft_echo"] || !craftNames["reminders_echo"] {
+		t.Errorf("craft tools = %v, want craft_echo and reminders_echo", craftNames)
 	}
 	profile, err := svc.Tools(context.Background(), "u1", "", food.VoiceScreenProfile)
 	if err != nil {
@@ -101,8 +99,11 @@ func TestRunCallsMCPWithUserPrincipal(t *testing.T) {
 	if !strings.Contains(out, `"echo":"привет|user-1"`) {
 		t.Errorf("result = %s, want principal-scoped echo", out)
 	}
-	if _, err := svc.Run(ctx, "user-1", "space-1", food.VoiceScreenReminders, "craft_echo", json.RawMessage(`{"text":"x"}`)); err == nil {
-		t.Error("reminders screen ran a craft tool")
+	if _, err := svc.Run(ctx, "user-1", "space-1", food.VoiceScreenReminders, "craft_echo", json.RawMessage(`{"text":"x"}`)); err != nil {
+		t.Errorf("reminders screen could not run a craft tool: %v", err)
+	}
+	if _, err := svc.Run(ctx, "user-1", "space-1", food.VoiceScreenReminders, "profile_token_create", json.RawMessage(`{"name":"x"}`)); err == nil {
+		t.Error("credential tool ran outside the profile screen")
 	}
 }
 

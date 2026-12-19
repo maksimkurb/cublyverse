@@ -73,7 +73,7 @@ const (
 	// VoiceDialogMaxMessages caps the kept history (oldest turns drop).
 	VoiceDialogMaxMessages = 48
 	// VoiceDialogMaxRounds caps tool-call rounds of one user turn.
-	VoiceDialogMaxRounds = 6
+	VoiceDialogMaxRounds = 10
 	// VoiceDialogMaxContentRunes caps one history message.
 	VoiceDialogMaxContentRunes = 3000
 )
@@ -658,7 +658,13 @@ func (s *Service) runVoiceDialogTurn(ctx context.Context, conv *voiceConversatio
 			emitRunError(emit, ctx.Err())
 			return ctx.Err()
 		}
-		toolCalls, err := s.voiceDialogRound(ctx, conv, tools, call, runID, emit)
+		roundTools := tools
+		if round == VoiceDialogMaxRounds-1 {
+			// Last round: no tools, so the model has to answer with what it
+			// found instead of the turn ending in an error.
+			roundTools = nil
+		}
+		toolCalls, err := s.voiceDialogRound(ctx, conv, roundTools, call, runID, emit)
 		if err != nil {
 			if ctx.Err() != nil {
 				emitRunError(emit, ctx.Err())

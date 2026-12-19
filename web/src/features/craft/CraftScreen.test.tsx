@@ -105,6 +105,16 @@ beforeEach(() => {
 });
 
 describe("CraftScreen", () => {
+  it("marks a low stock row without repeating the quantity", () => {
+    inventoryMock.mockReturnValue(queryResult({ data: [makeStock({ qty: 2 })] }));
+
+    renderWithHost(<CraftScreen />);
+
+    expect(screen.getByText("2 шт")).toBeInTheDocument();
+    expect(screen.getByText("мало")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Голосовой ассистент Куби" })).toBeInTheDocument();
+  });
+
   it("lists the stock and changes the quantity in the dialog", async () => {
     const setStock = mutation();
     setStockMock.mockReturnValue(setStock as never);

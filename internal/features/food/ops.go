@@ -171,6 +171,12 @@ func (s *Service) notify(ctx context.Context, workspaceID, kind string) {
 	if err := s.notifier.Notify(ctx, workspaceID, kind); err != nil {
 		slog.WarnContext(ctx, "food notify failed", slog.String("kind", kind), slog.String("error", err.Error()))
 	}
+	if kind == NotifyShopping {
+		// Best effort, asynchronous and bounded: the mutation is already
+		// committed and a widget failure must not change that.
+		s.scheduleWidgetSync(workspaceID)
+		s.scheduleLiveSync(workspaceID)
+	}
 }
 
 func parseUser(userID string) pgtype.UUID {
@@ -304,7 +310,6 @@ func pantryReader(ctx context.Context) func(*db.Queries, pgtype.UUID, pgtype.UUI
 // ManualLineInput describes a new hand-added shopping line.
 type ManualLineInput struct {
 	ID           string
-	Week         pgtype.Date
 	IngredientID pgtype.UUID
 	Name         string
 	Qty          *float64
@@ -326,7 +331,7 @@ func (s *Service) CreateManualLine(ctx context.Context, userID, workspaceID stri
 		in.Origin = "manual"
 	}
 	n, err := s.st.Queries().CreateFoodShoppingManual(ctx, db.CreateFoodShoppingManualParams{
-		ID: id, WorkspaceID: ws, Week: in.Week, IngredientID: in.IngredientID, Name: in.Name,
+		ID: id, WorkspaceID: ws, IngredientID: in.IngredientID, Name: in.Name,
 		Qty: in.Qty, Unit: in.Unit, AddedBy: parseUser(userID), Origin: in.Origin,
 	})
 	if err != nil {
@@ -344,7 +349,7 @@ func (s *Service) CreateManualLine(ctx context.Context, userID, workspaceID stri
 		// a hidden row or a replaced total of the product is cleared.
 		key := shoppingKeyOfManual(in.IngredientID, in.Name)
 		if _, err := s.st.Queries().DeleteFoodShoppingOverride(ctx, db.DeleteFoodShoppingOverrideParams{
-			WorkspaceID: ws, Week: in.Week, ProductKey: key,
+			WorkspaceID: ws, ProductKey: key,
 		}); err != nil {
 			return db.FoodShoppingManual{}, fmt.Errorf("clear shopping override: %w", err)
 		}

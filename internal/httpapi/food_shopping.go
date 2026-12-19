@@ -48,10 +48,11 @@ func (h *handlers) AddFoodShoppingRecipes(ctx context.Context, request gen.AddFo
 	if !ok {
 		return gen.AddFoodShoppingRecipes401JSONResponse{UnauthorizedJSONResponse: unauthorizedFood()}, nil
 	}
-	if request.Body == nil {
-		return gen.AddFoodShoppingRecipes400JSONResponse(errorPayload(codeBadRequest, msgBadRequest)), nil
+	week := ""
+	if request.Body != nil {
+		week = planWeekParam(request.Body.Week)
 	}
-	res, err := h.deps.Food.AddShoppingRecipes(ctx, principal, request.Id, request.Body.Week.Format("2006-01-02"))
+	res, err := h.deps.Food.AddShoppingRecipes(ctx, principal, request.Id, week)
 	if err != nil {
 		switch status, code, message := pantryFailure(err); status {
 		case http.StatusBadRequest:
@@ -75,7 +76,7 @@ func (h *handlers) CreateFoodShoppingManual(ctx context.Context, request gen.Cre
 	}
 	items := make([]food.ShoppingManualInput, 0, len(request.Body.Items))
 	for _, b := range request.Body.Items {
-		in := food.ShoppingManualInput{Week: b.Week.Format("2006-01-02"), Name: b.Name, Qty: b.Qty}
+		in := food.ShoppingManualInput{Week: planWeekParam(b.Week), Name: b.Name, Qty: b.Qty}
 		if b.Id != nil {
 			in.ID = *b.Id
 		}
@@ -162,7 +163,7 @@ func (h *handlers) SetFoodShoppingOverride(ctx context.Context, request gen.SetF
 	}
 	b := request.Body
 	ov, err := h.deps.Food.SetShoppingOverride(ctx, principal, request.Id, request.Key,
-		b.Week.Format("2006-01-02"), b.Qty, b.Unit, b.Hidden != nil && *b.Hidden)
+		planWeekParam(b.Week), b.Qty, b.Unit, b.Hidden != nil && *b.Hidden)
 	if err != nil {
 		switch status, code, message := pantryFailure(err); status {
 		case http.StatusBadRequest:
@@ -180,6 +181,54 @@ func (h *handlers) SetFoodShoppingOverride(ctx context.Context, request gen.SetF
 	return gen.SetFoodShoppingOverride200JSONResponse(out), nil
 }
 
+// ShareFoodShoppingLive implements POST /api/v1/workspaces/{id}/food/shopping/live.
+func (h *handlers) ShareFoodShoppingLive(ctx context.Context, request gen.ShareFoodShoppingLiveRequestObject) (gen.ShareFoodShoppingLiveResponseObject, error) {
+	principal, ok := h.principalID(ctx)
+	if !ok {
+		return gen.ShareFoodShoppingLive401JSONResponse{UnauthorizedJSONResponse: unauthorizedFood()}, nil
+	}
+	if request.Body == nil {
+		return gen.ShareFoodShoppingLive400JSONResponse(errorPayload(codeBadRequest, msgBadRequest)), nil
+	}
+	out, err := h.deps.Food.ShareShoppingLive(ctx, principal, request.Id,
+		planWeekParam(request.Body.Week), string(request.Body.Audience))
+	if err != nil {
+		switch status, code, message := pantryFailure(err); status {
+		case http.StatusBadRequest:
+			return gen.ShareFoodShoppingLive400JSONResponse(errorPayload(code, message)), nil
+		case http.StatusNotFound:
+			return gen.ShareFoodShoppingLive404JSONResponse{NotFoundJSONResponse: notFoundFoodCode(code, message)}, nil
+		}
+		return nil, err
+	}
+	return gen.ShareFoodShoppingLive200JSONResponse(gen.FoodShoppingLiveResult{
+		Empty: out.Empty, Reached: out.Reached, Unreached: append([]string{}, out.Unreached...),
+	}), nil
+}
+
+// ClearFoodShopping implements POST /api/v1/workspaces/{id}/food/shopping/clear.
+func (h *handlers) ClearFoodShopping(ctx context.Context, request gen.ClearFoodShoppingRequestObject) (gen.ClearFoodShoppingResponseObject, error) {
+	principal, ok := h.principalID(ctx)
+	if !ok {
+		return gen.ClearFoodShopping401JSONResponse{UnauthorizedJSONResponse: unauthorizedFood()}, nil
+	}
+	week := ""
+	if request.Body != nil {
+		week = planWeekParam(request.Body.Week)
+	}
+	cleared, err := h.deps.Food.ClearShoppingList(ctx, principal, request.Id, week)
+	if err != nil {
+		switch status, code, message := pantryFailure(err); status {
+		case http.StatusBadRequest:
+			return gen.ClearFoodShopping400JSONResponse(errorPayload(code, message)), nil
+		case http.StatusNotFound:
+			return gen.ClearFoodShopping404JSONResponse{NotFoundJSONResponse: notFoundFoodCode(code, message)}, nil
+		}
+		return nil, err
+	}
+	return gen.ClearFoodShopping200JSONResponse(gen.FoodShoppingClearResult{Cleared: cleared}), nil
+}
+
 // SetFoodShoppingBought implements PUT /api/v1/workspaces/{id}/food/shopping/{key}/bought.
 func (h *handlers) SetFoodShoppingBought(ctx context.Context, request gen.SetFoodShoppingBoughtRequestObject) (gen.SetFoodShoppingBoughtResponseObject, error) {
 	principal, ok := h.principalID(ctx)
@@ -194,7 +243,7 @@ func (h *handlers) SetFoodShoppingBought(ctx context.Context, request gen.SetFoo
 	}
 	b := request.Body
 	p, err := h.deps.Food.SetShoppingBought(ctx, principal, request.Id, request.Key,
-		b.Week.Format("2006-01-02"), b.Bought, b.OpId)
+		planWeekParam(b.Week), b.Bought, b.OpId)
 	if err != nil {
 		switch status, code, message := pantryFailure(err); status {
 		case http.StatusBadRequest:
@@ -260,5 +309,31 @@ func (h *handlers) ShareFoodShoppingList(ctx context.Context, request gen.ShareF
 	return gen.ShareFoodShoppingList200JSONResponse(gen.FoodShoppingShareResult{
 		Empty: out.Empty, Reached: out.Reached,
 		Unreached: append([]string{}, out.Unreached...), Chunks: out.Chunks,
+	}), nil
+}
+
+// ShareFoodShoppingWidget implements POST /api/v1/workspaces/{id}/food/shopping/widget.
+func (h *handlers) ShareFoodShoppingWidget(ctx context.Context, request gen.ShareFoodShoppingWidgetRequestObject) (gen.ShareFoodShoppingWidgetResponseObject, error) {
+	principal, ok := h.principalID(ctx)
+	if !ok {
+		return gen.ShareFoodShoppingWidget401JSONResponse{UnauthorizedJSONResponse: unauthorizedFood()}, nil
+	}
+	if request.Body == nil {
+		return gen.ShareFoodShoppingWidget400JSONResponse(errorPayload(codeBadRequest, msgBadRequest)), nil
+	}
+	out, err := h.deps.Food.ShareShoppingWidget(ctx, principal, request.Id,
+		planWeekParam(request.Body.Week), string(request.Body.Audience))
+	if err != nil {
+		switch status, code, message := pantryFailure(err); status {
+		case http.StatusBadRequest:
+			return gen.ShareFoodShoppingWidget400JSONResponse(errorPayload(code, message)), nil
+		case http.StatusNotFound:
+			return gen.ShareFoodShoppingWidget404JSONResponse{NotFoundJSONResponse: notFoundFoodCode(code, message)}, nil
+		}
+		return nil, err
+	}
+	return gen.ShareFoodShoppingWidget200JSONResponse(gen.FoodShoppingWidgetResult{
+		Empty: out.Empty, Reached: out.Reached, Unreached: append([]string{}, out.Unreached...),
+		Unavailable: out.Unavailable,
 	}), nil
 }

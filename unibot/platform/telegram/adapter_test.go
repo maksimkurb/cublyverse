@@ -25,24 +25,68 @@ type apiCall struct {
 
 // fakeBotAPI answers Telegram Bot API methods and records the calls.
 type fakeBotAPI struct {
-	mu     sync.Mutex
-	calls  []apiCall
-	fail   map[string]bool
-	server *httptest.Server
+	mu       sync.Mutex
+	calls    []apiCall
+	fail     map[string]bool
+	failText map[string]string
+	files    map[string][]byte
+	getFiles map[string]map[string]any
+	server   *httptest.Server
 }
 
 func newFakeBotAPI(t *testing.T) *fakeBotAPI {
 	t.Helper()
-	api := &fakeBotAPI{fail: map[string]bool{}}
+	api := &fakeBotAPI{
+		fail:     map[string]bool{},
+		failText: map[string]string{},
+		files:    map[string][]byte{},
+		getFiles: map[string]map[string]any{},
+	}
 	server := httptest.NewServer(api)
 	t.Cleanup(server.Close)
 	api.server = server
 	return api
 }
 
+// setMedia makes getFile answer fileID with filePath and size.
+func (a *fakeBotAPI) setMedia(fileID, filePath string, size int64) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.getFiles[fileID] = map[string]any{
+		"file_id":   fileID,
+		"file_path": filePath,
+		"file_size": size,
+	}
+}
+
+// setFile serves data on the Bot API file endpoint for filePath.
+func (a *fakeBotAPI) setFile(filePath string, data []byte) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.files["/"+strings.TrimPrefix(filePath, "/")] = append([]byte(nil), data...)
+}
+
 func (a *fakeBotAPI) serverURL() string { return a.server.URL }
 
 func (a *fakeBotAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if r.Method == http.MethodGet {
+		a.mu.Lock()
+		var data []byte
+		found := false
+		for suffix, file := range a.files {
+			if strings.HasSuffix(r.URL.Path, suffix) {
+				data, found = file, true
+				break
+			}
+		}
+		a.mu.Unlock()
+		if !found {
+			http.NotFound(w, r)
+			return
+		}
+		_, _ = w.Write(data)
+		return
+	}
 	method := path.Base(r.URL.Path)
 	var body map[string]any
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
@@ -51,19 +95,33 @@ func (a *fakeBotAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	a.mu.Lock()
 	shouldFail := a.fail[method]
+	description := a.failText[method]
 	a.calls = append(a.calls, apiCall{method: method, body: body})
 	a.mu.Unlock()
 
 	w.Header().Set("Content-Type", "application/json")
-	if shouldFail {
-		_, _ = w.Write([]byte(`{"ok":false,"description":"method is not available"}`))
+	if shouldFail || description != "" {
+		if description == "" {
+			description = "method is not available"
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "description": description})
 		return
 	}
 	switch method {
 	case "getUpdates":
 		_, _ = w.Write([]byte(`{"ok":true,"result":[]}`))
-	case "sendMessage", "editMessageText":
+	case "sendMessage", "editMessageText", "sendWidget":
 		_, _ = w.Write([]byte(`{"ok":true,"result":{"message_id":100,"chat":{"id":42,"type":"private"}}}`))
+	case "getFile":
+		fileID, _ := body["file_id"].(string)
+		a.mu.Lock()
+		result, ok := a.getFiles[fileID]
+		a.mu.Unlock()
+		if !ok {
+			_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "description": "file not found"})
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "result": result})
 	default:
 		_, _ = w.Write([]byte(`{"ok":true,"result":true}`))
 	}
@@ -73,6 +131,14 @@ func (a *fakeBotAPI) setFailure(method string) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.fail[method] = true
+}
+
+// setFailureText makes the method fail with a specific description, like
+// Telegram's "message is not modified".
+func (a *fakeBotAPI) setFailureText(method, description string) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.failText[method] = description
 }
 
 func (a *fakeBotAPI) callsOf(method string) []apiCall {
@@ -495,6 +561,129 @@ func TestCommandParsing(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestTypingSendsChatAction checks the Telegram typing capability:
+// sendChatAction with action=typing for true, and no call for false (Telegram
+// has no cancel call).
+func TestTypingSendsChatAction(t *testing.T) {
+	api := newFakeBotAPI(t)
+	adapter := newTestAdapter(t, api, nil)
+	ctx := context.Background()
+	if err := adapter.Typing(ctx, privateAddress(), true); err != nil {
+		t.Fatalf("Typing(true): %v", err)
+	}
+	call := api.waitForCall(t, "sendChatAction")
+	if call.body["action"] != "typing" {
+		t.Errorf("action = %v, want typing", call.body["action"])
+	}
+	if call.body["chat_id"] != float64(42) {
+		t.Errorf("chat_id = %v, want 42", call.body["chat_id"])
+	}
+	if err := adapter.Typing(ctx, privateAddress(), false); err != nil {
+		t.Fatalf("Typing(false): %v", err)
+	}
+	if calls := api.callsOf("sendChatAction"); len(calls) != 1 {
+		t.Errorf("sendChatAction calls = %d, want 1", len(calls))
+	}
+}
+
+// TestVoiceMessageDownloadsAudio covers Telegram voice notes: getFile resolves
+// the path and the OGG/Opus bytes land in IncomingMessage.Audio.
+func TestVoiceMessageDownloadsAudio(t *testing.T) {
+	api := newFakeBotAPI(t)
+	adapter := newTestAdapter(t, api, nil)
+	audio := []byte("opus-voice-bytes")
+	api.setMedia("voice-file-1", "voice/file_1.ogg", int64(len(audio)))
+	api.setFile("voice/file_1.ogg", audio)
+
+	adapter.handleUpdate(context.Background(), tgUpdate{Message: &tgMessage{
+		MessageID: 7,
+		From:      &tgUser{ID: 42},
+		Chat:      tgChat{ID: 42, Type: "private"},
+		Voice:     &tgMedia{FileID: "voice-file-1", FileSize: int64(len(audio))},
+	}})
+
+	select {
+	case event := <-adapter.Events():
+		if event.Kind != unibot.EventMessage || event.Message == nil || event.Message.Audio == nil {
+			t.Fatalf("event = %+v, want an audio message", event)
+		}
+		got := event.Message.Audio
+		if string(got.Data) != string(audio) {
+			t.Errorf("audio data = %q, want %q", got.Data, audio)
+		}
+		if got.MIMEType != "audio/ogg" {
+			t.Errorf("mime = %q, want audio/ogg", got.MIMEType)
+		}
+		if got.TooLarge {
+			t.Error("small voice note marked too large")
+		}
+		if event.Message.Text != "" || event.Message.Command != nil {
+			t.Errorf("voice message text/command = %q/%+v, want empty", event.Message.Text, event.Message.Command)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("voice message produced no event")
+	}
+}
+
+// TestAudioAttachmentAndLimits covers Telegram audio files: the declared MIME
+// and filename survive, an oversized file is not downloaded and a failed
+// getFile still emits the message with an empty Audio.
+func TestAudioAttachmentAndLimits(t *testing.T) {
+	t.Run("audio file", func(t *testing.T) {
+		api := newFakeBotAPI(t)
+		adapter := newTestAdapter(t, api, nil)
+		audio := []byte("mp3-bytes")
+		api.setMedia("audio-1", "music/song.mp3", int64(len(audio)))
+		api.setFile("music/song.mp3", audio)
+		adapter.handleUpdate(context.Background(), tgUpdate{Message: &tgMessage{
+			MessageID: 8,
+			From:      &tgUser{ID: 42},
+			Chat:      tgChat{ID: 42, Type: "private"},
+			Audio:     &tgMedia{FileID: "audio-1", MimeType: "audio/mpeg", FileName: "song.mp3", FileSize: int64(len(audio))},
+		}})
+		event := <-adapter.Events()
+		if event.Message == nil || event.Message.Audio == nil {
+			t.Fatalf("event = %+v, want audio", event)
+		}
+		if event.Message.Audio.MIMEType != "audio/mpeg" || event.Message.Audio.FileName != "song.mp3" || string(event.Message.Audio.Data) != string(audio) {
+			t.Errorf("audio = %+v, want declared mime, name and bytes", event.Message.Audio)
+		}
+	})
+	t.Run("too large", func(t *testing.T) {
+		api := newFakeBotAPI(t)
+		adapter := newTestAdapter(t, api, nil)
+		adapter.handleUpdate(context.Background(), tgUpdate{Message: &tgMessage{
+			MessageID: 9,
+			From:      &tgUser{ID: 42},
+			Chat:      tgChat{ID: 42, Type: "private"},
+			Voice:     &tgMedia{FileID: "voice-big", FileSize: unibot.MaxIncomingAudioBytes + 1},
+		}})
+		event := <-adapter.Events()
+		got := event.Message.Audio
+		if got == nil || !got.TooLarge || len(got.Data) != 0 {
+			t.Fatalf("audio = %+v, want TooLarge without data", got)
+		}
+		if calls := api.callsOf("getFile"); len(calls) != 0 {
+			t.Errorf("getFile called %d times for an oversized file, want 0", len(calls))
+		}
+	})
+	t.Run("download failed", func(t *testing.T) {
+		api := newFakeBotAPI(t)
+		adapter := newTestAdapter(t, api, nil)
+		adapter.handleUpdate(context.Background(), tgUpdate{Message: &tgMessage{
+			MessageID: 10,
+			From:      &tgUser{ID: 42},
+			Chat:      tgChat{ID: 42, Type: "private"},
+			Voice:     &tgMedia{FileID: "missing", FileSize: 10},
+		}})
+		event := <-adapter.Events()
+		got := event.Message.Audio
+		if got == nil || got.TooLarge || len(got.Data) != 0 {
+			t.Fatalf("audio = %+v, want an audio without data", got)
+		}
+	})
 }
 
 // TestStartPublishesMenu covers M2-5: setMyCommands and setChatMenuButton run

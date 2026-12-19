@@ -20,7 +20,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"sort"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -35,6 +37,12 @@ const textProposalErrorNote = "Не получилось оформить пре
 // textToolErrorNote is the same visible note for a search/regenerate block
 // that stayed malformed or unterminated after the bounded tool rounds.
 const textToolErrorNote = "Не получилось подобрать рецепты: ассистент прислал запрос в непонятном виде. Ничего не записано — попробуйте ещё раз."
+
+// textEmptyAnswerRetryNote is the ephemeral follow-up sent once when a
+// reasoning model ends a turn without any visible text or tool call (for
+// example a provider that streams only reasoning_content or returns a
+// native tool call instead of the text protocol).
+const textEmptyAnswerRetryNote = "Твой предыдущий ответ пришёл пустым. Ответь пользователю коротко по-русски текстом; если нужно действие или данные, вызови инструмент предусмотренным способом."
 
 // Bounds of the text-protocol tool loop of one user turn.
 const (
@@ -84,6 +92,8 @@ planner_instructions в снимке (prefs) — пожелания семьи �
 		base += "\nЭкран «Рецепты»: ответы про рецепты из снимка; feedback-операции — только когда прямо просят оценить или отметить."
 	case VoiceScreenCook:
 		base += "\nЭкран готовки: ответы про открытый рецепт и его шаги из снимка; feedback — только по прямой просьбе."
+	case VoiceScreenChat:
+		base += "\nЭкран «chat» (голосовое сообщение боту): экрана нет, намерение определяй по формулировке; если неясно, что менять, задай один короткий уточняющий вопрос текстом и ничего не предлагай."
 	}
 	if strings.TrimSpace(snapshot) != "" {
 		base += "\nСнимок экрана:\n" + snapshot
@@ -96,8 +106,13 @@ type textAnswer struct {
 	visible          string
 	blocks           []textBlock
 	unterminatedKind string // "" when every block closed
-	messageID        string
-	textStarted      bool
+	// toolCalls are structured OpenAI tool calls emitted despite the text
+	// protocol (some gateways expose server-side toolsets to the model).
+	// They are executed like fenced tool blocks.
+	toolCalls    []voiceRoundToolCall
+	finishReason string
+	messageID    string
+	textStarted  bool
 }
 
 // proposalsOf returns the proposal-block payloads of the answer.
@@ -162,8 +177,12 @@ func (s *Service) runTextDialogTurn(ctx context.Context, conv *voiceConversation
 	// emitted to the user. correctionUsed allows the one proposal
 	// correction round of the original text protocol.
 	var extra []agent.Message
+	if pending := conv.pendingProposalMessage(); pending != nil {
+		extra = append(extra, *pending)
+	}
 	toolRounds := 0
 	correctionUsed := false
+	emptyRetries := 0
 	noteFor := func(ans *textAnswer) string {
 		if ans.unterminatedKind == textBlockSearch || ans.unterminatedKind == textBlockRegenerate {
 			return textToolErrorNote
@@ -194,7 +213,15 @@ func (s *Service) runTextDialogTurn(ctx context.Context, conv *voiceConversation
 				toolBlocks = append(toolBlocks, b)
 			}
 		}
-		empty := strings.TrimSpace(ans.visible) == "" && len(ans.blocks) == 0 && !ans.unterminated()
+		toolBlocks = append(toolBlocks, nativeFoodToolBlocks(ans.toolCalls)...)
+		empty := strings.TrimSpace(ans.visible) == "" && len(ans.blocks) == 0 && len(ans.toolCalls) == 0 && !ans.unterminated()
+		if empty && emptyRetries == 0 {
+			// Reasoning-only or truncated empty answer: one ephemeral nudge
+			// before giving up with agent_invalid.
+			emptyRetries++
+			extra = append(extra, agent.Message{Role: "user", Content: textEmptyAnswerRetryNote})
+			continue
+		}
 		if empty && toolRounds == 0 && !correctionUsed {
 			err := voiceErr(VoiceAgentDis)
 			emitRunError(emit, err)
@@ -261,7 +288,7 @@ func (s *Service) runTextDialogTurn(ctx context.Context, conv *voiceConversation
 		endText(ans)
 		conv.appendMessage(agent.Message{Role: "assistant", Content: ans.visible})
 		conv.appendMessage(agent.Message{Role: "user", Content: "[Предложение создано и показано пользователю карточкой; изменения запишутся, только когда он нажмёт «Принять».]"})
-		emit(VoiceDialogEvent{Type: EventCustom, Name: CustomProposal, Value: proposal})
+		s.presentVoiceProposal(ctx, conv, proposal, emit)
 		return finish()
 	}
 }
@@ -293,7 +320,7 @@ func (s *Service) executeTextToolBlocks(ctx context.Context, conv *voiceConversa
 		result, proposal := run()
 		emit(VoiceDialogEvent{Type: EventToolCallEnd, ToolCallID: id, ToolName: name, RunID: runID})
 		if proposal != nil {
-			emit(VoiceDialogEvent{Type: EventCustom, Name: CustomProposal, Value: *proposal})
+			s.presentVoiceProposal(ctx, conv, *proposal, emit)
 		}
 		return result
 	}
@@ -419,9 +446,42 @@ func (c *voiceConversation) textHistory(snapshotMsg *agent.Message) []agent.Mess
 	return out
 }
 
+// nativeFoodToolBlocks maps structured OpenAI tool calls emitted in the
+// text protocol to the equivalent fenced tool blocks of the food screens.
+func nativeFoodToolBlocks(calls []voiceRoundToolCall) []textBlock {
+	var out []textBlock
+	for _, tc := range calls {
+		args := string(tc.Arguments)
+		if strings.TrimSpace(args) == "" || !json.Valid(tc.Arguments) {
+			args = "{}"
+		}
+		switch tc.Name {
+		case "food_recipe_search":
+			out = append(out, textBlock{Kind: textBlockSearch, Payload: args})
+		case "food_plan_regenerate_day":
+			out = append(out, textBlock{Kind: textBlockRegenerate, Payload: args})
+		case "food_propose":
+			var payload struct {
+				Ops      json.RawMessage `json:"ops"`
+				Memories json.RawMessage `json:"memories"`
+			}
+			if err := json.Unmarshal(tc.Arguments, &payload); err == nil {
+				raw, _ := json.Marshal(map[string]json.RawMessage{
+					"ops":      payload.Ops,
+					"memories": payload.Memories,
+				})
+				out = append(out, textBlock{Kind: textBlockProposal, Payload: string(raw)})
+			}
+		}
+	}
+	return out
+}
+
 // collectTextDialogAnswer streams one text answer (or falls back to one-shot
 // Complete), emitting text/reasoning events with proposal blocks filtered
-// out. The caller ends the text message so an error note can still join it.
+// out. Structured OpenAI tool calls are kept in ans.toolCalls so callers can
+// execute them like fenced tools; the caller ends the text message so an
+// error note can still join it.
 func (s *Service) collectTextDialogAnswer(ctx context.Context, messages []agent.Message, runID string, emit func(VoiceDialogEvent)) (*textAnswer, error) {
 	ans := &textAnswer{messageID: uuid.NewString()}
 	filter := &toolFenceFilter{}
@@ -437,18 +497,63 @@ func (s *Service) collectTextDialogAnswer(ctx context.Context, messages []agent.
 		visible.WriteString(text)
 		emit(VoiceDialogEvent{Type: EventTextContent, MessageID: ans.messageID, Delta: text, RunID: runID})
 	}
+	type toolAcc struct{ id, name, args string }
+	var accs map[int]*toolAcc
+	var order []int
+	flushTools := func() []voiceRoundToolCall {
+		sort.Ints(order)
+		out := make([]voiceRoundToolCall, 0, len(order))
+		for _, idx := range order {
+			a := accs[idx]
+			if a == nil {
+				continue
+			}
+			id := a.id
+			if id == "" {
+				id = fmt.Sprintf("call_%d_%d", idx, time.Now().UnixNano()%100000)
+			}
+			args := json.RawMessage(a.args)
+			if len(bytes.TrimSpace(args)) == 0 || !json.Valid(args) {
+				args = json.RawMessage(`{}`)
+			}
+			out = append(out, voiceRoundToolCall{ID: id, Name: a.name, Arguments: args})
+		}
+		return out
+	}
+	reasoningEmitted := false
 	req := agent.ChatRequest{Messages: messages}
 	if chat, ok := s.voiceChat.(streamChat); ok {
 		if deltas, err := chat.StreamComplete(ctx, req); err == nil {
 			got := false
+			accs = map[int]*toolAcc{}
 			for delta := range deltas {
 				if delta.Reasoning != "" {
 					got = true
+					reasoningEmitted = true
 					emit(VoiceDialogEvent{Type: EventCustom, Name: CustomReasoning, Value: map[string]string{"delta": delta.Reasoning}, RunID: runID})
 				}
 				if delta.Content != "" {
 					got = true
 					emitVisible(filter.Push(delta.Content))
+				}
+				if delta.ToolName != "" || delta.ToolArgsDelta != "" || delta.ToolID != "" {
+					got = true
+					a := accs[delta.ToolIndex]
+					if a == nil {
+						a = &toolAcc{}
+						accs[delta.ToolIndex] = a
+						order = append(order, delta.ToolIndex)
+					}
+					if delta.ToolID != "" {
+						a.id = delta.ToolID
+					}
+					if delta.ToolName != "" {
+						a.name = delta.ToolName
+					}
+					a.args += delta.ToolArgsDelta
+				}
+				if delta.FinishReason != "" {
+					ans.finishReason = delta.FinishReason
 				}
 				if ctx.Err() != nil {
 					ans.visible = visible.String()
@@ -460,7 +565,8 @@ func (s *Service) collectTextDialogAnswer(ctx context.Context, messages []agent.
 			ans.visible = visible.String()
 			ans.blocks = blocks
 			ans.unterminatedKind = unterminatedKind
-			if got && (ans.visible != "" || len(blocks) > 0 || unterminatedKind != "") {
+			ans.toolCalls = flushTools()
+			if got && (ans.visible != "" || len(blocks) > 0 || unterminatedKind != "" || len(ans.toolCalls) > 0) {
 				return ans, nil
 			}
 			if ctx.Err() != nil {
@@ -470,6 +576,12 @@ func (s *Service) collectTextDialogAnswer(ctx context.Context, messages []agent.
 			filter = &toolFenceFilter{}
 			visible.Reset()
 			ans.textStarted = false
+			ans.blocks = nil
+			ans.unterminatedKind = ""
+			ans.toolCalls = nil
+			ans.finishReason = ""
+			accs = nil
+			order = nil
 		}
 	}
 	resp, err := s.voiceChat.Complete(ctx, req)
@@ -477,12 +589,27 @@ func (s *Service) collectTextDialogAnswer(ctx context.Context, messages []agent.
 		ans.visible = visible.String()
 		return ans, voiceErr(VoiceAgentFail)
 	}
+	if resp.Reasoning != "" && !reasoningEmitted {
+		emit(VoiceDialogEvent{Type: EventCustom, Name: CustomReasoning, Value: map[string]string{"delta": resp.Reasoning}, RunID: runID})
+	}
+	ans.finishReason = resp.FinishReason
 	emitVisible(filter.Push(resp.Content))
 	tail, blocks, unterminatedKind := filter.Finish()
 	emitVisible(tail)
 	ans.visible = visible.String()
 	ans.blocks = blocks
 	ans.unterminatedKind = unterminatedKind
+	for i, tc := range resp.ToolCalls {
+		id := tc.ID
+		if id == "" {
+			id = fmt.Sprintf("call_%d_%d", i, time.Now().UnixNano()%100000)
+		}
+		args := tc.Arguments
+		if len(bytes.TrimSpace(args)) == 0 || !json.Valid(args) {
+			args = json.RawMessage(`{}`)
+		}
+		ans.toolCalls = append(ans.toolCalls, voiceRoundToolCall{ID: id, Name: tc.Name, Arguments: args})
+	}
 	return ans, nil
 }
 

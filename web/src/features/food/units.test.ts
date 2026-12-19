@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import vectors from "../../../../internal/features/food/units/testdata/vectors.json";
-import { format, formatMass, formatWithGrams, grams, parse, plural, scale, type Amount } from "./units";
+import { format, formatMass, formatQtyUnit, formatWithGrams, grams, parse, plural, scale, type Amount } from "./units";
 
 // The same file is checked by the Go test in internal/features/food/units.
 interface ParseVector {
@@ -69,5 +69,24 @@ describe("robustness", () => {
       format(scale(a, 2), false);
       formatWithGrams(a, true, 5, 1);
     }
+  });
+});
+
+describe("formatQtyUnit", () => {
+  it.each([
+    [25, "g", "25 г"],
+    [133.33, "g", "130 г"],
+    [450, "g", "450 г"],
+    [500, "g", "0,5 кг"],
+    [1000, "g", "1 кг"],
+    [1016.67, "g", "1,02 кг"],
+    [500, "ml", "0,5 л"],
+    [1000, "ml", "1 л"],
+    [2, "kg", "2 кг"],
+    [0.25, "kg", "250 г"],
+    [3, "pcs", "3 шт"],
+    [1.333, "", "1,33"],
+  ])("%s %s -> %s", (qty, unit, want) => {
+    expect(formatQtyUnit(qty, unit)).toBe(want);
   });
 });

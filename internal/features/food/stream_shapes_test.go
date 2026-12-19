@@ -51,7 +51,7 @@ func TestStreamShapesMatchREST(t *testing.T) {
 		Lines: []food.ShoppingLine{{
 			ProductKey: "ing:1", Name: "Свёкла", Aisle: "produce", AisleName: "Овощи",
 			Qty: ptr(450.0), Unit: "г",
-			Sources:   []food.ShoppingSource{{RecipeID: "recipe-1", Title: "Борщ"}},
+			Sources:   []food.ShoppingSource{{RecipeID: "recipe-1", Title: "Борщ", Day: "2026-12-14"}},
 			Manual:    []food.ShoppingManualPart{{ID: "manual-1", Name: "Хлеб", AddedByName: "Аня", Origin: "manual"}},
 			BoughtQty: ptr(450.0), BoughtUnit: "г",
 		}},

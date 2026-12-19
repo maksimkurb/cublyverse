@@ -36,6 +36,12 @@ type Service struct {
 	workspaces *workspace.Service
 	notifier   Notifier
 	delivery   Delivery
+	// widgetDelivery sends and updates Telegram HTML widgets of the shopping
+	// list. It is optional: without it the text share still works.
+	widgetDelivery WidgetDelivery
+	// widgetSync tracks the background widget pushes so tests can wait for
+	// them before closing the database.
+	widgetSync sync.WaitGroup
 	// webAppURL is the absolute WebApp root ("https://host/app/") used by the
 	// «Открыть» button of proposal bot messages. Empty means no link button:
 	// the message still lists the changes.
@@ -51,6 +57,10 @@ type Service struct {
 	// voiceToolsProtocol selects the dialog tool protocol ("text" default
 	// or "openai", FOOD_AGENT_TOOLS); empty reads as text.
 	voiceToolsProtocol string
+	// voiceModules supplies the MCP-backed tools and screen context of the
+	// other WebApp modules (reminders, craft, profile). Nil leaves those
+	// screens unavailable while food voice keeps working.
+	voiceModules VoiceModuleAssistant
 	// voiceAuto* cache the "auto" probe (useOpenAITools).
 	voiceAutoMu     sync.Mutex
 	voiceAutoKnown  bool
@@ -62,11 +72,18 @@ type Service struct {
 	// ready-made swap options triggered by week reads (swap.go).
 	swapBackfillMu       sync.Mutex
 	swapBackfillInFlight map[string]bool
+	// livekit holds the server-side LiveKit SFU settings of the live voice
+	// sheet (URL, key, secret and dispatch agent). Unconfigured keeps
+	// /food/voice/livekit answering voice_disabled.
+	livekit LiveKitConfig
 	// Voice dialog conversations (WebSocket flow): in-memory histories
 	// keyed by conversation id, one open dialog per user. Guarded by
 	// voiceDialogsMu; entries expire after VoiceDialogTTL of idleness.
 	voiceDialogsMu sync.Mutex
 	voiceDialogs   map[string]*voiceConversation
+	// voiceDialogTokens maps the internal worker token of a LiveKit room to
+	// its dialog id. Bound to the dialog lifetime like the map above.
+	voiceDialogTokens map[string]string
 	// planner is the agent client for Hermes-assisted week planning (the
 	// «ИИ-планировщик» pref). Nil (or unconfigured) means generation stays
 	// purely deterministic. It carries its own, longer timeout.

@@ -92,7 +92,7 @@ func TestSearchRecipesCriteria(t *testing.T) {
 func TestProposeRegenerateDay(t *testing.T) {
 	f := newPlanFixture(t)
 	ctx := context.Background()
-	friday := "2026-12-18"
+	monday, friday := upcomingPlanDates()
 	f.put(t, friday, "lunch", "borsch")
 
 	proposal, err := f.svc.ProposeRegenerateDay(ctx, f.owner, f.space, friday, "voice", nil)
@@ -108,7 +108,7 @@ func TestProposeRegenerateDay(t *testing.T) {
 		}
 	}
 	// Nothing is written before the person accepts.
-	plan, err := f.svc.WeekPlan(ctx, f.owner, f.space, "2026-12-14")
+	plan, err := f.svc.WeekPlan(ctx, f.owner, f.space, monday)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -125,7 +125,7 @@ func TestProposeRegenerateDay(t *testing.T) {
 	if applied.Status != "applied" {
 		t.Fatalf("applied = %+v, want applied", applied)
 	}
-	plan, err = f.svc.WeekPlan(ctx, f.owner, f.space, "2026-12-14")
+	plan, err = f.svc.WeekPlan(ctx, f.owner, f.space, monday)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -144,7 +144,7 @@ func TestProposeRegenerateDay(t *testing.T) {
 func TestProposeRegenerateDayStale(t *testing.T) {
 	f := newPlanFixture(t)
 	ctx := context.Background()
-	friday := "2026-12-18"
+	monday, friday := upcomingPlanDates()
 	f.put(t, friday, "dinner", "plov")
 
 	proposal, err := f.svc.ProposeRegenerateDay(ctx, f.owner, f.space, friday, "voice", nil)
@@ -155,7 +155,7 @@ func TestProposeRegenerateDayStale(t *testing.T) {
 	changed := false
 	for _, op := range proposal.Ops {
 		if op.Slot != nil && *op.Slot == "dinner" {
-			entry := weekEntry(t, f, "2026-12-14", friday, "dinner")
+			entry := weekEntry(t, f, monday, friday, "dinner")
 			if _, err := f.svc.SetPlanSlot(ctx, f.owner, f.space, friday, "dinner", f.recipes["borsch"], nil, &entry.Version, false, nil); err != nil {
 				t.Fatal(err)
 			}

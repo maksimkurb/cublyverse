@@ -153,3 +153,27 @@ On start the adapter publishes `setMyCommands` (scope `all_private_chats`,
 `language_code=ru`) and a `web_app` `setChatMenuButton` when a WebApp URL is
 configured. Both calls are best effort: failures are logged and do not fail the
 start.
+
+## 12. Incoming audio
+
+`IncomingMessage.Audio` carries a downloaded voice note or audio attachment:
+`MIMEType`, `FileName`, `Data` and `TooLarge`. The Telegram adapter resolves
+`voice`/`audio` through `getFile` and fetches the Bot API file; the Matrix
+adapter downloads `m.audio` and audio `m.file`, decrypting `EncryptedFile`
+content with the crypto client. Downloads are bounded by
+`MaxIncomingAudioBytes` (2 MB): an oversized file is published as `TooLarge`
+with no data, a failed download keeps `Audio` with empty `Data`, and audio
+messages never carry a parsed slash command. Feature code reads only `unibot`
+types, never platform packages.
+
+## 13. Typing indicator
+
+`TypingIndicator` is an optional transport capability: `Typing(ctx, address,
+typing bool) error` shows or clears the "typing..." status. Telegram implements
+it with `sendChatAction` (`action: typing`; `false` is a no-op, the action
+expires after about 5 seconds); Matrix uses `PUT /rooms/{roomId}/typing/{userId}`
+with a 5-second timeout and clears with `typing: false`. `Context.StartTyping`
+sends the first mark synchronously, refreshes it every
+`RuntimeConfig.TypingRefreshInterval` (default 4 seconds) until the handler
+calls the returned stop function or its context ends, then clears it where
+supported. Transports without the interface ignore the call.

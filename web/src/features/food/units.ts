@@ -312,6 +312,30 @@ export function unitShort(code: string): string {
   return def.short === "" ? code : def.short;
 }
 
+const ruQty = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 2 });
+
+/**
+ * Display text of a quantity with a unit. Mass and volume are rounded for
+ * reading («133,33 г» → «130 г») and switch to kg/l from half a unit
+ * («500 г» → «0,5 кг», «1000 мл» → «1 л»); other units keep two decimals.
+ */
+export function formatQtyUnit(qty: number, unit: string | null | undefined): string {
+  const trimmed = (unit ?? "").trim();
+  const code = trimmed === "" ? "" : (lookupUnit(trimmed) ?? trimmed);
+  const def = byCode.get(code);
+  if (def && def.dim !== "count" && qty > 0) {
+    const base = roundMass((def.base as number) * qty);
+    const small = def.dim === "volume" ? "ml" : "g";
+    if (base >= 500) {
+      return `${ruQty.format(base / 1000)} ${unitShort(small === "ml" ? "l" : "kg")}`;
+    }
+    return `${ruQty.format(base)} ${unitShort(small)}`;
+  }
+  const shown = unitShort(code);
+  const num = ruQty.format(Math.round(qty * 100) / 100);
+  return shown !== "" ? `${num} ${shown}` : num;
+}
+
 /** Unit codes of the segmented picker: the common five. */
 export const UNIT_CODES = ["g", "kg", "ml", "l", "pcs"] as const;
 

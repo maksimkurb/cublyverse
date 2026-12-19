@@ -610,7 +610,8 @@ func (s *Service) GetProposal(ctx context.Context, userID, workspaceID, proposal
 func (s *Service) enrichProposalOps(ctx context.Context, userID, workspaceID string, wid pgtype.UUID, ops []ProposalOp) []ProposalOp {
 	out := make([]ProposalOp, len(ops))
 	copy(out, ops)
-	shoppingByWeek := map[string][]ShoppingLine{}
+	var shoppingLines []ShoppingLine
+	shoppingLoaded := false
 	for i := range out {
 		op := &out[i]
 		if op.Name != nil && strings.TrimSpace(*op.Name) != "" {
@@ -622,7 +623,13 @@ func (s *Service) enrichProposalOps(ctx context.Context, userID, workspaceID str
 			if key == "" {
 				continue
 			}
-			name := s.shoppingProductName(ctx, userID, workspaceID, wid, opString(op.Week), key, shoppingByWeek)
+			if !shoppingLoaded {
+				if list, err := s.ShoppingList(ctx, userID, workspaceID, ""); err == nil {
+					shoppingLines = list.Lines
+				}
+				shoppingLoaded = true
+			}
+			name := s.shoppingProductName(ctx, userID, workspaceID, wid, key, shoppingLines)
 			if name != "" {
 				v := name
 				out[i].Name = &v
@@ -645,19 +652,13 @@ func (s *Service) enrichProposalOps(ctx context.Context, userID, workspaceID str
 // shoppingProductName resolves a product_key to its display name: the
 // current shopping line first, then the reference ingredient, then the free
 // text of a name: key.
-func (s *Service) shoppingProductName(ctx context.Context, userID, workspaceID string, wid pgtype.UUID, week, key string, cache map[string][]ShoppingLine) string {
-	if week != "" {
-		lines, ok := cache[week]
-		if !ok {
-			if list, err := s.ShoppingList(ctx, userID, workspaceID, week); err == nil {
-				lines = list.Lines
-			}
-			cache[week] = lines
-		}
-		for _, l := range lines {
-			if l.ProductKey == key && l.Name != "" {
-				return l.Name
-			}
+func (s *Service) shoppingProductName(ctx context.Context, userID, workspaceID string, wid pgtype.UUID, key string, lines []ShoppingLine) string {
+	_ = userID
+	_ = workspaceID
+	_ = wid
+	for _, l := range lines {
+		if l.ProductKey == key && l.Name != "" {
+			return l.Name
 		}
 	}
 	if strings.HasPrefix(key, "ing:") {
@@ -683,7 +684,8 @@ func proposalFailure(code string, opIndex int, reason string) *ConflictError {
 
 // shoppingKeysOf returns the product keys of the computed shopping list.
 func (s *Service) shoppingKeysOf(ctx context.Context, userID, workspaceID, week string) (map[string]bool, error) {
-	list, err := s.ShoppingList(ctx, userID, workspaceID, week)
+	_ = week
+	list, err := s.ShoppingList(ctx, userID, workspaceID, "")
 	if err != nil {
 		return nil, err
 	}
@@ -973,7 +975,6 @@ func (s *Service) applyOpTx(ctx context.Context, q *db.Queries, wid, authorID, a
 		}
 		return map[string]bool{NotifyPlan: true}, nil, nil
 	case OpShopAdd:
-		monday, _ := parseShoppingWeek(*op.Week)
 		name := strings.TrimSpace(*op.Name)
 		var ing pgtype.UUID
 		if op.IngredientID != nil && *op.IngredientID != "" {
@@ -993,7 +994,6 @@ func (s *Service) applyOpTx(ctx context.Context, q *db.Queries, wid, authorID, a
 		}
 		if _, err := q.CreateFoodShoppingManual(ctx, db.CreateFoodShoppingManualParams{
 			ID: newUUID(), WorkspaceID: wid,
-			Week:         pgtype.Date{Time: monday, Valid: true},
 			IngredientID: ing, Name: name, Qty: op.Qty, Unit: unit,
 			AddedBy: applierID, Origin: manualOriginForProposal(source),
 		}); err != nil {
@@ -1002,8 +1002,8 @@ func (s *Service) applyOpTx(ctx context.Context, q *db.Queries, wid, authorID, a
 		// Adding by an accepted proposal is explicit: clear a hidden row or
 		// replaced total of the product so the line appears.
 		if _, err := q.DeleteFoodShoppingOverride(ctx, db.DeleteFoodShoppingOverrideParams{
-			WorkspaceID: wid, Week: pgtype.Date{Time: monday, Valid: true},
-			ProductKey: shoppingKeyOfManual(ing, name),
+			WorkspaceID: wid,
+			ProductKey:  shoppingKeyOfManual(ing, name),
 		}); err != nil {
 			return nil, nil, fmt.Errorf("clear shopping override: %w", err)
 		}
@@ -1017,20 +1017,18 @@ func (s *Service) applyOpTx(ctx context.Context, q *db.Queries, wid, authorID, a
 				u = &nu
 			}
 		}
-		monday, _ := parseShoppingWeek(*op.Week)
 		if _, err := q.UpsertFoodShoppingOverride(ctx, db.UpsertFoodShoppingOverrideParams{
-			WorkspaceID: wid, Week: pgtype.Date{Time: monday, Valid: true},
-			ProductKey: key, Qty: op.Qty, Unit: u, Hidden: false,
+			WorkspaceID: wid,
+			ProductKey:  key, Qty: op.Qty, Unit: u, Hidden: false,
 		}); err != nil {
 			return nil, nil, fmt.Errorf("upsert override: %w", err)
 		}
 		return map[string]bool{NotifyShopping: true}, nil, nil
 	case OpShopHide:
 		key, _ := checkProductKey(*op.ProductKey)
-		monday, _ := parseShoppingWeek(*op.Week)
 		if _, err := q.UpsertFoodShoppingOverride(ctx, db.UpsertFoodShoppingOverrideParams{
-			WorkspaceID: wid, Week: pgtype.Date{Time: monday, Valid: true},
-			ProductKey: key, Hidden: true,
+			WorkspaceID: wid,
+			ProductKey:  key, Hidden: true,
 		}); err != nil {
 			return nil, nil, fmt.Errorf("upsert override: %w", err)
 		}

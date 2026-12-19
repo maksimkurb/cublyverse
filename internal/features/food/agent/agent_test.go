@@ -265,3 +265,45 @@ func TestClientToolsProxyDetected(t *testing.T) {
 		})
 	}
 }
+
+func TestChatFinishReasonAndReasoning(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/chat/completions" {
+			http.NotFound(w, r)
+			return
+		}
+		_, _ = w.Write([]byte(`{"choices":[{"finish_reason":"length","message":{"content":"","reasoning_content":"думаю"}}]}`))
+	}))
+	defer srv.Close()
+	chat := NewChat(Config{BaseURL: srv.URL, Model: "m", Timeout: 5 * time.Second, Logger: discardLogger()})
+	resp, err := chat.Complete(context.Background(), ChatRequest{Messages: []Message{{Role: "user", Content: "hi"}}})
+	if err != nil {
+		t.Fatalf("Complete: %v", err)
+	}
+	if resp.FinishReason != "length" || resp.Reasoning != "думаю" {
+		t.Fatalf("response = %+v, want finish_reason length and reasoning", resp)
+	}
+
+	streamSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/chat/completions" {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "text/event-stream")
+		_, _ = w.Write([]byte("data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"length\"}]}\n\ndata: [DONE]\n\n"))
+	}))
+	defer streamSrv.Close()
+	deltas, err := NewChat(Config{BaseURL: streamSrv.URL, Model: "m", Timeout: 5 * time.Second, Logger: discardLogger()}).StreamComplete(context.Background(), ChatRequest{Messages: []Message{{Role: "user", Content: "hi"}}})
+	if err != nil {
+		t.Fatalf("StreamComplete: %v", err)
+	}
+	gotFinish := ""
+	for d := range deltas {
+		if d.FinishReason != "" {
+			gotFinish = d.FinishReason
+		}
+	}
+	if gotFinish != "length" {
+		t.Fatalf("stream finish reason = %q, want length", gotFinish)
+	}
+}

@@ -692,9 +692,10 @@ func TestVoiceDialogAutoProtocol(t *testing.T) {
 // food_plan_regenerate_day and the person sees the proposal card; nothing
 // is written until it is accepted.
 func TestVoiceDialogRegenerateDayToolLoop(t *testing.T) {
+	monday, friday := upcomingPlanDates()
 	chat := &dialogFakeChat{rounds: [][]agent.StreamDelta{
 		toolDelta("call_1", "food_recipe_search", `{"dish_type":"main","exclude_ingredients":["рыба"]}`),
-		toolDelta("call_2", "food_plan_regenerate_day", `{"day":"2026-12-18"}`),
+		toolDelta("call_2", "food_plan_regenerate_day", `{"day":"`+friday+`"}`),
 		{{Content: "Переделала пятницу, посмотрите карточку."}},
 	}}
 	f := dialogFixture(t, chat)
@@ -740,17 +741,17 @@ func TestVoiceDialogRegenerateDayToolLoop(t *testing.T) {
 		t.Fatalf("proposal ops empty: %+v", proposal.Ops)
 	}
 	for _, op := range proposal.Ops {
-		if op.Op != food.OpPlanSet || op.Day == nil || *op.Day != "2026-12-18" {
-			t.Fatalf("regen op = %+v, want plan.set for 2026-12-18", op)
+		if op.Op != food.OpPlanSet || op.Day == nil || *op.Day != friday {
+			t.Fatalf("regen op = %+v, want plan.set for %s", op, friday)
 		}
 	}
 	// Nothing written before accept.
-	plan, err := f.food.WeekPlan(ctx, f.owner, f.space, "2026-12-14")
+	plan, err := f.food.WeekPlan(ctx, f.owner, f.space, monday)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, e := range plan.Entries {
-		if e.Day == "2026-12-18" {
+		if e.Day == friday {
 			t.Fatalf("plan written before accept: %+v", e)
 		}
 	}
@@ -758,13 +759,13 @@ func TestVoiceDialogRegenerateDayToolLoop(t *testing.T) {
 	if _, err := f.food.ResolveVoiceProposal(ctx, f.owner, f.space, proposal.ID, nil, nil); err != nil {
 		t.Fatal(err)
 	}
-	plan, err = f.food.WeekPlan(ctx, f.owner, f.space, "2026-12-14")
+	plan, err = f.food.WeekPlan(ctx, f.owner, f.space, monday)
 	if err != nil {
 		t.Fatal(err)
 	}
 	found := false
 	for _, e := range plan.Entries {
-		if e.Day == "2026-12-18" {
+		if e.Day == friday {
 			found = true
 		}
 	}
@@ -885,8 +886,9 @@ func TestVoiceTextDialogSearchThenProposal(t *testing.T) {
 // disliked day through the same handle as the OpenAI tool and shows the
 // proposal card while the model explains in text.
 func TestVoiceTextDialogRegenerateBlock(t *testing.T) {
+	monday, friday := upcomingPlanDates()
 	chat := &dialogFakeChat{rounds: [][]agent.StreamDelta{
-		contentDeltas("Перестрою пятницу.\n```regenerate\n{\"day\":\"2026-12-18\"}\n```"),
+		contentDeltas("Перестрою пятницу.\n```regenerate\n{\"day\":\"" + friday + "\"}\n```"),
 		contentDeltas("Готово, посмотрите карточку."),
 	}}
 	f := textDialogFixture(t, chat)
@@ -915,20 +917,20 @@ func TestVoiceTextDialogRegenerateBlock(t *testing.T) {
 		t.Fatalf("proposal = %+v, want the rebuilt day card", p)
 	}
 	for _, op := range p.Ops {
-		if op.Op != food.OpPlanSet || op.Day == nil || *op.Day != "2026-12-18" {
-			t.Fatalf("regen op = %+v, want plan.set for 2026-12-18", op)
+		if op.Op != food.OpPlanSet || op.Day == nil || *op.Day != friday {
+			t.Fatalf("regen op = %+v, want plan.set for %s", op, friday)
 		}
 	}
 	if _, err := f.food.ResolveVoiceProposal(ctx, f.owner, f.space, p.ID, nil, nil); err != nil {
 		t.Fatalf("accept: %v", err)
 	}
-	plan, err := f.food.WeekPlan(ctx, f.owner, f.space, "2026-12-14")
+	plan, err := f.food.WeekPlan(ctx, f.owner, f.space, monday)
 	if err != nil {
 		t.Fatal(err)
 	}
 	found := false
 	for _, e := range plan.Entries {
-		if e.Day == "2026-12-18" {
+		if e.Day == friday {
 			found = true
 		}
 	}
@@ -973,5 +975,100 @@ func TestVoiceTextDialogMalformedSearchCorrected(t *testing.T) {
 	}
 	if types := eventTypes(events); types[len(types)-1] != "RUN_FINISHED" {
 		t.Errorf("last event = %s, want RUN_FINISHED", types[len(types)-1])
+	}
+}
+
+// TestVoiceDialogToken: a LiveKit room dialog mints an unguessable token that
+// maps back to its conversation and becomes invalid on close.
+func TestVoiceDialogToken(t *testing.T) {
+	chat := &dialogFakeChat{rounds: [][]agent.StreamDelta{{{Content: "Хорошо."}}}}
+	f := textDialogFixture(t, chat)
+	ctx := context.Background()
+	sess, err := f.food.OpenLiveKitVoiceDialog(ctx, f.owner, f.space, "shop", f.monday, "", nil)
+	if err != nil {
+		t.Fatalf("OpenLiveKitVoiceDialog: %v", err)
+	}
+	if len(sess.Token) < 32 || sess.ID == "" || sess.Screen != "shop" || sess.Week != f.monday {
+		t.Fatalf("session = %+v", sess)
+	}
+	got, ok := f.food.VoiceDialogByToken(sess.Token)
+	if !ok || got.ID != sess.ID || got.UserID != f.owner || got.WorkspaceID != f.space {
+		t.Fatalf("VoiceDialogByToken = %+v, %v; want %+v", got, ok, sess)
+	}
+	if _, ok := f.food.VoiceDialogByToken(sess.Token + "x"); ok {
+		t.Fatal("unknown token resolved")
+	}
+	f.food.CloseVoiceDialog(f.owner, sess.ID)
+	if _, ok := f.food.VoiceDialogByToken(sess.Token); ok {
+		t.Fatal("token still resolves after close")
+	}
+}
+
+// TestVoiceTextDialogPendingRevision: a follow-up spoken correction sees the
+// pending proposal in its ephemeral context, creates a corrected proposal and
+// supersedes the old card (old proposal rejected, proposal_resolved emitted).
+func TestVoiceTextDialogPendingRevision(t *testing.T) {
+	first := "Добавлю молоко.\n```proposal\n{\"ops\":[{\"op\":\"shop.add\",\"week\":\"2026-12-14\",\"name\":\"молоко\",\"qty\":2}]}\n```"
+	second := "Тогда хлеб.\n```proposal\n{\"ops\":[{\"op\":\"shop.add\",\"week\":\"2026-12-14\",\"name\":\"хлеб\"}]}\n```"
+	chat := &dialogFakeChat{rounds: [][]agent.StreamDelta{contentDeltas(first), contentDeltas(second)}}
+	f := textDialogFixture(t, chat)
+	convID := openDialog(t, f, "shop")
+	defer f.food.CloseVoiceDialog(f.owner, convID)
+	ctx := context.Background()
+	var events []food.VoiceDialogEvent
+	emit := func(e food.VoiceDialogEvent) { events = append(events, e) }
+	if err := f.food.VoiceDialogText(ctx, f.owner, convID, "надо купить молоко", emit); err != nil {
+		t.Fatalf("turn 1: %v", err)
+	}
+	old := findDialogProposal(events)
+	if old == nil {
+		t.Fatal("first turn created no proposal")
+	}
+	events = nil
+	if err := f.food.VoiceDialogText(ctx, f.owner, convID, "нет, убери молоко и добавь хлеб", emit); err != nil {
+		t.Fatalf("turn 2: %v", err)
+	}
+	req := chat.request(1)
+	var pendingNote string
+	for _, m := range req.Messages {
+		if strings.Contains(m.Content, "непринятые предложения") {
+			pendingNote = m.Content
+		}
+	}
+	if !strings.Contains(pendingNote, old.ID) || !strings.Contains(pendingNote, "молоко") {
+		t.Errorf("turn 2 model request lacks pending proposal context: %q", pendingNote)
+	}
+	storedOld, err := f.food.GetProposal(ctx, f.owner, f.space, old.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if storedOld.Status != "rejected" {
+		t.Errorf("superseded proposal status = %q, want rejected", storedOld.Status)
+	}
+	var newProposal *food.Proposal
+	sawResolved := false
+	for _, e := range events {
+		if e.Type == food.EventCustom && e.Name == food.CustomProposalResolved {
+			if v, ok := e.Value.(map[string]any); ok && v["proposal_id"] == old.ID && v["status"] == "superseded" {
+				sawResolved = true
+			}
+		}
+		if e.Type == food.EventCustom && e.Name == food.CustomProposal {
+			p := e.Value.(food.Proposal)
+			newProposal = &p
+		}
+	}
+	if !sawResolved {
+		t.Errorf("events %v lack proposal_resolved(superseded) for the old card", eventTypes(events))
+	}
+	if newProposal == nil || newProposal.ID == old.ID || len(newProposal.Ops) != 1 || newProposal.Ops[0].Name == nil || *newProposal.Ops[0].Name != "хлеб" {
+		t.Fatalf("new proposal = %+v, want хлеб", newProposal)
+	}
+	var pending int
+	if err := f.st.Pool().QueryRow(context.Background(), `SELECT count(*) FROM food_proposals WHERE status = 'pending'`).Scan(&pending); err != nil {
+		t.Fatal(err)
+	}
+	if pending != 1 {
+		t.Errorf("pending proposals = %d, want 1 (the corrected card)", pending)
 	}
 }

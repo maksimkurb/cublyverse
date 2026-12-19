@@ -1674,18 +1674,21 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Shopping list of the week
-         * @description The user-managed "Купить" list of one week (Monday to Sunday). The list
-         *     holds the explicit lines people added (by hand, by voice, by an agent
-         *     or with `POST /shopping/recipes`); the plan and the pantry never add or
-         *     remove lines on their own. Two annotations are computed on read for
-         *     every line: the dishes of the current week plan that need the product
-         *     (`sources`) and how the line is covered by what is at home (`have`).
+         * Shopping list of the space
+         * @description The one user-managed "Купить" list of the space. The list holds the
+         *     explicit lines people added (by hand, by voice, by an agent or with
+         *     `POST /shopping/recipes`) across all weeks, merged into one list; the
+         *     plan and the pantry never add or remove lines on their own. Two
+         *     annotations are computed on read for every line: the dishes of the
+         *     selected week plan that need the product (`sources`, default the
+         *     current week) and how the line is covered by what is at home (`have`).
          *     One product may give several rows (grams total, one row per unit that
          *     cannot be converted, one row without a quantity for "по вкусу").
          *     Hidden and bought rows are returned so the client can restore and
          *     unbought them; the text export (F6-5) skips them. Rows follow the aisle
-         *     order of the space. Session only: a personal access token gets `403`.
+         *     order of the space. `week` is accepted for backward compatibility as
+         *     the plan week for `sources`; it no longer splits the list. Session
+         *     only: a personal access token gets `403`.
          */
         get: operations["getFoodShopping"];
         put?: never;
@@ -1713,15 +1716,16 @@ export interface paths {
         put?: never;
         /**
          * Add hand-written lines to the shopping list
-         * @description Adds one or many hand-written lines to the week's list (a batch of one
-         *     is how the client implements "добавить недостающее" for a recipe: it
-         *     posts the missing products with their quantities at once). Every name
-         *     is matched against the reference ingredients like a pantry row. An
-         *     added line always appears in the list, even when the product is at
-         *     home, hidden or needed by a recipe; adding it clears a hidden or
+         * @description Adds one or many hand-written lines to the one workspace list (a batch
+         *     of one is how the client implements "добавить недостающее" for a
+         *     recipe: it posts the missing products with their quantities at once).
+         *     Every name is matched against the reference ingredients like a pantry
+         *     row. An added line always appears in the list, even when the product is
+         *     at home, hidden or needed by a recipe; adding it clears a hidden or
          *     quantity override of the product. The `id` of each line may be chosen
          *     by the client: a retry with the same `id` returns the row it made, an
-         *     `id` used in another space is `409 id_taken`. Session only: a personal
+         *     `id` used in another space is `409 id_taken`. `week` is accepted as
+         *     legacy/ignored; the list is one per space. Session only: a personal
          *     access token gets `403`.
          */
         post: operations["createFoodShoppingManual"];
@@ -1749,11 +1753,13 @@ export interface paths {
         /**
          * Add every product the week's recipes need to the shopping list
          * @description Materializes the products needed by the planned cook entries of the
-         *     week as explicit shopping lines. Products that already have a line in
-         *     the list are left untouched (and counted in `skipped`), so the call is
-         *     safe to repeat; the lines it adds behave like hand-added ones and are
-         *     removed, edited or bought the same way. Recipes never add products to
-         *     the list without this call. Session only: a personal access token gets
+         *     selected plan week as explicit lines of the one workspace shopping
+         *     list. Products that already have a line in the list are left untouched
+         *     (and counted in `skipped`), so the call is safe to repeat; the lines it
+         *     adds behave like hand-added ones and are removed, edited or bought the
+         *     same way. The `week` selects the plan week (default current when
+         *     omitted) and never splits the list. Recipes never add products to the
+         *     list without this call. Session only: a personal access token gets
          *     `403`.
          */
         post: operations["addFoodShoppingRecipes"];
@@ -1845,9 +1851,10 @@ export interface paths {
          * Edit or hide a shopping row
          * @description Replaces the total quantity of the product (`qty` with its `unit`) or
          *     hides the row (`hidden: true`); `hidden: false` shows it again. The
-         *     override is keyed by the product; adding the product again clears it.
-         *     Clearing (no `qty`, `hidden: false`) removes the override and restores
-         *     the product's own quantities. A `unit` without a `qty` is `400`.
+         *     override is keyed by the product in the one workspace list; adding the
+         *     product again clears it. Clearing (no `qty`, `hidden: false`) removes
+         *     the override and restores the product's own quantities. A `unit`
+         *     without a `qty` is `400`. `week` is accepted as legacy/ignored.
          *     Session only: a personal access token gets `403`.
          */
         put: operations["setFoodShoppingOverride"];
@@ -1873,12 +1880,13 @@ export interface paths {
         };
         /**
          * Shopping list as plain text
-         * @description The "Купить" list of one week as plain text for sharing: one line per
-         *     row grouped under its aisle in the aisle order of the space. Bought and
-         *     hidden rows are skipped. The first line is the week ("Купить, неделя с
-         *     15.12"), then each aisle gives its name and lines like "— морковь
-         *     450 г"; rows without a quantity ("по вкусу") give the name only.
-         *     Session only: a personal access token gets `403`.
+         * @description The one "Купить" list of the space as plain text for sharing: one line
+         *     per row grouped under its aisle in the aisle order of the space. Bought
+         *     and hidden rows are skipped. The first line is "Купить", then each
+         *     aisle gives its name and lines like "— морковь 450 г"; rows without a
+         *     quantity ("по вкусу") give the name only. The legacy `week` parameter
+         *     is accepted and ignored. Session only: a personal access token gets
+         *     `403`.
          */
         get: operations["getFoodShoppingExport"];
         put?: never;
@@ -1906,7 +1914,7 @@ export interface paths {
         put?: never;
         /**
          * Send the shopping list to every member of the space
-         * @description Sends the «Купить» list of one week (the same text as
+         * @description Sends the one «Купить» list of the space (the same text as
          *     `GET /food/shopping/export`, without bought and hidden rows) through
          *     the bot to every member of the space, each in their own delivery mode,
          *     with the name of who shared it. Long lists are split into several
@@ -1915,10 +1923,123 @@ export interface paths {
          *     list sends nothing and answers `empty: true`. The answer tells how many
          *     members received it (`reached`) and names the members without a linked
          *     messenger (`unreached`), so the client can toast the result and offer
-         *     copying the text when nobody could be reached. Session only:
-         *     a personal access token gets `403`.
+         *     copying the text when nobody could be reached. `week` is
+         *     legacy/ignored. Session only: a personal access token gets `403`.
          */
         post: operations["shareFoodShoppingList"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{id}/food/shopping/widget": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send the shopping list as an interactive Telegram widget
+         * @description Sends the one «Купить» list of the space as an interactive Telegram
+         *     HTML widget: one tap row per non-hidden line (bought rows included,
+         *     struck through) that toggles the bought mark. The bot owns the widget
+         *     state: a tap calls `setFoodShoppingBought` through the bot and pushes
+         *     the new state to every active widget of the space and to the WebApp
+         *     stream, so the whole family sees the same checks. `audience: self`
+         *     sends only to the caller's private Telegram chat; `audience: family`
+         *     sends to every member of the space who has a Telegram binding, the
+         *     caller included, each in their own private chat. Widgets are Telegram
+         *     only: members without a Telegram binding or with a failed send are
+         *     named in `unreached`. When Telegram refuses HTML widgets for the bot,
+         *     no widget is sent and `unavailable` is true; the plain-text share
+         *     `POST /food/shopping/share` remains available as a fallback. An empty
+         *     list (no non-hidden rows) sends nothing and answers `empty: true`.
+         *     `week` is legacy/ignored. Session only: a personal access token gets
+         *     `403`.
+         */
+        post: operations["shareFoodShoppingWidget"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{id}/food/shopping/clear": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Clear the shopping list
+         * @description Empties the one user-managed «Купить» list of the space: every explicit
+         *     line (hand-added, voice, agent or recipe), every row edit and every
+         *     bought mark is removed. The plan and the recipes never add rows on
+         *     their own, so the list stays empty until someone adds a line again (or
+         *     presses «добавить всё для рецептов»). The «Дома» rows made by a bought
+         *     mark stay in the pantry. Answers the number of explicit lines removed.
+         *     `week` is accepted as legacy/ignored. Session only: a personal access
+         *     token gets `403`.
+         */
+        post: operations["clearFoodShopping"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{id}/food/shopping/live": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send the shopping list as a live message with a deep link
+         * @description Sends the one «Купить» list of the space as a plain message with a deep
+         *     link to the shopping tab of the WebApp (`<web app root>/food?tab=
+         *     shopping`). `audience: self` sends only to the caller; `audience:
+         *     family` sends to every member of the space, the caller included. Each
+         *     member gets the message through their own delivery mode and bindings
+         *     (Telegram, Matrix or both), and every sent copy is tracked per
+         *     platform. Later shopping changes edit the tracked messages in place for
+         *     24 hours: every row carries an explicit status, 🟧 for not bought yet
+         *     and ✅ for bought, hidden rows are omitted, and long lists are clipped
+         *     below the messenger byte limit with a pointer to the app (emoji are
+         *     counted as UTF-8 bytes). Telegram gets an inline button that opens the
+         *     link; Matrix gets the link in the message body. An empty list (no
+         *     non-hidden rows) sends nothing and answers `empty: true`. `week` is
+         *     legacy/ignored. Session only: a personal access token gets `403`.
+         */
+        post: operations["shareFoodShoppingLive"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2850,6 +2971,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{id}/food/proposals/{pid}/a2ui": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+                /** @description Id of the proposal. */
+                pid: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * Proposal as an A2UI surface
+         * @description One pending proposal rendered as an A2UI v1.0 `CreateSurfaceMessage`
+         *     with the Russian food catalog: accept/reject/edit buttons that call
+         *     back through the typed proposal API. Falls back to the typed card
+         *     when the client cannot render A2UI. Session only: a personal access
+         *     token gets `403`.
+         */
+        get: operations["getFoodProposalA2UI"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspaces/{id}/food/proposals/{pid}/apply": {
         parameters: {
             query?: never;
@@ -2977,6 +3130,71 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/assistant/voice/livekit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mint a LiveKit voice session of the shared assistant
+         * @description Creates a short-lived LiveKit room for the shared «Куби» assistant on
+         *     any WebApp module. The `screen` selects the module and its tools:
+         *     food screens (`home`, `week`, `shop`, `catalog`, `cook`) keep the food
+         *     space and food tools, `reminders` validates the selected reminders
+         *     workspace, `craft` the selected warehouse workspace, and `profile`
+         *     needs no workspace. `timezone` is the browser IANA zone used to
+         *     interpret dates and times in reminders. The room metadata and data
+         *     channel protocol match the food voice session; audio is not stored.
+         *     Session only: a personal access token gets `403`.
+         */
+        post: operations["createAssistantVoiceLiveKitSession"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{id}/food/voice/livekit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mint a LiveKit voice session of a food space
+         * @description Creates a short-lived LiveKit access token for the signed-in member of
+         *     the food space so the WebApp can open a live voice dialog with the
+         *     self-hosted voice agent. The room is unique per call
+         *     (`cublyverse-<workspace>-<uuid>`), the token is a standard HS256 LiveKit
+         *     JWT valid for about 10 minutes with room join, publish, subscribe and
+         *     data grants, and its room configuration dispatches the configured voice
+         *     agent with `{workspace_id, screen, week, dialog_id, dialog_token}`
+         *     metadata. The token authenticates the worker's internal bridge for this
+         *     one dialog only. The week defaults to the current week of the space; a
+         *     non-Monday date is rejected. Audio, live transcripts and the streamed
+         *     answer flow through LiveKit; audio is not stored by Cublyverse.
+         *     Session only: a personal access token gets `403`.
+         */
+        post: operations["createFoodVoiceLiveKitSession"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspaces/{id}/food/voice/stream": {
         parameters: {
             query?: never;
@@ -3011,62 +3229,6 @@ export interface paths {
          *     `internal/httpapi/food_voice_stream.go`.
          */
         post: operations["foodVoiceStream"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/workspaces/{id}/food/voice/ws": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /**
-                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
-                 *     workspace that does not exist or that the caller does not belong to.
-                 */
-                id: components["parameters"]["WorkspaceID"];
-            };
-            cookie?: never;
-        };
-        /**
-         * Voice dialog over WebSocket (AG-UI-subset events)
-         * @description The live voice dialog: one WebSocket conversation while the voice
-         *     sheet is open. Session only (cookie, or a Bearer session — a
-         *     browser cannot set the `Authorization` header on a WebSocket, so a
-         *     Mini App Bearer token rides in the `Sec-WebSocket-Protocol`
-         *     subprotocol and the server echoes it back); a personal access
-         *     token gets `403`. The `Origin` header must be present and name
-         *     this host, otherwise the handshake is refused. One open dialog
-         *     per user (a second socket gets `409`); the server keeps the
-         *     conversation history in memory by conversation id and drops it on
-         *     close or after 10 minutes idle.
-         *
-         *     Client to server: raw PCM16LE mono 16000 Hz binary frames between
-         *     a `{"type":"start"}` and a `{"type":"stop"}` control message, plus
-         *     JSON controls `{"type":"text","text":"…"}`,
-         *     `{"type":"accept","proposal_id":"…","ops":[…],"memories":[…]}`,
-         *     `{"type":"reject","proposal_id":"…"}` and `{"type":"cancel"}`.
-         *     Screen context (`screen`, `week`, `recipe_id`, `step`) travels in
-         *     the query string. Server to client: JSON events that are a subset
-         *     of AG-UI with the same names and fields — `RUN_STARTED`,
-         *     `TEXT_MESSAGE_START`/`TEXT_MESSAGE_CONTENT`/`TEXT_MESSAGE_END`
-         *     (assistant text, streamed), `TOOL_CALL_START`/`TOOL_CALL_END`,
-         *     `CUSTOM` with `name` `transcript_partial`, `transcript_final`,
-         *     `reasoning` or `proposal` (the pending proposal in the
-         *     `GET /proposals/{pid}` shape), then `RUN_FINISHED` or `RUN_ERROR`
-         *     (`message` plus a voice `code`). The client ignores unknown
-         *     events. The model answers with plain streamed text through
-         *     `POST /v1/chat/completions` with `stream: true` and calls the
-         *     service-executed `food_*` tools; nothing is written before the
-         *     user accepts a proposal card. This operation is excluded from the
-         *     strict code generation (`api/oapi-codegen.yaml`); the handler
-         *     lives in `internal/httpapi/food_voice_ws.go`.
-         */
-        get: operations["foodVoiceWs"];
-        put?: never;
-        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -3360,12 +3522,20 @@ export interface components {
             /** @description Server capabilities the WebApp adapts to. */
             features?: {
                 /**
-                 * @description Whether voice requests of the food module are available
-                 *     (speech-to-text and the assistant are configured). Always
-                 *     `false` until the voice stories land.
+                 * @description Whether the legacy voice requests of the food module are
+                 *     available (speech-to-text and the assistant are configured).
                  * @example false
                  */
                 food_voice: boolean;
+                /**
+                 * @description Whether the WebApp can open a LiveKit voice session (LiveKit
+                 *     URL, API key and secret are configured): the food module and
+                 *     the shared assistant of all other modules except settings.
+                 *     Only this flag is exposed; addresses and secrets never leave
+                 *     the server.
+                 * @example false
+                 */
+                livekit_voice: boolean;
             };
         };
         /**
@@ -3914,6 +4084,11 @@ export interface components {
             recipe_id: string;
             /** @description Title of the dish as it stands in the plan. */
             title: string;
+            /**
+             * Format: date
+             * @description Calendar day of the plan entry that needs the product (`YYYY-MM-DD`).
+             */
+            day: string;
         };
         /** @description A hand-added part of the shopping row with its author. */
         FoodShoppingManualPart: {
@@ -3954,7 +4129,7 @@ export interface components {
             unit: string | null;
             /** @description True for rows without a number ("по вкусу"). */
             no_qty: boolean;
-            /** @description Dishes of the current week plan that need the product; an annotation, it never adds or removes rows. */
+            /** @description Dishes of the selected plan week that need the product; an annotation, it never adds or removes rows. */
             sources: components["schemas"]["FoodShoppingSource"][];
             /**
              * @description How the line is covered by what is at home; an annotation, it never adds or removes rows.
@@ -3963,7 +4138,7 @@ export interface components {
             have: "have" | "low" | "none";
             /** @description Explicit parts of the row (hand-added, voice, agent or recipe), with their authors. */
             manual: components["schemas"]["FoodShoppingManualPart"][];
-            /** @description True when the product is marked bought this week. */
+            /** @description True when the product is marked bought in the workspace list. */
             bought: boolean;
             /**
              * Format: double
@@ -3977,11 +4152,12 @@ export interface components {
             /** @description True when an override replaced the row's own quantity. */
             edited: boolean;
         };
-        /** @description The user-managed shopping list of one week with computed annotations. */
+        /** @description The one user-managed shopping list of the space with computed annotations. */
         FoodShoppingList: {
             /**
              * Format: date
-             * @description Monday of the week.
+             * @deprecated
+             * @description Legacy Monday identifying the plan week used for `sources` annotations (current or requested week); the stored list itself is one per space.
              */
             week: string;
             /** @description Rows ordered by the aisle order of the space, then by name. */
@@ -3993,9 +4169,10 @@ export interface components {
             id?: string;
             /**
              * Format: date
-             * @description Monday of the week the line belongs to.
+             * @deprecated
+             * @description Legacy/ignored week; all explicit lines belong to the one workspace list.
              */
-            week: string;
+            week?: string;
             /** @description A reference ingredient picked by the client; overrides matching the text. */
             ingredient_id?: string;
             /** @description Free text. */
@@ -4015,11 +4192,12 @@ export interface components {
             /** @description Lines to add; one batch is how the client posts "добавить недостающее". */
             items: components["schemas"]["FoodShoppingManualCreate"][];
         };
-        /** @description Sends the «Купить» list of one week to every member of the space. */
+        /** @description Sends the one «Купить» list of the space to every member. */
         FoodShoppingShareRequest: {
             /**
              * Format: date
-             * @description Monday of the week (`YYYY-MM-DD`) in the time zone of the space; defaults to the current week. A day that is not a Monday is `400`.
+             * @deprecated
+             * @description Legacy/ignored week (`YYYY-MM-DD`); a day that is not a Monday is `400`.
              */
             week?: string;
         };
@@ -4034,13 +4212,80 @@ export interface components {
             /** @description Messages sent per reached member (long lists are split). */
             chunks: number;
         };
+        /** @description Sends the one «Купить» list of the space as an interactive Telegram widget. */
+        FoodShoppingWidgetRequest: {
+            /**
+             * Format: date
+             * @deprecated
+             * @description Legacy/ignored week (`YYYY-MM-DD`); a day that is not a Monday is `400`.
+             */
+            week?: string;
+            /**
+             * @description Who receives the widget: `self` only the caller's private Telegram
+             *     chat, `family` every member of the space with a Telegram binding
+             *     (the caller included), each in their own private chat.
+             * @enum {string}
+             */
+            audience: "self" | "family";
+        };
+        /** @description Who received the interactive Telegram shopping widget. */
+        FoodShoppingWidgetResult: {
+            /** @description True when the list had no non-hidden rows; nothing was sent. */
+            empty: boolean;
+            /** @description Members who received a tracked widget. */
+            reached: number;
+            /** @description Display names of the members without a Telegram binding or with a failed send. */
+            unreached: string[];
+            /** @description True when Telegram refused HTML widgets for the bot (for example `INPUT_MEDIA_WIDGET_NOT_ALLOWED`), so no widget could be sent. */
+            unavailable: boolean;
+        };
+        /** @description Empties the one shopping list of the space. */
+        FoodShoppingClearRequest: {
+            /**
+             * Format: date
+             * @deprecated
+             * @description Legacy/ignored week (`YYYY-MM-DD`); a day that is not a Monday is `400`.
+             */
+            week?: string;
+        };
+        /** @description What clearing the shopping list removed. */
+        FoodShoppingClearResult: {
+            /** @description Number of explicit lines removed. */
+            cleared: number;
+        };
+        /** @description Sends the one «Купить» list of the space as a live message with a deep link to the app. */
+        FoodShoppingLiveRequest: {
+            /**
+             * Format: date
+             * @deprecated
+             * @description Legacy/ignored week (`YYYY-MM-DD`); a day that is not a Monday is `400`.
+             */
+            week?: string;
+            /**
+             * @description Who receives the live message: `self` only the caller,
+             *     `family` every member of the space (the caller included), each
+             *     through their own delivery mode and messenger bindings.
+             * @enum {string}
+             */
+            audience: "self" | "family";
+        };
+        /** @description Who received the live shopping message. */
+        FoodShoppingLiveResult: {
+            /** @description True when the list had no non-hidden rows; nothing was sent. */
+            empty: boolean;
+            /** @description Members who received at least one tracked message. */
+            reached: number;
+            /** @description Display names of the members without a linked messenger or with a failed send. */
+            unreached: string[];
+        };
         /** @description A stored hand-added shopping line. */
         FoodShoppingManual: {
             /** @description Line id. */
             id: string;
             /**
              * Format: date
-             * @description Monday of the week the line belongs to.
+             * @deprecated
+             * @description Legacy/ignored week; all explicit lines belong to the one workspace list.
              */
             week: string;
             /** @description Reference ingredient the text was matched to; `null` means not recognised. */
@@ -4066,13 +4311,13 @@ export interface components {
             /** @description Created lines in the order they were sent. */
             items: components["schemas"]["FoodShoppingManual"][];
         };
-        /** @description Add the products of the week's recipe plan to the shopping list. */
+        /** @description Add the products of the selected week's recipe plan to the shopping list. */
         FoodShoppingRecipesAdd: {
             /**
              * Format: date
-             * @description Monday of the week the lines belong to.
+             * @description Monday of the plan week whose recipes are added (`YYYY-MM-DD`); omitted means the current week. It never splits the stored list.
              */
-            week: string;
+            week?: string;
         };
         /** @description Outcome of adding the recipe products to the shopping list. */
         FoodShoppingRecipesResult: {
@@ -4095,9 +4340,10 @@ export interface components {
         FoodShoppingOverridePut: {
             /**
              * Format: date
-             * @description Monday of the week the row belongs to.
+             * @deprecated
+             * @description Legacy/ignored week; the override belongs to the one workspace list.
              */
-            week: string;
+            week?: string;
             /**
              * Format: double
              * @description Replacement quantity; absent keeps the row's own total, and clearing sends no qty with hidden false.
@@ -4114,7 +4360,8 @@ export interface components {
             product_key: string;
             /**
              * Format: date
-             * @description Monday of the week the override belongs to.
+             * @deprecated
+             * @description Legacy week value (current week at response time); the list is one per space.
              */
             week: string;
             /**
@@ -4131,9 +4378,10 @@ export interface components {
         FoodShoppingBoughtPut: {
             /**
              * Format: date
-             * @description Monday of the week the row belongs to.
+             * @deprecated
+             * @description Legacy/ignored week; the mark belongs to the one workspace list.
              */
-            week: string;
+            week?: string;
             /** @description True marks the product bought, false takes the mark back. */
             bought: boolean;
             /** @description Client operation id; a repeat changes nothing, another operation with the same id is `409 op_conflict`. */
@@ -4148,7 +4396,7 @@ export interface components {
              * @description Monday of the week the purchase belongs to.
              */
             week: string;
-            /** @description True when the product is marked bought this week. */
+            /** @description True when the product is marked bought in the workspace list. */
             bought: boolean;
             /**
              * Format: double
@@ -4683,6 +4931,26 @@ export interface components {
              */
             photo: string | null;
             /**
+             * Format: double
+             * @description Energy per portion of the dish; `null` when unknown or the recipe is gone.
+             */
+            kcal: number | null;
+            /**
+             * Format: double
+             * @description Protein per portion in grams; `null` when unknown or the recipe is gone.
+             */
+            protein: number | null;
+            /**
+             * Format: double
+             * @description Fat per portion in grams; `null` when unknown or the recipe is gone.
+             */
+            fat: number | null;
+            /**
+             * Format: double
+             * @description Carbohydrates per portion in grams; `null` when unknown or the recipe is gone.
+             */
+            carbs: number | null;
+            /**
              * @description Ready-made swap options of the slot (at most two), computed when
              *     the week was generated (or lazily on read for older entries):
              *     one tap swaps the standing dish for one of them, and the
@@ -5162,10 +5430,115 @@ export interface components {
              */
             updated_at: string;
         };
+        /** @description One pending proposal rendered as an A2UI v1.0 `CreateSurfaceMessage` with the Russian food catalog. */
+        FoodProposalA2UI: {
+            /**
+             * @description A2UI protocol version; always `1.0`.
+             * @enum {string}
+             */
+            version: "1.0";
+            /** @description A2UI v1.0 createSurface payload rendered by the client. */
+            createSurface: {
+                /** @description Stable id of the surface the renderer mounts. */
+                surfaceId: string;
+                /** @description Id of the food catalog the surface uses. */
+                catalogId?: string;
+                /** @description A2UI component tree of the proposal (cards, text, buttons). */
+                components?: {
+                    [key: string]: unknown;
+                }[];
+                /** @description Optional data model exposed to the surface. */
+                dataModel?: {
+                    [key: string]: unknown;
+                };
+                /** @description Optional A2UI surface metadata. */
+                metadata?: {
+                    /** @description Optional extension metadata map. */
+                    extensions?: {
+                        [key: string]: unknown;
+                    };
+                } & {
+                    [key: string]: unknown;
+                };
+                /** @description Whether the renderer reports the data model back. */
+                sendDataModel?: boolean;
+            };
+        };
         /** @description Pending proposals of the space, oldest first. */
         FoodProposalList: {
             /** @description Pending proposals. */
             items: components["schemas"]["FoodProposal"][];
+        };
+        /** @description Module context of a shared assistant LiveKit voice session. */
+        AssistantLiveKitSessionRequest: {
+            /**
+             * @description Module screen the voice sheet is opened on.
+             * @example reminders
+             * @enum {string}
+             */
+            screen: "home" | "week" | "shop" | "catalog" | "cook" | "reminders" | "craft" | "profile";
+            /**
+             * @description Selected workspace of the current module (food, reminders or craft); omitted on the profile screen.
+             * @example 6f1c0a3e-5b9d-4a1f-9c2b-7e8d0f1a2b3c
+             */
+            workspace_id?: string;
+            /**
+             * @description Monday of the week on a food screen, `YYYY-MM-DD`; defaults to the current week.
+             * @example 2026-12-14
+             */
+            week?: string;
+            /**
+             * @description Browser IANA time zone used for dates and times in module tools (for example Europe/Moscow).
+             * @example Europe/Moscow
+             */
+            timezone?: string;
+        };
+        /** @description Screen context of a LiveKit voice session. */
+        FoodLiveKitSessionRequest: {
+            /**
+             * @description Screen the voice sheet is opened on; defaults to `home`.
+             * @example week
+             * @enum {string}
+             */
+            screen?: "home" | "week" | "shop" | "catalog" | "cook";
+            /**
+             * @description Monday of the week on the screen, `YYYY-MM-DD`; defaults to the current week.
+             * @example 2026-12-14
+             */
+            week?: string;
+        };
+        /**
+         * @description A short-lived LiveKit voice session: the WebApp connects to `url` with
+         *     `token`, publishes its microphone in `room` and plays the voice agent's
+         *     audio. The token is scoped to one room and expires in about 10 minutes.
+         */
+        FoodLiveKitSession: {
+            /**
+             * @description Public LiveKit WebSocket URL, for example `wss://livekit.cubly.ru`.
+             * @example wss://livekit.cubly.ru
+             */
+            url: string;
+            /**
+             * @description Short-lived HS256 LiveKit access token with room join, publish, subscribe and data grants.
+             * @example eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJ2b2ljZSJ9.signature
+             */
+            token: string;
+            /**
+             * @description Unique room name created for this voice session.
+             * @example cublyverse-6f1c0a3e-5b9d-4a1f-9c2b-7e8d0f1a2b3c-2fd0e0f1-1a2b-4c3d-8e9f-0a1b2c3d4e5f
+             */
+            room: string;
+            /**
+             * @description Participant identity of the caller in the LiveKit room (the user id).
+             * @example 6f1c0a3e-5b9d-4a1f-9c2b-7e8d0f1a2b3c
+             */
+            identity: string;
+            /**
+             * Format: date-time
+             * @description When the LiveKit access token expires (about 10 minutes after it is minted).
+             * @example 2026-12-17T10:10:00Z
+             */
+            expires_at: string;
         };
         /** @description Options of an apply; checked memories are skipped. */
         FoodProposalApply: {
@@ -9681,7 +10054,7 @@ export interface operations {
     getFoodShopping: {
         parameters: {
             query?: {
-                /** @description Monday of the week (`YYYY-MM-DD`) in the time zone of the space; defaults to the current week. A day that is not a Monday is `400`. */
+                /** @description Legacy Monday (`YYYY-MM-DD`) of the plan week whose dishes annotate `sources`; defaults to the current week. It never splits the stored list. A day that is not a Monday is `400`. */
                 week?: string;
             };
             header?: never;
@@ -9705,7 +10078,7 @@ export interface operations {
                     "application/json": components["schemas"]["FoodShoppingList"];
                 };
             };
-            /** @description The week is not a Monday. */
+            /** @description A value is invalid (bad legacy week). */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -9747,7 +10120,7 @@ export interface operations {
                     "application/json": components["schemas"]["FoodShoppingManualList"];
                 };
             };
-            /** @description A value is invalid (empty name, unknown unit, negative quantity, unknown ingredient, bad week). */
+            /** @description A value is invalid (empty name, unknown unit, negative quantity, unknown ingredient, bad legacy week). */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -9775,7 +10148,7 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody: {
+        requestBody?: {
             content: {
                 "application/json": components["schemas"]["FoodShoppingRecipesAdd"];
             };
@@ -9908,7 +10281,7 @@ export interface operations {
                     "application/json": components["schemas"]["FoodShoppingOverride"];
                 };
             };
-            /** @description A value is invalid (bad product key, negative quantity, unit without quantity, bad week). */
+            /** @description A value is invalid (bad product key, negative quantity, unit without quantity, bad legacy week). */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -9925,7 +10298,10 @@ export interface operations {
     getFoodShoppingExport: {
         parameters: {
             query?: {
-                /** @description Monday of the week (`YYYY-MM-DD`) in the time zone of the space; defaults to the current week. A day that is not a Monday is `400`. */
+                /**
+                 * @deprecated
+                 * @description Legacy Monday (`YYYY-MM-DD`) accepted for backward compatibility and ignored; a day that is not a Monday is `400`.
+                 */
                 week?: string;
             };
             header?: never;
@@ -9949,7 +10325,7 @@ export interface operations {
                     "text/plain": string;
                 };
             };
-            /** @description The week is not a Monday. */
+            /** @description A value is invalid (bad legacy week). */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -9991,7 +10367,7 @@ export interface operations {
                     "application/json": components["schemas"]["FoodShoppingShareResult"];
                 };
             };
-            /** @description The week is not a Monday. */
+            /** @description A value is invalid (bad legacy week). */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -10012,6 +10388,132 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+        };
+    };
+    shareFoodShoppingWidget: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FoodShoppingWidgetRequest"];
+            };
+        };
+        responses: {
+            /** @description Who received the widget. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoodShoppingWidgetResult"];
+                };
+            };
+            /** @description A value is invalid (bad legacy week or unknown audience). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    clearFoodShopping: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["FoodShoppingClearRequest"];
+            };
+        };
+        responses: {
+            /** @description The list is empty. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoodShoppingClearResult"];
+                };
+            };
+            /** @description A value is invalid (bad legacy week). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    shareFoodShoppingLive: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FoodShoppingLiveRequest"];
+            };
+        };
+        responses: {
+            /** @description Who received the live message. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoodShoppingLiveResult"];
+                };
+            };
+            /** @description A value is invalid (bad legacy week or unknown audience). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
         };
     };
     setFoodShoppingBought: {
@@ -10044,7 +10546,7 @@ export interface operations {
                     "application/json": components["schemas"]["FoodShoppingBought"];
                 };
             };
-            /** @description A value is invalid (bad product key, bad week, no `op_id`). */
+            /** @description A value is invalid (bad product key, bad legacy week, no `op_id`). */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -10078,6 +10580,8 @@ export interface operations {
                 favorites_only?: boolean;
                 /** @description `true` keeps only recipes the caller has rated with stars (a feedback row of the caller with non-null stars). */
                 rated_by_me?: boolean;
+                /** @description `true` keeps only recipes of the space itself (hand-written and imported own recipes, `workspace_id` of the space), without the shared catalogue. */
+                mine?: boolean;
                 /** @description Minimum share of ingredients at home, 0 to 1. */
                 have_min?: number;
                 /** @description `random` shuffles a bounded pool taken in the default order (rating without `q`, text score with `q`) with `seed`; absent keeps the default order. */
@@ -10429,7 +10933,7 @@ export interface operations {
                     "application/json": components["schemas"]["FoodPlan"];
                 };
             };
-            /** @description The week is not a Monday. */
+            /** @description A value is invalid (bad legacy week). */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -10512,7 +11016,7 @@ export interface operations {
                     "application/json": components["schemas"]["FoodGenerationJob"];
                 };
             };
-            /** @description The week is not a Monday. */
+            /** @description A value is invalid (bad legacy week). */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -10952,7 +11456,7 @@ export interface operations {
                     "application/json": components["schemas"]["FoodPlanCommentList"];
                 };
             };
-            /** @description The week is not a Monday. */
+            /** @description A value is invalid (bad legacy week). */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -11258,6 +11762,37 @@ export interface operations {
             404: components["responses"]["NotFound"];
         };
     };
+    getFoodProposalA2UI: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+                /** @description Id of the proposal. */
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The proposal as an A2UI surface message. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoodProposalA2UI"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
     applyFoodProposal: {
         parameters: {
             query?: never;
@@ -11419,6 +11954,102 @@ export interface operations {
             404: components["responses"]["NotFound"];
         };
     };
+    createAssistantVoiceLiveKitSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssistantLiveKitSessionRequest"];
+            };
+        };
+        responses: {
+            /** @description A freshly minted LiveKit voice session. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoodLiveKitSession"];
+                };
+            };
+            /** @description The screen, workspace, week or body is invalid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description LiveKit voice is not configured on the server. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    createFoodVoiceLiveKitSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["FoodLiveKitSessionRequest"];
+            };
+        };
+        responses: {
+            /** @description A freshly minted LiveKit voice session. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoodLiveKitSession"];
+                };
+            };
+            /** @description The screen or week is invalid, or the body is not JSON. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description LiveKit voice is not configured on the server. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     foodVoiceStream: {
         parameters: {
             query?: {
@@ -11468,69 +12099,6 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
-        };
-    };
-    foodVoiceWs: {
-        parameters: {
-            query?: {
-                /** @description Screen the dialog opened on. */
-                screen?: "home" | "week" | "shop" | "catalog" | "cook";
-                /** @description Monday of the week on the screen, `YYYY-MM-DD`; defaults to the current week. */
-                week?: string;
-                /** @description Recipe open on the screen (cook mode). */
-                recipe_id?: string;
-                /** @description Step open on the screen (cook mode). */
-                step?: number;
-            };
-            header?: never;
-            path: {
-                /**
-                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
-                 *     workspace that does not exist or that the caller does not belong to.
-                 */
-                id: components["parameters"]["WorkspaceID"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The WebSocket dialog stream (AG-UI-subset events). */
-            101: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description The screen context is invalid. */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
-            /** @description A voice dialog of this user is already open. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Voice is not configured on the server. */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
         };
     };
     foodVoice: {
@@ -11627,7 +12195,7 @@ export interface operations {
                     "text/event-stream": string;
                 };
             };
-            /** @description The week is not a Monday. */
+            /** @description A value is invalid (bad legacy week). */
             400: {
                 headers: {
                     [name: string]: unknown;

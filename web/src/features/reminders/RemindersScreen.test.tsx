@@ -90,10 +90,10 @@ describe("RemindersScreen", () => {
     expect(screen.getByText("Следующее: 12.01 09:30")).toBeInTheDocument();
     expect(screen.getByRole("switch")).toBeChecked();
     expect(screen.getByRole("button", { name: "Новое напоминание" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Голосовой ассистент Куби" })).toBeInTheDocument();
   });
 
-  it("confirms a pending occurrence with the Выполнено button", async () => {
-    queryMock.mockReturnValue(
+  it("confirms a pending occurrence with the Выполнено button", async () => {    queryMock.mockReturnValue(
       queryResult({
         data: [
           makeReminder({
@@ -200,5 +200,39 @@ describe("RemindersScreen", () => {
 
     await waitFor(() => expect(screen.getByRole("switch")).not.toBeChecked());
     expect(host.showAlert).not.toHaveBeenCalled();
+  });
+
+  it("shows one pending hero and leaves the list to the remaining reminders", () => {
+    const occurrence = {
+      id: "33333333-3333-4333-8333-333333333333",
+      reminder_id: "11111111-1111-4111-8111-111111111111",
+      scheduled_at: "2026-01-12T06:30:00Z",
+      first_sent_at: "2026-01-12T06:30:00Z",
+      repeat_count: 1,
+      next_repeat_at: null,
+      status: "active" as const,
+      completed_at: null,
+    };
+    queryMock.mockReturnValue(
+      queryResult({
+        data: [
+          makeReminder({ message: "Выпить таблетку", active_occurrence: occurrence }),
+          makeReminder({
+            id: "44444444-4444-4444-8444-444444444444",
+            message: "Позвонить маме",
+            active_occurrence: { ...occurrence, id: "55555555-5555-4555-8555-555555555555" },
+          }),
+          makeReminder({ id: "66666666-6666-4666-8666-666666666666", message: "Полить цветы" }),
+        ],
+      }),
+    );
+    renderScreen();
+
+    // One hero only, and it is the first pending reminder.
+    expect(screen.getAllByText("Ждёт отметки")).toHaveLength(1);
+    // The hero is not repeated in the list; the other pending reminder stays there.
+    expect(screen.getAllByText("Выпить таблетку")).toHaveLength(1);
+    expect(screen.getByText("Позвонить маме")).toBeInTheDocument();
+    expect(screen.getByText("Полить цветы")).toBeInTheDocument();
   });
 });

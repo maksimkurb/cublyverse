@@ -36,7 +36,7 @@ import {
   useSetFoodFeedback,
   useSetFoodPlanSlot,
 } from "./data";
-import { browserTimeZone, currentMonday, dayHeading, formatNum, mealLabel, mealsForDay, unsafeLabel, weekDays } from "./week";
+import { browserTimeZone, currentMonday, dayHeading, formatNum, leftoverLabel, mealLabel, mealsForDay, unsafeLabel, weekDays } from "./week";
 import { CookScreen } from "./CookScreen";
 import { cookStepMarks, splitAnnotated } from "./cook";
 import { OwnRecipeForm } from "./OwnRecipeForm";
@@ -445,6 +445,7 @@ function FeedbackSection({ workspaceId, card }: { workspaceId: string; card: Foo
         <Checkbox checked={never} disabled={stars === 0} onCheckedChange={pickNever} aria-label="Больше не предлагать" />
         <span>Больше не предлагать</span>
       </label>
+      {stars > 0 && (
       <fieldset className="food-reasons">
         <legend className="cv-field__label">Почему не подошло</legend>
         <div className="food-reasons__row" role="group" aria-label="Причина">
@@ -500,9 +501,7 @@ function FeedbackSection({ workspaceId, card }: { workspaceId: string; card: Foo
           />
         )}
       </fieldset>
-      <p className="page__state">
-        {stars === 0 ? "Сначала поставьте оценку — причина и «больше не предлагать» сохранятся вместе с ней." : "Оценка, причина и «больше не предлагать» сохраняются сразу."}
-      </p>
+      )}
     </section>
   );
 }
@@ -542,7 +541,7 @@ export function RecipeCardContent({
   primaryCook?: boolean;
   /** Replacement flow: the primary button applies the dish instead of «В план». */
   chooseLabel?: string | null;
-  onChoose?: (() => void) | null;
+  onChoose?: ((leftoverDays: number) => void) | null;
   onTitle?: ((title: string) => void) | null;
 }) {
   const host = useHost();
@@ -700,6 +699,27 @@ export function RecipeCardContent({
           <>
             <RecipePhoto url={data.image_proxy_url} title={data.title} />
             <p className="food-card__rating">{ratingLine(data)}</p>
+            <div className="food-card__row">
+              <Button
+                size="s"
+                variant="ghost"
+                aria-pressed={data.favorite}
+                aria-label={data.favorite ? "Убрать из избранного" : "В избранное"}
+                onClick={() => void handleFavorite()}
+              >
+                {data.favorite ? "★ В избранном" : "☆ В избранное"}
+              </Button>
+              {data.source_code === "manual" && (
+                <>
+                  <Button size="s" onClick={() => setEditing(true)}>
+                    Изменить
+                  </Button>
+                  <Button size="s" variant="danger" onClick={() => void handleDelete()}>
+                    Удалить
+                  </Button>
+                </>
+              )}
+            </div>
             <p className="food-card__meta">
               {data.total_min !== null && data.total_min !== undefined ? `${formatNum(data.total_min)} мин · ` : ""}
               {data.cuisine ? `${cuisineLabel(data.cuisine)} · ` : ""}
@@ -898,35 +918,28 @@ export function RecipeCardContent({
               </section>
             )}
 
-            <div className="food-card__row">
-              <Button
-                size="s"
-                variant="ghost"
-                aria-pressed={data.favorite}
-                aria-label={data.favorite ? "Убрать из избранного" : "В избранное"}
-                onClick={() => void handleFavorite()}
-              >
-                {data.favorite ? "★ В избранном" : "☆ В избранное"}
-              </Button>
-              {data.source_code === "manual" && (
-                <>
-                  <Button size="s" onClick={() => setEditing(true)}>
-                    Изменить
-                  </Button>
-                  <Button size="s" variant="danger" onClick={() => void handleDelete()}>
-                    Удалить
-                  </Button>
-                </>
-              )}
-            </div>
-
             <FeedbackSection key={data.id} workspaceId={workspaceId} card={data} />
 
-            <div className="food-dock">
+            <div className={onChoose && chooseLabel ? "food-dock food-dock--choose" : "food-dock"}>
               {onChoose && chooseLabel ? (
-                <Button variant="primary" block loading={setSlot.isPending} onClick={onChoose}>
-                  {chooseLabel}
-                </Button>
+                <>
+                  <Button variant="primary" loading={setSlot.isPending} onClick={() => onChoose(0)}>
+                    {chooseLabel}
+                  </Button>
+                  {[1, 2, 3].map((days) => (
+                    <Button
+                      key={days}
+                      size="s"
+                      className="food-dock__ahead"
+                      disabled={setSlot.isPending}
+                      aria-label={leftoverLabel(days)}
+                      title={leftoverLabel(days)}
+                      onClick={() => onChoose(days)}
+                    >
+                      +{days}
+                    </Button>
+                  ))}
+                </>
               ) : primaryCook ? (
                 <>
                   <Button variant="primary" block onClick={() => setCooking(true)}>

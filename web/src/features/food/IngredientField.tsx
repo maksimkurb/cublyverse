@@ -1,10 +1,10 @@
 import { useEffect, useId, useRef, useState } from "react";
 
 import type { FoodIngredientRef, FoodIngredientSuggestion } from "../../api/client";
-import { Segmented, TextField } from "../../ui/controls";
+import { Button, SelectField, TextField } from "../../ui/controls";
 import { useFoodIngredients } from "./data";
 import { formatNum } from "./week";
-import { unitOptions, unitShort } from "./units";
+import { lookupUnit, unitOptions, unitShort } from "./units";
 
 /**
  * Ingredient picker of the «Дома» and «Купить» add forms (WebApp rework,
@@ -42,17 +42,21 @@ export function suggestionLabel(chip: Pick<FoodIngredientSuggestion, "qty" | "un
   return shown !== "" ? `${formatNum(chip.qty)} ${shown}` : formatNum(chip.qty);
 }
 
-/** Quick quantity chips of the picked product; pressed follows the actual amount. */
+/** Quick quantity chips; `immediate` turns each chip into a one-tap add. */
 export function QtyChips({
   suggestions,
   onPick,
   qty,
   unit,
+  immediate = false,
+  disabled = false,
 }: {
   suggestions: FoodIngredientSuggestion[];
   onPick: (chip: FoodIngredientSuggestion) => void;
   qty?: string;
   unit?: string;
+  immediate?: boolean;
+  disabled?: boolean;
 }) {
   if (suggestions.length === 0) {
     return null;
@@ -64,8 +68,9 @@ export function QtyChips({
           key={`${chip.qty}-${chip.unit}-${index}`}
           type="button"
           className="cv-btn cv-btn--s"
-          aria-pressed={qty !== undefined && Number(qty) === chip.qty && unit === chip.unit}
-          aria-label={`Взять ${suggestionLabel(chip)}`}
+          aria-pressed={immediate ? undefined : qty !== undefined && Number(qty) === chip.qty && unit === chip.unit}
+          aria-label={immediate ? `Добавить ${suggestionLabel(chip)}` : `Взять ${suggestionLabel(chip)}`}
+          disabled={disabled}
           onClick={() => onPick(chip)}
         >
           {suggestionLabel(chip)}
@@ -75,16 +80,139 @@ export function QtyChips({
   );
 }
 
-/** Unit group button: г/кг/мл/л/шт plus the row's unit when it is another one. */
-export function UnitField({ label, value, onChange }: { label: string; value: string; onChange: (code: string) => void }) {
-  const labelId = useId();
+/** Sensible quick suggestions when the dictionary has no defaults: шт / г / кг / л. */
+export const FALLBACK_QUICK_SUGGESTIONS: FoodIngredientSuggestion[] = [
+  { qty: 1, unit: "pcs" },
+  { qty: 500, unit: "g" },
+  { qty: 1, unit: "kg" },
+  { qty: 1, unit: "l" },
+];
+
+/** Quick chips of a picked product, or the derived fallback for free text. */
+export function quickSuggestionsFor(ref: FoodIngredientRef | null): FoodIngredientSuggestion[] {
+  if (ref && ref.suggestions.length > 0) {
+    return ref.suggestions;
+  }
+  if (ref && ref.default_qty !== null && ref.default_qty !== undefined && ref.default_unit) {
+    return [{ qty: ref.default_qty, unit: ref.default_unit }];
+  }
+  return FALLBACK_QUICK_SUGGESTIONS;
+}
+
+/**
+ * Step of the −/+ quantity buttons. Mass and volume quantities scale with the
+ * current number (1 → 10 → 50 → 100), while count units always step by one.
+ */
+export function qtyStep(unit: string, current = 0): number {
+  const trimmed = unit.trim();
+  const code = trimmed === "" ? "" : (lookupUnit(trimmed) ?? trimmed);
+  if (code !== "g" && code !== "kg" && code !== "ml" && code !== "l") {
+    return 1;
+  }
+  const value = Number.isFinite(current) ? Math.abs(current) : 0;
+  if (value < 10) {
+    return 1;
+  }
+  if (value < 100) {
+    return 10;
+  }
+  if (value < 500) {
+    return 50;
+  }
+  return 100;
+}
+
+function formatQtyValue(value: number): string {
+  const rounded = Math.round(value * 100) / 100;
+  return Number.isInteger(rounded) ? String(rounded) : String(rounded).replace(".", ",");
+}
+
+/** Applies one ± step to a quantity input string, never going below zero. */
+export function stepQtyValue(current: string, unit: string, direction: 1 | -1): string {
+  const parsed = parseQtyInput(current);
+  const base = parsed === undefined || Number.isNaN(parsed) ? 0 : parsed;
+  return formatQtyValue(Math.max(0, base + direction * qtyStep(unit, base)));
+}
+
+/**
+ * Quantity input with «−» and «+» buttons on its sides. The step follows the
+ * unit and current magnitude: mass/volume scale 1 → 10 → 50 → 100, counts
+ * stay at 1.
+ */
+export function QtyStepperField({
+  label,
+  value,
+  unit,
+  placeholder,
+  hideLabel = false,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  unit: string;
+  placeholder?: string;
+  hideLabel?: boolean;
+  onChange: (value: string) => void;
+}) {
+  const id = useId();
   return (
     <div className="cv-field">
-      <span className="cv-field__label" id={labelId}>
+      <label className={hideLabel ? "cv-sr-only" : "cv-field__label"} htmlFor={id}>
         {label}
-      </span>
-      <Segmented label={label} value={value} options={unitOptions(value)} onChange={onChange} />
+      </label>
+      <div className="cv-qty-stepper">
+        <Button
+          size="s"
+          variant="ghost"
+          className="cv-qty-stepper__step"
+          aria-label={`Меньше: ${label}`}
+          onClick={() => onChange(stepQtyValue(value, unit, -1))}
+        >
+          −
+        </Button>
+        <input
+          id={id}
+          className="cv-input cv-qty-stepper__input"
+          inputMode="decimal"
+          value={value}
+          placeholder={placeholder}
+          onChange={(event) => onChange(event.target.value)}
+        />
+        <Button
+          size="s"
+          variant="ghost"
+          className="cv-qty-stepper__step"
+          aria-label={`Больше: ${label}`}
+          onClick={() => onChange(stepQtyValue(value, unit, 1))}
+        >
+          +
+        </Button>
+      </div>
     </div>
+  );
+}
+
+/** Unit dropdown: г/кг/мл/л/шт plus the row's unit when it is another one. */
+export function UnitField({
+  label,
+  value,
+  onChange,
+  hideLabel = false,
+}: {
+  label: string;
+  value: string;
+  onChange: (code: string) => void;
+  hideLabel?: boolean;
+}) {
+  return (
+    <SelectField label={label} value={value} hideLabel={hideLabel} onChange={(event) => onChange(event.target.value)}>
+      <option value="">Без единицы</option>
+      {unitOptions(value).map((option) => (
+        <option key={option.value} value={option.value}>
+          {option.label}
+        </option>
+      ))}
+    </SelectField>
   );
 }
 

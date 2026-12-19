@@ -54,12 +54,12 @@ type TranscriptEvent struct {
 // which the caller surfaces as an stt_failed voice error. Streaming does
 // not use this cap — see streamIdleTimeout.
 func (c *STT) wyomingTranscribe(ctx context.Context, audio []byte, mimeType string) (string, error) {
-	format, pcm, err := pcmOf(audio, mimeType)
+	ctx, cancel := context.WithTimeout(ctx, c.b.cfg.Timeout)
+	defer cancel()
+	format, pcm, err := wyomingPCM(ctx, audio, mimeType)
 	if err != nil {
 		return "", err
 	}
-	ctx, cancel := context.WithTimeout(ctx, c.b.cfg.Timeout)
-	defer cancel()
 	return c.transcribeUtteranceStream(ctx, format, pcm)
 }
 
@@ -409,17 +409,26 @@ func readWyomingEvent(br *bufio.Reader) (string, map[string]any, error) {
 	return header.Type, data, nil
 }
 
-// pcmOf extracts the PCM payload and its format from one-shot audio: a WAV
-// container (the recorder of the WebApp) declares its real shape; anything
-// else is read as raw PCM16 mono 16 kHz.
-func pcmOf(audio []byte, mimeType string) (AudioFormat, []byte, error) {
+// wyomingPCM extracts the PCM payload and its format from one-shot audio: a
+// WAV container (the recorder of the WebApp) declares its real shape; a
+// compressed format (Telegram/Matrix voice notes are OGG/Opus; the WebApp can
+// also send WebM/Opus) is decoded with ffmpeg to 16 kHz mono PCM16LE, which is
+// what the Wyoming STT server expects. A compressed clip whose decoded PCM
+// exceeds 60 seconds is ErrAudioTooLong.
+func wyomingPCM(ctx context.Context, audio []byte, mimeType string) (AudioFormat, []byte, error) {
 	if len(audio) >= 12 && string(audio[:4]) == "RIFF" && string(audio[8:12]) == "WAVE" {
 		return parseWAV(audio)
 	}
-	if mimeType == "audio/wav" || mimeType == "audio/x-wav" {
+	mime, _, _ := strings.Cut(mimeType, ";")
+	switch strings.ToLower(strings.TrimSpace(mime)) {
+	case "audio/wav", "audio/x-wav", "audio/wave":
 		return AudioFormat{}, nil, errors.New("agent transcribe: audio is not WAV")
 	}
-	return AudioFormat{Rate: 16000, Width: 2, Channels: 1}, audio, nil
+	pcm, err := transcodePCM(ctx, audio)
+	if err != nil {
+		return AudioFormat{}, nil, err
+	}
+	return decodedPCMFormat, pcm, nil
 }
 
 // parseWAV walks the RIFF chunks of a PCM WAV file and returns its format

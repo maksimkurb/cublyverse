@@ -25,8 +25,13 @@ func (f *Feature) Name() string { return "food" }
 // Service exposes the shared service to adapters outside the package.
 func (f *Feature) Service() *Service { return f.service }
 
-// RegisterBot registers the food.* proposal action prefix.
-func (f *Feature) RegisterBot(router *bot.Router) { f.registerProposalBot(router) }
+// RegisterBot registers the food.* proposal action prefix and the shopping
+// widget query handler.
+func (f *Feature) RegisterBot(router *bot.Router) {
+	f.registerProposalBot(router)
+	f.registerVoiceBot(router)
+	f.registerWidgetBot(router)
+}
 
 // RegisterMCP registers the food tools (DESIGN §9).
 func (f *Feature) RegisterMCP(server *mcpserver.Server) { f.registerMCP(server) }

@@ -21,6 +21,7 @@ export function makeFakeHost(overrides: Partial<HostBridge> = {}): HostBridge {
     showAlert: vi.fn(() => Promise.resolve()),
     showConfirm: vi.fn(() => Promise.resolve(true)),
     openLink: vi.fn(),
+    openExternal: vi.fn(),
     close: vi.fn(),
     backButton: {
       show: vi.fn(),

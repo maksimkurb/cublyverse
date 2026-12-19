@@ -390,7 +390,6 @@ type FoodProposal struct {
 type FoodPurchase struct {
 	ID          pgtype.UUID `json:"id"`
 	WorkspaceID pgtype.UUID `json:"workspace_id"`
-	Week        pgtype.Date `json:"week"`
 	ProductKey  string      `json:"product_key"`
 	Qty         *float64    `json:"qty"`
 	Unit        *string     `json:"unit"`
@@ -515,10 +514,20 @@ type FoodResolveRun struct {
 	Names int32       `json:"names"`
 }
 
+type FoodShoppingLiveMessage struct {
+	ID              pgtype.UUID `json:"id"`
+	WorkspaceID     pgtype.UUID `json:"workspace_id"`
+	UserID          pgtype.UUID `json:"user_id"`
+	Platform        string      `json:"platform"`
+	ConversationID  string      `json:"conversation_id"`
+	RemoteMessageID string      `json:"remote_message_id"`
+	CreatedAt       time.Time   `json:"created_at"`
+	UpdatedAt       time.Time   `json:"updated_at"`
+}
+
 type FoodShoppingManual struct {
 	ID           pgtype.UUID `json:"id"`
 	WorkspaceID  pgtype.UUID `json:"workspace_id"`
-	Week         pgtype.Date `json:"week"`
 	IngredientID pgtype.UUID `json:"ingredient_id"`
 	Name         string      `json:"name"`
 	Qty          *float64    `json:"qty"`
@@ -531,12 +540,22 @@ type FoodShoppingManual struct {
 
 type FoodShoppingOverride struct {
 	WorkspaceID pgtype.UUID `json:"workspace_id"`
-	Week        pgtype.Date `json:"week"`
 	ProductKey  string      `json:"product_key"`
 	Qty         *float64    `json:"qty"`
 	Unit        *string     `json:"unit"`
 	Hidden      bool        `json:"hidden"`
 	UpdatedAt   time.Time   `json:"updated_at"`
+}
+
+type FoodShoppingWidget struct {
+	ID              pgtype.UUID `json:"id"`
+	WorkspaceID     pgtype.UUID `json:"workspace_id"`
+	UserID          pgtype.UUID `json:"user_id"`
+	Platform        string      `json:"platform"`
+	ConversationID  string      `json:"conversation_id"`
+	RemoteMessageID string      `json:"remote_message_id"`
+	CreatedAt       time.Time   `json:"created_at"`
+	UpdatedAt       time.Time   `json:"updated_at"`
 }
 
 type FoodSource struct {

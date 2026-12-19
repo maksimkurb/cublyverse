@@ -2,7 +2,7 @@
 // expiry labels, quantities and the share text. No React, no network.
 
 import type { FoodPantryItem, FoodShoppingLine } from "../../api/client";
-import { unitShort } from "./units";
+import { formatQtyUnit, unitShort } from "./units";
 
 /** Russian aisle names when the server sends an empty `aisle_name`. */
 export const AISLE_FALLBACK_NAMES: Record<string, string> = {
@@ -212,38 +212,35 @@ export function shoppingLineQty(line: Pick<FoodShoppingLine, "qty" | "unit" | "n
   if (line.no_qty || line.qty === null || line.qty === undefined) {
     return "";
   }
-  const qty = line.qty;
-  if (!line.unit) {
-    return formatBareQty(qty);
-  }
-  const shown = unitShort(line.unit);
-  return shown !== "" ? `${formatBareQty(qty)} ${shown}` : formatBareQty(qty);
+  return formatQtyUnit(line.qty, line.unit);
 }
 
-function formatBareQty(value: number): string {
-  const rounded = Math.round(value * 100) / 100;
-  return new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 2 }).format(rounded);
+/** Exact quantity text of the share export (mirrors the server, no kg/l switch). */
+function exportQty(line: Pick<FoodShoppingLine, "qty" | "unit" | "no_qty">): string {
+  if (line.no_qty || line.qty === null || line.qty === undefined) {
+    return "";
+  }
+  const num = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 2 }).format(Math.round(line.qty * 100) / 100);
+  const shown = line.unit ? unitShort(line.unit) : "";
+  return shown !== "" ? `${num} ${shown}` : num;
 }
 
 /**
- * Builds the share text like `GET /shopping/export` (F6-5): the first line
- * names the week («Купить, неделя с 15.12»), then each aisle gives its lines
+ * Builds the share text like `GET /shopping/export` (F6-5): the first line is
+ * «Купить» (the list is one per space), then each aisle gives its lines
  * («— морковь 450 г»); bought and hidden rows are skipped.
  */
 export function buildShoppingExport(
-  weekMonday: string,
   lines: ReadonlyArray<FoodShoppingLine>,
   aisleOrder: ReadonlyArray<string>,
 ): string {
-  const monday = /^(\d{4})-(\d{2})-(\d{2})$/.exec(weekMonday);
-  const head = monday ? `Купить, неделя с ${monday[3]}.${monday[2]}` : "Купить";
   const visible = lines.filter((line) => !line.bought && !line.hidden);
   const groups = groupShopping(visible, aisleOrder);
-  const out = [head];
+  const out = ["Купить"];
   for (const group of groups) {
     out.push(group.title);
     for (const line of group.lines) {
-      const qty = shoppingLineQty(line);
+      const qty = exportQty(line);
       out.push(qty === "" ? `— ${line.name}` : `— ${line.name} ${qty}`);
     }
   }

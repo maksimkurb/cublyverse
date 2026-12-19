@@ -180,6 +180,16 @@ type FoodService interface {
 	// Shared shopping list (WebApp rework): the export text through the bot
 	// to every member of the space, with the name of who shared it.
 	ShareShoppingList(ctx context.Context, userID, workspaceID, week string) (food.ShareResult, error)
+	// Interactive Telegram widget of the shopping list (WebApp rework):
+	// sent to the caller or to every member with a Telegram binding, with
+	// the state tracked so taps and WebApp changes stay in sync.
+	ShareShoppingWidget(ctx context.Context, userID, workspaceID, week, audience string) (food.ShoppingWidgetResult, error)
+	// Live shopping message with a deep link to the app: sent through each
+	// member's own delivery mode (Telegram and/or Matrix) and edited in place
+	// after later changes.
+	ShareShoppingLive(ctx context.Context, userID, workspaceID, week, audience string) (food.ShoppingLiveResult, error)
+	// ClearShoppingList empties a week's list (lines, edits and bought marks).
+	ClearShoppingList(ctx context.Context, userID, workspaceID, week string) (int, error)
 	// Receipt QR parsing into basic cooking products and adding the reviewed
 	// ones to "Дома".
 	ParseReceipt(ctx context.Context, userID, workspaceID, rawQR string) (food.ReceiptParseResult, error)
@@ -200,14 +210,19 @@ type FoodService interface {
 	// VoiceStream is the streaming variant: PCM frames in, NDJSON events
 	// (partials, transcript, reply deltas, done) out.
 	VoiceStream(ctx context.Context, userID, workspaceID string, in food.VoiceStreamInput, emit func(food.VoiceStreamEvent)) (food.VoiceOutcome, error)
-	// Voice dialog over WebSocket: one in-memory conversation per user,
+	// Voice dialog: one in-memory conversation per LiveKit room,
 	// AG-UI-subset events out, edited proposal resolution back in.
-	OpenVoiceDialog(ctx context.Context, userID, workspaceID, screen, week, recipeID string, step *int) (string, error)
 	CloseVoiceDialog(userID, conversationID string)
+	VoiceDialogByToken(token string) (food.VoiceDialogSession, bool)
 	VoiceDialogText(ctx context.Context, userID, conversationID, text string, emit func(food.VoiceDialogEvent)) error
-	VoiceDialogAudio(ctx context.Context, userID, conversationID string, frames <-chan []byte, emit func(food.VoiceDialogEvent)) error
 	ResolveVoiceProposal(ctx context.Context, userID, workspaceID, proposalID string, ops []food.ProposalOp, memories []food.ProposalMemory) (food.Proposal, error)
 	NoteVoiceProposalResolution(userID, conversationID string, proposalID, status string)
+	// LiveKitVoiceSession mints a short-lived LiveKit room token for the
+	// live voice sheet of the food module.
+	LiveKitVoiceSession(ctx context.Context, userID, workspaceID string, in food.LiveKitVoiceInput) (food.LiveKitVoiceSession, error)
+	// AssistantLiveKitVoiceSession mints a LiveKit room token for the shared
+	// assistant of any WebApp module (food screens, reminders, craft, profile).
+	AssistantLiveKitVoiceSession(ctx context.Context, userID string, in food.AssistantVoiceInput) (food.LiveKitVoiceSession, error)
 }
 
 // CraftService is the craft supplies business logic. The real implementation is
@@ -331,6 +346,10 @@ type Deps struct {
 	// FoodVoice is reported as features.food_voice in GET /me: true when the
 	// speech-to-text and agent endpoints are configured.
 	FoodVoice bool
+	// LiveKitVoice is reported as features.livekit_voice in GET /me: true when
+	// the LiveKit URL, API key and secret are configured. Never expose the
+	// address or credentials, only this flag.
+	LiveKitVoice bool
 	// Images proxies product photos. Without it items carry no proxied address.
 	Images ImageProxy
 }
@@ -387,8 +406,6 @@ func New(deps Deps) http.Handler {
 	// The voice request speaks SSE too: same registration, same exclusion.
 	apiMux.HandleFunc("POST /workspaces/{id}/food/voice", h.foodVoice)
 	apiMux.HandleFunc("POST /workspaces/{id}/food/voice/stream", h.foodVoiceStream)
-	// The WebSocket voice dialog: same registration, same exclusion.
-	apiMux.HandleFunc("GET /workspaces/{id}/food/voice/ws", h.foodVoiceWs)
 	strict := gen.NewStrictHandlerWithOptions(h, nil, gen.StrictHTTPServerOptions{
 		RequestErrorHandlerFunc:  rejectRequest,
 		ResponseErrorHandlerFunc: failRequest,
@@ -402,6 +419,14 @@ func New(deps Deps) http.Handler {
 	apiMux.HandleFunc("/", notFound)
 	apiChain := http.StripPrefix(apiBaseURL, cacheRecipePhotos(h.sessionMiddleware(apiMux)))
 	mux.Handle("/api/v1/", apiChain)
+	// Internal LiveKit voice worker bridge (not exported by the public API
+	// surface and authenticated with the per-dialog token in LiveKit room
+	// dispatch metadata).
+	if deps.Food != nil {
+		mux.HandleFunc("POST /internal/food/voice/turn", h.foodVoiceInternalTurn)
+		mux.HandleFunc("POST /internal/food/voice/resolve", h.foodVoiceInternalResolve)
+		mux.HandleFunc("POST /internal/food/voice/close", h.foodVoiceInternalClose)
+	}
 	// A stored recipe photo with the signature issued next to the card needs
 	// no session; without a valid signature the usual session rules apply.
 	mux.HandleFunc("GET "+apiBaseURL+"/workspaces/{id}/food/recipe-photos/{pid}", func(w http.ResponseWriter, r *http.Request) {

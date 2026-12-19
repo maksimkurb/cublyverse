@@ -239,3 +239,115 @@ func TestFoodCatalogQueries(t *testing.T) {
 		t.Errorf("SearchFoodRecipeTitles(свекла) = %+v (%v), want the borscht through the description", rows, err)
 	}
 }
+
+// TestFoodSingleShoppingListMigration checks 00051: per-week shopping data merges
+// into one list per workspace without losing rows; the latest override and
+// purchase win, pantry links follow the kept purchase, and Down restores the
+// week columns.
+func TestFoodSingleShoppingListMigration(t *testing.T) {
+	url := testdb.Start(t)
+	ctx := context.Background()
+	sqlDB, err := sql.Open("pgx", url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = sqlDB.Close() })
+	provider, err := goose.NewProvider(goose.DialectPostgres, sqlDB, os.DirFS("migrations"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := provider.UpTo(ctx, 50); err != nil {
+		t.Fatalf("migrate to 50: %v", err)
+	}
+	var userID, wsID string
+	if err := sqlDB.QueryRow(`INSERT INTO users (oidc_issuer, oidc_subject) VALUES ('https://idp', 'u51') RETURNING id`).Scan(&userID); err != nil {
+		t.Fatal(err)
+	}
+	if err := sqlDB.QueryRow(`INSERT INTO workspaces (name, created_by, app) VALUES ('Семья', $1, 'food') RETURNING id`, userID).Scan(&wsID); err != nil {
+		t.Fatal(err)
+	}
+	exec := func(query string, args ...any) {
+		t.Helper()
+		if _, err := sqlDB.Exec(query, args...); err != nil {
+			t.Fatalf("%s: %v", query, err)
+		}
+	}
+	exec(`INSERT INTO food_shopping_manual (workspace_id, week, name, qty, unit) VALUES
+		($1, '2026-12-07', 'молоко', 1, 'l'),
+		($1, '2026-12-14', 'молоко', 2, 'l'),
+		($1, '2026-12-14', 'хлеб', 1, NULL)`, wsID)
+	exec(`INSERT INTO food_shopping_overrides (workspace_id, week, product_key, qty, hidden, updated_at) VALUES
+		($1, '2026-12-07', 'name:молоко', 1, false, '2026-12-07T10:00:00Z'),
+		($1, '2026-12-14', 'name:молоко', NULL, true, '2026-12-14T10:00:00Z')`, wsID)
+	var oldPurchase, newPurchase string
+	if err := sqlDB.QueryRow(`INSERT INTO food_purchases (workspace_id, week, product_key, qty, bought_at)
+		VALUES ($1, '2026-12-07', 'name:хлеб', 1, '2026-12-07T10:00:00Z') RETURNING id`, wsID).Scan(&oldPurchase); err != nil {
+		t.Fatal(err)
+	}
+	if err := sqlDB.QueryRow(`INSERT INTO food_purchases (workspace_id, week, product_key, qty, bought_at)
+		VALUES ($1, '2026-12-14', 'name:хлеб', 2, '2026-12-14T10:00:00Z') RETURNING id`, wsID).Scan(&newPurchase); err != nil {
+		t.Fatal(err)
+	}
+	exec(`INSERT INTO food_pantry_items (workspace_id, name, purchase_id) VALUES ($1, 'хлеб', $2)`, wsID, oldPurchase)
+	exec(`INSERT INTO food_shopping_widgets (workspace_id, user_id, week, platform, conversation_id, remote_message_id) VALUES
+		($1, $2, '2026-12-07', 'telegram', 'c1', 'm1'),
+		($1, $2, '2026-12-14', 'telegram', 'c1', 'm2')`, wsID, userID)
+	exec(`INSERT INTO food_shopping_live_messages (workspace_id, user_id, week, platform, conversation_id, remote_message_id) VALUES
+		($1, $2, '2026-12-07', 'telegram', 'c1', 'l1'),
+		($1, $2, '2026-12-14', 'telegram', 'c1', 'l2')`, wsID, userID)
+
+	if _, err := provider.UpTo(ctx, 51); err != nil {
+		t.Fatalf("migrate to 51: %v", err)
+	}
+	for _, table := range []string{"food_shopping_manual", "food_shopping_overrides", "food_purchases", "food_shopping_widgets", "food_shopping_live_messages"} {
+		var exists bool
+		if err := sqlDB.QueryRow(`SELECT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = $1 AND column_name = 'week')`, table).Scan(&exists); err != nil {
+			t.Fatal(err)
+		}
+		if exists {
+			t.Errorf("%s still has a week column after 00051", table)
+		}
+	}
+	var manual int
+	if err := sqlDB.QueryRow(`SELECT count(*) FROM food_shopping_manual WHERE workspace_id = $1`, wsID).Scan(&manual); err != nil || manual != 3 {
+		t.Errorf("manual rows = %d (%v), want all 3 kept", manual, err)
+	}
+	var qty *float64
+	var hidden bool
+	if err := sqlDB.QueryRow(`SELECT qty, hidden FROM food_shopping_overrides WHERE workspace_id = $1 AND product_key = 'name:молоко'`, wsID).Scan(&qty, &hidden); err != nil {
+		t.Fatal(err)
+	}
+	if qty != nil || !hidden {
+		t.Errorf("override = (%v, %v), want latest hidden with no qty", qty, hidden)
+	}
+	var keptPurchase, pantryPurchase string
+	if err := sqlDB.QueryRow(`SELECT id FROM food_purchases WHERE workspace_id = $1 AND product_key = 'name:хлеб'`, wsID).Scan(&keptPurchase); err != nil {
+		t.Fatal(err)
+	}
+	if keptPurchase != newPurchase {
+		t.Errorf("kept purchase = %s, want latest %s", keptPurchase, newPurchase)
+	}
+	if err := sqlDB.QueryRow(`SELECT purchase_id FROM food_pantry_items WHERE workspace_id = $1 AND name = 'хлеб'`, wsID).Scan(&pantryPurchase); err != nil {
+		t.Fatal(err)
+	}
+	if pantryPurchase != newPurchase {
+		t.Errorf("pantry purchase_id = %s, want repointed to %s", pantryPurchase, newPurchase)
+	}
+	for _, table := range []string{"food_shopping_widgets", "food_shopping_live_messages"} {
+		var n int
+		if err := sqlDB.QueryRow(`SELECT count(*) FROM `+table+` WHERE workspace_id = $1`, wsID).Scan(&n); err != nil || n != 2 {
+			t.Errorf("%s rows = %d (%v), want 2 kept", table, n, err)
+		}
+	}
+
+	if _, err := provider.DownTo(ctx, 50); err != nil {
+		t.Fatalf("down to 50: %v", err)
+	}
+	var weekNotNull string
+	if err := sqlDB.QueryRow(`SELECT is_nullable FROM information_schema.columns WHERE table_name = 'food_shopping_manual' AND column_name = 'week'`).Scan(&weekNotNull); err != nil {
+		t.Fatal(err)
+	}
+	if weekNotNull != "NO" {
+		t.Errorf("week nullable = %s after Down, want NO", weekNotNull)
+	}
+}

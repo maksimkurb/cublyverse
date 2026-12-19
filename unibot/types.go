@@ -159,10 +159,30 @@ type SentMessage struct {
 type EventKind string
 
 const (
-	EventMessage EventKind = "message"
-	EventAction  EventKind = "action"
-	EventChoice  EventKind = "choice"
+	EventMessage     EventKind = "message"
+	EventAction      EventKind = "action"
+	EventChoice      EventKind = "choice"
+	EventWidgetQuery EventKind = "widget_query"
 )
+
+// MaxIncomingAudioBytes bounds the audio bytes a transport downloads for one
+// incoming voice note or audio attachment. A larger file is surfaced as
+// Audio.TooLarge without downloading its data.
+const MaxIncomingAudioBytes = 2 << 20
+
+// Audio is a voice note or audio attachment carried by IncomingMessage. The
+// transport downloads the bytes before emitting the event; Data is nil when
+// the download failed or the file exceeds MaxIncomingAudioBytes (TooLarge).
+type Audio struct {
+	// MIMEType is the declared content type, for example audio/ogg.
+	MIMEType string
+	// FileName is the optional original file name.
+	FileName string
+	// Data is the downloaded audio (never longer than MaxIncomingAudioBytes).
+	Data []byte
+	// TooLarge reports a file over MaxIncomingAudioBytes; Data is empty.
+	TooLarge bool
+}
 
 type IncomingMessage struct {
 	Text string
@@ -170,6 +190,9 @@ type IncomingMessage struct {
 	// fill it through ParseCommand so every messenger exposes /start, /help
 	// and /cmd@botname args identically.
 	Command *Command
+	// Audio is set for a voice note or audio attachment. When it is present,
+	// the transport does not parse Text as a command.
+	Audio *Audio
 }
 
 // Command is a parsed slash command.
@@ -200,6 +223,23 @@ type ChoiceEvent struct {
 	PrincipalID PrincipalID
 }
 
+// WidgetQueryEvent is one request a widget sent to the bot
+// (TelegramWidget.request). Data is untrusted: the bot key the request to the
+// message it tracks and checks it against its own state.
+type WidgetQueryEvent struct {
+	// QueryID identifies the request. It is also Event.AckToken, so the
+	// runtime can answer it when the handler does not.
+	QueryID string
+	// Data is the 1-64 byte payload the widget sent.
+	Data string
+	// ChatInstance is the platform's identifier of the chat with the message.
+	ChatInstance string
+	// MessageID is the platform id of the message that shows the widget.
+	MessageID string
+	// WidgetID is set for shared widgets only.
+	WidgetID string
+}
+
 type Event struct {
 	Kind           EventKind
 	Platform       Platform
@@ -208,14 +248,15 @@ type Event struct {
 	RemoteEventID  string
 	ReceivedAt     time.Time
 	// AckToken is an opaque platform handle of an interactive event (a
-	// Telegram callback query id). When it is set, the runtime acknowledges
-	// the event after the handler returns unless the handler acknowledged it
-	// itself with Context.Ack.
+	// Telegram callback query id or widget query id). When it is set, the
+	// runtime answers the event after the handler returns unless the handler
+	// answered it itself with Context.Ack or Context.AnswerWidget.
 	AckToken string
 
-	Message *IncomingMessage
-	Action  *ActionEvent
-	Choice  *ChoiceEvent
+	Message     *IncomingMessage
+	Action      *ActionEvent
+	Choice      *ChoiceEvent
+	WidgetQuery *WidgetQueryEvent
 }
 
 type ResolvedEvent struct {
@@ -233,6 +274,8 @@ type Capabilities struct {
 	NativeChoice       bool
 	EmbeddedWebApp     bool
 	EndToEndEncryption bool
+	// Widgets reports HTML widget support (send, edit state, answer queries).
+	Widgets bool
 }
 
 type Transport interface {
@@ -258,6 +301,35 @@ type IdentityStore interface {
 // no-op because a reaction needs no acknowledgement.
 type Acknowledger interface {
 	Ack(ctx context.Context, token, text string, alert bool) error
+}
+
+// TypingIndicator is an optional Transport capability: it shows or clears the
+// "typing..." status in the chat before a handler sends its answer. Telegram
+// implements it with sendChatAction (action typing; false is a no-op because
+// Telegram has no cancel call and the action expires on its own), Matrix with
+// the m.typing PUT request (false clears it). Context.StartTyping refreshes the
+// status until the handler stops it or its context ends.
+type TypingIndicator interface {
+	Typing(ctx context.Context, address Address, typing bool) error
+}
+
+// WidgetTransport is an optional Transport capability: it sends HTML widgets
+// to a chat. Telegram implements it; Matrix does not, so a widget send there
+// fails with a clear error instead of silently degrading.
+type WidgetTransport interface {
+	SendWidget(ctx context.Context, address Address, widget Widget) (SentMessage, error)
+}
+
+// WidgetEditor is an optional Transport capability: it rewrites the chat
+// state of an already sent widget.
+type WidgetEditor interface {
+	EditWidgetData(ctx context.Context, sent SentMessage, chatData string) error
+}
+
+// WidgetAnswerer is an optional Transport capability: it answers one widget
+// query. Every query must be answered, with or without data.
+type WidgetAnswerer interface {
+	AnswerWidgetQuery(ctx context.Context, queryID, data string) error
 }
 
 type Interaction struct {

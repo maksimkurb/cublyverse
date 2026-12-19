@@ -10,6 +10,7 @@ import ProfileScreen from "./profile/ProfileScreen";
 import { useRoute } from "./router/router";
 import { AppShell, homeRoute } from "./ui/AppShell";
 import { Skeleton } from "./ui/controls";
+import { FabProvider } from "./ui/fabs";
 import { ToastHost } from "./ui/toasts";
 
 /** Query client shared by every screen. */
@@ -78,7 +79,9 @@ export default function App({ host = defaultHost, queryClient, authDeps }: AppPr
       <HostContext.Provider value={host}>
         <div className="cv-root">
           <AuthProvider deps={authDeps}>
-            <RoutedScreen />
+            <FabProvider>
+              <RoutedScreen />
+            </FabProvider>
             <ToastHost />
           </AuthProvider>
         </div>

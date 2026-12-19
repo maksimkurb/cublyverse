@@ -101,6 +101,34 @@ func (d *messengerDelivery) Delete(ctx context.Context, sent []unibot.SentMessag
 	return out
 }
 
+// SendWidget delivers an HTML widget to the user's Telegram private chat.
+// Widgets are Telegram-only in production, so every other binding is ignored;
+// a member without a Telegram binding gets a clear error and is reported as
+// unreached by the caller.
+func (d *messengerDelivery) SendWidget(ctx context.Context, principalID string, widget unibot.Widget) ([]unibot.SentMessage, error) {
+	runtime := d.attached()
+	if runtime == nil {
+		return nil, errNoMessenger
+	}
+	sent, err := runtime.SendWidgetToPrincipal(ctx, unibot.PrincipalID(principalID), widget, unibot.DeliveryOptions{
+		Platforms: []unibot.Platform{unibot.PlatformTelegram},
+	})
+	if err != nil {
+		d.logger.WarnContext(ctx, "widget delivery failed",
+			slog.String("principal_id", principalID), slog.String("error", err.Error()))
+	}
+	return sent, err
+}
+
+// EditWidgetData rewrites the state of a sent widget.
+func (d *messengerDelivery) EditWidgetData(ctx context.Context, sent unibot.SentMessage, chatData string) error {
+	runtime := d.attached()
+	if runtime == nil {
+		return errNoMessenger
+	}
+	return runtime.EditWidgetData(ctx, sent, chatData)
+}
+
 // attached returns the runtime, or nil when no transport is configured.
 func (d *messengerDelivery) attached() *unibot.Runtime {
 	d.mu.RLock()

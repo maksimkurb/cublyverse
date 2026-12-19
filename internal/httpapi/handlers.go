@@ -154,10 +154,11 @@ func (h *handlers) meFromProfile(profile auth.Profile) gen.Me {
 		DeliveryMode: gen.DeliveryMode(profile.User.DeliveryMode),
 		CreatedAt:    profile.User.CreatedAt,
 		Bindings:     make([]gen.Binding, 0, len(profile.Bindings)),
-		// Only the flag is exposed, never the endpoint addresses or keys.
+		// Only the flags are exposed, never the endpoint addresses or keys.
 		Features: &struct {
-			FoodVoice bool `json:"food_voice"`
-		}{FoodVoice: h.deps.FoodVoice},
+			FoodVoice    bool `json:"food_voice"`
+			LivekitVoice bool `json:"livekit_voice"`
+		}{FoodVoice: h.deps.FoodVoice, LivekitVoice: h.deps.LiveKitVoice},
 	}
 	for _, binding := range profile.Bindings {
 		me.Bindings = append(me.Bindings, gen.Binding{

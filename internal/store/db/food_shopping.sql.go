@@ -94,14 +94,12 @@ func (q *Queries) CreateFoodPantryFromPurchase(ctx context.Context, arg CreateFo
 const deleteFoodPurchase = `-- name: DeleteFoodPurchase :one
 DELETE FROM food_purchases
 WHERE workspace_id = $1
-  AND week = $2
-  AND product_key = $3
+  AND product_key = $2
 RETURNING id, bought_at
 `
 
 type DeleteFoodPurchaseParams struct {
 	WorkspaceID pgtype.UUID `json:"workspace_id"`
-	Week        pgtype.Date `json:"week"`
 	ProductKey  string      `json:"product_key"`
 }
 
@@ -113,10 +111,25 @@ type DeleteFoodPurchaseRow struct {
 // Takes the mark back, returning the purchase so the caller can tell an
 // untouched "Дома" row (updated_at not after bought_at) from an edited one.
 func (q *Queries) DeleteFoodPurchase(ctx context.Context, arg DeleteFoodPurchaseParams) (DeleteFoodPurchaseRow, error) {
-	row := q.db.QueryRow(ctx, deleteFoodPurchase, arg.WorkspaceID, arg.Week, arg.ProductKey)
+	row := q.db.QueryRow(ctx, deleteFoodPurchase, arg.WorkspaceID, arg.ProductKey)
 	var i DeleteFoodPurchaseRow
 	err := row.Scan(&i.ID, &i.BoughtAt)
 	return i, err
+}
+
+const deleteFoodPurchasesAll = `-- name: DeleteFoodPurchasesAll :execrows
+DELETE FROM food_purchases
+WHERE workspace_id = $1
+`
+
+// Bought marks go too, so a product added again starts clean. The "Дома"
+// rows the purchases made stay in the pantry.
+func (q *Queries) DeleteFoodPurchasesAll(ctx context.Context, workspaceID pgtype.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteFoodPurchasesAll, workspaceID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const deleteFoodShoppingManual = `-- name: DeleteFoodShoppingManual :execrows
@@ -138,21 +151,46 @@ func (q *Queries) DeleteFoodShoppingManual(ctx context.Context, arg DeleteFoodSh
 	return result.RowsAffected(), nil
 }
 
+const deleteFoodShoppingManualAll = `-- name: DeleteFoodShoppingManualAll :execrows
+DELETE FROM food_shopping_manual
+WHERE workspace_id = $1
+`
+
+// «Очистить список»: every explicit line of the workspace list goes.
+func (q *Queries) DeleteFoodShoppingManualAll(ctx context.Context, workspaceID pgtype.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteFoodShoppingManualAll, workspaceID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const deleteFoodShoppingOverride = `-- name: DeleteFoodShoppingOverride :execrows
 DELETE FROM food_shopping_overrides
 WHERE workspace_id = $1
-  AND week = $2
-  AND product_key = $3
+  AND product_key = $2
 `
 
 type DeleteFoodShoppingOverrideParams struct {
 	WorkspaceID pgtype.UUID `json:"workspace_id"`
-	Week        pgtype.Date `json:"week"`
 	ProductKey  string      `json:"product_key"`
 }
 
 func (q *Queries) DeleteFoodShoppingOverride(ctx context.Context, arg DeleteFoodShoppingOverrideParams) (int64, error) {
-	result, err := q.db.Exec(ctx, deleteFoodShoppingOverride, arg.WorkspaceID, arg.Week, arg.ProductKey)
+	result, err := q.db.Exec(ctx, deleteFoodShoppingOverride, arg.WorkspaceID, arg.ProductKey)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const deleteFoodShoppingOverridesAll = `-- name: DeleteFoodShoppingOverridesAll :execrows
+DELETE FROM food_shopping_overrides
+WHERE workspace_id = $1
+`
+
+func (q *Queries) DeleteFoodShoppingOverridesAll(ctx context.Context, workspaceID pgtype.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteFoodShoppingOverridesAll, workspaceID)
 	if err != nil {
 		return 0, err
 	}
@@ -182,26 +220,23 @@ func (q *Queries) DeleteUntouchedFoodPantryByPurchase(ctx context.Context, arg D
 }
 
 const getFoodPurchase = `-- name: GetFoodPurchase :one
-SELECT id, workspace_id, week, product_key, qty, unit, bought_by, bought_at FROM food_purchases
+SELECT id, workspace_id, product_key, qty, unit, bought_by, bought_at FROM food_purchases
 WHERE workspace_id = $1
-  AND week = $2
-  AND product_key = $3
+  AND product_key = $2
 `
 
 type GetFoodPurchaseParams struct {
 	WorkspaceID pgtype.UUID `json:"workspace_id"`
-	Week        pgtype.Date `json:"week"`
 	ProductKey  string      `json:"product_key"`
 }
 
-// One week's purchase of a product, if it is marked bought.
+// The purchase of a product, if it is marked bought.
 func (q *Queries) GetFoodPurchase(ctx context.Context, arg GetFoodPurchaseParams) (FoodPurchase, error) {
-	row := q.db.QueryRow(ctx, getFoodPurchase, arg.WorkspaceID, arg.Week, arg.ProductKey)
+	row := q.db.QueryRow(ctx, getFoodPurchase, arg.WorkspaceID, arg.ProductKey)
 	var i FoodPurchase
 	err := row.Scan(
 		&i.ID,
 		&i.WorkspaceID,
-		&i.Week,
 		&i.ProductKey,
 		&i.Qty,
 		&i.Unit,
@@ -282,18 +317,12 @@ func (q *Queries) ListFoodPantryByPurchase(ctx context.Context, arg ListFoodPant
 }
 
 const listFoodPurchases = `-- name: ListFoodPurchases :many
-SELECT id, workspace_id, week, product_key, qty, unit, bought_by, bought_at FROM food_purchases
+SELECT id, workspace_id, product_key, qty, unit, bought_by, bought_at FROM food_purchases
 WHERE workspace_id = $1
-  AND week = $2
 `
 
-type ListFoodPurchasesParams struct {
-	WorkspaceID pgtype.UUID `json:"workspace_id"`
-	Week        pgtype.Date `json:"week"`
-}
-
-func (q *Queries) ListFoodPurchases(ctx context.Context, arg ListFoodPurchasesParams) ([]FoodPurchase, error) {
-	rows, err := q.db.Query(ctx, listFoodPurchases, arg.WorkspaceID, arg.Week)
+func (q *Queries) ListFoodPurchases(ctx context.Context, workspaceID pgtype.UUID) ([]FoodPurchase, error) {
+	rows, err := q.db.Query(ctx, listFoodPurchases, workspaceID)
 	if err != nil {
 		return nil, err
 	}
@@ -304,7 +333,6 @@ func (q *Queries) ListFoodPurchases(ctx context.Context, arg ListFoodPurchasesPa
 		if err := rows.Scan(
 			&i.ID,
 			&i.WorkspaceID,
-			&i.Week,
 			&i.ProductKey,
 			&i.Qty,
 			&i.Unit,
@@ -323,7 +351,6 @@ func (q *Queries) ListFoodPurchases(ctx context.Context, arg ListFoodPurchasesPa
 
 const listFoodShoppingManual = `-- name: ListFoodShoppingManual :many
 SELECT m.id,
-       m.week,
        m.ingredient_id,
        m.name,
        m.qty,
@@ -334,18 +361,11 @@ SELECT m.id,
 FROM food_shopping_manual m
 LEFT JOIN users u ON u.id = m.added_by
 WHERE m.workspace_id = $1
-  AND m.week = $2
 ORDER BY m.created_at, m.id
 `
 
-type ListFoodShoppingManualParams struct {
-	WorkspaceID pgtype.UUID `json:"workspace_id"`
-	Week        pgtype.Date `json:"week"`
-}
-
 type ListFoodShoppingManualRow struct {
 	ID           pgtype.UUID `json:"id"`
-	Week         pgtype.Date `json:"week"`
 	IngredientID pgtype.UUID `json:"ingredient_id"`
 	Name         string      `json:"name"`
 	Qty          *float64    `json:"qty"`
@@ -355,10 +375,10 @@ type ListFoodShoppingManualRow struct {
 	Origin       string      `json:"origin"`
 }
 
-// Hand-added lines of the week with the display name of who added them (empty
-// when the user is gone).
-func (q *Queries) ListFoodShoppingManual(ctx context.Context, arg ListFoodShoppingManualParams) ([]ListFoodShoppingManualRow, error) {
-	rows, err := q.db.Query(ctx, listFoodShoppingManual, arg.WorkspaceID, arg.Week)
+// Hand-added lines of the workspace list with the display name of who added
+// them (empty when the user is gone).
+func (q *Queries) ListFoodShoppingManual(ctx context.Context, workspaceID pgtype.UUID) ([]ListFoodShoppingManualRow, error) {
+	rows, err := q.db.Query(ctx, listFoodShoppingManual, workspaceID)
 	if err != nil {
 		return nil, err
 	}
@@ -368,7 +388,6 @@ func (q *Queries) ListFoodShoppingManual(ctx context.Context, arg ListFoodShoppi
 		var i ListFoodShoppingManualRow
 		if err := rows.Scan(
 			&i.ID,
-			&i.Week,
 			&i.IngredientID,
 			&i.Name,
 			&i.Qty,
@@ -388,18 +407,12 @@ func (q *Queries) ListFoodShoppingManual(ctx context.Context, arg ListFoodShoppi
 }
 
 const listFoodShoppingOverrides = `-- name: ListFoodShoppingOverrides :many
-SELECT workspace_id, week, product_key, qty, unit, hidden, updated_at FROM food_shopping_overrides
+SELECT workspace_id, product_key, qty, unit, hidden, updated_at FROM food_shopping_overrides
 WHERE workspace_id = $1
-  AND week = $2
 `
 
-type ListFoodShoppingOverridesParams struct {
-	WorkspaceID pgtype.UUID `json:"workspace_id"`
-	Week        pgtype.Date `json:"week"`
-}
-
-func (q *Queries) ListFoodShoppingOverrides(ctx context.Context, arg ListFoodShoppingOverridesParams) ([]FoodShoppingOverride, error) {
-	rows, err := q.db.Query(ctx, listFoodShoppingOverrides, arg.WorkspaceID, arg.Week)
+func (q *Queries) ListFoodShoppingOverrides(ctx context.Context, workspaceID pgtype.UUID) ([]FoodShoppingOverride, error) {
+	rows, err := q.db.Query(ctx, listFoodShoppingOverrides, workspaceID)
 	if err != nil {
 		return nil, err
 	}
@@ -409,7 +422,6 @@ func (q *Queries) ListFoodShoppingOverrides(ctx context.Context, arg ListFoodSho
 		var i FoodShoppingOverride
 		if err := rows.Scan(
 			&i.WorkspaceID,
-			&i.Week,
 			&i.ProductKey,
 			&i.Qty,
 			&i.Unit,
@@ -429,6 +441,7 @@ func (q *Queries) ListFoodShoppingOverrides(ctx context.Context, arg ListFoodSho
 const listFoodShoppingPlanLines = `-- name: ListFoodShoppingPlanLines :many
 
 SELECT e.recipe_id,
+       e.day,
        e.title_snapshot,
        e.servings AS entry_servings,
        r.servings AS recipe_servings,
@@ -465,6 +478,7 @@ type ListFoodShoppingPlanLinesParams struct {
 
 type ListFoodShoppingPlanLinesRow struct {
 	RecipeID        pgtype.UUID `json:"recipe_id"`
+	Day             pgtype.Date `json:"day"`
 	TitleSnapshot   string      `json:"title_snapshot"`
 	EntryServings   int32       `json:"entry_servings"`
 	RecipeServings  *int32      `json:"recipe_servings"`
@@ -484,7 +498,8 @@ type ListFoodShoppingPlanLinesRow struct {
 
 // The computed "Купить" list (docs/food/DESIGN.md §5, story F6-2): the list
 // itself is never stored, only the facts (plan, pantry, manual lines,
-// overrides, purchases). These queries read one week for shopping.Build.
+// overrides, purchases). These queries read the single workspace list; only
+// the plan lines are scoped to the week whose plan annotates the list.
 // Ingredient lines of the dishes standing in the week, with the weights that
 // put amounts in different units on the same scale and the catalogue data of
 // the product. Only entries with status planned and cook_mode cook are listed:
@@ -500,6 +515,7 @@ func (q *Queries) ListFoodShoppingPlanLines(ctx context.Context, arg ListFoodSho
 		var i ListFoodShoppingPlanLinesRow
 		if err := rows.Scan(
 			&i.RecipeID,
+			&i.Day,
 			&i.TitleSnapshot,
 			&i.EntryServings,
 			&i.RecipeServings,
@@ -527,17 +543,16 @@ func (q *Queries) ListFoodShoppingPlanLines(ctx context.Context, arg ListFoodSho
 }
 
 const upsertFoodPurchase = `-- name: UpsertFoodPurchase :one
-INSERT INTO food_purchases (workspace_id, week, product_key, qty, unit, bought_by)
-VALUES ($1, $2, $3, $4, $5, $6)
-ON CONFLICT (workspace_id, week, product_key)
+INSERT INTO food_purchases (workspace_id, product_key, qty, unit, bought_by)
+VALUES ($1, $2, $3, $4, $5)
+ON CONFLICT (workspace_id, product_key)
 DO UPDATE SET qty = excluded.qty,
               unit = excluded.unit
-RETURNING id, workspace_id, week, product_key, qty, unit, bought_by, bought_at
+RETURNING id, workspace_id, product_key, qty, unit, bought_by, bought_at
 `
 
 type UpsertFoodPurchaseParams struct {
 	WorkspaceID pgtype.UUID `json:"workspace_id"`
-	Week        pgtype.Date `json:"week"`
 	ProductKey  string      `json:"product_key"`
 	Qty         *float64    `json:"qty"`
 	Unit        *string     `json:"unit"`
@@ -551,7 +566,6 @@ type UpsertFoodPurchaseParams struct {
 func (q *Queries) UpsertFoodPurchase(ctx context.Context, arg UpsertFoodPurchaseParams) (FoodPurchase, error) {
 	row := q.db.QueryRow(ctx, upsertFoodPurchase,
 		arg.WorkspaceID,
-		arg.Week,
 		arg.ProductKey,
 		arg.Qty,
 		arg.Unit,
@@ -561,7 +575,6 @@ func (q *Queries) UpsertFoodPurchase(ctx context.Context, arg UpsertFoodPurchase
 	err := row.Scan(
 		&i.ID,
 		&i.WorkspaceID,
-		&i.Week,
 		&i.ProductKey,
 		&i.Qty,
 		&i.Unit,
@@ -572,19 +585,18 @@ func (q *Queries) UpsertFoodPurchase(ctx context.Context, arg UpsertFoodPurchase
 }
 
 const upsertFoodShoppingOverride = `-- name: UpsertFoodShoppingOverride :one
-INSERT INTO food_shopping_overrides (workspace_id, week, product_key, qty, unit, hidden)
-VALUES ($1, $2, $3, $4, $5, $6)
-ON CONFLICT (workspace_id, week, product_key)
+INSERT INTO food_shopping_overrides (workspace_id, product_key, qty, unit, hidden)
+VALUES ($1, $2, $3, $4, $5)
+ON CONFLICT (workspace_id, product_key)
 DO UPDATE SET qty = excluded.qty,
               unit = excluded.unit,
               hidden = excluded.hidden,
               updated_at = now()
-RETURNING workspace_id, week, product_key, qty, unit, hidden, updated_at
+RETURNING workspace_id, product_key, qty, unit, hidden, updated_at
 `
 
 type UpsertFoodShoppingOverrideParams struct {
 	WorkspaceID pgtype.UUID `json:"workspace_id"`
-	Week        pgtype.Date `json:"week"`
 	ProductKey  string      `json:"product_key"`
 	Qty         *float64    `json:"qty"`
 	Unit        *string     `json:"unit"`
@@ -594,7 +606,6 @@ type UpsertFoodShoppingOverrideParams struct {
 func (q *Queries) UpsertFoodShoppingOverride(ctx context.Context, arg UpsertFoodShoppingOverrideParams) (FoodShoppingOverride, error) {
 	row := q.db.QueryRow(ctx, upsertFoodShoppingOverride,
 		arg.WorkspaceID,
-		arg.Week,
 		arg.ProductKey,
 		arg.Qty,
 		arg.Unit,
@@ -603,7 +614,6 @@ func (q *Queries) UpsertFoodShoppingOverride(ctx context.Context, arg UpsertFood
 	var i FoodShoppingOverride
 	err := row.Scan(
 		&i.WorkspaceID,
-		&i.Week,
 		&i.ProductKey,
 		&i.Qty,
 		&i.Unit,

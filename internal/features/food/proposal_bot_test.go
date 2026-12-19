@@ -290,9 +290,10 @@ func pFloat(v float64) *float64 { return &v }
 
 // proposalBotTransport is a messenger that records the answers and the acks.
 type proposalBotTransport struct {
-	events chan unibot.Event
-	acks   chan proposalAck
-	sent   chan unibot.Message
+	events  chan unibot.Event
+	acks    chan proposalAck
+	sent    chan unibot.Message
+	typings chan bool
 }
 
 type proposalAck struct {
@@ -302,9 +303,10 @@ type proposalAck struct {
 
 func newProposalBotTransport() *proposalBotTransport {
 	return &proposalBotTransport{
-		events: make(chan unibot.Event, 8),
-		acks:   make(chan proposalAck, 8),
-		sent:   make(chan unibot.Message, 8),
+		events:  make(chan unibot.Event, 8),
+		acks:    make(chan proposalAck, 8),
+		sent:    make(chan unibot.Message, 8),
+		typings: make(chan bool, 32),
 	}
 }
 
@@ -320,6 +322,11 @@ func (t *proposalBotTransport) Events() <-chan unibot.Event { return t.events }
 
 func (t *proposalBotTransport) Ack(_ context.Context, _ string, text string, alert bool) error {
 	t.acks <- proposalAck{text: text, alert: alert}
+	return nil
+}
+
+func (t *proposalBotTransport) Typing(_ context.Context, _ unibot.Address, typing bool) error {
+	t.typings <- typing
 	return nil
 }
 

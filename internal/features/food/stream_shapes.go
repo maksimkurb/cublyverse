@@ -44,7 +44,7 @@ func PlanEntryToAPI(e PlanEntry) gen.FoodPlanEntry {
 		Status: gen.FoodPlanEntryStatus(e.Status), Version: e.Version,
 		OffSchedule: e.OffSchedule, UnsafeFor: unsafeFor,
 		MissingEquipment: append([]string{}, e.MissingEquipment...), Warning: e.Warning,
-		Photo: e.Photo, Alternatives: alts,
+		Photo: e.Photo, Kcal: e.Kcal, Protein: e.Protein, Fat: e.Fat, Carbs: e.Carbs, Alternatives: alts,
 	}
 }
 
@@ -130,7 +130,10 @@ func PantryListToAPI(items []PantryItem) gen.FoodPantryList {
 func ShoppingLineToAPI(l ShoppingLine) gen.FoodShoppingLine {
 	sources := make([]gen.FoodShoppingSource, 0, len(l.Sources))
 	for _, s := range l.Sources {
-		sources = append(sources, gen.FoodShoppingSource{RecipeId: s.RecipeID, Title: s.Title})
+		day, _ := time.Parse("2006-01-02", s.Day)
+		sources = append(sources, gen.FoodShoppingSource{
+			RecipeId: s.RecipeID, Title: s.Title, Day: openapi_types.Date{Time: day},
+		})
 	}
 	parts := make([]gen.FoodShoppingManualPart, 0, len(l.Manual))
 	for _, m := range l.Manual {

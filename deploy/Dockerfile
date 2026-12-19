@@ -1,7 +1,7 @@
-# syntax=docker/dockerfile:1
-
 # --- WebApp -----------------------------------------------------------------
-FROM node:24-bookworm-slim AS web
+# Pull official base images through Google's Docker Hub mirror; Docker Hub
+# anonymous pulls are rate limited on shared GitHub runner IPs.
+FROM mirror.gcr.io/library/node:24-bookworm-slim AS web
 
 RUN npm install --global pnpm@12.6.0
 
@@ -17,7 +17,7 @@ COPY internal/features/food/units/testdata/vectors.json /src/internal/features/f
 RUN pnpm run build
 
 # --- Go binary --------------------------------------------------------------
-FROM golang:1.27-bookworm AS build
+FROM mirror.gcr.io/library/golang:1.27-bookworm AS build
 
 WORKDIR /src
 
@@ -42,10 +42,10 @@ RUN go build -trimpath \
     -o /out/cublyverse ./cmd/cublyverse
 
 # --- Runtime ----------------------------------------------------------------
-FROM debian:bookworm-slim
+FROM mirror.gcr.io/library/debian:bookworm-slim
 
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates tzdata wget libolm3 \
+    && apt-get install -y --no-install-recommends ca-certificates tzdata wget libolm3 ffmpeg \
     && rm -rf /var/lib/apt/lists/*
 
 RUN useradd --system --create-home --uid 10001 cublyverse

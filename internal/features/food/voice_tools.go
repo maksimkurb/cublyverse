@@ -85,7 +85,7 @@ var voiceToolRegistry = []voiceTool{
 	},
 	{
 		Name:        "food_shopping_list",
-		Description: "The user-managed shopping list (Купить) of a week with product keys, quantities, at-home marks and needed-for dishes. Read-only.",
+		Description: "The one user-managed shopping list (Купить) of the space with product keys, quantities, bought marks, at-home marks and the plan week's needed-for dishes. Read-only.",
 		Parameters:  `{"type":"object","additionalProperties":false,"properties":{"week":{"type":"string"},"limit":{"type":"integer","minimum":1,"maximum":100}}}`,
 		run:         voiceToolShoppingList,
 	},
@@ -115,6 +115,8 @@ var voiceScreenTools = map[string][]string{
 	VoiceScreenShop:    {"food_shopping_list", "food_pantry_list", "food_recipe_search", "food_prefs_get", "food_propose"},
 	VoiceScreenCatalog: {"food_recipe_search", "food_recipe_get", "food_propose"},
 	VoiceScreenCook:    {"food_recipe_get", "food_plan_get", "food_propose"},
+	// The bot has no screen: the full chat tool set is available.
+	VoiceScreenChat: {"food_plan_get", "food_plan_suggest", "food_plan_regenerate_day", "food_recipe_search", "food_recipe_get", "food_pantry_list", "food_shopping_list", "food_prefs_get", "food_propose"},
 }
 
 // voiceToolsForScreen returns the stable tool list of one screen.
@@ -187,12 +189,22 @@ func truncRunes(s string, n int) string {
 // --- read tools (mirrors of mcp.go, compact shapes) -------------------------
 
 func (s *Service) runVoiceTool(ctx context.Context, call *voiceToolCall, name string, args json.RawMessage) (string, *Proposal, error) {
+	if len(args) == 0 {
+		args = json.RawMessage(`{}`)
+	}
+	if call.conv != nil && call.conv.isModule {
+		if s.voiceModules == nil {
+			return "", nil, fmt.Errorf("ассистент раздела недоступен")
+		}
+		result, err := s.voiceModules.Run(ctx, call.userID, call.workspace, call.screen, name, args)
+		if err != nil {
+			return "", nil, err
+		}
+		return result, nil, nil
+	}
 	tool := voiceToolByName(name)
 	if tool == nil {
 		return "", nil, fmt.Errorf("неизвестный инструмент %s", name)
-	}
-	if len(args) == 0 {
-		args = json.RawMessage(`{}`)
 	}
 	return tool.run(ctx, call, args)
 }

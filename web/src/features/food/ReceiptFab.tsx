@@ -1,8 +1,8 @@
 import { lazy, Suspense, useState } from "react";
 
+import { FabPortal, useFabHidden } from "../../ui/fabs";
 import { IconReceiptScan } from "../../ui/icons";
 import { useOnline } from "./online";
-import { useVoiceFabHidden } from "./VoiceFab";
 
 // The scanner is heavy and opens only on tap: load it on demand, like the
 // voice sheet, to keep the food chunk small.
@@ -22,26 +22,28 @@ const ReceiptScanner = lazy(() => import("./ReceiptScanner").then((module) => ({
  */
 export function ReceiptFab({ workspaceId }: { workspaceId: string }) {
   const online = useOnline();
-  const hidden = useVoiceFabHidden();
+  const hidden = useFabHidden();
   const [open, setOpen] = useState(false);
   const label = online ? "Сканировать чек" : "Сканировать чек (нужна сеть)";
 
   return (
     <>
-      <div className="food-receipt-fab">
-        <button
-          type="button"
-          className={hidden ? "food-scan-fab food-scan-fab--hidden" : "food-scan-fab"}
-          disabled={!online}
-          tabIndex={hidden ? -1 : undefined}
-          aria-hidden={hidden || undefined}
-          title={label}
-          aria-label={label}
-          onClick={() => setOpen(true)}
-        >
-          <IconReceiptScan size={22} aria-hidden="true" />
-        </button>
-      </div>
+      <FabPortal>
+        <div className="food-receipt-fab">
+          <button
+            type="button"
+            className={hidden ? "food-scan-fab food-scan-fab--hidden" : "food-scan-fab"}
+            disabled={!online}
+            tabIndex={hidden ? -1 : undefined}
+            aria-hidden={hidden || undefined}
+            title={label}
+            aria-label={label}
+            onClick={() => setOpen(true)}
+          >
+            <IconReceiptScan size={22} aria-hidden="true" />
+          </button>
+        </div>
+      </FabPortal>
       {open && (
         <Suspense fallback={null}>
           <ReceiptScanner workspaceId={workspaceId} onClose={() => setOpen(false)} />

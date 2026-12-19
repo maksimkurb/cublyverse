@@ -131,6 +131,44 @@ func actionEvent(actionID string) unibot.Event {
 	return unibot.Event{Kind: unibot.EventAction, Action: &unibot.ActionEvent{ActionID: actionID}}
 }
 
+func TestWidgetQueryRoutesBeforeBindingCheck(t *testing.T) {
+	// A widget query has no chat to send a login button to: it must reach the
+	// registered widget handler even for an account without a binding.
+	router := bot.NewRouter(bot.WithLoginLinks(&links{err: errors.New("must not be called")}))
+	received := make(chan unibot.ResolvedEvent, 1)
+	router.Widget(func(_ context.Context, _ *unibot.Context, event unibot.ResolvedEvent) error {
+		received <- event
+		return nil
+	})
+	h := newHarness(t, router, false)
+
+	h.transport.events <- unibot.Event{
+		Kind:           unibot.EventWidgetQuery,
+		Platform:       unibot.PlatformTelegram,
+		RemoteUserID:   "42",
+		ConversationID: "42",
+		ReceivedAt:     time.Now(),
+		AckToken:       "q-1",
+		WidgetQuery:    &unibot.WidgetQueryEvent{QueryID: "q-1", Data: "t:abc", MessageID: "7"},
+	}
+	select {
+	case event := <-received:
+		if event.WidgetQuery == nil || event.WidgetQuery.Data != "t:abc" {
+			t.Fatalf("event = %+v, want the widget query", event)
+		}
+		if event.Linked {
+			t.Errorf("unlinked account resolved as linked")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the widget handler was not called")
+	}
+	select {
+	case message := <-h.transport.sent:
+		t.Fatalf("the widget query got a login message: %+v", message)
+	default:
+	}
+}
+
 func TestUnlinkedAccountGetsLoginButton(t *testing.T) {
 	linker := &links{url: "https://cublyverse.example.com/auth/login?state=abc"}
 	router := bot.NewRouter(bot.WithLoginLinks(linker), bot.WithWebAppURL("https://cublyverse.example.com/app/"))
@@ -302,6 +340,52 @@ func TestActionPrefixRouting(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestMessageHandlersChain covers the message-handler chain: handlers run in
+// registration order, a false result passes to the next handler, the first
+// handled message stops the chain, and an unhandled message reaches the
+// fallback. Slash commands bypass the chain.
+func TestMessageHandlersChain(t *testing.T) {
+	router := bot.NewRouter()
+	var calls []string
+	router.Message(func(ctx context.Context, botctx *unibot.Context, event unibot.ResolvedEvent) (bool, error) {
+		calls = append(calls, "first:"+event.Message.Text)
+		return false, nil
+	})
+	router.Message(func(ctx context.Context, botctx *unibot.Context, event unibot.ResolvedEvent) (bool, error) {
+		calls = append(calls, "second:"+event.Message.Text)
+		if event.Message.Text == "one" {
+			_, err := botctx.Reply(ctx, unibot.Message{Text: "handled one"})
+			return true, err
+		}
+		return false, nil
+	})
+	h := newHarness(t, router, true)
+
+	if got := h.send(t, textEvent("one")).Text; got != "handled one" {
+		t.Fatalf("reply = %q, want handled one", got)
+	}
+	wantCalls := []string{"first:one", "second:one"}
+	if strings.Join(calls, ",") != strings.Join(wantCalls, ",") {
+		t.Fatalf("calls = %v, want %v", calls, wantCalls)
+	}
+
+	calls = nil
+	if got := h.send(t, textEvent("two")).Text; !strings.Contains(got, "Откройте приложение") {
+		t.Fatalf("fallback reply = %q, want the app hint", got)
+	}
+	if strings.Join(calls, ",") != "first:two,second:two" {
+		t.Fatalf("fallback calls = %v, want both handlers", calls)
+	}
+
+	calls = nil
+	if got := h.send(t, textEvent("/start")).Text; !strings.Contains(got, "Cublyverse") {
+		t.Fatalf("command reply = %q, want a greeting", got)
+	}
+	if len(calls) != 0 {
+		t.Fatalf("command ran message handlers: %v", calls)
 	}
 }
 

@@ -25,7 +25,7 @@ describe("computeMenuPlacement", () => {
       { width: 390, height: 844 },
       { width: 180, height: 96 },
     );
-    expect(placement).toEqual({ flipUp: false, left: 56, maxWidth: 180 });
+    expect(placement).toEqual({ flipUp: false, left: 56, width: 180, maxWidth: 180 });
   });
 
   it("flips up when the space below cannot fit the list", () => {
@@ -71,7 +71,7 @@ describe("computeMenuPlacement", () => {
       { width: 200, height: 844 },
       { width: 300, height: 96 },
     );
-    expect(placement).toEqual({ flipUp: false, left: 12, maxWidth: 176 });
+    expect(placement).toEqual({ flipUp: false, left: 12, width: 176, maxWidth: 176 });
   });
 });
 
@@ -86,6 +86,7 @@ describe("Menu", () => {
     // left edge; the max-width is always set inline.
     expect(list.style.left).toBe("12px");
     expect(list.style.maxWidth).not.toBe("");
+    expect(list.style.width).toBe(list.style.maxWidth);
     expect(list.style.top).toBe("calc(100% + 4px)");
 
     fireEvent.click(screen.getByRole("menuitem", { name: "Собрать неделю" }));
@@ -194,6 +195,24 @@ describe("Menu", () => {
     fireEvent.keyDown(window, { key: "Escape" });
     expect(screen.queryByRole("menu")).not.toBeInTheDocument();
     expect(document.activeElement).toBe(trigger);
+  });
+
+  it("renders icons on items and gives the list an explicit full width", () => {
+    render(
+      <Menu
+        label="Действия"
+        items={[
+          { label: "Пункт", icon: <span data-testid="item-icon">★</span>, onSelect: () => undefined },
+        ]}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Действия" }));
+    const item = screen.getByRole("menuitem", { name: "Пункт" });
+    expect(item.querySelector(".cv-menu__icon")).not.toBeNull();
+    expect(screen.getByTestId("item-icon")).toBeInTheDocument();
+    const list = screen.getByRole("menu");
+    expect(list.style.width).not.toBe("");
+    expect(list.style.width).toBe(list.style.maxWidth);
   });
 
   it("closes on Escape", () => {

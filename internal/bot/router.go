@@ -17,6 +17,10 @@ import (
 // Handler answers one resolved messenger event.
 type Handler func(context.Context, *unibot.Context, unibot.ResolvedEvent) error
 
+// MessageHandler answers a non-command message. It returns handled false to
+// let the next registered message handler, or the fallback, answer.
+type MessageHandler func(context.Context, *unibot.Context, unibot.ResolvedEvent) (handled bool, err error)
+
 // CommandInfo describes a registered command. It feeds /help and the Telegram
 // command menu (setMyCommands).
 type CommandInfo struct {
@@ -39,7 +43,9 @@ type Router struct {
 
 	commands        []CommandInfo
 	commandHandlers map[string]Handler
+	messages        []MessageHandler
 	actions         []actionEntry
+	widget          Handler
 	unlinked        Handler
 	fallback        Handler
 }
@@ -106,6 +112,16 @@ func (r *Router) Command(name, description string, handler Handler) {
 	r.commandHandlers[name] = handler
 }
 
+// Message registers a handler for non-command messages of a linked account.
+// Handlers run in registration order; the first returning handled true (or an
+// error) stops the chain. When no handler takes the message the fallback
+// answers.
+func (r *Router) Message(handler MessageHandler) {
+	if handler != nil {
+		r.messages = append(r.messages, handler)
+	}
+}
+
 // Action registers the handler for actions whose id starts with prefix, for
 // example "reminders." for "reminders.done". The longest registered prefix
 // wins, so a feature can register both "reminders." and "reminders.done".
@@ -122,6 +138,17 @@ func (r *Router) Action(prefix string, handler Handler) {
 func (r *Router) Unlinked(handler Handler) {
 	if handler != nil {
 		r.unlinked = handler
+	}
+}
+
+// Widget registers the handler of widget queries. It is routed before the
+// binding check, so an account without a binding gets an answer from the
+// feature (or the runtime's empty answer) instead of the «Войти» prompt: a
+// widget query has no chat to send a login button to. Without a handler the
+// runtime still answers every query with an empty answer.
+func (r *Router) Widget(handler Handler) {
+	if handler != nil {
+		r.widget = handler
 	}
 }
 
@@ -160,6 +187,12 @@ func (r *Router) AppAction() (unibot.Action, bool) {
 
 // Handle is the unibot.Handler entry point of the router.
 func (r *Router) Handle(ctx context.Context, botctx *unibot.Context, event unibot.ResolvedEvent) error {
+	if event.Kind == unibot.EventWidgetQuery {
+		if r.widget != nil {
+			return r.widget(ctx, botctx, event)
+		}
+		return nil
+	}
 	if !event.Linked {
 		return r.unlinked(ctx, botctx, event)
 	}
@@ -171,6 +204,12 @@ func (r *Router) Handle(ctx context.Context, botctx *unibot.Context, event unibo
 				return handler(ctx, botctx, event)
 			}
 			return r.replyUnknownCommand(ctx, botctx)
+		}
+		for _, handler := range r.messages {
+			handled, err := handler(ctx, botctx, event)
+			if err != nil || handled {
+				return err
+			}
 		}
 	case unibot.EventAction:
 		if event.Action != nil {

@@ -93,6 +93,10 @@ tags:
       «Покушать»: settings, plan, recipes, pantry and shopping list of a food
       space. Session only: personal access tokens get `403`. Every operation is
       scoped by membership in a workspace of the food app; any other id answers `404`.
+  - name: assistant
+    description: |
+      The shared voice assistant of the WebApp modules. Session only: personal
+      access tokens get `403`.
 
 paths:
   /health:
@@ -2973,19 +2977,22 @@ paths:
       operationId: getFoodShopping
       tags:
         - food
-      summary: Shopping list of the week
+      summary: Shopping list of the space
       description: |
-        The user-managed "Купить" list of one week (Monday to Sunday). The list
-        holds the explicit lines people added (by hand, by voice, by an agent
-        or with `POST /shopping/recipes`); the plan and the pantry never add or
-        remove lines on their own. Two annotations are computed on read for
-        every line: the dishes of the current week plan that need the product
-        (`sources`) and how the line is covered by what is at home (`have`).
+        The one user-managed "Купить" list of the space. The list holds the
+        explicit lines people added (by hand, by voice, by an agent or with
+        `POST /shopping/recipes`) across all weeks, merged into one list; the
+        plan and the pantry never add or remove lines on their own. Two
+        annotations are computed on read for every line: the dishes of the
+        selected week plan that need the product (`sources`, default the
+        current week) and how the line is covered by what is at home (`have`).
         One product may give several rows (grams total, one row per unit that
         cannot be converted, one row without a quantity for "по вкусу").
         Hidden and bought rows are returned so the client can restore and
         unbought them; the text export (F6-5) skips them. Rows follow the aisle
-        order of the space. Session only: a personal access token gets `403`.
+        order of the space. `week` is accepted for backward compatibility as
+        the plan week for `sources`; it no longer splits the list. Session
+        only: a personal access token gets `403`.
       security:
         - bearerAuth: []
         - cookieAuth: []
@@ -2993,7 +3000,7 @@ paths:
         - name: week
           in: query
           required: false
-          description: Monday of the week (`YYYY-MM-DD`) in the time zone of the space; defaults to the current week. A day that is not a Monday is `400`.
+          description: Legacy Monday (`YYYY-MM-DD`) of the plan week whose dishes annotate `sources`; defaults to the current week. It never splits the stored list. A day that is not a Monday is `400`.
           schema:
             type: string
             format: date
@@ -3005,7 +3012,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/FoodShoppingList"
         "400":
-          description: The week is not a Monday.
+          description: A value is invalid (bad legacy week).
           content:
             application/json:
               schema:
@@ -3026,15 +3033,16 @@ paths:
         - food
       summary: Add hand-written lines to the shopping list
       description: |
-        Adds one or many hand-written lines to the week's list (a batch of one
-        is how the client implements "добавить недостающее" for a recipe: it
-        posts the missing products with their quantities at once). Every name
-        is matched against the reference ingredients like a pantry row. An
-        added line always appears in the list, even when the product is at
-        home, hidden or needed by a recipe; adding it clears a hidden or
+        Adds one or many hand-written lines to the one workspace list (a batch
+        of one is how the client implements "добавить недостающее" for a
+        recipe: it posts the missing products with their quantities at once).
+        Every name is matched against the reference ingredients like a pantry
+        row. An added line always appears in the list, even when the product is
+        at home, hidden or needed by a recipe; adding it clears a hidden or
         quantity override of the product. The `id` of each line may be chosen
         by the client: a retry with the same `id` returns the row it made, an
-        `id` used in another space is `409 id_taken`. Session only: a personal
+        `id` used in another space is `409 id_taken`. `week` is accepted as
+        legacy/ignored; the list is one per space. Session only: a personal
         access token gets `403`.
       security:
         - bearerAuth: []
@@ -3053,7 +3061,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/FoodShoppingManualList"
         "400":
-          description: A value is invalid (empty name, unknown unit, negative quantity, unknown ingredient, bad week).
+          description: A value is invalid (empty name, unknown unit, negative quantity, unknown ingredient, bad legacy week).
           content:
             application/json:
               schema:
@@ -3077,17 +3085,19 @@ paths:
       summary: Add every product the week's recipes need to the shopping list
       description: |
         Materializes the products needed by the planned cook entries of the
-        week as explicit shopping lines. Products that already have a line in
-        the list are left untouched (and counted in `skipped`), so the call is
-        safe to repeat; the lines it adds behave like hand-added ones and are
-        removed, edited or bought the same way. Recipes never add products to
-        the list without this call. Session only: a personal access token gets
+        selected plan week as explicit lines of the one workspace shopping
+        list. Products that already have a line in the list are left untouched
+        (and counted in `skipped`), so the call is safe to repeat; the lines it
+        adds behave like hand-added ones and are removed, edited or bought the
+        same way. The `week` selects the plan week (default current when
+        omitted) and never splits the list. Recipes never add products to the
+        list without this call. Session only: a personal access token gets
         `403`.
       security:
         - bearerAuth: []
         - cookieAuth: []
       requestBody:
-        required: true
+        required: false
         content:
           application/json:
             schema:
@@ -3211,9 +3221,10 @@ paths:
       description: |
         Replaces the total quantity of the product (`qty` with its `unit`) or
         hides the row (`hidden: true`); `hidden: false` shows it again. The
-        override is keyed by the product; adding the product again clears it.
-        Clearing (no `qty`, `hidden: false`) removes the override and restores
-        the product's own quantities. A `unit` without a `qty` is `400`.
+        override is keyed by the product in the one workspace list; adding the
+        product again clears it. Clearing (no `qty`, `hidden: false`) removes
+        the override and restores the product's own quantities. A `unit`
+        without a `qty` is `400`. `week` is accepted as legacy/ignored.
         Session only: a personal access token gets `403`.
       security:
         - bearerAuth: []
@@ -3232,7 +3243,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/FoodShoppingOverride"
         "400":
-          description: A value is invalid (bad product key, negative quantity, unit without quantity, bad week).
+          description: A value is invalid (bad product key, negative quantity, unit without quantity, bad legacy week).
           content:
             application/json:
               schema:
@@ -3253,12 +3264,13 @@ paths:
         - food
       summary: Shopping list as plain text
       description: |
-        The "Купить" list of one week as plain text for sharing: one line per
-        row grouped under its aisle in the aisle order of the space. Bought and
-        hidden rows are skipped. The first line is the week ("Купить, неделя с
-        15.12"), then each aisle gives its name and lines like "— морковь
-        450 г"; rows without a quantity ("по вкусу") give the name only.
-        Session only: a personal access token gets `403`.
+        The one "Купить" list of the space as plain text for sharing: one line
+        per row grouped under its aisle in the aisle order of the space. Bought
+        and hidden rows are skipped. The first line is "Купить", then each
+        aisle gives its name and lines like "— морковь 450 г"; rows without a
+        quantity ("по вкусу") give the name only. The legacy `week` parameter
+        is accepted and ignored. Session only: a personal access token gets
+        `403`.
       security:
         - bearerAuth: []
         - cookieAuth: []
@@ -3266,7 +3278,8 @@ paths:
         - name: week
           in: query
           required: false
-          description: Monday of the week (`YYYY-MM-DD`) in the time zone of the space; defaults to the current week. A day that is not a Monday is `400`.
+          deprecated: true
+          description: Legacy Monday (`YYYY-MM-DD`) accepted for backward compatibility and ignored; a day that is not a Monday is `400`.
           schema:
             type: string
             format: date
@@ -3278,7 +3291,7 @@ paths:
               schema:
                 type: string
         "400":
-          description: The week is not a Monday.
+          description: A value is invalid (bad legacy week).
           content:
             application/json:
               schema:
@@ -3299,7 +3312,7 @@ paths:
         - food
       summary: Send the shopping list to every member of the space
       description: |
-        Sends the «Купить» list of one week (the same text as
+        Sends the one «Купить» list of the space (the same text as
         `GET /food/shopping/export`, without bought and hidden rows) through
         the bot to every member of the space, each in their own delivery mode,
         with the name of who shared it. Long lists are split into several
@@ -3308,8 +3321,8 @@ paths:
         list sends nothing and answers `empty: true`. The answer tells how many
         members received it (`reached`) and names the members without a linked
         messenger (`unreached`), so the client can toast the result and offer
-        copying the text when nobody could be reached. Session only:
-        a personal access token gets `403`.
+        copying the text when nobody could be reached. `week` is
+        legacy/ignored. Session only: a personal access token gets `403`.
       security:
         - bearerAuth: []
         - cookieAuth: []
@@ -3327,7 +3340,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/FoodShoppingShareResult'
         "400":
-          description: The week is not a Monday.
+          description: A value is invalid (bad legacy week).
           content:
             application/json:
               schema:
@@ -3344,6 +3357,158 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+
+  /workspaces/{id}/food/shopping/widget:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+    post:
+      operationId: shareFoodShoppingWidget
+      tags:
+        - food
+      summary: Send the shopping list as an interactive Telegram widget
+      description: |
+        Sends the one «Купить» list of the space as an interactive Telegram
+        HTML widget: one tap row per non-hidden line (bought rows included,
+        struck through) that toggles the bought mark. The bot owns the widget
+        state: a tap calls `setFoodShoppingBought` through the bot and pushes
+        the new state to every active widget of the space and to the WebApp
+        stream, so the whole family sees the same checks. `audience: self`
+        sends only to the caller's private Telegram chat; `audience: family`
+        sends to every member of the space who has a Telegram binding, the
+        caller included, each in their own private chat. Widgets are Telegram
+        only: members without a Telegram binding or with a failed send are
+        named in `unreached`. When Telegram refuses HTML widgets for the bot,
+        no widget is sent and `unavailable` is true; the plain-text share
+        `POST /food/shopping/share` remains available as a fallback. An empty
+        list (no non-hidden rows) sends nothing and answers `empty: true`.
+        `week` is legacy/ignored. Session only: a personal access token gets
+        `403`.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FoodShoppingWidgetRequest'
+      responses:
+        "200":
+          description: Who received the widget.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FoodShoppingWidgetResult'
+        "400":
+          description: A value is invalid (bad legacy week or unknown audience).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /workspaces/{id}/food/shopping/clear:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+    post:
+      operationId: clearFoodShopping
+      tags:
+        - food
+      summary: Clear the shopping list
+      description: |
+        Empties the one user-managed «Купить» list of the space: every explicit
+        line (hand-added, voice, agent or recipe), every row edit and every
+        bought mark is removed. The plan and the recipes never add rows on
+        their own, so the list stays empty until someone adds a line again (or
+        presses «добавить всё для рецептов»). The «Дома» rows made by a bought
+        mark stay in the pantry. Answers the number of explicit lines removed.
+        `week` is accepted as legacy/ignored. Session only: a personal access
+        token gets `403`.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FoodShoppingClearRequest"
+      responses:
+        "200":
+          description: The list is empty.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FoodShoppingClearResult"
+        "400":
+          description: A value is invalid (bad legacy week).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /workspaces/{id}/food/shopping/live:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+    post:
+      operationId: shareFoodShoppingLive
+      tags:
+        - food
+      summary: Send the shopping list as a live message with a deep link
+      description: |
+        Sends the one «Купить» list of the space as a plain message with a deep
+        link to the shopping tab of the WebApp (`<web app root>/food?tab=
+        shopping`). `audience: self` sends only to the caller; `audience:
+        family` sends to every member of the space, the caller included. Each
+        member gets the message through their own delivery mode and bindings
+        (Telegram, Matrix or both), and every sent copy is tracked per
+        platform. Later shopping changes edit the tracked messages in place for
+        24 hours: every row carries an explicit status, 🟧 for not bought yet
+        and ✅ for bought, hidden rows are omitted, and long lists are clipped
+        below the messenger byte limit with a pointer to the app (emoji are
+        counted as UTF-8 bytes). Telegram gets an inline button that opens the
+        link; Matrix gets the link in the message body. An empty list (no
+        non-hidden rows) sends nothing and answers `empty: true`. `week` is
+        legacy/ignored. Session only: a personal access token gets `403`.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FoodShoppingLiveRequest"
+      responses:
+        "200":
+          description: Who received the live message.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FoodShoppingLiveResult"
+        "400":
+          description: A value is invalid (bad legacy week or unknown audience).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
 
   /workspaces/{id}/food/shopping/{key}/bought:
     parameters:
@@ -3390,7 +3555,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/FoodShoppingBought"
         "400":
-          description: A value is invalid (bad product key, bad week, no `op_id`).
+          description: A value is invalid (bad product key, bad legacy week, no `op_id`).
           content:
             application/json:
               schema:
@@ -3490,6 +3655,12 @@ paths:
           in: query
           required: false
           description: "`true` keeps only recipes the caller has rated with stars (a feedback row of the caller with non-null stars)."
+          schema:
+            type: boolean
+        - name: mine
+          in: query
+          required: false
+          description: "`true` keeps only recipes of the space itself (hand-written and imported own recipes, `workspace_id` of the space), without the shared catalogue."
           schema:
             type: boolean
         - name: have_min
@@ -3883,7 +4054,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/FoodPlan"
         "400":
-          description: The week is not a Monday.
+          description: A value is invalid (bad legacy week).
           content:
             application/json:
               schema:
@@ -3995,7 +4166,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/FoodGenerationJob"
         "400":
-          description: The week is not a Monday.
+          description: A value is invalid (bad legacy week).
           content:
             application/json:
               schema:
@@ -4551,7 +4722,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/FoodPlanCommentList"
         "400":
-          description: The week is not a Monday.
+          description: A value is invalid (bad legacy week).
           content:
             application/json:
               schema:
@@ -4879,6 +5050,43 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
 
+  /workspaces/{id}/food/proposals/{pid}/a2ui:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+      - name: pid
+        in: path
+        required: true
+        description: Id of the proposal.
+        schema:
+          type: string
+    get:
+      operationId: getFoodProposalA2UI
+      tags:
+        - food
+      summary: Proposal as an A2UI surface
+      description: |
+        One pending proposal rendered as an A2UI v1.0 `CreateSurfaceMessage`
+        with the Russian food catalog: accept/reject/edit buttons that call
+        back through the typed proposal API. Falls back to the typed card
+        when the client cannot render A2UI. Session only: a personal access
+        token gets `403`.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      responses:
+        "200":
+          description: The proposal as an A2UI surface message.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FoodProposalA2UI"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
   /workspaces/{id}/food/proposals/{pid}/apply:
     parameters:
       - $ref: "#/components/parameters/WorkspaceID"
@@ -5060,6 +5268,113 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
 
+  /assistant/voice/livekit:
+    post:
+      operationId: createAssistantVoiceLiveKitSession
+      tags:
+        - assistant
+      summary: Mint a LiveKit voice session of the shared assistant
+      description: |
+        Creates a short-lived LiveKit room for the shared «Куби» assistant on
+        any WebApp module. The `screen` selects the module and its tools:
+        food screens (`home`, `week`, `shop`, `catalog`, `cook`) keep the food
+        space and food tools, `reminders` validates the selected reminders
+        workspace, `craft` the selected warehouse workspace, and `profile`
+        needs no workspace. `timezone` is the browser IANA zone used to
+        interpret dates and times in reminders. The room metadata and data
+        channel protocol match the food voice session; audio is not stored.
+        Session only: a personal access token gets `403`.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AssistantLiveKitSessionRequest"
+      responses:
+        "200":
+          description: A freshly minted LiveKit voice session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FoodLiveKitSession"
+        "400":
+          description: The screen, workspace, week or body is invalid.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "503":
+          description: LiveKit voice is not configured on the server.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /workspaces/{id}/food/voice/livekit:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+    post:
+      operationId: createFoodVoiceLiveKitSession
+      tags:
+        - food
+      summary: Mint a LiveKit voice session of a food space
+      description: |
+        Creates a short-lived LiveKit access token for the signed-in member of
+        the food space so the WebApp can open a live voice dialog with the
+        self-hosted voice agent. The room is unique per call
+        (`cublyverse-<workspace>-<uuid>`), the token is a standard HS256 LiveKit
+        JWT valid for about 10 minutes with room join, publish, subscribe and
+        data grants, and its room configuration dispatches the configured voice
+        agent with `{workspace_id, screen, week, dialog_id, dialog_token}`
+        metadata. The token authenticates the worker's internal bridge for this
+        one dialog only. The week defaults to the current week of the space; a
+        non-Monday date is rejected. Audio, live transcripts and the streamed
+        answer flow through LiveKit; audio is not stored by Cublyverse.
+        Session only: a personal access token gets `403`.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FoodLiveKitSessionRequest"
+      responses:
+        "200":
+          description: A freshly minted LiveKit voice session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FoodLiveKitSession"
+        "400":
+          description: The screen or week is invalid, or the body is not JSON.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "503":
+          description: LiveKit voice is not configured on the server.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
   /workspaces/{id}/food/voice/stream:
     parameters:
       - $ref: "#/components/parameters/WorkspaceID"
@@ -5140,103 +5455,6 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
-
-  /workspaces/{id}/food/voice/ws:
-    parameters:
-      - $ref: "#/components/parameters/WorkspaceID"
-    get:
-      operationId: foodVoiceWs
-      tags:
-        - food
-      summary: Voice dialog over WebSocket (AG-UI-subset events)
-      description: |
-        The live voice dialog: one WebSocket conversation while the voice
-        sheet is open. Session only (cookie, or a Bearer session — a
-        browser cannot set the `Authorization` header on a WebSocket, so a
-        Mini App Bearer token rides in the `Sec-WebSocket-Protocol`
-        subprotocol and the server echoes it back); a personal access
-        token gets `403`. The `Origin` header must be present and name
-        this host, otherwise the handshake is refused. One open dialog
-        per user (a second socket gets `409`); the server keeps the
-        conversation history in memory by conversation id and drops it on
-        close or after 10 minutes idle.
-
-        Client to server: raw PCM16LE mono 16000 Hz binary frames between
-        a `{"type":"start"}` and a `{"type":"stop"}` control message, plus
-        JSON controls `{"type":"text","text":"…"}`,
-        `{"type":"accept","proposal_id":"…","ops":[…],"memories":[…]}`,
-        `{"type":"reject","proposal_id":"…"}` and `{"type":"cancel"}`.
-        Screen context (`screen`, `week`, `recipe_id`, `step`) travels in
-        the query string. Server to client: JSON events that are a subset
-        of AG-UI with the same names and fields — `RUN_STARTED`,
-        `TEXT_MESSAGE_START`/`TEXT_MESSAGE_CONTENT`/`TEXT_MESSAGE_END`
-        (assistant text, streamed), `TOOL_CALL_START`/`TOOL_CALL_END`,
-        `CUSTOM` with `name` `transcript_partial`, `transcript_final`,
-        `reasoning` or `proposal` (the pending proposal in the
-        `GET /proposals/{pid}` shape), then `RUN_FINISHED` or `RUN_ERROR`
-        (`message` plus a voice `code`). The client ignores unknown
-        events. The model answers with plain streamed text through
-        `POST /v1/chat/completions` with `stream: true` and calls the
-        service-executed `food_*` tools; nothing is written before the
-        user accepts a proposal card. This operation is excluded from the
-        strict code generation (`api/oapi-codegen.yaml`); the handler
-        lives in `internal/httpapi/food_voice_ws.go`.
-      security:
-        - bearerAuth: []
-        - cookieAuth: []
-      parameters:
-        - name: screen
-          in: query
-          required: false
-          description: Screen the dialog opened on.
-          schema:
-            type: string
-            enum: [home, week, shop, catalog, cook]
-        - name: week
-          in: query
-          required: false
-          description: Monday of the week on the screen, `YYYY-MM-DD`; defaults to the current week.
-          schema:
-            type: string
-        - name: recipe_id
-          in: query
-          required: false
-          description: Recipe open on the screen (cook mode).
-          schema:
-            type: string
-        - name: step
-          in: query
-          required: false
-          description: Step open on the screen (cook mode).
-          schema:
-            type: integer
-      responses:
-        "101":
-          description: The WebSocket dialog stream (AG-UI-subset events).
-        "400":
-          description: The screen context is invalid.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/NotFound"
-        "409":
-          description: A voice dialog of this user is already open.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
-        "503":
-          description: Voice is not configured on the server.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
 
   /workspaces/{id}/food/voice:
     parameters:
@@ -5361,7 +5579,7 @@ paths:
               schema:
                 type: string
         "400":
-          description: The week is not a Monday.
+          description: A value is invalid (bad legacy week).
           content:
             application/json:
               schema:
@@ -5746,13 +5964,22 @@ components:
           description: Server capabilities the WebApp adapts to.
           required:
             - food_voice
+            - livekit_voice
           properties:
             food_voice:
               type: boolean
               description: |
-                Whether voice requests of the food module are available
-                (speech-to-text and the assistant are configured). Always
-                `false` until the voice stories land.
+                Whether the legacy voice requests of the food module are
+                available (speech-to-text and the assistant are configured).
+              example: false
+            livekit_voice:
+              type: boolean
+              description: |
+                Whether the WebApp can open a LiveKit voice session (LiveKit
+                URL, API key and secret are configured): the food module and
+                the shared assistant of all other modules except settings.
+                Only this flag is exposed; addresses and secrets never leave
+                the server.
               example: false
 
     Binding:
@@ -6697,6 +6924,7 @@ components:
       required:
         - recipe_id
         - title
+        - day
       properties:
         recipe_id:
           type: string
@@ -6704,6 +6932,10 @@ components:
         title:
           type: string
           description: Title of the dish as it stands in the plan.
+        day:
+          type: string
+          format: date
+          description: Calendar day of the plan entry that needs the product (`YYYY-MM-DD`).
 
     FoodShoppingManualPart:
       type: object
@@ -6792,7 +7024,7 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/FoodShoppingSource'
-          description: Dishes of the current week plan that need the product; an annotation, it never adds or removes rows.
+          description: Dishes of the selected plan week that need the product; an annotation, it never adds or removes rows.
         have:
           type: string
           enum: [have, low, none]
@@ -6804,7 +7036,7 @@ components:
           description: Explicit parts of the row (hand-added, voice, agent or recipe), with their authors.
         bought:
           type: boolean
-          description: True when the product is marked bought this week.
+          description: True when the product is marked bought in the workspace list.
         bought_qty:
           type: number
           format: double
@@ -6824,7 +7056,7 @@ components:
     FoodShoppingList:
       type: object
       additionalProperties: false
-      description: The user-managed shopping list of one week with computed annotations.
+      description: The one user-managed shopping list of the space with computed annotations.
       required:
         - week
         - lines
@@ -6832,7 +7064,8 @@ components:
         week:
           type: string
           format: date
-          description: Monday of the week.
+          deprecated: true
+          description: Legacy Monday identifying the plan week used for `sources` annotations (current or requested week); the stored list itself is one per space.
         lines:
           type: array
           items:
@@ -6844,7 +7077,6 @@ components:
       additionalProperties: false
       description: One hand-written line to add.
       required:
-        - week
         - name
       properties:
         id:
@@ -6853,7 +7085,8 @@ components:
         week:
           type: string
           format: date
-          description: Monday of the week the line belongs to.
+          deprecated: true
+          description: Legacy/ignored week; all explicit lines belong to the one workspace list.
         ingredient_id:
           type: string
           description: A reference ingredient picked by the client; overrides matching the text.
@@ -6889,12 +7122,13 @@ components:
     FoodShoppingShareRequest:
       type: object
       additionalProperties: false
-      description: Sends the «Купить» list of one week to every member of the space.
+      description: Sends the one «Купить» list of the space to every member.
       properties:
         week:
           type: string
           format: date
-          description: Monday of the week (`YYYY-MM-DD`) in the time zone of the space; defaults to the current week. A day that is not a Monday is `400`.
+          deprecated: true
+          description: Legacy/ignored week (`YYYY-MM-DD`); a day that is not a Monday is `400`.
     FoodShoppingShareResult:
       type: object
       additionalProperties: false
@@ -6921,6 +7155,120 @@ components:
           type: integer
           description: Messages sent per reached member (long lists are split).
 
+    FoodShoppingWidgetRequest:
+      type: object
+      additionalProperties: false
+      description: Sends the one «Купить» list of the space as an interactive Telegram widget.
+      required:
+        - audience
+      properties:
+        week:
+          type: string
+          format: date
+          deprecated: true
+          description: Legacy/ignored week (`YYYY-MM-DD`); a day that is not a Monday is `400`.
+        audience:
+          type: string
+          enum:
+            - self
+            - family
+          description: |
+            Who receives the widget: `self` only the caller's private Telegram
+            chat, `family` every member of the space with a Telegram binding
+            (the caller included), each in their own private chat.
+
+    FoodShoppingWidgetResult:
+      type: object
+      additionalProperties: false
+      description: Who received the interactive Telegram shopping widget.
+      required:
+        - empty
+        - reached
+        - unreached
+        - unavailable
+      properties:
+        empty:
+          type: boolean
+          description: True when the list had no non-hidden rows; nothing was sent.
+        reached:
+          type: integer
+          description: Members who received a tracked widget.
+        unreached:
+          type: array
+          items:
+            type: string
+            description: A display name.
+          description: Display names of the members without a Telegram binding or with a failed send.
+        unavailable:
+          type: boolean
+          description: True when Telegram refused HTML widgets for the bot (for example `INPUT_MEDIA_WIDGET_NOT_ALLOWED`), so no widget could be sent.
+
+    FoodShoppingClearRequest:
+      type: object
+      additionalProperties: false
+      description: Empties the one shopping list of the space.
+      properties:
+        week:
+          type: string
+          format: date
+          deprecated: true
+          description: Legacy/ignored week (`YYYY-MM-DD`); a day that is not a Monday is `400`.
+
+    FoodShoppingClearResult:
+      type: object
+      additionalProperties: false
+      description: What clearing the shopping list removed.
+      required:
+        - cleared
+      properties:
+        cleared:
+          type: integer
+          description: Number of explicit lines removed.
+
+    FoodShoppingLiveRequest:
+      type: object
+      additionalProperties: false
+      description: Sends the one «Купить» list of the space as a live message with a deep link to the app.
+      required:
+        - audience
+      properties:
+        week:
+          type: string
+          format: date
+          deprecated: true
+          description: Legacy/ignored week (`YYYY-MM-DD`); a day that is not a Monday is `400`.
+        audience:
+          type: string
+          enum:
+            - self
+            - family
+          description: |
+            Who receives the live message: `self` only the caller,
+            `family` every member of the space (the caller included), each
+            through their own delivery mode and messenger bindings.
+
+    FoodShoppingLiveResult:
+      type: object
+      additionalProperties: false
+      description: Who received the live shopping message.
+      required:
+        - empty
+        - reached
+        - unreached
+      properties:
+        empty:
+          type: boolean
+          description: True when the list had no non-hidden rows; nothing was sent.
+        reached:
+          type: integer
+          description: Members who received at least one tracked message.
+        unreached:
+          type: array
+          items:
+            type: string
+            description: A display name.
+          description: Display names of the members without a linked messenger or with a failed send.
+
     FoodShoppingManual:
       type: object
       additionalProperties: false
@@ -6942,7 +7290,8 @@ components:
         week:
           type: string
           format: date
-          description: Monday of the week the line belongs to.
+          deprecated: true
+          description: Legacy/ignored week; all explicit lines belong to the one workspace list.
         ingredient_id:
           type: string
           nullable: true
@@ -6985,14 +7334,12 @@ components:
     FoodShoppingRecipesAdd:
       type: object
       additionalProperties: false
-      description: Add the products of the week's recipe plan to the shopping list.
-      required:
-        - week
+      description: Add the products of the selected week's recipe plan to the shopping list.
       properties:
         week:
           type: string
           format: date
-          description: Monday of the week the lines belong to.
+          description: Monday of the plan week whose recipes are added (`YYYY-MM-DD`); omitted means the current week. It never splits the stored list.
 
     FoodShoppingRecipesResult:
       type: object
@@ -7029,13 +7376,12 @@ components:
       type: object
       additionalProperties: false
       description: A hand edit of a shopping row.
-      required:
-        - week
       properties:
         week:
           type: string
           format: date
-          description: Monday of the week the row belongs to.
+          deprecated: true
+          description: Legacy/ignored week; the override belongs to the one workspace list.
         qty:
           type: number
           format: double
@@ -7064,7 +7410,8 @@ components:
         week:
           type: string
           format: date
-          description: Monday of the week the override belongs to.
+          deprecated: true
+          description: Legacy week value (current week at response time); the list is one per space.
         qty:
           type: number
           format: double
@@ -7083,14 +7430,14 @@ components:
       additionalProperties: false
       description: Mark a shopping row bought or take the mark back.
       required:
-        - week
         - bought
         - op_id
       properties:
         week:
           type: string
           format: date
-          description: Monday of the week the row belongs to.
+          deprecated: true
+          description: Legacy/ignored week; the mark belongs to the one workspace list.
         bought:
           type: boolean
           description: True marks the product bought, false takes the mark back.
@@ -7118,7 +7465,7 @@ components:
           description: Monday of the week the purchase belongs to.
         bought:
           type: boolean
-          description: True when the product is marked bought this week.
+          description: True when the product is marked bought in the workspace list.
         qty:
           type: number
           format: double
@@ -8077,6 +8424,10 @@ components:
         - missing_equipment
         - warning
         - photo
+        - kcal
+        - protein
+        - fat
+        - carbs
         - alternatives
       properties:
         id:
@@ -8139,6 +8490,26 @@ components:
             placeholder for a catalogue recipe without a stored photo, a
             signed imageproxy address for a stored photo, `null` for a space
             recipe without one or a deleted recipe.
+        kcal:
+          type: number
+          format: double
+          nullable: true
+          description: Energy per portion of the dish; `null` when unknown or the recipe is gone.
+        protein:
+          type: number
+          format: double
+          nullable: true
+          description: Protein per portion in grams; `null` when unknown or the recipe is gone.
+        fat:
+          type: number
+          format: double
+          nullable: true
+          description: Fat per portion in grams; `null` when unknown or the recipe is gone.
+        carbs:
+          type: number
+          format: double
+          nullable: true
+          description: Carbohydrates per portion in grams; `null` when unknown or the recipe is gone.
         alternatives:
           type: array
           maxItems: 2
@@ -8975,6 +9346,55 @@ components:
           format: date-time
           description: Last change of the proposal.
 
+    FoodProposalA2UI:
+      type: object
+      additionalProperties: false
+      description: One pending proposal rendered as an A2UI v1.0 `CreateSurfaceMessage` with the Russian food catalog.
+      required:
+        - version
+        - createSurface
+      properties:
+        version:
+          type: string
+          enum: ["1.0"]
+          description: A2UI protocol version; always `1.0`.
+        createSurface:
+          type: object
+          additionalProperties: false
+          description: A2UI v1.0 createSurface payload rendered by the client.
+          required:
+            - surfaceId
+          properties:
+            surfaceId:
+              type: string
+              description: Stable id of the surface the renderer mounts.
+            catalogId:
+              type: string
+              description: Id of the food catalog the surface uses.
+            components:
+              type: array
+              description: A2UI component tree of the proposal (cards, text, buttons).
+              items:
+                type: object
+                additionalProperties: true
+                description: One A2UI component node.
+            dataModel:
+              type: object
+              additionalProperties: true
+              description: Optional data model exposed to the surface.
+            metadata:
+              type: object
+              additionalProperties: true
+              description: Optional A2UI surface metadata.
+              properties:
+                extensions:
+                  type: object
+                  additionalProperties: true
+                  description: Optional extension metadata map.
+            sendDataModel:
+              type: boolean
+              description: Whether the renderer reports the data model back.
+
     FoodProposalList:
       type: object
       additionalProperties: false
@@ -8987,6 +9407,82 @@ components:
           items:
             $ref: '#/components/schemas/FoodProposal'
           description: Pending proposals.
+
+    AssistantLiveKitSessionRequest:
+      type: object
+      additionalProperties: false
+      description: Module context of a shared assistant LiveKit voice session.
+      required:
+        - screen
+      properties:
+        screen:
+          type: string
+          description: Module screen the voice sheet is opened on.
+          enum: [home, week, shop, catalog, cook, reminders, craft, profile]
+          example: reminders
+        workspace_id:
+          type: string
+          description: Selected workspace of the current module (food, reminders or craft); omitted on the profile screen.
+          example: 6f1c0a3e-5b9d-4a1f-9c2b-7e8d0f1a2b3c
+        week:
+          type: string
+          description: Monday of the week on a food screen, `YYYY-MM-DD`; defaults to the current week.
+          example: 2026-12-14
+        timezone:
+          type: string
+          description: Browser IANA time zone used for dates and times in module tools (for example Europe/Moscow).
+          example: Europe/Moscow
+
+    FoodLiveKitSessionRequest:
+      type: object
+      additionalProperties: false
+      description: Screen context of a LiveKit voice session.
+      properties:
+        screen:
+          type: string
+          description: Screen the voice sheet is opened on; defaults to `home`.
+          enum: [home, week, shop, catalog, cook]
+          example: week
+        week:
+          type: string
+          description: Monday of the week on the screen, `YYYY-MM-DD`; defaults to the current week.
+          example: 2026-12-14
+
+    FoodLiveKitSession:
+      type: object
+      additionalProperties: false
+      description: |
+        A short-lived LiveKit voice session: the WebApp connects to `url` with
+        `token`, publishes its microphone in `room` and plays the voice agent's
+        audio. The token is scoped to one room and expires in about 10 minutes.
+      required:
+        - url
+        - token
+        - room
+        - identity
+        - expires_at
+      properties:
+        url:
+          type: string
+          description: Public LiveKit WebSocket URL, for example `wss://livekit.cubly.ru`.
+          example: wss://livekit.cubly.ru
+        token:
+          type: string
+          description: Short-lived HS256 LiveKit access token with room join, publish, subscribe and data grants.
+          example: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJ2b2ljZSJ9.signature
+        room:
+          type: string
+          description: Unique room name created for this voice session.
+          example: cublyverse-6f1c0a3e-5b9d-4a1f-9c2b-7e8d0f1a2b3c-2fd0e0f1-1a2b-4c3d-8e9f-0a1b2c3d4e5f
+        identity:
+          type: string
+          description: Participant identity of the caller in the LiveKit room (the user id).
+          example: 6f1c0a3e-5b9d-4a1f-9c2b-7e8d0f1a2b3c
+        expires_at:
+          type: string
+          format: date-time
+          description: When the LiveKit access token expires (about 10 minutes after it is minted).
+          example: "2026-12-17T10:10:00Z"
 
     FoodProposalApply:
       type: object

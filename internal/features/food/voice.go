@@ -79,6 +79,14 @@ const (
 	VoiceScreenShop    = "shop"
 	VoiceScreenCook    = "cook"
 	VoiceScreenCatalog = "catalog"
+	// VoiceScreenChat is a voice message sent to the messenger bot: there is
+	// no visible screen, the intent is inferred from the wording.
+	VoiceScreenChat = "chat"
+	// Assistant screens of the other WebApp modules. Each uses its own
+	// workspace app and the MCP-backed module tools instead of food tools.
+	VoiceScreenReminders = "reminders"
+	VoiceScreenCraft     = "craft"
+	VoiceScreenProfile   = "profile"
 )
 
 // voiceTranscriber is the STT endpoint; *agent.STT implements it, tests
@@ -160,7 +168,7 @@ func (s *Service) Voice(ctx context.Context, userID, workspaceID string, in Voic
 		screen = VoiceScreenHome
 	}
 	switch screen {
-	case VoiceScreenHome, VoiceScreenWeek, VoiceScreenShop, VoiceScreenCook, VoiceScreenCatalog:
+	case VoiceScreenHome, VoiceScreenWeek, VoiceScreenShop, VoiceScreenCook, VoiceScreenCatalog, VoiceScreenChat:
 	default:
 		return VoiceOutcome{}, invalid("Неизвестный экран «%s».", in.Screen)
 	}
@@ -210,7 +218,13 @@ func (s *Service) Voice(ctx context.Context, userID, workspaceID string, in Voic
 	transcript := text
 	if transcript == "" {
 		got, err := s.voiceSTT.Transcribe(ctx, in.Audio, in.Mime)
-		if err != nil || strings.TrimSpace(got) == "" {
+		if err != nil {
+			if errors.Is(err, agent.ErrAudioTooLong) {
+				return VoiceOutcome{}, voiceErr(VoiceTooLong)
+			}
+			return VoiceOutcome{}, voiceErr(VoiceSTTFailed)
+		}
+		if strings.TrimSpace(got) == "" {
 			return VoiceOutcome{}, voiceErr(VoiceSTTFailed)
 		}
 		transcript = strings.TrimSpace(got)
@@ -250,6 +264,14 @@ func (s *Service) Voice(ctx context.Context, userID, workspaceID string, in Voic
 // and hourly-attempt limits, recording the attempt. Shared by the one-shot
 // and streaming voice flows.
 func (s *Service) voiceGate(ctx context.Context, userID, workspaceID string) (func(), error) {
+	return s.voiceGateMode(ctx, userID, workspaceID, true)
+}
+
+// voiceGateMode serialises and rate-limits voice turns. Food dialogs also
+// check the food pending-proposal cap; the cross-module assistant screens
+// have no food proposals or food workspace, so only the shared user lock and
+// hourly attempt budget apply there.
+func (s *Service) voiceGateMode(ctx context.Context, userID, workspaceID string, checkFoodProposals bool) (func(), error) {
 	lock := s.voiceLock
 	if lock == nil {
 		lock = defaultVoiceLock(s.st)
@@ -266,17 +288,19 @@ func (s *Service) voiceGate(ctx context.Context, userID, workspaceID string) (fu
 		release()
 		return nil, workspace.ErrNotFound
 	}
-	wid, err := workspace.ParseID(workspaceID)
-	if err != nil {
-		release()
-		return nil, workspace.ErrNotFound
-	}
-	if n, err := s.st.Queries().CountFoodPendingByAuthor(ctx, db.CountFoodPendingByAuthorParams{WorkspaceID: wid, UserID: uid}); err != nil {
-		release()
-		return nil, fmt.Errorf("count pending proposals: %w", err)
-	} else if n >= MaxPendingProposals {
-		release()
-		return nil, voiceErr(VoiceRateLimit)
+	if checkFoodProposals {
+		wid, err := workspace.ParseID(workspaceID)
+		if err != nil {
+			release()
+			return nil, workspace.ErrNotFound
+		}
+		if n, err := s.st.Queries().CountFoodPendingByAuthor(ctx, db.CountFoodPendingByAuthorParams{WorkspaceID: wid, UserID: uid}); err != nil {
+			release()
+			return nil, fmt.Errorf("count pending proposals: %w", err)
+		} else if n >= MaxPendingProposals {
+			release()
+			return nil, voiceErr(VoiceRateLimit)
+		}
 	}
 	if n, err := s.st.Queries().CountFoodRateEventsSince(ctx, db.CountFoodRateEventsSinceParams{
 		UserID: uid, Kind: "voice", At: s.now().Add(-time.Hour),
@@ -389,6 +413,7 @@ const voiceSystemPrompt = `Ты — помощник семьи по еде. О�
 - screen "shop" (экран «Купить»): «надо купить X» и количества — по умолчанию shop-операции;
 - screen "week": вопросы и просьбы про план и готовку («что на ужин», «поставь суп в среду») — plan-операции, а когда спрашивают совета — варианты из candidates в reply;
 - screen "catalog" и "cook": ответы про рецепты; feedback-операции — только когда прямо просят оценить или отметить;
+- screen "chat" (голосовое сообщение боту): экрана нет, намерение определяй по формулировке («дома есть…», «купи…», «поставь…», «убери…»); если из фразы неясно, что менять, задай один короткий уточняющий вопрос в reply и верни пустые ops и memories;
 - если намерение действительно неоднозначно — задай ОДИН короткий уточняющий вопрос в reply и верни пустые ops и memories: лучше переспросить, чем записать не то. Неоднозначность — не ошибка.`
 
 // extractJSONObject returns the first {...} span of the model content

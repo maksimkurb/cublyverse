@@ -6,7 +6,7 @@ import { VoiceFab, reduceVoiceFabScroll, VOICE_FAB_TOP_THRESHOLD_PX, type VoiceF
 const hoisted = vi.hoisted(() => ({ voice: true as boolean }));
 
 vi.mock("../../auth/AuthProvider", () => ({
-  useOptionalUser: () => ({ id: "user-1", features: { food_voice: hoisted.voice } }),
+  useOptionalUser: () => ({ id: "user-1", features: { food_voice: hoisted.voice, livekit_voice: hoisted.voice } }),
 }));
 
 function scrollToY(y: number) {

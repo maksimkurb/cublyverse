@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactElement } from "react";
 
 import { HostContext } from "../../host/HostContext";
@@ -8,16 +8,109 @@ import { makeFakeHost } from "../../test/fakeHost";
 import type { FoodProposal } from "../../api/client";
 import { VoiceMic, VoiceSheet } from "./VoiceSheet";
 
-const hoisted = vi.hoisted(() => ({
-  voice: true as boolean,
-  getTitle: vi.fn(async (_path: string, init: { params: { path: { rid: string } } }) => ({
-    data: { title: `Блюдо ${init.params.path.rid}` },
-    error: null,
-  })),
+const hoisted = vi.hoisted(() => {
+  class FakeRoom {
+    static instances: FakeRoom[] = [];
+    static failStartAudio = false;
+    static failMic = false;
+    handlers = new Map<string, Array<(...args: unknown[]) => void>>();
+    options: unknown;
+    canPlaybackAudio = true;
+    micEnabled = false;
+    connect = vi.fn(async (url: string, token: string) => {
+      void url;
+      void token;
+      return undefined;
+    });
+    disconnect = vi.fn(async () => undefined);
+    startAudio = vi.fn(async () => {
+      if (FakeRoom.failStartAudio) {
+        throw new Error("autoplay blocked");
+      }
+    });
+    localParticipant: {
+      identity: string;
+      setMicrophoneEnabled: ReturnType<typeof vi.fn>;
+      publishData: ReturnType<typeof vi.fn>;
+      trackPublications: Map<string, unknown>;
+    };
+    remoteParticipants = new Map<string, { identity: string; isAgent: boolean }>();
+
+    constructor(options?: unknown) {
+      this.options = options;
+      const setMicrophoneEnabled = vi.fn(async (enabled: boolean) => {
+        if (enabled && FakeRoom.failMic) {
+          const err = new Error("denied");
+          err.name = "NotAllowedError";
+          throw err;
+        }
+        this.micEnabled = enabled;
+        return enabled ? {} : undefined;
+      });
+      const publishData = vi.fn(async (...args: unknown[]) => {
+        void args;
+        return undefined;
+      });
+      this.localParticipant = { identity: "user-1", setMicrophoneEnabled, publishData, trackPublications: new Map() };
+      FakeRoom.instances.push(this);
+    }
+
+    on(event: string, callback: (...args: unknown[]) => void) {
+      const list = this.handlers.get(event) ?? [];
+      list.push(callback);
+      this.handlers.set(event, list);
+      return this;
+    }
+
+    emit(event: string, ...args: unknown[]) {
+      for (const callback of this.handlers.get(event) ?? []) {
+        callback(...args);
+      }
+    }
+
+    addAgent() {
+      const agent = { identity: "agent-1", isAgent: true };
+      this.remoteParticipants.set(agent.identity, agent);
+      this.emit("participantConnected", agent);
+    }
+  }
+  return {
+    FakeRoom,
+    livekit: true as boolean,
+    getTitle: vi.fn(async (_path: string, init: { params: { path: { rid: string } } }) => ({
+      data: { title: `Блюдо ${init.params.path.rid}` },
+      error: null,
+    })),
+    RoomEvent: {
+      TrackSubscribed: "trackSubscribed",
+      TrackUnsubscribed: "trackUnsubscribed",
+      ActiveSpeakersChanged: "activeSpeakersChanged",
+      Reconnecting: "reconnecting",
+      Reconnected: "reconnected",
+      AudioPlaybackStatusChanged: "audioPlaybackStatusChanged",
+      Disconnected: "disconnected",
+      DataReceived: "dataReceived",
+      ParticipantConnected: "participantConnected",
+    },
+    Track: { Kind: { Audio: "audio", Video: "video" } },
+    session: {
+      url: "wss://livekit.example",
+      token: "header.payload.signature",
+      room: "cublyverse-space-1-uuid",
+      identity: "user-1",
+      expires_at: "2026-12-17T10:10:00Z",
+    },
+  };
+});
+
+vi.mock("livekit-client", () => ({
+  Room: hoisted.FakeRoom,
+  RoomEvent: hoisted.RoomEvent,
+  Track: hoisted.Track,
 }));
 
 vi.mock("../../auth/AuthProvider", () => ({
-  useOptionalUser: () => ({ id: "user-1", features: { food_voice: hoisted.voice } }),
+  useOptionalUser: () => ({ id: "user-1", features: { food_voice: true, livekit_voice: hoisted.livekit } }),
 }));
 
 vi.mock("../../api/client", async (importOriginal) => {
@@ -25,9 +118,8 @@ vi.mock("../../api/client", async (importOriginal) => {
   return { ...actual, api: { GET: hoisted.getTitle } };
 });
 
-function renderWithProviders(ui: ReactElement) {
+function renderWithProviders(ui: ReactElement, host = makeFakeHost()) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const host = makeFakeHost();
   return {
     host,
     ...render(
@@ -38,144 +130,46 @@ function renderWithProviders(ui: ReactElement) {
   };
 }
 
-/** `MediaRecorder` stub: emits one chunk on start and finishes on stop. */
-class FakeRecorder {
-  static isTypeSupported = () => true;
-  ondataavailable: ((event: { data: Blob }) => void) | null = null;
-  onstop: (() => void) | null = null;
-  constructor(
-    readonly stream: unknown,
-    readonly options?: { mimeType?: string },
-  ) {}
-  start() {
-    this.ondataavailable?.({ data: new Blob(["audio-bytes"], { type: "audio/webm" }) });
-  }
-  stop() {
-    this.onstop?.();
-  }
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 }
 
-function installAudio() {
-  (window as unknown as { MediaRecorder?: unknown }).MediaRecorder = FakeRecorder;
-  Object.defineProperty(window.navigator, "mediaDevices", {
-    value: { getUserMedia: vi.fn().mockResolvedValue({ getTracks: () => [] }) },
-    configurable: true,
-  });
+function latestRoom() {
+  const room = hoisted.FakeRoom.instances[hoisted.FakeRoom.instances.length - 1];
+  if (!room) {
+    throw new Error("no LiveKit room created");
+  }
+  return room;
 }
 
-function dropAudio() {
-  delete (window as unknown as { MediaRecorder?: unknown }).MediaRecorder;
-}
-
-/** Fake dialog socket: records sends, tests drive open/messages/close. */
-class FakeWebSocket {
-  static instances: FakeWebSocket[] = [];
-  onopen: ((event: Event) => void) | null = null;
-  onmessage: ((event: MessageEvent) => void) | null = null;
-  onerror: ((event: Event) => void) | null = null;
-  onclose: ((event: Event) => void) | null = null;
-  sent: string[] = [];
-  binarySent = 0;
-
-  constructor(
-    readonly url: string,
-    readonly protocols?: string | string[],
-  ) {
-    FakeWebSocket.instances.push(this);
-  }
-
-  send(data: unknown) {
-    if (typeof data === "string") {
-      this.sent.push(data);
-    } else {
-      this.binarySent += 1;
-    }
-  }
-
-  close() {}
-
-  open() {
-    this.onopen?.(new Event("open"));
-  }
-
-  fail() {
-    this.onerror?.(new Event("error"));
-    this.onclose?.(new Event("close"));
-  }
-
-  emit(value: unknown) {
-    this.onmessage?.({ data: JSON.stringify(value) } as MessageEvent);
-  }
-
-  sentJson(): Array<Record<string, unknown>> {
-    return this.sent.map((raw) => JSON.parse(raw) as Record<string, unknown>);
-  }
-}
-
-function lastWs(): FakeWebSocket {
-  const ws = FakeWebSocket.instances[FakeWebSocket.instances.length - 1];
-  if (!ws) {
-    throw new Error("no WebSocket created");
-  }
-  return ws;
-}
-
-function emitWs(value: unknown) {
+async function markAgentPresent(room: ReturnType<typeof latestRoom>) {
   act(() => {
-    lastWs().emit(value);
+    room.addAgent();
   });
+  await waitFor(() => expect(room.localParticipant.publishData).toBeDefined());
 }
 
-/** Installs a fake WebAudio capture (48 kHz); returns its context class. */
-function installFakeAudioContext() {
-  class FakeProcessor {
-    onaudioprocess: ((event: { inputBuffer: { getChannelData: (ch: number) => Float32Array } }) => void) | null = null;
-    connect() {}
-    disconnect() {}
-  }
-  class FakeAudioContext {
-    static lastProcessor: FakeProcessor | null = null;
-    sampleRate = 48000;
-    destination = {};
-    createMediaStreamSource() {
-      return { connect() {}, disconnect() {} };
-    }
-    createScriptProcessor() {
-      const processor = new FakeProcessor();
-      FakeAudioContext.lastProcessor = processor;
-      return processor;
-    }
-    resume() {
-      return Promise.resolve();
-    }
-    close() {
-      return Promise.resolve();
-    }
-  }
-  (window as unknown as { AudioContext?: unknown }).AudioContext = FakeAudioContext;
-  return FakeAudioContext;
-}
-
-/** Feeds one captured frame (4800 samples at 48 kHz = 100 ms at 16 kHz). */
-function feedAudioFrame(ctx: { lastProcessor: { onaudioprocess: ((e: { inputBuffer: { getChannelData: (ch: number) => Float32Array } }) => void) | null } | null }, amplitude: number) {
+function emitServer(room: InstanceType<typeof hoisted.FakeRoom>, value: unknown) {
   act(() => {
-    ctx.lastProcessor?.onaudioprocess?.({
-      inputBuffer: { getChannelData: () => new Float32Array(4800).fill(amplitude) },
-    });
+    room.emit(
+      hoisted.RoomEvent.DataReceived,
+      new TextEncoder().encode(JSON.stringify(value)),
+      {},
+      "reliable",
+      "cublyverse.food.voice",
+    );
   });
 }
 
-function sseResponse(frames: string[]): Response {
-  const body = new ReadableStream<Uint8Array>({
-    start(controller) {
-      const encoder = new TextEncoder();
-      for (const frame of frames) {
-        controller.enqueue(encoder.encode(frame));
-      }
-      controller.close();
-    },
+function published(room: ReturnType<typeof latestRoom>): Array<Record<string, unknown>> {
+  return room.localParticipant.publishData.mock.calls.map((call) => {
+    const bytes = call[0] as Uint8Array;
+    return JSON.parse(new TextDecoder().decode(bytes)) as Record<string, unknown>;
   });
-  return new Response(body, { status: 200, headers: { "Content-Type": "text/event-stream" } });
+}
+
+function publishedTopics(room: ReturnType<typeof latestRoom>): string[] {
+  return room.localParticipant.publishData.mock.calls.map((call) => (call[1] as { topic?: string } | undefined)?.topic ?? "");
 }
 
 function makeShopProposal(): FoodProposal {
@@ -201,22 +195,34 @@ function makeShopProposal(): FoodProposal {
 }
 
 beforeEach(() => {
-  hoisted.voice = true;
+  hoisted.livekit = true;
+  hoisted.FakeRoom.instances = [];
+  hoisted.FakeRoom.failStartAudio = false;
+  hoisted.FakeRoom.failMic = false;
   Object.defineProperty(window.navigator, "onLine", { value: true, configurable: true });
-  FakeWebSocket.instances = [];
-  vi.stubGlobal("WebSocket", FakeWebSocket);
+  Object.defineProperty(window.navigator, "mediaDevices", {
+    value: { getUserMedia: vi.fn().mockResolvedValue({ getTracks: () => [] }) },
+    configurable: true,
+  });
+  Object.defineProperty(window, "RTCPeerConnection", {
+    value: function FakeRTCPeerConnection() {},
+    configurable: true,
+    writable: true,
+  });
+  vi.stubGlobal("fetch", vi.fn(async () => jsonResponse(hoisted.session)));
+});
+
+afterEach(() => {
   vi.unstubAllGlobals();
-  vi.stubGlobal("WebSocket", FakeWebSocket);
-  installAudio();
 });
 
 describe("VoiceMic", () => {
-  it("is hidden without the voice flag and disabled offline", () => {
-    hoisted.voice = false;
+  it("is hidden without livekit_voice and disabled offline", () => {
+    hoisted.livekit = false;
     const { unmount } = renderWithProviders(<VoiceMic workspaceId="space-1" screen="week" week="2026-12-14" />);
     expect(screen.queryByRole("button", { name: /Голосовой ввод/ })).not.toBeInTheDocument();
     unmount();
-    hoisted.voice = true;
+    hoisted.livekit = true;
     Object.defineProperty(window.navigator, "onLine", { value: false, configurable: true });
     renderWithProviders(<VoiceMic workspaceId="space-1" screen="week" week="2026-12-14" />);
     expect(screen.getByRole("button", { name: "Голосовой ввод (нужна сеть)" })).toBeDisabled();
@@ -231,74 +237,86 @@ describe("VoiceMic", () => {
   });
 });
 
-describe("VoiceSheet dialog over WebSocket", () => {
-  it("streams an audio turn, edits the proposal quantity and accepts it over the socket", async () => {
-    const FakeAudioContext = installFakeAudioContext();
-    const holder = window as unknown as { AudioContext?: unknown };
-    try {
-      renderWithProviders(<VoiceMic workspaceId="space-1" screen="shop" week="2026-12-14" />);
-      fireEvent.click(screen.getByRole("button", { name: "Голосовой ввод" }));
-      const ws = lastWs();
-      expect(ws.url).toContain("/api/v1/workspaces/space-1/food/voice/ws");
-      expect(ws.url).toContain("screen=shop");
-      act(() => ws.open());
-      expect(await screen.findByRole("button", { name: "Стоп" })).toBeInTheDocument();
-      feedAudioFrame(FakeAudioContext, 0.1);
-      feedAudioFrame(FakeAudioContext, 0.1);
-      feedAudioFrame(FakeAudioContext, 0.1);
-      expect(ws.binarySent).toBeGreaterThan(0);
-      fireEvent.click(screen.getByRole("button", { name: "Стоп" }));
-      expect(ws.sentJson().some((m) => m.type === "stop")).toBe(true);
-      expect(await screen.findByText("Думаю…")).toBeInTheDocument();
-
-      emitWs({ type: "CUSTOM", name: "transcript_partial", value: { text: "надо купить мо" } });
-      expect(await screen.findByText("надо купить мо")).toBeInTheDocument();
-      emitWs({ type: "CUSTOM", name: "transcript_final", value: { text: "надо купить молоко" } });
-      emitWs({ type: "RUN_STARTED", threadId: "t1", runId: "r1" });
-      emitWs({ type: "CUSTOM", name: "reasoning", value: { delta: "смотрю список покупок" } });
-      emitWs({ type: "TOOL_CALL_START", toolCallId: "c1", toolCallName: "food_propose" });
-      emitWs({ type: "TOOL_CALL_END", toolCallId: "c1" });
-      emitWs({ type: "TEXT_MESSAGE_START", messageId: "m1" });
-      emitWs({ type: "TEXT_MESSAGE_CONTENT", messageId: "m1", delta: "Добавлю молоко." });
-      emitWs({ type: "CUSTOM", name: "proposal", value: makeShopProposal() });
-      emitWs({ type: "RUN_FINISHED", threadId: "t1", runId: "r1" });
-
-      expect(await screen.findByText("Добавлю молоко.")).toBeInTheDocument();
-      expect(screen.getByText("Размышления")).toBeInTheDocument();
-      expect(screen.getByText(/Предлагаю изменения/)).toBeInTheDocument();
-      expect(screen.queryByText(/food_propose/)).not.toBeInTheDocument();
-      const badge = document.querySelector(".food-step__qty");
-      expect(badge?.textContent).toContain("2");
-      fireEvent.click(screen.getByRole("button", { name: "Увеличить: молоко" }));
-      expect(document.querySelector(".food-step__qty")?.textContent).toContain("3");
-
-      fireEvent.click(screen.getByRole("button", { name: "Принять всё" }));
-      await waitFor(() => {
-        const accept = ws.sentJson().find((m) => m.type === "accept");
-        expect(accept).toBeTruthy();
-        const ops = accept?.ops as Array<Record<string, unknown>>;
-        expect(accept?.proposal_id).toBe("p-9");
-        expect(ops?.[0]?.qty).toBe(3);
-      });
-      emitWs({ type: "CUSTOM", name: "proposal_resolved", value: { proposal_id: "p-9", status: "applied" } });
-      await waitFor(() => expect(screen.queryByRole("button", { name: "Принять всё" })).not.toBeInTheDocument());
-      expect(await screen.findByText("Нажмите микрофон и говорите")).toBeInTheDocument();
-    } finally {
-      delete holder.AudioContext;
-    }
-  });
-
-  it("answers the server heartbeat ping with a pong", () => {
+describe("VoiceSheet over LiveKit", () => {
+  it("connects to LiveKit, enables the mic and plays agent audio", async () => {
     renderWithProviders(
-      <VoiceSheet workspaceId="space-1" screen="week" week="2026-12-14" currentUserId="user-1" onClose={() => undefined} />,
+      <VoiceSheet workspaceId="space-1" screen="week" week="2026-12-14" currentUserId="user-1" onClose={() => undefined} autoStart />,
     );
-    const ws = lastWs();
-    act(() => ws.open());
-    emitWs({ type: "CUSTOM", name: "ping", value: null });
-    expect(ws.sentJson()).toContainEqual({ type: "pong" });
+    expect(await screen.findByText("Слушаю…")).toBeInTheDocument();
+    const fetchMock = globalThis.fetch as unknown as ReturnType<typeof vi.fn>;
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("/api/v1/workspaces/space-1/food/voice/livekit");
+    expect(JSON.parse(String(init.body))).toEqual({ screen: "week", week: "2026-12-14" });
+
+    const room = latestRoom();
+    expect(room.connect).toHaveBeenCalledWith(hoisted.session.url, hoisted.session.token);
+    expect(room.startAudio).toHaveBeenCalled();
+    expect(room.localParticipant.setMicrophoneEnabled).toHaveBeenCalledWith(
+      true,
+      expect.objectContaining({ echoCancellation: true, noiseSuppression: true, autoGainControl: true }),
+    );
+
+    const element = document.createElement("audio");
+    const play = vi.fn(async () => undefined);
+    element.play = play as unknown as HTMLMediaElement["play"];
+    element.pause = vi.fn() as unknown as HTMLMediaElement["pause"];
+    const track = {
+      kind: "audio",
+      attach: vi.fn(() => element),
+      detach: vi.fn(() => [element]),
+    };
+    room.emit(hoisted.RoomEvent.TrackSubscribed, track, {}, { identity: "agent-1" });
+    await waitFor(() => expect(element.isConnected).toBe(true));
+    expect(element.style.display).toBe("none");
+    expect(play).toHaveBeenCalled();
+    expect(document.querySelector(".food-voice__audio audio")).toBe(element);
   });
 
-  it("sends initialText (the week «Что изменить?» field) as the first turn on socket open", async () => {
+  it("shows live transcript, reasoning, streamed answer and proposal card, then accepts an edited proposal over the data channel", async () => {
+    renderWithProviders(
+      <VoiceSheet workspaceId="space-1" screen="shop" week="2026-12-14" currentUserId="user-1" onClose={() => undefined} autoStart />,
+    );
+    expect(await screen.findByText("Слушаю…")).toBeInTheDocument();
+    const room = latestRoom();
+    await markAgentPresent(room);
+
+    emitServer(room, { type: "CUSTOM", name: "transcript_partial", value: { text: "надо купить мо" } });
+    expect(await screen.findByText("надо купить мо")).toBeInTheDocument();
+    emitServer(room, { type: "CUSTOM", name: "transcript_final", value: { text: "надо купить молоко" } });
+    emitServer(room, { type: "RUN_STARTED", threadId: "t1", runId: "r1" });
+    emitServer(room, { type: "CUSTOM", name: "reasoning", value: { delta: "смотрю список покупок" } });
+    emitServer(room, { type: "TOOL_CALL_START", toolCallId: "c1", toolCallName: "food_propose" });
+    emitServer(room, { type: "TOOL_CALL_END", toolCallId: "c1" });
+    emitServer(room, { type: "TEXT_MESSAGE_START", messageId: "m1" });
+    emitServer(room, { type: "TEXT_MESSAGE_CONTENT", messageId: "m1", delta: "Добавлю молоко." });
+    emitServer(room, { type: "CUSTOM", name: "proposal", value: makeShopProposal() });
+    emitServer(room, { type: "RUN_FINISHED", threadId: "t1", runId: "r1" });
+
+    expect(await screen.findByText("Добавлю молоко.")).toBeInTheDocument();
+    expect(screen.getByText("Размышления")).toBeInTheDocument();
+    expect(screen.getByText("смотрю список покупок")).toBeInTheDocument();
+    expect(screen.getByText("Предлагаю изменения ✓")).toBeInTheDocument();
+    expect(screen.queryByText(/food_propose/)).not.toBeInTheDocument();
+    expect(document.querySelector(".food-step__qty")?.textContent).toContain("2");
+
+    fireEvent.click(screen.getByRole("button", { name: "Увеличить: молоко" }));
+    expect(document.querySelector(".food-step__qty")?.textContent).toContain("3");
+
+    fireEvent.click(screen.getByRole("button", { name: "Принять всё" }));
+    await waitFor(() => {
+      const accept = published(room).find((m) => m.type === "accept");
+      expect(accept).toBeTruthy();
+      const ops = accept?.ops as Array<Record<string, unknown>>;
+      expect(accept?.proposal_id).toBe("p-9");
+      expect(ops?.[0]?.qty).toBe(3);
+      expect(publishedTopics(room)).toContain("cublyverse.food.voice.client");
+    });
+    emitServer(room, { type: "CUSTOM", name: "proposal_resolved", value: { proposal_id: "p-9", status: "applied" } });
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Принять всё" })).not.toBeInTheDocument());
+  });
+
+  it("sends initialText as the first turn once connected without enabling the mic", async () => {
     renderWithProviders(
       <VoiceSheet
         workspaceId="space-1"
@@ -309,188 +327,138 @@ describe("VoiceSheet dialog over WebSocket", () => {
         initialText="убери гречку в среду"
       />,
     );
-    const ws = lastWs();
-    act(() => ws.open());
-    expect(ws.sentJson()).toContainEqual({ type: "text", text: "убери гречку в среду" });
+    await screen.findByText("Микрофон выключен");
+    const room = latestRoom();
+    // Data packets are not stored by LiveKit: the initial text waits for the
+    // dispatched agent participant to appear in the room.
+    expect(published(room)).toEqual([]);
+    await markAgentPresent(room);
+    await waitFor(() => expect(published(room)).toContainEqual({ type: "text", text: "убери гречку в среду" }));
+    expect(room.localParticipant.setMicrophoneEnabled).not.toHaveBeenCalledWith(true);
   });
 
-  it("sends text turns over the socket and renders the reply bubble", async () => {
+  it("sends typed turns over the data channel and renders the streamed reply", async () => {
     renderWithProviders(
       <VoiceSheet workspaceId="space-1" screen="week" week="2026-12-14" currentUserId="user-1" onClose={() => undefined} />,
     );
-    const ws = lastWs();
-    act(() => ws.open());
+    await screen.findByText("Микрофон выключен");
+    const room = latestRoom();
+    await markAgentPresent(room);
     fireEvent.change(screen.getByLabelText("Текст просьбы"), { target: { value: "что купить?" } });
     fireEvent.click(screen.getByRole("button", { name: "Отправить" }));
-    expect(ws.sentJson()).toContainEqual({ type: "text", text: "что купить?" });
+    await waitFor(() => expect(published(room)).toContainEqual({ type: "text", text: "что купить?" }));
 
-    emitWs({ type: "CUSTOM", name: "transcript_final", value: { text: "что купить?" } });
-    emitWs({ type: "RUN_STARTED", threadId: "t1", runId: "r1" });
-    emitWs({ type: "TEXT_MESSAGE_START", messageId: "m1" });
-    emitWs({ type: "TEXT_MESSAGE_CONTENT", messageId: "m1", delta: "Молоко и яйца." });
-    emitWs({ type: "TEXT_MESSAGE_END", messageId: "m1" });
-    emitWs({ type: "RUN_FINISHED", threadId: "t1", runId: "r1" });
+    emitServer(room, { type: "CUSTOM", name: "transcript_final", value: { text: "что купить?" } });
+    emitServer(room, { type: "RUN_STARTED", threadId: "t1", runId: "r1" });
+    emitServer(room, { type: "TEXT_MESSAGE_START", messageId: "m1" });
+    emitServer(room, { type: "TEXT_MESSAGE_CONTENT", messageId: "m1", delta: "Молоко и яйца." });
+    emitServer(room, { type: "TEXT_MESSAGE_END", messageId: "m1" });
+    emitServer(room, { type: "RUN_FINISHED", threadId: "t1", runId: "r1" });
 
     expect(await screen.findByText("Молоко и яйца.")).toBeInTheDocument();
-    // A completed user turn stays a plain full-text bubble: no collapsed
-    // preview, no avatar.
     expect(screen.getAllByText("что купить?").length).toBeGreaterThan(0);
-    expect(document.querySelector(".food-voice__userwrap, .food-voice__avatar")).toBeNull();
   });
 
-  it("falls back to the one-shot WAV when the socket is down, and keeps the transcript editable after errors", async () => {
-    const FakeAudioContext = installFakeAudioContext();
-    const holder = window as unknown as { AudioContext?: unknown };
-    const proposal = makeShopProposal();
-    const fetchMock = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async () =>
-      sseResponse([
-        `event: transcript\ndata: ${JSON.stringify({ text: "надо купить молоко" })}\n\n`,
-        `event: proposal\ndata: ${JSON.stringify(proposal)}\n\n`,
-      ]),
-    );
-    vi.stubGlobal("fetch", fetchMock);
-    try {
-      renderWithProviders(<VoiceMic workspaceId="space-1" screen="shop" week="2026-12-14" />);
-      fireEvent.click(screen.getByRole("button", { name: "Голосовой ввод" }));
-      const ws = lastWs();
-      act(() => ws.fail());
-      expect(await screen.findByRole("button", { name: "Стоп" })).toBeInTheDocument();
-      feedAudioFrame(FakeAudioContext, 0.1);
-      fireEvent.click(screen.getByRole("button", { name: "Стоп" }));
-      expect(await screen.findByText("Добавлю молоко в список покупок.")).toBeInTheDocument();
-      const sent = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body ?? "{}")) as Record<string, unknown>;
-      expect(sent.mime).toBe("audio/wav");
-      expect(typeof sent.audio_base64).toBe("string");
-    } finally {
-      delete holder.AudioContext;
-    }
-  });
-
-  it("auto-stops after 2 s of silence following speech", async () => {
-    const FakeAudioContext = installFakeAudioContext();
-    const holder = window as unknown as { AudioContext?: unknown };
-    try {
-      renderWithProviders(<VoiceMic workspaceId="space-1" screen="week" week="2026-12-14" />);
-      fireEvent.click(screen.getByRole("button", { name: "Голосовой ввод" }));
-      const ws = lastWs();
-      act(() => ws.open());
-      expect(await screen.findByRole("button", { name: "Стоп" })).toBeInTheDocument();
-      for (let i = 0; i < 25; i++) {
-        feedAudioFrame(FakeAudioContext, 0);
-      }
-      expect(screen.getByRole("button", { name: "Стоп" })).toBeInTheDocument();
-      feedAudioFrame(FakeAudioContext, 0.5);
-      for (let i = 0; i < 19; i++) {
-        feedAudioFrame(FakeAudioContext, 0);
-      }
-      expect(screen.getByRole("button", { name: "Стоп" })).toBeInTheDocument();
-      feedAudioFrame(FakeAudioContext, 0);
-      await waitFor(() => expect(ws.sentJson().some((m) => m.type === "stop")).toBe(true));
-      expect(await screen.findByText("Думаю…")).toBeInTheDocument();
-    } finally {
-      delete holder.AudioContext;
-    }
-  });
-
-  it("interrupt sends cancel and keeps the arrived bubbles", async () => {
-    const FakeAudioContext = installFakeAudioContext();
-    const holder = window as unknown as { AudioContext?: unknown };
-    try {
-      renderWithProviders(<VoiceMic workspaceId="space-1" screen="week" week="2026-12-14" />);
-      fireEvent.click(screen.getByRole("button", { name: "Голосовой ввод" }));
-      const ws = lastWs();
-      act(() => ws.open());
-      expect(await screen.findByRole("button", { name: "Стоп" })).toBeInTheDocument();
-      feedAudioFrame(FakeAudioContext, 0.5);
-      fireEvent.click(screen.getByRole("button", { name: "Стоп" }));
-      emitWs({ type: "CUSTOM", name: "transcript_final", value: { text: "замени пятницу" } });
-      emitWs({ type: "RUN_STARTED", threadId: "t1", runId: "r1" });
-      emitWs({ type: "TEXT_MESSAGE_CONTENT", messageId: "m1", delta: "Заменю." });
-      expect(await screen.findByText("Заменю.")).toBeInTheDocument();
-      expect(screen.getByText("Отвечаю…")).toBeInTheDocument();
-      fireEvent.click(screen.getByRole("button", { name: "Остановить" }));
-      expect(ws.sentJson().some((m) => m.type === "cancel")).toBe(true);
-      expect(screen.getByText("Нажмите микрофон и говорите")).toBeInTheDocument();
-      expect(screen.getByText("Заменю.")).toBeInTheDocument();
-    } finally {
-      delete holder.AudioContext;
-    }
-  });
-
-  it("shows a Russian error and keeps the transcript editable after RUN_ERROR", async () => {
-    const FakeAudioContext = installFakeAudioContext();
-    const holder = window as unknown as { AudioContext?: unknown };
-    try {
-      renderWithProviders(<VoiceMic workspaceId="space-1" screen="week" week="2026-12-14" />);
-      fireEvent.click(screen.getByRole("button", { name: "Голосовой ввод" }));
-      const ws = lastWs();
-      act(() => ws.open());
-      expect(await screen.findByRole("button", { name: "Стоп" })).toBeInTheDocument();
-      feedAudioFrame(FakeAudioContext, 0.5);
-      fireEvent.click(screen.getByRole("button", { name: "Стоп" }));
-      emitWs({ type: "CUSTOM", name: "transcript_final", value: { text: "замени пятницу" } });
-      emitWs({ type: "RUN_ERROR", message: "Ассистент недоступен. Попробуйте позже.", code: "agent_failed" });
-      expect(await screen.findByText("Ассистент недоступен. Попробуйте позже.")).toBeInTheDocument();
-      fireEvent.click(screen.getByRole("button", { name: "Поправить текст" }));
-      expect(screen.getByLabelText("Текст просьбы")).toHaveValue("замени пятницу");
-    } finally {
-      delete holder.AudioContext;
-    }
-  });
-
-  it("keeps the thread across turns (a second turn appends new bubbles)", async () => {
+  it("toggles and interrupts the conversation, keeping arrived bubbles", async () => {
     renderWithProviders(
-      <VoiceSheet workspaceId="space-1" screen="week" week="2026-12-14" currentUserId="user-1" onClose={() => undefined} />,
+      <VoiceSheet workspaceId="space-1" screen="week" week="2026-12-14" currentUserId="user-1" onClose={() => undefined} autoStart />,
     );
-    const ws = lastWs();
-    act(() => ws.open());
-    const turn = (user: string, assistant: string) => {
-      fireEvent.change(screen.getByLabelText("Текст просьбы"), { target: { value: user } });
-      fireEvent.click(screen.getByRole("button", { name: "Отправить" }));
-      emitWs({ type: "CUSTOM", name: "transcript_final", value: { text: user } });
-      emitWs({ type: "RUN_STARTED", threadId: "t1", runId: "r1" });
-      emitWs({ type: "TEXT_MESSAGE_CONTENT", messageId: "m1", delta: assistant });
-      emitWs({ type: "RUN_FINISHED", threadId: "t1", runId: "r1" });
-    };
-    turn("замени пятницу", "Заменю.");
+    expect(await screen.findByText("Слушаю…")).toBeInTheDocument();
+    const room = latestRoom();
+    await markAgentPresent(room);
+
+    fireEvent.click(screen.getByRole("button", { name: "Выключить микрофон" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Включить микрофон" })).toBeInTheDocument());
+    expect(screen.getByText("Микрофон выключен")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Включить микрофон" }));
+    await waitFor(() =>
+      expect(room.localParticipant.setMicrophoneEnabled).toHaveBeenLastCalledWith(
+        true,
+        expect.objectContaining({ echoCancellation: true }),
+      ),
+    );
+
+    emitServer(room, { type: "CUSTOM", name: "transcript_final", value: { text: "замени пятницу" } });
+    emitServer(room, { type: "RUN_STARTED", threadId: "t1", runId: "r1" });
+    emitServer(room, { type: "TEXT_MESSAGE_CONTENT", messageId: "m1", delta: "Заменю." });
     expect(await screen.findByText("Заменю.")).toBeInTheDocument();
-    turn("а что купить?", "Молоко и яйца.");
-    expect(await screen.findByText("Молоко и яйца.")).toBeInTheDocument();
+    expect(screen.getByText("Отвечаю…")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Остановить" }));
+    await waitFor(() => expect(published(room).some((m) => m.type === "cancel")).toBe(true));
+    expect(await screen.findByText("Слушаю…")).toBeInTheDocument();
     expect(screen.getByText("Заменю.")).toBeInTheDocument();
-    expect(screen.getAllByText(/замени пятницу|а что купить\?/).length).toBeGreaterThan(0);
   });
 
-  it("falls back to text when recording is unavailable", async () => {
-    dropAudio();
+  it("keeps the chat usable when the microphone is denied", async () => {
+    hoisted.FakeRoom.failMic = true;
     renderWithProviders(
-      <VoiceSheet workspaceId="space-1" screen="home" week="2026-12-14" currentUserId="user-1" onClose={() => undefined} />,
+      <VoiceSheet workspaceId="space-1" screen="week" week="2026-12-14" currentUserId="user-1" onClose={() => undefined} autoStart />,
     );
-    const ws = lastWs();
-    act(() => ws.open());
+    expect(await screen.findByText(/Нет доступа к микрофону/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Включить микрофон" })).toBeInTheDocument();
+    const room = latestRoom();
+    await markAgentPresent(room);
+    expect(room.disconnect).not.toHaveBeenCalled();
     fireEvent.change(screen.getByLabelText("Текст просьбы"), { target: { value: "что купить?" } });
     fireEvent.click(screen.getByRole("button", { name: "Отправить" }));
-    expect(ws.sentJson()).toContainEqual({ type: "text", text: "что купить?" });
-    installAudio();
+    await waitFor(() => expect(published(room)).toContainEqual({ type: "text", text: "что купить?" }));
   });
 
-  it("shows elapsed time beyond 60 seconds and keeps recording (no cap)", async () => {
-    const holder = window as unknown as { AudioContext?: unknown };
-    delete holder.AudioContext;
-    installAudio();
-    vi.useFakeTimers();
-    try {
-      renderWithProviders(<VoiceMic workspaceId="space-1" screen="week" week="2026-12-14" />);
-      fireEvent.click(screen.getByRole("button", { name: "Голосовой ввод" }));
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(0);
-      });
-      expect(screen.getByRole("button", { name: "Стоп" })).toBeInTheDocument();
-      act(() => {
-        vi.advanceTimersByTime(61_000);
-      });
-      expect(screen.getByText("1:01")).toBeInTheDocument();
-    } finally {
-      vi.useRealTimers();
-    }
+  it("shows a Russian error and retries a failed LiveKit session", async () => {
+    hoisted.FakeRoom.instances = [];
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(jsonResponse({ code: "unavailable", message: "…" }, 503))
+      .mockResolvedValueOnce(jsonResponse(hoisted.session));
+    vi.stubGlobal("fetch", fetchMock);
+    renderWithProviders(
+      <VoiceSheet workspaceId="space-1" screen="week" week="2026-12-14" currentUserId="user-1" onClose={() => undefined} autoStart />,
+    );
+    expect(await screen.findByText("Голос не настроен на сервере. Попросите владельца включить голос.")).toBeInTheDocument();
+    expect(hoisted.FakeRoom.instances).toHaveLength(0);
+    fireEvent.click(screen.getByRole("button", { name: "Повторить" }));
+    expect(await screen.findByText("Слушаю…")).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not request a session while offline", async () => {
+    Object.defineProperty(window.navigator, "onLine", { value: false, configurable: true });
+    renderWithProviders(
+      <VoiceSheet workspaceId="space-1" screen="week" week="2026-12-14" currentUserId="user-1" onClose={() => undefined} autoStart />,
+    );
+    expect(screen.getByText("Нужна сеть.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Начать разговор" })).toBeDisabled();
+    expect(globalThis.fetch).not.toHaveBeenCalled();
+  });
+
+  it("explains Telegram Desktop's locked WebRTC/mic APIs without requesting a room", async () => {
+    Object.defineProperty(window, "RTCPeerConnection", { value: undefined, configurable: true, writable: true });
+    const openExternal = vi.fn();
+    const host = makeFakeHost({ kind: "telegram", isTelegram: true, openExternal });
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    renderWithProviders(
+      <VoiceSheet workspaceId="space-1" screen="week" week="2026-12-14" currentUserId="user-1" onClose={() => undefined} autoStart />,
+      host,
+    );
+
+    expect(await screen.findByText(/встроенный браузер отключает микрофон и WebRTC/)).toBeInTheDocument();
+    expect(screen.getByText("Голос недоступен")).toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(hoisted.FakeRoom.instances).toHaveLength(0);
+    fireEvent.click(screen.getByRole("button", { name: "Открыть в браузере" }));
+    expect(openExternal).toHaveBeenCalledWith(window.location.href);
+    expect(screen.queryByLabelText("Текст просьбы")).not.toBeInTheDocument();
+  });
+
+  it("disconnects and detaches audio on unmount", async () => {
+    const { unmount } = renderWithProviders(
+      <VoiceSheet workspaceId="space-1" screen="week" week="2026-12-14" currentUserId="user-1" onClose={() => undefined} autoStart />,
+    );
+    expect(await screen.findByText("Слушаю…")).toBeInTheDocument();
+    const room = latestRoom();
+    unmount();
+    expect(room.localParticipant.setMicrophoneEnabled).toHaveBeenLastCalledWith(false);
+    expect(room.disconnect).toHaveBeenCalled();
   });
 });

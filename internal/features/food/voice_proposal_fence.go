@@ -8,6 +8,7 @@ package food
 //
 //	```search {"queries":[{...criteria...}]}   (recipe search, mid-answer)
 //	```regenerate {"day":"2026-12-18"}          (rebuild one day, mid-answer)
+//	```tool {"name":"...","arguments":{...}}   (cross-module assistant tool)
 //
 // The filter below strips such blocks out of the streamed visible text, even
 // when a chunk boundary falls inside the opening fence, the fence word or
@@ -25,16 +26,17 @@ const (
 	textBlockProposal   = "proposal"
 	textBlockSearch     = "search"
 	textBlockRegenerate = "regenerate"
+	textBlockTool       = "tool"
 )
 
 // textBlockWords are the recognised fence words, in match order.
-var textBlockWords = []string{textBlockProposal, textBlockSearch, textBlockRegenerate}
+var textBlockWords = []string{textBlockProposal, textBlockSearch, textBlockRegenerate, textBlockTool}
 
 const proposalFenceClose = "```"
 
 // textBlock is one completed fenced block of a text-protocol answer.
 type textBlock struct {
-	Kind    string // proposal | search | regenerate
+	Kind    string // proposal | search | regenerate | tool
 	Payload string
 }
 

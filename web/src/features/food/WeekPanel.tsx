@@ -1,11 +1,10 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import type { FoodGenerationJob, FoodMeal, FoodPlanEntry } from "../../api/client";
 import { describeApiError } from "../../api/errors";
 import { useHost } from "../../host/HostContext";
 import { Button, EmptyState, Menu, Notice, Segmented, Sheet, Skeleton, type MenuItem } from "../../ui/controls";
-import { IconMic } from "../../ui/icons";
-import { useOptionalUser } from "../../auth/AuthProvider";
+import { IconBack, IconCalendar, IconCheck, IconClose, IconDice, IconSwap, IconTrash, IconUtensils } from "../../ui/icons";
 import { Lightbox, Photo } from "../../ui/photo";
 import { pushToast } from "../../ui/toasts";
 import { plural } from "./units";
@@ -30,18 +29,14 @@ import { RecipeView } from "./RecipeView";
 import { SwipeCards } from "./SwipeCards";
 import { CookedDialog, MoveDialog, RatingDialog, ReplaceSearch } from "./WeekDialogs";
 import { CookScreen } from "./CookScreen";
-import { useFoodVoiceAvailable } from "./voice";
 import { useOnline } from "./online";
-
-// The voice sheet stays a lazy chunk (the shell FAB loads it the same
-// way); the week screen only borrows its dialog for «Что изменить?».
-const VoiceSheetLazy = lazy(() => import("./VoiceSheet").then((module) => ({ default: module.VoiceSheet })));
 import {
   addWeeksISO,
   browserTimeZone,
   currentMonday,
   dayHeading,
   dayMonthLabel,
+  formatNum,
   mealLabel,
   mealsForDay,
   summaryItems,
@@ -120,6 +115,7 @@ function RebuildSheet({
           </div>
         </div>
         <Button variant="primary" block loading={busy} onClick={onSubmit}>
+          <IconDice size={16} aria-hidden="true" />
           {scope === "day" ? "Пересобрать день" : "Пересобрать неделю"}
         </Button>
       </div>
@@ -130,8 +126,8 @@ function RebuildSheet({
 /**
  * «Неделя»: one compact head row (week arrows with the day buttons between
  * them), dish tiles with photos, summary below the dishes and off-schedule
- * entries. The week actions («Сегодня» away from the current week) live in a
- * fixed bottom-right cluster above the shell voice FAB; «↻ Пересобрать…» at
+ * entries. Away from the current week the header shows a «Сегодня» button to
+ * jump back; «Пересобрать…» with the dice icon sits at
  * the bottom of the day opens the rebuild sheet. A tile tap
  * opens the full-screen recipe; the «⋯» menu holds
  * Готовить/Приготовили/Пропустили/Вернуть/Заменить/Перенести/Убрать.
@@ -139,9 +135,12 @@ function RebuildSheet({
  */
 export function WeekPanel({
   workspaceId,
+  initialWeek = null,
   onShownWeekChange,
 }: {
   workspaceId: string;
+  /** Week selected by another tab or a deep link; null opens the current week. */
+  initialWeek?: string | null;
   /** Reports the paged week to the shell, whose voice FAB speaks for it. */
   onShownWeekChange?: (week: string) => void;
 }) {
@@ -150,7 +149,7 @@ export function WeekPanel({
   const prefs = useFoodPrefs(workspaceId);
   const timeZone = prefs.data?.timezone ?? browserTimeZone();
 
-  const [week, setWeek] = useState<string | null>(null);
+  const [week, setWeek] = useState<string | null>(initialWeek);
   const shownWeek = week ?? currentMonday(timeZone);
 
   useEffect(() => {
@@ -253,22 +252,13 @@ export function WeekPanel({
   const swapSlot = useSwapFoodPlanSlot();
   const [swappingKey, setSwappingKey] = useState<string | null>(null);
 
-  // «Что изменить?» — replanning by words: the typed (or dictated) request
-  // opens the existing voice dialog on the week screen; the agent reads
-  // the plan, searches recipes and proposes changes as a card.
-  const voiceAvailable = useFoodVoiceAvailable();
-  const currentUserId = useOptionalUser()?.id ?? null;
-  const [askDraft, setAskDraft] = useState("");
-  const [askOpen, setAskOpen] = useState(false);
-  const [askText, setAskText] = useState("");
-
   const [replacing, setReplacing] = useState<SlotTarget | null>(null);
   const [cooking, setCooking] = useState<FoodPlanEntry | null>(null);
   const [cookMode, setCookMode] = useState<FoodPlanEntry | null>(null);
   const [rating, setRating] = useState<FoodPlanEntry | null>(null);
   const [moving, setMoving] = useState<FoodPlanEntry | null>(null);
   const [zoom, setZoom] = useState<{ url: string; title: string } | null>(null);
-  const [viewing, setViewing] = useState<{ recipeId: string; choose: ((recipeId: string) => void) | null } | null>(null);
+  const [viewing, setViewing] = useState<{ recipeId: string; choose: ((recipeId: string, leftoverDays: number) => void) | null } | null>(null);
 
   // Live updates replace the focus refresh while the stream of the shown
   // week is connected; when it is down, focus refetches as before.
@@ -440,25 +430,34 @@ export function WeekPanel({
   function menuItems(entry: FoodPlanEntry): MenuItem[] {
     const markDisabled = !online;
     if (entry.status === "cooked" || entry.status === "skipped") {
-      const items: MenuItem[] = [{ label: "Вернуть", disabled: markDisabled, onSelect: () => void handleMark(entry, "reopen") }];
+      const items: MenuItem[] = [{ label: "Вернуть", icon: <IconBack size={16} />, disabled: markDisabled, onSelect: () => void handleMark(entry, "reopen") }];
       if (entry.status === "skipped") {
-        items.push({ label: "Перенести…", onSelect: () => setMoving(entry) });
+        items.push({ label: "Перенести…", icon: <IconCalendar size={16} />, onSelect: () => setMoving(entry) });
       }
-      items.push({ label: "Убрать", danger: true, onSelect: () => void handleClear(entry) });
+      items.push({ label: "Убрать", icon: <IconTrash size={16} />, danger: true, onSelect: () => void handleClear(entry) });
       return items;
     }
     const items: MenuItem[] = [
-      { label: "Приготовили", disabled: markDisabled, onSelect: () => setCooking(entry) },
+      { label: "Приготовили", icon: <IconCheck size={16} />, disabled: markDisabled, onSelect: () => setCooking(entry) },
     ];
     if (entry.recipe_id) {
-      items.push({ label: "Готовить", onSelect: () => setCookMode(entry) });
+      items.push({ label: "Готовить", icon: <IconUtensils size={16} />, onSelect: () => setCookMode(entry) });
     }
     items.push(
-      { label: "Заменить", onSelect: () => setReplacing({ day: entry.day, slot: entry.slot }) },
-      { label: "Пропустили", disabled: markDisabled, onSelect: () => void handleMark(entry, "skip") },
-      { label: "Убрать", danger: true, onSelect: () => void handleClear(entry) },
+      { label: "Заменить", icon: <IconSwap size={16} />, onSelect: () => setReplacing({ day: entry.day, slot: entry.slot }) },
+      { label: "Пропустили", icon: <IconClose size={16} />, disabled: markDisabled, onSelect: () => void handleMark(entry, "skip") },
+      { label: "Убрать", icon: <IconTrash size={16} />, danger: true, onSelect: () => void handleClear(entry) },
     );
     return items;
+  }
+
+  function nutritionLine(entry: FoodPlanEntry): string | null {
+    const parts: string[] = [];
+    if (entry.kcal !== null && entry.kcal !== undefined) parts.push(`${formatNum(Math.round(entry.kcal))} ккал`);
+    if (entry.protein !== null && entry.protein !== undefined) parts.push(`Б ${formatNum(Math.round(entry.protein))}`);
+    if (entry.fat !== null && entry.fat !== undefined) parts.push(`Ж ${formatNum(Math.round(entry.fat))}`);
+    if (entry.carbs !== null && entry.carbs !== undefined) parts.push(`У ${formatNum(Math.round(entry.carbs))}`);
+    return parts.length > 0 ? parts.join(" · ") : null;
   }
 
   function openEntry(entry: FoodPlanEntry) {
@@ -475,6 +474,8 @@ export function WeekPanel({
 
   function renderTile(entry: FoodPlanEntry, meal: string, showDay: boolean) {
     const sub = tileSub(entry);
+    const metaLeft = sub ?? `${mealLabel(entry.slot)}${showDay ? ` · ${dayMonthLabel(entry.day)}` : ""}`;
+    const nutrition = nutritionLine(entry);
     const title = `${meal}${showDay ? `, ${dayMonthLabel(entry.day)}` : ""}: ${entry.title}`;
     const showAlts = hasSwapCards(entry);
     const current = (
@@ -488,13 +489,10 @@ export function WeekPanel({
         </span>
         <button type="button" className="food-tile__body" aria-label={`Открыть рецепт: ${title}`} onClick={() => openEntry(entry)}>
           <span className="food-tile__title">{entry.title}</span>
-          {sub && <span className="food-tile__sub">{sub}</span>}
-          {!sub && (
-            <span className="food-tile__sub">
-              {mealLabel(entry.slot)}
-              {showDay ? ` · ${dayMonthLabel(entry.day)}` : ""}
-            </span>
-          )}
+          <span className="food-tile__sub">
+            <span className="food-tile__meta">{metaLeft}</span>
+            {nutrition !== null && <span className="food-tile__nut">{nutrition}</span>}
+          </span>
         </button>
         <Menu label={`Действия: ${entry.title}`} items={menuItems(entry)} floating={showAlts} />
       </div>
@@ -595,25 +593,6 @@ export function WeekPanel({
       ? (shownProgress ?? 0.05)
       : null;
 
-  // (Re)building lives in the day's «↻ Пересобрать…» sheet, not here; the
-  // week menu only jumps back to the current week. An empty menu is not
-  // rendered at all (see the cluster below).
-  function weekActionItems(): MenuItem[] {
-    return weekIsCurrent
-      ? []
-      : [
-          {
-            label: "Сегодня",
-            onSelect: () => {
-              setWeek(null);
-              setSelectedDay(null);
-            },
-          },
-        ];
-  }
-
-  const weekMenuItems = weekActionItems();
-
   return (
     <div className="food-week">
       {replacing ? (
@@ -628,30 +607,46 @@ export function WeekPanel({
       ) : (
         <>
       <div className="food-week__head">
-        <div className="food-week__pager" role="group" aria-label={`Неделя: ${weekRangeLabel(shownWeek)}`}>
-          <button
-            type="button"
-            className="cv-iconbtn"
-            aria-label="Предыдущая неделя"
-            onClick={() => {
-              setWeek(addWeeksISO(shownWeek, -1));
-              setSelectedDay(null);
-            }}
-          >
-            <span aria-hidden="true">←</span>
-          </button>
-          <p className="food-week__range">{weekRangeLabel(shownWeek)}</p>
-          <button
-            type="button"
-            className="cv-iconbtn"
-            aria-label="Следующая неделя"
-            onClick={() => {
-              setWeek(addWeeksISO(shownWeek, 1));
-              setSelectedDay(null);
-            }}
-          >
-            <span aria-hidden="true">→</span>
-          </button>
+        <div className="food-week__top">
+          <div className="food-week__pager" role="group" aria-label={`Неделя: ${weekRangeLabel(shownWeek)}`}>
+            <button
+              type="button"
+              className="cv-iconbtn"
+              aria-label="Предыдущая неделя"
+              onClick={() => {
+                setWeek(addWeeksISO(shownWeek, -1));
+                setSelectedDay(null);
+              }}
+            >
+              <span aria-hidden="true">←</span>
+            </button>
+            <p className="food-week__range">{weekRangeLabel(shownWeek)}</p>
+            <button
+              type="button"
+              className="cv-iconbtn"
+              aria-label="Следующая неделя"
+              onClick={() => {
+                setWeek(addWeeksISO(shownWeek, 1));
+                setSelectedDay(null);
+              }}
+            >
+              <span aria-hidden="true">→</span>
+            </button>
+          </div>
+          {!weekIsCurrent && (
+            <Button
+              size="s"
+              variant="outline"
+              className="food-week__today"
+              onClick={() => {
+                setWeek(null);
+                setSelectedDay(null);
+              }}
+            >
+              <IconCalendar size={16} aria-hidden="true" />
+              Сегодня
+            </Button>
+          )}
         </div>
         {plan.isSuccess && (
           <div className="food-days" role="group" aria-label="Дни недели">
@@ -662,6 +657,7 @@ export function WeekPanel({
                   key={day}
                   type="button"
                   className="food-day"
+                  data-today={day === today ? "true" : undefined}
                   aria-pressed={day === shownDay}
                   aria-label={`${dayHeading(day)}${count > 0 ? `, блюд: ${count}` : ""}`}
                   onClick={() => setSelectedDay(day)}
@@ -688,56 +684,6 @@ export function WeekPanel({
 
       <ProposalsSection workspaceId={workspaceId} />
 
-      {voiceAvailable && (
-        <form
-          className="food-ask"
-          onSubmit={(event) => {
-            event.preventDefault();
-            setAskText(askDraft.trim());
-            setAskOpen(true);
-          }}
-        >
-          <input
-            type="text"
-            className="cv-input food-ask__input"
-            aria-label="Что изменить в плане?"
-            placeholder="Что изменить? Например: убери гречку в среду"
-            maxLength={1000}
-            value={askDraft}
-            onChange={(event) => setAskDraft(event.target.value)}
-          />
-          <Button type="submit" size="s" variant="primary" disabled={!online || askDraft.trim() === ""}>
-            Спросить
-          </Button>
-          <button
-            type="button"
-            className="cv-iconbtn food-ask__mic"
-            aria-label="Сказать голосом"
-            title={online ? "Сказать голосом" : "Нужна сеть"}
-            disabled={!online}
-            onClick={() => {
-              setAskText("");
-              setAskOpen(true);
-            }}
-          >
-            <IconMic size={22} aria-hidden="true" />
-          </button>
-        </form>
-      )}
-      {askOpen && (
-        <Suspense fallback={null}>
-          <VoiceSheetLazy
-            workspaceId={workspaceId}
-            screen="week"
-            week={shownWeek}
-            currentUserId={currentUserId}
-            initialText={askText}
-            autoStart={askText === ""}
-            onClose={() => setAskOpen(false)}
-          />
-        </Suspense>
-      )}
-
       {plan.isPending && <Skeleton rows={3} />}
       {plan.isError && (
         <Notice tone="error">
@@ -759,6 +705,7 @@ export function WeekPanel({
             disabled={generating}
             onClick={() => void handleGenerate("empty")}
           >
+            <IconDice size={16} aria-hidden="true" />
             Собрать неделю
           </Button>
         </EmptyState>
@@ -771,7 +718,7 @@ export function WeekPanel({
             {dayOff ? (
               <p className="food-day__off">В этот день готовки нет</p>
             ) : (
-              <ul className="card-list" aria-label="Приёмы пищи">
+              <ul className="card-list food-meals" aria-label="Приёмы пищи">
                 {meals.map((slot) => renderSlot(shownDay, slot, entryBySlot.get(`${shownDay}|${slot}`), false))}
                 {snackEntry && renderSlot(shownDay, "snack", snackEntry, false)}
               </ul>
@@ -789,24 +736,11 @@ export function WeekPanel({
                 <span>Перекус</span>
               </button>
             )}
-            <Button
-              variant="outline"
-              block
-              className="food-rebuild-btn"
-              disabled={generating}
-              onClick={() => {
-                setRebuildScope("day");
-                setRebuildBalance("");
-                setRebuildOpen(true);
-              }}
-            >
-              ↻ Пересобрать…
-            </Button>
           </section>
 
           {plan.data && entries.length > 0 && (
-            <details className="card food-summary food-summary--inline">
-              <summary className="food-summary__label">Баланс недели</summary>
+            <section className="card food-summary food-summary--inline" aria-label="Баланс недели">
+              <h2 className="food-summary__title">Баланс недели</h2>
               <ul className="food-summary__list">
                 {summaryItems(plan.data.summary).map((item) => (
                   <li key={item.label} className="food-summary__item">
@@ -815,7 +749,7 @@ export function WeekPanel({
                   </li>
                 ))}
               </ul>
-            </details>
+            </section>
           )}
 
           {offSchedule.length > 0 && (
@@ -827,11 +761,20 @@ export function WeekPanel({
             </section>
           )}
 
-          <div className="food-cluster">
-            {weekMenuItems.length > 0 && (
-              <Menu label="Действия недели" items={weekMenuItems} triggerClassName="food-cluster__menu-btn" />
-            )}
-          </div>
+          <Button
+            variant="outline"
+            block
+            className="food-rebuild-btn"
+            disabled={generating}
+            onClick={() => {
+              setRebuildScope("day");
+              setRebuildBalance("");
+              setRebuildOpen(true);
+            }}
+          >
+            <IconDice size={16} aria-hidden="true" />
+            Пересобрать…
+          </Button>
 
           {rebuildOpen && (
             <RebuildSheet
@@ -868,11 +811,11 @@ export function WeekPanel({
           workspaceId={workspaceId}
           recipeId={viewing.recipeId}
           chooseLabel="Выбрать"
-          onChoose={(chosen) => {
+          onChoose={(chosen, leftoverDays) => {
             const choose = viewing.choose;
             setViewing(null);
             if (choose) {
-              choose(chosen);
+              choose(chosen, leftoverDays);
             }
           }}
           onClose={() => setViewing(null)}

@@ -23,8 +23,9 @@ import (
 const DefaultHTTPAddr = ":8080"
 
 // DefaultBotHandlerTimeout bounds one bot handler run when
-// BOT_HANDLER_TIMEOUT is not set.
-const DefaultBotHandlerTimeout = 30 * time.Second
+// BOT_HANDLER_TIMEOUT is not set. A voice message spends up to the STT and
+// agent timeouts inside its handler, so the default leaves room for both.
+const DefaultBotHandlerTimeout = 5 * time.Minute
 
 // DefaultRemindersTickInterval is how often the reminders scheduler looks for
 // due work when REMINDERS_TICK_INTERVAL is not set.
@@ -56,11 +57,12 @@ type Config struct {
 	Reminders RemindersConfig
 	Craft     CraftConfig
 	Food      FoodConfig
+	LiveKit   LiveKitConfig
 }
 
 // BotConfig holds messenger-runtime settings.
 type BotConfig struct {
-	// HandlerTimeout bounds one bot handler run. Default 30 seconds.
+	// HandlerTimeout bounds one bot handler run. Default 5 minutes.
 	HandlerTimeout time.Duration
 }
 
@@ -77,6 +79,38 @@ type CraftConfig struct {
 	// the manufacturers' public data. It is off unless CRAFT_CATALOG_SYNC=1:
 	// scraping is an operator decision, not a default of a local instance.
 	CatalogSync bool
+}
+
+// DefaultLiveKitAgentName is the LiveKit agent dispatched to a food voice
+// room when LIVEKIT_AGENT_NAME is empty.
+const DefaultLiveKitAgentName = "voice"
+
+// LiveKitConfig points the food voice WebApp at the LiveKit SFU. The URL is
+// the public WebSocket address; the API key/secret sign short-lived access
+// tokens on the server and are never exposed to clients or logs.
+type LiveKitConfig struct {
+	// URL is the public LiveKit WebSocket URL, for example
+	// wss://livekit.cubly.ru.
+	URL string
+	// APIKey and APISecret sign the HS256 access tokens. Both are secret.
+	APIKey    string
+	APISecret string
+	// AgentName is the LiveKit agent dispatched into each new room; defaults
+	// to DefaultLiveKitAgentName when empty.
+	AgentName string
+}
+
+// Configured reports whether the LiveKit URL, key and secret are all set.
+func (c LiveKitConfig) Configured() bool {
+	return c.URL != "" && c.APIKey != "" && c.APISecret != ""
+}
+
+// AgentNameOrDefault returns the configured agent name or the default.
+func (c LiveKitConfig) AgentNameOrDefault() string {
+	if name := strings.TrimSpace(c.AgentName); name != "" {
+		return name
+	}
+	return DefaultLiveKitAgentName
 }
 
 // Defaults of the food module (docs/food/DESIGN.md section 8).
@@ -250,6 +284,12 @@ func LoadFrom(getenv func(string) string) (Config, error) {
 		},
 		Craft: CraftConfig{
 			CatalogSync: strings.TrimSpace(getenv("CRAFT_CATALOG_SYNC")) == "1",
+		},
+		LiveKit: LiveKitConfig{
+			URL:       trimBaseURL(getenv("LIVEKIT_URL")),
+			APIKey:    strings.TrimSpace(getenv("LIVEKIT_API_KEY")),
+			APISecret: strings.TrimSpace(getenv("LIVEKIT_API_SECRET")),
+			AgentName: defaultString(getenv("LIVEKIT_AGENT_NAME"), DefaultLiveKitAgentName),
 		},
 	}
 	handlerTimeout, err := durationFromEnv(getenv, "BOT_HANDLER_TIMEOUT", DefaultBotHandlerTimeout)
@@ -467,6 +507,22 @@ func (c Config) Validate() error {
 	if c.Food.ImportDelay != 0 && c.Food.ImportDelay < MinFoodImportDelay {
 		problems = append(problems, "FOOD_IMPORT_DELAY must be at least 2s")
 	}
+	if c.LiveKit.URL != "" || c.LiveKit.APIKey != "" || c.LiveKit.APISecret != "" {
+		if c.LiveKit.URL == "" {
+			problems = append(problems, "LIVEKIT_URL is required when LiveKit is configured")
+		} else if !isAbsoluteWSURL(c.LiveKit.URL) {
+			problems = append(problems, "LIVEKIT_URL must be an absolute ws(s) URL")
+		}
+		if c.LiveKit.APIKey == "" {
+			problems = append(problems, "LIVEKIT_API_KEY is required when LiveKit is configured")
+		}
+		if c.LiveKit.APISecret == "" {
+			problems = append(problems, "LIVEKIT_API_SECRET is required when LiveKit is configured")
+		}
+	}
+	if strings.ContainsAny(c.LiveKit.AgentName, " \t\r\n") {
+		problems = append(problems, "LIVEKIT_AGENT_NAME must not contain whitespace")
+	}
 	// Zero means unset for programmatically built configs (the STT client
 	// falls back to DefaultFoodSTTTimeout); an explicit non-positive
 	// FOOD_STT_TIMEOUT is already rejected in foodFromEnv.
@@ -552,6 +608,16 @@ func isAbsoluteHTTPURL(value string) bool {
 // isTCPAddress reports whether value is a tcp://host:port address (the port
 // may be omitted, the dial then uses the Wyoming default only through the
 // address the operator wrote).
+// isAbsoluteWSURL reports whether value is an absolute ws:// or wss:// URL
+// with a host, which is what the browser LiveKit client connects to.
+func isAbsoluteWSURL(value string) bool {
+	u, err := url.Parse(value)
+	if err != nil {
+		return false
+	}
+	return (u.Scheme == "ws" || u.Scheme == "wss") && u.Host != ""
+}
+
 func isTCPAddress(value string) bool {
 	u, err := url.Parse(value)
 	if err != nil || u.Scheme != "tcp" || u.Hostname() == "" {

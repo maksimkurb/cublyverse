@@ -136,6 +136,7 @@ export function useFoodSearch(
     have_min?: number;
     favorites_only?: boolean;
     rated_by_me?: boolean;
+    mine?: boolean;
     sort?: "random";
     seed?: number;
     cursor?: string;
@@ -218,10 +219,28 @@ export function useAddFoodShoppingManual() {
   });
 }
 
-/** «Добавить всё для рецептов недели»: materializes the recipe needs as explicit lines. */
+/** «Добавить всё для рецептов»: materializes the selected plan week's recipe needs as explicit lines. */
 export function useAddFoodShoppingRecipes() {
   const queryClient = useQueryClient();
   return $api.useMutation("post", "/workspaces/{id}/food/shopping/recipes", {
+    onSuccess: () => invalidateFood(queryClient),
+  });
+}
+
+/** Sends the shopping list as an interactive Telegram widget to the caller or the family. */
+export function useShareFoodShoppingWidget() {
+  return $api.useMutation("post", "/workspaces/{id}/food/shopping/widget");
+}
+
+/** Sends the live shopping message with a deep link to the app; it updates in place after changes. */
+export function useShareFoodShoppingLive() {
+  return $api.useMutation("post", "/workspaces/{id}/food/shopping/live");
+}
+
+/** Empties the workspace shopping list (lines, edits and bought marks). */
+export function useClearFoodShopping() {
+  const queryClient = useQueryClient();
+  return $api.useMutation("post", "/workspaces/{id}/food/shopping/clear", {
     onSuccess: () => invalidateFood(queryClient),
   });
 }
@@ -281,13 +300,18 @@ export function useDeleteFoodPantry() {
   });
 }
 
-/** User-managed «Купить» list of one week with computed annotations. */
-export function useFoodShopping(spaceId: string, week: string | null) {
+/** One user-managed «Купить» list of the space with computed annotations. */
+export function useFoodShopping(spaceId: string, week?: string) {
   return $api.useQuery(
     "get",
     "/workspaces/{id}/food/shopping",
-    { params: { path: { id: spaceId }, query: week ? { week } : {} } },
-    { enabled: spaceId !== "" && week !== null },
+    {
+      params: {
+        path: { id: spaceId },
+        ...(week ? { query: { week } } : {}),
+      },
+    },
+    { enabled: spaceId !== "" },
   );
 }
 

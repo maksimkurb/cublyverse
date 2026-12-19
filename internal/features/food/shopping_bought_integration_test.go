@@ -56,7 +56,7 @@ func boughtPurchaseID(t *testing.T, f *shoppingFixture, key string) pgtype.UUID 
 		t.Fatal(err)
 	}
 	p, err := f.st.Queries().GetFoodPurchase(context.Background(), db.GetFoodPurchaseParams{
-		WorkspaceID: ws, Week: pgtype.Date{Time: f.monday, Valid: true}, ProductKey: key,
+		WorkspaceID: ws, ProductKey: key,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -365,7 +365,7 @@ func TestShoppingExportGolden(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "Купить, неделя с 14.12\n" +
+	want := "Купить\n" +
 		"Молочка\n" +
 		"— молоко 700 г\n" +
 		"Прочее\n" +

@@ -100,6 +100,8 @@ Telegram/Matrix update
 адаптер (unibot/platform/*)
   • только личные чаты (Telegram)
   • разбор команд /start, /help, /cmd@bot args
+  • голосовые/аудио сообщения скачиваются в IncomingMessage.Audio
+    (Telegram voice/audio, Matrix m.audio/аудио m.file, с расшифровкой E2EE)
   • кнопки: непрозрачный токен → InteractionStore (PG)
         │  unibot.Event (+ AckToken для callback query)
         ▼
@@ -113,6 +115,7 @@ unibot.Runtime
 internal/bot.Router
   • /start, /help (ядро)
   • команды и префиксы действий фич (например, /reminders и reminders.*)
+  • сообщения без команды → цепочка Message(handler) → Fallback
   • «не привязан» → кнопка «Войти»
   • ответ по умолчанию
         │
@@ -128,10 +131,14 @@ internal/features/<feature> → сервис → PostgreSQL
 1. Нет привязки → обработчик «не привязан» (по умолчанию — кнопка «Войти»).
 2. Сообщение с командой → обработчик команды; неизвестная команда → подсказка
    `/help`.
-3. Действие → обработчик самого длинного зарегистрированного префикса
+3. Сообщение без команды → обработчики `Router.Message(handler)` в порядке
+   регистрации; первый вернувший `handled = true` отвечает; если таких нет —
+   ответ по умолчанию. Так фича «Покушать» получает голосовые сообщения, а
+   текст остаётся обычному Fallback.
+4. Действие → обработчик самого длинного зарегистрированного префикса
    (`reminders.` или более точный `reminders.done`); без совпадения — «действие
    больше неактуально».
-4. Всё остальное → ответ по умолчанию (для привязанного аккаунта — кнопка
+5. Всё остальное → ответ по умолчанию (для привязанного аккаунта — кнопка
    «Открыть приложение»).
 
 Команды ядра — `/start` и `/help`; `/help` перечисляет всё, что
@@ -201,8 +208,9 @@ TTL попадает в `interactions.expires_at`; просроченная кн
 - **Изоляция ошибок.** Ошибка обработчика и ошибка `Resolve` логируются через
   `log/slog`; паника обработчика перехватывается и не роняет процесс.
 - **Таймаут.** Обработчик получает контекст с таймаутом
-  (`BOT_HANDLER_TIMEOUT`, по умолчанию 30 секунд); по истечении работа
-  прерывается, в лог пишется `bot handler timed out`.
+  (`BOT_HANDLER_TIMEOUT`, по умолчанию 5 минут — запас на STT и агента
+  голосового сообщения); по истечении работа прерывается, в лог пишется
+  `bot handler timed out`.
 - **Остановка.** `Runtime.Close` отменяет контекст, закрывает транспорты,
   дожидается планировщика и обработчиков (с ограничением по времени) и
   идемпотентен.
@@ -214,8 +222,17 @@ TTL попадает в `interactions.expires_at`; просроченная кн
   публикуются команды (`setMyCommands`, scope `all_private_chats`, язык `ru`) и
   кнопка меню Mini App (`setChatMenuButton`) — если задан https
   `PUBLIC_BASE_URL`. Ошибки этих вызовов логируются и не мешают работе бота.
+  Голосовые (`voice`) и аудио-файлы (`audio`) скачиваются через `getFile` в
+  `IncomingMessage.Audio` с лимитом 2 МБ (`unibot.MaxIncomingAudioBytes`).
+  Статус «пишет…» — `sendChatAction` с `action: typing` (действие живёт около
+  5 секунд, `Context.StartTyping` обновляет его каждые 4 секунды).
 - **Matrix** — `mautrix-go` с E2EE. Действия рендерятся «засеянными» реакциями,
-  выборы — опросами (MSC3381). Подтверждение нажатия не требуется.
+  выборы — опросами (MSC3381). Подтверждение нажатия не требуется. `m.audio`
+  и `m.file` с аудио-MIME скачиваются в `IncomingMessage.Audio`; файл с
+  `EncryptedFile` расшифровывается ключом из события, лимит тот же — 2 МБ.
+  Статус «пишет…» — `PUT /rooms/{roomId}/typing/{userId}` (`m.typing`) с
+  тайм-аутом 5 секунд; `Context.StartTyping` обновляет его до ответа и снимает
+  перед отправкой (`typing: false`).
 
 ## 6. HTTP API и MCP
 
@@ -226,6 +243,32 @@ HTTP — `docs/API.md`.
 Фото позиций WebApp получает через `internal/imageproxy`
 (`GET /api/v1/images`, подписанные ссылки, только публичные адреса; см.
 [`API.md`](API.md)).
+
+Голос WebApp работает только через LiveKit (`features.livekit_voice`):
+food-экраны просят `POST /api/v1/workspaces/{id}/food/voice/livekit`, остальные
+модули — `POST /api/v1/assistant/voice/livekit`; сервис
+`internal/features/food` проверяет пространство нужного приложения
+(food/reminders/warehouse, профилю пространство не нужно) и минтит
+короткоживущий HS256-токен LiveKit (stdlib, без новой Go-зависимости) на
+уникальную комнату с диспатчем агента `voice` и метаданными `{workspace_id,
+screen, week, dialog_id, dialog_token}`; ключ и секрет LiveKit остаются только
+в `internal/config` и на сервере. Не-food инструменты (напоминания, склад,
+профиль) общий ассистент получает через `internal/assistant` и MCP-инструменты
+фич, вызываемые в процессе с правами пользователя; food-изменения остаются
+предложениями с подтверждением. Аудио идёт между браузером (`livekit-client`)
+и LiveKit SFU, а живые события диалога — по LiveKit data-каналам; воркер
+`ml/voice` соединяет комнату с внутренним HTTP-мостом Cublyverse (диалоги,
+предложения, TTS только финального ответа). Cublyverse аудио не хранит;
+WebSocket-голос удалён, прежние HTTP-точки `POST /food/voice` и
+`POST /food/voice/stream` оставлены для совместимости и WebApp не
+используются.
+
+Голосовые сообщения в чат-боте Telegram/Matrix идут через тот же
+`internal/features/food`: адаптеры `unibot` скачивают вложение в
+`IncomingMessage.Audio` (до 2 МБ), а при `FOOD_STT_PROTOCOL=wyoming` сервер
+декодирует сжатое OGG/Opus в PCM16 16 кГц через `ffmpeg` (пакет есть в
+`deploy/Dockerfile`). Ответ бота — расшифровка и карточка предложения с
+кнопками «Применить»/«Отклонить» (`food.apply`/`food.reject`, TTL 48 ч).
 
 MCP живёт на `/mcp` (`internal/mcpserver`) и использует официальный
 `github.com/modelcontextprotocol/go-sdk`:

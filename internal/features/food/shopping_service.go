@@ -11,7 +11,9 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/maksimkurb/cublyverse/internal/features/food/importer"
 	"github.com/maksimkurb/cublyverse/internal/features/food/shopping"
+	"github.com/maksimkurb/cublyverse/internal/features/food/units"
 	"github.com/maksimkurb/cublyverse/internal/store/db"
 	"github.com/maksimkurb/cublyverse/internal/workspace"
 )
@@ -23,6 +25,7 @@ const NotifyShopping = "shopping"
 type ShoppingSource struct {
 	RecipeID string
 	Title    string
+	Day      string
 }
 
 // ShoppingManualPart is a hand-added part of the line with its author.
@@ -56,7 +59,8 @@ type ShoppingLine struct {
 	Edited     bool
 }
 
-// ShoppingList is the explicit list of one week with computed annotations.
+// ShoppingList is the one explicit list of the space with computed
+// annotations. Week is the legacy plan week used for the sources annotation.
 type ShoppingList struct {
 	Week  string
 	Lines []ShoppingLine
@@ -116,6 +120,20 @@ func decodeUnitGrams(raw []byte) map[string]float64 {
 	return out
 }
 
+// shoppingWeek returns the Monday used in legacy response fields: the given
+// week when supplied (validated as a Monday) or the current week of the space.
+// The list itself is one per space; the week only names the plan context.
+func (s *Service) shoppingWeek(ctx context.Context, userID, workspaceID, week string) (string, error) {
+	if strings.TrimSpace(week) == "" {
+		return s.DefaultWeek(ctx, userID, workspaceID)
+	}
+	monday, err := parseShoppingWeek(week)
+	if err != nil {
+		return "", err
+	}
+	return formatPlanDay(monday), nil
+}
+
 // parseShoppingWeek parses a week date and requires a Monday.
 func parseShoppingWeek(week string) (time.Time, error) {
 	monday, err := parsePlanDay(week)
@@ -152,10 +170,12 @@ func checkProductKey(key string) (string, error) {
 	return "", invalid("Неизвестный продукт «%s».", key)
 }
 
-// ShoppingList computes the user-managed "Купить" list of the week on read
-// (DESIGN §5). Only explicit lines become rows; the plan and pantry annotate
-// them with needed dishes and how they are covered at home. Hidden and bought
-// lines are returned so the client can restore and unbought them.
+// ShoppingList computes the one user-managed "Купить" list of the workspace
+// on read (DESIGN §5). Only explicit lines become rows; the plan of the
+// selected week and the pantry annotate them with needed dishes and how they
+// are covered at home. The legacy week argument selects the plan week for
+// sources; it never splits the stored list. Hidden and bought lines are
+// returned so the client can restore and unbought them.
 func (s *Service) ShoppingList(ctx context.Context, userID, workspaceID, week string) (ShoppingList, error) {
 	wid, monday, err := s.planWeekRange(ctx, userID, workspaceID, week)
 	if err != nil {
@@ -172,21 +192,15 @@ func (s *Service) ShoppingList(ctx context.Context, userID, workspaceID, week st
 	if err != nil {
 		return ShoppingList{}, fmt.Errorf("list plan lines: %w", err)
 	}
-	manualRows, err := q.ListFoodShoppingManual(ctx, db.ListFoodShoppingManualParams{
-		WorkspaceID: wid, Week: pgtype.Date{Time: monday, Valid: true},
-	})
+	manualRows, err := q.ListFoodShoppingManual(ctx, wid)
 	if err != nil {
 		return ShoppingList{}, fmt.Errorf("list manual lines: %w", err)
 	}
-	overrideRows, err := q.ListFoodShoppingOverrides(ctx, db.ListFoodShoppingOverridesParams{
-		WorkspaceID: wid, Week: pgtype.Date{Time: monday, Valid: true},
-	})
+	overrideRows, err := q.ListFoodShoppingOverrides(ctx, wid)
 	if err != nil {
 		return ShoppingList{}, fmt.Errorf("list overrides: %w", err)
 	}
-	purchaseRows, err := q.ListFoodPurchases(ctx, db.ListFoodPurchasesParams{
-		WorkspaceID: wid, Week: pgtype.Date{Time: monday, Valid: true},
-	})
+	purchaseRows, err := q.ListFoodPurchases(ctx, wid)
 	if err != nil {
 		return ShoppingList{}, fmt.Errorf("list purchases: %w", err)
 	}
@@ -318,7 +332,7 @@ func (s *Service) ShoppingList(ctx context.Context, userID, workspaceID, week st
 func shoppingLineFromBuild(l shopping.Line, aisleName string) ShoppingLine {
 	sources := make([]ShoppingSource, 0, len(l.Sources))
 	for _, sc := range l.Sources {
-		sources = append(sources, ShoppingSource{RecipeID: sc.RecipeID, Title: sc.Title})
+		sources = append(sources, ShoppingSource{RecipeID: sc.RecipeID, Title: sc.Title, Day: sc.Day})
 	}
 	parts := make([]ShoppingManualPart, 0, len(l.Manual))
 	for _, m := range l.Manual {
@@ -380,6 +394,7 @@ func newShoppingProducts(info map[pgtype.UUID]db.FoodIngredientsByIDsRow) (map[s
 func buildShoppingEntries(planLines []db.ListFoodShoppingPlanLinesRow, productFor func(pgtype.UUID, string) shopping.Product) []shopping.Entry {
 	type dishGroup struct {
 		dish  shopping.Dish
+		day   string
 		needs []shopping.Need
 	}
 	groups := map[string]*dishGroup{}
@@ -389,43 +404,62 @@ func buildShoppingEntries(planLines []db.ListFoodShoppingPlanLinesRow, productFo
 			continue
 		}
 		rid := workspace.FormatID(l.RecipeID)
-		g := groups[rid]
+		day := formatPlanDay(l.Day.Time)
+		groupKey := rid + "\x00" + day
+		g := groups[groupKey]
 		if g == nil {
-			g = &dishGroup{dish: shopping.Dish{RecipeID: rid, Title: l.TitleSnapshot}}
-			groups[rid] = g
-			order = append(order, rid)
+			g = &dishGroup{dish: shopping.Dish{RecipeID: rid, Title: l.TitleSnapshot}, day: day}
+			groups[groupKey] = g
+			order = append(order, groupKey)
 		}
 		factor := 1.0
 		if l.RecipeServings != nil && *l.RecipeServings > 0 {
 			factor = float64(l.EntryServings) / float64(*l.RecipeServings)
+		}
+		qty, unit, grams := l.Qty, l.Unit, l.Grams
+		rawName, amountText := importer.SplitLine(l.Raw)
+		if !l.IngredientID.Valid {
+			// Free-text lines keep the dish name; when the line was stored
+			// without parsed quantities, read the amount written in the raw
+			// line the same way the importer does, so «Лук — 1 шт» becomes
+			// «Лук · 1 шт» rather than a bare «по вкусу» row.
+			if qty == nil && grams == nil && amountText != "" {
+				a := units.Parse(amountText)
+				if a.Kind == units.KindQty {
+					q := a.Qty
+					qty = &q
+					u := a.Unit
+					unit = &u
+				}
+			}
 		}
 		var key string
 		if l.IngredientID.Valid {
 			productFor(l.IngredientID, l.Raw)
 			key = productKeyOfIngredient(l.IngredientID)
 		} else {
-			productFor(pgtype.UUID{}, l.Raw)
-			key = shopping.KeyForName(l.Raw)
+			productFor(pgtype.UUID{}, rawName)
+			key = shopping.KeyForName(rawName)
 		}
 		n := shopping.Need{ProductKey: key, Dish: g.dish}
-		if l.Unit != nil {
-			n.Unit = *l.Unit
+		if unit != nil && *unit != "" {
+			n.Unit = *unit
 		}
-		if l.Qty != nil {
-			v := *l.Qty * factor
+		if qty != nil {
+			v := *qty * factor
 			n.Qty = &v
 		}
-		if l.Grams != nil {
-			v := *l.Grams * factor
+		if grams != nil {
+			v := *grams * factor
 			n.Grams = &v
 		}
 		g.needs = append(g.needs, n)
 	}
 	var entries []shopping.Entry
-	for _, rid := range order {
-		g := groups[rid]
+	for _, groupKey := range order {
+		g := groups[groupKey]
 		entries = append(entries, shopping.Entry{
-			Dish: g.dish, Status: shopping.StatusPlanned, CookMode: shopping.CookModeCook, Needs: g.needs,
+			Dish: g.dish, Day: g.day, Status: shopping.StatusPlanned, CookMode: shopping.CookModeCook, Needs: g.needs,
 		})
 	}
 	return entries
@@ -439,11 +473,11 @@ func shoppingKeyOfManual(ingredientID pgtype.UUID, name string) string {
 	return shopping.KeyForName(name)
 }
 
-// AddShoppingRecipes materializes the products the week's planned recipes
-// need as explicit shopping lines («Добавить всё для рецептов»). Products that
-// already have a line are left untouched, so the button is safe to repeat and
-// a deleted product only comes back when pressed again. The added lines have
-// origin "recipe" and behave like hand-added ones.
+// AddShoppingRecipes materializes the products of the selected plan week's
+// planned recipes as explicit lines of the workspace list («Добавить всё для
+// рецептов»). Products that already have a line are left untouched, so the
+// button is safe to repeat and a deleted product only comes back when pressed
+// again. The added lines have origin "recipe" and behave like hand-added ones.
 func (s *Service) AddShoppingRecipes(ctx context.Context, userID, workspaceID, week string) (ShoppingRecipeAddResult, error) {
 	wid, monday, err := s.planWeekRange(ctx, userID, workspaceID, week)
 	if err != nil {
@@ -459,9 +493,7 @@ func (s *Service) AddShoppingRecipes(ctx context.Context, userID, workspaceID, w
 	if err != nil {
 		return ShoppingRecipeAddResult{}, fmt.Errorf("list plan lines: %w", err)
 	}
-	manualRows, err := q.ListFoodShoppingManual(ctx, db.ListFoodShoppingManualParams{
-		WorkspaceID: wid, Week: pgtype.Date{Time: monday, Valid: true},
-	})
+	manualRows, err := q.ListFoodShoppingManual(ctx, wid)
 	if err != nil {
 		return ShoppingRecipeAddResult{}, fmt.Errorf("list manual lines: %w", err)
 	}
@@ -484,6 +516,25 @@ func (s *Service) AddShoppingRecipes(ctx context.Context, userID, workspaceID, w
 	products, productFor := newShoppingProducts(info)
 	entries := buildShoppingEntries(planLines, productFor)
 	needed := shopping.PlanNeeds(entries, products, prefs.AisleOrder)
+	// Recipe lines may name egg subproducts («желток яичный», «белок
+	// куриный»): buying whole eggs is the useful shopping item, so the needs
+	// are merged into eggs (one yolk and one white of an egg count once).
+	if eggID, ok, err := s.recognize(ctx, "яйцо куриное"); err != nil {
+		return ShoppingRecipeAddResult{}, err
+	} else if ok {
+		eggKey := productKeyOfIngredient(eggID)
+		if _, exists := products[eggKey]; !exists {
+			extra, err := s.ingredientInfo(ctx, []pgtype.UUID{eggID})
+			if err != nil {
+				return ShoppingRecipeAddResult{}, err
+			}
+			for id, row := range extra {
+				info[id] = row
+			}
+		}
+		eggProduct := productFor(eggID, "яйцо куриное")
+		needed = shopping.MergeEggNeeds(needed, products, eggKey, eggProduct)
+	}
 
 	existing := map[string]bool{}
 	for _, m := range manualRows {
@@ -502,7 +553,7 @@ func (s *Service) AddShoppingRecipes(ctx context.Context, userID, workspaceID, w
 			// First line of this product: the button wins over an old hidden
 			// or quantity override, exactly like adding it by hand.
 			if _, err := q.DeleteFoodShoppingOverride(ctx, db.DeleteFoodShoppingOverrideParams{
-				WorkspaceID: wid, Week: pgtype.Date{Time: monday, Valid: true}, ProductKey: key,
+				WorkspaceID: wid, ProductKey: key,
 			}); err != nil {
 				return ShoppingRecipeAddResult{}, fmt.Errorf("clear shopping override: %w", err)
 			}
@@ -520,7 +571,6 @@ func (s *Service) AddShoppingRecipes(ctx context.Context, userID, workspaceID, w
 		}
 		if _, err := q.CreateFoodShoppingManual(ctx, db.CreateFoodShoppingManualParams{
 			ID: newUUID(), WorkspaceID: wid,
-			Week:         pgtype.Date{Time: monday, Valid: true},
 			IngredientID: ing, Name: name, Qty: n.Qty, Unit: unitOrNil(n.Unit),
 			AddedBy: parseUser(userID), Origin: "recipe",
 		}); err != nil {
@@ -550,10 +600,11 @@ func validManualOrigin(origin string) bool {
 	return false
 }
 
-// CreateShoppingManualLines adds hand-written lines to the week's list,
+// CreateShoppingManualLines adds hand-written lines to the workspace list,
 // including a batch for "добавить недостающее". Every name is matched to a
-// reference ingredient like a pantry row, so a manual line of the same
-// product merges with the plan line into one row with the sum.
+// reference ingredient like a pantry row, so lines of the same product merge
+// into one row with the sum. The legacy Week field is validated when supplied
+// and otherwise ignored: the list is one per space.
 func (s *Service) CreateShoppingManualLines(ctx context.Context, userID, workspaceID string, items []ShoppingManualInput) ([]ShoppingManualLine, error) {
 	if len(items) == 0 {
 		return nil, invalid("Список строк не может быть пустым.")
@@ -564,7 +615,6 @@ func (s *Service) CreateShoppingManualLines(ctx context.Context, userID, workspa
 	// Validate everything before creating anything.
 	type prepared struct {
 		in     ShoppingManualInput
-		monday time.Time
 		ing    pgtype.UUID
 		name   string
 		unit   *string
@@ -573,9 +623,10 @@ func (s *Service) CreateShoppingManualLines(ctx context.Context, userID, workspa
 	}
 	var ready []prepared
 	for _, in := range items {
-		monday, err := parseShoppingWeek(in.Week)
-		if err != nil {
-			return nil, err
+		if strings.TrimSpace(in.Week) != "" {
+			if _, err := parseShoppingWeek(in.Week); err != nil {
+				return nil, err
+			}
 		}
 		name := strings.TrimSpace(in.Name)
 		if name == "" {
@@ -624,49 +675,43 @@ func (s *Service) CreateShoppingManualLines(ctx context.Context, userID, workspa
 		if id == "" {
 			id = uuid.NewString()
 		}
-		ready = append(ready, prepared{in: in, monday: monday, ing: ing, name: name, unit: unit, origin: origin, id: id})
+		ready = append(ready, prepared{in: in, ing: ing, name: name, unit: unit, origin: origin, id: id})
 	}
 	// The space check happens in CreateManualLine per row; check once here so
 	// a foreign space fails before anything is created.
 	if _, err := s.Space(ctx, userID, workspaceID); err != nil {
 		return nil, err
 	}
+	responseWeek, err := s.shoppingWeek(ctx, userID, workspaceID, "")
+	if err != nil {
+		return nil, err
+	}
 	out := make([]ShoppingManualLine, 0, len(ready))
 	for _, r := range ready {
 		row, err := s.CreateManualLine(ctx, userID, workspaceID, ManualLineInput{
-			ID: r.id, Week: pgtype.Date{Time: r.monday, Valid: true},
+			ID:           r.id,
 			IngredientID: r.ing, Name: r.name, Qty: r.in.Qty, Unit: r.unit,
 			Origin: r.origin,
 		})
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, manualRowToAPI(row))
+		out = append(out, manualRowToAPI(row, responseWeek))
 	}
-	// Fill the author names with one listing per week.
-	byWeek := map[string][]pgtype.UUID{}
-	for _, l := range out {
-		byWeek[l.Week] = append(byWeek[l.Week], mustParseID(l.ID))
-	}
-	names := map[string]string{}
-	for weekStr := range byWeek {
-		monday, _ := parseShoppingWeek(weekStr)
-		ws, err := workspace.ParseID(workspaceID)
-		if err != nil {
-			continue
-		}
-		rows, err := s.st.Queries().ListFoodShoppingManual(ctx, db.ListFoodShoppingManualParams{
-			WorkspaceID: ws, Week: pgtype.Date{Time: monday, Valid: true},
-		})
-		if err != nil {
-			continue
-		}
-		for _, r := range rows {
-			names[workspace.FormatID(r.ID)] = r.AddedByName
+	// Fill the author names with one listing of the workspace list.
+	ws, err := workspace.ParseID(workspaceID)
+	if err == nil {
+		if rows, lerr := s.st.Queries().ListFoodShoppingManual(ctx, ws); lerr == nil {
+			names := map[string]string{}
+			for _, r := range rows {
+				names[workspace.FormatID(r.ID)] = r.AddedByName
+			}
+			for i, l := range out {
+				out[i].AddedByName = names[l.ID]
+			}
 		}
 	}
 	for i, l := range out {
-		out[i].AddedByName = names[l.ID]
 		if l.AddedBy == "" {
 			// The author is the caller when the row was just created.
 			out[i].AddedBy = userID
@@ -675,19 +720,11 @@ func (s *Service) CreateShoppingManualLines(ctx context.Context, userID, workspa
 	return out, nil
 }
 
-// mustParseID parses an id produced by the service itself.
-func mustParseID(id string) pgtype.UUID {
-	parsed, err := workspace.ParseID(id)
-	if err != nil {
-		return pgtype.UUID{}
-	}
-	return parsed
-}
-
-// manualRowToAPI renders a stored manual line without the author name.
-func manualRowToAPI(row db.FoodShoppingManual) ShoppingManualLine {
+// manualRowToAPI renders a stored manual line without the author name. The
+// legacy Week field carries the current plan week for older clients.
+func manualRowToAPI(row db.FoodShoppingManual, week string) ShoppingManualLine {
 	out := ShoppingManualLine{
-		ID: workspace.FormatID(row.ID), Week: formatPlanDay(row.Week.Time),
+		ID: workspace.FormatID(row.ID), Week: week,
 		Name: row.Name, Qty: row.Qty, Origin: row.Origin,
 	}
 	if row.IngredientID.Valid {
@@ -726,6 +763,57 @@ func (s *Service) DeleteShoppingManualLine(ctx context.Context, userID, workspac
 	return nil
 }
 
+// ClearShoppingList empties the explicit «Купить» list of the workspace:
+// every line (manual, voice, agent or recipe), every row edit and every bought
+// mark goes. The plan and recipes never add rows on their own, so the list
+// stays empty until someone adds again. The pantry rows made by a bought mark
+// stay. The legacy week argument is validated when supplied and ignored. It
+// returns the number of explicit lines removed.
+func (s *Service) ClearShoppingList(ctx context.Context, userID, workspaceID, week string) (int, error) {
+	if _, err := s.Space(ctx, userID, workspaceID); err != nil {
+		return 0, err
+	}
+	if strings.TrimSpace(week) != "" {
+		if _, err := parseShoppingWeek(week); err != nil {
+			return 0, err
+		}
+	}
+	ws, err := workspace.ParseID(workspaceID)
+	if err != nil {
+		return 0, workspace.ErrNotFound
+	}
+	var cleared int64
+	removed := false
+	err = s.st.InTx(ctx, func(q *db.Queries) error {
+		n, err := q.DeleteFoodShoppingManualAll(ctx, ws)
+		if err != nil {
+			return err
+		}
+		cleared = n
+		if n > 0 {
+			removed = true
+		}
+		if n, err := q.DeleteFoodShoppingOverridesAll(ctx, ws); err != nil {
+			return err
+		} else if n > 0 {
+			removed = true
+		}
+		if n, err := q.DeleteFoodPurchasesAll(ctx, ws); err != nil {
+			return err
+		} else if n > 0 {
+			removed = true
+		}
+		return nil
+	})
+	if err != nil {
+		return 0, fmt.Errorf("clear shopping list: %w", err)
+	}
+	if removed {
+		s.notify(ctx, workspaceID, NotifyShopping)
+	}
+	return int(cleared), nil
+}
+
 // SetShoppingOverride edits a computed row's quantity, hides it, or restores
 // it. The override is keyed by the product, so it survives recomputation when
 // the plan changes. Clearing (no quantity, not hidden) removes the row.
@@ -737,7 +825,7 @@ func (s *Service) SetShoppingOverride(ctx context.Context, userID, workspaceID, 
 	if err != nil {
 		return ShoppingOverride{}, err
 	}
-	monday, err := parseShoppingWeek(week)
+	responseWeek, err := s.shoppingWeek(ctx, userID, workspaceID, week)
 	if err != nil {
 		return ShoppingOverride{}, err
 	}
@@ -763,7 +851,7 @@ func (s *Service) SetShoppingOverride(ctx context.Context, userID, workspaceID, 
 	}
 	if qty == nil && !hidden {
 		n, err := s.st.Queries().DeleteFoodShoppingOverride(ctx, db.DeleteFoodShoppingOverrideParams{
-			WorkspaceID: ws, Week: pgtype.Date{Time: monday, Valid: true}, ProductKey: key,
+			WorkspaceID: ws, ProductKey: key,
 		})
 		if err != nil {
 			return ShoppingOverride{}, fmt.Errorf("delete override: %w", err)
@@ -771,18 +859,17 @@ func (s *Service) SetShoppingOverride(ctx context.Context, userID, workspaceID, 
 		if n > 0 {
 			s.notify(ctx, workspaceID, NotifyShopping)
 		}
-		return ShoppingOverride{ProductKey: key, Week: formatPlanDay(monday)}, nil
+		return ShoppingOverride{ProductKey: key, Week: responseWeek}, nil
 	}
 	row, err := s.st.Queries().UpsertFoodShoppingOverride(ctx, db.UpsertFoodShoppingOverrideParams{
-		WorkspaceID: ws, Week: pgtype.Date{Time: monday, Valid: true},
-		ProductKey: key, Qty: qty, Unit: u, Hidden: hidden,
+		WorkspaceID: ws, ProductKey: key, Qty: qty, Unit: u, Hidden: hidden,
 	})
 	if err != nil {
 		return ShoppingOverride{}, fmt.Errorf("upsert override: %w", err)
 	}
 	s.notify(ctx, workspaceID, NotifyShopping)
 	return ShoppingOverride{
-		ProductKey: row.ProductKey, Week: formatPlanDay(row.Week.Time),
+		ProductKey: row.ProductKey, Week: responseWeek,
 		Qty: row.Qty, Unit: unitString(row.Unit), Hidden: row.Hidden,
 	}, nil
 }
@@ -794,12 +881,14 @@ func (s *Service) AdjustShoppingManualLine(ctx context.Context, userID, workspac
 	if err != nil {
 		return ShoppingManualLine{}, err
 	}
-	out := manualRowToAPI(row)
+	responseWeek, err := s.shoppingWeek(ctx, userID, workspaceID, "")
+	if err != nil {
+		return ShoppingManualLine{}, err
+	}
+	out := manualRowToAPI(row, responseWeek)
 	ws, err := workspace.ParseID(workspaceID)
 	if err == nil {
-		if rows, lerr := s.st.Queries().ListFoodShoppingManual(ctx, db.ListFoodShoppingManualParams{
-			WorkspaceID: ws, Week: row.Week,
-		}); lerr == nil {
+		if rows, lerr := s.st.Queries().ListFoodShoppingManual(ctx, ws); lerr == nil {
 			for _, r := range rows {
 				if r.ID == row.ID {
 					out.AddedByName = r.AddedByName

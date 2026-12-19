@@ -83,6 +83,11 @@ type PlanEntry struct {
 	// the placeholder of sources without photos, a signed imageproxy address
 	// for a stored photo, nil when the recipe has no photo or is deleted.
 	Photo *string
+	// Nutrition per portion of the dish (nil when unknown or deleted).
+	Kcal    *float64
+	Protein *float64
+	Fat     *float64
+	Carbs   *float64
 	// Alternatives are the ready-made swap options of the slot (swap.go):
 	// resolved titles, times and photos of the stored recipe ids.
 	Alternatives []PlanSwapOption
@@ -353,6 +358,10 @@ type planDish struct {
 	sourceOff bool
 	source    string
 	imageURL  *string
+	kcal      *float64
+	proteinG  *float64
+	fatG      *float64
+	carbsG    *float64
 }
 
 // loadPlanDish reads the dish data of one recipe (workspace.ErrNotFound when
@@ -382,6 +391,10 @@ func loadPlanDish(ctx context.Context, q *db.Queries, wid, rid pgtype.UUID) (pla
 		sourceOff: !row.SourceEnabled,
 		source:    row.Source,
 		imageURL:  row.ImageUrl,
+		kcal:      row.Kcal,
+		proteinG:  row.Protein,
+		fatG:      row.Fat,
+		carbsG:    row.Carbs,
 	}, nil
 }
 
@@ -468,6 +481,7 @@ func buildEntry(day time.Time, slot string, rowID pgtype.UUID, title string, ser
 	id := workspace.FormatID(recipeID)
 	out.RecipeID = &id
 	out.Photo = DisplayPhoto(dish.source, dish.imageURL, sign)
+	out.Kcal, out.Protein, out.Fat, out.Carbs = dish.kcal, dish.proteinG, dish.fatG, dish.carbsG
 	out.UnsafeFor = unsafeForMembers(pc.diets, dish.safety, pc.never)
 	for _, code := range missingEquipment(dish.equipment, pc.prefs) {
 		out.MissingEquipment = append(out.MissingEquipment, code)

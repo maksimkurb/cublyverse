@@ -1,15 +1,21 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import type { FoodIngredientRef, FoodPantryItem } from "../../api/client";
 import { describeApiError } from "../../api/errors";
 import { useHost } from "../../host/HostContext";
-import { Button, EmptyState, Notice, SelectField, Sheet, Skeleton, TextField } from "../../ui/controls";
+import { Button, EmptyState, Menu, Notice, SelectField, Sheet, Skeleton, TextField } from "../../ui/controls";
+import { useFabAction } from "../../ui/fabs";
+import { pushToast } from "../../ui/toasts";
+import { IconPlus } from "../../ui/icons";
 import {
+  useAddFoodShoppingManual,
   useAdjustFoodPantry,
+  useAdjustFoodShoppingManual,
   useCreateFoodPantry,
   useDeleteFoodPantry,
   useFoodPantry,
   useFoodPrefs,
+  useFoodShopping,
   useUpdateFoodPantry,
   newOpId,
   type FoodPantryAdjustBody,
@@ -17,6 +23,8 @@ import {
   type FoodPantryPatchBody,
 } from "./data";
 import { IngredientNameField, parseQtyInput, QtyChips, UnitField } from "./IngredientField";
+import { ListSearchField } from "./ListSearchField";
+import { SwipeToDeleteRow } from "./SwipeToDeleteRow";
 import { useOnline, useStreamResync } from "./online";
 import {
   expiryBadge,
@@ -34,12 +42,17 @@ type Level = "have" | "low" | "out";
 interface PantryActions {
   mark: (item: FoodPantryItem, level: Level) => void;
   onEdit: (item: FoodPantryItem) => void;
+  onDelete: (item: FoodPantryItem) => void;
 }
 
 /** One «Дома» row: name, quantity and a level chip that cycles on tap. */
 function PantryRow({ item, today, actions }: { item: FoodPantryItem; today: string; actions: PantryActions }) {
   const badge = expiryBadge(item.expires_on, today);
   const unrecognised = isUnrecognisedPantry(item);
+  const status = [unrecognised ? "не распознано" : null, badge ? badge.text : null]
+    .filter((part) => part !== null)
+    .join(" · ");
+  const expiry = item.expires_on ? expiryLabel(item.expires_on) : "";
 
   function cycleLevel() {
     const order: Level[] = ["have", "low", "out"];
@@ -48,31 +61,39 @@ function PantryRow({ item, today, actions }: { item: FoodPantryItem; today: stri
   }
 
   return (
-    <li className="card food-pantry__row">
-      <div className="food-pantry__main">
-        <button type="button" className="food-pantry__text" aria-label={`Изменить: ${item.name}`} onClick={() => actions.onEdit(item)}>
-          <span className="food-pantry__name">{item.name}</span>
-          <span className="food-pantry__qty">{formatQtyTimes(item.qty, item.unit)}</span>
-        </button>
-        <button
-          type="button"
-          className="cv-btn cv-btn--s food-pantry__level"
-          data-level={item.level}
-          aria-label={`Отметка: ${LEVEL_NAMES[item.level] ?? item.level}. Нажать, чтобы сменить`}
-          onClick={cycleLevel}
-        >
-          <span aria-hidden="true">{item.level === "have" ? "● " : item.level === "low" ? "◐ " : "○ "}</span>
-          {LEVEL_NAMES[item.level] ?? item.level}
-        </button>
+    <SwipeToDeleteRow
+      deleteLabel={`Убрать «${item.name}» из «Дома»`}
+      onDelete={() => actions.onDelete(item)}
+    >
+      <div className="card food-pantry__row">
+        <div className="food-pantry__main">
+          <button type="button" className="food-pantry__text" aria-label={`Изменить: ${item.name}`} onClick={() => actions.onEdit(item)}>
+            <span className="food-pantry__info">
+              <span className="food-pantry__name">{item.name}</span>
+              {status !== "" && <span className="food-pantry__sub">{status}</span>}
+            </span>
+            {expiry !== "" && (
+              <span className={`food-pantry__expiry${badge ? ` food-pantry__expiry--${badge.kind}` : ""}`}>
+                {expiry}
+              </span>
+            )}
+            {item.level !== "out" && (
+              <span className="food-pantry__qty">{formatQtyTimes(item.qty, item.unit)}</span>
+            )}
+          </button>
+          <button
+            type="button"
+            className="cv-btn cv-btn--s food-pantry__level"
+            data-level={item.level}
+            aria-label={`Отметка: ${LEVEL_NAMES[item.level] ?? item.level}. Нажать, чтобы сменить`}
+            onClick={cycleLevel}
+          >
+            <span aria-hidden="true">{item.level === "have" ? "● " : item.level === "low" ? "◐ " : "○ "}</span>
+            {LEVEL_NAMES[item.level] ?? item.level}
+          </button>
+        </div>
       </div>
-      {(unrecognised || badge || item.expires_on) && (
-        <p className="food-pantry__sub">
-          {[unrecognised ? "не распознано" : null, badge ? badge.text : null, item.expires_on ? expiryLabel(item.expires_on) : null]
-            .filter((part) => part !== null)
-            .join(" · ")}
-        </p>
-      )}
-    </li>
+    </SwipeToDeleteRow>
   );
 }
 
@@ -97,17 +118,6 @@ function EditPantrySheet({
   const [unit, setUnit] = useState(item.unit ?? "");
   const [location, setLocation] = useState<string>(item.location);
   const [expires, setExpires] = useState(item.expires_on ?? "");
-
-  /** The stepper edits the quantity field; «Сохранить» writes it. */
-  async function stepQty(delta: number) {
-    const trimmed = qty.trim();
-    const parsed = trimmed === "" ? 0 : Number(trimmed.replace(",", "."));
-    if (!(Number.isFinite(parsed) && parsed >= 0)) {
-      await host.showAlert("Количество — число от 0.");
-      return;
-    }
-    setQty(String(Math.max(0, parsed + delta)));
-  }
 
   async function erase() {
     if (!(await host.showConfirm(`Убрать «${item.name}» из «Дома»?`))) {
@@ -187,26 +197,9 @@ function EditPantrySheet({
     }
   }
 
-  const stepperNum = qty.trim() === "" ? null : Number(qty.trim().replace(",", "."));
-  const stepperLabel =
-    stepperNum !== null && Number.isFinite(stepperNum) && stepperNum >= 0
-      ? formatQtyTimes(stepperNum, unit || null)
-      : qty.trim() === ""
-        ? "без количества"
-        : qty.trim();
-
   return (
     <Sheet title={`Изменить: ${item.name}`} onClose={onClose}>
       <TextField label="Количество" inputMode="decimal" value={qty} placeholder="Без количества — пусто" onChange={(event) => setQty(event.target.value)} />
-      <div className="food-pantry__stepper" role="group" aria-label={`Количество: ${item.name}`}>
-        <Button size="s" variant="ghost" aria-label={`Меньше: ${item.name}`} onClick={() => void stepQty(-1)}>
-          −1
-        </Button>
-        <span className="food-pantry__stepper-value">{stepperLabel}</span>
-        <Button size="s" variant="ghost" aria-label={`Больше: ${item.name}`} onClick={() => void stepQty(1)}>
-          +1
-        </Button>
-      </div>
       <UnitField label="Единица" value={unit} onChange={setUnit} />
       <SelectField label="Место" value={location} onChange={(event) => setLocation(event.target.value)}>
         {(Object.keys(LOCATION_NAMES) as Array<keyof typeof LOCATION_NAMES>).map((code) => (
@@ -233,10 +226,15 @@ function AddPantryForm({
   workspaceId,
   online,
   onQueued,
+  focusSignal = 0,
+  search,
 }: {
   workspaceId: string;
   online: boolean;
   onQueued: (message: string) => void;
+  focusSignal?: number;
+  /** Search box that shares the add row (the unfocused one shrinks to an icon). */
+  search?: ReactNode;
 }) {
   const host = useHost();
   const create = useCreateFoodPantry();
@@ -246,6 +244,13 @@ function AddPantryForm({
   const [ingredientId, setIngredientId] = useState<string | null>(null);
   const [picked, setPicked] = useState<FoodIngredientRef | null>(null);
   const [pending, setPending] = useState<FoodPantryItem[]>([]);
+  const rootRef = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    if (focusSignal > 0) {
+      rootRef.current?.querySelector("input")?.focus();
+    }
+  }, [focusSignal]);
 
   function changeName(next: string) {
     setName(next);
@@ -335,7 +340,7 @@ function AddPantryForm({
   }
 
   return (
-    <section aria-label="Добавить в «Дома»">
+    <section aria-label="Добавить в «Дома»" ref={rootRef}>
       <form
         className="food-pantry__add"
         onSubmit={(event) => {
@@ -343,7 +348,7 @@ function AddPantryForm({
           void add();
         }}
       >
-        <div className="food-addrow">
+        <div className={`food-addrow${search ? " food-addrow--find" : ""}`}>
           <IngredientNameField
             workspaceId={workspaceId}
             hideLabel
@@ -353,6 +358,7 @@ function AddPantryForm({
             onName={changeName}
             onPick={pick}
           />
+          {search}
         </div>
         {name.trim() !== "" && (
           <>
@@ -410,11 +416,18 @@ export function PantryPanel({ workspaceId }: { workspaceId: string }) {
   const update = useUpdateFoodPantry();
   const remove = useDeleteFoodPantry();
   const create = useCreateFoodPantry();
+  const shopping = useFoodShopping(workspaceId);
+  const addShopping = useAddFoodShoppingManual();
+  const adjustShopping = useAdjustFoodShoppingManual();
   const timeZone = prefs.data?.timezone ?? browserTimeZone();
   const today = zonedToday(timeZone);
-  const [message, setMessage] = useState<string | null>(null);
-  const [queued, setQueued] = useState(0);
   const [editing, setEditing] = useState<FoodPantryItem | null>(null);
+  const [addFocus, setAddFocus] = useState(0);
+  const [query, setQuery] = useState("");
+  const [conflicts, setConflicts] = useState<FoodPantryItem[] | null>(null);
+  const [conflictBusy, setConflictBusy] = useState<string | null>(null);
+
+  useFabAction("Добавить продукт", () => setAddFocus((count) => count + 1));
 
   async function runStored(op: StoredFoodOp): Promise<unknown> {
     if (op.kind === "pantry.adjust") {
@@ -443,33 +456,77 @@ export function PantryPanel({ workspaceId }: { workspaceId: string }) {
 
   async function flushNow(): Promise<void> {
     try {
-      await flushFoodQueue({ run: runStored, notify: (text) => setMessage(String(text)) });
-      setQueued(await countQueuedOps(workspaceId));
+      await flushFoodQueue({ run: runStored, notify: (text) => { pushToast(String(text)); } });
     } catch (cause) {
       if (isRowDeletedError(cause)) {
-        setMessage("Строка удалена.");
+        pushToast("Строка удалена.");
         return;
       }
       host.haptic("error");
-      await host.showAlert(`Не удалось отправить очередь: ${describeApiError(cause)}`);
+      pushToast(`Не удалось отправить очередь: ${describeApiError(cause)}`);
     }
   }
 
   useEffect(() => {
-    void countQueuedOps(workspaceId).then(setQueued);
-  }, [workspaceId, message, pantry.dataUpdatedAt]);
-
-  useEffect(() => {
     if (!online) {
+      pushToast(OFFLINE_MARKS_TEXT);
       return;
     }
     void flushNow();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [online]);
 
+  useEffect(() => {
+    let cancelled = false;
+    void countQueuedOps(workspaceId).then((count) => {
+      if (!cancelled && count > 0) {
+        pushToast(`В очереди: ${count}. ${OFFLINE_QUEUE_TEXT}`, {
+          action: { label: "Проверить очередь", onPress: () => void flushNow() },
+        });
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+    // Queue status is rechecked when the pantry data changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [workspaceId, pantry.dataUpdatedAt]);
+
   useStreamResync(() => void flushNow());
 
   const items = useMemo(() => pantry.data?.items ?? [], [pantry.data]);
+  const normalizedQuery = query.trim().toLowerCase().replace(/ё/g, "е");
+  const filteredItems =
+    normalizedQuery === ""
+      ? items
+      : items.filter((item) => item.name.toLowerCase().replace(/ё/g, "е").includes(normalizedQuery));
+
+  async function removeItem(item: FoodPantryItem) {
+    if (!online) {
+      await enqueueFoodOp({
+        opId: newOpId(),
+        at: Date.now(),
+        kind: "pantry.delete",
+        label: `${item.name}: убрать`,
+        spaceId: workspaceId,
+        targetId: item.id,
+      });
+      pushToast("Без сети: удаление уйдёт, когда появится связь.");
+      host.haptic("success");
+      return;
+    }
+    try {
+      await remove.mutateAsync({ params: { path: { id: workspaceId, pid: item.id } } });
+      host.haptic("success");
+    } catch (cause) {
+      host.haptic("error");
+      if (isRowDeletedError(cause)) {
+        pushToast("Строка удалена.");
+        return;
+      }
+      await host.showAlert(`Не удалось убрать: ${describeApiError(cause)}`);
+    }
+  }
 
   async function mark(item: FoodPantryItem, level: Level) {
     if (!online) {
@@ -482,8 +539,7 @@ export function PantryPanel({ workspaceId }: { workspaceId: string }) {
         targetId: item.id,
         body: { level },
       });
-      setMessage("Без сети: отметка уйдёт, когда появится связь.");
-      setQueued(await countQueuedOps(workspaceId));
+      pushToast("Без сети: отметка уйдёт, когда появится связь.");
       return;
     }
     try {
@@ -495,32 +551,191 @@ export function PantryPanel({ workspaceId }: { workspaceId: string }) {
     } catch (cause) {
       host.haptic("error");
       if (isRowDeletedError(cause)) {
-        setMessage("Строка удалена.");
+        pushToast("Строка удалена.");
         return;
       }
       await host.showAlert(`Не удалось отметить: ${describeApiError(cause)}`);
     }
   }
 
+  function normalizeProductName(name: string): string {
+    return (name ?? "")
+      .toLowerCase()
+      .replace(/ё/g, "е")
+      .trim()
+      .replace(/\s+/g, " ");
+  }
+
+  function productKey(item: FoodPantryItem): string {
+    if (item.ingredient_id) {
+      return `ing:${item.ingredient_id}`;
+    }
+    return `name:${normalizeProductName(item.name)}`;
+  }
+
+  /** A shopping row may be keyed by ingredient id while the pantry row was
+   * saved by name (or vice versa), so match by key or normalized name. */
+  function findShoppingLine(item: FoodPantryItem) {
+    const key = productKey(item);
+    const name = normalizeProductName(item.name);
+    return (shopping.data?.lines ?? []).find(
+      (line) => line.product_key === key || normalizeProductName(line.name) === name,
+    );
+  }
+
+  function shoppingItem(item: FoodPantryItem) {
+    const qtyValue = item.qty !== null && item.qty !== undefined && item.qty > 0 ? item.qty : undefined;
+    return {
+      id: newOpId(),
+      name: item.name,
+      ...(item.ingredient_id ? { ingredient_id: item.ingredient_id } : {}),
+      ...(qtyValue !== undefined ? { qty: qtyValue } : {}),
+      ...(item.unit ? { unit: item.unit } : {}),
+      origin: "manual",
+    };
+  }
+
+  async function addShoppingItems(items: FoodPantryItem[]): Promise<number> {
+    if (items.length === 0) {
+      return 0;
+    }
+    try {
+      await addShopping.mutateAsync({
+        params: { path: { id: workspaceId } },
+        body: { items: items.map(shoppingItem) },
+      });
+      host.haptic("success");
+      return items.length;
+    } catch (cause) {
+      host.haptic("error");
+      await host.showAlert(`Не удалось добавить в «Купить»: ${describeApiError(cause)}`);
+      return 0;
+    }
+  }
+
+  async function addLevelToShopping(level: Level) {
+    const targets = items.filter((entry) => entry.level === level);
+    if (targets.length === 0) {
+      pushToast(level === "low" ? "Нет продуктов с отметкой «Мало»." : "Нет продуктов с отметкой «Нет».");
+      return;
+    }
+    const fresh = targets.filter((entry) => !findShoppingLine(entry));
+    const clashing = targets.filter((entry) => Boolean(findShoppingLine(entry)));
+    const added = await addShoppingItems(fresh);
+    if (added > 0) {
+      pushToast(`Добавлено в «Купить»: ${added}.`);
+    }
+    if (clashing.length > 0) {
+      setConflicts(clashing);
+    }
+  }
+
+  async function applyConflict(item: FoodPantryItem, mode: "merge" | "add"): Promise<{ added: number; adjusted: boolean }> {
+    const existing = findShoppingLine(item);
+    const compatible =
+      mode === "merge" && item.qty !== null && item.qty !== undefined && item.qty > 0
+        ? existing?.manual.find((part) => (part.unit ?? "") === (item.unit ?? ""))
+        : undefined;
+    if (compatible) {
+      try {
+        await adjustShopping.mutateAsync({
+          params: { path: { id: workspaceId, mid: compatible.id } },
+          body: { op_id: newOpId(), delta: item.qty as number },
+        });
+        host.haptic("success");
+        return { added: 0, adjusted: true };
+      } catch (cause) {
+        host.haptic("error");
+        await host.showAlert(`Не удалось объединить: ${describeApiError(cause)}`);
+        return { added: 0, adjusted: false };
+      }
+    }
+    const added = await addShoppingItems([item]);
+    return { added, adjusted: false };
+  }
+
+  async function resolveConflict(item: FoodPantryItem, mode: "merge" | "add") {
+    if (conflictBusy !== null) {
+      return;
+    }
+    setConflictBusy(item.id);
+    const result = await applyConflict(item, mode);
+    if (result.added > 0) {
+      pushToast(`Добавлено в «Купить»: ${result.added}.`);
+    }
+    advanceConflict(item);
+    setConflictBusy(null);
+  }
+
+  async function resolveAllConflicts(mode: "merge" | "add") {
+    if (!conflicts || conflicts.length === 0 || conflictBusy !== null) {
+      return;
+    }
+    setConflictBusy("all");
+    if (mode === "add") {
+      const added = await addShoppingItems(conflicts);
+      if (added > 0) {
+        pushToast(`Добавлено в «Купить»: ${added}.`);
+      }
+    } else {
+      let added = 0;
+      let adjusted = 0;
+      for (const item of conflicts) {
+        const result = await applyConflict(item, "merge");
+        added += result.added;
+        adjusted += result.adjusted ? 1 : 0;
+      }
+      if (added > 0) {
+        pushToast(`Добавлено в «Купить»: ${added}.`);
+      } else if (adjusted > 0) {
+        pushToast(`Объединено в «Купить»: ${adjusted}.`);
+      }
+    }
+    setConflicts(null);
+    setConflictBusy(null);
+  }
+
+  function advanceConflict(item: FoodPantryItem) {
+    setConflicts((current) => {
+      if (!current) {
+        return null;
+      }
+      const rest = current.filter((entry) => entry.id !== item.id);
+      return rest.length > 0 ? rest : null;
+    });
+  }
+
   return (
     <div className="food-pantry">
-      <AddPantryForm workspaceId={workspaceId} online={online} onQueued={setMessage} />
-      {!online && <p className="page__state">{OFFLINE_MARKS_TEXT}</p>}
-      {queued > 0 && (
-        <Notice title={`В очереди: ${queued}`}>
-          <span>{OFFLINE_QUEUE_TEXT}</span>
-          <Button size="s" onClick={() => void flushNow()}>
-            Проверить очередь
-          </Button>
-        </Notice>
-      )}
-      {message && (
-        <Notice title="Очередь">
-          <span>{message}</span>
-          <Button size="s" variant="ghost" onClick={() => setMessage(null)}>
-            Скрыть
-          </Button>
-        </Notice>
+      <AddPantryForm
+        workspaceId={workspaceId}
+        online={online}
+        onQueued={(text) => pushToast(text)}
+        focusSignal={addFocus}
+        search={
+          items.length > 0 ? (
+            <ListSearchField label="Поиск в «Дома»" placeholder="Поиск в «Дома»…" value={query} onChange={setQuery} />
+          ) : undefined
+        }
+      />
+      {items.length > 0 && (
+        <div className="food-shop__toolbar">
+          <Menu
+            label="Действия «Дома»"
+            items={[
+              {
+                label: "В «Купить»: чего мало",
+                icon: <IconPlus size={16} />,
+                onSelect: () => void addLevelToShopping("low"),
+              },
+              {
+                label: "В «Купить»: чего нет",
+                icon: <IconPlus size={16} />,
+                onSelect: () => void addLevelToShopping("out"),
+              },
+            ]}
+          />
+        </div>
       )}
       {pantry.isPending && <Skeleton rows={4} />}
       {pantry.isError && (
@@ -532,22 +747,94 @@ export function PantryPanel({ workspaceId }: { workspaceId: string }) {
         </Notice>
       )}
       {pantry.isSuccess && items.length === 0 && <EmptyState title="Дома пусто">Добавьте первое — достаточно названия.</EmptyState>}
+      {pantry.isSuccess && items.length > 0 && filteredItems.length === 0 && (
+        <p className="page__state">Ничего не найдено.</p>
+      )}
       {pantry.isSuccess &&
-        items.length > 0 &&
-        groupPantry(items).map((group) => (
+        filteredItems.length > 0 &&
+        groupPantry(filteredItems).map((group) => (
           <section key={group.location} aria-label={group.title}>
             <h2 className="page__subtitle" data-count={group.items.length}>
               {group.title}
             </h2>
             <ul className="card-list" aria-label={`Дома: ${group.title}`}>
               {group.items.map((item) => (
-                <PantryRow key={item.id} item={item} today={today} actions={{ mark, onEdit: setEditing }} />
+                <PantryRow key={item.id} item={item} today={today} actions={{ mark, onEdit: setEditing, onDelete: (entry) => void removeItem(entry) }} />
               ))}
             </ul>
           </section>
         ))}
       {editing && (
-        <EditPantrySheet workspaceId={workspaceId} item={editing} online={online} onClose={() => setEditing(null)} onQueued={setMessage} />
+        <EditPantrySheet workspaceId={workspaceId} item={editing} online={online} onClose={() => setEditing(null)} onQueued={(text) => pushToast(text)} />
+      )}
+      {conflicts && conflicts.length > 0 && (
+        <Sheet
+          title="Уже в «Купить»"
+          onClose={() => {
+            if (conflictBusy === null) {
+              setConflicts(null);
+            }
+          }}
+        >
+          {conflicts.length === 1 ? (
+            <p className="page__state">
+              «{conflicts[0]?.name}» уже есть в списке. Объединить с ним или добавить сверху, увеличив количество?
+            </p>
+          ) : (
+            <>
+              <p className="page__state">
+                Эти продукты уже есть в списке. Выберите действие для каждого или примените его ко всем.
+              </p>
+              <ul className="food-pantry__conflicts" aria-label="Уже в «Купить»">
+                {conflicts.map((item) => (
+                  <li key={item.id} className="food-pantry__conflict">
+                    <span className="food-pantry__conflict-name">{item.name}</span>
+                    <span className="food-pantry__conflict-actions">
+                      <Button
+                        size="s"
+                        aria-label={`Объединить: ${item.name}`}
+                        disabled={conflictBusy !== null}
+                        onClick={() => void resolveConflict(item, "merge")}
+                      >
+                        Объединить
+                      </Button>
+                      <Button
+                        size="s"
+                        aria-label={`Добавить сверху: ${item.name}`}
+                        disabled={conflictBusy !== null}
+                        onClick={() => void resolveConflict(item, "add")}
+                      >
+                        Добавить сверху
+                      </Button>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          <div className="food-dialog__actions">
+            <Button
+              variant="primary"
+              loading={conflictBusy === "all"}
+              disabled={conflictBusy !== null}
+              onClick={() => void resolveAllConflicts("merge")}
+            >
+              {conflicts.length > 1 ? "Объединить всё" : "Объединить"}
+            </Button>
+            <Button
+              loading={conflictBusy === "all"}
+              disabled={conflictBusy !== null}
+              onClick={() => void resolveAllConflicts("add")}
+            >
+              {conflicts.length > 1 ? "Добавить всё" : "Добавить сверху"}
+            </Button>
+            {conflicts.length === 1 && (
+              <Button variant="ghost" disabled={conflictBusy !== null} onClick={() => setConflicts(null)}>
+                Пропустить
+              </Button>
+            )}
+          </div>
+        </Sheet>
       )}
     </div>
   );

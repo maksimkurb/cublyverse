@@ -211,3 +211,57 @@ func TestClientToolsSupport(t *testing.T) {
 		t.Fatalf("unreachable: supported=%v known=%v", s, k)
 	}
 }
+
+// TestClientToolsProxyDetected: where the Hermes client-tools-proxy plugin
+// answers /v1/proxy/capabilities, the client reports tools as supported and
+// sends chat calls (also under the profile prefix) to its chat route; a
+// server without it keeps /v1/chat/completions.
+func TestClientToolsProxyDetected(t *testing.T) {
+	for name, tc := range map[string]struct {
+		profile, caps, wantCaps, wantChat string
+	}{
+		"proxy":         {"", `{"client_tools":true}`, "/v1/proxy/capabilities", "/v1/proxy/chat/completions"},
+		"proxy profile": {"food", `{"client_tools":true}`, "/p/food/v1/proxy/capabilities", "/p/food/v1/proxy/chat/completions"},
+		"no proxy":      {"", "", "/v1/proxy/capabilities", "/v1/chat/completions"},
+		"proxy says no": {"", `{"client_tools":false}`, "/v1/proxy/capabilities", "/v1/chat/completions"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var capsPath, chatPath string
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch {
+				case strings.HasSuffix(r.URL.Path, "/v1/proxy/capabilities"):
+					capsPath = r.URL.Path
+					if tc.caps == "" {
+						http.NotFound(w, r)
+						return
+					}
+					_, _ = io.WriteString(w, tc.caps)
+				case strings.HasSuffix(r.URL.Path, "/v1/capabilities"):
+					_, _ = io.WriteString(w, `{"runtime":{"tool_execution":"server"}}`)
+				default:
+					chatPath = r.URL.Path
+					_, _ = io.WriteString(w, `{"choices":[{"message":{"content":"ok"}}]}`)
+				}
+			}))
+			defer srv.Close()
+			chat := NewChat(Config{BaseURL: srv.URL, Profile: tc.profile, Model: "m", Timeout: time.Second})
+			supported, known := chat.ClientToolsSupport(context.Background())
+			wantProxy := strings.Contains(tc.caps, `true`)
+			if supported != wantProxy && wantProxy || known != true {
+				t.Fatalf("ClientToolsSupport = %v, %v", supported, known)
+			}
+			if !wantProxy && supported {
+				t.Fatalf("plain Hermes reported client tools as supported")
+			}
+			if capsPath != tc.wantCaps {
+				t.Fatalf("capabilities path = %q, want %q", capsPath, tc.wantCaps)
+			}
+			if _, err := chat.Complete(context.Background(), ChatRequest{Messages: []Message{{Role: "user", Content: "hi"}}}); err != nil {
+				t.Fatal(err)
+			}
+			if chatPath != tc.wantChat {
+				t.Fatalf("chat path = %q, want %q", chatPath, tc.wantChat)
+			}
+		})
+	}
+}

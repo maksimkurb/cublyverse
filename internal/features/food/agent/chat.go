@@ -69,7 +69,11 @@ type ToolCall struct {
 // ChatResponse is the first choice of the answer.
 type ChatResponse struct {
 	Content   string
+	Reasoning string
 	ToolCalls []ToolCall
+	// FinishReason is the provider's finish_reason (stop, length,
+	// tool_calls, ...), empty when the gateway sends none.
+	FinishReason string
 	// SessionID is the Hermes session this call ran in, from the
 	// X-Hermes-Session-Id response header (empty when the gateway sends
 	// none). Stateless callers delete it via DeleteSession so one-shot
@@ -134,9 +138,12 @@ func (c *Chat) Complete(ctx context.Context, r ChatRequest) (ChatResponse, error
 	}
 	var out struct {
 		Choices []struct {
-			Message struct {
-				Content   *string `json:"content"`
-				ToolCalls []struct {
+			FinishReason string `json:"finish_reason"`
+			Message      struct {
+				Content          *string `json:"content"`
+				ReasoningContent *string `json:"reasoning_content"`
+				Reasoning        *string `json:"reasoning"`
+				ToolCalls        []struct {
 					ID       string `json:"id"`
 					Function struct {
 						Name      string `json:"name"`
@@ -149,10 +156,16 @@ func (c *Chat) Complete(ctx context.Context, r ChatRequest) (ChatResponse, error
 	if err := json.Unmarshal(body, &out); err != nil || len(out.Choices) == 0 {
 		return ChatResponse{}, errors.New("agent chat: answer has no choices")
 	}
-	msg := out.Choices[0].Message
-	resp := ChatResponse{SessionID: header.Get("X-Hermes-Session-Id")}
+	choice := out.Choices[0]
+	msg := choice.Message
+	resp := ChatResponse{SessionID: header.Get("X-Hermes-Session-Id"), FinishReason: choice.FinishReason}
 	if msg.Content != nil {
 		resp.Content = *msg.Content
+	}
+	if msg.ReasoningContent != nil && *msg.ReasoningContent != "" {
+		resp.Reasoning = *msg.ReasoningContent
+	} else if msg.Reasoning != nil {
+		resp.Reasoning = *msg.Reasoning
 	}
 	for _, tc := range msg.ToolCalls {
 		resp.ToolCalls = append(resp.ToolCalls, ToolCall{ID: tc.ID, Name: tc.Function.Name, Arguments: json.RawMessage(tc.Function.Arguments)})
@@ -195,6 +208,9 @@ type StreamDelta struct {
 	ToolID        string
 	ToolName      string
 	ToolArgsDelta string
+	// FinishReason is the provider's finish_reason when a chunk carries
+	// one (empty on ordinary deltas).
+	FinishReason string
 }
 
 // StreamComplete sends the request with stream:true and returns a channel
@@ -304,7 +320,8 @@ type streamToolAcc struct {
 func parseStreamDelta(data string, tools map[int]*streamToolAcc) []StreamDelta {
 	var chunk struct {
 		Choices []struct {
-			Delta struct {
+			FinishReason string `json:"finish_reason"`
+			Delta        struct {
 				Content          *string `json:"content"`
 				ReasoningContent *string `json:"reasoning_content"`
 				Reasoning        *string `json:"reasoning"`
@@ -322,7 +339,8 @@ func parseStreamDelta(data string, tools map[int]*streamToolAcc) []StreamDelta {
 	if err := json.Unmarshal([]byte(data), &chunk); err != nil || len(chunk.Choices) == 0 {
 		return nil
 	}
-	delta := chunk.Choices[0].Delta
+	choice := chunk.Choices[0]
+	delta := choice.Delta
 	var out []StreamDelta
 	if delta.ReasoningContent != nil && *delta.ReasoningContent != "" {
 		out = append(out, StreamDelta{Reasoning: *delta.ReasoningContent})
@@ -353,6 +371,9 @@ func parseStreamDelta(data string, tools map[int]*streamToolAcc) []StreamDelta {
 		acc.name += tc.Function.Name
 		acc.args += tc.Function.Arguments
 		out = append(out, StreamDelta{ToolIndex: index, ToolID: acc.id, ToolName: acc.name, ToolArgsDelta: tc.Function.Arguments})
+	}
+	if choice.FinishReason != "" {
+		out = append(out, StreamDelta{FinishReason: choice.FinishReason})
 	}
 	return out
 }

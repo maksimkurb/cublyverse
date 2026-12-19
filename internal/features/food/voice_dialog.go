@@ -774,7 +774,9 @@ func (s *Service) collectVoiceStream(ctx context.Context, conv *voiceConversatio
 	accs := map[int]*acc{}
 	var order []int
 	for delta := range deltas {
-		streamed = true
+		if delta.Reasoning != "" || delta.Content != "" || delta.ToolName != "" || delta.ToolArgsDelta != "" || delta.ToolID != "" {
+			streamed = true
+		}
 		if delta.Reasoning != "" {
 			emit(VoiceDialogEvent{Type: EventCustom, Name: CustomReasoning, Value: map[string]string{"delta": delta.Reasoning}, RunID: runID})
 		}

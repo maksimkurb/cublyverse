@@ -55,7 +55,7 @@ api/openapi.yaml ──┬─ oapi-codegen ───────→ internal/htt
 | `workspaces` | `GET/POST /workspaces`, `PATCH/DELETE /workspaces/{id}`, `GET/POST /workspaces/{id}/members`, `DELETE /workspaces/{id}/members/{user_id}`, `GET /workspaces/{id}/member-candidates` | общие пространства и их участники; только сессия. |
 | `craft` | `GET /workspaces/{id}/reference`, `POST /workspaces/{id}/categories`, `PUT/DELETE /workspaces/{id}/categories/{ref_id}`, `POST /workspaces/{id}/manufacturers`, `PUT/DELETE /workspaces/{id}/manufacturers/{ref_id}`, `POST /workspaces/{id}/units`, `PUT/DELETE /workspaces/{id}/units/{ref_id}`, `PUT /workspaces/{id}/catalog-sources`, `GET/POST /workspaces/{id}/catalog`, `GET/PUT/DELETE /workspaces/{id}/catalog/{item_id}`, `POST /workspaces/{id}/catalog/{item_id}/link`, `GET /workspaces/{id}/inventory`, `PUT/PATCH/DELETE /workspaces/{id}/inventory/{item_id}`, `POST /workspaces/{id}/inventory/{item_id}/adjust`, `GET/POST /workspaces/{id}/wishlist`, `PATCH/DELETE /workspaces/{id}/wishlist/{wish_id}`, `POST /workspaces/{id}/wishlist/{wish_id}/links`, `DELETE /workspaces/{id}/wishlist/{wish_id}/links/{link_id}`, `POST /workspaces/{id}/wishlist/{wish_id}/bought`, `GET/POST /workspaces/{id}/projects`, `GET/PATCH/DELETE /workspaces/{id}/projects/{project_id}`, `PUT/DELETE /workspaces/{id}/projects/{project_id}/materials/{item_id}`, `POST /workspaces/{id}/projects/{project_id}/materials/{item_id}/use`, `POST /workspaces/{id}/projects/{project_id}/shortage-to-wishlist` | каталог, запасы, wishlist и проекты пространства; только сессия. |
 
-| `assistant` | `POST /assistant/voice/livekit` | общий голосовой помощник всех модулей WebApp: LiveKit-комната с инструментами напоминаний, склада и профиля. |
+| `assistant` | `POST /assistant/chat`, `POST /assistant/voice/livekit` | общий голосовой помощник всех модулей WebApp: LiveKit-комната с инструментами напоминаний, склада и профиля. |
 
 Все операции, кроме `GET /health` и `POST /auth/telegram`, требуют
 `bearerAuth` или `cookieAuth`; `POST /auth/logout` тоже работает без сессии,
@@ -558,7 +558,6 @@ F3-1): по каждому рецепту — сколько строк ингр
 |---|---|
 | `GET /proposals?status=pending` | Ожидающие предложения пространства, старые первыми. Свои — с расшифровкой, заметками и всеми операциями; чужие — только общие операции без расшифровки и строк «Запомню». |
 | `GET /proposals/{pid}` | Одно предложение, redact как в списке; чужое пространство или нет такого — `404`. |
-| `GET /proposals/{pid}/a2ui` | То же предложение, отрендеренное в A2UI v1.0 `CreateSurfaceMessage` с русским food-каталогом (кнопки «Принять/Отклонить/Редактировать» несут `proposal_id` и действие, клиент маршрутизирует их в типовой API). Клиент падает обратно на типовую карточку, если поверхность не загрузилась. |
 | `POST /proposals/{pid}/apply {skip_memories?}` | Применяет ожидающее предложение одной транзакцией: слоты сверяются с `expect_recipe_id` (`409 plan_changed` с `op_index`), строки «Купить» — с текущим списком (`409 shop_changed`), рецепты — с аллергиями всех (`409 unsafe_recipe`). Любая ошибка откатывает всё, предложение остаётся `pending` с причиной в `error`. Двойное применение применяет один раз. Применяет другой — общая часть выполняется, личная (`memories`, `feedback.set`) остаётся `pending` автору; авторство общих строк — применивший. |
 | `POST /proposals/{pid}/reject` | Отклоняет ожидающее без изменения данных; личная часть становится `dropped`. Любой участник. |
 | `POST /proposals/{pid}/apply-personal {skip_memories?}` | Подтверждает личную часть. Только автор: когда предложение ещё `pending` — применяет всё как `apply`, когда уже `applied` — только личное. Снятые галочки (`skip_memories` — номера) пропускаются. |
@@ -595,6 +594,24 @@ LiveKit на ~10 минут с `roomJoin`, `room`, `canPublish`, `canSubscribe`,
 `dialog_token` — одноразовый секрет именно этого диалога для внутреннего
 моста воркера); комната уникальна на каждый вызов. API key/secret LiveKit не
 возвращаются.
+
+`POST /api/v1/assistant/chat` — текстовый чат общего ассистента «Куби» как один
+запуск по протоколу AG-UI (excluded из strict-кодогенерации, обработчик
+`internal/httpapi/assistant_chat.go`). Тело — AG-UI `RunAgentInput`:
+`threadId` (8–64 символа `A-Za-z0-9_-`) называет чат, сервер держит под ним тот
+же разговор, что и у LiveKit-голоса, поэтому текст и голос делят историю;
+последнее сообщение `user` — новая просьба, более ранние реплики
+пользователя и ассистента засевают разговор, который сервер уже забыл;
+`tools` — фронтенд-тулы браузера (генеративный UI `present`): модель может их
+вызвать, сервер отвечает подтверждением, а браузер рисует их аргументы;
+`forwardedProps` — контекст экрана `{screen, workspace_id, week, timezone}`.
+Экран — только подсказка: инструменты всех модулей доступны в любом чате
+(токены профиля — только на экране «Профиль»). Ответ — `text/event-stream`,
+по одному событию AG-UI в строке `data:`: `RUN_STARTED`, `TEXT_MESSAGE_*`,
+`REASONING_*`, `TOOL_CALL_START/ARGS/END/RESULT`, `CUSTOM`,
+`RUN_FINISHED`/`RUN_ERROR`. Ожидающее предложение еды приходит как завершённый
+вызов `food_proposal`, аргументы которого — предложение; браузер рисует его
+обычной карточкой предложения. Только сессия: токен доступа — `403`.
 
 `POST /api/v1/assistant/voice/livekit` — комната общего ассистента для
 «Напоминаний» (`screen: reminders`, обязательное `workspace_id` пространства

@@ -1,0 +1,52 @@
+// Russian labels of the assistant's tool steps; unknown tools stay unnamed.
+
+export const TOOL_STEP_LABELS: Record<string, string> = {
+  food_propose: "Предлагаю изменения",
+  food_plan_suggest: "Подбираю блюда",
+  food_recipe_search: "Ищу рецепты",
+  food_plan_regenerate_day: "Перестраиваю день",
+  food_pantry_list: "Смотрю дом",
+  food_shopping_list: "Смотрю покупки",
+  reminders_list: "Смотрю напоминания",
+  reminders_get: "Смотрю напоминание",
+  reminders_create: "Создаю напоминание",
+  reminders_update: "Меняю напоминание",
+  reminders_delete: "Удаляю напоминание",
+  reminders_complete: "Отмечаю выполненным",
+  craft_reference: "Смотрю справочники",
+  craft_catalog_search: "Ищу в каталоге",
+  craft_inventory_list: "Смотрю запасы",
+  craft_stock_adjust: "Меняю остаток",
+  craft_stock_set: "Ставлю остаток",
+  craft_stock_remove: "Убираю из запасов",
+  craft_item_create: "Создаю материал",
+  craft_item_update: "Меняю материал",
+  craft_item_delete: "Удаляю материал",
+  craft_item_link: "Связываю материал",
+  craft_stock_check: "Проверяю остатки списком",
+  craft_wishlist_add_many: "Добавляю в желания списком",
+  present: "Рисую карточку",
+  craft_wishlist_list: "Смотрю список желаний",
+  craft_wishlist_add: "Добавляю в желания",
+  craft_wishlist_update: "Меняю желание",
+  craft_wishlist_remove: "Убираю из желаний",
+  craft_wishlist_mark_bought: "Отмечаю купленным",
+  craft_project_list: "Смотрю проекты",
+  craft_project_get: "Смотрю проект",
+  craft_project_create: "Создаю проект",
+  craft_project_set_material: "Добавляю материал в проект",
+  craft_project_use_material: "Списаю материал из проекта",
+  craft_project_shortage_to_wishlist: "Добавляю нехватку в желания",
+  spaces_list: "Смотрю пространства",
+  whoami: "Смотрю профиль",
+  profile_get: "Смотрю профиль",
+  profile_tokens_list: "Смотрю токены",
+  profile_token_create: "Создаю токен",
+  profile_token_revoke: "Отзываю токен",
+  profile_update_delivery: "Меняю доставку",
+};
+
+
+export function toolStepLabel(name: string): string {
+  return TOOL_STEP_LABELS[name] ?? "Шаг работы";
+}

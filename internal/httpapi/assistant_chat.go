@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"strings"
 	"time"
@@ -15,6 +16,10 @@ import (
 	"github.com/maksimkurb/cublyverse/internal/features/food/agent"
 	"github.com/maksimkurb/cublyverse/internal/workspace"
 )
+
+// ProposalToolName is the name of the synthetic tool call that carries a
+// pending food proposal to the browser.
+const ProposalToolName = "food_proposal"
 
 // assistantChatMaxBody bounds one AG-UI run request.
 const assistantChatMaxBody = 1 << 20
@@ -113,6 +118,12 @@ func (h *handlers) assistantChat(w http.ResponseWriter, r *http.Request) {
 		in.ClientTools = append(in.ClientTools, agent.Tool{Name: t.Name, Description: t.Description, Parameters: t.Parameters})
 	}
 
+	names := make([]string, 0, len(in.ClientTools))
+	for _, t := range in.ClientTools {
+		names = append(names, t.Name)
+	}
+	slog.DebugContext(r.Context(), "assistant chat run", slog.String("screen", in.Screen), slog.Any("client_tools", names))
+
 	ctx, cancel := context.WithTimeout(r.Context(), assistantChatTimeout)
 	defer cancel()
 	sw := &aguiStream{w: w, runID: req.RunID, threadID: req.ThreadID}
@@ -148,6 +159,7 @@ type aguiStream struct {
 	committed bool
 	terminal  bool
 	reasoning string // id of the open reasoning message, "" when none
+	started   map[string]bool
 }
 
 func (s *aguiStream) event(v map[string]any) {
@@ -199,6 +211,14 @@ func (s *aguiStream) emit(ev food.VoiceDialogEvent) {
 	case food.EventTextEnd:
 		s.event(map[string]any{"type": ev.Type, "messageId": ev.MessageID})
 	case food.EventToolCallStart:
+		// The service repeats the start while a streamed call grows.
+		if s.started[ev.ToolCallID] {
+			return
+		}
+		if s.started == nil {
+			s.started = map[string]bool{}
+		}
+		s.started[ev.ToolCallID] = true
 		s.closeReasoning()
 		s.event(map[string]any{"type": ev.Type, "toolCallId": ev.ToolCallID, "toolCallName": ev.ToolName})
 	case food.EventToolCallEnd:
@@ -220,7 +240,8 @@ func (s *aguiStream) custom(ev food.VoiceDialogEvent) {
 	switch ev.Name {
 	case food.CustomReasoning:
 		value, _ := ev.Value.(map[string]string)
-		if value["delta"] == "" {
+		// Some models answer with this filler instead of a trace.
+		if strings.TrimSpace(value["delta"]) == "" || strings.HasPrefix(strings.TrimSpace(value["delta"]), "No reasoning") {
 			return
 		}
 		if s.reasoning == "" {
@@ -229,6 +250,23 @@ func (s *aguiStream) custom(ev food.VoiceDialogEvent) {
 			s.event(map[string]any{"type": "REASONING_MESSAGE_START", "messageId": s.reasoning, "role": "reasoning"})
 		}
 		s.event(map[string]any{"type": "REASONING_MESSAGE_CONTENT", "messageId": s.reasoning, "delta": value["delta"]})
+	case food.CustomProposal:
+		// A pending proposal is a card of the thread: it rides as a finished
+		// tool call whose arguments are the proposal, which the browser renders
+		// with its proposal card. It is not a model tool, so it is never offered.
+		raw, err := json.Marshal(voiceCustomValue(ev))
+		if err != nil {
+			return
+		}
+		s.closeReasoning()
+		id := "proposal-" + uuid.NewString()
+		s.event(map[string]any{"type": food.EventToolCallStart, "toolCallId": id, "toolCallName": ProposalToolName})
+		s.event(map[string]any{"type": "TOOL_CALL_ARGS", "toolCallId": id, "delta": string(raw)})
+		s.event(map[string]any{"type": food.EventToolCallEnd, "toolCallId": id})
+		s.event(map[string]any{
+			"type": food.EventToolCallResult, "messageId": uuid.NewString(), "toolCallId": id,
+			"content": `{"shown":true}`, "role": "tool",
+		})
 	case food.CustomTranscriptFinal, food.CustomTranscriptPartial:
 		// The typed text is already in the thread.
 	default:

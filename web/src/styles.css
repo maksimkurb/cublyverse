@@ -6862,58 +6862,6 @@ body {
   min-width: 0;
 }
 
-/* A2UI proposal surface: padded card, breathing room between text lines,
-   compact horizontal action buttons instead of three full-width rows. */
-.food-a2ui__card {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 12px;
-}
-
-.food-a2ui__column {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  min-width: 0;
-}
-
-.food-a2ui__row {
-  display: flex;
-  flex-direction: row;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-
-.food-a2ui__text {
-  margin: 0;
-}
-
-.food-a2ui__text--body {
-  color: var(--text);
-  font-size: 13.5px;
-  line-height: 1.45;
-}
-
-.food-a2ui__text--caption {
-  color: var(--muted);
-  font-size: 12px;
-  line-height: 1.4;
-}
-
-.food-a2ui__button {
-  flex: 0 0 auto;
-  width: auto;
-}
-
-.food-a2ui__button .food-a2ui__text {
-  font-size: 12px;
-  line-height: 1.2;
-  white-space: nowrap;
-}
-
 /* Sync/list rows: swipe right-to-left to delete. */
 .cv-swipe-row {
   position: relative;
@@ -7440,25 +7388,6 @@ body:has(.food-recipeview) {
   }
 }
 
-/* Proposal actions: one full-width row like a button group; the edit action
-   is a compact icon-only pencil on the right. */
-.food-a2ui__row {
-  flex-wrap: nowrap;
-  align-items: stretch;
-}
-
-.food-a2ui__row .food-a2ui__button {
-  flex: 1 1 0;
-  width: auto;
-  min-width: 0;
-}
-
-.food-a2ui__row .food-a2ui__button--icon {
-  flex: 0 0 36px;
-  width: 36px;
-  padding: 0;
-}
-
 /* Shopping rows: the quantity lives only in the part stepper (no duplicate
    total on the name line); with a single manual part the − qty + control sits
    on the right and spans the full height of the card, with large grams and
@@ -7778,4 +7707,134 @@ body:has(.food-receipt-fab) .cv-toasts {
 
 .food-addrow--find:has(> .cv-combo :focus) > .food-find__search .cv-input {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238a8a8a' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E");
+}
+
+/* ---------- Assistant chat (assistant-ui) ---------- */
+
+.cv-chat-sheet__tools {
+  display: flex;
+  justify-content: flex-end;
+  padding-bottom: 8px;
+}
+
+.cv-chat {
+  display: flex;
+  flex-direction: column;
+  min-height: 55vh;
+  max-height: 70vh;
+}
+
+.cv-chat__viewport {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 4px 0 12px;
+}
+
+.cv-chat__hint {
+  color: var(--muted);
+  text-align: center;
+  margin: 24px 0;
+}
+
+.cv-chat__msg {
+  max-width: 90%;
+  padding: 8px 12px;
+  border: var(--border);
+  border-radius: var(--radius-card);
+}
+
+.cv-chat__msg--user {
+  align-self: flex-end;
+  background: var(--violet-soft);
+  color: var(--violet-ink);
+}
+
+.cv-chat__msg--assistant {
+  align-self: flex-start;
+  background: var(--surface);
+}
+
+.cv-chat__text {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.cv-chat__reasoning {
+  color: var(--muted);
+  font-size: 0.85em;
+  margin: 0 0 6px;
+}
+
+.cv-chat__reasoning p {
+  margin: 4px 0 0;
+  white-space: pre-wrap;
+}
+
+.cv-chat__tool {
+  color: var(--muted);
+  font-size: 0.85em;
+  padding: 2px 0;
+}
+
+.cv-chat__error {
+  color: var(--danger);
+  margin: 4px 0 0;
+}
+
+.cv-chat__composer {
+  display: flex;
+  gap: 8px;
+  align-items: flex-end;
+  border-top: 1.5px solid var(--line-soft);
+  padding-top: 8px;
+}
+
+.cv-chat__input {
+  flex: 1;
+  resize: none;
+  min-height: 40px;
+  max-height: 120px;
+  padding: 8px 10px;
+  font: inherit;
+  color: var(--text);
+  background: var(--surface);
+  border: var(--border);
+  border-radius: var(--radius);
+}
+
+.cv-chat__send {
+  min-width: 40px;
+  height: 40px;
+  border: var(--border);
+  border-radius: var(--radius);
+  background: var(--solid-bg);
+  color: var(--solid-text);
+  font: inherit;
+  cursor: pointer;
+}
+
+/* The default generative-UI vocabulary is unstyled: give its cards the app look. */
+.cv-chat [data-aui="Card"] {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  border: var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+}
+
+.cv-chat [data-aui="Button"] {
+  align-self: flex-start;
+  padding: 6px 12px;
+  border: var(--border);
+  border-radius: var(--radius);
+  background: var(--lime);
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
 }

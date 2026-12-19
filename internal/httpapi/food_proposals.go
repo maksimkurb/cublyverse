@@ -2,12 +2,10 @@ package httpapi
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"net/http"
 
 	"github.com/maksimkurb/cublyverse/internal/features/food"
-	"github.com/maksimkurb/cublyverse/internal/features/food/a2ui"
 	"github.com/maksimkurb/cublyverse/internal/httpapi/gen"
 	"github.com/maksimkurb/cublyverse/internal/workspace"
 )
@@ -124,32 +122,6 @@ func (h *handlers) GetFoodProposal(ctx context.Context, request gen.GetFoodPropo
 		return nil, err
 	}
 	return gen.GetFoodProposal200JSONResponse(proposalToAPI(p)), nil
-}
-
-// GetFoodProposalA2UI implements GET /api/v1/workspaces/{id}/food/proposals/{pid}/a2ui.
-// It renders one pending proposal as an A2UI v1.0 CreateSurfaceMessage with the
-// Russian food catalog; accept/reject/edit actions route back to the typed API.
-func (h *handlers) GetFoodProposalA2UI(ctx context.Context, request gen.GetFoodProposalA2UIRequestObject) (gen.GetFoodProposalA2UIResponseObject, error) {
-	principal, ok := h.principalID(ctx)
-	if !ok {
-		return gen.GetFoodProposalA2UI401JSONResponse{UnauthorizedJSONResponse: unauthorizedFood()}, nil
-	}
-	p, err := h.deps.Food.GetProposal(ctx, principal, request.Id, request.Pid)
-	if err != nil {
-		if status, code, message, _ := proposalFailure(err); status == http.StatusNotFound {
-			return gen.GetFoodProposalA2UI404JSONResponse{NotFoundJSONResponse: notFoundFoodCode(code, message)}, nil
-		}
-		return nil, err
-	}
-	raw, err := json.Marshal(a2ui.Surface(p))
-	if err != nil {
-		return nil, err
-	}
-	var out gen.FoodProposalA2UI
-	if err := json.Unmarshal(raw, &out); err != nil {
-		return nil, err
-	}
-	return gen.GetFoodProposalA2UI200JSONResponse(out), nil
 }
 
 // ApplyFoodProposal implements POST /api/v1/workspaces/{id}/food/proposals/{pid}/apply.

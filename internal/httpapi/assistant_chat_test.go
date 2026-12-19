@@ -18,6 +18,8 @@ func TestAguiStreamMapsServiceEvents(t *testing.T) {
 		{Type: food.EventCustom, Name: food.CustomTranscriptFinal, Value: map[string]string{"text": "привет"}},
 		{Type: food.EventCustom, Name: food.CustomReasoning, Value: map[string]string{"delta": "думаю"}},
 		{Type: food.EventToolCallStart, ToolCallID: "c1", ToolName: "present"},
+		{Type: food.EventToolCallStart, ToolCallID: "c1", ToolName: "present"},
+		{Type: food.EventCustom, Name: food.CustomReasoning, Value: map[string]string{"delta": "No reasoning available."}},
 		{Type: food.EventToolCallEnd, ToolCallID: "c1", ToolArgs: `{"_type":"Card"}`},
 		{Type: food.EventToolCallResult, ToolCallID: "c1", Result: `{"ok":true}`},
 		{Type: food.EventTextStart, MessageID: "m1"},
@@ -61,6 +63,18 @@ func TestAguiStreamMapsServiceEvents(t *testing.T) {
 	}
 	if ct := rec.Header().Get("Content-Type"); ct != "text/event-stream" {
 		t.Errorf("content type = %q", ct)
+	}
+}
+
+func TestAguiStreamProposalBecomesToolCall(t *testing.T) {
+	rec := httptest.NewRecorder()
+	s := &aguiStream{w: rec, runID: "r", threadID: "t"}
+	s.emit(food.VoiceDialogEvent{Type: food.EventCustom, Name: food.CustomProposal, Value: food.Proposal{ID: "p1", Explanation: "Добавлю молоко"}})
+	body := rec.Body.String()
+	for _, want := range []string{`"toolCallName":"food_proposal"`, "TOOL_CALL_ARGS", "TOOL_CALL_END", "TOOL_CALL_RESULT", "Добавлю молоко"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("stream lacks %q:\n%s", want, body)
+		}
 	}
 }
 

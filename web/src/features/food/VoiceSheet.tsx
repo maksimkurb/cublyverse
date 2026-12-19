@@ -38,6 +38,8 @@ import {
 } from "./voice";
 import { formatQtyTimes } from "./week";
 import type { FoodProposal, FoodProposalOp } from "../../api/client";
+import { AssistantSheet } from "../../assistant/AssistantSheet";
+import { newThreadId } from "../../assistant/agent";
 
 /** Human label for an agent tool step; unknown tools stay unnamed jargon-free. */
 const TOOL_STEP_LABELS: Record<string, string> = {
@@ -1178,7 +1180,11 @@ export function VoiceMic({ workspaceId, screen, week, variant = "inline", hidden
   const available = useAnyVoiceAvailable();
   const online = useVoiceOnline();
   const currentUserId = null;
-  const [open, setOpen] = useState(false);
+  // The tap opens the assistant chat; «Голосом» inside it starts the live
+  // voice dialog. One thread id keeps the server conversation across reopens.
+  const [mode, setMode] = useState<"closed" | "chat" | "voice">("closed");
+  const [threadId] = useState(() => newThreadId());
+  const setOpen = (value: boolean) => setMode(value ? "chat" : "closed");
   if (!available) {
     return null;
   }
@@ -1209,13 +1215,21 @@ export function VoiceMic({ workspaceId, screen, week, variant = "inline", hidden
           <IconMic aria-hidden="true" /> Голосом
         </Button>
       )}
-      {open && (
+      {mode === "chat" && (
+        <AssistantSheet
+          context={{ screen, workspaceId, week }}
+          threadId={threadId}
+          onClose={() => setMode("closed")}
+          onVoice={() => setMode("voice")}
+        />
+      )}
+      {mode === "voice" && (
         <VoiceSheet
           workspaceId={workspaceId}
           screen={screen}
           week={week}
           currentUserId={currentUserId}
-          onClose={() => setOpen(false)}
+          onClose={() => setMode("closed")}
           autoStart
         />
       )}

@@ -7854,7 +7854,7 @@ body:has(.food-receipt-fab) .cv-toasts {
 }
 
 .cv-chat__composer:focus-within {
-  border-color: #d97757;
+  border-color: var(--accent);
 }
 
 .cv-chat__composer .cv-chat__input {
@@ -7875,8 +7875,8 @@ body:has(.food-receipt-fab) .cv-toasts {
   padding: 0;
   border: 0;
   border-radius: 50%;
-  background: #d97757;
-  color: #fff;
+  background: var(--accent);
+  color: var(--accent-text, #fff);
   font-size: 18px;
 }
 
@@ -7886,8 +7886,8 @@ body:has(.food-receipt-fab) .cv-toasts {
 }
 
 .cv-chat__composer .cv-chat__mic--on {
-  background: #d97757;
-  color: #fff;
+  background: var(--accent);
+  color: var(--accent-text, #fff);
 }
 
 .cv-chat__glow {
@@ -7898,9 +7898,15 @@ body:has(.food-receipt-fab) .cv-toasts {
   pointer-events: none;
   border-radius: 24px;
   box-shadow:
-    0 0 calc(14px + var(--level) * 22px) calc(1px + var(--level) * 4px) rgb(217 119 87 / 55%),
-    0 -6px calc(18px + var(--level) * 26px) rgb(90 140 255 / 40%);
-  background: linear-gradient(100deg, rgb(255 140 90 / 14%), rgb(255 110 170 / 14%), rgb(100 150 255 / 14%), rgb(255 140 90 / 14%));
+    0 0 calc(14px + var(--level) * 22px) calc(1px + var(--level) * 4px) color-mix(in srgb, var(--accent) 55%, transparent),
+    0 -6px calc(18px + var(--level) * 26px) color-mix(in srgb, #b07cff 40%, transparent);
+  background: linear-gradient(
+    100deg,
+    color-mix(in srgb, var(--accent) 22%, transparent),
+    color-mix(in srgb, #b07cff 20%, transparent),
+    color-mix(in srgb, #5ad1ff 18%, transparent),
+    color-mix(in srgb, var(--accent) 22%, transparent)
+  );
   background-size: 300% 100%;
   animation: cv-chat-glow 2.8s linear infinite;
   transition: box-shadow 90ms linear;

@@ -8353,3 +8353,62 @@ body:has(.food-receipt-fab) .cv-toasts {
   overflow-wrap: anywhere;
   user-select: all;
 }
+
+/* ---------- App header: one height, full width, stuck to the top ---------- */
+
+/* Every screen shows the same bar: 56px tall, controls of 36px, a gradient
+   that continues the colour of the top bar into the page. */
+.page__head--app {
+  --head-pad-x: 12px;
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  box-sizing: border-box;
+  height: calc(56px + env(safe-area-inset-top));
+  min-height: 0;
+  margin: -10px calc(-1 * var(--head-pad-x)) 0;
+  padding: env(safe-area-inset-top) var(--head-pad-x) 0;
+  border: 0;
+  border-radius: 0;
+  background: linear-gradient(
+    to bottom,
+    color-mix(in srgb, var(--accent) 16%, var(--bg)) 0%,
+    color-mix(in srgb, var(--accent) 6%, var(--bg)) 70%,
+    color-mix(in srgb, var(--accent) 0%, var(--bg)) 100%
+  );
+}
+
+.page__head--app .space-button,
+.page__head--app .cv-iconbtn,
+.page__head--app .header-chip {
+  box-sizing: border-box;
+  height: 36px;
+  min-height: 36px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.page__head--app .cv-iconbtn {
+  width: 36px;
+}
+
+.page__head--app .space-button,
+.page__head--app .header-chip {
+  padding: 0 10px;
+  font-size: 12px;
+}
+
+.page__head--app .header-chip {
+  align-items: center;
+}
+
+.page__head--app .page__title {
+  font-size: 19px;
+}
+
+@media (min-width: 860px) {
+  .page__head--app {
+    --head-pad-x: clamp(20px, 4vw, 48px);
+    margin-top: -28px;
+  }
+}

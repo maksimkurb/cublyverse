@@ -5358,6 +5358,80 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
 
+  /assistant/speak:
+    post:
+      operationId: assistantSpeak
+      tags:
+        - assistant
+      summary: Speak a phrase of the assistant
+      description: |
+        Text-to-speech of the chat. The body is one phrase (a sentence of the
+        answer, at most 700 characters); the answer is the raw PCM16LE audio,
+        streamed chunk by chunk while the engine synthesises, so playback
+        starts at the first chunk. The sample rate and the channel count are
+        in `X-Audio-Rate` and `X-Audio-Channels`. At most 3 syntheses per user
+        run at once (`429` over that). Answers `503` with `voice_disabled`
+        when no text-to-speech endpoint is configured (`features.assistant_tts`
+        of `GET /me` tells in advance). Session only: a personal access token
+        gets `403`.
+        This operation is excluded from the strict code generation
+        (`api/oapi-codegen.yaml`); the handler lives in
+        `internal/httpapi/assistant_speak.go`.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - text
+              properties:
+                text:
+                  type: string
+                  maxLength: 700
+      responses:
+        "200":
+          description: Raw PCM16LE audio stream.
+          headers:
+            X-Audio-Rate:
+              description: Sample rate in Hz.
+              schema:
+                type: integer
+            X-Audio-Channels:
+              description: Number of channels.
+              schema:
+                type: integer
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        "400":
+          description: The text is empty or too long.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          description: Too many syntheses at once.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          description: Text-to-speech is not configured.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
   /assistant/dictation:
     post:
       operationId: assistantDictationStart
@@ -6177,9 +6251,13 @@ components:
           additionalProperties: false
           description: Server capabilities the WebApp adapts to.
           required:
+            - assistant_tts
             - food_voice
             - livekit_voice
           properties:
+            assistant_tts:
+              type: boolean
+              description: The assistant can speak its answers (`FOOD_TTS_BASE_URL` is set).
             food_voice:
               type: boolean
               description: |

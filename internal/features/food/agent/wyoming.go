@@ -371,19 +371,26 @@ func writeWyomingEvent(w *bufio.Writer, typ string, data map[string]any, payload
 }
 
 // readWyomingEvent reads one framed event: the JSON line, the data bytes
-// (merged over any inline data) and the payload bytes (discarded here —
-// audio flows client→server only).
+// (merged over any inline data); the payload is discarded (the STT client
+// only sends audio).
 func readWyomingEvent(br *bufio.Reader) (string, map[string]any, error) {
+	typ, data, _, err := readWyomingFrame(br)
+	return typ, data, err
+}
+
+// readWyomingFrame is readWyomingEvent that also returns the payload bytes
+// (the audio of a synthesised chunk).
+func readWyomingFrame(br *bufio.Reader) (string, map[string]any, []byte, error) {
 	line, err := br.ReadBytes('\n')
 	if err != nil {
-		return "", nil, err
+		return "", nil, nil, err
 	}
 	if len(line) > 1<<20 {
-		return "", nil, io.ErrUnexpectedEOF
+		return "", nil, nil, io.ErrUnexpectedEOF
 	}
 	var header wyomingHeader
 	if err := json.Unmarshal(line, &header); err != nil {
-		return "", nil, err
+		return "", nil, nil, err
 	}
 	data := map[string]any{}
 	if len(header.Data) > 0 {
@@ -392,7 +399,7 @@ func readWyomingEvent(br *bufio.Reader) (string, map[string]any, error) {
 	if header.DataLength > 0 {
 		raw := make([]byte, header.DataLength)
 		if _, err := io.ReadFull(br, raw); err != nil {
-			return "", nil, err
+			return "", nil, nil, err
 		}
 		var fromBytes map[string]any
 		if err := json.Unmarshal(raw, &fromBytes); err == nil {
@@ -401,12 +408,17 @@ func readWyomingEvent(br *bufio.Reader) (string, map[string]any, error) {
 			}
 		}
 	}
+	var payload []byte
 	if header.PayloadLength > 0 {
-		if _, err := io.CopyN(io.Discard, br, int64(header.PayloadLength)); err != nil {
-			return "", nil, err
+		if header.PayloadLength > 1<<20 {
+			return "", nil, nil, io.ErrUnexpectedEOF
+		}
+		payload = make([]byte, header.PayloadLength)
+		if _, err := io.ReadFull(br, payload); err != nil {
+			return "", nil, nil, err
 		}
 	}
-	return header.Type, data, nil
+	return header.Type, data, payload, nil
 }
 
 // wyomingPCM extracts the PCM payload and its format from one-shot audio: a

@@ -182,6 +182,11 @@ type FoodConfig struct {
 	// STTProtocol selects the STT wire protocol: STTProtocolOpenAI
 	// (default, HTTP) or STTProtocolWyoming (TCP, tcp://host:port).
 	STTProtocol string
+	// TTSBaseURL is the Wyoming text-to-speech endpoint (FOOD_TTS_BASE_URL,
+	// tcp://host:port); empty keeps the assistant silent. TTSVoice is the
+	// optional speaker name (FOOD_TTS_VOICE).
+	TTSBaseURL string
+	TTSVoice   string
 	// Agent is the chat endpoint for voice requests (FOOD_AGENT_*).
 	Agent LLMEndpoint
 	// EnrichModel is the model for step markup; FOOD_AGENT_MODEL when unset.
@@ -336,6 +341,8 @@ func foodFromEnv(getenv func(string) string, publicBaseURL string) (FoodConfig, 
 			APIKey:  strings.TrimSpace(getenv("FOOD_AGENT_API_KEY")),
 			Model:   strings.TrimSpace(getenv("FOOD_AGENT_MODEL")),
 		},
+		TTSBaseURL:   trimBaseURL(getenv("FOOD_TTS_BASE_URL")),
+		TTSVoice:     strings.TrimSpace(getenv("FOOD_TTS_VOICE")),
 		ImportSync:   strings.TrimSpace(getenv("FOOD_IMPORT_SYNC")) == "1",
 		STTProtocol:  defaultString(strings.ToLower(strings.TrimSpace(getenv("FOOD_STT_PROTOCOL"))), STTProtocolOpenAI),
 		AgentTools:   defaultString(strings.ToLower(strings.TrimSpace(getenv("FOOD_AGENT_TOOLS"))), FoodAgentToolsAuto),

@@ -156,9 +156,10 @@ func (h *handlers) meFromProfile(profile auth.Profile) gen.Me {
 		Bindings:     make([]gen.Binding, 0, len(profile.Bindings)),
 		// Only the flags are exposed, never the endpoint addresses or keys.
 		Features: &struct {
+			AssistantTts bool `json:"assistant_tts"`
 			FoodVoice    bool `json:"food_voice"`
 			LivekitVoice bool `json:"livekit_voice"`
-		}{FoodVoice: h.deps.FoodVoice, LivekitVoice: h.deps.LiveKitVoice},
+		}{AssistantTts: h.deps.AssistantTTS, FoodVoice: h.deps.FoodVoice, LivekitVoice: h.deps.LiveKitVoice},
 	}
 	for _, binding := range profile.Bindings {
 		me.Bindings = append(me.Bindings, gen.Binding{

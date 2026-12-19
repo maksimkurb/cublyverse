@@ -148,7 +148,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 		logger.Info("food recipe photos go to the object store", slog.String("bucket", s3.Bucket))
 	}
 	foodService := food.New(st, workspaces, food.WithDelivery(delivery), food.WithWidgetDelivery(delivery), food.WithNotifier(food.NewPgNotifier(st)),
-		food.WithMarkupEnricher(enrich, cfg.Food.EnrichDailyLimit), food.WithResolver(enrich, cfg.Food.ImportSync), food.WithVoice(voiceSTT, voiceChat), food.WithVoiceToolsProtocol(cfg.Food.AgentTools), food.WithPlanner(planner), food.WithWebAppURL(webAppURL),
+		food.WithMarkupEnricher(enrich, cfg.Food.EnrichDailyLimit), food.WithResolver(enrich, cfg.Food.ImportSync), food.WithVoice(voiceSTT, voiceChat), food.WithTTS(agent.NewTTS(cfg.Food.TTSBaseURL, cfg.Food.TTSVoice, 0)), food.WithVoiceToolsProtocol(cfg.Food.AgentTools), food.WithPlanner(planner), food.WithWebAppURL(webAppURL),
 		food.WithURLImport(urlimport.NewFetcher(), importBrowser, planner),
 		food.WithReceipts(receipt.NewClient(receipt.Options{UserAgent: cfg.Food.ImportUserAgent})),
 		food.WithLiveKit(food.LiveKitConfig{
@@ -243,6 +243,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 		Food:         foodService,
 		FoodHub:      foodHub,
 		FoodVoice:    cfg.Food.VoiceEnabled(),
+		AssistantTTS: cfg.Food.TTSBaseURL != "",
 		LiveKitVoice: cfg.LiveKit.Configured() && cfg.Food.Agent.Configured(),
 		MCP:          mcpServer.Handler(),
 	})

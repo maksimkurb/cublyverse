@@ -3166,6 +3166,37 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/assistant/speak": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Speak a phrase of the assistant
+         * @description Text-to-speech of the chat. The body is one phrase (a sentence of the
+         *     answer, at most 700 characters); the answer is the raw PCM16LE audio,
+         *     streamed chunk by chunk while the engine synthesises, so playback
+         *     starts at the first chunk. The sample rate and the channel count are
+         *     in `X-Audio-Rate` and `X-Audio-Channels`. At most 3 syntheses per user
+         *     run at once (`429` over that). Answers `503` with `voice_disabled`
+         *     when no text-to-speech endpoint is configured (`features.assistant_tts`
+         *     of `GET /me` tells in advance). Session only: a personal access token
+         *     gets `403`.
+         *     This operation is excluded from the strict code generation
+         *     (`api/oapi-codegen.yaml`); the handler lives in
+         *     `internal/httpapi/assistant_speak.go`.
+         */
+        post: operations["assistantSpeak"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/assistant/dictation": {
         parameters: {
             query?: never;
@@ -3635,6 +3666,8 @@ export interface components {
             bindings: components["schemas"]["Binding"][];
             /** @description Server capabilities the WebApp adapts to. */
             features?: {
+                /** @description The assistant can speak its answers (`FOOD_TTS_BASE_URL` is set). */
+                assistant_tts: boolean;
                 /**
                  * @description Whether the legacy voice requests of the food module are
                  *     available (speech-to-text and the assistant are configured).
@@ -12088,6 +12121,65 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    assistantSpeak: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    text: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Raw PCM16LE audio stream. */
+            200: {
+                headers: {
+                    /** @description Sample rate in Hz. */
+                    "X-Audio-Rate"?: number;
+                    /** @description Number of channels. */
+                    "X-Audio-Channels"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            /** @description The text is empty or too long. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description Too many syntheses at once. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Text-to-speech is not configured. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
         };
     };
     assistantDictationStart: {

@@ -6,6 +6,7 @@ package food
 import (
 	"context"
 	"errors"
+	"github.com/maksimkurb/cublyverse/internal/features/food/agent"
 	"sync"
 	"time"
 
@@ -80,6 +81,12 @@ type Service struct {
 	// (dictation.go), guarded by dictMu.
 	dictMu     sync.Mutex
 	dictations map[string]*dictationSession
+
+	// tts speaks the assistant answers (speak.go); speaking counts the
+	// running syntheses per user, guarded by speakMu.
+	tts      *agent.TTS
+	speakMu  sync.Mutex
+	speaking map[string]int
 	// Voice dialog conversations (WebSocket flow): in-memory histories
 	// keyed by conversation id, one open dialog per user. Guarded by
 	// voiceDialogsMu; entries expire after VoiceDialogTTL of idleness.

@@ -23,12 +23,13 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useOptionalUser } from "../auth/AuthProvider";
 import type { FoodProposal } from "../api/client";
 import { ProposalCard } from "../features/food/Proposals";
-import { IconMic } from "../ui/icons";
+import { IconMic, IconSpeaker, IconSpeakerOff } from "../ui/icons";
 import { createDictationAdapter, LevelMeter } from "./dictation";
 import { createAssistantAgent, newThreadId, type AssistantContext } from "./agent";
 import { cardRenderers } from "./cards/registry";
 import { CardEnvContext } from "./cards/env";
 import { createGenerativeToolkit, type AssistantActions } from "./generative";
+import { SentenceSplitter, setSpeakEnabled, SpeechPlayer, useSpeakEnabled } from "./speech";
 import { toolStepLabel } from "./toolLabels";
 
 const Reasoning: ReasoningMessagePartComponent = ({ text, status }) => (
@@ -87,7 +88,118 @@ function useAutoSendDictation() {
   }, [aui, dictating]);
 }
 
-function Composer({ meter, autoDictate }: { meter: LevelMeter; autoDictate: boolean }) {
+/**
+ * Reads the answer aloud while it streams in: every finished sentence goes to
+ * the speech player; the voice stops when the user sends, dictates or turns it
+ * off.
+ */
+function useSpeakAnswers(player: SpeechPlayer, enabled: boolean) {
+  const messages = useAuiState((s) => s.thread.messages);
+  const running = useAuiState((s) => s.thread.isRunning);
+  const dictating = useAuiState((s) => s.composer.dictation !== undefined);
+  const splitter = useRef(new SentenceSplitter());
+  const current = useRef<string | null>(null);
+  const wasEnabled = useRef(false);
+
+  // Browsers allow audio only after a gesture: wake the context on every tap.
+  useEffect(() => {
+    if (!enabled) {
+      return undefined;
+    }
+    const wake = () => player.unlock();
+    window.addEventListener("pointerdown", wake, { passive: true });
+    window.addEventListener("keydown", wake);
+    return () => {
+      window.removeEventListener("pointerdown", wake);
+      window.removeEventListener("keydown", wake);
+    };
+  }, [player, enabled]);
+
+  useEffect(() => {
+    if (!enabled || dictating) {
+      player.stop();
+    }
+  }, [player, enabled, dictating]);
+
+  useEffect(() => () => player.stop(), [player]);
+
+  useEffect(() => {
+    const last = messages[messages.length - 1];
+    if (!enabled) {
+      wasEnabled.current = false;
+      return;
+    }
+    if (!last) {
+      return;
+    }
+    const text = last.content
+      .map((part) => (part.type === "text" ? part.text : ""))
+      .filter((part) => part !== "")
+      .join("\n");
+    if (last.role === "user") {
+      player.stop();
+      splitter.current.reset();
+      current.current = null;
+      wasEnabled.current = true;
+      return;
+    }
+    if (last.role !== "assistant") {
+      return;
+    }
+    if (!wasEnabled.current) {
+      // The voice was just turned on: an answer that already exists stays silent.
+      wasEnabled.current = true;
+      current.current = last.id;
+      splitter.current.consume(text);
+      return;
+    }
+    if (current.current !== last.id) {
+      current.current = last.id;
+      splitter.current.reset();
+    }
+    const sentences = running ? splitter.current.push(text) : splitter.current.flush(text);
+    for (const sentence of sentences) {
+      player.speak(sentence);
+    }
+  }, [messages, running, enabled, player]);
+}
+
+function SpeakToggle({ player }: { player: SpeechPlayer }) {
+  const on = useSpeakEnabled();
+  return (
+    <button
+      type="button"
+      className="cv-chat__send cv-chat__speak"
+      aria-label={on ? "Выключить озвучку" : "Включить озвучку"}
+      aria-pressed={on}
+      title={on ? "Озвучка включена" : "Озвучка выключена"}
+      onClick={() => {
+        if (on) {
+          player.stop();
+        } else {
+          player.unlock();
+        }
+        setSpeakEnabled(!on);
+      }}
+    >
+      {on ? <IconSpeaker size={20} aria-hidden="true" /> : <IconSpeakerOff size={20} aria-hidden="true" />}
+    </button>
+  );
+}
+
+function Composer({
+  meter,
+  autoDictate,
+  player,
+  canSpeak,
+}: {
+  meter: LevelMeter;
+  autoDictate: boolean;
+  player: SpeechPlayer;
+  canSpeak: boolean;
+}) {
+  const speakOn = useSpeakEnabled() && canSpeak;
+  useSpeakAnswers(player, speakOn);
   const aui = useAui();
   const dictating = useAuiState((s) => s.composer.dictation !== undefined);
   useAutoSendDictation();
@@ -104,6 +216,7 @@ function Composer({ meter, autoDictate }: { meter: LevelMeter; autoDictate: bool
         placeholder={dictating ? "Слушаю…" : "Напишите Куби…"}
         rows={1}
       />
+      {canSpeak && <SpeakToggle player={player} />}
       {dictating ? (
         <ComposerPrimitive.StopDictation className="cv-chat__send cv-chat__mic cv-chat__mic--on" aria-label="Готово">
           <IconMic size={20} aria-hidden="true" />
@@ -177,6 +290,8 @@ export function AssistantChat({ context, actions, threadId: given, autoDictate =
   }, [context]);
   const agent = useMemo(() => createAssistantAgent(threadId, () => contextRef.current), [threadId]);
   const meter = useMemo(() => new LevelMeter(), []);
+  const player = useMemo(() => new SpeechPlayer(), []);
+  const canSpeak = useOptionalUser()?.features?.assistant_tts === true;
   const dictation = useMemo(() => createDictationAdapter({ meter }), [meter]);
   const runtime = useAgUiRuntime({
     agent,
@@ -201,7 +316,7 @@ export function AssistantChat({ context, actions, threadId: given, autoDictate =
           </AuiIf>
           <ThreadPrimitive.Messages components={{ UserMessage, AssistantMessage }} />
         </ThreadPrimitive.Viewport>
-        <Composer meter={meter} autoDictate={autoDictate} />
+        <Composer meter={meter} autoDictate={autoDictate} player={player} canSpeak={canSpeak} />
       </ThreadPrimitive.Root>
       </CardEnvContext.Provider>
     </AssistantRuntimeProvider>

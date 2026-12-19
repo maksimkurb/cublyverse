@@ -189,21 +189,6 @@ export function AssistantChat({ context, actions, threadId: given, autoDictate =
         <ThreadPrimitive.Viewport className="cv-chat__viewport">
           <AuiIf condition={(s) => s.thread.isEmpty}>
             <div className="cv-chat__empty">
-              <svg className="cv-chat__spark" viewBox="0 0 48 48" width="44" height="44" aria-hidden="true">
-                {Array.from({ length: 12 }, (_, i) => (
-                  <line
-                    key={i}
-                    x1="24"
-                    y1="5"
-                    x2="24"
-                    y2="16"
-                    transform={`rotate(${i * 30} 24 24)`}
-                    stroke="currentColor"
-                    strokeWidth="3.2"
-                    strokeLinecap="round"
-                  />
-                ))}
-              </svg>
               <p className="cv-chat__greeting">Чем могу помочь?</p>
               <p className="cv-chat__hint">Напоминания, склад, профиль — спросите или продиктуйте.</p>
             </div>

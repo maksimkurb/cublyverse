@@ -7939,10 +7939,6 @@ body:has(.food-receipt-fab) .cv-toasts {
   text-align: center;
 }
 
-.cv-chat__spark {
-  color: #d97757;
-}
-
 .cv-chat__greeting {
   margin: 0;
   font-family: Georgia, "Times New Roman", serif;

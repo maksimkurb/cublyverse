@@ -460,7 +460,7 @@ ul {
   height: 26px;
   padding: 2px;
   border: 1.5px solid var(--muted);
-  border-radius: 8px;
+  border-radius: 999px;
   background: var(--surface);
   cursor: pointer;
 }
@@ -468,7 +468,7 @@ ul {
 .cv-switch__thumb {
   width: 18px;
   height: 18px;
-  border-radius: 5px;
+  border-radius: 50%;
   background: var(--muted);
   transition: transform 120ms ease;
 }
@@ -496,7 +496,7 @@ ul {
   width: 24px;
   height: 24px;
   border: var(--border);
-  border-radius: 6px;
+  border-radius: 8px;
   background: var(--surface);
   color: var(--ink);
   cursor: pointer;
@@ -3997,6 +3997,14 @@ body:not(:has(.food-voice-fab)) .food-receipt-fab {
   font-size: 13px;
 }
 
+/* At-home stock note is the only row annotation shown in yellow; «нет дома»
+   stays silent so available products stand out. */
+.food-shop__have {
+  color: var(--warn);
+  font-weight: 600;
+  font-size: 13px;
+}
+
 .food-shop__qty {
   flex: none;
   font-weight: 600;
@@ -4178,17 +4186,19 @@ body:not(:has(.food-voice-fab)) .food-receipt-fab {
 }
 
 .food-pantry__expiry {
+  flex: none;
+  color: var(--muted);
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 500;
   white-space: nowrap;
 }
 
 .food-pantry__expiry--soon {
-  color: var(--amber-ink, #8a4b00);
+  color: var(--warn);
 }
 
 .food-pantry__expiry--expired {
-  color: var(--danger, #e5484d);
+  color: var(--danger);
 }
 
 .food-shop--store .food-shop__row {
@@ -4276,11 +4286,6 @@ body:not(:has(.food-voice-fab)) .food-receipt-fab {
   min-height: 36px;
 }
 
-.food-mealsday__off {
-  flex: 0 0 auto;
-  color: var(--muted);
-  font-size: 12px;
-}
 
 /* «Перекус» on-demand row of the week screen. */
 .food-snackrow {
@@ -5212,44 +5217,16 @@ body:has(.food-receipt-fab) .cv-toasts {
   display: none;
 }
 
-/* Each slide is a whole slot card; the next one peeks in from the side. */
+/* Each slide is a whole slot card; the next one peeks in from the side so
+   the horizontal swipe is obvious without any dots underneath. */
 .food-swipe__card {
-  flex: 0 0 calc(100% - 20px);
+  flex: 0 0 calc(100% - 26px);
   justify-content: center;
   scroll-snap-align: start;
 }
 
 .food-swipe__card:last-child {
   scroll-snap-align: end;
-}
-
-.food-swipe__dots {
-  display: flex;
-  justify-content: center;
-}
-
-.food-swipe__dot {
-  display: grid;
-  place-items: center;
-  width: 24px;
-  height: 20px;
-  padding: 0;
-  border: 0;
-  background: none;
-  cursor: pointer;
-}
-
-.food-swipe__dot::before {
-  content: "";
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--muted);
-  opacity: 0.35;
-}
-
-.food-swipe__dot[aria-current="true"]::before {
-  opacity: 1;
 }
 
 .food-tile:active,
@@ -5762,4 +5739,1931 @@ body:has(.food-voice-fab) .food-recipeview .food-dock {
   body:has(.food-voice-fab) .food-recipeview .food-dock {
     padding-right: calc(24px + var(--food-fab-size) + 8px);
   }
+}
+
+/* ==========================================================================
+   Rounded × Bento Mosaic
+   --------------------------------------------------------------------------
+   The layer on top of the original ink-outline system: rounded radii
+   (12 px controls, 16 px cards, pill switches, round FABs), 1 px lines, a
+   soft shadow instead of the hard lift, one accent per mini-app and a bento
+   grid that goes from two columns on a phone to three next to the desktop
+   rail. Only colours, geometry and layout change here; behaviour stays in
+   the components.
+   ========================================================================== */
+
+:root {
+  --radius: 12px;
+  --radius-card: 16px;
+  --border: 1px solid var(--line);
+  --lift: 0 1px 2px rgb(0 0 0 / 4%);
+  --shadow: 0 1px 2px rgb(0 0 0 / 4%);
+
+  --bg: #f5f5f3;
+  --surface: #ffffff;
+  --surface-2: #ededeb;
+  --surface-3: #dfdfd9;
+  --text: #141518;
+  --muted: #64676e;
+  --line: #e2e2dc;
+  --line-strong: #141518;
+  --line-soft: #deded7;
+  --track: #ededeb;
+  --solid-bg: #141518;
+  --solid-text: #ffffff;
+  --side-bg: #ffffff;
+  --side-text: #141518;
+  --violet-soft: #f3ecff;
+  --violet-ink: #5521b5;
+  --focus: #3b5bdb;
+  --danger: #b42318;
+  --backdrop: rgb(8 9 12 / 46%);
+  --amber: #fef3c7;
+  --ok: #067647;
+  --ok-soft: #dcfae6;
+  --warn: #b45309;
+  --warn-soft: #fef3c7;
+  --danger-soft: #fee4e2;
+
+  --accent: #3b5bdb;
+  --accent-soft: #edf2ff;
+  --accent-ink: #2b44b5;
+  --accent-text: #ffffff;
+  --lime: var(--accent);
+
+  --fab-gap: 14px;
+  --fab-bottom: calc(76px + env(safe-area-inset-bottom) + var(--fab-gap));
+  --fab-voice-size: 50px;
+  --fab-feature-size: 44px;
+  --fab-stack-gap: 8px;
+}
+
+:root[data-theme="dark"] {
+  --bg: #0e0f12;
+  --surface: #16181d;
+  --surface-2: #1f2229;
+  --surface-3: #2b2f38;
+  --text: #f0f1f4;
+  --muted: #9398a3;
+  --line: #262932;
+  --line-strong: #f0f1f4;
+  --line-soft: #262932;
+  --track: #1f2229;
+  --solid-bg: #f0f1f4;
+  --solid-text: #0e0f12;
+  --side-bg: #16181d;
+  --side-text: #f0f1f4;
+  --violet-soft: rgba(167, 139, 250, 0.15);
+  --violet-ink: #ddd6fe;
+  --focus: #a78bfa;
+  --danger: #fda29b;
+  --backdrop: rgb(0 0 0 / 62%);
+  --ok: #75e0a7;
+  --ok-soft: rgba(23, 178, 106, 0.16);
+  --warn: #fbbf24;
+  --warn-soft: rgba(251, 191, 36, 0.14);
+  --danger-soft: rgba(240, 68, 56, 0.16);
+}
+
+/* Per-app accents: light */
+:root[data-app="reminders"] {
+  --accent: #3b5bdb;
+  --accent-soft: #edf2ff;
+  --accent-ink: #2b44b5;
+  --accent-text: #ffffff;
+  --lime: var(--accent);
+}
+:root[data-app="food"] {
+  --accent: #c85224;
+  --accent-soft: #fff1eb;
+  --accent-ink: #9e3b15;
+  --accent-text: #ffffff;
+  --lime: var(--accent);
+}
+:root[data-app="craft"] {
+  --accent: #0f766e;
+  --accent-soft: #e6f7f5;
+  --accent-ink: #0b5c56;
+  --accent-text: #ffffff;
+  --lime: var(--accent);
+}
+:root[data-app="profile"] {
+  --accent: #6d28d9;
+  --accent-soft: #f3ecff;
+  --accent-ink: #5521b5;
+  --accent-text: #ffffff;
+  --lime: var(--accent);
+}
+
+/* Per-app accents: dark */
+:root[data-theme="dark"][data-app="reminders"] {
+  --accent: #6b84f8;
+  --accent-soft: rgba(107, 132, 248, 0.14);
+  --accent-ink: #b8c5ff;
+  --accent-text: #0b1024;
+}
+:root[data-theme="dark"][data-app="food"] {
+  --accent: #f07b4f;
+  --accent-soft: rgba(240, 123, 79, 0.14);
+  --accent-ink: #ffbba1;
+  --accent-text: #1c0c05;
+}
+:root[data-theme="dark"][data-app="craft"] {
+  --accent: #2dd4bf;
+  --accent-soft: rgba(45, 212, 191, 0.13);
+  --accent-ink: #99f6e4;
+  --accent-text: #06211e;
+}
+:root[data-theme="dark"][data-app="profile"] {
+  --accent: #a78bfa;
+  --accent-soft: rgba(167, 139, 250, 0.15);
+  --accent-ink: #ddd6fe;
+  --accent-text: #140b29;
+}
+
+/* Focus follows the section accent. */
+:root[data-app] {
+  --focus: var(--accent);
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+}
+
+/* 2 px accent bar across the top of the viewport. */
+.cv-accent-bar {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 120;
+  height: 2px;
+  background: var(--accent);
+}
+
+/* ---------- Shell and navigation ---------- */
+
+.cv-shell {
+  min-height: 100dvh;
+}
+
+.cv-shell__brand {
+  background: var(--side-bg);
+  color: var(--side-text);
+}
+
+.cv-shell__main {
+  padding: 10px 12px calc(96px + env(safe-area-inset-bottom));
+}
+
+.cv-nav {
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+  padding: 5px 6px calc(5px + env(safe-area-inset-bottom));
+}
+
+.cv-nav__item {
+  gap: 2px;
+  min-height: 46px;
+  border-radius: 10px;
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 600;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.cv-nav__icon {
+  width: 40px;
+  height: 24px;
+  border: 0;
+  border-radius: 10px;
+}
+
+.cv-nav__item[aria-current="page"] {
+  color: var(--accent-ink);
+  font-weight: 700;
+}
+
+.cv-nav__item[aria-current="page"] .cv-nav__icon {
+  border: 0;
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+
+.cv-nav__item:active .cv-nav__icon {
+  background: var(--surface-2);
+}
+
+@media (min-width: 860px) {
+  .cv-shell {
+    grid-template-columns: 208px minmax(0, 1fr);
+  }
+
+  .cv-shell__brand {
+    padding: 18px 14px 14px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .cv-nav {
+    padding: 8px 8px 20px;
+    border-right: 1px solid var(--line);
+    background: var(--side-bg);
+  }
+
+  .cv-nav__item {
+    min-height: 40px;
+    padding: 0 8px;
+    border-radius: 10px;
+    color: var(--muted);
+    font-size: 13px;
+    font-weight: 500;
+  }
+
+  .cv-nav__icon {
+    width: 28px;
+    height: 24px;
+    background: transparent;
+  }
+
+  .cv-nav__item[aria-current="page"] {
+    background: var(--accent-soft);
+    color: var(--accent-ink);
+    font-weight: 600;
+  }
+
+  .cv-nav__item[aria-current="page"] .cv-nav__icon {
+    background: transparent;
+  }
+
+  .cv-shell__main {
+    padding: 20px clamp(16px, 3vw, 32px) 40px;
+  }
+}
+
+/* ---------- Page and headers ---------- */
+
+.page {
+  gap: 8px;
+  max-width: 980px;
+}
+
+.page__head {
+  min-height: 0;
+}
+
+.page__head--app {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 52px;
+  padding: 9px 10px;
+  border: 1px solid color-mix(in srgb, var(--accent) 22%, var(--line));
+  border-radius: var(--radius);
+  background: var(--accent-soft);
+}
+
+.page__head--app.page__head--bar {
+  gap: 8px;
+}
+
+.page__head-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.page__head-mark {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  background: var(--accent);
+}
+
+.page__head--app .page__title {
+  font-family: var(--font-text);
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+
+.page__head--app .space-button {
+  min-height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  color: var(--text);
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+.header-chip {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  padding: 7px 8px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  color: var(--text);
+  font-family: var(--font-text);
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.header-chip i {
+  display: block;
+  width: 6px;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--accent);
+}
+
+.page__title {
+  font-size: 20px;
+  letter-spacing: -0.02em;
+}
+
+.page__heading {
+  color: var(--muted);
+  font-size: 12px;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.page__state {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+@media (min-width: 860px) {
+  .page__title {
+    font-size: 20px;
+    letter-spacing: -0.02em;
+  }
+}
+
+/* ---------- Bento grid ---------- */
+
+.bento {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  align-items: stretch;
+  min-width: 0;
+}
+
+.bento__full {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+
+.bento--reminders {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+@media (min-width: 860px) {
+  .bento {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .bento--profile .profile-hero {
+    grid-column: span 2;
+  }
+
+  .bento--profile .profile-tokens {
+    grid-column: span 2;
+    grid-row: span 2;
+  }
+}
+
+/* ---------- Surfaces, buttons, chips ---------- */
+
+.card {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.card-list {
+  gap: 6px;
+}
+
+.cv-btn {
+  min-height: 40px;
+  padding: 0 12px;
+  border-radius: var(--radius);
+  font-size: 13px;
+  font-weight: 600;
+  transition: transform 90ms ease, background-color 140ms ease, border-color 140ms ease;
+}
+
+.cv-btn--s {
+  min-height: 32px;
+  font-size: 12px;
+}
+
+.cv-btn--primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-text);
+  box-shadow: var(--shadow);
+}
+
+.cv-btn--primary:active:not(:disabled) {
+  transform: scale(0.97);
+  box-shadow: var(--shadow);
+}
+
+@media (hover: hover) {
+  .cv-btn--primary:not(:disabled):hover {
+    background: var(--accent);
+    filter: brightness(1.05);
+  }
+}
+
+.cv-iconbtn {
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.cv-segmented {
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}
+
+.cv-segmented__item {
+  min-height: 34px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 8px;
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cv-segmented__item[aria-pressed="true"] {
+  border: 0;
+  background: var(--surface);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 8%);
+  color: var(--text);
+  font-weight: 700;
+}
+
+.badge,
+.pill {
+  padding: 2px 5px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: var(--surface-2);
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.badge--on,
+.badge--ok {
+  background: var(--ok-soft);
+  color: var(--ok);
+}
+
+.badge--low {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+
+.badge--high {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+
+.cv-eyebrow {
+  color: var(--accent-ink);
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+
+.cv-mono,
+.cv-code {
+  font-family: var(--font-mono);
+}
+
+.cv-photo,
+.cv-photo__open {
+  border-radius: 10px;
+}
+
+/* ---------- Reminders ---------- */
+
+.pending {
+  gap: 6px;
+  padding: 12px 13px;
+  border: 1px solid color-mix(in srgb, var(--accent) 24%, var(--line));
+  border-left: 3px solid var(--accent);
+  border-radius: var(--radius);
+  background: var(--accent-soft);
+  box-shadow: none;
+  color: var(--text);
+}
+
+.pending__meta {
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.pending__time {
+  padding: 2px 5px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 10px;
+}
+
+.pending__title {
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+}
+
+.pending__text {
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+.pending__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.pending .cv-btn--solid {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-text);
+}
+
+.pending__check {
+  color: currentColor;
+}
+
+.reminder {
+  overflow: hidden;
+}
+
+.reminder__main {
+  gap: 6px;
+  padding: 10px 12px;
+}
+
+.reminder__title {
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.reminder__row {
+  align-items: center;
+}
+
+.reminder__time {
+  padding: 2px 5px;
+  border-radius: 8px;
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  font-size: 10px;
+}
+
+.reminder__status {
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+}
+
+.reminder__status--pending {
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+
+.reminder__switch {
+  padding: 0 12px 10px;
+}
+
+.reminder--off {
+  opacity: 0.55;
+}
+
+.day-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.day-chip {
+  display: inline-grid;
+  place-items: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 5px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface-2);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0;
+}
+
+.day-chip--on {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-text);
+  font-weight: 800;
+}
+
+.reminder--off .day-chip--on {
+  border-color: var(--muted);
+  background: var(--muted);
+  color: var(--bg);
+}
+
+.day-chips__suffix {
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 600;
+}
+
+/* ---------- Tokens and MCP ---------- */
+
+.mcp {
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow);
+}
+
+:root[data-theme="dark"] .mcp {
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.mcp__meta {
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.mcp__meta .cv-eyebrow {
+  color: var(--accent-ink);
+}
+
+.mcp__url {
+  padding: 6px 7px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 10px;
+}
+
+.mcp__copy {
+  width: 30px;
+  height: 30px;
+  border-color: var(--line);
+  background: var(--surface);
+  color: var(--accent-ink);
+  box-shadow: none;
+}
+
+.mcp__text {
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.token {
+  gap: 6px;
+  padding: 12px;
+}
+
+.token__name {
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.token__prefix {
+  padding: 2px 5px;
+  border-radius: 8px;
+  background: var(--surface-2);
+  font-size: 10px;
+}
+
+.token__meta {
+  font-size: 9.5px;
+  line-height: 1.4;
+}
+
+.scope-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+}
+
+.scope-chip {
+  padding: 2px 4px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface-2);
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 8.5px;
+}
+
+.token__revoke {
+  margin-top: 2px;
+}
+
+/* ---------- Craft ---------- */
+
+.craft-row {
+  gap: 8px;
+  padding: 8px 10px;
+}
+
+.craft-row__title {
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.craft-row__meta,
+.craft-row__notes {
+  font-size: 9.5px;
+}
+
+.craft-row__qty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 3px;
+}
+
+.craft-qty {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.swatch,
+.cv-swatch {
+  border-radius: 8px;
+}
+
+.project-card,
+.wish-card {
+  border-radius: var(--radius);
+}
+
+/* ---------- Profile ---------- */
+
+.profile-hero {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 13px;
+}
+
+.profile-avatar {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 10px;
+  background: var(--accent);
+  color: var(--accent-text);
+  font-size: 17px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.profile-hero__text {
+  min-width: 0;
+}
+
+.profile-name {
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+
+.profile-mail {
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
+.profile-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 11px 12px;
+  min-width: 0;
+}
+
+.profile-tile__title {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.profile-tile__empty {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.profile-binding {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 0;
+}
+
+.profile-binding + .profile-binding {
+  border-top: 1px solid var(--line);
+}
+
+.profile-binding__dot {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 8px;
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  font-size: 10px;
+}
+
+.profile-binding__body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.profile-binding__name {
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.profile-binding__id {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 9.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.profile-binding__since {
+  flex: none;
+  color: var(--muted);
+  font-size: 9.5px;
+  white-space: nowrap;
+}
+
+.profile-space {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.profile-space + .profile-space {
+  padding-top: 5px;
+  border-top: 1px solid var(--line);
+}
+
+.profile-space__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.profile-space__app {
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.profile-space__row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 11.5px;
+}
+
+.profile-space__row b {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.profile-space__dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 3px;
+  background: var(--accent);
+  opacity: 0.7;
+}
+
+.profile-space__meta {
+  margin-left: auto;
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 9px;
+  white-space: nowrap;
+}
+
+/* ---------- Food ---------- */
+
+.page__head--food {
+  flex-wrap: wrap;
+}
+
+.food-tabs {
+  flex: 1;
+  min-width: 180px;
+}
+
+.food-tabs .cv-segmented__item {
+  font-size: 10.5px;
+}
+
+.food-week {
+  gap: 8px;
+}
+
+.food-week__head {
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.food-week__range {
+  font-size: 12px;
+}
+
+.food-week__title {
+  font-family: var(--font-text);
+  font-size: 14px;
+}
+
+/* Week day strip: one horizontal row, like the original; days carry no
+   dish thumbnails — tapping a day shows its menu below. */
+.food-days {
+  display: flex;
+  flex-direction: row;
+  width: 100%;
+  min-width: 0;
+  margin-top: 8px;
+  gap: 3px;
+}
+
+.food-day {
+  display: flex;
+  flex: 1 1 0;
+  min-width: 0;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  min-height: 52px;
+  padding: 6px 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+  text-align: center;
+  box-shadow: none;
+}
+
+.food-day:hover {
+  background: var(--surface-2);
+}
+
+.food-day__weekday {
+  color: var(--muted);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.food-day__num {
+  font-family: var(--font-mono);
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.food-day__dot {
+  display: block;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+/* Selection is a quiet neutral fill; only today gets the accent highlight.
+   Typography stays identical across all days. */
+.food-day[aria-pressed="true"] {
+  border-color: var(--line-strong);
+  background: var(--surface-2);
+  color: var(--text);
+  box-shadow: none;
+}
+
+.food-day[aria-pressed="true"]:hover {
+  background: var(--surface-2);
+}
+
+.food-day[aria-pressed="true"] .food-day__weekday {
+  color: var(--muted);
+}
+
+.food-day[data-today="true"] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 28%, transparent);
+}
+
+.food-day[data-today="true"]:hover {
+  background: var(--accent-soft);
+}
+
+.food-day[data-today="true"] .food-day__weekday {
+  color: var(--accent-ink);
+}
+
+.food-day[data-today="true"] .food-day__dot {
+  background: var(--accent-ink);
+}
+
+/* Meals stay a vertical list of compact rows, like the original: breakfast,
+   lunch and dinner one under another, not a grid or carousel. */
+.food-meals {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.food-meals > li {
+  min-width: 0;
+}
+
+/* A2UI proposal surface: padded card, breathing room between text lines,
+   compact horizontal action buttons instead of three full-width rows. */
+.food-a2ui__card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+}
+
+.food-a2ui__column {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.food-a2ui__row {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.food-a2ui__text {
+  margin: 0;
+}
+
+.food-a2ui__text--body {
+  color: var(--text);
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+
+.food-a2ui__text--caption {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.food-a2ui__button {
+  flex: 0 0 auto;
+  width: auto;
+}
+
+.food-a2ui__button .food-a2ui__text {
+  font-size: 12px;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+/* Sync/list rows: swipe right-to-left to delete. */
+.cv-swipe-row {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--radius);
+  background: transparent;
+  list-style: none;
+  touch-action: pan-y;
+}
+
+.cv-swipe-row__action {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 0 14px;
+  background: #b42318;
+  color: #fff;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  opacity: 0;
+}
+
+.cv-swipe-row.is-dragging .cv-swipe-row__action,
+.cv-swipe-row.is-armed .cv-swipe-row__action {
+  opacity: 1;
+}
+
+.cv-swipe-row.is-armed .cv-swipe-row__action {
+  background: #8f1d14;
+}
+
+.cv-swipe-row__content {
+  position: relative;
+  z-index: 1;
+  border-radius: var(--radius);
+  transition: transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  will-change: transform;
+}
+
+.cv-swipe-row.is-dragging .cv-swipe-row__content {
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cv-swipe-row__content {
+    transition: none;
+  }
+}
+
+/* Floating actions and the shared voice entry. */
+.cv-fab {
+  position: fixed;
+  right: var(--fab-gap);
+  z-index: var(--z-fab);
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border-radius: 50%;
+  transition: transform 100ms ease, background-color 150ms ease, opacity 150ms ease;
+}
+
+.cv-fab:active {
+  transform: scale(0.94);
+}
+
+.cv-fab--voice {
+  bottom: var(--fab-bottom);
+  width: var(--fab-voice-size);
+  height: var(--fab-voice-size);
+  border: 1px solid var(--accent);
+  background: var(--accent);
+  color: var(--accent-text);
+  box-shadow: 0 8px 20px color-mix(in srgb, var(--accent) 32%, transparent), 0 2px 4px rgb(0 0 0 / 12%);
+}
+
+.cv-fab--feature {
+  bottom: calc(var(--fab-bottom) + var(--fab-voice-size) + var(--fab-stack-gap));
+  width: var(--fab-feature-size);
+  height: var(--fab-feature-size);
+  border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--line));
+  background: var(--surface);
+  color: var(--accent);
+  box-shadow: 0 4px 12px rgb(0 0 0 / 14%), 0 1px 2px rgb(0 0 0 / 8%);
+}
+
+.cv-fab--feature:hover {
+  background: var(--accent-soft);
+}
+
+.cv-fab--hidden {
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(6px);
+}
+
+.cv-voice-fab {
+  position: fixed;
+  right: var(--fab-gap);
+  bottom: var(--fab-bottom);
+  z-index: var(--z-fab);
+}
+
+.voice-mic--fab {
+  width: var(--fab-voice-size);
+  height: var(--fab-voice-size);
+  border: 1px solid var(--accent);
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--accent-text);
+  box-shadow: 0 8px 20px color-mix(in srgb, var(--accent) 32%, transparent), 0 2px 4px rgb(0 0 0 / 12%);
+}
+
+.voice-mic--fab--hidden {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* The receipt button and the week cluster stack above the shared FABs. */
+.food-receipt-fab {
+  right: var(--fab-gap);
+  bottom: calc(var(--fab-bottom) + var(--fab-voice-size) + var(--fab-stack-gap));
+}
+
+body:has(.cv-fab--feature) .food-receipt-fab {
+  bottom: calc(var(--fab-bottom) + var(--fab-voice-size) + var(--fab-stack-gap) + var(--fab-feature-size) + var(--fab-stack-gap));
+}
+
+/* The old layer put the receipt button in the corner when no food voice FAB
+   was mounted; the shared voice entry is always there now. */
+body:not(:has(.food-voice-fab)) .food-receipt-fab {
+  bottom: calc(var(--fab-bottom) + var(--fab-voice-size) + var(--fab-stack-gap));
+}
+
+body:has(.cv-fab--feature):not(:has(.food-voice-fab)) .food-receipt-fab {
+  bottom: calc(var(--fab-bottom) + var(--fab-voice-size) + var(--fab-stack-gap) + var(--fab-feature-size) + var(--fab-stack-gap));
+}
+
+.food-cluster {
+  right: var(--fab-gap);
+  bottom: calc(var(--fab-bottom) + var(--fab-voice-size) + var(--fab-stack-gap) + var(--fab-feature-size) + var(--fab-stack-gap) + var(--food-fab-scan-size) + 10px);
+}
+
+body:not(:has(.cv-fab--feature)) .food-cluster {
+  bottom: calc(var(--fab-bottom) + var(--fab-voice-size) + var(--fab-stack-gap) + var(--food-fab-scan-size) + 10px);
+}
+
+.food-scan-fab {
+  width: var(--food-fab-scan-size);
+  height: var(--food-fab-scan-size);
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow);
+}
+
+@media (min-width: 860px) {
+  :root {
+    --fab-gap: 24px;
+    --fab-bottom: 24px;
+  }
+
+  .food-cluster {
+    right: 24px;
+  }
+}
+
+/* Toasts sit above the stack instead of under it. */
+body:has(.food-receipt-fab) .cv-toasts {
+  bottom: calc(var(--fab-bottom) + var(--fab-voice-size) + var(--fab-stack-gap) + var(--fab-feature-size) + var(--fab-stack-gap) + var(--food-fab-scan-size) + 8px);
+}
+
+/* ---------- Assistant sheet ---------- */
+
+.cv-assistant {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.cv-assistant__lead {
+  color: var(--accent-ink);
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.cv-assistant__text {
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.cv-assistant__prompt {
+  padding: 10px;
+  border: 1px dashed color-mix(in srgb, var(--accent) 45%, var(--line));
+  border-radius: var(--radius);
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+/* Navigation icons stay flat: no filled highlight on the icon itself. */
+.cv-nav__icon,
+.cv-nav__item[aria-current="page"] .cv-nav__icon,
+.cv-nav__item:active .cv-nav__icon,
+.cv-nav__item[aria-current="page"]:active .cv-nav__icon {
+  border-color: transparent;
+  background: transparent;
+  filter: none;
+}
+
+/* One shared corner stack: every floating button of the shell folds away as
+   a single block on scroll down instead of animating on its own. */
+.cv-fab-stack {
+  position: fixed;
+  right: var(--fab-gap);
+  bottom: var(--fab-bottom);
+  z-index: var(--z-cluster);
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: flex-end;
+  gap: var(--fab-stack-gap, 8px);
+  pointer-events: none;
+  transition:
+    transform 160ms ease,
+    opacity 160ms ease;
+}
+
+.cv-fab-stack > * {
+  pointer-events: auto;
+}
+
+.cv-fab-stack--hidden,
+.cv-fab-stack--hidden > * {
+  pointer-events: none;
+}
+
+.cv-fab-stack--hidden {
+  opacity: 0;
+  transform: translateY(12px);
+}
+
+.cv-fab-stack .cv-fab,
+.cv-fab-stack .cv-voice-fab,
+.cv-fab-stack .food-voice-fab {
+  position: static;
+  right: auto;
+  bottom: auto;
+  z-index: auto;
+}
+
+.cv-fab-stack .cv-fab--voice,
+.cv-fab-stack .cv-voice-fab {
+  order: 0;
+}
+
+.cv-fab-stack .cv-fab--feature {
+  order: 1;
+}
+
+body .cv-fab-stack .food-receipt-fab {
+  position: static;
+  right: auto;
+  bottom: auto;
+  z-index: auto;
+  order: 2;
+}
+
+body .cv-fab-stack .food-cluster {
+  position: static;
+  right: auto;
+  bottom: auto;
+  z-index: auto;
+  order: 3;
+}
+
+.cv-fab-stack .cv-fab--hidden,
+.cv-fab-stack .voice-mic--fab--hidden,
+.cv-fab-stack .food-scan-fab--hidden {
+  opacity: 1;
+  transform: none;
+}
+
+/* ---------- Motion preferences ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .cv-fab,
+  .cv-fab-stack,
+  .cv-btn,
+  .cv-nav__item,
+  .cv-segmented__item,
+  .food-tile,
+  .food-day,
+  .voice-mic--fab {
+    transition: none;
+  }
+}
+
+/* Recipe catalogue as a bento of cover cards (choose mode keeps full rows
+   with its «Выбрать» button). */
+ul[aria-label="Найденные рецепты"]:not(:has(.food-recipe--choose)) {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+@media (min-width: 860px) {
+  ul[aria-label="Найденные рецепты"]:not(:has(.food-recipe--choose)) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+ul[aria-label="Найденные рецепты"]:not(:has(.food-recipe--choose)) .food-recipe {
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+ul[aria-label="Найденные рецепты"]:not(:has(.food-recipe--choose)) .food-recipe__main {
+  flex-direction: column;
+  gap: 6px;
+  padding: 7px;
+}
+
+ul[aria-label="Найденные рецепты"]:not(:has(.food-recipe--choose)) .food-recipe__thumb {
+  width: 100%;
+  border-radius: 10px;
+}
+
+ul[aria-label="Найденные рецепты"]:not(:has(.food-recipe--choose)) .food-recipe__thumb .cv-photo,
+ul[aria-label="Найденные рецепты"]:not(:has(.food-recipe--choose)) .food-recipe__thumb .cv-photo__open {
+  width: 100%;
+  height: 86px;
+  object-fit: cover;
+  border-radius: 10px;
+}
+
+ul[aria-label="Найденные рецепты"]:not(:has(.food-recipe--choose)) .food-recipe__title {
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.22;
+}
+
+ul[aria-label="Найденные рецепты"]:not(:has(.food-recipe--choose)) .food-recipe__meta {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  line-height: 1.35;
+}
+
+/* Pantry row: name (plus status note) on the left, expiry and quantity on
+   the right; the quantity stays vertically centered even when a status note
+   makes the left column two lines tall. */
+.food-pantry__text {
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+}
+
+.food-pantry__info {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.food-pantry__info .food-pantry__name {
+  flex: none;
+}
+
+/* ---------- Refinements: shared stack, compact controls, bento details ---------- */
+
+/* The sticky bottom bar must stay above scrolling rows, stamps and sheets of
+   the page (it sits below the FAB stack, menus and modals). */
+:root {
+  --z-nav: 30;
+}
+
+/* Weekday tiles show the dish's KBJU on the right of the meal meta line. */
+.food-tile__sub {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.food-tile__meta {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.food-tile__nut {
+  flex: none;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* «Баланс недели» is always visible; its title matches the card labels. */
+.food-summary__title {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.food-summary--inline {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* Food tabs use the same 36px control height as the settings button. */
+.food-tabs .cv-segmented {
+  box-sizing: border-box;
+  height: 36px;
+}
+
+.food-tabs .cv-segmented__item {
+  height: 30px;
+  min-height: 0;
+}
+
+/* Catalogue filters: the cuisine select matches the compact chips. */
+.food-filters__select {
+  min-height: 32px;
+  height: 32px;
+  padding: 0 6px;
+  font-size: 13px;
+}
+
+.food-filters__select.cv-input {
+  min-height: 32px;
+}
+
+/* The dice button next to the choose-mode search is icon-only and as tall as
+   the input field. */
+.food-catalog__random {
+  flex: none;
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
+  min-height: 44px;
+  padding: 0;
+}
+
+/* Choose actions: «Выбрать» plus quick «впрок» +1/+2/+3 to the right. */
+.food-choose-actions {
+  display: inline-flex;
+  flex: none;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.food-choose-ahead {
+  display: inline-flex;
+  gap: 2px;
+}
+
+.food-choose-ahead .cv-btn {
+  min-width: 32px;
+  padding: 0 6px;
+}
+
+.food-recipe--choose {
+  flex-wrap: wrap;
+}
+
+.food-recipe--choose > .food-recipe__main {
+  flex: 1 1 180px;
+}
+
+/* Recipe view dock: full-width action buttons; the FAB stack is lifted above
+   the dock instead of squeezing the buttons sideways. */
+.food-recipeview .food-dock > .cv-btn--primary,
+.food-recipeview .food-dock > .cv-btn:not(.cv-btn--primary) {
+  flex: 1 1 0;
+  width: auto;
+  min-width: 0;
+}
+
+.food-recipeview .food-dock--choose > .cv-btn--primary {
+  flex: 1 1 auto;
+}
+
+.food-recipeview .food-dock--choose > .cv-btn:not(.cv-btn--primary) {
+  flex: 0 0 auto;
+  width: 36px;
+  min-width: 36px;
+  padding: 0;
+}
+
+body:has(.food-receipt-fab) .food-recipeview .food-dock,
+body:has(.food-voice-fab) .food-recipeview .food-dock {
+  padding-right: 0;
+}
+
+body:has(.food-recipeview) {
+  --fab-bottom: calc(76px + env(safe-area-inset-bottom) + var(--fab-gap) + 66px);
+}
+
+@media (min-width: 860px) {
+  body:has(.food-recipeview) {
+    --fab-bottom: calc(24px + 66px);
+  }
+}
+
+/* Proposal actions: one full-width row like a button group; the edit action
+   is a compact icon-only pencil on the right. */
+.food-a2ui__row {
+  flex-wrap: nowrap;
+  align-items: stretch;
+}
+
+.food-a2ui__row .food-a2ui__button {
+  flex: 1 1 0;
+  width: auto;
+  min-width: 0;
+}
+
+.food-a2ui__row .food-a2ui__button--icon {
+  flex: 0 0 36px;
+  width: 36px;
+  padding: 0;
+}
+
+/* Shopping rows: the quantity lives only in the part stepper (no duplicate
+   total on the name line); with a single manual part the − qty + control sits
+   on the right and spans the full height of the card, with large grams and
+   buttons. Deletion is swipe-left only. */
+.food-shop__row {
+  gap: 0;
+  padding: 6px 10px;
+}
+
+.food-shop__row--single {
+  flex-direction: row;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.food-shop__content {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.food-shop__main {
+  min-height: 40px;
+}
+
+.food-shop__text {
+  align-items: center;
+}
+
+.food-shop__qty {
+  margin-left: auto;
+  font-size: 15px;
+}
+
+.food-shop__manual {
+  gap: 0;
+}
+
+.food-shop__part {
+  gap: 8px;
+  min-height: 44px;
+}
+
+.food-shop__row--single .food-shop__part {
+  min-height: 24px;
+}
+
+.food-shop__partname {
+  white-space: normal;
+}
+
+.food-shop__stepper {
+  gap: 4px;
+  align-items: center;
+}
+
+.food-shop__stepper .cv-btn {
+  min-width: 40px;
+  min-height: 40px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.food-shop__stepvalue {
+  min-width: 4.5ch;
+  color: var(--text);
+  font-size: 16px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.food-shop__stepper--full {
+  align-self: stretch;
+  align-items: stretch;
+}
+
+.food-shop__stepper--full .cv-btn {
+  min-height: 0;
+  font-size: 24px;
+}
+
+.food-shop__stepper--full .food-shop__stepvalue {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 5.5ch;
+  font-size: 17px;
+}
+
+@media (max-width: 859px) {
+  .food-shop__stepper .cv-btn {
+    min-width: 46px;
+    min-height: 44px;
+    font-size: 22px;
+  }
+
+  .food-shop__stepvalue {
+    min-width: 5ch;
+    font-size: 17px;
+  }
+
+  .food-shop__stepper--full .food-shop__stepvalue {
+    font-size: 18px;
+  }
+}
+
+/* Week choice sheet for «Добавить всё для рецептов». */
+.food-week-choice {
+  flex-direction: column;
+}
+
+.food-week-choice > .cv-btn {
+  justify-content: center;
+  width: 100%;
+}
+
+/* Bottom notifications: fixed to the bottom of the app above the tab bar and
+   independent of the right FAB stack; on phones the stack is narrowed on the
+   right so it clears the buttons without floating higher. */
+.cv-toasts {
+  right: calc(var(--fab-gap, 14px) + var(--fab-voice-size, 50px) + 8px);
+  bottom: calc(var(--food-tabbar-height) + env(safe-area-inset-bottom));
+  left: 12px;
+}
+
+body:has(.food-receipt-fab) .cv-toasts {
+  bottom: calc(var(--food-tabbar-height) + env(safe-area-inset-bottom));
+}
+
+@media (min-width: 860px) {
+  .cv-toasts {
+    right: auto;
+    bottom: 16px;
+    left: 244px;
+    width: min(420px, calc(100vw - 244px - 90px));
+    margin: 0;
+  }
+
+  body:has(.food-receipt-fab) .cv-toasts {
+    bottom: 16px;
+  }
+}
+
+/* Pantry conflicts: one sheet lists every product already in «Купить». */
+.food-pantry__conflicts {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 40vh;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.food-pantry__conflict {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.food-pantry__conflict:last-child {
+  border-bottom: 0;
+}
+
+.food-pantry__conflict-name {
+  min-width: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.food-pantry__conflict-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+/* Rounded-refresh helpers: week today shortcut, list filters. */
+.food-week__top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.food-week__top .food-week__pager {
+  flex: 1;
+  min-width: 0;
+}
+
+.food-week__today {
+  flex: none;
+}
+
+.cv-input.food-list-filter {
+  min-height: 36px;
+  font-size: 14px;
 }

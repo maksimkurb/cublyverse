@@ -65,19 +65,25 @@ describe("UnitField", () => {
 });
 
 describe("quantity stepping", () => {
-  it("uses 100 g steps for grams and 1 for other units", () => {
-    expect(qtyStep("g")).toBe(100);
-    expect(qtyStep("г")).toBe(100);
-    expect(qtyStep("kg")).toBe(1);
-    expect(qtyStep("l")).toBe(1);
-    expect(qtyStep("pcs")).toBe(1);
-    expect(qtyStep("")).toBe(1);
+  it("scales mass and volume steps with the current value and keeps counts at one", () => {
+    expect(qtyStep("g", 0)).toBe(1);
+    expect(qtyStep("г", 9)).toBe(1);
+    expect(qtyStep("g", 10)).toBe(10);
+    expect(qtyStep("ml", 50)).toBe(10);
+    expect(qtyStep("g", 100)).toBe(50);
+    expect(qtyStep("ml", 450)).toBe(50);
+    expect(qtyStep("ml", 500)).toBe(100);
+    expect(qtyStep("kg", 2)).toBe(1);
+    expect(qtyStep("l", 1.5)).toBe(1);
+    expect(qtyStep("pcs", 50)).toBe(1);
+    expect(qtyStep("", 50)).toBe(1);
   });
 
   it("steps input strings, never going below zero", () => {
-    expect(stepQtyValue("", "g", 1)).toBe("100");
-    expect(stepQtyValue("200", "g", -1)).toBe("100");
+    expect(stepQtyValue("", "g", 1)).toBe("1");
+    expect(stepQtyValue("200", "g", -1)).toBe("150");
     expect(stepQtyValue("0", "g", -1)).toBe("0");
+    expect(stepQtyValue("500", "ml", 1)).toBe("600");
     expect(stepQtyValue("1", "l", 1)).toBe("2");
     expect(stepQtyValue("1,5", "kg", 1)).toBe("2,5");
     expect(stepQtyValue("abc", "pcs", 1)).toBe("1");
@@ -87,10 +93,10 @@ describe("quantity stepping", () => {
     const onChange = vi.fn();
     const { rerender } = render(<QtyStepperField label="Количество" value="0" unit="g" onChange={onChange} />);
     fireEvent.click(screen.getByRole("button", { name: "Больше: Количество" }));
-    expect(onChange).toHaveBeenCalledWith("100");
+    expect(onChange).toHaveBeenCalledWith("1");
     rerender(<QtyStepperField label="Количество" value="300" unit="g" onChange={onChange} />);
     fireEvent.click(screen.getByRole("button", { name: "Меньше: Количество" }));
-    expect(onChange).toHaveBeenCalledWith("200");
+    expect(onChange).toHaveBeenCalledWith("250");
     expect(screen.getByLabelText("Количество")).toHaveValue("300");
   });
 

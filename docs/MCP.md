@@ -7137,6 +7137,10 @@ Change the quantity, priority, note or status of a wish list entry. Omitted fiel
       "description": "приём пищи: breakfast, lunch, dinner, snack; пусто — любой",
       "type": "string"
     },
+    "mine": {
+      "description": "только свои рецепты пространства, без общего каталога",
+      "type": "boolean"
+    },
     "protein_max": {
       "description": "максимум белков на порцию, г",
       "type": [

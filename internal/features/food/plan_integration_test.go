@@ -37,6 +37,22 @@ func (n *recNotifier) count(kind string) int {
 	return out
 }
 
+// upcomingPlanDates returns next week's Monday and Friday in the default
+// food time zone so day-scoped proposals never depend on today's date.
+func upcomingPlanDates() (monday, friday string) {
+	loc, err := time.LoadLocation(food.DefaultTimezone)
+	if err != nil {
+		loc = time.UTC
+	}
+	now := time.Now().In(loc)
+	delta := (int(time.Monday) - int(now.Weekday()) + 7) % 7
+	if delta == 0 {
+		delta = 7
+	}
+	m := now.AddDate(0, 0, delta)
+	return m.Format("2006-01-02"), m.AddDate(0, 0, 4).Format("2006-01-02")
+}
+
 // planFixture is a space with two members and six recipes. Allergies are set
 // per test, so the fixture leaves every diet empty.
 type planFixture struct {
@@ -449,6 +465,28 @@ func TestPlanNeverEatMarksUnsafe(t *testing.T) {
 	f.never(t, f.anna, "мука")
 	if _, err := f.svc.SetPlanSlot(ctx, f.owner, f.space, "2026-12-14", "dinner", f.recipes["lentil"], nil, nil, false, nil); err != nil {
 		t.Fatalf("lentil without the product: %v", err)
+	}
+}
+
+func TestPlanEntryNutritionPerPortion(t *testing.T) {
+	f := newPlanFixture(t)
+	ctx := context.Background()
+	owner, space := f.owner, f.space
+	rid := f.recipes["borsch"]
+	f.exec(t, `UPDATE food_recipes SET kcal = 210, protein = 12.5, fat = 8, carbs = 24 WHERE id = $1::uuid`, rid)
+	if _, err := f.svc.SetPlanSlot(ctx, owner, space, "2026-12-14", "dinner", rid, nil, nil, false, nil); err != nil {
+		t.Fatal(err)
+	}
+	plan, err := f.svc.WeekPlan(ctx, owner, space, "2026-12-14")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(plan.Entries) != 1 {
+		t.Fatalf("entries = %+v, want one", plan.Entries)
+	}
+	e := plan.Entries[0]
+	if e.Kcal == nil || *e.Kcal != 210 || e.Protein == nil || *e.Protein != 12.5 || e.Fat == nil || *e.Fat != 8 || e.Carbs == nil || *e.Carbs != 24 {
+		t.Fatalf("nutrition = %v/%v/%v/%v, want 210/12.5/8/24", e.Kcal, e.Protein, e.Fat, e.Carbs)
 	}
 }
 

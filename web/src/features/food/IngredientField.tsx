@@ -99,10 +99,27 @@ export function quickSuggestionsFor(ref: FoodIngredientRef | null): FoodIngredie
   return FALLBACK_QUICK_SUGGESTIONS;
 }
 
-/** Step of the −/+ quantity buttons: 100 g for grams, 1 for every other unit. */
-export function qtyStep(unit: string): number {
+/**
+ * Step of the −/+ quantity buttons. Mass and volume quantities scale with the
+ * current number (1 → 10 → 50 → 100), while count units always step by one.
+ */
+export function qtyStep(unit: string, current = 0): number {
   const trimmed = unit.trim();
-  return trimmed === "g" || lookupUnit(trimmed) === "g" ? 100 : 1;
+  const code = trimmed === "" ? "" : (lookupUnit(trimmed) ?? trimmed);
+  if (code !== "g" && code !== "kg" && code !== "ml" && code !== "l") {
+    return 1;
+  }
+  const value = Number.isFinite(current) ? Math.abs(current) : 0;
+  if (value < 10) {
+    return 1;
+  }
+  if (value < 100) {
+    return 10;
+  }
+  if (value < 500) {
+    return 50;
+  }
+  return 100;
 }
 
 function formatQtyValue(value: number): string {
@@ -114,12 +131,13 @@ function formatQtyValue(value: number): string {
 export function stepQtyValue(current: string, unit: string, direction: 1 | -1): string {
   const parsed = parseQtyInput(current);
   const base = parsed === undefined || Number.isNaN(parsed) ? 0 : parsed;
-  return formatQtyValue(Math.max(0, base + direction * qtyStep(unit)));
+  return formatQtyValue(Math.max(0, base + direction * qtyStep(unit, base)));
 }
 
 /**
  * Quantity input with «−» and «+» buttons on its sides. The step follows the
- * unit: 100 g for grams, 1 otherwise.
+ * unit and current magnitude: mass/volume scale 1 → 10 → 50 → 100, counts
+ * stay at 1.
  */
 export function QtyStepperField({
   label,

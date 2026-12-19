@@ -4,11 +4,13 @@ import { useOptionalUser } from "../../auth/AuthProvider";
 import { useHost } from "../../host/HostContext";
 import { navigate, usePageTitle, useRoute } from "../../router/router";
 import { Segmented } from "../../ui/controls";
+import { useFabAction, useRegisterVoiceFab } from "../../ui/fabs";
 import { IconSettings } from "../../ui/icons";
 import { useCurrentWorkspace } from "../workspaces/selection";
 import { SpaceState } from "../workspaces/SpaceBar";
 import { CatalogPanel } from "./CatalogPanel";
 import { useFoodPlan, useFoodPrefs, useMyFoodPrefs, useUpdateFoodPrefs } from "./data";
+import { useAnyVoiceAvailable } from "./livekit";
 import { Onboarding } from "./Onboarding";
 import { PantryPanel } from "./PantryPanel";
 import { needsOnboarding } from "./prefs";
@@ -19,7 +21,6 @@ import { ShoppingPanel } from "./ShoppingPanel";
 import { useFoodPresence, useFoodStream } from "./stream";
 import type { FoodPresenceMember } from "./stream";
 import { browserTimeZone, currentMonday, mondayOfISO } from "./week";
-import { VoiceFab } from "./VoiceFab";
 import type { FoodVoiceScreen } from "./voice";
 import { WeekPanel } from "./WeekPanel";
 
@@ -101,10 +102,10 @@ export default function FoodScreen() {
   const initialTab = TAB_VALUES.find((value) => value === query.get("tab")) ?? "week";
   const initialShoppingWeek = shoppingWeekFromQuery(query.get("week"));
   const [tab, setTab] = useState<FoodTab>(initialTab);
-  // Week the week panel currently shows (it pages on its own); the voice FAB
-  // of the shell speaks for that week. The shopping deep link keeps its week
-  // only as the target of recipe actions, not as a list split.
-  const [panelWeek, setPanelWeek] = useState<string | null>(null);
+  // Week the user selected in the week panel (or from a deep link): the week
+  // panel, the voice FAB and the shopping recipe actions all follow it; the
+  // list itself stays one per workspace.
+  const [panelWeek, setPanelWeek] = useState<string | null>(initialShoppingWeek);
   const route = useRoute();
   usePageTitle("Покушать");
 
@@ -165,7 +166,6 @@ export default function FoodScreen() {
   }
 
   function changeTab(next: FoodTab) {
-    setPanelWeek(null);
     setTab(next);
     window.scrollTo(0, 0);
   }
@@ -174,21 +174,37 @@ export default function FoodScreen() {
   // cooking mode is a fixed overlay above the FAB layer, so it covers the
   // button while open. A recipe opened from a plan slot speaks for the
   // week, any other recipe for the catalogue.
+  const voiceAvailable = useAnyVoiceAvailable();
   const voiceScreen: FoodVoiceScreen =
     recipeMatch !== null ? (recipeDay && recipeSlot ? "week" : "catalog") : TAB_VOICE_SCREEN[tab];
   const voiceWeek =
     recipeMatch !== null
       ? (recipeDay ? mondayOfISO(recipeDay) : week)
-      : tab === "shopping" && initialShoppingWeek
-        ? initialShoppingWeek
-        : tab === "week"
-          ? (panelWeek ?? week)
-          : week;
+      : tab === "shopping"
+        ? (panelWeek ?? initialShoppingWeek ?? week)
+        : (panelWeek ?? week);
+
+  // One voice assistant for the whole app: food owns the real sheet and
+  // registers its context here; other sections get the honest fallback.
+  useRegisterVoiceFab(
+    current && settingsMatch === null
+      ? { workspaceId: current.id, screen: voiceScreen, week: voiceWeek, available: voiceAvailable }
+      : null,
+  );
+
+  // The week tab has no inline add control: the FAB sends to the recipe
+  // catalogue, where a dish can be opened and put into the plan.
+  useFabAction(
+    !showOnboarding && recipeMatch === null && settingsMatch === null && tab === "week"
+      ? "Добавить блюдо в план"
+      : null,
+    () => changeTab("recipes"),
+  );
 
   return (
     <div className="page food-page">
       {recipeMatch === null && settingsMatch === null && (
-        <header className="page__head page__head--food">
+        <header className="page__head page__head--app page__head--food">
           {/* During onboarding the tabs and gear would only pretend to work. */}
           {!showOnboarding && (
             <div className="food-tabs">
@@ -227,22 +243,22 @@ export default function FoodScreen() {
       {current && !showOnboarding && recipeMatch === null && settingsMatch === null && (
         <>
           {tab === "week" && (
-            <WeekPanel key={current.id} workspaceId={current.id} onShownWeekChange={setPanelWeek} />
+            <WeekPanel key={current.id} workspaceId={current.id} initialWeek={panelWeek} onShownWeekChange={setPanelWeek} />
           )}
           {tab === "recipes" && <CatalogPanel key={current.id} workspaceId={current.id} />}
           {tab === "shopping" && (
-            <ShoppingPanel key={`${current.id}:${initialShoppingWeek ?? ""}`} workspaceId={current.id} initialWeek={initialShoppingWeek ?? undefined} />
+            <ShoppingPanel
+              key={current.id}
+              workspaceId={current.id}
+              initialWeek={panelWeek ?? undefined}
+              week={panelWeek}
+            />
           )}
           {tab === "pantry" && <PantryPanel key={current.id} workspaceId={current.id} />}
         </>
       )}
 
-      {current && !showOnboarding && settingsMatch === null && (
-        <>
-          <ReceiptFab workspaceId={current.id} />
-          <VoiceFab workspaceId={current.id} screen={voiceScreen} week={voiceWeek} />
-        </>
-      )}
+      {current && !showOnboarding && settingsMatch === null && <ReceiptFab workspaceId={current.id} />}
     </div>
   );
 }

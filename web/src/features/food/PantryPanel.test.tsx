@@ -1,21 +1,25 @@
 import "fake-indexeddb/auto";
 
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { FoodPantryItem } from "../../api/client";
 import { makeFakeHost } from "../../test/fakeHost";
 import { renderWithHost } from "../../test/render";
 import {
+  useAddFoodShoppingManual,
   useAdjustFoodPantry,
+  useAdjustFoodShoppingManual,
   useCreateFoodPantry,
   useDeleteFoodPantry,
   useFoodIngredients,
   useFoodPantry,
   useFoodPrefs,
+  useFoodShopping,
   useUpdateFoodPantry,
 } from "./data";
 import { clearFoodQueueForTests, listFoodOps } from "./offline";
+import { ToastHost, resetToastsForTests } from "../../ui/toasts";
 import { PantryPanel } from "./PantryPanel";
 import { addDaysISO, zonedToday } from "./week";
 
@@ -34,7 +38,10 @@ vi.mock("./data", async (importOriginal) => {
     ...actual,
     useFoodPrefs: vi.fn(() => query(null)),
     useFoodPantry: vi.fn(() => query(null)),
+    useFoodShopping: vi.fn(() => query({ week: "2026-12-14", lines: [] })),
     useFoodIngredients: vi.fn(() => query([])),
+    useAddFoodShoppingManual: vi.fn(() => ({ mutateAsync: vi.fn(), isPending: false })),
+    useAdjustFoodShoppingManual: vi.fn(() => ({ mutateAsync: vi.fn(), isPending: false })),
     useCreateFoodPantry: vi.fn(() => ({ mutateAsync: vi.fn() })),
     useUpdateFoodPantry: vi.fn(() => ({ mutateAsync: vi.fn() })),
     useAdjustFoodPantry: vi.fn(() => ({ mutateAsync: vi.fn() })),
@@ -49,6 +56,9 @@ const updateMock = vi.mocked(useUpdateFoodPantry);
 const adjustMock = vi.mocked(useAdjustFoodPantry);
 const removeMock = vi.mocked(useDeleteFoodPantry);
 const ingredientsMock = vi.mocked(useFoodIngredients);
+const addShoppingMock = vi.mocked(useAddFoodShoppingManual);
+const adjustShoppingMock = vi.mocked(useAdjustFoodShoppingManual);
+const shoppingMock = vi.mocked(useFoodShopping);
 
 void removeMock;
 
@@ -93,6 +103,7 @@ function setOnline(value: boolean) {
 
 beforeEach(async () => {
   vi.clearAllMocks();
+  resetToastsForTests();
   await clearFoodQueueForTests();
   setOnline(true);
   prefsMock.mockReturnValue(castQuery({ timezone: "Europe/Moscow" }));
@@ -100,6 +111,9 @@ beforeEach(async () => {
   for (const hook of [createMock, updateMock, adjustMock]) {
     hook.mockReturnValue(castMutation(vi.fn().mockResolvedValue({})));
   }
+  shoppingMock.mockReturnValue(castQuery({ week: "2026-12-14", lines: [] }));
+  addShoppingMock.mockReturnValue(castMutation(vi.fn().mockResolvedValue({})));
+  adjustShoppingMock.mockReturnValue(castMutation(vi.fn().mockResolvedValue({})));
 });
 
 describe("PantryPanel", () => {
@@ -114,14 +128,38 @@ describe("PantryPanel", () => {
       }),
     );
     const host = makeFakeHost();
-    renderWithHost(<PantryPanel workspaceId="space-1" />, host);
+    renderWithHost(<><PantryPanel workspaceId="space-1" /><ToastHost /></>, host);
 
     expect(screen.getByRole("heading", { name: "Холодильник" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Морозилка" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Шкаф" })).toBeInTheDocument();
   });
 
-  it("marks an unrecognised row and shows expiry badges in Russian", () => {
+  it("filters rows by name and hides the quantity for «Нет»", () => {
+    pantryMock.mockReturnValue(
+      castQuery({
+        items: [
+          item({ id: "a", name: "Молоко", qty: 500, unit: "г", level: "have", location: "fridge" }),
+          item({ id: "b", name: "Свёкла", qty: 2, unit: "шт", level: "out", location: "fridge" }),
+        ],
+      }),
+    );
+    const host = makeFakeHost();
+    renderWithHost(<><PantryPanel workspaceId="space-1" /><ToastHost /></>, host);
+
+    const search = screen.getByRole("searchbox", { name: "Поиск в «Дома»" });
+    fireEvent.change(search, { target: { value: "свек" } });
+    expect(screen.getByRole("button", { name: "Изменить: Свёкла" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Изменить: Молоко" })).not.toBeInTheDocument();
+    expect(
+      within(screen.getByRole("button", { name: "Изменить: Свёкла" })).queryByText("2 шт"),
+    ).not.toBeInTheDocument();
+
+    fireEvent.change(search, { target: { value: "нет такого" } });
+    expect(screen.getByText("Ничего не найдено.")).toBeInTheDocument();
+  });
+
+  it("marks an unrecognised row and keeps expiry notes inside the edit button", () => {
     const today = zonedToday("Europe/Moscow");
     pantryMock.mockReturnValue(
       castQuery({
@@ -132,21 +170,27 @@ describe("PantryPanel", () => {
       }),
     );
     const host = makeFakeHost();
-    renderWithHost(<PantryPanel workspaceId="space-1" />, host);
+    renderWithHost(<><PantryPanel workspaceId="space-1" /><ToastHost /></>, host);
 
-    expect(screen.getByText(/не распознано/)).toBeInTheDocument();
-    expect(screen.getByText(/просрочено/)).toBeInTheDocument();
+    const unrecognised = screen.getByText(/не распознано/);
+    expect(unrecognised.closest("button")).toHaveAttribute("aria-label", "Изменить: Что-то");
+    const expired = screen.getByText(/просрочено/);
+    expect(expired.closest("button")).toHaveAttribute("aria-label", "Изменить: Что-то");
     expect(screen.getByText(/скоро испортится/)).toBeInTheDocument();
+    const button = unrecognised.closest("button") as HTMLElement;
+    expect(within(button).getByText(/^до /)).toHaveClass("food-pantry__expiry");
+    expect(expired).not.toHaveClass("food-pantry__expiry");
+    fireEvent.click(unrecognised);
+    expect(screen.getByRole("dialog", { name: "Изменить: Что-то" })).toBeInTheDocument();
   });
 
-  it("sends marks with an op id; the sheet stepper edits the quantity before saving", async () => {
+  it("sends marks with an op id; the edit sheet takes the quantity as a simple number", async () => {
     pantryMock.mockReturnValue(castQuery({ items: [item({ id: "p1", name: "Молоко", level: "have" })] }));
     const update = vi.fn().mockResolvedValue({});
     updateMock.mockReturnValue(castMutation(update));
     const host = makeFakeHost();
-    renderWithHost(<PantryPanel workspaceId="space-1" />, host);
+    renderWithHost(<><PantryPanel workspaceId="space-1" /><ToastHost /></>, host);
 
-    // The row itself has no «⋯» menu: name and quantity, and the level chip.
     expect(screen.queryByRole("button", { name: "Действия: Молоко" })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Отметка: Есть/ }));
     await waitFor(() => expect(update).toHaveBeenCalledTimes(1));
@@ -155,7 +199,8 @@ describe("PantryPanel", () => {
     expect(typeof markCall.body.op_id).toBe("string");
 
     fireEvent.click(screen.getByRole("button", { name: "Изменить: Молоко" }));
-    fireEvent.click(screen.getByRole("button", { name: "Больше: Молоко" }));
+    expect(screen.queryByRole("button", { name: "Больше: Молоко" })).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Количество"), { target: { value: "501" } });
     expect(screen.getByLabelText("Количество")).toHaveValue("501");
     fireEvent.click(screen.getByRole("button", { name: "Сохранить" }));
     await waitFor(() => expect(update).toHaveBeenCalledTimes(2));
@@ -168,7 +213,7 @@ describe("PantryPanel", () => {
     const create = vi.fn().mockResolvedValue({});
     createMock.mockReturnValue(castMutation(create));
     const host = makeFakeHost();
-    renderWithHost(<PantryPanel workspaceId="space-1" />, host);
+    renderWithHost(<><PantryPanel workspaceId="space-1" /><ToastHost /></>, host);
 
     fireEvent.change(screen.getByLabelText("Что дома"), { target: { value: "кефир" } });
     fireEvent.click(screen.getByRole("button", { name: "Добавить в «Дома»" }));
@@ -200,7 +245,7 @@ describe("PantryPanel", () => {
         )) as unknown as typeof useFoodIngredients,
     );
     const host = makeFakeHost();
-    renderWithHost(<PantryPanel workspaceId="space-1" />, host);
+    renderWithHost(<><PantryPanel workspaceId="space-1" /><ToastHost /></>, host);
 
     fireEvent.change(screen.getByLabelText("Что дома"), { target: { value: "кеф" } });
     fireEvent.click(await screen.findByRole("button", { name: "Выбрать Кефир" }));
@@ -218,7 +263,7 @@ describe("PantryPanel", () => {
     const create = vi.fn().mockResolvedValue({});
     createMock.mockReturnValue(castMutation(create));
     const host = makeFakeHost();
-    renderWithHost(<PantryPanel workspaceId="space-1" />, host);
+    renderWithHost(<><PantryPanel workspaceId="space-1" /><ToastHost /></>, host);
 
     expect(screen.getByText(/Без сети/)).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Что дома"), { target: { value: "кефир" } });
@@ -238,15 +283,15 @@ describe("PantryPanel", () => {
     const update = vi.fn().mockResolvedValue({});
     updateMock.mockReturnValue(castMutation(update));
     const host = makeFakeHost();
-    renderWithHost(<PantryPanel workspaceId="space-1" />, host);
+    renderWithHost(<><PantryPanel workspaceId="space-1" /><ToastHost /></>, host);
 
     pantryMock.mockReturnValue(castQuery({ items: [item({ id: "p1", name: "Молоко", level: "have" })] }));
     // Re-render with the row while offline: the queue collects the mark.
-    renderWithHost(<PantryPanel workspaceId="space-1" />, makeFakeHost());
+    renderWithHost(<><PantryPanel workspaceId="space-1" /><ToastHost /></>, makeFakeHost());
 
     const lowButtons = screen.getAllByRole("button", { name: /Отметка: Есть/ });
     fireEvent.click(lowButtons[0] as HTMLElement);
-    await waitFor(() => expect(screen.getByText(/Без сети: отметка уйдёт/)).toBeInTheDocument());
+    await waitFor(() => expect(screen.getAllByText(/Без сети: отметка уйдёт/).length).toBeGreaterThan(0));
     expect(await listFoodOps()).toHaveLength(1);
 
     setOnline(true);
@@ -259,7 +304,7 @@ describe("PantryPanel", () => {
     const remove = vi.fn().mockRejectedValue({ code: "row_deleted", message: "row_deleted" });
     removeMock.mockReturnValue(castMutation(remove));
     const host = makeFakeHost();
-    renderWithHost(<PantryPanel workspaceId="space-1" />, host);
+    renderWithHost(<><PantryPanel workspaceId="space-1" /><ToastHost /></>, host);
 
     fireEvent.click(screen.getByRole("button", { name: "Изменить: Молоко" }));
     fireEvent.click(screen.getByRole("button", { name: "Убрать из «Дома»" }));
@@ -271,7 +316,7 @@ describe("PantryPanel", () => {
     const remove = vi.fn().mockResolvedValue({});
     removeMock.mockReturnValue(castMutation(remove));
     const host = makeFakeHost();
-    renderWithHost(<PantryPanel workspaceId="space-1" />, host);
+    renderWithHost(<><PantryPanel workspaceId="space-1" /><ToastHost /></>, host);
 
     fireEvent.click(screen.getByRole("button", { name: "Изменить: Молоко" }));
     fireEvent.click(screen.getByRole("button", { name: "Убрать из «Дома»" }));
@@ -284,14 +329,98 @@ describe("PantryPanel", () => {
   it("renders quantities in Russian format", () => {
     pantryMock.mockReturnValue(castQuery({ items: [item({ name: "Молоко", qty: 1000, unit: "г" })] }));
     const host = makeFakeHost();
-    renderWithHost(<PantryPanel workspaceId="space-1" />, host);
+    renderWithHost(<><PantryPanel workspaceId="space-1" /><ToastHost /></>, host);
     // Russian grouping uses a thin space: «1 000 г».
     expect(screen.getByText(/1\u202f000 г|1 000 г/)).toBeInTheDocument();
   });
 
+  it("adds low or out products to «Купить» from the pantry actions menu", async () => {
+    pantryMock.mockReturnValue(
+      castQuery({
+        items: [
+          item({ id: "p1", name: "Молоко", level: "low", qty: 500, unit: "г" }),
+          item({ id: "p2", name: "Кефир", level: "out", qty: 0, unit: "мл" }),
+        ],
+      }),
+    );
+    const add = vi.fn().mockResolvedValue({});
+    addShoppingMock.mockReturnValue(castMutation(add));
+    const host = makeFakeHost();
+    renderWithHost(<><PantryPanel workspaceId="space-1" /><ToastHost /></>, host);
+
+    fireEvent.click(screen.getByRole("button", { name: "Действия «Дома»" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "В «Купить»: чего мало" }));
+    await waitFor(() => expect(add).toHaveBeenCalledTimes(1));
+    const call = add.mock.calls[0]?.[0] as { body: { items: Array<Record<string, unknown>> } };
+    expect(call.body.items).toHaveLength(1);
+    expect(call.body.items[0]).toMatchObject({ name: "Молоко", qty: 500, unit: "г" });
+
+    fireEvent.click(screen.getByRole("button", { name: "Действия «Дома»" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "В «Купить»: чего нет" }));
+    await waitFor(() => expect(add).toHaveBeenCalledTimes(2));
+    const outCall = add.mock.calls[1]?.[0] as { body: { items: Array<Record<string, unknown>> } };
+    expect(outCall.body.items[0]).toMatchObject({ name: "Кефир" });
+    expect(outCall.body.items[0]).not.toHaveProperty("qty");
+  });
+
+  it("asks per conflicting product whether to merge or add on top", async () => {
+    pantryMock.mockReturnValue(castQuery({ items: [item({ id: "p1", name: "Молоко", level: "low" })] }));
+    shoppingMock.mockReturnValue(
+      castQuery({
+        week: "2026-12-14",
+        lines: [{ product_key: "ing:ing-1", manual: [], sources: [] }],
+      }),
+    );
+    const add = vi.fn().mockResolvedValue({});
+    addShoppingMock.mockReturnValue(castMutation(add));
+    const host = makeFakeHost();
+    renderWithHost(<><PantryPanel workspaceId="space-1" /><ToastHost /></>, host);
+
+    fireEvent.click(screen.getByRole("button", { name: "Действия «Дома»" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "В «Купить»: чего мало" }));
+    expect(await screen.findByRole("dialog", { name: "Уже в «Купить»" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Объединить" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Добавить сверху" }));
+    await waitFor(() => expect(add).toHaveBeenCalledTimes(1));
+  });
+
+  it("lists several conflicting products and resolves them all at once", async () => {
+    pantryMock.mockReturnValue(
+      castQuery({
+        items: [
+          item({ id: "p1", name: "Молоко", level: "low" }),
+          item({ id: "p2", name: "Хлеб", level: "low" }),
+        ],
+      }),
+    );
+    shoppingMock.mockReturnValue(
+      castQuery({
+        week: "2026-12-14",
+        lines: [
+          { product_key: "ing:ing-1", name: "Молоко", manual: [], sources: [] },
+          { product_key: "name:хлеб", name: "Хлеб", manual: [], sources: [] },
+        ],
+      }),
+    );
+    const add = vi.fn().mockResolvedValue({});
+    addShoppingMock.mockReturnValue(castMutation(add));
+    const host = makeFakeHost();
+    renderWithHost(<><PantryPanel workspaceId="space-1" /><ToastHost /></>, host);
+
+    fireEvent.click(screen.getByRole("button", { name: "Действия «Дома»" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "В «Купить»: чего мало" }));
+    const dialog = await screen.findByRole("dialog", { name: "Уже в «Купить»" });
+    expect(within(dialog).getByRole("button", { name: "Объединить: Молоко" })).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Добавить сверху: Хлеб" })).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Добавить всё" }));
+    await waitFor(() => expect(add).toHaveBeenCalledTimes(1));
+    const call = add.mock.calls[0]?.[0] as { body: { items: Array<Record<string, unknown>> } };
+    expect(call.body.items.map((entry) => entry.name)).toEqual(["Молоко", "Хлеб"]);
+  });
+
   it("leaves receipt scanning to the shell FAB: no scan button inside «Дома»", () => {
     const host = makeFakeHost();
-    renderWithHost(<PantryPanel workspaceId="space-1" />, host);
+    renderWithHost(<><PantryPanel workspaceId="space-1" /><ToastHost /></>, host);
 
     expect(screen.queryByRole("button", { name: /Сканировать чек/ })).not.toBeInTheDocument();
   });

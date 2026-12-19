@@ -317,7 +317,7 @@ describe("catalog search", () => {
       expect(searchMock).toHaveBeenCalledWith("space-1", expect.objectContaining({ labels: "low_fat" }), true),
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "Избранное" }));
+    fireEvent.click(screen.getByRole("button", { name: "Избранные" }));
     await waitFor(() =>
       expect(searchMock).toHaveBeenCalledWith("space-1", expect.objectContaining({ favorites_only: true }), true),
     );
@@ -327,6 +327,15 @@ describe("catalog search", () => {
       expect(searchMock).toHaveBeenCalledWith(
         "space-1",
         expect.objectContaining({ favorites_only: true, rated_by_me: true }),
+        true,
+      ),
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Свои рецепты" }));
+    await waitFor(() =>
+      expect(searchMock).toHaveBeenCalledWith(
+        "space-1",
+        expect.objectContaining({ mine: true }),
         true,
       ),
     );
@@ -550,6 +559,10 @@ describe("recipe card from the catalog", () => {
             unsafe_for: [],
             missing_equipment: [],
             warning: null,
+            kcal: null,
+            protein: null,
+            fat: null,
+            carbs: null,
           },
         ],
         summary: { total: 1, fiber_high: 1, low_fat: 0, fish: 0, legume: 0 },
@@ -611,6 +624,10 @@ describe("recipe card from the catalog", () => {
             unsafe_for: [],
             missing_equipment: [],
             warning: null,
+            kcal: null,
+            protein: null,
+            fat: null,
+            carbs: null,
           },
         ],
         summary: { total: 1, fiber_high: 1, low_fat: 0, fish: 0, legume: 0 },
@@ -653,19 +670,19 @@ describe("recipe card from the catalog", () => {
     );
   });
 
-  it("disables reason and never until the first star", async () => {
+  it("shows reasons only after the first star and keeps «never» disabled before it", async () => {
     const save = vi.fn().mockResolvedValue({});
     vi.mocked(useSetFoodFeedback).mockReturnValue(castMutation(save));
     await openRecipeView(makeCard());
 
-    expect(screen.getByText(/Сначала поставьте оценку/)).toBeInTheDocument();
+    expect(screen.queryByText(/Сначала поставьте оценку/)).not.toBeInTheDocument();
     expect(screen.getByRole("checkbox", { name: "Больше не предлагать" })).toHaveAttribute("aria-disabled", "true");
-    expect(screen.getByRole("button", { name: "Жирно" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Жирно" })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Оценить на 5" }));
     await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
     expect(screen.getByRole("checkbox", { name: "Больше не предлагать" })).not.toHaveAttribute("aria-disabled", "true");
-    expect(screen.getByRole("button", { name: "Жирно" })).not.toBeDisabled();
+    expect(screen.getByRole("button", { name: "Жирно" })).toBeEnabled();
   });
 
   it("toggles the favourite mark", async () => {

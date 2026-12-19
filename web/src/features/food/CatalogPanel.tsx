@@ -3,7 +3,8 @@ import { lazy, Suspense, useEffect, useState } from "react";
 import type { FoodMeal, FoodPlanAlternative, FoodRecipeSummary } from "../../api/client";
 import { describeApiError } from "../../api/errors";
 import { Button, EmptyState, Notice, Skeleton, TextField } from "../../ui/controls";
-import { IconClose } from "../../ui/icons";
+import { useFabAction } from "../../ui/fabs";
+import { IconClose, IconDice } from "../../ui/icons";
 import { Photo } from "../../ui/photo";
 import { cuisineLabel, equipmentLabel, haveLine, importStatusLabel, labelName, proteinLabel, ratingLine, variantsLine } from "./catalog";
 import { useFoodRecipe, useFoodSearch } from "./data";
@@ -33,7 +34,7 @@ function RecipeReviewForm({
   }
   return null;
 }
-import { formatNum } from "./week";
+import { formatNum, leftoverLabel } from "./week";
 
 /** Search filters of the catalogue; empty means "no filter". */
 interface Filters {
@@ -46,6 +47,7 @@ interface Filters {
   showAll: boolean;
   favoritesOnly: boolean;
   ratedByMe: boolean;
+  mine: boolean;
 }
 
 const EMPTY_FILTERS: Filters = {
@@ -58,6 +60,7 @@ const EMPTY_FILTERS: Filters = {
   showAll: false,
   favoritesOnly: false,
   ratedByMe: false,
+  mine: false,
 };
 
 const TIME_OPTIONS = ["15", "30", "45", "60"] as const;
@@ -111,14 +114,65 @@ function mergePages(current: FoodRecipeSummary[], next: FoodRecipeSummary[]): Fo
 export interface CatalogChoose {
   slot: FoodMeal;
   onChoose: (recipeId: string) => void;
+  /** «Впрок»: apply the recipe and plan its leftovers for N following days. */
+  onChooseAhead?: (recipeId: string, leftoverDays: number) => void;
   onOpen: (recipeId: string) => void;
   candidates: FoodPlanAlternative[] | null;
   candidatesError: string | null;
   busy?: boolean;
 }
 
+/** «Выбрать» and the quick «впрок» +1/+2/+3 options right of it. */
+function ChooseActions({
+  title,
+  busy,
+  onChoose,
+  onChooseAhead,
+}: {
+  title: string;
+  busy: boolean;
+  onChoose: () => void;
+  onChooseAhead?: ((days: number) => void) | null;
+}) {
+  return (
+    <span className="food-choose-actions">
+      <Button size="s" disabled={busy} aria-label={`Выбрать: ${title}`} onClick={onChoose}>
+        Выбрать
+      </Button>
+      {onChooseAhead && (
+        <span className="food-choose-ahead" role="group" aria-label={`Впрок: ${title}`}>
+          {[1, 2, 3].map((days) => (
+            <Button
+              key={days}
+              size="s"
+              disabled={busy}
+              aria-label={`${leftoverLabel(days)}: ${title}`}
+              title={leftoverLabel(days)}
+              onClick={() => onChooseAhead(days)}
+            >
+              +{days}
+            </Button>
+          ))}
+        </span>
+      )}
+    </span>
+  );
+}
+
 /** One dish group in the search results, with a thumbnail. */
-function RecipeRow({ item, onOpen, onChoose, busy = false }: { item: FoodRecipeSummary; onOpen: () => void; onChoose?: (() => void) | null; busy?: boolean }) {
+function RecipeRow({
+  item,
+  onOpen,
+  onChoose,
+  onChooseAhead = null,
+  busy = false,
+}: {
+  item: FoodRecipeSummary;
+  onOpen: () => void;
+  onChoose?: (() => void) | null;
+  onChooseAhead?: ((days: number) => void) | null;
+  busy?: boolean;
+}) {
   const meta = [
     ratingLine(item),
     item.total_min !== null && item.total_min !== undefined ? `${formatNum(item.total_min)} мин` : null,
@@ -148,16 +202,26 @@ function RecipeRow({ item, onOpen, onChoose, busy = false }: { item: FoodRecipeS
         </span>
       </button>
       {onChoose && (
-        <Button size="s" disabled={busy} aria-label={`Выбрать: ${item.title}`} onClick={onChoose}>
-          Выбрать
-        </Button>
+        <ChooseActions title={item.title} busy={busy} onChoose={onChoose} onChooseAhead={onChooseAhead} />
       )}
     </li>
   );
 }
 
 /** One planner candidate of a slot in choose mode; tap opens, «Выбрать» applies. */
-function CandidateRow({ item, onOpen, onChoose, busy = false }: { item: FoodPlanAlternative; onOpen: () => void; onChoose: () => void; busy?: boolean }) {
+function CandidateRow({
+  item,
+  onOpen,
+  onChoose,
+  onChooseAhead = null,
+  busy = false,
+}: {
+  item: FoodPlanAlternative;
+  onOpen: () => void;
+  onChoose: () => void;
+  onChooseAhead?: ((days: number) => void) | null;
+  busy?: boolean;
+}) {
   const meta = [
     item.total_min !== null && item.total_min !== undefined ? `${item.total_min} мин` : null,
     proteinLabel(item.protein_kind),
@@ -177,9 +241,7 @@ function CandidateRow({ item, onOpen, onChoose, busy = false }: { item: FoodPlan
           {reasons !== "" && <span className="food-candidate__reasons">{reasons}</span>}
         </span>
       </button>
-      <Button size="s" disabled={busy} aria-label={`Выбрать: ${item.title}`} onClick={onChoose}>
-        Выбрать
-      </Button>
+      <ChooseActions title={item.title} busy={busy} onChoose={onChoose} onChooseAhead={onChooseAhead} />
     </li>
   );
 }
@@ -254,6 +316,8 @@ export function CatalogPanel({ workspaceId, choose = null }: { workspaceId: stri
   const [importing, setImporting] = useState(false);
   const [reviewingId, setReviewingId] = useState<string | null>(null);
 
+  useFabAction(choose === null ? "Новый рецепт" : null, () => setCreating(true));
+
   // The list updates while typing; the request waits 300 ms after a keystroke.
   useEffect(() => {
     const timer = window.setTimeout(() => setDebouncedQ(q.trim()), 300);
@@ -273,6 +337,7 @@ export function CatalogPanel({ workspaceId, choose = null }: { workspaceId: stri
     showAll: filters.showAll,
     favoritesOnly: filters.favoritesOnly,
     ratedByMe: filters.ratedByMe,
+    mine: filters.mine,
     sort: randomSeed !== null ? "random" : null,
     seed: randomSeed,
   });
@@ -298,7 +363,8 @@ export function CatalogPanel({ workspaceId, choose = null }: { workspaceId: stri
     !filters.haveHome &&
     !filters.showAll &&
     !filters.favoritesOnly &&
-    !filters.ratedByMe;
+    !filters.ratedByMe &&
+    !filters.mine;
   const candidatesIdle = choose !== null && debouncedQ === "" && randomSeed === null && filtersArePreset;
   const candidatesLoading = candidatesIdle && choose.candidates === null && choose.candidatesError === null;
   const showCandidates = candidatesIdle && choose.candidates !== null && choose.candidates.length > 0;
@@ -315,6 +381,7 @@ export function CatalogPanel({ workspaceId, choose = null }: { workspaceId: stri
       ...(filters.haveHome ? { have_min: 0.5 } : {}),
       ...(filters.favoritesOnly ? { favorites_only: true } : {}),
       ...(filters.ratedByMe ? { rated_by_me: true } : {}),
+      ...(filters.mine ? { mine: true } : {}),
       ...(randomSeed !== null ? { sort: "random" as const, seed: randomSeed } : {}),
       ...(cursor !== undefined ? { cursor } : {}),
       limit: PAGE_SIZE,
@@ -387,13 +454,26 @@ export function CatalogPanel({ workspaceId, choose = null }: { workspaceId: stri
           </button>
         )}
         {choose !== null && (
-          <Button size="s" className="food-catalog__random" onClick={shuffleRandom}>
-            ↻ Случайные
+          <Button
+            size="s"
+            className="food-catalog__random"
+            aria-label="Случайные рецепты"
+            title="Случайные рецепты"
+            onClick={shuffleRandom}
+          >
+            <IconDice size={18} aria-hidden="true" />
           </Button>
         )}
       </form>
 
       <div className="food-filters" role="group" aria-label="Фильтры">
+        {choose === null && (
+          <>
+            <ToggleChip label="Свои рецепты" pressed={filters.mine} onChange={(pressed) => update({ mine: pressed })} />
+            <ToggleChip label="Избранные" pressed={filters.favoritesOnly} onChange={(pressed) => update({ favoritesOnly: pressed })} />
+            <ToggleChip label="Оценённые мной" pressed={filters.ratedByMe} onChange={(pressed) => update({ ratedByMe: pressed })} />
+          </>
+        )}
         {choose !== null && mealFilters}
         {timeFilters}
         {choose === null && mealFilters}
@@ -410,9 +490,14 @@ export function CatalogPanel({ workspaceId, choose = null }: { workspaceId: stri
             </option>
           ))}
         </select>
+        {choose !== null && (
+          <>
+            <ToggleChip label="Свои рецепты" pressed={filters.mine} onChange={(pressed) => update({ mine: pressed })} />
+            <ToggleChip label="Избранные" pressed={filters.favoritesOnly} onChange={(pressed) => update({ favoritesOnly: pressed })} />
+            <ToggleChip label="Оценённые мной" pressed={filters.ratedByMe} onChange={(pressed) => update({ ratedByMe: pressed })} />
+          </>
+        )}
         <ToggleChip label="Много клетчатки" pressed={filters.fiberHigh} onChange={(pressed) => update({ fiberHigh: pressed })} />
-        <ToggleChip label="Избранное" pressed={filters.favoritesOnly} onChange={(pressed) => update({ favoritesOnly: pressed })} />
-        <ToggleChip label="Оценённые мной" pressed={filters.ratedByMe} onChange={(pressed) => update({ ratedByMe: pressed })} />
         <ToggleChip label="Нежирное" pressed={filters.lowFat} onChange={(pressed) => update({ lowFat: pressed })} />
         <ToggleChip label="Есть дома" pressed={filters.haveHome} onChange={(pressed) => update({ haveHome: pressed })} />
         <ToggleChip label="Показать все" pressed={filters.showAll} onChange={(pressed) => update({ showAll: pressed })} />
@@ -446,6 +531,7 @@ export function CatalogPanel({ workspaceId, choose = null }: { workspaceId: stri
               busy={choose.busy === true}
               onOpen={() => choose.onOpen(item.recipe_id)}
               onChoose={() => choose.onChoose(item.recipe_id)}
+              onChooseAhead={choose.onChooseAhead ? (days) => choose.onChooseAhead?.(item.recipe_id, days) : null}
             />
           ))}
         </ul>
@@ -480,6 +566,7 @@ export function CatalogPanel({ workspaceId, choose = null }: { workspaceId: stri
                     : openRecipe(item.id)
               }
               onChoose={choose ? () => choose.onChoose(item.id) : null}
+              onChooseAhead={choose?.onChooseAhead ? (days) => choose.onChooseAhead?.(item.id, days) : null}
             />
           ))}
         </ul>
@@ -493,9 +580,6 @@ export function CatalogPanel({ workspaceId, choose = null }: { workspaceId: stri
 
       {choose === null && (
         <div className="food-catalog__foot">
-          <Button size="s" onClick={() => setCreating(true)}>
-            Новый рецепт
-          </Button>
           <Button size="s" onClick={() => setImporting(true)}>
             Из ссылки
           </Button>

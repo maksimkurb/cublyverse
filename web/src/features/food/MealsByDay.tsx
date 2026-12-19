@@ -6,7 +6,7 @@ import { mealLabel } from "./week";
  * Per-day meal schedule editor: seven compact rows (Monday..Sunday), each
  * a button-group of Завтрак/Обед/Ужин toggles. Snack is not scheduled
  * here — it is placed on demand from the week screen. An empty row is a
- * day off («выходной»).
+ * day off; it stays visually empty without an extra label.
  */
 export function MealsByDayEditor({
   value,
@@ -38,7 +38,6 @@ export function MealsByDayEditor({
               );
             })}
           </div>
-          {meals.length === 0 && <span className="food-mealsday__off">выходной</span>}
         </div>
       ))}
     </div>

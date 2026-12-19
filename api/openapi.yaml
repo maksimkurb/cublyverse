@@ -3653,6 +3653,12 @@ paths:
           description: "`true` keeps only recipes the caller has rated with stars (a feedback row of the caller with non-null stars)."
           schema:
             type: boolean
+        - name: mine
+          in: query
+          required: false
+          description: "`true` keeps only recipes of the space itself (hand-written and imported own recipes, `workspace_id` of the space), without the shared catalogue."
+          schema:
+            type: boolean
         - name: have_min
           in: query
           required: false
@@ -6861,6 +6867,7 @@ components:
       required:
         - recipe_id
         - title
+        - day
       properties:
         recipe_id:
           type: string
@@ -6868,6 +6875,10 @@ components:
         title:
           type: string
           description: Title of the dish as it stands in the plan.
+        day:
+          type: string
+          format: date
+          description: Calendar day of the plan entry that needs the product (`YYYY-MM-DD`).
 
     FoodShoppingManualPart:
       type: object
@@ -8356,6 +8367,10 @@ components:
         - missing_equipment
         - warning
         - photo
+        - kcal
+        - protein
+        - fat
+        - carbs
         - alternatives
       properties:
         id:
@@ -8418,6 +8433,26 @@ components:
             placeholder for a catalogue recipe without a stored photo, a
             signed imageproxy address for a stored photo, `null` for a space
             recipe without one or a deleted recipe.
+        kcal:
+          type: number
+          format: double
+          nullable: true
+          description: Energy per portion of the dish; `null` when unknown or the recipe is gone.
+        protein:
+          type: number
+          format: double
+          nullable: true
+          description: Protein per portion in grams; `null` when unknown or the recipe is gone.
+        fat:
+          type: number
+          format: double
+          nullable: true
+          description: Fat per portion in grams; `null` when unknown or the recipe is gone.
+        carbs:
+          type: number
+          format: double
+          nullable: true
+          description: Carbohydrates per portion in grams; `null` when unknown or the recipe is gone.
         alternatives:
           type: array
           maxItems: 2

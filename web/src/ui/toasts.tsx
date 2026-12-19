@@ -3,10 +3,11 @@ import { useSyncExternalStore } from "react";
 /**
  * Shared toast system (WebApp rework, item 5): short confirmations ride at
  * the bottom of the screen, above the tab bar and clear of the safe area,
- * like Sonner. Toasts stack, auto-dismiss, swipe away (touch) and announce
- * through `aria-live`. Anything that needs an action (retry, undo, copy)
- * carries a button and stays longer; errors that need a decision stay inline
- * as `Notice` instead.
+ * like Sonner. The stack ignores the right FAB column (narrowed on phones via
+ * CSS) instead of floating above it. Toasts stack, auto-dismiss, swipe away
+ * (touch) and announce through `aria-live`. Anything that needs an action
+ * (retry, undo, copy) carries a button and stays longer; errors that need a
+ * decision stay inline as `Notice` instead.
  */
 
 export interface ToastAction {

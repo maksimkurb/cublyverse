@@ -2,6 +2,7 @@ import { z } from "zod";
 import { Catalog } from "@a2ui/web_core";
 import { createComponentImplementation, useA2uiSurface, type ReactA2uiComponentProps } from "@a2ui/react";
 import { Button } from "../../../ui/controls";
+import { IconEdit } from "../../../ui/icons";
 
 const TextApi = {
   name: "Text",
@@ -14,6 +15,16 @@ const TextApi = {
 
 const ColumnApi = {
   name: "Column",
+  schema: z.object({
+    children: z.array(z.string()),
+    justify: z.string().optional(),
+    align: z.string().optional(),
+    weight: z.number().optional(),
+  }),
+};
+
+const RowApi = {
+  name: "Row",
   schema: z.object({
     children: z.array(z.string()),
     justify: z.string().optional(),
@@ -57,7 +68,15 @@ function TextComponent({ props }: ReactA2uiComponentProps<z.infer<typeof TextApi
 
 function ColumnComponent({ props, buildChild }: ReactA2uiComponentProps<z.infer<typeof ColumnApi.schema>>) {
   return (
-    <div className="food-a2ui__column" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+    <div className="food-a2ui__column">
+      {props.children.map((id: string) => buildChild(id))}
+    </div>
+  );
+}
+
+function RowComponent({ props, buildChild }: ReactA2uiComponentProps<z.infer<typeof RowApi.schema>>) {
+  return (
+    <div className="food-a2ui__row">
       {props.children.map((id: string) => buildChild(id))}
     </div>
   );
@@ -80,10 +99,22 @@ function ButtonComponent({ props, buildChild, context }: ReactA2uiComponentProps
   };
 
   const variant = props.variant === "primary" ? "primary" : "outline";
+  const isEdit = props.action?.event?.context?.action === "edit";
+  const editLabel =
+    typeof props.action?.event?.userMessage === "string" && props.action.event.userMessage !== ""
+      ? props.action.event.userMessage
+      : "Редактировать";
 
   return (
-    <Button variant={variant} size="s" onClick={handleClick} className="food-a2ui__button">
-      {buildChild(props.child)}
+    <Button
+      variant={variant}
+      size="s"
+      onClick={handleClick}
+      className={isEdit ? "food-a2ui__button food-a2ui__button--icon" : "food-a2ui__button"}
+      aria-label={isEdit ? editLabel : undefined}
+      title={isEdit ? editLabel : undefined}
+    >
+      {isEdit ? <IconEdit size={16} aria-hidden="true" /> : buildChild(props.child)}
     </Button>
   );
 }
@@ -94,6 +125,7 @@ export const foodCatalog = new Catalog(
   [
     createComponentImplementation(TextApi, TextComponent as unknown as Parameters<typeof createComponentImplementation>[1]),
     createComponentImplementation(ColumnApi, ColumnComponent as unknown as Parameters<typeof createComponentImplementation>[1]),
+    createComponentImplementation(RowApi, RowComponent as unknown as Parameters<typeof createComponentImplementation>[1]),
     createComponentImplementation(CardApi, CardComponent as unknown as Parameters<typeof createComponentImplementation>[1]),
     createComponentImplementation(ButtonApi, ButtonComponent as unknown as Parameters<typeof createComponentImplementation>[1]),
   ],

@@ -5,6 +5,7 @@ import { describeApiError } from "../../api/errors";
 import { useHost } from "../../host/HostContext";
 import { usePageTitle } from "../../router/router";
 import { Button, EmptyState, Notice, Segmented, SelectField, Switch } from "../../ui/controls";
+import { useFabAction } from "../../ui/fabs";
 import { IconEdit, IconPlus } from "../../ui/icons";
 import { useCurrentWorkspace } from "../workspaces/selection";
 import { SpaceButton, SpaceState } from "../workspaces/SpaceBar";
@@ -81,6 +82,7 @@ function StockRow({
   onEdit: (entry: CraftStockEntry) => void;
 }) {
   const name = entry.item.name;
+  const low = entry.qty <= LOW_STOCK_MAX;
   return (
     <li className="card craft-row stock-row">
       <Swatch item={entry.item} zoomable />
@@ -92,7 +94,10 @@ function StockRow({
         {showColor && <ColorTag item={entry.item} />}
         {entry.notes && <span className="craft-row__notes">{entry.notes}</span>}
       </div>
-      <span className="craft-qty">{qtyLabel(entry)}</span>
+      <span className="craft-row__qty">
+        <span className="craft-qty">{qtyLabel(entry)}</span>
+        {low && <span className="badge badge--low">мало</span>}
+      </span>
       <button type="button" className="cv-iconbtn" aria-label={`Изменить остаток: ${name}`} title="Изменить остаток" onClick={() => onEdit(entry)}>
         <IconEdit />
       </button>
@@ -111,6 +116,8 @@ function InventoryPanel({ workspaceId }: { workspaceId: string }) {
   const [editing, setEditing] = useState<CraftStockEntry | null>(null);
   const [addOpen, setAddOpen] = useState(false);
 
+  useFabAction("Добавить в запасы", () => setAddOpen(true));
+
   const query = useCraftInventory(workspaceId, {
     q,
     color,
@@ -125,12 +132,7 @@ function InventoryPanel({ workspaceId }: { workspaceId: string }) {
   return (
     <section className="page__section" aria-label="Запасы">
       <div className="craft-filters">
-        <SearchBar search={search}>
-          <Button variant="primary" className="craft-toolbar__add" aria-label="Добавить в запасы" onClick={() => setAddOpen(true)}>
-            <IconPlus />
-            <span className="craft-toolbar__label">Добавить</span>
-          </Button>
-        </SearchBar>
+        <SearchBar search={search} />
         <CraftFilters workspaceId={workspaceId} category={category} manufacturer={manufacturer} onCategory={setCategory} onManufacturer={setManufacturer} />
       </div>
 
@@ -257,6 +259,8 @@ function CatalogPanel({ workspaceId }: { workspaceId: string }) {
   const [linking, setLinking] = useState<CraftItem | null>(null);
   const [adding, setAdding] = useState<CraftItem | null>(null);
 
+  useFabAction("Новая позиция", () => setCreateOpen(true));
+
   const query = useCraftCatalog(workspaceId, {
     q,
     color,
@@ -284,12 +288,7 @@ function CatalogPanel({ workspaceId }: { workspaceId: string }) {
   return (
     <section className="page__section" aria-label="Каталог">
       <div className="craft-filters">
-        <SearchBar search={search}>
-          <Button variant="primary" className="craft-toolbar__add" aria-label="Новая позиция" onClick={() => setCreateOpen(true)}>
-            <IconPlus />
-            <span className="craft-toolbar__label">Новая</span>
-          </Button>
-        </SearchBar>
+        <SearchBar search={search} />
         <CraftFilters workspaceId={workspaceId} category={category} manufacturer={manufacturer} onCategory={setCategory} onManufacturer={setManufacturer} />
       </div>
 
@@ -358,8 +357,11 @@ export default function CraftScreen() {
 
   return (
     <div className="page">
-      <header className="page__head page__head--bar">
-        <h1 className="page__title">Склад</h1>
+      <header className="page__head page__head--app page__head--bar">
+        <div className="page__head-title">
+          <span className="page__head-mark" aria-hidden="true" />
+          <h1 className="page__title">Склад</h1>
+        </div>
         <SpaceButton app="warehouse" space={space} />
         {current && <WarehouseSettings key={`settings-${current.id}`} workspaceId={current.id} />}
       </header>

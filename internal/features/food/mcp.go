@@ -160,6 +160,7 @@ type foodRecipeSearchInput struct {
 	HaveMin            *float64 `json:"have_min,omitempty" jsonschema:"доля продуктов «есть дома» от 0 до 1; пусто — без фильтра"`
 	FavoritesOnly      bool     `json:"favorites_only,omitempty" jsonschema:"только избранное пространства"`
 	RatedByMe          bool     `json:"rated_by_me,omitempty" jsonschema:"только рецепты, которые вызывающий оценил звёздами"`
+	Mine               bool     `json:"mine,omitempty" jsonschema:"только свои рецепты пространства, без общего каталога"`
 	Cursor             string   `json:"cursor,omitempty" jsonschema:"курсор следующей страницы из прошлого ответа; пусто — первая страница"`
 	Limit              int      `json:"limit,omitempty" jsonschema:"размер страницы 1..50, по умолчанию 20"`
 }
@@ -679,7 +680,7 @@ func (f *Feature) mcpRecipeSearch(ctx context.Context, _ *mcp.CallToolRequest, i
 		FiberMin: in.FiberMin, FiberMax: in.FiberMax, ProteinMin: in.ProteinMin, ProteinMax: in.ProteinMax,
 		KcalMin: in.KcalMin, KcalMax: in.KcalMax,
 		ShowAllEquipment: in.ShowAllEquipment, HaveMin: in.HaveMin,
-		FavoritesOnly: in.FavoritesOnly, RatedByMe: in.RatedByMe,
+		FavoritesOnly: in.FavoritesOnly, RatedByMe: in.RatedByMe, Mine: in.Mine,
 		Cursor: strings.TrimSpace(in.Cursor), Limit: limit,
 	})
 	if err != nil {

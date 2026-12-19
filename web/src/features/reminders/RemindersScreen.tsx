@@ -6,7 +6,8 @@ import { useAuth } from "../../auth/AuthProvider";
 import { useHost } from "../../host/HostContext";
 import { usePageTitle } from "../../router/router";
 import { Button, EmptyState, Notice, Segmented, Switch } from "../../ui/controls";
-import { IconCheck, IconPlus } from "../../ui/icons";
+import { useFabAction } from "../../ui/fabs";
+import { IconCheck } from "../../ui/icons";
 import { SpaceButton, SpaceState } from "../workspaces/SpaceBar";
 import { useCurrentWorkspace } from "../workspaces/selection";
 import { ReminderEditor } from "./ReminderEditor";
@@ -98,12 +99,19 @@ export default function RemindersScreen() {
     optimistic[reminder.id] === undefined ? reminder : { ...reminder, enabled: optimistic[reminder.id] },
   );
   const pending = reminders.filter((reminder) => reminder.active_occurrence);
+  // One hero for what waits for a confirmation; the rest stay in the list
+  // (with their pending status) rather than repeating the same hero.
+  const hero = pending[0] ?? null;
   const visible =
     filter === "all"
       ? reminders
       : reminders.filter((reminder) =>
           filter === "once" ? reminder.schedule_kind === "once" : reminder.schedule_kind !== "once",
         );
+  const list = visible.filter((reminder) => reminder.id !== hero?.id);
+
+  const openCreate = () => setEditor({ mode: "create" });
+  useFabAction(spaceId ? "Новое напоминание" : null, openCreate);
 
   async function toggle(reminder: Reminder, enabled: boolean) {
     if (toggling[reminder.id]) {
@@ -148,32 +156,34 @@ export default function RemindersScreen() {
   }
 
   return (
-    <div className="page">
-      <header className="page__head page__head--bar">
-        <h1 className="page__title">Напоминания</h1>
+    <div className="page page--reminders">
+      <header className="page__head page__head--app page__head--bar">
+        <div className="page__head-title">
+          <span className="page__head-mark" aria-hidden="true" />
+          <h1 className="page__title">Напоминания</h1>
+        </div>
         <SpaceButton app="reminders" space={space} />
-        <Button variant="primary" className="craft-toolbar__add" aria-label="Новое напоминание" disabled={!spaceId} onClick={() => setEditor({ mode: "create" })}>
-          <IconPlus />
-          <span className="craft-toolbar__label">Новое</span>
-        </Button>
       </header>
 
       <SpaceState app="reminders" space={space} />
 
-      {pending.map((reminder) => (
-        <section className="pending" key={reminder.id} aria-label={`Ждёт отметки: ${reminder.message}`}>
+      {hero && (
+        <section className="pending pending--hero" key={hero.id} aria-label={`Ждёт отметки: ${hero.message}`}>
           <div className="pending__meta">
             <span className="cv-eyebrow">Ждёт отметки</span>
-            <span className="cv-mono">{reminder.time}</span>
+            <span className="cv-mono pending__time">{hero.time}</span>
           </div>
-          <p className="pending__title">{reminder.message}</p>
+          <p className="pending__title">{hero.message}</p>
           <p className="pending__text">Бот напоминает в чате, пока не отметишь.</p>
-          <Button variant="solid" block loading={completing === reminder.id} onClick={() => void markDone(reminder)}>
-            <IconCheck className="pending__check" />
-            Выполнено
-          </Button>
+          <div className="pending__actions">
+            <Button variant="solid" loading={completing === hero.id} onClick={() => void markDone(hero)}>
+              <IconCheck className="pending__check" />
+              Выполнено
+            </Button>
+            <ScheduleChips reminder={hero} />
+          </div>
         </section>
-      ))}
+      )}
 
       {spaceId && query.isPending && (
         <p className="page__state" role="status">
@@ -195,13 +205,23 @@ export default function RemindersScreen() {
       )}
 
       {reminders.length > 0 && (
-        <>
-          <Segmented label="Фильтр по расписанию" value={filter} options={FILTERS} onChange={setFilter} />
+        <section className="bento bento--reminders" aria-label="Напоминания">
+          <div className="bento__full">
+            <Segmented label="Фильтр по расписанию" value={filter} options={FILTERS} onChange={setFilter} />
+          </div>
 
-          {visible.length === 0 && <p className="page__state">С таким расписанием напоминаний нет.</p>}
+          {list.length === 0 && (
+            <p className="page__state bento__full">
+              {filter === "all"
+                ? hero
+                  ? "Других напоминаний нет."
+                  : "Список пуст."
+                : "С таким расписанием напоминаний нет."}
+            </p>
+          )}
 
-          <ul className="card-list">
-            {visible.map((reminder) => (
+          <ul className="card-list bento__full">
+            {list.map((reminder) => (
               <li className={reminder.enabled ? "card reminder" : "card reminder reminder--off"} key={reminder.id}>
                 <button
                   type="button"
@@ -230,7 +250,7 @@ export default function RemindersScreen() {
               </li>
             ))}
           </ul>
-        </>
+        </section>
       )}
 
       {editor && (

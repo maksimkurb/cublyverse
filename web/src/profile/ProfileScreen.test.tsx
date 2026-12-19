@@ -21,6 +21,9 @@ vi.mock("../auth/AuthProvider", async (importOriginal) => {
   return { ...actual, useAuth: () => ({ user, host: makeFakeHost(), updateUser, signOut: vi.fn() }) };
 });
 vi.mock("../features/tokens/TokensSection", () => ({ default: () => null }));
+vi.mock("../features/workspaces/data", () => ({
+  useWorkspacesQuery: () => ({ data: [], isPending: false, isError: false, isSuccess: true }),
+}));
 
 describe("ProfileScreen", () => {
   it("changes where reminders are delivered", async () => {

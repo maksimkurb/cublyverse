@@ -36,7 +36,7 @@ export function RecipeView({
   entry?: FoodPlanEntry | null;
   /** Replacement flow: the primary button applies the dish to the slot. */
   chooseLabel?: string | null;
-  onChoose?: ((recipeId: string) => void) | null;
+  onChoose?: ((recipeId: string, leftoverDays: number) => void) | null;
   onClose: () => void;
 }) {
   useHostBackButton(onClose);
@@ -68,7 +68,7 @@ export function RecipeView({
           onClose={onClose}
           primaryCook
           chooseLabel={chooseLabel}
-          onChoose={onChoose ? () => onChoose(recipeId) : null}
+          onChoose={onChoose ? (days) => onChoose(recipeId, days) : null}
           onTitle={setTitle}
         />
       </div>

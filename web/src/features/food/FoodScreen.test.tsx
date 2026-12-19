@@ -25,7 +25,7 @@ import {
   useSwapFoodPlanSlot,
   useFoodWriteoff,
 } from "./data";
-import { currentMonday, weekRangeLabel, zonedToday } from "./week";
+import { currentMonday, dayHeading, weekRangeLabel, zonedToday } from "./week";
 import FoodScreen, { shoppingWeekFromQuery } from "./FoodScreen";
 
 vi.mock("./data", async (importOriginal) => {
@@ -201,6 +201,10 @@ function makeEntry(overrides: Partial<FoodPlanEntry> = {}): FoodPlanEntry {
     missing_equipment: [],
     warning: null,
     photo: null,
+    kcal: null,
+    protein: null,
+    fat: null,
+    carbs: null,
     alternatives: [],
     ...overrides,
   };
@@ -428,7 +432,7 @@ describe("FoodScreen week", () => {
     expect(screen.queryByRole("button", { name: "Открыть рецепт: Ужин: Борщ" })).not.toBeInTheDocument();
 
     // «Варим ещё на N дней» still applies to the new dish.
-    fireEvent.click(screen.getByRole("button", { name: "Варим ещё на 2 дня" }));
+    fireEvent.click(screen.getByRole("button", { name: "Варим ещё на 2 дня: Щи" }));
     fireEvent.click(screen.getByRole("button", { name: "Выбрать: Щи" }));
     await waitFor(() =>
       expect(apply).toHaveBeenCalledWith({
@@ -455,7 +459,9 @@ describe("FoodScreen week", () => {
     swapMock.mockReturnValue(castMutation(swap));
     renderScreen();
 
-    expect(screen.getAllByRole("button", { name: /^Карточка \d из 3$/ })).toHaveLength(3);
+    expect(screen.queryByRole("button", { name: /^Карточка \d+ из/ })).not.toBeInTheDocument();
+    expect(document.querySelector(".food-swipe__dots")).toBeNull();
+    expect(document.querySelectorAll(".food-swipe__track .food-swipe__card")).toHaveLength(3);
     expect(screen.getByRole("button", { name: "Открыть вариант: Щи" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Заменить на: Щи" }));
     await waitFor(() =>
@@ -467,18 +473,14 @@ describe("FoodScreen week", () => {
     expect(screen.getByRole("button", { name: "Заменить на: Плов" })).toBeInTheDocument();
   });
 
-  it("shows the «Что изменить?» field with a voice button on the week screen", async () => {
+  it("uses the shared microphone FAB instead of an inline «Что изменить?» row", () => {
     voiceHoisted.available = true;
     planMock.mockReturnValue(castQuery(makePlan([makeEntry()])));
     renderScreen();
 
-    const field = screen.getByLabelText("Что изменить в плане?");
-    expect(field).toHaveAttribute("placeholder", "Что изменить? Например: убери гречку в среду");
-    const ask = screen.getByRole("button", { name: "Спросить" });
-    expect(ask).toBeDisabled();
-    fireEvent.change(field, { target: { value: "убери гречку в среду" } });
-    expect(ask).not.toBeDisabled();
-    expect(screen.getByRole("button", { name: "Сказать голосом" })).toBeInTheDocument();
+    expect(screen.queryByLabelText("Что изменить в плане?")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Спросить" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Сказать голосом" })).not.toBeInTheDocument();
   });
 
   it("returns from the replace search to the week with the back button", async () => {
@@ -505,6 +507,7 @@ describe("FoodScreen week", () => {
     renderScreen();
 
     fireEvent.click(screen.getByRole("button", { name: /Перекус/ }));
+    expect(await screen.findByRole("heading", { name: "Добавить: перекус" })).toBeInTheDocument();
     await waitFor(() => expect(screen.getByText("Щи")).toBeInTheDocument());
     expect(suggest).toHaveBeenCalledWith({
       params: { path: { id: "space-1", day: TODAY, slot: "snack" } },
@@ -645,17 +648,29 @@ describe("FoodScreen week", () => {
     expect(screen.queryByLabelText("Что изменить в плане?")).not.toBeInTheDocument();
   });
 
-  it("keeps «Сегодня» as the only week-menu item away from the current week", async () => {
+  it("puts a «Сегодня» button above the dates when away from the current week", async () => {
     planMock.mockReturnValue(castQuery(makePlan([makeEntry()])));
     renderScreen();
 
+    expect(screen.queryByRole("button", { name: "Сегодня" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Действия недели" })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Следующая неделя" }));
-    fireEvent.click(screen.getByRole("button", { name: "Действия недели" }));
-    const list = screen.getByRole("menu");
-    expect(within(list).getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Сегодня"]);
+    const today = screen.getByRole("button", { name: "Сегодня" });
+    expect(today.closest(".food-week__top")).not.toBeNull();
 
-    fireEvent.click(within(list).getByRole("menuitem", { name: "Сегодня" }));
-    await waitFor(() => expect(screen.queryByRole("button", { name: "Действия недели" })).not.toBeInTheDocument());
+    fireEvent.click(today);
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Сегодня" })).not.toBeInTheDocument());
+  });
+
+  it("highlights only today in the day strip without changing day typography", async () => {
+    planMock.mockReturnValue(castQuery(makePlan([makeEntry()])));
+    renderScreen();
+
+    const days = await screen.findByRole("group", { name: "Дни недели" });
+    const all = within(days).getAllByRole("button");
+    const marked = all.filter((day) => day.getAttribute("data-today") === "true");
+    expect(marked).toHaveLength(1);
+    expect(marked[0]).toHaveAccessibleName(new RegExp(dayHeading(TODAY)));
   });
 
   it("posts the protein and light presets from the rebuild sheet", async () => {
@@ -720,6 +735,34 @@ describe("FoodScreen week", () => {
     fireEvent.click(screen.getByRole("button", { name: "Назад" }));
     await waitFor(() => expect(window.location.pathname).toBe("/app/food"));
     expect(screen.getByRole("button", { name: "Открыть рецепт: Ужин: Борщ" })).toBeInTheDocument();
+  });
+
+  it("shows every meal slot one under another without pulling one out as a hero", () => {
+    window.history.pushState(null, "", "/app/food");
+    planMock.mockReturnValue(
+      castQuery(
+        makePlan([
+          makeEntry({ slot: "breakfast", title: "Овсянка" }),
+          makeEntry({ slot: "dinner", title: "Борщ" }),
+        ]),
+      ),
+    );
+    renderScreen();
+
+    expect(screen.queryByRole("region", { name: "Сегодня: Овсянка" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Открыть рецепт: Завтрак: Овсянка" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Открыть рецепт: Ужин: Борщ" })).toBeInTheDocument();
+    const mealsList = screen.getByRole("list", { name: "Приёмы пищи" });
+    expect(mealsList).toHaveClass("food-meals");
+  });
+
+  it("keeps recipe thumbnails out of the day strip", () => {
+    window.history.pushState(null, "", "/app/food");
+    planMock.mockReturnValue(castQuery(makePlan([makeEntry()])));
+    renderScreen();
+
+    expect(screen.queryByRole("button", { name: /Открыть рецепт из недели/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Дни недели" })).toBeInTheDocument();
   });
 
   it("opens the settings from the gear button", async () => {

@@ -1,10 +1,9 @@
 import "fake-indexeddb/auto";
 
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { FoodShoppingLine } from "../../api/client";
-import { api } from "../../api/client";
 import { makeFakeHost } from "../../test/fakeHost";
 import { renderWithHost } from "../../test/render";
 import {
@@ -23,7 +22,7 @@ import {
 import { clearFoodQueueForTests, listFoodOps } from "./offline";
 import { ShoppingPanel } from "./ShoppingPanel";
 import { ToastHost, resetToastsForTests } from "../../ui/toasts";
-import { currentMonday } from "./week";
+import { addWeeksISO, currentMonday } from "./week";
 
 vi.mock("./stream", () => ({
   useFoodStream: () => undefined,
@@ -92,6 +91,12 @@ function castMutation<T>(mutateAsync: ReturnType<typeof vi.fn>): T {
   return { mutateAsync } as unknown as T;
 }
 
+function openEdit(name: string) {
+  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const button = screen.getByRole("button", { name: new RegExp(`^(Куплено|Снять отметку): ${escaped}$`) });
+  fireEvent.contextMenu(button);
+}
+
 function line(overrides: Partial<FoodShoppingLine> = {}): FoodShoppingLine {
   return {
     product_key: "ing:1",
@@ -144,14 +149,7 @@ beforeEach(async () => {
   removeManualMock.mockReturnValue(castMutation(vi.fn().mockResolvedValue({})));
   clearMock.mockReturnValue(castMutation(vi.fn().mockResolvedValue({ cleared: 0 })));
   ingredientsMock.mockReturnValue(castQuery([]));
-  postMock = vi.spyOn(api, "POST").mockImplementation(
-    async () => ({ data: { empty: false, reached: 2, unreached: [], chunks: 1 }, error: undefined }),
-  );
 });
-
-// Network stub of the share endpoint; recreated every test (restoreMocks).
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-let postMock: any;
 
 describe("ShoppingPanel", () => {
   it("groups rows by aisle in the space order", () => {
@@ -169,6 +167,29 @@ describe("ShoppingPanel", () => {
 
     const headings = screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent);
     expect(headings.indexOf("Овощи")).toBeLessThan(headings.indexOf("Прочее"));
+  });
+
+  it("filters shopping rows by name", () => {
+    shoppingMock.mockReturnValue(
+      castQuery({
+        week: WEEK,
+        lines: [
+          line({ product_key: "a", name: "Морковь", aisle: "produce", aisle_name: "Овощи" }),
+          line({ product_key: "b", name: "Хлеб", aisle: "other", aisle_name: "Прочее", qty: 1, unit: "" }),
+        ],
+      }),
+    );
+    const host = makeFakeHost();
+    renderWithHost(<ShoppingPanel workspaceId="space-1" />, host);
+
+    const search = screen.getByRole("searchbox", { name: "Поиск в «Купить»" });
+    fireEvent.change(search, { target: { value: "хле" } });
+    expect(screen.getByText("Хлеб")).toBeInTheDocument();
+    expect(screen.queryByText("Морковь")).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Овощи" })).not.toBeInTheDocument();
+
+    fireEvent.change(search, { target: { value: "нет такого" } });
+    expect(screen.getByText("Ничего не найдено.")).toBeInTheDocument();
   });
 
   it("has no week pager or per-week navigation", () => {
@@ -224,6 +245,26 @@ describe("ShoppingPanel", () => {
     expect(typeof call.body.op_id).toBe("string");
   });
 
+  it("toggles bought by tapping the row and keeps long press for editing", async () => {
+    shoppingMock.mockReturnValue(
+      castQuery({ week: WEEK, lines: [line({ product_key: "ing:1", name: "Морковь" })] }),
+    );
+    const bought = vi.fn().mockResolvedValue({});
+    boughtMock.mockReturnValue(castMutation(bought));
+    const host = makeFakeHost();
+    renderWithHost(<ShoppingPanel workspaceId="space-1" />, host);
+
+    fireEvent.click(screen.getByRole("button", { name: "Куплено: Морковь" }));
+    await waitFor(() =>
+      expect(bought).toHaveBeenCalledWith({
+        params: { path: { id: "space-1", key: "ing:1" } },
+        body: { bought: true, op_id: expect.any(String) },
+      }),
+    );
+    openEdit("Морковь");
+    expect(await screen.findByRole("dialog", { name: "Исправить: Морковь" })).toBeInTheDocument();
+  });
+
   it("toasts «Куплено» with an undo action in the store mode", async () => {
     shoppingMock.mockReturnValue(
       castQuery({
@@ -272,7 +313,7 @@ describe("ShoppingPanel", () => {
     renderWithHost(<ShoppingPanel workspaceId="space-1" />, host);
 
     expect(screen.queryByRole("button", { name: "Действия: Морковь" })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Исправить: Морковь" }));
+    openEdit("Морковь");
     fireEvent.click(screen.getByRole("button", { name: "Убрать из списка" }));
     await waitFor(() => expect(remove).toHaveBeenCalledTimes(1));
     expect(remove.mock.calls[0]?.[0]).toEqual({ params: { path: { id: "space-1", mid: "m1" } } });
@@ -296,6 +337,11 @@ describe("ShoppingPanel", () => {
     const item = screen.getByRole("menuitem", { name: "Добавить всё для рецептов" });
     expect(item.querySelector(".cv-menu__icon")).not.toBeNull();
     fireEvent.click(item);
+    expect(addRecipes).not.toHaveBeenCalled();
+    const dialog = await screen.findByRole("dialog", { name: "Добавить всё для рецептов" });
+    expect(within(dialog).getByRole("button", { name: /Текущая неделя/ })).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: /Следующая неделя/ })).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole("button", { name: /Текущая неделя/ }));
     await waitFor(() => expect(addRecipes).toHaveBeenCalledTimes(1));
     expect(addRecipes.mock.calls[0]?.[0]).toEqual({
       params: { path: { id: "space-1" } },
@@ -304,17 +350,38 @@ describe("ShoppingPanel", () => {
     expect(await screen.findByText("Добавлено в «Купить»: 3.")).toBeInTheDocument();
   });
 
-  it("keeps the week deep link as the target of the recipe action", async () => {
+  it("keeps the week deep link as the target of recipe sources, while the add action asks current or next", async () => {
     const addRecipes = vi.fn().mockResolvedValue({ added: 1, skipped: 0 });
     addRecipesMock.mockReturnValue(castMutation(addRecipes));
     const host = makeFakeHost();
     renderWithHost(<ShoppingPanel workspaceId="space-1" initialWeek="2026-12-21" />, host);
+    expect(shoppingMock).toHaveBeenCalledWith("space-1", "2026-12-21");
 
     fireEvent.click(screen.getByRole("button", { name: "Действия списка" }));
     fireEvent.click(screen.getByRole("menuitem", { name: "Добавить всё для рецептов" }));
+    const dialog = await screen.findByRole("dialog", { name: "Добавить всё для рецептов" });
+    fireEvent.click(within(dialog).getByRole("button", { name: /Следующая неделя/ }));
     await waitFor(() =>
       expect(addRecipes).toHaveBeenCalledWith(
-        expect.objectContaining({ params: { path: { id: "space-1" } }, body: { week: "2026-12-21" } }),
+        expect.objectContaining({ params: { path: { id: "space-1" } }, body: { week: addWeeksISO(WEEK, 1) } }),
+      ),
+    );
+  });
+
+  it("asks for the current or next week when adding recipe products", async () => {
+    const addRecipes = vi.fn().mockResolvedValue({ added: 1, skipped: 0 });
+    addRecipesMock.mockReturnValue(castMutation(addRecipes));
+    const host = makeFakeHost();
+    renderWithHost(<ShoppingPanel workspaceId="space-1" />, host);
+
+    expect(screen.queryByRole("group", { name: "Неделя рецептов" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Действия списка" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Добавить всё для рецептов" }));
+    const dialog = await screen.findByRole("dialog", { name: "Добавить всё для рецептов" });
+    fireEvent.click(within(dialog).getByRole("button", { name: /Следующая неделя/ }));
+    await waitFor(() =>
+      expect(addRecipes).toHaveBeenCalledWith(
+        expect.objectContaining({ body: { week: addWeeksISO(WEEK, 1) } }),
       ),
     );
   });
@@ -327,7 +394,7 @@ describe("ShoppingPanel", () => {
           line({
             name: "Морковь",
             have: "low",
-            sources: [{ recipe_id: "r1", title: "Борщ" }],
+            sources: [{ recipe_id: "r1", title: "Борщ", day: "2026-12-14" }],
           }),
         ],
       }),
@@ -335,8 +402,25 @@ describe("ShoppingPanel", () => {
     const host = makeFakeHost();
     renderWithHost(<ShoppingPanel workspaceId="space-1" />, host);
 
-    expect(screen.getByText(/мало дома/)).toBeInTheDocument();
+    expect(screen.getByText(/мало дома/)).toHaveClass("food-shop__have");
     expect(screen.getByText(/нужно для: Борщ/)).toBeInTheDocument();
+  });
+
+  it("omits «нет дома» and highlights available stock in the at-home color", () => {
+    shoppingMock.mockReturnValue(
+      castQuery({
+        week: WEEK,
+        lines: [
+          line({ product_key: "a", name: "Морковь", have: "none" }),
+          line({ product_key: "b", name: "Свёкла", have: "have" }),
+        ],
+      }),
+    );
+    const host = makeFakeHost();
+    renderWithHost(<ShoppingPanel workspaceId="space-1" />, host);
+
+    expect(screen.queryByText(/нет дома/)).not.toBeInTheDocument();
+    expect(screen.getByText(/есть дома/)).toHaveClass("food-shop__have");
   });
 
   it("returns a hidden row to the list from the edit sheet without a week", async () => {
@@ -350,7 +434,7 @@ describe("ShoppingPanel", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Действия списка" }));
     fireEvent.click(screen.getByRole("menuitemcheckbox", { name: /Показать скрытые/ }));
-    fireEvent.click(screen.getByRole("button", { name: "Исправить: Морковь" }));
+    openEdit("Морковь");
     expect(screen.queryByRole("button", { name: "Скрыть строку" })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Вернуть в список" }));
     await waitFor(() => expect(override).toHaveBeenCalledTimes(1));
@@ -359,27 +443,51 @@ describe("ShoppingPanel", () => {
     expect(call.body).not.toHaveProperty("week");
   });
 
-  it("uses a 100 g step in the edit sheet quantity controls", async () => {
+  it("scales the quantity step in the edit sheet with the current value", async () => {
     shoppingMock.mockReturnValue(castQuery({ week: WEEK, lines: [line({ name: "Морковь", qty: 450, unit: "g" })] }));
     const override = vi.fn().mockResolvedValue({});
     overrideMock.mockReturnValue(castMutation(override));
     const host = makeFakeHost();
     renderWithHost(<ShoppingPanel workspaceId="space-1" />, host);
 
-    fireEvent.click(screen.getByRole("button", { name: "Исправить: Морковь" }));
+    openEdit("Морковь");
     fireEvent.click(screen.getByRole("button", { name: "Больше: Количество" }));
-    expect(screen.getByLabelText("Количество")).toHaveValue("550");
+    expect(screen.getByLabelText("Количество")).toHaveValue("500");
     fireEvent.click(screen.getByRole("button", { name: "Меньше: Количество" }));
-    expect(screen.getByLabelText("Количество")).toHaveValue("450");
+    expect(screen.getByLabelText("Количество")).toHaveValue("400");
     fireEvent.click(screen.getByRole("button", { name: "Больше: Количество" }));
+    expect(screen.getByLabelText("Количество")).toHaveValue("450");
     fireEvent.click(screen.getByRole("button", { name: "Сохранить" }));
     await waitFor(() => expect(override).toHaveBeenCalledTimes(1));
     const call = override.mock.calls[0]?.[0] as { body: { qty: number; unit: string; hidden: boolean; week?: unknown } };
-    expect(call.body).toMatchObject({ qty: 550, unit: "g", hidden: false });
+    expect(call.body).toMatchObject({ qty: 450, unit: "g", hidden: false });
     expect(call.body).not.toHaveProperty("week");
   });
 
-  it("steps manual row parts by unit (100 for grams)", async () => {
+  it("shows the quantity once in the part stepper and deletes only by swipe", () => {
+    shoppingMock.mockReturnValue(
+      castQuery({
+        week: WEEK,
+        lines: [
+          line({
+            name: "Морковь",
+            qty: 450,
+            unit: "г",
+            manual: [{ id: "m1", name: "Морковь", qty: 450, unit: "g", added_by: "u1", added_by_name: "Аня", origin: "manual" }],
+          }),
+        ],
+      }),
+    );
+    const host = makeFakeHost();
+    renderWithHost(<ShoppingPanel workspaceId="space-1" />, host);
+
+    expect(screen.getAllByText("450 г")).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: /Убрать вручную/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Меньше: Морковь" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Больше: Морковь" })).toBeInTheDocument();
+  });
+
+  it("steps manual row parts with a scale based on the current quantity", async () => {
     shoppingMock.mockReturnValue(
       castQuery({
         week: WEEK,
@@ -387,6 +495,11 @@ describe("ShoppingPanel", () => {
           line({
             name: "Морковь",
             manual: [{ id: "m1", name: "Морковь", qty: 450, unit: "g", added_by: "u1", added_by_name: "Аня", origin: "manual" }],
+          }),
+          line({
+            product_key: "ing:2",
+            name: "Кефир",
+            manual: [{ id: "m2", name: "Кефир", qty: 500, unit: "ml", added_by: "u1", added_by_name: "Аня", origin: "manual" }],
           }),
         ],
       }),
@@ -400,7 +513,13 @@ describe("ShoppingPanel", () => {
     await waitFor(() => expect(adjust).toHaveBeenCalledTimes(1));
     expect(adjust.mock.calls[0]?.[0]).toEqual({
       params: { path: { id: "space-1", mid: "m1" } },
-      body: { op_id: expect.any(String), delta: 100 },
+      body: { op_id: expect.any(String), delta: 50 },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Меньше: Кефир" }));
+    await waitFor(() => expect(adjust).toHaveBeenCalledTimes(2));
+    expect(adjust.mock.calls[1]?.[0]).toEqual({
+      params: { path: { id: "space-1", mid: "m2" } },
+      body: { op_id: expect.any(String), delta: -100 },
     });
   });
 
@@ -411,7 +530,7 @@ describe("ShoppingPanel", () => {
         lines: [
           line({
             name: "Морковь",
-            sources: [{ recipe_id: "r1", title: "Борщ" }],
+            sources: [{ recipe_id: "r1", title: "Борщ", day: "2026-12-14" }],
             manual: [
               {
                 id: "m1",
@@ -434,6 +553,38 @@ describe("ShoppingPanel", () => {
     expect(screen.getByText(/Аня/)).toBeInTheDocument();
   });
 
+  it("shows dish and weekday for recipe parts, and author for custom ones", () => {
+    shoppingMock.mockReturnValue(
+      castQuery({
+        week: WEEK,
+        lines: [
+          line({
+            name: "Бульон — 1,5 л",
+            sources: [{ recipe_id: "r1", title: "Щи", day: "2026-12-16" }],
+            manual: [
+              { id: "m1", name: "Бульон", qty: 1.5, unit: "l", added_by: "u1", added_by_name: "Максим", origin: "recipe" },
+            ],
+          }),
+          line({
+            product_key: "name:соль",
+            name: "Соль",
+            qty: 5,
+            unit: "g",
+            manual: [
+              { id: "m2", name: "Соль", qty: 5, unit: "g", added_by: "u1", added_by_name: "Максим", origin: "manual" },
+            ],
+          }),
+        ],
+      }),
+    );
+    const host = makeFakeHost();
+    renderWithHost(<ShoppingPanel workspaceId="space-1" />, host);
+
+    expect(screen.getByText("Для: Щи, ср")).toBeInTheDocument();
+    expect(screen.getByText("Добавил: Максим")).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Бульон" })).toHaveTextContent("1,5 л");
+  });
+
   it("adds a manual row with a client-generated id and no week", async () => {
     const add = vi.fn().mockResolvedValue({});
     addMock.mockReturnValue(castMutation(add));
@@ -450,81 +601,6 @@ describe("ShoppingPanel", () => {
     expect(call.body.items[0]).not.toHaveProperty("week");
   });
 
-  it("shares the list with every member after a confirmation", async () => {
-    shoppingMock.mockReturnValue(
-      castQuery({
-        week: WEEK,
-        lines: [
-          line({ product_key: "milk", name: "молоко", aisle: "dairy", aisle_name: "Молочка", qty: 700, unit: "g" }),
-          line({ product_key: "bread", name: "хлеб", aisle: "other", aisle_name: "Прочее", qty: 1, unit: "" }),
-        ],
-      }),
-    );
-    const host = makeFakeHost();
-    renderWithHost(
-      <>
-        <ShoppingPanel workspaceId="space-1" />
-        <ToastHost />
-      </>,
-      host,
-    );
-
-    fireEvent.click(screen.getByRole("button", { name: "Действия списка" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: "Поделиться списком" }));
-    expect(host.showConfirm).toHaveBeenCalledWith("Отправить список всем участникам?");
-    await waitFor(() => {
-      expect(postMock).toHaveBeenCalledWith(
-        "/workspaces/{id}/food/shopping/share",
-        expect.objectContaining({ params: { path: { id: "space-1" } } }),
-      );
-      expect(postMock.mock.calls[0]?.[1]).not.toHaveProperty("body");
-    });
-    expect(await screen.findByText("Отправлено: 2.")).toBeInTheDocument();
-  });
-
-  it("names the members the list did not reach", async () => {
-    postMock.mockImplementation(
-      async () => ({ data: { empty: false, reached: 1, unreached: ["Аня"], chunks: 2 }, error: undefined }),
-    );
-    const host = makeFakeHost();
-    renderWithHost(
-      <>
-        <ShoppingPanel workspaceId="space-1" />
-        <ToastHost />
-      </>,
-      host,
-    );
-
-    fireEvent.click(screen.getByRole("button", { name: "Действия списка" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: "Поделиться списком" }));
-    expect(await screen.findByText("Отправлено: 1. Не дошли до: Аня.")).toBeInTheDocument();
-  });
-
-  it("reports an empty list and a rate limit as toasts", async () => {
-    postMock.mockImplementation(
-      async () => ({ data: { empty: true, reached: 0, unreached: [], chunks: 0 }, error: undefined }),
-    );
-    const host = makeFakeHost();
-    renderWithHost(
-      <>
-        <ShoppingPanel workspaceId="space-1" />
-        <ToastHost />
-      </>,
-      host,
-    );
-
-    fireEvent.click(screen.getByRole("button", { name: "Действия списка" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: "Поделиться списком" }));
-    expect(await screen.findByText("Список пуст — отправлять нечего.")).toBeInTheDocument();
-
-    postMock.mockImplementation(
-      async () => ({ data: undefined, error: { code: "rate_limited", message: "Подождите" } }),
-    );
-    fireEvent.click(screen.getByRole("button", { name: "Действия списка" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: "Поделиться списком" }));
-    expect(await screen.findByText("Список уже отправляли меньше минуты назад, подождите.")).toBeInTheDocument();
-  });
-
   it("sends the live list to the caller without a confirmation and no week", async () => {
     const send = vi.fn().mockResolvedValue({ empty: false, reached: 1, unreached: [] });
     shareLiveMock.mockReturnValue(castMutation(send));
@@ -538,7 +614,7 @@ describe("ShoppingPanel", () => {
     );
 
     fireEvent.click(screen.getByRole("button", { name: "Действия списка" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: "Отправить список себе" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Отправить живой список себе" }));
     expect(host.showConfirm).not.toHaveBeenCalled();
     await waitFor(() =>
       expect(send).toHaveBeenCalledWith(
@@ -561,7 +637,7 @@ describe("ShoppingPanel", () => {
     );
 
     fireEvent.click(screen.getByRole("button", { name: "Действия списка" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: "Отправить список семье" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Отправить живой список семье" }));
     expect(host.showConfirm).toHaveBeenCalledWith("Отправить список всей семье?");
     await waitFor(() =>
       expect(send).toHaveBeenCalledWith(
@@ -584,7 +660,7 @@ describe("ShoppingPanel", () => {
     );
 
     fireEvent.click(screen.getByRole("button", { name: "Действия списка" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: "Отправить список себе" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Отправить живой список себе" }));
     expect(await screen.findByText("Список не доставлен: Аня.")).toBeInTheDocument();
   });
 
@@ -601,7 +677,7 @@ describe("ShoppingPanel", () => {
     );
 
     fireEvent.click(screen.getByRole("button", { name: "Действия списка" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: "Отправить список себе" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Отправить живой список себе" }));
     expect(await screen.findByText("Список пуст — отправлять нечего.")).toBeInTheDocument();
   });
 
@@ -680,7 +756,7 @@ describe("ShoppingPanel", () => {
     expect(call.body.items[0]).toMatchObject({ name: "батон", qty: 1, unit: "pcs" });
   });
 
-  it("uses a unit dropdown and 100 g quantity stepper in the add form", async () => {
+  it("uses a unit dropdown and an adaptive quantity stepper in the add form", async () => {
     const add = vi.fn().mockResolvedValue({});
     addMock.mockReturnValue(castMutation(add));
     const host = makeFakeHost();
@@ -691,13 +767,14 @@ describe("ShoppingPanel", () => {
     expect(unit.tagName).toBe("SELECT");
     fireEvent.change(unit, { target: { value: "g" } });
     fireEvent.click(screen.getByRole("button", { name: "Больше: Количество" }));
-    expect(screen.getByLabelText("Количество")).toHaveValue("100");
+    expect(screen.getByLabelText("Количество")).toHaveValue("1");
+    fireEvent.change(screen.getByLabelText("Количество"), { target: { value: "50" } });
     fireEvent.click(screen.getByRole("button", { name: "Больше: Количество" }));
-    expect(screen.getByLabelText("Количество")).toHaveValue("200");
+    expect(screen.getByLabelText("Количество")).toHaveValue("60");
     fireEvent.click(screen.getByRole("button", { name: "Добавить в «Купить»" }));
     await waitFor(() => expect(add).toHaveBeenCalledTimes(1));
     const call = add.mock.calls[0]?.[0] as { body: { items: Array<Record<string, unknown>> } };
-    expect(call.body.items[0]).toMatchObject({ name: "мука", qty: 200, unit: "g" });
+    expect(call.body.items[0]).toMatchObject({ name: "мука", qty: 60, unit: "g" });
   });
 
   it("queues an offline bought mark and sends it after reconnect without a week", async () => {
@@ -708,7 +785,13 @@ describe("ShoppingPanel", () => {
     const bought = vi.fn().mockResolvedValue({});
     boughtMock.mockReturnValue(castMutation(bought));
     const host = makeFakeHost();
-    renderWithHost(<ShoppingPanel workspaceId="space-1" />, host);
+    renderWithHost(
+      <>
+        <ShoppingPanel workspaceId="space-1" />
+        <ToastHost />
+      </>,
+      host,
+    );
 
     fireEvent.click(screen.getByRole("checkbox", { name: "Куплено: Морковь" }));
     await waitFor(() => expect(screen.getByText(/Без сети: отметка уйдёт/)).toBeInTheDocument());

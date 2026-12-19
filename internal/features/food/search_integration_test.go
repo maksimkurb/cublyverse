@@ -637,6 +637,28 @@ func TestSearchFavoritesOnlyAndRatedByMe(t *testing.T) {
 	}
 }
 
+func TestSearchMineKeepsOnlySpaceRecipes(t *testing.T) {
+	f := newSearchFixture(t)
+	ctx := context.Background()
+	owner, space := f.space(t)
+	f.exec(t, `INSERT INTO food_recipes (workspace_id, source, source_id, title, servings, dish_type)
+		VALUES ($1::uuid, 'manual', 'mine-1', 'Свой суп', 2, 'soup')`, space)
+	list, err := f.svc.SearchRecipes(ctx, owner, space, food.SearchFilter{Mine: true, Limit: 50})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := titles(list); len(got) != 1 || got[0] != "Свой суп" {
+		t.Fatalf("mine titles = %v, want only the space recipe", got)
+	}
+	all, err := f.svc.SearchRecipes(ctx, owner, space, food.SearchFilter{Limit: 50})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(titles(all), "Свой суп") || !slices.Contains(titles(all), "Борщ") {
+		t.Fatalf("all titles = %v, want both the catalogue and the space recipe", titles(all))
+	}
+}
+
 func TestSearchRandomOrder(t *testing.T) {
 	f := newSearchFixture(t)
 	ctx := context.Background()

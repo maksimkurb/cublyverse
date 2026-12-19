@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import type { CraftItem, CraftStockEntry } from "../../api/client";
 import { describeApiError } from "../../api/errors";
 import { useHost } from "../../host/HostContext";
-import { usePageTitle, useQueryParam } from "../../router/router";
+import { setQueryParam, usePageTitle, useQueryParam } from "../../router/router";
 import { Button, EmptyState, Notice, Segmented, SelectField, Switch } from "../../ui/controls";
 import { useFabAction, useRegisterVoiceFab } from "../../ui/fabs";
 import { IconEdit, IconPlus } from "../../ui/icons";
@@ -388,7 +388,7 @@ export default function CraftScreen() {
 
       {current && (
         <>
-          <Segmented label="Раздел" value={tab} options={TABS} onChange={setTab} />
+          <Segmented label="Раздел" value={tab} options={TABS} onChange={(next) => { setTab(next); setQueryParam("tab", next === "inventory" ? null : next, true); }} />
           {tab === "inventory" && <InventoryPanel key={current.id} workspaceId={current.id} />}
           {tab === "purchases" && <PurchasesPanel workspaceId={current.id} />}
           {tab === "projects" && <ProjectsPanel key={current.id} workspaceId={current.id} />}

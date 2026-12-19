@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 
 import { useOptionalUser } from "../../auth/AuthProvider";
 import { useHost } from "../../host/HostContext";
-import { navigate, usePageTitle, useRoute } from "../../router/router";
+import { navigate, setQueryParam, usePageTitle, useRoute } from "../../router/router";
 import { Segmented } from "../../ui/controls";
 import { useFabAction, useRegisterVoiceFab } from "../../ui/fabs";
 import { IconSettings } from "../../ui/icons";
@@ -167,6 +167,7 @@ export default function FoodScreen() {
 
   function changeTab(next: FoodTab) {
     setTab(next);
+    setQueryParam("tab", next === "week" ? null : next, true);
     window.scrollTo(0, 0);
   }
 

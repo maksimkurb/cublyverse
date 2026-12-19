@@ -61,6 +61,28 @@ export function useQueryParam(name: string): string | null {
   );
 }
 
+/**
+ * Sets (or, with `null`, removes) one query parameter of the current address
+ * and keeps the others. `replace` rewrites the current history entry instead
+ * of adding one, which suits tabs.
+ */
+export function setQueryParam(name: string, value: string | null, replace = false): void {
+  const params = new URLSearchParams(window.location.search);
+  if (value === null) {
+    params.delete(name);
+  } else {
+    params.set(name, value);
+  }
+  const query = params.toString();
+  const url = `${window.location.pathname}${query === "" ? "" : `?${query}`}${window.location.hash}`;
+  if (replace) {
+    window.history.replaceState(null, "", url);
+  } else {
+    window.history.pushState(null, "", url);
+  }
+  window.dispatchEvent(new Event(NAVIGATE_EVENT));
+}
+
 /** Navigates to a route by pushing a browser history entry. */
 export function navigate(route: string): void {
   const target = route.startsWith("/") ? route : `/${route}`;

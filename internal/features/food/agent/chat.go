@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
@@ -81,11 +82,32 @@ type ChatResponse struct {
 	SessionID string
 }
 
-// Chat calls POST {base}/v1/chat/completions.
-type Chat struct{ b base }
+// Paths of the Hermes client-tools-proxy plugin. Where it is installed, the
+// endpoint forwards client OpenAI tools to the provider as they are, so the
+// tool-using voice dialog is sent there instead of to the agent loop.
+const (
+	chatPath      = "/v1/chat/completions"
+	proxyChatPath = "/v1/proxy/chat/completions"
+	proxyCapsPath = "/v1/proxy/capabilities"
+)
+
+// Chat calls POST {base}/v1/chat/completions, or the client-tools proxy path
+// once ClientToolsSupport has found the proxy on the endpoint.
+type Chat struct {
+	b     base
+	proxy atomic.Bool
+}
 
 // NewChat builds a chat completions client.
 func NewChat(cfg Config) *Chat { return &Chat{b: newBase(cfg)} }
+
+// chatURL is the completions address: the proxy path when it was detected.
+func (c *Chat) chatURL() string {
+	if c.proxy.Load() {
+		return c.b.cfg.BaseURL + proxyChatPath
+	}
+	return c.b.cfg.BaseURL + chatPath
+}
 
 // Configured reports whether the endpoint has an address and a model.
 func (c *Chat) Configured() bool { return c.b.configured() }
@@ -127,7 +149,7 @@ func (c *Chat) Complete(ctx context.Context, r ChatRequest) (ChatResponse, error
 	if err != nil {
 		return ChatResponse{}, errors.New("agent chat: request is not encodable")
 	}
-	req, err := http.NewRequest(http.MethodPost, c.b.cfg.BaseURL+"/v1/chat/completions", bytes.NewReader(raw))
+	req, err := http.NewRequest(http.MethodPost, c.chatURL(), bytes.NewReader(raw))
 	if err != nil {
 		return ChatResponse{}, errors.New("agent chat: bad endpoint address")
 	}
@@ -240,7 +262,7 @@ func (c *Chat) StreamComplete(ctx context.Context, r ChatRequest) (<-chan Stream
 		return nil, errors.New("agent chat: request is not encodable")
 	}
 	ctx, cancel := context.WithTimeout(ctx, c.b.cfg.Timeout)
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.b.cfg.BaseURL+"/v1/chat/completions", bytes.NewReader(raw))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.chatURL(), bytes.NewReader(raw))
 	if err != nil {
 		cancel()
 		return nil, errors.New("agent chat: bad endpoint address")
@@ -385,6 +407,9 @@ func parseStreamDelta(data string, tools map[int]*streamToolAcc) []StreamDelta {
 // its tools work. known is false when the answer says nothing (network
 // error, auth failure, unparsable body); callers keep the safe text mode.
 func (c *Chat) ClientToolsSupport(ctx context.Context) (supported, known bool) {
+	if c.probeProxy(ctx) {
+		return true, true
+	}
 	req, err := http.NewRequest(http.MethodGet, c.b.cfg.BaseURL+"/v1/capabilities", nil)
 	if err != nil {
 		return false, false
@@ -411,4 +436,29 @@ func (c *Chat) ClientToolsSupport(ctx context.Context) (supported, known bool) {
 		return false, false
 	}
 	return caps.Runtime.ToolExecution != "server", true
+}
+
+// probeProxy looks for the client-tools-proxy plugin on the endpoint
+// (GET {base}/v1/proxy/capabilities). When it answers, later chat calls go to
+// its chat route, which passes client tools through. Any other answer (404 on
+// a plain Hermes or provider, a network error) leaves the default path.
+func (c *Chat) probeProxy(ctx context.Context) bool {
+	req, err := http.NewRequest(http.MethodGet, c.b.cfg.BaseURL+proxyCapsPath, nil)
+	if err != nil {
+		return false
+	}
+	body, err := c.b.do(ctx, "proxy capabilities", req)
+	if err != nil {
+		return false
+	}
+	var caps struct {
+		ClientTools bool `json:"client_tools"`
+	}
+	if json.Unmarshal(body, &caps) != nil || !caps.ClientTools {
+		return false
+	}
+	if !c.proxy.Swap(true) {
+		c.b.logger.Info("food agent: client-tools proxy found, voice dialog uses " + proxyChatPath)
+	}
+	return true
 }

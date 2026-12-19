@@ -330,8 +330,7 @@ describe("PantryPanel", () => {
     pantryMock.mockReturnValue(castQuery({ items: [item({ name: "Молоко", qty: 1000, unit: "г" })] }));
     const host = makeFakeHost();
     renderWithHost(<><PantryPanel workspaceId="space-1" /><ToastHost /></>, host);
-    // Russian grouping uses a thin space: «1 000 г».
-    expect(screen.getByText(/1\u202f000 г|1 000 г/)).toBeInTheDocument();
+    expect(screen.getByText("1 кг")).toBeInTheDocument();
   });
 
   it("adds low or out products to «Купить» from the pantry actions menu", async () => {

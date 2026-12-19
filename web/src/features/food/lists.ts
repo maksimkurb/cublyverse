@@ -2,7 +2,7 @@
 // expiry labels, quantities and the share text. No React, no network.
 
 import type { FoodPantryItem, FoodShoppingLine } from "../../api/client";
-import { unitShort } from "./units";
+import { formatQtyUnit, unitShort } from "./units";
 
 /** Russian aisle names when the server sends an empty `aisle_name`. */
 export const AISLE_FALLBACK_NAMES: Record<string, string> = {
@@ -212,17 +212,17 @@ export function shoppingLineQty(line: Pick<FoodShoppingLine, "qty" | "unit" | "n
   if (line.no_qty || line.qty === null || line.qty === undefined) {
     return "";
   }
-  const qty = line.qty;
-  if (!line.unit) {
-    return formatBareQty(qty);
-  }
-  const shown = unitShort(line.unit);
-  return shown !== "" ? `${formatBareQty(qty)} ${shown}` : formatBareQty(qty);
+  return formatQtyUnit(line.qty, line.unit);
 }
 
-function formatBareQty(value: number): string {
-  const rounded = Math.round(value * 100) / 100;
-  return new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 2 }).format(rounded);
+/** Exact quantity text of the share export (mirrors the server, no kg/l switch). */
+function exportQty(line: Pick<FoodShoppingLine, "qty" | "unit" | "no_qty">): string {
+  if (line.no_qty || line.qty === null || line.qty === undefined) {
+    return "";
+  }
+  const num = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 2 }).format(Math.round(line.qty * 100) / 100);
+  const shown = line.unit ? unitShort(line.unit) : "";
+  return shown !== "" ? `${num} ${shown}` : num;
 }
 
 /**
@@ -240,7 +240,7 @@ export function buildShoppingExport(
   for (const group of groups) {
     out.push(group.title);
     for (const line of group.lines) {
-      const qty = shoppingLineQty(line);
+      const qty = exportQty(line);
       out.push(qty === "" ? `— ${line.name}` : `— ${line.name} ${qty}`);
     }
   }

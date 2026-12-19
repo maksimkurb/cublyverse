@@ -14,3 +14,4 @@ output-options:
     - foodStream
     - foodVoice
     - foodVoiceStream
+    - assistantChat

@@ -5319,6 +5319,82 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
 
+  /assistant/chat:
+    post:
+      operationId: assistantChat
+      tags:
+        - assistant
+      summary: Text chat of the shared assistant (AG-UI run)
+      description: |
+        One run of the shared «Куби» assistant over the AG-UI protocol. The
+        body is an AG-UI `RunAgentInput`: `threadId` names the chat (8..64
+        characters of `A-Za-z0-9_-`; the server keeps the conversation under
+        it, shared with a LiveKit voice session of the same thread), the last
+        `user` message is the new request and earlier user/assistant text
+        seeds a conversation the server no longer has. `tools` are the
+        frontend tools of the browser (for example the generative-UI
+        `present`); the model may call them and the server answers with an
+        acknowledgement, the browser renders their arguments.
+        `forwardedProps` carries the screen context: `screen`
+        (`home`, `week`, `shop`, `catalog`, `cook`, `reminders`, `craft`,
+        `profile`), `workspace_id`, `week` and `timezone`. The screen is only
+        a hint: every module's tools are available in every chat.
+        The answer is `text/event-stream`, one AG-UI event per `data:` line:
+        `RUN_STARTED`, `TEXT_MESSAGE_*`, `REASONING_*`, `TOOL_CALL_START`,
+        `TOOL_CALL_ARGS`, `TOOL_CALL_END`, `TOOL_CALL_RESULT`, `CUSTOM` and
+        `RUN_FINISHED` or `RUN_ERROR`. Session only: a personal access token
+        gets `403`.
+        This operation is excluded from the strict code generation
+        (`api/oapi-codegen.yaml`); the handler lives in
+        `internal/httpapi/assistant_chat.go`.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: AG-UI RunAgentInput.
+              required:
+                - threadId
+                - messages
+              properties:
+                threadId:
+                  type: string
+                runId:
+                  type: string
+                messages:
+                  type: array
+                  items:
+                    type: object
+                tools:
+                  type: array
+                  items:
+                    type: object
+                forwardedProps:
+                  type: object
+      responses:
+        "200":
+          description: The AG-UI event stream.
+          content:
+            text/event-stream:
+              schema:
+                type: string
+        "400":
+          description: The screen, workspace or body is invalid.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
   /workspaces/{id}/food/voice/livekit:
     parameters:
       - $ref: "#/components/parameters/WorkspaceID"

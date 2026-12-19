@@ -17,6 +17,10 @@
   "dependencies": {
     "@a2ui/react": "0.17.1",
     "@a2ui/web_core": "0.18.0",
+    "@ag-ui/client": "^1.0.5",
+    "@assistant-ui/generative-ui": "^0.0.16",
+    "@assistant-ui/react": "^0.15.42",
+    "@assistant-ui/react-ag-ui": "^0.1.17",
     "@base-ui/react": "1.9.0",
     "@tanstack/react-query": "5.107.1",
     "idb": "8.0.3",

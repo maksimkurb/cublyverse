@@ -3158,6 +3158,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/assistant/chat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Text chat of the shared assistant (AG-UI run)
+         * @description One run of the shared «Куби» assistant over the AG-UI protocol. The
+         *     body is an AG-UI `RunAgentInput`: `threadId` names the chat (8..64
+         *     characters of `A-Za-z0-9_-`; the server keeps the conversation under
+         *     it, shared with a LiveKit voice session of the same thread), the last
+         *     `user` message is the new request and earlier user/assistant text
+         *     seeds a conversation the server no longer has. `tools` are the
+         *     frontend tools of the browser (for example the generative-UI
+         *     `present`); the model may call them and the server answers with an
+         *     acknowledgement, the browser renders their arguments.
+         *     `forwardedProps` carries the screen context: `screen`
+         *     (`home`, `week`, `shop`, `catalog`, `cook`, `reminders`, `craft`,
+         *     `profile`), `workspace_id`, `week` and `timezone`. The screen is only
+         *     a hint: every module's tools are available in every chat.
+         *     The answer is `text/event-stream`, one AG-UI event per `data:` line:
+         *     `RUN_STARTED`, `TEXT_MESSAGE_*`, `REASONING_*`, `TOOL_CALL_START`,
+         *     `TOOL_CALL_ARGS`, `TOOL_CALL_END`, `TOOL_CALL_RESULT`, `CUSTOM` and
+         *     `RUN_FINISHED` or `RUN_ERROR`. Session only: a personal access token
+         *     gets `403`.
+         *     This operation is excluded from the strict code generation
+         *     (`api/oapi-codegen.yaml`); the handler lives in
+         *     `internal/httpapi/assistant_chat.go`.
+         */
+        post: operations["assistantChat"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspaces/{id}/food/voice/livekit": {
         parameters: {
             query?: never;
@@ -11997,6 +12037,48 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+        };
+    };
+    assistantChat: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    threadId: string;
+                    runId?: string;
+                    messages: Record<string, never>[];
+                    tools?: Record<string, never>[];
+                    forwardedProps?: Record<string, never>;
+                };
+            };
+        };
+        responses: {
+            /** @description The AG-UI event stream. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": string;
+                };
+            };
+            /** @description The screen, workspace or body is invalid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
         };
     };
     createFoodVoiceLiveKitSession: {

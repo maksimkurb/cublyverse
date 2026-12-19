@@ -1,4 +1,4 @@
-import { lazy, Suspense, useMemo } from "react";
+import { lazy, Suspense, useEffect, useMemo } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 import { AuthProvider, type AuthDeps } from "./auth/AuthProvider";
@@ -39,6 +39,15 @@ const CookLab = import.meta.env.DEV ? lazy(() => import("./lab/CookLab")) : null
 
 function RoutedScreen() {
   const route = useRoute();
+  // `/assistant` is the deep link of the chat (PWA shortcut): it opens the
+  // chat over the home screen; `?mode=chat` skips dictation.
+  useEffect(() => {
+    if (route === "/assistant") {
+      const mode = new URLSearchParams(window.location.search).get("mode") === "chat" ? "chat" : "voice";
+      window.history.replaceState(null, "", `/app${homeRoute}?assistant=${mode}`);
+      window.dispatchEvent(new Event("cv:navigate"));
+    }
+  }, [route]);
   // The token screen moved into the profile; old links keep working.
   const current = route === "/" ? homeRoute : route === "/tokens" ? "/profile" : route;
   // Subpages (like /food/recipe/…) belong to their feature: prefix match keeps

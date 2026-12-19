@@ -27,3 +27,14 @@ describe("navigate", () => {
     expect(scroll).not.toHaveBeenCalled();
   });
 });
+
+describe("setQueryParam", () => {
+  it("sets and removes one parameter and keeps the others", async () => {
+    const { setQueryParam } = await import("./router");
+    window.history.replaceState(null, "", "/app/craft?tab=projects");
+    setQueryParam("assistant", "voice");
+    expect(window.location.search).toBe("?tab=projects&assistant=voice");
+    setQueryParam("assistant", null, true);
+    expect(window.location.search).toBe("?tab=projects");
+  });
+});

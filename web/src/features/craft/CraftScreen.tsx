@@ -1,9 +1,9 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import type { CraftItem, CraftStockEntry } from "../../api/client";
 import { describeApiError } from "../../api/errors";
 import { useHost } from "../../host/HostContext";
-import { usePageTitle } from "../../router/router";
+import { setQueryParam, usePageTitle, useQueryParam } from "../../router/router";
 import { Button, EmptyState, Notice, Segmented, SelectField, Switch } from "../../ui/controls";
 import { useFabAction, useRegisterVoiceFab } from "../../ui/fabs";
 import { IconEdit, IconPlus } from "../../ui/icons";
@@ -22,6 +22,10 @@ import PurchasesPanel from "./PurchasesPanel";
 import { WarehouseSettings } from "./WarehouseSettings";
 
 type Tab = "inventory" | "purchases" | "projects" | "catalog";
+
+function tabOf(value: string | null): Tab | null {
+  return value === "inventory" || value === "purchases" || value === "projects" || value === "catalog" ? value : null;
+}
 
 const TABS: ReadonlyArray<{ value: Tab; label: string }> = [
   { value: "inventory", label: "Запасы" },
@@ -350,8 +354,17 @@ function CatalogPanel({ workspaceId }: { workspaceId: string }) {
  * space.
  */
 export default function CraftScreen() {
-  const [tab, setTab] = useState<Tab>("inventory");
+  const hinted = useQueryParam("tab");
+  const [tab, setTab] = useState<Tab>(() => tabOf(hinted) ?? "inventory");
   usePageTitle("Склад");
+
+  // The assistant cards open a tab through `/craft?tab=…`.
+  useEffect(() => {
+    const next = tabOf(hinted);
+    if (next) {
+      setTab(next);
+    }
+  }, [hinted]);
 
   const space = useCurrentWorkspace("warehouse");
   const current = space.current;
@@ -375,7 +388,7 @@ export default function CraftScreen() {
 
       {current && (
         <>
-          <Segmented label="Раздел" value={tab} options={TABS} onChange={setTab} />
+          <Segmented label="Раздел" value={tab} options={TABS} onChange={(next) => { setTab(next); setQueryParam("tab", next === "inventory" ? null : next, true); }} />
           {tab === "inventory" && <InventoryPanel key={current.id} workspaceId={current.id} />}
           {tab === "purchases" && <PurchasesPanel workspaceId={current.id} />}
           {tab === "projects" && <ProjectsPanel key={current.id} workspaceId={current.id} />}

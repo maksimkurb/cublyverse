@@ -26,6 +26,8 @@ import { ProposalCard } from "../features/food/Proposals";
 import { IconMic } from "../ui/icons";
 import { createDictationAdapter, LevelMeter } from "./dictation";
 import { createAssistantAgent, newThreadId, type AssistantContext } from "./agent";
+import { cardRenderers } from "./cards/registry";
+import { CardEnvContext } from "./cards/env";
 import { createGenerativeToolkit, type AssistantActions } from "./generative";
 import { toolStepLabel } from "./toolLabels";
 
@@ -141,7 +143,7 @@ function makeAssistantMessage(workspaceId: string) {
   const ProposalStep: ToolCallMessagePartComponent = ({ args }) => (
     <ProposalToolCard args={args} workspaceId={workspaceId} />
   );
-  const tools = { by_name: { [PROPOSAL_TOOL]: ProposalStep }, Fallback: ToolStep };
+  const tools = { by_name: { ...cardRenderers(ToolStep), [PROPOSAL_TOOL]: ProposalStep }, Fallback: ToolStep };
   return function AssistantMessage() {
     return (
       <MessagePrimitive.Root className="cv-chat__msg cv-chat__msg--assistant">
@@ -162,10 +164,12 @@ export interface AssistantChatProps {
   threadId?: string;
   /** Start listening as soon as the chat opens (the mic button opened it). */
   autoDictate?: boolean;
+  /** Closes the sheet the chat sits in; cards that open a screen call it. */
+  onClose?: () => void;
 }
 
 /** The chat thread with its composer; mount it inside a sheet. */
-export function AssistantChat({ context, actions, threadId: given, autoDictate = false }: AssistantChatProps) {
+export function AssistantChat({ context, actions, threadId: given, autoDictate = false, onClose }: AssistantChatProps) {
   const [threadId] = useState(() => given ?? newThreadId());
   const contextRef = useRef(context);
   useEffect(() => {
@@ -182,9 +186,11 @@ export function AssistantChat({ context, actions, threadId: given, autoDictate =
   const toolkit = useMemo(() => createGenerativeToolkit(actions), [actions]);
   const AssistantMessage = useMemo(() => makeAssistantMessage(context.workspaceId), [context.workspaceId]);
   const config = AuiConfig({ tools: Tools({ toolkit }) });
+  const cardEnv = useMemo(() => ({ workspaceId: context.workspaceId, close: onClose }), [context.workspaceId, onClose]);
 
   return (
     <AssistantRuntimeProvider runtime={runtime} config={config}>
+      <CardEnvContext.Provider value={cardEnv}>
       <ThreadPrimitive.Root className="cv-chat">
         <ThreadPrimitive.Viewport className="cv-chat__viewport">
           <AuiIf condition={(s) => s.thread.isEmpty}>
@@ -197,6 +203,7 @@ export function AssistantChat({ context, actions, threadId: given, autoDictate =
         </ThreadPrimitive.Viewport>
         <Composer meter={meter} autoDictate={autoDictate} />
       </ThreadPrimitive.Root>
+      </CardEnvContext.Provider>
     </AssistantRuntimeProvider>
   );
 }

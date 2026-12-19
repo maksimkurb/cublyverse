@@ -80,6 +80,7 @@ function mutation(result: unknown = undefined): MutationStub {
 }
 
 beforeEach(() => {
+  window.history.replaceState(null, "", "/app/craft");
   vi.clearAllMocks();
   vi.mocked(useWishes).mockReturnValue(queryResult({ data: [] }));
   referenceMock.mockReturnValue(

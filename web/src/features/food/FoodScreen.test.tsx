@@ -278,6 +278,7 @@ function renderScreen() {
 }
 
 beforeEach(() => {
+  window.history.replaceState(null, "", "/app/food");
   vi.clearAllMocks();
   voiceHoisted.available = false;
   entrySeq = 0;

@@ -6,6 +6,7 @@
 // There is no voice WebSocket and no one-shot audio upload any more.
 
 import { useEffect, useReducer, useRef, useState } from "react";
+import { setQueryParam, useQueryParam } from "../../router/router";
 import { useQueryClient } from "@tanstack/react-query";
 import type { Room, RemoteTrack } from "livekit-client";
 
@@ -1181,8 +1182,24 @@ export function VoiceMic({ workspaceId, screen, week, variant = "inline", hidden
   const online = useVoiceOnline();
   // The tap opens the assistant chat and starts dictation. One thread id
   // keeps the server conversation across reopens.
-  const [open, setOpen] = useState(false);
+  // The open chat is part of the address (`?assistant=voice` starts dictation,
+  // `?assistant=chat` only opens), so it has a deep link and the back button
+  // closes it.
+  const mode = useQueryParam("assistant");
+  const open = mode !== null;
+  const pushed = useRef(false);
   const [threadId] = useState(() => newThreadId());
+  function setOpen(next: boolean) {
+    if (next) {
+      pushed.current = true;
+      setQueryParam("assistant", "voice");
+    } else if (pushed.current) {
+      pushed.current = false;
+      window.history.back();
+    } else {
+      setQueryParam("assistant", null, true);
+    }
+  }
   if (!available) {
     return null;
   }
@@ -1218,7 +1235,7 @@ export function VoiceMic({ workspaceId, screen, week, variant = "inline", hidden
           context={{ screen, workspaceId, week }}
           threadId={threadId}
           onClose={() => setOpen(false)}
-          autoDictate
+          autoDictate={mode === "voice"}
         />
       )}
     </>

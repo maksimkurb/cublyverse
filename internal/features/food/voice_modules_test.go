@@ -304,3 +304,56 @@ func TestVoiceDialogModuleCompleteToolCallFallback(t *testing.T) {
 		t.Errorf("visible = %q, want the final answer", got)
 	}
 }
+
+// TestVoiceModulePromptCardsOnlyForClientsThatDrawThem: the chat declares the
+// frontend tool `present`, so its requests carry the cards section; a LiveKit
+// voice dialog never does and keeps the plain module prompt.
+func TestVoiceModulePromptCardsOnlyForClientsThatDrawThem(t *testing.T) {
+	chat := &dialogFakeChat{rounds: [][]agent.StreamDelta{
+		{{Content: "Первый."}},
+		{{Content: "Второй."}},
+	}}
+	modules := &fakeVoiceModules{
+		tools:    []agent.Tool{{Name: "reminders_list", Description: "List reminders", Parameters: json.RawMessage(`{"type":"object"}`)}},
+		snapshot: `{"screen":"reminders"}`,
+		result:   `{"reminders":[]}`,
+	}
+	f, space := moduleDialogFixture(t, chat, modules, food.VoiceToolsOpenAI)
+	ctx := context.Background()
+
+	// Voice: no client tools, no cards section.
+	id, err := f.food.OpenVoiceDialog(ctx, f.owner, space, food.VoiceScreenReminders, "", "", nil)
+	if err != nil {
+		t.Fatalf("open module dialog: %v", err)
+	}
+	defer f.food.CloseVoiceDialog(f.owner, id)
+	if err := f.food.VoiceDialogText(ctx, f.owner, id, "какие у меня напоминания", func(food.VoiceDialogEvent) {}); err != nil {
+		t.Fatalf("voice turn: %v", err)
+	}
+	voiceSystem := chat.request(0).Messages[0].Content
+	if strings.Contains(voiceSystem, "Карточки в чате") || strings.Contains(voiceSystem, "InfoCard") {
+		t.Errorf("voice system prompt mentions cards: %q", voiceSystem)
+	}
+
+	// Chat: the browser declares present.
+	present := agent.Tool{Name: "present", Description: "show UI", Parameters: json.RawMessage(`{"type":"object"}`)}
+	in := food.AssistantChatInput{
+		ThreadID: "thread-cards01", Screen: food.VoiceScreenReminders, WorkspaceID: space,
+		Text: "какие у меня напоминания", ClientTools: []agent.Tool{present},
+	}
+	if err := f.food.AssistantChatTurn(ctx, f.owner, in, func(food.VoiceDialogEvent) {}); err != nil {
+		t.Fatalf("chat turn: %v", err)
+	}
+	system := chat.request(1).Messages[0].Content
+	for _, want := range []string{
+		"Карточки в чате", "НЕ пересказывай", "InfoCard", "Checklist",
+		"craft_stock_check", "reminders_create", "food_recipe_get", "profile_token_create",
+	} {
+		if !strings.Contains(system, want) {
+			t.Errorf("chat system prompt lacks %q", want)
+		}
+	}
+	if !strings.HasPrefix(system, voiceSystem) {
+		t.Errorf("the cards section must only be appended to the stable module prompt")
+	}
+}

@@ -3483,8 +3483,20 @@ Check a list of items at once (for example every thread colour of a pattern): ea
             "description": "article number",
             "type": "string"
           },
+          "color_hex": {
+            "description": "colour as #RRGGBB",
+            "type": "string"
+          },
+          "color_name": {
+            "description": "colour name",
+            "type": "string"
+          },
           "detail": {
             "description": "why the entry did not resolve",
+            "type": "string"
+          },
+          "image_url": {
+            "description": "link to a photo of the item",
             "type": "string"
           },
           "item_id": {
@@ -4224,8 +4236,20 @@ Add several catalogue items to the wish list in one call. Each entry is named by
             "description": "article number",
             "type": "string"
           },
+          "color_hex": {
+            "description": "colour as #RRGGBB",
+            "type": "string"
+          },
+          "color_name": {
+            "description": "colour name",
+            "type": "string"
+          },
           "detail": {
             "description": "why the entry did not resolve",
+            "type": "string"
+          },
+          "image_url": {
+            "description": "link to a photo of the item",
             "type": "string"
           },
           "item_id": {

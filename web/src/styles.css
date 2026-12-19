@@ -7667,3 +7667,115 @@ body:has(.food-receipt-fab) .cv-toasts {
   min-height: 36px;
   font-size: 14px;
 }
+
+/* ---------- Compact shopping rows, add + search on one line ---------- */
+
+/* One-line name and note (ellipsis), smaller − qty + control: rows stay short. */
+.food-shop__manual {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.food-shop__partname {
+  overflow: hidden;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.food-shop__row {
+  padding: 4px 8px;
+}
+
+.food-shop__row--single .food-shop__main {
+  min-height: 28px;
+}
+
+.food-shop__row--single .food-shop__part {
+  min-height: 18px;
+}
+
+.food-shop__stepper .cv-btn {
+  min-width: 32px;
+  min-height: 32px;
+  font-size: 18px;
+}
+
+.food-shop__stepvalue {
+  min-width: 4ch;
+  font-size: 14px;
+}
+
+.food-shop__stepper--full .cv-btn {
+  min-height: 0;
+  font-size: 20px;
+}
+
+.food-shop__stepper--full .food-shop__stepvalue {
+  min-width: 4.5ch;
+  font-size: 14px;
+}
+
+@media (max-width: 859px) {
+  .food-shop__stepper .cv-btn {
+    min-width: 34px;
+    min-height: 34px;
+    font-size: 18px;
+  }
+
+  .food-shop__stepvalue,
+  .food-shop__stepper--full .food-shop__stepvalue {
+    min-width: 4.5ch;
+    font-size: 14px;
+  }
+}
+
+.food-shop--store .food-shop__stepvalue {
+  font-size: 16px;
+}
+
+/* Add and search share one line, 50/50. The field that is not focused shrinks
+   to a square with its icon (+ / search) while the other one takes the rest. */
+.food-addrow--find > .cv-combo,
+.food-addrow--find > .food-find__search {
+  flex: 1 1 0;
+  min-width: 0;
+  transition: flex-basis 0.18s ease;
+}
+
+.food-addrow--find .cv-input {
+  min-height: 40px;
+  font-size: 15px;
+}
+
+.food-addrow--find:has(> .food-find__search :focus) > .cv-combo,
+.food-addrow--find:has(> .cv-combo :focus) > .food-find__search {
+  flex: 0 0 40px;
+  overflow: hidden;
+}
+
+.food-addrow--find:has(> .food-find__search :focus) > .cv-combo .cv-input,
+.food-addrow--find:has(> .cv-combo :focus) > .food-find__search .cv-input {
+  padding: 0;
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: 18px;
+  caret-color: transparent;
+  color: transparent;
+}
+
+.food-addrow--find:has(> .food-find__search :focus) > .cv-combo .cv-input::placeholder,
+.food-addrow--find:has(> .cv-combo :focus) > .food-find__search .cv-input::placeholder {
+  color: transparent;
+}
+
+.food-addrow--find:has(> .cv-combo :focus) > .food-find__search .cv-input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.food-addrow--find:has(> .food-find__search :focus) > .cv-combo .cv-input {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238a8a8a' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M12 5v14M5 12h14'/%3E%3C/svg%3E");
+}
+
+.food-addrow--find:has(> .cv-combo :focus) > .food-find__search .cv-input {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238a8a8a' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E");
+}

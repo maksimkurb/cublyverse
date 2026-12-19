@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import type { FoodIngredientRef, FoodPantryItem } from "../../api/client";
 import { describeApiError } from "../../api/errors";
@@ -23,6 +23,7 @@ import {
   type FoodPantryPatchBody,
 } from "./data";
 import { IngredientNameField, parseQtyInput, QtyChips, UnitField } from "./IngredientField";
+import { ListSearchField } from "./ListSearchField";
 import { SwipeToDeleteRow } from "./SwipeToDeleteRow";
 import { useOnline, useStreamResync } from "./online";
 import {
@@ -226,11 +227,14 @@ function AddPantryForm({
   online,
   onQueued,
   focusSignal = 0,
+  search,
 }: {
   workspaceId: string;
   online: boolean;
   onQueued: (message: string) => void;
   focusSignal?: number;
+  /** Search box that shares the add row (the unfocused one shrinks to an icon). */
+  search?: ReactNode;
 }) {
   const host = useHost();
   const create = useCreateFoodPantry();
@@ -344,7 +348,7 @@ function AddPantryForm({
           void add();
         }}
       >
-        <div className="food-addrow">
+        <div className={`food-addrow${search ? " food-addrow--find" : ""}`}>
           <IngredientNameField
             workspaceId={workspaceId}
             hideLabel
@@ -354,6 +358,7 @@ function AddPantryForm({
             onName={changeName}
             onPick={pick}
           />
+          {search}
         </div>
         {name.trim() !== "" && (
           <>
@@ -702,18 +707,17 @@ export function PantryPanel({ workspaceId }: { workspaceId: string }) {
 
   return (
     <div className="food-pantry">
-      <AddPantryForm workspaceId={workspaceId} online={online} onQueued={(text) => pushToast(text)} focusSignal={addFocus} />
-      {items.length > 0 && (
-        <TextField
-          label="Поиск в «Дома»"
-          hideLabel
-          type="search"
-          className="food-list-filter"
-          placeholder="Поиск в «Дома»…"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-        />
-      )}
+      <AddPantryForm
+        workspaceId={workspaceId}
+        online={online}
+        onQueued={(text) => pushToast(text)}
+        focusSignal={addFocus}
+        search={
+          items.length > 0 ? (
+            <ListSearchField label="Поиск в «Дома»" placeholder="Поиск в «Дома»…" value={query} onChange={setQuery} />
+          ) : undefined
+        }
+      />
       {items.length > 0 && (
         <div className="food-shop__toolbar">
           <Menu

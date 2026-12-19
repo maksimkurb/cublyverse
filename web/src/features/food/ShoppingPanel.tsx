@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 
 import type { FoodIngredientRef, FoodShoppingLine, FoodShoppingManualCreate } from "../../api/client";
 import { describeApiError } from "../../api/errors";
 import { useHost } from "../../host/HostContext";
-import { Button, Checkbox, EmptyState, Menu, Notice, Sheet, Skeleton, TextField } from "../../ui/controls";
+import { Button, Checkbox, EmptyState, Menu, Notice, Sheet, Skeleton } from "../../ui/controls";
 import { useFabAction } from "../../ui/fabs";
 import { IconEye, IconPlus, IconSend, IconStore, IconTrash, IconUsers } from "../../ui/icons";
 import { pushToast } from "../../ui/toasts";
@@ -33,6 +33,7 @@ import {
   type FoodShoppingBoughtBody,
 } from "./data";
 import { groupShopping, shoppingLineQty, storeLines } from "./lists";
+import { ListSearchField } from "./ListSearchField";
 import { SwipeToDeleteRow } from "./SwipeToDeleteRow";
 import { countQueuedOps, enqueueFoodOp, flushFoodQueue, isRowDeletedError, OFFLINE_MARKS_TEXT, OFFLINE_QUEUE_TEXT, type StoredFoodOp } from "./offline";
 import { useOnline, useStreamResync } from "./online";
@@ -334,10 +335,13 @@ function AddShoppingForm({
   workspaceId,
   online,
   focusSignal = 0,
+  search,
 }: {
   workspaceId: string;
   online: boolean;
   focusSignal?: number;
+  /** Search box that shares the add row (the unfocused one shrinks to an icon). */
+  search?: ReactNode;
 }) {
   const host = useHost();
   const add = useAddFoodShoppingManual();
@@ -453,7 +457,7 @@ function AddShoppingForm({
           void submit();
         }}
       >
-        <div className="food-addrow">
+        <div className={`food-addrow${search ? " food-addrow--find" : ""}`}>
           <IngredientNameField
             workspaceId={workspaceId}
             hideLabel
@@ -463,6 +467,7 @@ function AddShoppingForm({
             onName={changeName}
             onPick={pick}
           />
+          {search}
         </div>
         {name.trim() !== "" && (
           <>
@@ -742,19 +747,16 @@ export function ShoppingPanel({
 
   return (
     <div className={`food-shop${storeMode ? " food-shop--store" : ""}`}>
-      <AddShoppingForm workspaceId={workspaceId} online={online} focusSignal={addFocus} />
-
-      {shopping.isSuccess && allLines.length > 0 && (
-        <TextField
-          label="Поиск в «Купить»"
-          hideLabel
-          type="search"
-          className="food-list-filter"
-          placeholder="Поиск в «Купить»…"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-        />
-      )}
+      <AddShoppingForm
+        workspaceId={workspaceId}
+        online={online}
+        focusSignal={addFocus}
+        search={
+          shopping.isSuccess && allLines.length > 0 ? (
+            <ListSearchField label="Поиск в «Купить»" placeholder="Поиск в «Купить»…" value={query} onChange={setQuery} />
+          ) : undefined
+        }
+      />
 
       <div className="food-shop__toolbar">
         <Menu

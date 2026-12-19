@@ -6,6 +6,7 @@
 // There is no voice WebSocket and no one-shot audio upload any more.
 
 import { useEffect, useReducer, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import type { Room, RemoteTrack } from "livekit-client";
 
 import { describeApiError } from "../../api/errors";
@@ -31,7 +32,7 @@ import {
   voiceErrorText,
   VOICE_CLIENT_TOPIC,
   VOICE_SERVER_TOPIC,
-  type FoodVoiceScreen,
+  type VoiceScreen,
   type FoodVoiceWsEvent,
   type VoiceChatTurn,
 } from "./voice";
@@ -46,6 +47,40 @@ const TOOL_STEP_LABELS: Record<string, string> = {
   food_plan_regenerate_day: "Перестраиваю день",
   food_pantry_list: "Смотрю дом",
   food_shopping_list: "Смотрю покупки",
+  reminders_list: "Смотрю напоминания",
+  reminders_get: "Смотрю напоминание",
+  reminders_create: "Создаю напоминание",
+  reminders_update: "Меняю напоминание",
+  reminders_delete: "Удаляю напоминание",
+  reminders_complete: "Отмечаю выполненным",
+  craft_reference: "Смотрю справочники",
+  craft_catalog_search: "Ищу в каталоге",
+  craft_inventory_list: "Смотрю запасы",
+  craft_stock_adjust: "Меняю остаток",
+  craft_stock_set: "Ставлю остаток",
+  craft_stock_remove: "Убираю из запасов",
+  craft_item_create: "Создаю материал",
+  craft_item_update: "Меняю материал",
+  craft_item_delete: "Удаляю материал",
+  craft_item_link: "Связываю материал",
+  craft_wishlist_list: "Смотрю список желаний",
+  craft_wishlist_add: "Добавляю в желания",
+  craft_wishlist_update: "Меняю желание",
+  craft_wishlist_remove: "Убираю из желаний",
+  craft_wishlist_mark_bought: "Отмечаю купленным",
+  craft_project_list: "Смотрю проекты",
+  craft_project_get: "Смотрю проект",
+  craft_project_create: "Создаю проект",
+  craft_project_set_material: "Добавляю материал в проект",
+  craft_project_use_material: "Списаю материал из проекта",
+  craft_project_shortage_to_wishlist: "Добавляю нехватку в желания",
+  spaces_list: "Смотрю пространства",
+  whoami: "Смотрю профиль",
+  profile_get: "Смотрю профиль",
+  profile_tokens_list: "Смотрю токены",
+  profile_token_create: "Создаю токен",
+  profile_token_revoke: "Отзываю токен",
+  profile_update_delivery: "Меняю доставку",
 };
 
 function toolStepLabel(name: string): string {
@@ -70,7 +105,7 @@ type ConnectionPhase = "idle" | "connecting" | "connected" | "error" | "unsuppor
 
 export interface VoiceSheetProps {
   workspaceId: string;
-  screen: FoodVoiceScreen;
+  screen: VoiceScreen;
   week: string;
   currentUserId: string | null;
   onClose: () => void;
@@ -293,6 +328,7 @@ export function VoiceSheet({
   initialText = "",
 }: VoiceSheetProps) {
   const host = useHost();
+  const queryClient = useQueryClient();
   const online = useVoiceOnline();
   const [phase, setPhase] = useState<ConnectionPhase>("idle");
   const [micOn, setMicOn] = useState(false);
@@ -786,6 +822,9 @@ export function VoiceSheet({
     }
     waitersRef.current.clear();
     cleanupRoom();
+    // Module tools may have changed reminders, stock or tokens while the
+    // sheet was open; refresh the screen behind it when the dialog closes.
+    void queryClient.invalidateQueries();
     onClose();
   }
 
@@ -1123,7 +1162,7 @@ export function VoiceSheet({
 
 export interface VoiceMicProps {
   workspaceId: string;
-  screen: FoodVoiceScreen;
+  screen: VoiceScreen;
   week: string;
   /** `inline` is the text button of the other screens; `fab` is the round 56px floating button of the week cluster. */
   variant?: "inline" | "fab";

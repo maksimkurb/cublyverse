@@ -90,6 +90,7 @@ describe("RemindersScreen", () => {
     expect(screen.getByText("Следующее: 12.01 09:30")).toBeInTheDocument();
     expect(screen.getByRole("switch")).toBeChecked();
     expect(screen.getByRole("button", { name: "Новое напоминание" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Голосовой ассистент Куби" })).toBeInTheDocument();
   });
 
   it("confirms a pending occurrence with the Выполнено button", async () => {    queryMock.mockReturnValue(

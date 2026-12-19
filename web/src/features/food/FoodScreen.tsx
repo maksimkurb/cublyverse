@@ -184,8 +184,8 @@ export default function FoodScreen() {
         ? (panelWeek ?? initialShoppingWeek ?? week)
         : (panelWeek ?? week);
 
-  // One voice assistant for the whole app: food owns the real sheet and
-  // registers its context here; other sections get the honest fallback.
+  // Every module registers its voice context; settings registers none, so
+  // the shared voice button is hidden there.
   useRegisterVoiceFab(
     current && settingsMatch === null
       ? { workspaceId: current.id, screen: voiceScreen, week: voiceWeek, available: voiceAvailable }

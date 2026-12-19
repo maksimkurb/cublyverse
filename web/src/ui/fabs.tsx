@@ -13,9 +13,8 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 
-import type { FoodVoiceScreen } from "../features/food/voice";
-import { navigate, useRoute } from "../router/router";
-import { Button, Sheet } from "./controls";
+import type { VoiceScreen } from "../features/food/voice";
+import { Sheet } from "./controls";
 import { IconMic, IconPlus } from "./icons";
 
 /*
@@ -38,7 +37,7 @@ interface FabEntry {
 
 interface VoiceFabValue {
   workspaceId: string;
-  screen: FoodVoiceScreen;
+  screen: VoiceScreen;
   week: string;
   available: boolean;
 }
@@ -153,8 +152,8 @@ export function useFabAction(label: string | null, onSelect: () => void): void {
 /* ---------- Shared voice assistant ---------- */
 
 /**
- * Declares the food voice context of the current screen. Outside food nothing
- * is registered, and the assistant explains where voice commands work.
+ * Declares the voice context of the current screen. Settings and any screen
+ * that does not register a context get no microphone button at all.
  */
 export function useRegisterVoiceFab(value: VoiceFabValue | null): void {
   const store = useContext(FabContext);
@@ -232,35 +231,19 @@ export function useVoiceFabHidden(): boolean {
 // of the first-paint chunk.
 const VoiceMic = lazy(() => import("../features/food/VoiceSheet").then((module) => ({ default: module.VoiceMic })));
 
-const SECTION_PROMPTS: Record<string, string> = {
-  reminders: "«Напомни выпить таблетку в 21:00»",
-  food: "«Поставь на завтра плов вместо ужина»",
-  craft: "«Сколько осталось белого бисера?»",
-  profile: "«Создай токен для нового MCP-клиента»",
-};
-
-function sectionOf(route: string): string {
-  if (route.startsWith("/food")) {
-    return "food";
-  }
-  if (route.startsWith("/craft")) {
-    return "craft";
-  }
-  if (route.startsWith("/profile") || route.startsWith("/tokens")) {
-    return "profile";
-  }
-  return "reminders";
-}
-
-/** The shared «Куби» FAB: the real voice sheet inside food, an honest note elsewhere. */
+/** The shared «Куби» FAB: the real assistant sheet on every registered module. */
 export function VoiceAssistantFab() {
-  const route = useRoute();
   const voice = useVoiceFab();
   const hidden = useFabHidden();
   const [open, setOpen] = useState(false);
-  const section = sectionOf(route);
 
-  if (voice?.available) {
+  // No registered context (settings, loading screens) means no microphone
+  // button: settings intentionally has no voice entry at all.
+  if (!voice) {
+    return null;
+  }
+
+  if (voice.available) {
     return (
       <div className="cv-voice-fab">
         <Suspense fallback={null}>
@@ -288,54 +271,21 @@ export function VoiceAssistantFab() {
       >
         <IconMic size={22} aria-hidden="true" />
       </button>
-      {open && (
-        <AssistantSheet
-          section={section}
-          unavailable={voice !== null}
-          onClose={() => setOpen(false)}
-        />
-      )}
+      {open && <AssistantSheet onClose={() => setOpen(false)} />}
     </>
   );
 }
 
-/**
- * Honest unavailable state of the assistant: no fake recording, no disabled
- * microphone. It says where voice commands work today and links there.
- */
-function AssistantSheet({
-  section,
-  unavailable,
-  onClose,
-}: {
-  section: string;
-  /** True inside food when the voice backend is not configured. */
-  unavailable: boolean;
-  onClose: () => void;
-}) {
-  const prompt = SECTION_PROMPTS[section] ?? SECTION_PROMPTS.reminders;
+/** Honest unavailable state: the assistant backend is not configured. */
+function AssistantSheet({ onClose }: { onClose: () => void }) {
   return (
     <Sheet title="Куби" onClose={onClose}>
       <div className="cv-assistant">
         <p className="cv-assistant__lead">Голосовой ассистент · общий для всех разделов</p>
         <p className="cv-assistant__text">
-          {unavailable
-            ? "Голосовой ассистент не подключён в этом пространстве. В «Покушать» остаются текстовые команды и поле «Что изменить?»."
-            : "Голосовые команды сейчас работают в разделе «Покушать». Здесь ассистент откроется на том же экране, без записи микрофона."}
+          Голосовой ассистент не подключён в этом пространстве. Попросите владельца сервера включить голос и
+          ассистента.
         </p>
-        <p className="cv-assistant__prompt" aria-label="Пример команды">
-          {prompt}
-        </p>
-        <Button
-          variant="primary"
-          block
-          onClick={() => {
-            onClose();
-            navigate("/food");
-          }}
-        >
-          Открыть «Покушать»
-        </Button>
       </div>
     </Sheet>
   );

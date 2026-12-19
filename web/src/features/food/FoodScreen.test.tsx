@@ -773,8 +773,10 @@ describe("FoodScreen week", () => {
     fireEvent.click(screen.getByRole("button", { name: "Настройки" }));
     expect(window.location.pathname).toBe("/app/food/settings");
     expect(await screen.findByRole("button", { name: /Посуда/ })).toBeInTheDocument();
-    // The FAB stack is not part of settings.
+    // The FAB stack is not part of settings: no receipt scan and no
+    // microphone button there.
     expect(screen.queryByRole("button", { name: "Сканировать чек" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Голосовой/ })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: /Посуда/ }));
     expect(window.location.pathname).toBe("/app/food/settings/equipment");

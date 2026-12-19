@@ -5,8 +5,9 @@ import { describeApiError } from "../../api/errors";
 import { useHost } from "../../host/HostContext";
 import { usePageTitle } from "../../router/router";
 import { Button, EmptyState, Notice, Segmented, SelectField, Switch } from "../../ui/controls";
-import { useFabAction } from "../../ui/fabs";
+import { useFabAction, useRegisterVoiceFab } from "../../ui/fabs";
 import { IconEdit, IconPlus } from "../../ui/icons";
+import { useAnyVoiceAvailable } from "../food/livekit";
 import { useCurrentWorkspace } from "../workspaces/selection";
 import { SpaceButton, SpaceState } from "../workspaces/SpaceBar";
 import { AddStockDialog } from "./AddStockDialog";
@@ -354,6 +355,10 @@ export default function CraftScreen() {
 
   const space = useCurrentWorkspace("warehouse");
   const current = space.current;
+  const voiceAvailable = useAnyVoiceAvailable();
+  useRegisterVoiceFab(
+    current ? { workspaceId: current.id, screen: "craft", week: "", available: voiceAvailable } : null,
+  );
 
   return (
     <div className="page">

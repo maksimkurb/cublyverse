@@ -132,6 +132,7 @@ type voiceConversation struct {
 	workspace string
 	screen    string
 	week      string
+	timezone  string
 	recipeID  string
 	step      *int
 	system    string
@@ -139,6 +140,11 @@ type voiceConversation struct {
 	lastUsed  time.Time
 	snapshot  string // text protocol: last snapshot sent to the model
 	speaker   string // text protocol: who speaks, for the system prompt
+	// isModule marks the non-food assistant screens (reminders, craft,
+	// profile): their tools come from voiceModules and their prompt from
+	// voiceModuleSystemPrompt instead of the food registry/snapshot.
+	isModule bool
+	tools    []agent.Tool
 	// pending holds the proposal card(s) currently shown in this dialog so
 	// a follow-up voice correction can revise them by creating a new one.
 	pendingMu sync.Mutex
@@ -243,12 +249,19 @@ func (s *Service) deleteVoiceDialogLocked(id string) {
 // openVoiceDialog validates the space/screen/week, resolves the default
 // week, builds the stable system prompt and enforces the per-user cap.
 func (s *Service) openVoiceDialog(ctx context.Context, userID, workspaceID, screen, week, recipeID string, step *int) (*voiceConversation, error) {
+	return s.openVoiceDialogContext(ctx, userID, workspaceID, screen, week, recipeID, step, "")
+}
+
+// openVoiceDialogContext is openVoiceDialog with the browser time zone used
+// by the cross-module assistant screens. Food keeps the default time zone.
+func (s *Service) openVoiceDialogContext(ctx context.Context, userID, workspaceID, screen, week, recipeID string, step *int, timezone string) (*voiceConversation, error) {
 	screen = strings.TrimSpace(screen)
 	if screen == "" {
 		screen = VoiceScreenHome
 	}
 	switch screen {
-	case VoiceScreenHome, VoiceScreenWeek, VoiceScreenShop, VoiceScreenCook, VoiceScreenCatalog, VoiceScreenChat:
+	case VoiceScreenHome, VoiceScreenWeek, VoiceScreenShop, VoiceScreenCook, VoiceScreenCatalog, VoiceScreenChat,
+		VoiceScreenReminders, VoiceScreenCraft, VoiceScreenProfile:
 	default:
 		return nil, invalid("Неизвестный экран «%s».", screen)
 	}
@@ -262,13 +275,23 @@ func (s *Service) openVoiceDialog(ctx context.Context, userID, workspaceID, scre
 			return nil, invalid("Неделя должна начинаться с понедельника.")
 		}
 	}
-	if _, err := s.Space(ctx, userID, workspaceID); err != nil {
-		return nil, err
+	workspaceID = strings.TrimSpace(workspaceID)
+	app := screenWorkspaceApp(screen)
+	switch {
+	case app != "":
+		if _, err := s.workspaces.RequireApp(ctx, userID, workspaceID, app); err != nil {
+			return nil, err
+		}
+	case workspaceID != "":
+		if _, err := s.workspaces.Require(ctx, userID, workspaceID); err != nil {
+			return nil, err
+		}
 	}
 	if s.voiceChat == nil || !s.voiceChat.Configured() {
 		return nil, voiceErr(VoiceDisabled)
 	}
-	if week == "" {
+	isModule := screenIsModule(screen)
+	if app == "food" && week == "" {
 		def, err := s.DefaultWeek(ctx, userID, workspaceID)
 		if err != nil {
 			return nil, err
@@ -283,19 +306,41 @@ func (s *Service) openVoiceDialog(ctx context.Context, userID, workspaceID, scre
 			}
 		}
 	}
+	if strings.TrimSpace(timezone) == "" {
+		timezone = DefaultTimezone
+	}
+	openAITools := s.useOpenAITools(ctx)
 	conv := &voiceConversation{
 		id: uuid.NewString(), userID: userID, workspace: workspaceID,
-		screen: screen, week: week, recipeID: recipeID, step: step,
-		system:   voiceDialogSystemPrompt(screen, week, speaker),
+		screen: screen, week: week, timezone: timezone, recipeID: recipeID, step: step,
 		speaker:  speaker,
 		lastUsed: s.now(),
+		isModule: isModule,
 	}
-	if !s.useOpenAITools(ctx) {
-		// Text protocol: no read tools to pull from, so the snapshot goes
-		// into the (stable) system prompt. Building it ranks the whole
-		// catalogue (seconds), so it is built by the first turn
-		// (runTextDialogTurn), not here: the room must open at once.
-		conv.system = voiceDialogTextSystemPrompt(screen, week, speaker, "")
+	if isModule {
+		if s.voiceModules == nil {
+			return nil, invalid("Голосовой ассистент этого раздела недоступен.")
+		}
+		tools, err := s.voiceModules.Tools(ctx, userID, workspaceID, screen)
+		if err != nil {
+			return nil, fmt.Errorf("load voice module tools: %w", err)
+		}
+		snapshot, snapErr := s.voiceModules.Snapshot(ctx, userID, workspaceID, screen, timezone)
+		if snapErr != nil {
+			slog.WarnContext(ctx, "voice module snapshot failed", slog.String("screen", screen), slog.String("error", snapErr.Error()))
+			snapshot = ""
+		}
+		conv.tools = tools
+		conv.system = voiceModuleSystemPrompt(screen, speaker, snapshot, tools, !openAITools)
+	} else {
+		conv.system = voiceDialogSystemPrompt(screen, week, speaker)
+		if !openAITools {
+			// Text protocol: no read tools to pull from, so the snapshot goes
+			// into the (stable) system prompt. Building it ranks the whole
+			// catalogue (seconds), so it is built by the first turn
+			// (runTextDialogTurn), not here: the room must open at once.
+			conv.system = voiceDialogTextSystemPrompt(screen, week, speaker, "")
+		}
 	}
 	store := s.dialogStore()
 	s.voiceDialogsMu.Lock()
@@ -503,7 +548,7 @@ func (s *Service) VoiceDialogText(ctx context.Context, userID, conversationID, t
 	if n := len([]rune(text)); n > VoiceMaxTextRunes {
 		return invalid("Текст не длиннее %d символов.", VoiceMaxTextRunes)
 	}
-	release, err := s.voiceGate(ctx, userID, conv.workspace)
+	release, err := s.voiceGateMode(ctx, userID, conv.workspace, !conv.isModule)
 	if err != nil {
 		emitRunError(emit, err)
 		return err
@@ -526,7 +571,7 @@ func (s *Service) VoiceDialogAudio(ctx context.Context, userID, conversationID s
 		emitRunError(emit, err)
 		return err
 	}
-	release, err := s.voiceGate(ctx, userID, conv.workspace)
+	release, err := s.voiceGateMode(ctx, userID, conv.workspace, !conv.isModule)
 	if err != nil {
 		emitRunError(emit, err)
 		return err
@@ -594,9 +639,15 @@ func (s *Service) runVoiceDialogTurn(ctx context.Context, conv *voiceConversatio
 	emit(VoiceDialogEvent{Type: EventRunStarted, ThreadID: conv.id, RunID: runID})
 	conv.appendMessage(agent.Message{Role: "user", Content: userText})
 	if !s.useOpenAITools(ctx) {
+		if conv.isModule {
+			return s.runModuleTextDialogTurn(ctx, conv, userText, runID, emit)
+		}
 		return s.runTextDialogTurn(ctx, conv, userText, runID, emit)
 	}
-	tools := voiceToolsForScreen(conv.screen)
+	tools := conv.tools
+	if !conv.isModule {
+		tools = voiceToolsForScreen(conv.screen)
+	}
 	call := &voiceToolCall{
 		svc: s, conv: conv, userText: userText,
 		screen: conv.screen, week: conv.week,

@@ -6,6 +6,7 @@
 
 import { useOptionalUser } from "../../auth/AuthProvider";
 import { getSessionToken, refreshSessionToken } from "../../auth/session";
+import type { VoiceScreen } from "./voice";
 
 /** Answer of `POST /workspaces/{id}/food/voice/livekit`. */
 export interface FoodLiveKitSession {
@@ -91,18 +92,43 @@ async function liveKitFetch(url: string, init: RequestInit, retry401: boolean): 
  * existing session token/cookie and refreshes a Mini App Bearer token once on
  * `401`, like the legacy voice fetch.
  */
+function isAssistantScreen(screen: VoiceScreen): screen is "reminders" | "craft" | "profile" {
+  return screen === "reminders" || screen === "craft" || screen === "profile";
+}
+
+function browserTimeZone(): string {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || "";
+  } catch {
+    return "";
+  }
+}
+
 export async function requestLiveKitSession(options: {
   spaceId: string;
-  screen: string;
+  screen: VoiceScreen;
   week: string;
+  /** Browser IANA time zone, sent to the cross-module assistant endpoint. */
+  timezone?: string;
   signal?: AbortSignal;
 }): Promise<FoodLiveKitSession> {
-  const url = `/api/v1/workspaces/${encodeURIComponent(options.spaceId)}/food/voice/livekit`;
+  const assistant = isAssistantScreen(options.screen);
+  const url = assistant
+    ? "/api/v1/assistant/voice/livekit"
+    : `/api/v1/workspaces/${encodeURIComponent(options.spaceId)}/food/voice/livekit`;
+  const body: Record<string, unknown> = assistant
+    ? {
+        screen: options.screen,
+        ...(options.spaceId ? { workspace_id: options.spaceId } : {}),
+        ...(options.week ? { week: options.week } : {}),
+        ...((options.timezone ?? browserTimeZone()) ? { timezone: options.timezone ?? browserTimeZone() } : {}),
+      }
+    : { screen: options.screen, week: options.week };
   const response = await liveKitFetch(
     url,
     {
       method: "POST",
-      body: JSON.stringify({ screen: options.screen, week: options.week }),
+      body: JSON.stringify(body),
       signal: options.signal,
     },
     true,

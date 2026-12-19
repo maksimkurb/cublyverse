@@ -6,9 +6,10 @@ import { useAuth } from "../../auth/AuthProvider";
 import { useHost } from "../../host/HostContext";
 import { usePageTitle } from "../../router/router";
 import { Button, EmptyState, Notice, Segmented, Switch } from "../../ui/controls";
-import { useFabAction } from "../../ui/fabs";
+import { useFabAction, useRegisterVoiceFab } from "../../ui/fabs";
 import { IconCheck } from "../../ui/icons";
 import { SpaceButton, SpaceState } from "../workspaces/SpaceBar";
+import { useAnyVoiceAvailable } from "../food/livekit";
 import { useCurrentWorkspace } from "../workspaces/selection";
 import { ReminderEditor } from "./ReminderEditor";
 import { toggleBody, useCompleteReminder, useRemindersQuery, useUpdateReminder } from "./data";
@@ -65,6 +66,10 @@ export default function RemindersScreen() {
 
   const space = useCurrentWorkspace("reminders");
   const spaceId = space.current?.id ?? "";
+  const voiceAvailable = useAnyVoiceAvailable();
+  useRegisterVoiceFab(
+    spaceId ? { workspaceId: spaceId, screen: "reminders", week: "", available: voiceAvailable } : null,
+  );
   const query = useRemindersQuery(spaceId);
   const update = useUpdateReminder();
   const complete = useCompleteReminder();

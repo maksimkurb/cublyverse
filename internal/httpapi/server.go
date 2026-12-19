@@ -217,8 +217,11 @@ type FoodService interface {
 	VoiceDialogText(ctx context.Context, userID, conversationID, text string, emit func(food.VoiceDialogEvent)) error
 	// AssistantChatTurn runs one AG-UI text turn of the shared assistant.
 	AssistantChatTurn(ctx context.Context, userID string, in food.AssistantChatInput, emit func(food.VoiceDialogEvent)) error
-	// TranscribeDictation recognises one recorded utterance for the chat composer.
-	TranscribeDictation(ctx context.Context, audio []byte, mime string) (string, error)
+	// Live dictation of the chat composer (food/dictation.go).
+	DictationStart(ctx context.Context, userID string) (string, error)
+	DictationAudio(userID, id string, pcm []byte) (string, error)
+	DictationFinish(ctx context.Context, userID, id string) (string, error)
+	DictationCancel(userID, id string)
 	ResolveVoiceProposal(ctx context.Context, userID, workspaceID, proposalID string, ops []food.ProposalOp, memories []food.ProposalMemory) (food.Proposal, error)
 	NoteVoiceProposalResolution(userID, conversationID string, proposalID, status string)
 	// LiveKitVoiceSession mints a short-lived LiveKit room token for the
@@ -412,7 +415,10 @@ func New(deps Deps) http.Handler {
 	apiMux.HandleFunc("POST /workspaces/{id}/food/voice/stream", h.foodVoiceStream)
 	// The assistant chat is an AG-UI run: SSE out, same exclusion.
 	apiMux.HandleFunc("POST /assistant/chat", h.assistantChat)
-	apiMux.HandleFunc("POST /assistant/transcribe", h.assistantTranscribe)
+	apiMux.HandleFunc("POST /assistant/dictation", h.assistantDictationStart)
+	apiMux.HandleFunc("POST /assistant/dictation/{id}/audio", h.assistantDictationAudio)
+	apiMux.HandleFunc("POST /assistant/dictation/{id}/finish", h.assistantDictationFinish)
+	apiMux.HandleFunc("DELETE /assistant/dictation/{id}", h.assistantDictationCancel)
 	strict := gen.NewStrictHandlerWithOptions(h, nil, gen.StrictHTTPServerOptions{
 		RequestErrorHandlerFunc:  rejectRequest,
 		ResponseErrorHandlerFunc: failRequest,

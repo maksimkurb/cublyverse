@@ -52,11 +52,20 @@ export function useRoute(): string {
   return useSyncExternalStore(subscribe, readRoute, () => HOME_ROUTE);
 }
 
+/** A query parameter of the current address, for example `tab` of `/craft?tab=purchases`. */
+export function useQueryParam(name: string): string | null {
+  return useSyncExternalStore(
+    subscribe,
+    () => new URLSearchParams(window.location.search).get(name),
+    () => null,
+  );
+}
+
 /** Navigates to a route by pushing a browser history entry. */
 export function navigate(route: string): void {
   const target = route.startsWith("/") ? route : `/${route}`;
   const current = readRoute();
-  if (current === target) {
+  if (current + window.location.search === target) {
     return;
   }
   scrollByRoute.set(current, window.scrollY);

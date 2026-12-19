@@ -21,7 +21,7 @@ export function AssistantSheet({ context, threadId, onClose, autoDictate }: Assi
   return (
     <Sheet title="Куби" onClose={onClose} className="cv-chat-sheet">
       <Suspense fallback={<p className="cv-chat__hint">Загрузка…</p>}>
-        <AssistantChat context={context} threadId={threadId} autoDictate={autoDictate} />
+        <AssistantChat context={context} threadId={threadId} autoDictate={autoDictate} onClose={onClose} />
       </Suspense>
     </Sheet>
   );

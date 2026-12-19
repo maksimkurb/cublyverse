@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -272,4 +273,47 @@ func (s *aguiStream) custom(ev food.VoiceDialogEvent) {
 	default:
 		s.event(map[string]any{"type": food.EventCustom, "name": ev.Name, "value": voiceCustomValue(ev)})
 	}
+}
+
+// assistantTranscribeMaxBody bounds one dictation request (base64 audio).
+const assistantTranscribeMaxBody = 6 << 20
+
+// assistantTranscribe serves POST /assistant/transcribe: the JSON body
+// {audio_base64, mime} is recognised and the text returned as {"text": ...}.
+// JSON (not raw audio) because cookie sessions only accept JSON writes.
+func (h *handlers) assistantTranscribe(w http.ResponseWriter, r *http.Request) {
+	if _, ok := h.principalID(r.Context()); !ok {
+		writeError(w, http.StatusUnauthorized, codeUnauthorized, msgLoginRequired)
+		return
+	}
+	if h.deps.Food == nil {
+		writeError(w, http.StatusInternalServerError, codeInternal, "Внутренняя ошибка сервера")
+		return
+	}
+	var body struct {
+		AudioBase64 string `json:"audio_base64"`
+		Mime        string `json:"mime"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, assistantTranscribeMaxBody)).Decode(&body); err != nil {
+		writeError(w, http.StatusBadRequest, codeBadRequest, "Некорректный запрос.")
+		return
+	}
+	audio, err := base64.StdEncoding.DecodeString(strings.TrimSpace(body.AudioBase64))
+	if err != nil || len(audio) == 0 {
+		writeError(w, http.StatusBadRequest, codeBadRequest, "Нет записи.")
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Minute)
+	defer cancel()
+	text, err := h.deps.Food.TranscribeDictation(ctx, audio, body.Mime)
+	if err != nil {
+		code, message := voiceInternalError(err)
+		status := http.StatusBadRequest
+		if code == food.VoiceDisabled {
+			status = http.StatusServiceUnavailable
+		}
+		writeError(w, status, code, message)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"text": text})
 }

@@ -7,6 +7,7 @@ package food
 
 import (
 	"context"
+	"errors"
 	"regexp"
 	"strings"
 
@@ -134,4 +135,22 @@ func (s *Service) chatConversation(ctx context.Context, userID string, in Assist
 	}
 	store[conv.id] = conv
 	return conv, nil
+}
+
+// TranscribeDictation recognises one recorded utterance for the chat
+// composer (dictation): the text is put into the input box and sent by the
+// browser as an ordinary chat message. It runs no model, so it takes no
+// voice gate.
+func (s *Service) TranscribeDictation(ctx context.Context, audio []byte, mime string) (string, error) {
+	if s.voiceSTT == nil || !s.voiceSTT.Configured() {
+		return "", voiceErr(VoiceDisabled)
+	}
+	got, err := s.voiceSTT.Transcribe(ctx, audio, mime)
+	if err != nil {
+		if errors.Is(err, agent.ErrAudioTooLong) {
+			return "", voiceErr(VoiceTooLong)
+		}
+		return "", voiceErr(VoiceSTTFailed)
+	}
+	return strings.TrimSpace(got), nil
 }

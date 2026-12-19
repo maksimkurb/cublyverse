@@ -3166,6 +3166,35 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/assistant/transcribe": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Dictation of the chat composer (speech to text)
+         * @description Recognises one recorded utterance (`audio_base64` of the recording as
+         *     the browser makes it, for example `audio/webm;codecs=opus` named in
+         *     `mime`; the body is at most 6 MiB) and returns the text.
+         *     The chat puts it into the input box and sends it as an ordinary
+         *     message. No model runs and nothing is stored. Answers `503` with
+         *     `voice_disabled` when no speech-to-text endpoint is configured.
+         *     Session only: a personal access token gets `403`.
+         *     This operation is excluded from the strict code generation
+         *     (`api/oapi-codegen.yaml`); the handler lives in
+         *     `internal/httpapi/assistant_chat.go`.
+         */
+        post: operations["assistantTranscribe"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspaces/{id}/food/voice/livekit": {
         parameters: {
             query?: never;
@@ -11982,6 +12011,55 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    assistantTranscribe: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    audio_base64: string;
+                    mime?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The recognised text (may be empty for silence). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        text: string;
+                    };
+                };
+            };
+            /** @description The recording is empty, too long or could not be recognised. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description Speech recognition is not configured. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
         };
     };
     createFoodVoiceLiveKitSession: {

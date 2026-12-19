@@ -1179,12 +1179,10 @@ export interface VoiceMicProps {
 export function VoiceMic({ workspaceId, screen, week, variant = "inline", hidden = false }: VoiceMicProps) {
   const available = useAnyVoiceAvailable();
   const online = useVoiceOnline();
-  const currentUserId = null;
-  // The tap opens the assistant chat; «Голосом» inside it starts the live
-  // voice dialog. One thread id keeps the server conversation across reopens.
-  const [mode, setMode] = useState<"closed" | "chat" | "voice">("closed");
+  // The tap opens the assistant chat and starts dictation. One thread id
+  // keeps the server conversation across reopens.
+  const [open, setOpen] = useState(false);
   const [threadId] = useState(() => newThreadId());
-  const setOpen = (value: boolean) => setMode(value ? "chat" : "closed");
   if (!available) {
     return null;
   }
@@ -1215,22 +1213,12 @@ export function VoiceMic({ workspaceId, screen, week, variant = "inline", hidden
           <IconMic aria-hidden="true" /> Голосом
         </Button>
       )}
-      {mode === "chat" && (
+      {open && (
         <AssistantSheet
           context={{ screen, workspaceId, week }}
           threadId={threadId}
-          onClose={() => setMode("closed")}
-          onVoice={() => setMode("voice")}
-        />
-      )}
-      {mode === "voice" && (
-        <VoiceSheet
-          workspaceId={workspaceId}
-          screen={screen}
-          week={week}
-          currentUserId={currentUserId}
-          onClose={() => setMode("closed")}
-          autoStart
+          onClose={() => setOpen(false)}
+          autoDictate
         />
       )}
     </>

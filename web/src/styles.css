@@ -7838,3 +7838,92 @@ body:has(.food-receipt-fab) .cv-toasts {
   font: inherit;
   cursor: pointer;
 }
+
+/* Composer in the Claude style: one rounded card, a soft gradient glow while listening. */
+.cv-chat__composer {
+  position: relative;
+  display: flex;
+  gap: 6px;
+  align-items: flex-end;
+  margin-top: 10px;
+  padding: 8px 8px 8px 14px;
+  border: 1px solid var(--line-soft);
+  border-radius: 24px;
+  background: var(--surface);
+  box-shadow: 0 2px 12px rgb(0 0 0 / 6%);
+}
+
+.cv-chat__composer:focus-within {
+  border-color: #d97757;
+}
+
+.cv-chat__composer .cv-chat__input {
+  flex: 1;
+  min-height: 36px;
+  padding: 8px 0;
+  border: 0;
+  background: transparent;
+  outline: none;
+}
+
+.cv-chat__composer .cv-chat__send {
+  flex: none;
+  display: grid;
+  place-items: center;
+  min-width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: #d97757;
+  color: #fff;
+  font-size: 18px;
+}
+
+.cv-chat__composer .cv-chat__mic {
+  background: transparent;
+  color: var(--muted, currentColor);
+}
+
+.cv-chat__composer .cv-chat__mic--on {
+  background: #d97757;
+  color: #fff;
+}
+
+.cv-chat__glow {
+  --level: 0;
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  border-radius: 24px;
+  box-shadow:
+    0 0 calc(14px + var(--level) * 22px) calc(1px + var(--level) * 4px) rgb(217 119 87 / 55%),
+    0 -6px calc(18px + var(--level) * 26px) rgb(90 140 255 / 40%);
+  background: linear-gradient(100deg, rgb(255 140 90 / 14%), rgb(255 110 170 / 14%), rgb(100 150 255 / 14%), rgb(255 140 90 / 14%));
+  background-size: 300% 100%;
+  animation: cv-chat-glow 2.8s linear infinite;
+  transition: box-shadow 90ms linear;
+}
+
+.cv-chat__composer > :not(.cv-chat__glow) {
+  position: relative;
+  z-index: 1;
+}
+
+@keyframes cv-chat-glow {
+  to {
+    background-position: 300% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cv-chat__glow {
+    animation: none;
+  }
+}
+
+.cv-chat__composer .cv-chat__send:disabled {
+  opacity: 0.4;
+  cursor: default;
+}

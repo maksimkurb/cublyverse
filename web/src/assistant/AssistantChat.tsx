@@ -12,6 +12,8 @@ import {
   MessagePrimitive,
   ThreadPrimitive,
   Tools,
+  useAui,
+  useAuiState,
   type ReasoningMessagePartComponent,
   type ToolCallMessagePartComponent,
 } from "@assistant-ui/react";
@@ -21,6 +23,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useOptionalUser } from "../auth/AuthProvider";
 import type { FoodProposal } from "../api/client";
 import { ProposalCard } from "../features/food/Proposals";
+import { IconMic } from "../ui/icons";
+import { createDictationAdapter, LevelMeter } from "./dictation";
 import { createAssistantAgent, newThreadId, type AssistantContext } from "./agent";
 import { createGenerativeToolkit, type AssistantActions } from "./generative";
 import { toolStepLabel } from "./toolLabels";
@@ -46,6 +50,79 @@ const PROPOSAL_TOOL = "food_proposal";
 function ProposalToolCard({ args, workspaceId }: { args: unknown; workspaceId: string }) {
   const user = useOptionalUser();
   return <ProposalCard spaceId={workspaceId} proposal={args as FoodProposal} currentUserId={user?.id ?? null} />;
+}
+
+/** Gradient glow above the input while the microphone listens; it swells with the voice. */
+function DictationGlow({ meter }: { meter: LevelMeter }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(
+    () =>
+      meter.subscribe((level) => {
+        ref.current?.style.setProperty("--level", level.toFixed(2));
+      }),
+    [meter],
+  );
+  return <div ref={ref} className="cv-chat__glow" aria-hidden="true" />;
+}
+
+/** Sends the dictated text shortly after the recording ends, so the user sees it land in the input. */
+function useAutoSendDictation() {
+  const aui = useAui();
+  const dictating = useAuiState((s) => s.composer.dictation !== undefined);
+  const wasDictating = useRef(false);
+  useEffect(() => {
+    if (wasDictating.current && !dictating) {
+      const end = aui.composer().getState().lastDictationEnd;
+      const text = aui.composer().getState().text.trim();
+      if (text && (!end || end.reason === "stopped")) {
+        const timer = setTimeout(() => aui.composer().send(), 600);
+        wasDictating.current = dictating;
+        return () => clearTimeout(timer);
+      }
+    }
+    wasDictating.current = dictating;
+    return undefined;
+  }, [aui, dictating]);
+}
+
+function Composer({ meter, autoDictate }: { meter: LevelMeter; autoDictate: boolean }) {
+  const aui = useAui();
+  const dictating = useAuiState((s) => s.composer.dictation !== undefined);
+  useAutoSendDictation();
+  useEffect(() => {
+    if (autoDictate) {
+      aui.composer().startDictation();
+    }
+  }, [aui, autoDictate]);
+  return (
+    <ComposerPrimitive.Root className="cv-chat__composer">
+      {dictating && <DictationGlow meter={meter} />}
+      <ComposerPrimitive.Input
+        className="cv-chat__input"
+        placeholder={dictating ? "Слушаю…" : "Напишите Куби…"}
+        rows={1}
+      />
+      {dictating ? (
+        <ComposerPrimitive.StopDictation className="cv-chat__send cv-chat__mic cv-chat__mic--on" aria-label="Готово">
+          <IconMic size={20} aria-hidden="true" />
+        </ComposerPrimitive.StopDictation>
+      ) : (
+        <ComposerPrimitive.Dictate className="cv-chat__send cv-chat__mic" aria-label="Диктовать">
+          <IconMic size={20} aria-hidden="true" />
+        </ComposerPrimitive.Dictate>
+      )}
+      <AuiIf condition={(s) => !s.thread.isRunning}>
+        <ComposerPrimitive.Send className="cv-chat__send" aria-label="Отправить">
+          ↑
+        </ComposerPrimitive.Send>
+      </AuiIf>
+      <AuiIf condition={(s) => s.thread.isRunning}>
+        <ComposerPrimitive.Cancel className="cv-chat__send" aria-label="Остановить">
+          ■
+        </ComposerPrimitive.Cancel>
+      </AuiIf>
+    </ComposerPrimitive.Root>
+  );
 }
 
 function Text({ text }: { text: string }) {
@@ -83,17 +160,25 @@ export interface AssistantChatProps {
   actions?: AssistantActions;
   /** Keep the thread (and its server conversation) across remounts. */
   threadId?: string;
+  /** Start listening as soon as the chat opens (the mic button opened it). */
+  autoDictate?: boolean;
 }
 
 /** The chat thread with its composer; mount it inside a sheet. */
-export function AssistantChat({ context, actions, threadId: given }: AssistantChatProps) {
+export function AssistantChat({ context, actions, threadId: given, autoDictate = false }: AssistantChatProps) {
   const [threadId] = useState(() => given ?? newThreadId());
   const contextRef = useRef(context);
   useEffect(() => {
     contextRef.current = context;
   }, [context]);
   const agent = useMemo(() => createAssistantAgent(threadId, () => contextRef.current), [threadId]);
-  const runtime = useAgUiRuntime({ agent, onError: (error) => console.error("assistant chat", error) });
+  const meter = useMemo(() => new LevelMeter(), []);
+  const dictation = useMemo(() => createDictationAdapter({ meter }), [meter]);
+  const runtime = useAgUiRuntime({
+    agent,
+    adapters: { dictation },
+    onError: (error) => console.error("assistant chat", error),
+  });
   const toolkit = useMemo(() => createGenerativeToolkit(actions), [actions]);
   const AssistantMessage = useMemo(() => makeAssistantMessage(context.workspaceId), [context.workspaceId]);
   const config = AuiConfig({ tools: Tools({ toolkit }) });
@@ -107,19 +192,7 @@ export function AssistantChat({ context, actions, threadId: given }: AssistantCh
           </AuiIf>
           <ThreadPrimitive.Messages components={{ UserMessage, AssistantMessage }} />
         </ThreadPrimitive.Viewport>
-        <ComposerPrimitive.Root className="cv-chat__composer">
-          <ComposerPrimitive.Input className="cv-chat__input" placeholder="Напишите Куби…" rows={1} />
-          <AuiIf condition={(s) => !s.thread.isRunning}>
-            <ComposerPrimitive.Send className="cv-chat__send" aria-label="Отправить">
-              ↑
-            </ComposerPrimitive.Send>
-          </AuiIf>
-          <AuiIf condition={(s) => s.thread.isRunning}>
-            <ComposerPrimitive.Cancel className="cv-chat__send" aria-label="Остановить">
-              ■
-            </ComposerPrimitive.Cancel>
-          </AuiIf>
-        </ComposerPrimitive.Root>
+        <Composer meter={meter} autoDictate={autoDictate} />
       </ThreadPrimitive.Root>
     </AssistantRuntimeProvider>
   );

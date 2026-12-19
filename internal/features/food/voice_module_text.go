@@ -19,6 +19,10 @@ import (
 
 const textModuleToolErrorNote = "Не получилось выполнить действие: ассистент прислал вызов инструмента в непонятном виде. Ничего не изменено — попробуйте ещё раз."
 
+// textModuleEmptyRetryNote is the ephemeral follow-up sent once when the
+// module model ends a turn with reasoning only (no text or tool call).
+const textModuleEmptyRetryNote = "Твой предыдущий ответ пришёл пустым. Ответь пользователю коротко по-русски текстом; если нужно действие или данные, вызови инструмент блоком ```tool."
+
 type textToolCall struct {
 	Name      string          `json:"name"`
 	Arguments json.RawMessage `json:"arguments"`
@@ -49,6 +53,24 @@ func parseTextToolCall(payload string) (textToolCall, error) {
 		return textToolCall{}, errors.New("arguments в блоке tool — не JSON")
 	}
 	return out, nil
+}
+
+// nativeModuleToolBlocks converts structured OpenAI tool calls emitted
+// despite the text protocol into the same ```tool blocks the loop executes.
+func nativeModuleToolBlocks(calls []voiceRoundToolCall) []textBlock {
+	var out []textBlock
+	for _, tc := range calls {
+		args := tc.Arguments
+		if len(bytes.TrimSpace(args)) == 0 || !json.Valid(args) {
+			args = json.RawMessage(`{}`)
+		}
+		raw, err := json.Marshal(textToolCall{Name: tc.Name, Arguments: args})
+		if err != nil {
+			raw, _ = json.Marshal(map[string]any{"name": tc.Name, "arguments": map[string]any{}})
+		}
+		out = append(out, textBlock{Kind: textBlockTool, Payload: string(raw)})
+	}
+	return out
 }
 
 func (s *Service) runModuleTextDialogTurn(ctx context.Context, conv *voiceConversation, userText, runID string, emit func(VoiceDialogEvent)) error {
@@ -82,6 +104,7 @@ func (s *Service) runModuleTextDialogTurn(ctx context.Context, conv *voiceConver
 
 	var extra []agent.Message
 	toolRounds := 0
+	emptyRetries := 0
 	for {
 		if ctx.Err() != nil {
 			emitRunError(emit, ctx.Err())
@@ -110,8 +133,14 @@ func (s *Service) runModuleTextDialogTurn(ctx context.Context, conv *voiceConver
 				badBlock = true
 			}
 		}
-		empty := strings.TrimSpace(ans.visible) == "" && len(ans.blocks) == 0 && !ans.unterminated()
+		toolBlocks = append(toolBlocks, nativeModuleToolBlocks(ans.toolCalls)...)
+		empty := strings.TrimSpace(ans.visible) == "" && len(ans.blocks) == 0 && len(ans.toolCalls) == 0 && !ans.unterminated()
 		if empty {
+			if emptyRetries == 0 {
+				emptyRetries++
+				extra = append(extra, agent.Message{Role: "user", Content: textModuleEmptyRetryNote})
+				continue
+			}
 			endText(ans)
 			err := voiceErr(VoiceAgentDis)
 			emitRunError(emit, err)

@@ -188,3 +188,119 @@ func TestVoiceDialogModuleProfileTextTurnWithoutWorkspace(t *testing.T) {
 		t.Errorf("events = %v, want RUN_FINISHED", eventTypes(events))
 	}
 }
+
+// A gateway that streams reasoning and returns a structured OpenAI tool call
+// (despite the text protocol) must execute the tool instead of reporting an
+// empty, «непонятно» answer.
+func TestVoiceDialogModuleTextNativeToolCall(t *testing.T) {
+	round1 := append([]agent.StreamDelta{{Reasoning: "Проверю напоминания."}}, toolDelta("call_1", "reminders_list", `{}`)...)
+	chat := &dialogFakeChat{rounds: [][]agent.StreamDelta{
+		round1,
+		{{Content: "На сегодня напоминаний нет."}},
+	}}
+	modules := &fakeVoiceModules{
+		tools:    []agent.Tool{{Name: "reminders_list", Description: "List reminders", Parameters: json.RawMessage(`{"type":"object"}`)}},
+		snapshot: `{"screen":"reminders","today":"2026-12-19"}`,
+		result:   `{"reminders":[]}`,
+	}
+	f, space := moduleDialogFixture(t, chat, modules, "")
+	ctx := context.Background()
+	id, err := f.food.OpenVoiceDialog(ctx, f.owner, space, food.VoiceScreenReminders, "", "", nil)
+	if err != nil {
+		t.Fatalf("open module dialog: %v", err)
+	}
+	defer f.food.CloseVoiceDialog(f.owner, id)
+	var events []food.VoiceDialogEvent
+	if err := f.food.VoiceDialogText(ctx, f.owner, id, "есть ли напоминания на сегодня?", func(e food.VoiceDialogEvent) { events = append(events, e) }); err != nil {
+		t.Fatalf("module text turn: %v", err)
+	}
+	if len(modules.calls) != 1 || modules.calls[0].Name != "reminders_list" {
+		t.Fatalf("module calls = %+v, want reminders_list", modules.calls)
+	}
+	if got := visibleText(events); got != "На сегодня напоминаний нет." {
+		t.Errorf("visible = %q, want the final answer", got)
+	}
+	joined := strings.Join(eventTypes(events), ",")
+	if !strings.Contains(joined, "TOOL_CALL_START") || !strings.Contains(joined, "TOOL_CALL_END") || !strings.Contains(joined, "RUN_FINISHED") {
+		t.Errorf("events = %v, want tool events and RUN_FINISHED", eventTypes(events))
+	}
+	foundReasoning := false
+	for _, e := range events {
+		if e.Type == food.EventCustom && e.Name == food.CustomReasoning {
+			foundReasoning = true
+		}
+	}
+	if !foundReasoning {
+		t.Errorf("events = %v, want reasoning streamed", eventTypes(events))
+	}
+}
+
+// A reasoning-only empty answer gets one ephemeral retry before agent_invalid.
+func TestVoiceDialogModuleTextEmptyReasoningRetry(t *testing.T) {
+	chat := &dialogFakeChat{rounds: [][]agent.StreamDelta{
+		{{Reasoning: "Думаю, что ответить."}},
+		{{Content: "Здравствуйте!"}},
+	}}
+	modules := &fakeVoiceModules{snapshot: `{"screen":"profile"}`, result: `{}`}
+	f := newProposalFixture(t)
+	f.food = food.New(f.st, f.workspaces, food.WithVoice(&utteranceSTT{texts: []string{"привет"}}, chat), food.WithVoiceModules(modules))
+	ctx := context.Background()
+	id, err := f.food.OpenVoiceDialog(ctx, f.owner, "", food.VoiceScreenProfile, "", "", nil)
+	if err != nil {
+		t.Fatalf("open profile dialog: %v", err)
+	}
+	defer f.food.CloseVoiceDialog(f.owner, id)
+	var events []food.VoiceDialogEvent
+	if err := f.food.VoiceDialogText(ctx, f.owner, id, "привет", func(e food.VoiceDialogEvent) { events = append(events, e) }); err != nil {
+		t.Fatalf("profile text turn: %v", err)
+	}
+	if got := visibleText(events); got != "Здравствуйте!" {
+		t.Errorf("visible = %q, want the retried answer", got)
+	}
+	if chat.requestCount() != 3 {
+		t.Fatalf("requests = %d, want stream + fallback + retried stream", chat.requestCount())
+	}
+	foundRetry := false
+	for _, msg := range chat.request(2).Messages {
+		if strings.Contains(msg.Content, "пришёл пустым") {
+			foundRetry = true
+		}
+	}
+	if !foundRetry {
+		t.Errorf("retry request lacks the empty-answer nudge: %+v", chat.request(2).Messages)
+	}
+}
+
+// Structured tool calls returned by the one-shot Complete fallback are
+// executed too.
+func TestVoiceDialogModuleCompleteToolCallFallback(t *testing.T) {
+	chat := &dialogFakeChat{
+		rounds: [][]agent.StreamDelta{
+			{},
+			{{Content: "Готово: напоминаний нет."}},
+		},
+		complete: agent.ChatResponse{ToolCalls: []agent.ToolCall{{ID: "call_1", Name: "reminders_list", Arguments: json.RawMessage(`{}`)}}},
+	}
+	modules := &fakeVoiceModules{
+		tools:    []agent.Tool{{Name: "reminders_list", Description: "List reminders", Parameters: json.RawMessage(`{"type":"object"}`)}},
+		snapshot: `{"screen":"reminders","today":"2026-12-19"}`,
+		result:   `{"reminders":[]}`,
+	}
+	f, space := moduleDialogFixture(t, chat, modules, "")
+	ctx := context.Background()
+	id, err := f.food.OpenVoiceDialog(ctx, f.owner, space, food.VoiceScreenReminders, "", "", nil)
+	if err != nil {
+		t.Fatalf("open module dialog: %v", err)
+	}
+	defer f.food.CloseVoiceDialog(f.owner, id)
+	var events []food.VoiceDialogEvent
+	if err := f.food.VoiceDialogText(ctx, f.owner, id, "есть напоминания?", func(e food.VoiceDialogEvent) { events = append(events, e) }); err != nil {
+		t.Fatalf("module turn: %v", err)
+	}
+	if len(modules.calls) != 1 || modules.calls[0].Name != "reminders_list" {
+		t.Fatalf("module calls = %+v, want reminders_list", modules.calls)
+	}
+	if got := visibleText(events); got != "Готово: напоминаний нет." {
+		t.Errorf("visible = %q, want the final answer", got)
+	}
+}

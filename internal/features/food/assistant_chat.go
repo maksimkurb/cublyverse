@@ -59,6 +59,27 @@ func (c *voiceConversation) isClientTool(name string) bool {
 	return false
 }
 
+// presentToolName is the frontend tool the browser declares when it can draw
+// cards (the web chat); LiveKit voice and the bots never declare it.
+const presentToolName = "present"
+
+// assistantCardsPrompt is appended to the system prompt of a turn whose
+// client declared `present`: the chat draws ready cards from the results of
+// the tools below, so the model must not spend tokens repeating them. It is
+// stable per thread (the web chat always declares `present`), so prefix
+// caching still works, and the voice path never sees it.
+const assistantCardsPrompt = `Карточки в чате. Результаты этих инструментов чат сам показывает готовой карточкой: craft_stock_check, craft_wishlist_add, craft_wishlist_add_many, craft_wishlist_list, craft_inventory_list, craft_catalog_search, craft_stock_adjust, craft_stock_set, craft_stock_remove, craft_project_get, craft_project_list, craft_project_create, reminders_create, reminders_update, reminders_get, reminders_list, reminders_complete, reminders_delete, food_recipe_search, food_recipe_get, food_plan_get, food_plan_suggest, food_shopping_list, food_pantry_list, profile_token_create. После такого вызова НЕ пересказывай данные текстом (ни списком, ни таблицей, ни токен) и не рисуй их через present: хватит одной короткой фразы с выводом («Не хватает двух цветов») или вопроса. Если карточка уже всё показала, а добавить нечего, скажи это одной фразой.
+Для остального, что стоит показать списком или галочками, вызови present с компонентом InfoCard {title, subtitle?, rows:[{title, subtitle?, value?, status?}], actions?:[{label, action}] (до двух кнопок)} или Checklist {title, subtitle?, items:[{title, subtitle?, value?, checked?}], action?}. Отправляй только название компонента и короткие данные, без оформления.`
+
+// systemPrompt is the system message of a request: the stable prompt of the
+// conversation, plus the cards section when the client can draw cards.
+func (c *voiceConversation) systemPrompt() string {
+	if c.isClientTool(presentToolName) {
+		return c.system + "\n\n" + assistantCardsPrompt
+	}
+	return c.system
+}
+
 // withClientTools appends the frontend tools whose names do not clash with a
 // server tool (a server tool always wins).
 func withClientTools(tools, client []agent.Tool) []agent.Tool {

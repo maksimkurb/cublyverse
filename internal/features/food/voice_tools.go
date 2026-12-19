@@ -282,6 +282,12 @@ func (s *Service) execRecipeSearch(ctx context.Context, call *voiceToolCall, in 
 		if it.Cuisine != nil {
 			row["cuisine"] = *it.Cuisine
 		}
+		if it.RatingValue != nil {
+			row["rating"] = *it.RatingValue
+		}
+		if it.HaveTotal > 0 {
+			row["have"], row["have_total"] = it.Have, it.HaveTotal
+		}
 		items = append(items, row)
 	}
 	return compactVoiceResult(map[string]any{"items": items}), nil

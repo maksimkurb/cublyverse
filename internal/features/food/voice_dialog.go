@@ -422,7 +422,7 @@ func (c *voiceConversation) appendMessage(msg agent.Message) {
 
 func (c *voiceConversation) history() []agent.Message {
 	out := make([]agent.Message, 0, len(c.messages)+1)
-	out = append(out, agent.Message{Role: "system", Content: c.system})
+	out = append(out, agent.Message{Role: "system", Content: c.systemPrompt()})
 	out = append(out, c.messages...)
 	return out
 }

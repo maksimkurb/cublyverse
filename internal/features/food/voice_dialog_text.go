@@ -435,7 +435,7 @@ func endTextSoft(ans *textAnswer, emit func(VoiceDialogEvent)) {
 // the current user turn. The refresh is not stored in the history.
 func (c *voiceConversation) textHistory(snapshotMsg *agent.Message) []agent.Message {
 	out := make([]agent.Message, 0, len(c.messages)+2)
-	out = append(out, agent.Message{Role: "system", Content: c.system})
+	out = append(out, agent.Message{Role: "system", Content: c.systemPrompt()})
 	if snapshotMsg == nil || len(c.messages) == 0 {
 		out = append(out, c.messages...)
 		return out

@@ -244,13 +244,18 @@ HTTP — `docs/API.md`.
 (`GET /api/v1/images`, подписанные ссылки, только публичные адреса; см.
 [`API.md`](API.md)).
 
-Голос «Покушать» работает только через LiveKit (`features.livekit_voice`):
-WebApp просит `POST /api/v1/workspaces/{id}/food/voice/livekit`, сервис
-`internal/features/food` проверяет пространство и минтит короткоживущий
-HS256-токен LiveKit (stdlib, без новой Go-зависимости) на уникальную комнату с
-диспатчем агента `voice` и метаданными `{workspace_id, screen, week,
-dialog_id, dialog_token}`; ключ и секрет LiveKit остаются только в
-`internal/config` и на сервере. Аудио идёт между браузером (`livekit-client`)
+Голос WebApp работает только через LiveKit (`features.livekit_voice`):
+food-экраны просят `POST /api/v1/workspaces/{id}/food/voice/livekit`, остальные
+модули — `POST /api/v1/assistant/voice/livekit`; сервис
+`internal/features/food` проверяет пространство нужного приложения
+(food/reminders/warehouse, профилю пространство не нужно) и минтит
+короткоживущий HS256-токен LiveKit (stdlib, без новой Go-зависимости) на
+уникальную комнату с диспатчем агента `voice` и метаданными `{workspace_id,
+screen, week, dialog_id, dialog_token}`; ключ и секрет LiveKit остаются только
+в `internal/config` и на сервере. Не-food инструменты (напоминания, склад,
+профиль) общий ассистент получает через `internal/assistant` и MCP-инструменты
+фич, вызываемые в процессе с правами пользователя; food-изменения остаются
+предложениями с подтверждением. Аудио идёт между браузером (`livekit-client`)
 и LiveKit SFU, а живые события диалога — по LiveKit data-каналам; воркер
 `ml/voice` соединяет комнату с внутренним HTTP-мостом Cublyverse (диалоги,
 предложения, TTS только финального ответа). Cublyverse аудио не хранит;

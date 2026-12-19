@@ -44,6 +44,35 @@ describe("requestLiveKitSession", () => {
     expect(headers["Content-Type"]).toBe("application/json");
   });
 
+  it("uses the shared assistant endpoint for non-food module screens", async () => {
+    const fetchMock = vi.fn(async () => jsonResponse(session));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await requestLiveKitSession({
+      spaceId: "reminders-space-1",
+      screen: "reminders",
+      week: "",
+      timezone: "Europe/Moscow",
+    });
+    let [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("/api/v1/assistant/voice/livekit");
+    expect(JSON.parse(String(init.body))).toEqual({
+      screen: "reminders",
+      workspace_id: "reminders-space-1",
+      timezone: "Europe/Moscow",
+    });
+
+    await requestLiveKitSession({
+      spaceId: "",
+      screen: "profile",
+      week: "",
+      timezone: "Asia/Yekaterinburg",
+    });
+    [url, init] = fetchMock.mock.calls[1] as unknown as [string, RequestInit];
+    expect(url).toBe("/api/v1/assistant/voice/livekit");
+    expect(JSON.parse(String(init.body))).toEqual({ screen: "profile", timezone: "Asia/Yekaterinburg" });
+  });
+
   it("uses the cookie session without an Authorization header when no token is stored", async () => {
     const fetchMock = vi.fn(async (...args: unknown[]) => {
       void args;

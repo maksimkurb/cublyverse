@@ -6,6 +6,8 @@ import { useAuth } from "../auth/AuthProvider";
 import TokensSection from "../features/tokens/TokensSection";
 import { useWorkspacesQuery } from "../features/workspaces/data";
 import { usePageTitle } from "../router/router";
+import { useAnyVoiceAvailable } from "../features/food/livekit";
+import { useRegisterVoiceFab } from "../ui/fabs";
 import { Button, Notice, SelectField } from "../ui/controls";
 
 /** Delivery modes in the order the user reads them. */
@@ -49,6 +51,8 @@ function SpaceGroup({ app, title }: { app: "reminders" | "food" | "warehouse"; t
 export default function ProfileScreen() {
   const { user, host, updateUser, signOut } = useAuth();
   usePageTitle("Профиль");
+  const voiceAvailable = useAnyVoiceAvailable();
+  useRegisterVoiceFab({ workspaceId: "", screen: "profile", week: "", available: voiceAvailable });
 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);

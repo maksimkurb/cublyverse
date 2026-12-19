@@ -93,6 +93,10 @@ tags:
       «Покушать»: settings, plan, recipes, pantry and shopping list of a food
       space. Session only: personal access tokens get `403`. Every operation is
       scoped by membership in a workspace of the food app; any other id answers `404`.
+  - name: assistant
+    description: |
+      The shared voice assistant of the WebApp modules. Session only: personal
+      access tokens get `403`.
 
 paths:
   /health:
@@ -5264,6 +5268,57 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
 
+  /assistant/voice/livekit:
+    post:
+      operationId: createAssistantVoiceLiveKitSession
+      tags:
+        - assistant
+      summary: Mint a LiveKit voice session of the shared assistant
+      description: |
+        Creates a short-lived LiveKit room for the shared «Куби» assistant on
+        any WebApp module. The `screen` selects the module and its tools:
+        food screens (`home`, `week`, `shop`, `catalog`, `cook`) keep the food
+        space and food tools, `reminders` validates the selected reminders
+        workspace, `craft` the selected warehouse workspace, and `profile`
+        needs no workspace. `timezone` is the browser IANA zone used to
+        interpret dates and times in reminders. The room metadata and data
+        channel protocol match the food voice session; audio is not stored.
+        Session only: a personal access token gets `403`.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AssistantLiveKitSessionRequest"
+      responses:
+        "200":
+          description: A freshly minted LiveKit voice session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FoodLiveKitSession"
+        "400":
+          description: The screen, workspace, week or body is invalid.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "503":
+          description: LiveKit voice is not configured on the server.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
   /workspaces/{id}/food/voice/livekit:
     parameters:
       - $ref: "#/components/parameters/WorkspaceID"
@@ -5920,9 +5975,11 @@ components:
             livekit_voice:
               type: boolean
               description: |
-                Whether the food module can open a LiveKit voice session
-                (LiveKit URL, API key and secret are configured). Only this
-                flag is exposed; addresses and secrets never leave the server.
+                Whether the WebApp can open a LiveKit voice session (LiveKit
+                URL, API key and secret are configured): the food module and
+                the shared assistant of all other modules except settings.
+                Only this flag is exposed; addresses and secrets never leave
+                the server.
               example: false
 
     Binding:
@@ -9350,6 +9407,31 @@ components:
           items:
             $ref: '#/components/schemas/FoodProposal'
           description: Pending proposals.
+
+    AssistantLiveKitSessionRequest:
+      type: object
+      additionalProperties: false
+      description: Module context of a shared assistant LiveKit voice session.
+      required:
+        - screen
+      properties:
+        screen:
+          type: string
+          description: Module screen the voice sheet is opened on.
+          enum: [home, week, shop, catalog, cook, reminders, craft, profile]
+          example: reminders
+        workspace_id:
+          type: string
+          description: Selected workspace of the current module (food, reminders or craft); omitted on the profile screen.
+          example: 6f1c0a3e-5b9d-4a1f-9c2b-7e8d0f1a2b3c
+        week:
+          type: string
+          description: Monday of the week on a food screen, `YYYY-MM-DD`; defaults to the current week.
+          example: 2026-12-14
+        timezone:
+          type: string
+          description: Browser IANA time zone used for dates and times in module tools (for example Europe/Moscow).
+          example: Europe/Moscow
 
     FoodLiveKitSessionRequest:
       type: object

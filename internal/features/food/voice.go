@@ -82,6 +82,11 @@ const (
 	// VoiceScreenChat is a voice message sent to the messenger bot: there is
 	// no visible screen, the intent is inferred from the wording.
 	VoiceScreenChat = "chat"
+	// Assistant screens of the other WebApp modules. Each uses its own
+	// workspace app and the MCP-backed module tools instead of food tools.
+	VoiceScreenReminders = "reminders"
+	VoiceScreenCraft     = "craft"
+	VoiceScreenProfile   = "profile"
 )
 
 // voiceTranscriber is the STT endpoint; *agent.STT implements it, tests
@@ -259,6 +264,14 @@ func (s *Service) Voice(ctx context.Context, userID, workspaceID string, in Voic
 // and hourly-attempt limits, recording the attempt. Shared by the one-shot
 // and streaming voice flows.
 func (s *Service) voiceGate(ctx context.Context, userID, workspaceID string) (func(), error) {
+	return s.voiceGateMode(ctx, userID, workspaceID, true)
+}
+
+// voiceGateMode serialises and rate-limits voice turns. Food dialogs also
+// check the food pending-proposal cap; the cross-module assistant screens
+// have no food proposals or food workspace, so only the shared user lock and
+// hourly attempt budget apply there.
+func (s *Service) voiceGateMode(ctx context.Context, userID, workspaceID string, checkFoodProposals bool) (func(), error) {
 	lock := s.voiceLock
 	if lock == nil {
 		lock = defaultVoiceLock(s.st)
@@ -275,17 +288,19 @@ func (s *Service) voiceGate(ctx context.Context, userID, workspaceID string) (fu
 		release()
 		return nil, workspace.ErrNotFound
 	}
-	wid, err := workspace.ParseID(workspaceID)
-	if err != nil {
-		release()
-		return nil, workspace.ErrNotFound
-	}
-	if n, err := s.st.Queries().CountFoodPendingByAuthor(ctx, db.CountFoodPendingByAuthorParams{WorkspaceID: wid, UserID: uid}); err != nil {
-		release()
-		return nil, fmt.Errorf("count pending proposals: %w", err)
-	} else if n >= MaxPendingProposals {
-		release()
-		return nil, voiceErr(VoiceRateLimit)
+	if checkFoodProposals {
+		wid, err := workspace.ParseID(workspaceID)
+		if err != nil {
+			release()
+			return nil, workspace.ErrNotFound
+		}
+		if n, err := s.st.Queries().CountFoodPendingByAuthor(ctx, db.CountFoodPendingByAuthorParams{WorkspaceID: wid, UserID: uid}); err != nil {
+			release()
+			return nil, fmt.Errorf("count pending proposals: %w", err)
+		} else if n >= MaxPendingProposals {
+			release()
+			return nil, voiceErr(VoiceRateLimit)
+		}
 	}
 	if n, err := s.st.Queries().CountFoodRateEventsSince(ctx, db.CountFoodRateEventsSinceParams{
 		UserID: uid, Kind: "voice", At: s.now().Add(-time.Hour),

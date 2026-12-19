@@ -1,0 +1,190 @@
+package food_test
+
+import (
+	"context"
+	"encoding/json"
+	"strings"
+	"testing"
+
+	"github.com/maksimkurb/cublyverse/internal/features/food"
+	"github.com/maksimkurb/cublyverse/internal/features/food/agent"
+	"github.com/maksimkurb/cublyverse/internal/workspace"
+)
+
+type moduleCall struct {
+	UserID, WorkspaceID, Screen, Name string
+	Args                              string
+}
+
+type fakeVoiceModules struct {
+	tools    []agent.Tool
+	snapshot string
+	result   string
+	calls    []moduleCall
+}
+
+func (f *fakeVoiceModules) Tools(context.Context, string, string, string) ([]agent.Tool, error) {
+	return f.tools, nil
+}
+
+func (f *fakeVoiceModules) Snapshot(context.Context, string, string, string, string) (string, error) {
+	return f.snapshot, nil
+}
+
+func (f *fakeVoiceModules) Run(_ context.Context, userID, workspaceID, screen, name string, args json.RawMessage) (string, error) {
+	f.calls = append(f.calls, moduleCall{UserID: userID, WorkspaceID: workspaceID, Screen: screen, Name: name, Args: string(args)})
+	return f.result, nil
+}
+
+func moduleDialogFixture(t *testing.T, chat *dialogFakeChat, modules food.VoiceModuleAssistant, protocol string) (*proposalFixture, string) {
+	t.Helper()
+	f := newProposalFixture(t)
+	ctx := context.Background()
+	remindersSpace, err := f.workspaces.Create(ctx, f.owner, workspace.AppReminders, "Напоминания")
+	if err != nil {
+		t.Fatalf("create reminders space: %v", err)
+	}
+	stt := &utteranceSTT{texts: []string{"напомни выпить таблетку"}}
+	opts := []food.Option{food.WithVoice(stt, chat), food.WithVoiceModules(modules)}
+	if protocol != "" {
+		opts = append(opts, food.WithVoiceToolsProtocol(protocol))
+	}
+	f.food = food.New(f.st, f.workspaces, opts...)
+	return f, remindersSpace.ID
+}
+
+func TestVoiceDialogModuleOpenAITools(t *testing.T) {
+	chat := &dialogFakeChat{rounds: [][]agent.StreamDelta{
+		toolDelta("call_1", "reminders_create", `{"message":"Выпить таблетку","time":"2026-12-19T21:00:00+03:00"}`),
+		{{Content: "Напоминание создано."}},
+	}}
+	modules := &fakeVoiceModules{
+		tools:    []agent.Tool{{Name: "reminders_create", Description: "Create a reminder", Parameters: json.RawMessage(`{"type":"object"}`)}},
+		snapshot: `{"screen":"reminders","today":"2026-12-19"}`,
+		result:   `{"id":"r1"}`,
+	}
+	f, space := moduleDialogFixture(t, chat, modules, food.VoiceToolsOpenAI)
+	ctx := context.Background()
+	id, err := f.food.OpenVoiceDialog(ctx, f.owner, space, food.VoiceScreenReminders, "", "", nil)
+	if err != nil {
+		t.Fatalf("open module dialog: %v", err)
+	}
+	defer f.food.CloseVoiceDialog(f.owner, id)
+	var events []food.VoiceDialogEvent
+	if err := f.food.VoiceDialogText(ctx, f.owner, id, "напомни выпить таблетку в 21:00", func(e food.VoiceDialogEvent) { events = append(events, e) }); err != nil {
+		t.Fatalf("module turn: %v", err)
+	}
+	if len(modules.calls) != 1 {
+		t.Fatalf("module calls = %+v, want 1", modules.calls)
+	}
+	call := modules.calls[0]
+	if call.UserID != f.owner || call.WorkspaceID != space || call.Screen != food.VoiceScreenReminders || call.Name != "reminders_create" {
+		t.Errorf("module call = %+v", call)
+	}
+	if !strings.Contains(call.Args, `"Выпить таблетку"`) {
+		t.Errorf("module args = %s", call.Args)
+	}
+	joined := strings.Join(eventTypes(events), ",")
+	if !strings.Contains(joined, "TOOL_CALL_START") || !strings.Contains(joined, "TOOL_CALL_END") || !strings.Contains(joined, "RUN_FINISHED") {
+		t.Errorf("events = %v, want tool events and RUN_FINISHED", eventTypes(events))
+	}
+	first := chat.request(0)
+	if len(first.Tools) != 1 || first.Tools[0].Name != "reminders_create" {
+		t.Errorf("tools = %+v, want reminders_create", first.Tools)
+	}
+	if !strings.Contains(first.Messages[0].Content, `"screen":"reminders"`) {
+		t.Errorf("system prompt = %q, want module snapshot context", first.Messages[0].Content)
+	}
+}
+
+func TestVoiceDialogModuleTextToolFence(t *testing.T) {
+	chat := &dialogFakeChat{rounds: [][]agent.StreamDelta{
+		{{Content: "Сейчас создам.\n```tool\n{\"name\":\"reminders_create\",\"arguments\":{\"message\":\"Выпить таблетку\"}}\n```"}},
+		{{Content: "Готово."}},
+	}}
+	modules := &fakeVoiceModules{
+		tools:    []agent.Tool{{Name: "reminders_create", Description: "Create a reminder", Parameters: json.RawMessage(`{"type":"object"}`)}},
+		snapshot: `{"screen":"reminders","today":"2026-12-19"}`,
+		result:   `{"id":"r1"}`,
+	}
+	f, space := moduleDialogFixture(t, chat, modules, "")
+	ctx := context.Background()
+	id, err := f.food.OpenVoiceDialog(ctx, f.owner, space, food.VoiceScreenReminders, "", "", nil)
+	if err != nil {
+		t.Fatalf("open module dialog: %v", err)
+	}
+	defer f.food.CloseVoiceDialog(f.owner, id)
+	var events []food.VoiceDialogEvent
+	if err := f.food.VoiceDialogText(ctx, f.owner, id, "напомни выпить таблетку", func(e food.VoiceDialogEvent) { events = append(events, e) }); err != nil {
+		t.Fatalf("module text turn: %v", err)
+	}
+	if len(modules.calls) != 1 || modules.calls[0].Name != "reminders_create" {
+		t.Fatalf("module calls = %+v, want reminders_create", modules.calls)
+	}
+	joined := strings.Join(eventTypes(events), ",")
+	if !strings.Contains(joined, "TOOL_CALL_START") || !strings.Contains(joined, "RUN_FINISHED") {
+		t.Errorf("events = %v, want tool events and RUN_FINISHED", eventTypes(events))
+	}
+	second := chat.request(1)
+	foundResult := false
+	for _, msg := range second.Messages {
+		if msg.Role == "user" && strings.Contains(msg.Content, `"id":"r1"`) {
+			foundResult = true
+		}
+	}
+	if !foundResult {
+		t.Errorf("second request messages = %+v, want tool result fed back", second.Messages)
+	}
+	if !strings.Contains(chat.request(0).Messages[0].Content, "```tool") {
+		t.Errorf("text system prompt does not explain the tool fence")
+	}
+}
+
+func TestVoiceDialogModuleWorkspaceValidation(t *testing.T) {
+	chat := &dialogFakeChat{}
+	modules := &fakeVoiceModules{}
+	f := newProposalFixture(t)
+	f.food = food.New(f.st, f.workspaces, food.WithVoice(&utteranceSTT{texts: []string{"привет"}}, chat), food.WithVoiceModules(modules), food.WithVoiceToolsProtocol(food.VoiceToolsOpenAI))
+	ctx := context.Background()
+	// A food space is not a reminders space.
+	if _, err := f.food.OpenVoiceDialog(ctx, f.owner, f.space, food.VoiceScreenReminders, "", "", nil); err == nil {
+		t.Fatal("reminders dialog in a food space succeeded")
+	}
+	remindersSpace, err := f.workspaces.Create(ctx, f.owner, workspace.AppReminders, "Напоминания")
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, err := f.food.OpenVoiceDialog(ctx, f.owner, remindersSpace.ID, food.VoiceScreenReminders, "", "", nil)
+	if err != nil {
+		t.Fatalf("open reminders dialog: %v", err)
+	}
+	f.food.CloseVoiceDialog(f.owner, id)
+	// Profile needs no workspace.
+	id, err = f.food.OpenVoiceDialog(ctx, f.owner, "", food.VoiceScreenProfile, "", "", nil)
+	if err != nil {
+		t.Fatalf("open profile dialog: %v", err)
+	}
+	f.food.CloseVoiceDialog(f.owner, id)
+}
+
+func TestVoiceDialogModuleProfileTextTurnWithoutWorkspace(t *testing.T) {
+	chat := &dialogFakeChat{rounds: [][]agent.StreamDelta{
+		{{Content: "Здравствуйте!"}},
+	}}
+	modules := &fakeVoiceModules{snapshot: `{"screen":"profile"}`, result: `{}`}
+	f := newProposalFixture(t)
+	f.food = food.New(f.st, f.workspaces, food.WithVoice(&utteranceSTT{texts: []string{"привет"}}, chat), food.WithVoiceModules(modules))
+	ctx := context.Background()
+	id, err := f.food.OpenVoiceDialog(ctx, f.owner, "", food.VoiceScreenProfile, "", "", nil)
+	if err != nil {
+		t.Fatalf("open profile dialog: %v", err)
+	}
+	defer f.food.CloseVoiceDialog(f.owner, id)
+	var events []food.VoiceDialogEvent
+	if err := f.food.VoiceDialogText(ctx, f.owner, id, "привет", func(e food.VoiceDialogEvent) { events = append(events, e) }); err != nil {
+		t.Fatalf("profile text turn: %v", err)
+	}
+	if !strings.Contains(strings.Join(eventTypes(events), ","), "RUN_FINISHED") {
+		t.Errorf("events = %v, want RUN_FINISHED", eventTypes(events))
+	}
+}

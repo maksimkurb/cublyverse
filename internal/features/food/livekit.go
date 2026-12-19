@@ -62,10 +62,13 @@ func WithLiveKit(c LiveKitConfig) Option {
 
 // LiveKitVoiceInput is the screen context of a new live voice session.
 type LiveKitVoiceInput struct {
-	// Screen is home, week, shop, catalog or cook (empty reads as home).
+	// Screen is home, week, shop, catalog or cook (empty reads as home); the
+	// assistant route also accepts reminders, craft and profile.
 	Screen string
 	// Week is the Monday on the screen (empty reads as the current week).
 	Week string
+	// Timezone is the browser IANA zone, used by the cross-module assistant.
+	Timezone string
 }
 
 // LiveKitVoiceSession is a freshly minted room token for the caller.
@@ -83,10 +86,37 @@ type LiveKitVoiceSession struct {
 // Foreign and wrong-app spaces look unknown (workspace.ErrNotFound); an
 // unconfigured server returns *VoiceError with code voice_disabled.
 func (s *Service) LiveKitVoiceSession(ctx context.Context, userID, workspaceID string, in LiveKitVoiceInput) (LiveKitVoiceSession, error) {
-	conv, err := s.openVoiceDialog(ctx, userID, workspaceID, in.Screen, in.Week, "", nil)
+	conv, err := s.openVoiceDialogContext(ctx, userID, workspaceID, in.Screen, in.Week, "", nil, in.Timezone)
 	if err != nil {
 		return LiveKitVoiceSession{}, err
 	}
+	return s.mintSessionForConversation(userID, conv)
+}
+
+// AssistantVoiceInput is the context of one cross-module assistant room.
+type AssistantVoiceInput struct {
+	// Screen selects the module: a food screen or reminders, craft, profile.
+	Screen string
+	// WorkspaceID is the selected workspace of the module (empty for profile).
+	WorkspaceID string
+	// Week is the food week context for food screens.
+	Week string
+	// Timezone is the browser IANA zone for interpreting dates and times.
+	Timezone string
+}
+
+// AssistantLiveKitVoiceSession mints a LiveKit room for the shared assistant
+// on any WebApp module. Food screens keep their food workspace and tools;
+// reminders and craft validate their own workspace app; profile needs none.
+func (s *Service) AssistantLiveKitVoiceSession(ctx context.Context, userID string, in AssistantVoiceInput) (LiveKitVoiceSession, error) {
+	conv, err := s.openVoiceDialogContext(ctx, userID, in.WorkspaceID, in.Screen, in.Week, "", nil, in.Timezone)
+	if err != nil {
+		return LiveKitVoiceSession{}, err
+	}
+	return s.mintSessionForConversation(userID, conv)
+}
+
+func (s *Service) mintSessionForConversation(userID string, conv *voiceConversation) (LiveKitVoiceSession, error) {
 	if !s.livekit.Configured() {
 		s.CloseVoiceDialog(userID, conv.id)
 		return LiveKitVoiceSession{}, voiceErr(VoiceDisabled)
@@ -110,7 +140,11 @@ func (s *Service) mintLiveKitSession(conv *voiceConversation, dialogToken string
 	if err != nil {
 		return LiveKitVoiceSession{}, fmt.Errorf("marshal livekit metadata: %w", err)
 	}
-	room := "cublyverse-" + conv.workspace + "-" + uuid.NewString()
+	roomKey := conv.workspace
+	if roomKey == "" {
+		roomKey = "personal"
+	}
+	room := "cublyverse-" + roomKey + "-" + uuid.NewString()
 	now := s.now().UTC()
 	token, expiresAt, err := mintLiveKitToken(s.livekit, conv.userID, room, string(metadata), now)
 	if err != nil {

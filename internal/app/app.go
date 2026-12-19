@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/maksimkurb/cublyverse/api"
+	"github.com/maksimkurb/cublyverse/internal/assistant"
 	"github.com/maksimkurb/cublyverse/internal/auth"
 	"github.com/maksimkurb/cublyverse/internal/bot"
 	"github.com/maksimkurb/cublyverse/internal/config"
@@ -192,6 +193,9 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 	}
 	mcpServer := mcpserver.New(mcpDeps)
 	registry.RegisterMCP(mcpServer)
+	// The shared voice/cross-module assistant calls the feature MCP tools
+	// in-process with the signed-in user's identity.
+	food.WithVoiceModules(assistant.New(mcpServer, authService, workspaces))(foodService)
 
 	interactions := postgres.New(st)
 

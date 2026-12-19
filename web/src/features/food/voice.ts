@@ -13,8 +13,14 @@ import { LEVEL_NAMES } from "./lists";
 import { plural } from "./units";
 import { dayMonthLabel, formatNeed, mealLabel } from "./week";
 
-/** Screens the voice request may come from (DESIGN §7, `screen` field). */
+/** Screens the food voice request may come from (DESIGN §7, `screen` field). */
 export type FoodVoiceScreen = "home" | "week" | "shop" | "catalog" | "cook";
+
+/** Other WebApp modules served by the shared assistant. */
+export type AssistantVoiceScreen = "reminders" | "craft" | "profile";
+
+/** Every screen context the shared assistant sheet understands. */
+export type VoiceScreen = FoodVoiceScreen | AssistantVoiceScreen;
 
 /** Sample rate of the streamed PCM voice upload (DESIGN §7). */
 export const VOICE_SAMPLE_RATE = 16000;

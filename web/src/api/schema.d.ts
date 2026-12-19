@@ -3130,6 +3130,34 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/assistant/voice/livekit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mint a LiveKit voice session of the shared assistant
+         * @description Creates a short-lived LiveKit room for the shared «Куби» assistant on
+         *     any WebApp module. The `screen` selects the module and its tools:
+         *     food screens (`home`, `week`, `shop`, `catalog`, `cook`) keep the food
+         *     space and food tools, `reminders` validates the selected reminders
+         *     workspace, `craft` the selected warehouse workspace, and `profile`
+         *     needs no workspace. `timezone` is the browser IANA zone used to
+         *     interpret dates and times in reminders. The room metadata and data
+         *     channel protocol match the food voice session; audio is not stored.
+         *     Session only: a personal access token gets `403`.
+         */
+        post: operations["createAssistantVoiceLiveKitSession"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspaces/{id}/food/voice/livekit": {
         parameters: {
             query?: never;
@@ -3500,9 +3528,11 @@ export interface components {
                  */
                 food_voice: boolean;
                 /**
-                 * @description Whether the food module can open a LiveKit voice session
-                 *     (LiveKit URL, API key and secret are configured). Only this
-                 *     flag is exposed; addresses and secrets never leave the server.
+                 * @description Whether the WebApp can open a LiveKit voice session (LiveKit
+                 *     URL, API key and secret are configured): the food module and
+                 *     the shared assistant of all other modules except settings.
+                 *     Only this flag is exposed; addresses and secrets never leave
+                 *     the server.
                  * @example false
                  */
                 livekit_voice: boolean;
@@ -5438,6 +5468,30 @@ export interface components {
         FoodProposalList: {
             /** @description Pending proposals. */
             items: components["schemas"]["FoodProposal"][];
+        };
+        /** @description Module context of a shared assistant LiveKit voice session. */
+        AssistantLiveKitSessionRequest: {
+            /**
+             * @description Module screen the voice sheet is opened on.
+             * @example reminders
+             * @enum {string}
+             */
+            screen: "home" | "week" | "shop" | "catalog" | "cook" | "reminders" | "craft" | "profile";
+            /**
+             * @description Selected workspace of the current module (food, reminders or craft); omitted on the profile screen.
+             * @example 6f1c0a3e-5b9d-4a1f-9c2b-7e8d0f1a2b3c
+             */
+            workspace_id?: string;
+            /**
+             * @description Monday of the week on a food screen, `YYYY-MM-DD`; defaults to the current week.
+             * @example 2026-12-14
+             */
+            week?: string;
+            /**
+             * @description Browser IANA time zone used for dates and times in module tools (for example Europe/Moscow).
+             * @example Europe/Moscow
+             */
+            timezone?: string;
         };
         /** @description Screen context of a LiveKit voice session. */
         FoodLiveKitSessionRequest: {
@@ -11898,6 +11952,51 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    createAssistantVoiceLiveKitSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssistantLiveKitSessionRequest"];
+            };
+        };
+        responses: {
+            /** @description A freshly minted LiveKit voice session. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoodLiveKitSession"];
+                };
+            };
+            /** @description The screen, workspace, week or body is invalid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description LiveKit voice is not configured on the server. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
         };
     };
     createFoodVoiceLiveKitSession: {

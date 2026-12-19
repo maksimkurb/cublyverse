@@ -57,6 +57,10 @@ type Service struct {
 	// voiceToolsProtocol selects the dialog tool protocol ("text" default
 	// or "openai", FOOD_AGENT_TOOLS); empty reads as text.
 	voiceToolsProtocol string
+	// voiceModules supplies the MCP-backed tools and screen context of the
+	// other WebApp modules (reminders, craft, profile). Nil leaves those
+	// screens unavailable while food voice keeps working.
+	voiceModules VoiceModuleAssistant
 	// voiceAuto* cache the "auto" probe (useOpenAITools).
 	voiceAutoMu     sync.Mutex
 	voiceAutoKnown  bool

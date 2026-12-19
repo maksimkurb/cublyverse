@@ -220,6 +220,9 @@ type FoodService interface {
 	// LiveKitVoiceSession mints a short-lived LiveKit room token for the
 	// live voice sheet of the food module.
 	LiveKitVoiceSession(ctx context.Context, userID, workspaceID string, in food.LiveKitVoiceInput) (food.LiveKitVoiceSession, error)
+	// AssistantLiveKitVoiceSession mints a LiveKit room token for the shared
+	// assistant of any WebApp module (food screens, reminders, craft, profile).
+	AssistantLiveKitVoiceSession(ctx context.Context, userID string, in food.AssistantVoiceInput) (food.LiveKitVoiceSession, error)
 }
 
 // CraftService is the craft supplies business logic. The real implementation is

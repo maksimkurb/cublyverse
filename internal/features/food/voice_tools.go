@@ -189,12 +189,22 @@ func truncRunes(s string, n int) string {
 // --- read tools (mirrors of mcp.go, compact shapes) -------------------------
 
 func (s *Service) runVoiceTool(ctx context.Context, call *voiceToolCall, name string, args json.RawMessage) (string, *Proposal, error) {
+	if len(args) == 0 {
+		args = json.RawMessage(`{}`)
+	}
+	if call.conv != nil && call.conv.isModule {
+		if s.voiceModules == nil {
+			return "", nil, fmt.Errorf("ассистент раздела недоступен")
+		}
+		result, err := s.voiceModules.Run(ctx, call.userID, call.workspace, call.screen, name, args)
+		if err != nil {
+			return "", nil, err
+		}
+		return result, nil, nil
+	}
 	tool := voiceToolByName(name)
 	if tool == nil {
 		return "", nil, fmt.Errorf("неизвестный инструмент %s", name)
-	}
-	if len(args) == 0 {
-		args = json.RawMessage(`{}`)
 	}
 	return tool.run(ctx, call, args)
 }

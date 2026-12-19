@@ -35,6 +35,7 @@ describe("ProfileScreen", () => {
     } as never);
     renderWithHost(<ProfileScreen />);
 
+    expect(screen.getByRole("button", { name: "Голосовой ассистент Куби" })).toBeInTheDocument();
     const select = screen.getByLabelText("Куда присылать напоминания") as HTMLSelectElement;
     expect(select.value).toBe("telegram_then_matrix");
     fireEvent.change(select, { target: { value: "all" } });

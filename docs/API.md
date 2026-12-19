@@ -55,6 +55,8 @@ api/openapi.yaml ──┬─ oapi-codegen ───────→ internal/htt
 | `workspaces` | `GET/POST /workspaces`, `PATCH/DELETE /workspaces/{id}`, `GET/POST /workspaces/{id}/members`, `DELETE /workspaces/{id}/members/{user_id}`, `GET /workspaces/{id}/member-candidates` | общие пространства и их участники; только сессия. |
 | `craft` | `GET /workspaces/{id}/reference`, `POST /workspaces/{id}/categories`, `PUT/DELETE /workspaces/{id}/categories/{ref_id}`, `POST /workspaces/{id}/manufacturers`, `PUT/DELETE /workspaces/{id}/manufacturers/{ref_id}`, `POST /workspaces/{id}/units`, `PUT/DELETE /workspaces/{id}/units/{ref_id}`, `PUT /workspaces/{id}/catalog-sources`, `GET/POST /workspaces/{id}/catalog`, `GET/PUT/DELETE /workspaces/{id}/catalog/{item_id}`, `POST /workspaces/{id}/catalog/{item_id}/link`, `GET /workspaces/{id}/inventory`, `PUT/PATCH/DELETE /workspaces/{id}/inventory/{item_id}`, `POST /workspaces/{id}/inventory/{item_id}/adjust`, `GET/POST /workspaces/{id}/wishlist`, `PATCH/DELETE /workspaces/{id}/wishlist/{wish_id}`, `POST /workspaces/{id}/wishlist/{wish_id}/links`, `DELETE /workspaces/{id}/wishlist/{wish_id}/links/{link_id}`, `POST /workspaces/{id}/wishlist/{wish_id}/bought`, `GET/POST /workspaces/{id}/projects`, `GET/PATCH/DELETE /workspaces/{id}/projects/{project_id}`, `PUT/DELETE /workspaces/{id}/projects/{project_id}/materials/{item_id}`, `POST /workspaces/{id}/projects/{project_id}/materials/{item_id}/use`, `POST /workspaces/{id}/projects/{project_id}/shortage-to-wishlist` | каталог, запасы, wishlist и проекты пространства; только сессия. |
 
+| `assistant` | `POST /assistant/voice/livekit` | общий голосовой помощник всех модулей WebApp: LiveKit-комната с инструментами напоминаний, склада и профиля. |
+
 Все операции, кроме `GET /health` и `POST /auth/telegram`, требуют
 `bearerAuth` или `cookieAuth`; `POST /auth/logout` тоже работает без сессии,
 потому что идемпотентен. `/auth/*`-страницы (OIDC, подтверждение привязки)
@@ -568,12 +570,14 @@ F3-1): по каждому рецепту — сколько строк ингр
 `dropped`, а общую применяют другие. События — `proposal` в потоке; применение
 шлёт ещё и `plan`/`shopping`/`pantry`/`feedback`/`prefs` по затронутому.
 
-## Голос («Покушать»)
+## Голос («Покушать» и общий ассистент)
 
 Голосовой диалог WebApp работает только через LiveKit: отдельного
 WebSocket-эндпоинта больше нет. Браузер получает комнату и токен запросом
-`POST /api/v1/workspaces/{id}/food/voice/livekit`; после подключения аудио и
-события диалога (AG-UI-подмножество) идут по LiveKit-комнате и её data-каналам.
+`POST /api/v1/workspaces/{id}/food/voice/livekit` на food-экранах или
+`POST /api/v1/assistant/voice/livekit` в остальных модулях; после подключения
+аудио и события диалога (AG-UI-подмножество) идут по LiveKit-комнате и её
+data-каналам.
 Внутренний мост воркера (`/internal/food/voice/{turn,resolve,close}`) не
 входит в публичный API и защищён одноразовым токеном диалога из метаданных
 LiveKit. Описание событий диалога и протокола модели — ниже и в
@@ -591,6 +595,19 @@ LiveKit на ~10 минут с `roomJoin`, `room`, `canPublish`, `canSubscribe`,
 `dialog_token` — одноразовый секрет именно этого диалога для внутреннего
 моста воркера); комната уникальна на каждый вызов. API key/secret LiveKit не
 возвращаются.
+
+`POST /api/v1/assistant/voice/livekit` — комната общего ассистента для
+«Напоминаний» (`screen: reminders`, обязательное `workspace_id` пространства
+напоминаний), «Склада» (`screen: craft`, обязательное `workspace_id` склада) и
+«Профиля» (`screen: profile`, без `workspace_id`), а также food-экранов. Тело:
+`{screen, workspace_id?, week?, timezone?}`; `timezone` — IANA-пояс браузера
+для дат и времени напоминаний. Ответ тот же `{url, token, room, identity,
+expires_at}`. Инструменты не-food модулей выполняются через MCP-инструменты
+фич с правами пользователя (напоминания и склад — изменения сразу, профиль —
+список/создание/отзыв токенов и способ доставки), food-изменения остаются
+предложениями с подтверждением. Ошибки: неверный экран/пространство/неделя —
+`400`, чужое или не того приложения пространство — `404`, выключенный LiveKit
+— `503`; только сессия, PAT — `403`.
 
 `POST /api/v1/workspaces/{id}/food/voice` — голосовая просьба (HTTP-совместимость;
 WebApp этот путь не использует), только сессия

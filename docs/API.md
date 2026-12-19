@@ -55,7 +55,7 @@ api/openapi.yaml ──┬─ oapi-codegen ───────→ internal/htt
 | `workspaces` | `GET/POST /workspaces`, `PATCH/DELETE /workspaces/{id}`, `GET/POST /workspaces/{id}/members`, `DELETE /workspaces/{id}/members/{user_id}`, `GET /workspaces/{id}/member-candidates` | общие пространства и их участники; только сессия. |
 | `craft` | `GET /workspaces/{id}/reference`, `POST /workspaces/{id}/categories`, `PUT/DELETE /workspaces/{id}/categories/{ref_id}`, `POST /workspaces/{id}/manufacturers`, `PUT/DELETE /workspaces/{id}/manufacturers/{ref_id}`, `POST /workspaces/{id}/units`, `PUT/DELETE /workspaces/{id}/units/{ref_id}`, `PUT /workspaces/{id}/catalog-sources`, `GET/POST /workspaces/{id}/catalog`, `GET/PUT/DELETE /workspaces/{id}/catalog/{item_id}`, `POST /workspaces/{id}/catalog/{item_id}/link`, `GET /workspaces/{id}/inventory`, `PUT/PATCH/DELETE /workspaces/{id}/inventory/{item_id}`, `POST /workspaces/{id}/inventory/{item_id}/adjust`, `GET/POST /workspaces/{id}/wishlist`, `PATCH/DELETE /workspaces/{id}/wishlist/{wish_id}`, `POST /workspaces/{id}/wishlist/{wish_id}/links`, `DELETE /workspaces/{id}/wishlist/{wish_id}/links/{link_id}`, `POST /workspaces/{id}/wishlist/{wish_id}/bought`, `GET/POST /workspaces/{id}/projects`, `GET/PATCH/DELETE /workspaces/{id}/projects/{project_id}`, `PUT/DELETE /workspaces/{id}/projects/{project_id}/materials/{item_id}`, `POST /workspaces/{id}/projects/{project_id}/materials/{item_id}/use`, `POST /workspaces/{id}/projects/{project_id}/shortage-to-wishlist` | каталог, запасы, wishlist и проекты пространства; только сессия. |
 
-| `assistant` | `POST /assistant/chat`, `POST /assistant/transcribe`, `POST /assistant/voice/livekit` | общий голосовой помощник всех модулей WebApp: LiveKit-комната с инструментами напоминаний, склада и профиля. |
+| `assistant` | `POST /assistant/chat`, `POST /assistant/dictation` (+ `/audio`, `/finish`, `DELETE`), `POST /assistant/voice/livekit` | общий голосовой помощник всех модулей WebApp: LiveKit-комната с инструментами напоминаний, склада и профиля. |
 
 Все операции, кроме `GET /health` и `POST /auth/telegram`, требуют
 `bearerAuth` или `cookieAuth`; `POST /auth/logout` тоже работает без сессии,
@@ -595,11 +595,26 @@ LiveKit на ~10 минут с `roomJoin`, `room`, `canPublish`, `canSubscribe`,
 моста воркера); комната уникальна на каждый вызов. API key/secret LiveKit не
 возвращаются.
 
-`POST /api/v1/assistant/transcribe` — диктовка поля ввода чата: тело
-`{audio_base64, mime}` (запись браузера, до 6 МиБ JSON; JSON, потому что
-cookie-сессия принимает только JSON), ответ `{text}`; модель не запускается,
-ничего не хранится; `503 voice_disabled`, если STT не настроен
-(excluded из strict-кодогенерации, обработчик `internal/httpapi/assistant_chat.go`).
+Живая диктовка поля ввода чата (excluded из strict-кодогенерации, обработчики
+`internal/httpapi/assistant_dictation.go`, сервис `internal/features/food/dictation.go`):
+`POST /api/v1/assistant/dictation` открывает сессию (`{id}`; не больше 3 открытых
+на пользователя, иначе `429`; простаивающая 2 минуты сессия сбрасывается; запись
+до 5 минут; `503 voice_disabled`, если STT не настроен). `POST
+/assistant/dictation/{id}/audio` принимает сырой PCM16LE моно 16 кГц
+(`Content-Type: audio/L16; rate=16000`, до 512 КиБ за кусок) и сразу отвечает
+`{text}` — живым текстом на сейчас; ответ не ждёт распознавания, поэтому может
+отставать от звука примерно на секунду. Пока человек говорит, сервер примерно раз
+в секунду заново распознаёт ещё не зафиксированный хвост (после 10 секунд хвост
+фиксируется), поэтому слова появляются по ходу речи. `POST
+/assistant/dictation/{id}/finish` закрывает сессию и ещё раз распознаёт ВСЮ запись
+большими окнами (до 40 секунд, разрез в самом тихом месте у конца окна): этот
+текст окончательный и заменяет живой, так что слова, обрезанные на стыках
+сегментов или в конце фразы, возвращаются; при сбое финального прохода отдаётся
+последний живой текст, для тишины — пустая строка. `DELETE
+/assistant/dictation/{id}` сбрасывает сессию без распознавания. Сессия
+привязана к пользователю (чужая выглядит неизвестной), токен личного доступа
+получает `403`; бинарный POST с cookie-сессией допускается только со своего
+Origin (`isSameOriginBinaryUpload`).
 
 `POST /api/v1/assistant/chat` — текстовый чат общего ассистента «Куби» как один
 запуск по протоколу AG-UI (excluded из strict-кодогенерации, обработчик

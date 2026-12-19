@@ -5358,42 +5358,90 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
 
-  /assistant/transcribe:
+  /assistant/dictation:
     post:
-      operationId: assistantTranscribe
+      operationId: assistantDictationStart
       tags:
         - assistant
-      summary: Dictation of the chat composer (speech to text)
+      summary: Open a live dictation session of the chat composer
       description: |
-        Recognises one recorded utterance (`audio_base64` of the recording as
-        the browser makes it, for example `audio/webm;codecs=opus` named in
-        `mime`; the body is at most 6 MiB) and returns the text.
-        The chat puts it into the input box and sends it as an ordinary
-        message. No model runs and nothing is stored. Answers `503` with
-        `voice_disabled` when no speech-to-text endpoint is configured.
-        Session only: a personal access token gets `403`.
-        This operation is excluded from the strict code generation
-        (`api/oapi-codegen.yaml`); the handler lives in
-        `internal/httpapi/assistant_chat.go`.
+        Live dictation of the chat input. The browser opens a session, streams
+        the recording in chunks (`/assistant/dictation/{id}/audio`) and
+        finishes it (`/assistant/dictation/{id}/finish`). While the user
+        speaks, the server re-recognises the not yet committed tail about once
+        a second, so the text grows live; on finish the whole recording is
+        recognised once more in large windows and that text replaces the live
+        one, which recovers words clipped at segment borders or at the end of
+        a phrase. At most 3 sessions per user are open at once (`429` over
+        that), an idle session is dropped after 2 minutes, a recording is at
+        most 5 minutes. Answers `503` with `voice_disabled` when no
+        speech-to-text endpoint is configured. Session only: a personal access
+        token gets `403`.
+        The four dictation operations are excluded from the strict code
+        generation (`api/oapi-codegen.yaml`); the handlers live in
+        `internal/httpapi/assistant_dictation.go`.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      responses:
+        "200":
+          description: The new session.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - id
+                properties:
+                  id:
+                    type: string
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          description: Too many open dictation sessions.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          description: Speech recognition is not configured.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /assistant/dictation/{id}/audio:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      operationId: assistantDictationAudio
+      tags:
+        - assistant
+      summary: Append a PCM chunk to a dictation session
+      description: |
+        The body is raw PCM16 little-endian, mono, 16 kHz (`Content-Type:
+        audio/L16; rate=16000`, up to 512 KiB per chunk). The answer is the
+        live text recognised so far; it never waits for the recognition, so it
+        may lag the audio by about a second. Session only.
       security:
         - bearerAuth: []
         - cookieAuth: []
       requestBody:
         required: true
         content:
-          application/json:
+          audio/L16:
             schema:
-              type: object
-              required:
-                - audio_base64
-              properties:
-                audio_base64:
-                  type: string
-                mime:
-                  type: string
+              type: string
+              format: binary
       responses:
         "200":
-          description: The recognised text (may be empty for silence).
+          description: The live text.
           content:
             application/json:
               schema:
@@ -5404,7 +5452,7 @@ paths:
                   text:
                     type: string
         "400":
-          description: The recording is empty, too long or could not be recognised.
+          description: The recording is too long (`too_long`) or the body is invalid.
           content:
             application/json:
               schema:
@@ -5413,12 +5461,77 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
-        "503":
-          description: Speech recognition is not configured.
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /assistant/dictation/{id}/finish:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      operationId: assistantDictationFinish
+      tags:
+        - assistant
+      summary: Finish a dictation session and get the final text
+      description: |
+        Closes the session and recognises the whole recording once more in
+        large windows cut at quiet moments. The text is final and replaces the
+        live one; it is empty for silence. If the final recognition fails, the
+        last live text is returned. Session only.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      responses:
+        "200":
+          description: The final text.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - text
+                properties:
+                  text:
+                    type: string
+        "400":
+          description: The recognition failed.
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /assistant/dictation/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+    delete:
+      operationId: assistantDictationCancel
+      tags:
+        - assistant
+      summary: Cancel a dictation session
+      description: Drops the session without recognising it. Unknown ids are ignored. Session only.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      responses:
+        "204":
+          description: Cancelled.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
 
   /workspaces/{id}/food/voice/livekit:
     parameters:

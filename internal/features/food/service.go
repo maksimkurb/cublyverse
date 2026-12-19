@@ -76,6 +76,10 @@ type Service struct {
 	// sheet (URL, key, secret and dispatch agent). Unconfigured keeps
 	// /food/voice/livekit answering voice_disabled.
 	livekit LiveKitConfig
+	// dictations are the live dictation sessions of the chat composer
+	// (dictation.go), guarded by dictMu.
+	dictMu     sync.Mutex
+	dictations map[string]*dictationSession
 	// Voice dialog conversations (WebSocket flow): in-memory histories
 	// keyed by conversation id, one open dialog per user. Guarded by
 	// voiceDialogsMu; entries expire after VoiceDialogTTL of idleness.

@@ -112,7 +112,8 @@ func mutatesState(method string) bool {
 // cross-site POSTs, so the same-origin check is the remaining guard: a
 // cross-site caller (whose Origin is another host) is still refused.
 func isSameOriginBinaryUpload(r *http.Request) bool {
-	if !strings.HasSuffix(r.URL.Path, "/food/voice/stream") {
+	if !strings.HasSuffix(r.URL.Path, "/food/voice/stream") &&
+		!(strings.Contains(r.URL.Path, "/assistant/dictation/") && strings.HasSuffix(r.URL.Path, "/audio")) {
 		return false
 	}
 	contentType := r.Header.Get("Content-Type")

@@ -15,4 +15,7 @@ output-options:
     - foodVoice
     - foodVoiceStream
     - assistantChat
-    - assistantTranscribe
+    - assistantDictationStart
+    - assistantDictationAudio
+    - assistantDictationFinish
+    - assistantDictationCancel

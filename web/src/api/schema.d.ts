@@ -3166,7 +3166,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/assistant/transcribe": {
+    "/assistant/dictation": {
         parameters: {
             query?: never;
             header?: never;
@@ -3176,20 +3176,97 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Dictation of the chat composer (speech to text)
-         * @description Recognises one recorded utterance (`audio_base64` of the recording as
-         *     the browser makes it, for example `audio/webm;codecs=opus` named in
-         *     `mime`; the body is at most 6 MiB) and returns the text.
-         *     The chat puts it into the input box and sends it as an ordinary
-         *     message. No model runs and nothing is stored. Answers `503` with
-         *     `voice_disabled` when no speech-to-text endpoint is configured.
-         *     Session only: a personal access token gets `403`.
-         *     This operation is excluded from the strict code generation
-         *     (`api/oapi-codegen.yaml`); the handler lives in
-         *     `internal/httpapi/assistant_chat.go`.
+         * Open a live dictation session of the chat composer
+         * @description Live dictation of the chat input. The browser opens a session, streams
+         *     the recording in chunks (`/assistant/dictation/{id}/audio`) and
+         *     finishes it (`/assistant/dictation/{id}/finish`). While the user
+         *     speaks, the server re-recognises the not yet committed tail about once
+         *     a second, so the text grows live; on finish the whole recording is
+         *     recognised once more in large windows and that text replaces the live
+         *     one, which recovers words clipped at segment borders or at the end of
+         *     a phrase. At most 3 sessions per user are open at once (`429` over
+         *     that), an idle session is dropped after 2 minutes, a recording is at
+         *     most 5 minutes. Answers `503` with `voice_disabled` when no
+         *     speech-to-text endpoint is configured. Session only: a personal access
+         *     token gets `403`.
+         *     The four dictation operations are excluded from the strict code
+         *     generation (`api/oapi-codegen.yaml`); the handlers live in
+         *     `internal/httpapi/assistant_dictation.go`.
          */
-        post: operations["assistantTranscribe"];
+        post: operations["assistantDictationStart"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/assistant/dictation/{id}/audio": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Append a PCM chunk to a dictation session
+         * @description The body is raw PCM16 little-endian, mono, 16 kHz (`Content-Type:
+         *     audio/L16; rate=16000`, up to 512 KiB per chunk). The answer is the
+         *     live text recognised so far; it never waits for the recognition, so it
+         *     may lag the audio by about a second. Session only.
+         */
+        post: operations["assistantDictationAudio"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/assistant/dictation/{id}/finish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Finish a dictation session and get the final text
+         * @description Closes the session and recognises the whole recording once more in
+         *     large windows cut at quiet moments. The text is final and replaces the
+         *     live one; it is empty for silence. If the final recognition fails, the
+         *     last live text is returned. Session only.
+         */
+        post: operations["assistantDictationFinish"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/assistant/dictation/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Cancel a dictation session
+         * @description Drops the session without recognising it. Unknown ids are ignored. Session only.
+         */
+        delete: operations["assistantDictationCancel"];
         options?: never;
         head?: never;
         patch?: never;
@@ -12013,23 +12090,64 @@ export interface operations {
             404: components["responses"]["NotFound"];
         };
     };
-    assistantTranscribe: {
+    assistantDictationStart: {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        requestBody: {
-            content: {
-                "application/json": {
-                    audio_base64: string;
-                    mime?: string;
+        requestBody?: never;
+        responses: {
+            /** @description The new session. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description Too many open dictation sessions. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Speech recognition is not configured. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
                 };
             };
         };
+    };
+    assistantDictationAudio: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "audio/L16": string;
+            };
+        };
         responses: {
-            /** @description The recognised text (may be empty for silence). */
+            /** @description The live text. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -12040,7 +12158,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description The recording is empty, too long or could not be recognised. */
+            /** @description The recording is too long (`too_long`) or the body is invalid. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -12051,8 +12169,33 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
-            /** @description Speech recognition is not configured. */
-            503: {
+            404: components["responses"]["NotFound"];
+        };
+    };
+    assistantDictationFinish: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The final text. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        text: string;
+                    };
+                };
+            };
+            /** @description The recognition failed. */
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -12060,6 +12203,31 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    assistantDictationCancel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Cancelled. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
         };
     };
     createFoodVoiceLiveKitSession: {

@@ -2971,38 +2971,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/workspaces/{id}/food/proposals/{pid}/a2ui": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /**
-                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
-                 *     workspace that does not exist or that the caller does not belong to.
-                 */
-                id: components["parameters"]["WorkspaceID"];
-                /** @description Id of the proposal. */
-                pid: string;
-            };
-            cookie?: never;
-        };
-        /**
-         * Proposal as an A2UI surface
-         * @description One pending proposal rendered as an A2UI v1.0 `CreateSurfaceMessage`
-         *     with the Russian food catalog: accept/reject/edit buttons that call
-         *     back through the typed proposal API. Falls back to the typed card
-         *     when the client cannot render A2UI. Session only: a personal access
-         *     token gets `403`.
-         */
-        get: operations["getFoodProposalA2UI"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/workspaces/{id}/food/proposals/{pid}/apply": {
         parameters: {
             query?: never;
@@ -5469,40 +5437,6 @@ export interface components {
              * @description Last change of the proposal.
              */
             updated_at: string;
-        };
-        /** @description One pending proposal rendered as an A2UI v1.0 `CreateSurfaceMessage` with the Russian food catalog. */
-        FoodProposalA2UI: {
-            /**
-             * @description A2UI protocol version; always `1.0`.
-             * @enum {string}
-             */
-            version: "1.0";
-            /** @description A2UI v1.0 createSurface payload rendered by the client. */
-            createSurface: {
-                /** @description Stable id of the surface the renderer mounts. */
-                surfaceId: string;
-                /** @description Id of the food catalog the surface uses. */
-                catalogId?: string;
-                /** @description A2UI component tree of the proposal (cards, text, buttons). */
-                components?: {
-                    [key: string]: unknown;
-                }[];
-                /** @description Optional data model exposed to the surface. */
-                dataModel?: {
-                    [key: string]: unknown;
-                };
-                /** @description Optional A2UI surface metadata. */
-                metadata?: {
-                    /** @description Optional extension metadata map. */
-                    extensions?: {
-                        [key: string]: unknown;
-                    };
-                } & {
-                    [key: string]: unknown;
-                };
-                /** @description Whether the renderer reports the data model back. */
-                sendDataModel?: boolean;
-            };
         };
         /** @description Pending proposals of the space, oldest first. */
         FoodProposalList: {
@@ -11795,37 +11729,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FoodProposal"];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
-        };
-    };
-    getFoodProposalA2UI: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /**
-                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
-                 *     workspace that does not exist or that the caller does not belong to.
-                 */
-                id: components["parameters"]["WorkspaceID"];
-                /** @description Id of the proposal. */
-                pid: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The proposal as an A2UI surface message. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["FoodProposalA2UI"];
                 };
             };
             401: components["responses"]["Unauthorized"];

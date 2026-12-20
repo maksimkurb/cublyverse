@@ -360,6 +360,7 @@ type FoodPref struct {
 	AgentPlanner        bool               `json:"agent_planner"`
 	FiberGoalG          *int32             `json:"fiber_goal_g"`
 	PlannerInstructions string             `json:"planner_instructions"`
+	DinnerToLunch       bool               `json:"dinner_to_lunch"`
 }
 
 type FoodPresence struct {

@@ -688,6 +688,9 @@ func (s *Service) SetPlanSlot(ctx context.Context, userID, workspaceID, day, slo
 		return PlanEntry{}, err
 	}
 	pc := planContext{prefs: prefs, diets: diets, never: never, names: names}
+	// An explicit leftover_days (even 0) overrides the space's dinner carryover.
+	carry := prefs.DinnerToLunch && slot == MealDinner && leftoverDays == nil &&
+		slices.Contains(mealsOfDay(prefs, dayTime.AddDate(0, 0, 1)), MealLunch)
 
 	by := parseUser(userID)
 	dayDate := pgtype.Date{Time: dayTime, Valid: true}
@@ -705,7 +708,7 @@ func (s *Service) SetPlanSlot(ctx context.Context, userID, workspaceID, day, slo
 				}
 				return fmt.Errorf("create plan entry: %w", err)
 			}
-			if err := s.scaleCookTx(ctx, q, pc, created, &dish, int32(daily), wantAhead, by, &out); err != nil {
+			if err := s.scaleCookTx(ctx, q, pc, created, &dish, int32(daily), wantAhead, carry, by, &out); err != nil {
 				return err
 			}
 			return nil
@@ -743,7 +746,7 @@ func (s *Service) SetPlanSlot(ctx context.Context, userID, workspaceID, day, slo
 		if err != nil {
 			return fmt.Errorf("update plan entry: %w", err)
 		}
-		if err := s.scaleCookTx(ctx, q, pc, updated, &dish, int32(daily), wantAhead, by, &out); err != nil {
+		if err := s.scaleCookTx(ctx, q, pc, updated, &dish, int32(daily), wantAhead, carry, by, &out); err != nil {
 			return err
 		}
 		// The replaced dish becomes the first ready-made option, so it can
@@ -787,10 +790,16 @@ func (s *Service) SetPlanSlot(ctx context.Context, userID, workspaceID, day, slo
 
 // scaleCookTx places the leftover set of a fresh or replaced cooked dish and
 // scales its portions to all its days. out receives the cooked entry.
-func (s *Service) scaleCookTx(ctx context.Context, q *db.Queries, pc planContext, cook db.FoodPlanEntry, dish *planDish, daily int32, wantAhead int, by pgtype.UUID, out *PlanEntry) error {
+func (s *Service) scaleCookTx(ctx context.Context, q *db.Queries, pc planContext, cook db.FoodPlanEntry, dish *planDish, daily int32, wantAhead int, carry bool, by pgtype.UUID, out *PlanEntry) error {
 	placed, err := placeLeftoversTx(ctx, q, cook.WorkspaceID, cook, daily, wantAhead, by)
 	if err != nil {
 		return err
+	}
+	if carry && placed == 0 {
+		// «Ужин доедаем на обед»: one portion goes to the next day's lunch.
+		if placed, err = placeDinnerCarryoverTx(ctx, q, cook.WorkspaceID, cook, daily, by); err != nil {
+			return err
+		}
 	}
 	if placed > 0 {
 		scaled, err := q.SetFoodPlanEntryServings(ctx, db.SetFoodPlanEntryServingsParams{

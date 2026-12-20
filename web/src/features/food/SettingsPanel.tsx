@@ -210,6 +210,7 @@ function MealsSection({ workspaceId, prefs }: { workspaceId: string; prefs: Food
   const [weekendMax, setWeekendMax] = useState(String(prefs.weekend_max_min));
   const [breakfastMax, setBreakfastMax] = useState(String(prefs.breakfast_max_min));
   const [fiberGoal, setFiberGoal] = useState(prefs.fiber_goal_g === null || prefs.fiber_goal_g === undefined ? "" : String(prefs.fiber_goal_g));
+  const [dinnerToLunch, setDinnerToLunch] = useState(prefs.dinner_to_lunch ?? false);
   const [agentPlanner, setAgentPlanner] = useState(prefs.agent_planner ?? false);
   const [instructions, setInstructions] = useState(prefs.planner_instructions ?? "");
   const [error, setError] = useState<string | null>(null);
@@ -243,6 +244,7 @@ function MealsSection({ workspaceId, prefs }: { workspaceId: string; prefs: Food
         weekday_max_min: weekdayNum,
         weekend_max_min: weekendNum,
         breakfast_max_min: breakfastNum,
+        dinner_to_lunch: dinnerToLunch,
         agent_planner: agentPlanner,
         planner_instructions: instructions.trim(),
         ...(fiberNum === null ? { fiber_goal_clear: true } : { fiber_goal_g: fiberNum }),
@@ -270,6 +272,12 @@ function MealsSection({ workspaceId, prefs }: { workspaceId: string; prefs: Food
       <p className="cv-field__hint">Завтрак — отдельный лимит на будни и выходные: блюда с неизвестным временем приготовления на завтрак не предлагаются, кроме избранных и любимых.</p>
       <TextField label="Клетчатки в день, г" inputMode="numeric" value={fiberGoal} onChange={(event) => setFiberGoal(event.target.value)} />
       <p className="cv-field__hint">Пусто — без цели: подбор не учитывает клетчатку. С целью блюда с клетчаткой поднимаются в подборе, мучных на завтрак становится меньше.</p>
+      <div className="food-prefs__group">
+        <CheckRow label="Ужин доедаем на обед" checked={dinnerToLunch} onChange={() => setDinnerToLunch((value) => !value)} />
+        <p className="cv-field__hint">
+          Приготовленный ужин оставляет порцию на обед следующего дня той же недели. Работает при сборке недели и когда ужин ставится вручную; «варим ещё на N дней» в ручной постановке имеет приоритет.
+        </p>
+      </div>
       <div className="food-prefs__group">
         <CheckRow label="ИИ-планировщик (Hermes)" checked={agentPlanner} onChange={() => setAgentPlanner((value) => !value)} />
         <p className="cv-field__hint">

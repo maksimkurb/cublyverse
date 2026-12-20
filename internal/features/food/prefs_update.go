@@ -105,6 +105,8 @@ type PrefsPatch struct {
 	AisleOrder     *[]string
 	// Onboarded marks the shared questionnaire as done or skipped.
 	Onboarded bool
+	// DinnerToLunch toggles «ужин доедаем на обед».
+	DinnerToLunch *bool
 	// AgentPlanner toggles the Hermes-assisted planning («ИИ-планировщик»).
 	AgentPlanner *bool
 	// PlannerInstructions replaces the wishes for the AI planner; "" clears.
@@ -224,6 +226,7 @@ func (s *Service) UpdatePrefs(ctx context.Context, userID, workspaceID string, p
 			AisleOrder:          row.AisleOrder,
 			OnboardedAt:         row.OnboardedAt,
 			AgentPlanner:        row.AgentPlanner,
+			DinnerToLunch:       row.DinnerToLunch,
 			PlannerInstructions: row.PlannerInstructions,
 		}
 		if patch.Timezone != nil {
@@ -272,6 +275,9 @@ func (s *Service) UpdatePrefs(ctx context.Context, userID, workspaceID string, p
 		}
 		if patch.PlannerInstructions != nil {
 			arg.PlannerInstructions = *patch.PlannerInstructions
+		}
+		if patch.DinnerToLunch != nil {
+			arg.DinnerToLunch = *patch.DinnerToLunch
 		}
 		if patch.AgentPlanner != nil {
 			arg.AgentPlanner = *patch.AgentPlanner

@@ -185,7 +185,7 @@ MCP-инструменты с аргументом `space`, свой `Service.Re
 
 | Таблица | Поля | Ключи и ограничения |
 |---|---|---|
-| `food_prefs` | `workspace_id`, `timezone`, `equipment[]`, `meals jsonb`, `servings`, `weekday_max_min`, `weekend_max_min`, `breakfast_max_min`, `fiber_goal_g NULL`, `planner_instructions`, `agent_planner`, `cuisines_prefer[]`, `cuisines_avoid[]`, `aisle_order[]`, `onboarded_at NULL`, `updated_at` | PK `workspace_id`. Общая часть опроса показывается, пока `onboarded_at` пуст; пройденный или пропущенный опрос его ставит. `agent_planner` — «ИИ-планировщик» (§4), по умолчанию `false`. `fiber_goal_g` — суточная цель по клетчатке, г (00043, проверка `> 0` или `NULL`); `NULL` — цели нет (§4). |
+| `food_prefs` | `workspace_id`, `timezone`, `equipment[]`, `meals jsonb`, `servings`, `weekday_max_min`, `weekend_max_min`, `breakfast_max_min`, `fiber_goal_g NULL`, `planner_instructions`, `agent_planner`, `dinner_to_lunch`, `cuisines_prefer[]`, `cuisines_avoid[]`, `aisle_order[]`, `onboarded_at NULL`, `updated_at` | PK `workspace_id`. Общая часть опроса показывается, пока `onboarded_at` пуст; пройденный или пропущенный опрос его ставит. `agent_planner` — «ИИ-планировщик» (§4), по умолчанию `false`. `fiber_goal_g` — суточная цель по клетчатке, г (00043, проверка `> 0` или `NULL`); `NULL` — цели нет (§4). |
 | `food_generation_jobs` | `id`, `workspace_id`, `user_id`, `week`, `mode`, `status`, `stage`, `progress`, `error NULL`, `agent_used`, `agent_rounds`, `created_at`, `updated_at` | Асинхронная генерация недели с настоящим прогрессом (§10). `status` ∈ `running`, `done`, `error`; частичный уникальный индекс — не больше одной `running` на пространство+неделю. Запись, которую никто не обновлял > 10 минут, при чтении помечается `error`. |
 | `food_member_prefs` | `workspace_id`, `user_id`, `allergens[]`, `never_ingredients[]`, `dislike_ingredients[]`, `notes jsonb`, `notify jsonb`, `onboarded_at NULL`, `updated_at` | PK `(workspace_id, user_id)`. Личная часть опроса — пока `onboarded_at` пуст. |
 | `food_recipe_feedback` | `workspace_id`, `recipe_id`, `user_id`, `stars NULL`, `never_suggest`, `reason NULL`, `note NULL`, `updated_at` | PK `(workspace_id, recipe_id, user_id)`. `stars` и `never_suggest` видны всем участникам, `reason` и `note` — только автору (FR-COLLAB-5). |
@@ -233,6 +233,7 @@ MCP-инструменты с аргументом `space`, свой `Service.Re
 | `breakfast_max_min` | 20 (отдельный лимит завтрака, будни и выходные одинаково; рецепты с неизвестным временем на завтрак не предлагаются, кроме избранных и любимых известных) |
 | `fiber_goal_g` | `NULL` — цели по клетчатке нет; разовый баланс `fiber` при генерации без префа берёт `FiberRunGoalG = 30` г/день только для этого запуска |
 | `agent_planner` | `false` («ИИ-планировщик» выключен) |
+| `dinner_to_lunch` | `false` («ужин доедаем на обед» выключено, 00053) |
 | `equipment` | `stove`, `oven`, `blender`, `mixer` |
 | `aisle_order` | порядок `food_aisles.sort` |
 | `cuisines_prefer` | все с `familiar = true` |
@@ -790,6 +791,14 @@ and return only the corrected JSON.» Вторая неудача отбрасы
    недели (до двух), которые есть в `meals` и заполняются этим проходом, —
    `leftover` с тем же `recipe_id`, `title_snapshot` и порциями слота;
    порции записи `cook` = `servings` × (1 + число `leftover`).
+   **Ужин на обед:** при `dinner_to_lunch` каждый новый ужин (`cook`) без
+   варки впрок оставляет одну порцию `leftover` в обеде следующего дня той же
+   недели, если этот обед есть в `meals`, заполняется проходом и не занят
+   другой варкой впрок (в воскресенье остатков нет). Остаток ссылается на
+   ужин (`leftover_of`) и лежит в слоте `lunch`, а порции ужина — `servings` × 2.
+   При ручной постановке ужина без `leftover_days` сервер ставит такой же остаток
+   в пустой обед следующего дня; явный `leftover_days` (в том числе 0)
+   отключает его, и остатки идут в тот же приём пищи, как раньше.
    **Рыба и бобовые:** после прохода, если в неделе нет `fish` (затем
    `legume`), запись `cook` с наименьшими очками среди обедов и ужинов
    (не `leftover`, без варки впрок) заменяется лучшим кандидатом этого слота

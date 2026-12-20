@@ -87,6 +87,7 @@ function makePrefs(overrides: Partial<FoodPrefs> = {}): FoodPrefs {
     servings_auto: true,
     weekday_max_min: 45,
     breakfast_max_min: 20,
+      dinner_to_lunch: false,
       agent_planner: false,
       agent_configured: false,
     weekend_max_min: 90,
@@ -367,11 +368,26 @@ describe("food settings", () => {
           weekday_max_min: 45,
           weekend_max_min: 90,
           breakfast_max_min: 20,
+          dinner_to_lunch: false,
           agent_planner: false,
           planner_instructions: "",
           fiber_goal_clear: true,
         },
       }),
+    );
+  });
+
+  it("saves the dinner-to-lunch switch", async () => {
+    const save = vi.fn().mockResolvedValue({});
+    updatePrefsMock.mockReturnValue(castMutation(save));
+    prefsMock.mockReturnValue(castQuery(makePrefs()));
+    renderWithHost(<SettingsPanel workspaceId="space-1" section="meals" />, makeFakeHost());
+    const region = screen.getByRole("region", { name: "Приёмы пищи и время" });
+
+    fireEvent.click(within(region).getByRole("checkbox", { name: "Ужин доедаем на обед" }));
+    fireEvent.click(within(region).getByRole("button", { name: "Сохранить" }));
+    await waitFor(() =>
+      expect(save).toHaveBeenCalledWith(expect.objectContaining({ body: expect.objectContaining({ dinner_to_lunch: true }) })),
     );
   });
 

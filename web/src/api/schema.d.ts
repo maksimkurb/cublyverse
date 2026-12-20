@@ -3924,6 +3924,8 @@ export interface components {
              * @description When the shared questionnaire was done or skipped; `null` before.
              */
             onboarded_at: string | null;
+            /** @description «Ужин доедаем на обед»: a cooked dinner leaves one portion of leftovers for the next day lunch of the same week, in generation and when a dinner is placed by hand. Off by default. */
+            dinner_to_lunch: boolean;
             /** @description «ИИ-планировщик»: ask the server agent (Hermes) to distribute dishes over the week during generation. Off by default; Go validates every assignment and the deterministic planner fills the rest. */
             agent_planner: boolean;
             /** @description Free-text wishes of the household for the AI planner; empty when none. Only the AI planner reads them. */
@@ -3962,6 +3964,8 @@ export interface components {
             aisle_order?: string[];
             /** @description `true` marks the shared questionnaire as done or skipped. */
             onboarded?: boolean;
+            /** @description «Ужин доедаем на обед» on or off for this space. */
+            dinner_to_lunch?: boolean;
             /** @description «ИИ-планировщик» on or off for this space. */
             agent_planner?: boolean;
             /** @description Wishes for the AI planner; an empty string clears them. */

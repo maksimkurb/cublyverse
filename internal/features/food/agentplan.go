@@ -135,7 +135,11 @@ func fillableSlots(in suggest.Input) []agentSlot {
 				case kept.Status != "planned" || !in.ReplacePlanned:
 					v = false
 				case kept.Leftover:
-					v = fillable(kept.CookDay, meal)
+					cookMeal := kept.CookMeal
+					if cookMeal == "" {
+						cookMeal = meal
+					}
+					v = fillable(kept.CookDay, cookMeal)
 				}
 			}
 		}

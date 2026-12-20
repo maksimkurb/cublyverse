@@ -158,6 +158,9 @@ type Prefs struct {
 	// skipped.
 	OnboardedAt *time.Time
 	UpdatedAt   *time.Time
+	// DinnerToLunch («ужин доедаем на обед»): a cooked dinner leaves one
+	// portion of leftovers for the next day's lunch of the same week.
+	DinnerToLunch bool
 	// AgentPlanner («ИИ-планировщик») asks the configured agent (Hermes) to
 	// distribute dishes over the week during generation; Go validates every
 	// assignment and the deterministic planner fills the rest.
@@ -257,6 +260,7 @@ func (s *Service) Prefs(ctx context.Context, userID, workspaceID string) (Prefs,
 		out.CuisinesPrefer = row.CuisinesPrefer
 		out.AisleOrder = row.AisleOrder
 		out.AgentPlanner = row.AgentPlanner
+		out.DinnerToLunch = row.DinnerToLunch
 		out.PlannerInstructions = row.PlannerInstructions
 		if row.OnboardedAt.Valid {
 			out.OnboardedAt = &row.OnboardedAt.Time

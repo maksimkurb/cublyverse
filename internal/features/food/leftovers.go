@@ -2,9 +2,11 @@ package food
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/maksimkurb/cublyverse/internal/store/db"
@@ -124,4 +126,33 @@ func placeLeftoversTx(ctx context.Context, q *db.Queries, ws pgtype.UUID, cook d
 		placed++
 	}
 	return placed, nil
+}
+
+// placeDinnerCarryoverTx puts one leftover of a cooked dinner into the lunch
+// of the next day («ужин доедаем на обед»). It does nothing when the next day
+// starts a new week, the lunch is taken, or a concurrent write took it. It
+// reports how many leftovers were placed (0 or 1).
+func placeDinnerCarryoverTx(ctx context.Context, q *db.Queries, ws pgtype.UUID, cook db.FoodPlanEntry, daily int32, by pgtype.UUID) (int, error) {
+	next := cook.Day.Time.AddDate(0, 0, 1)
+	if next.Weekday() == time.Monday {
+		return 0, nil
+	}
+	day := pgtype.Date{Time: next, Valid: true}
+	if _, err := q.GetFoodPlanEntry(ctx, db.GetFoodPlanEntryParams{WorkspaceID: ws, Day: day, Slot: MealLunch}); err == nil {
+		return 0, nil // the lunch is taken
+	} else if !errors.Is(err, pgx.ErrNoRows) {
+		return 0, fmt.Errorf("read carryover lunch: %w", err)
+	}
+	_, err := q.CreateFoodPlanLeftover(ctx, db.CreateFoodPlanLeftoverParams{
+		WorkspaceID: ws, Day: day, Slot: MealLunch,
+		RecipeID: cook.RecipeID, TitleSnapshot: cook.TitleSnapshot,
+		Servings: daily, LeftoverOf: cook.ID, UpdatedBy: by,
+	})
+	if err != nil {
+		if isUniqueViolation(err) {
+			return 0, nil
+		}
+		return 0, fmt.Errorf("create dinner carryover: %w", err)
+	}
+	return 1, nil
 }

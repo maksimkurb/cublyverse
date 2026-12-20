@@ -1314,3 +1314,67 @@ func TestLeftoverTargetsStopAtMonday(t *testing.T) {
 		}
 	}
 }
+
+// TestPlanDinnerToLunch: with the pref on, a cooked dinner leaves one portion
+// of leftovers for the next day's lunch, never across Monday, never over a
+// lunch another cook-ahead already took.
+func TestPlanDinnerToLunch(t *testing.T) {
+	in := baseInput()
+	in.DinnerToLunch = true
+	out := suggest.Plan(in)
+
+	carried := 0
+	for _, s := range out.Slots {
+		if !s.Leftover || s.CookMeal != "dinner" {
+			continue
+		}
+		carried++
+		if s.Meal != "lunch" {
+			t.Errorf("dinner leftover on %s, want lunch", s.Meal)
+		}
+		if !s.Day.Equal(s.LeftoverOf.AddDate(0, 0, 1)) {
+			t.Errorf("leftover day %v is not the day after its dinner %v", s.Day, s.LeftoverOf)
+		}
+		if s.Day.Weekday() == time.Monday {
+			t.Errorf("leftover crossed into the next week: %v", s.Day)
+		}
+		if s.Servings != in.Servings {
+			t.Errorf("leftover servings = %d, want %d", s.Servings, in.Servings)
+		}
+	}
+	if carried == 0 {
+		t.Fatal("no dinner leftovers with dinner_to_lunch on")
+	}
+	// Every dinner cook that has a carryover cooks the portions of two days.
+	cooks := map[string]suggest.Assignment{}
+	for _, s := range out.Slots {
+		if !s.Leftover && s.Meal == "dinner" && s.Cook {
+			cooks[s.Day.Format("2006-01-02")] = s
+		}
+	}
+	for _, s := range out.Slots {
+		if s.Leftover && s.CookMeal == "dinner" {
+			c, ok := cooks[s.LeftoverOf.Format("2006-01-02")]
+			if !ok || c.RecipeID != s.RecipeID || c.Servings != in.Servings*2 {
+				t.Errorf("leftover %v has no matching dinner cook (%+v)", s.Day, c)
+			}
+		}
+	}
+	// One slot is never assigned twice.
+	seen := map[string]bool{}
+	for _, s := range out.Slots {
+		k := s.Day.Format("2006-01-02") + " " + s.Meal
+		if seen[k] {
+			t.Errorf("slot %s assigned twice", k)
+		}
+		seen[k] = true
+	}
+
+	// Off by default.
+	in.DinnerToLunch = false
+	for _, s := range suggest.Plan(in).Slots {
+		if s.Leftover && s.CookMeal == "dinner" {
+			t.Fatal("dinner leftover with the pref off")
+		}
+	}
+}

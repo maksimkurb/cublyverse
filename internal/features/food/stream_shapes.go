@@ -258,6 +258,7 @@ func FoodPrefsToAPI(prefs Prefs, diets []MemberDiet) gen.FoodPrefs {
 		CuisinesAvoid:       NonNilStrings(prefs.CuisinesAvoid),
 		AisleOrder:          NonNilStrings(prefs.AisleOrder),
 		OnboardedAt:         prefs.OnboardedAt,
+		DinnerToLunch:       prefs.DinnerToLunch,
 		AgentPlanner:        prefs.AgentPlanner,
 		PlannerInstructions: prefs.PlannerInstructions,
 		AgentConfigured:     prefs.AgentConfigured,

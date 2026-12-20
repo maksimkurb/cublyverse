@@ -37,7 +37,14 @@ WHERE id = $1;
 
 -- name: FailFoodRecipeImport :exec
 UPDATE food_recipe_imports
-SET state = 'failed', error = $2, updated_at = now()
+SET state = 'failed', error = $2, fail_detail = $3, page_bytes = $4,
+    had_markup = $5, updated_at = now()
+WHERE id = $1;
+
+-- name: SetFoodRecipeImportAnalysis :exec
+-- The agent's diagnosis of a failed import, written by a background call.
+UPDATE food_recipe_imports
+SET analysis = $2, analyzed_at = now()
 WHERE id = $1;
 
 -- name: DoneFoodRecipeImportByRecipe :exec

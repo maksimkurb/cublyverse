@@ -16,6 +16,8 @@ import (
 
 	"github.com/maksimkurb/cublyverse/internal/features/food"
 	"github.com/maksimkurb/cublyverse/internal/features/food/agent"
+	"github.com/maksimkurb/cublyverse/internal/store/db"
+	"github.com/maksimkurb/cublyverse/internal/workspace"
 )
 
 // fakeSiteFetcher serves a local httptest recipe site over real HTTP (the
@@ -268,5 +270,47 @@ func TestImportRecipeURLAgentDraft(t *testing.T) {
 	}
 	if !foundMilk {
 		t.Errorf("молоко not matched: %+v", card.Ingredients)
+	}
+}
+
+// analysisChat answers every chat call with a fixed diagnosis.
+type analysisChat struct{ answer string }
+
+func (analysisChat) Configured() bool { return true }
+func (a analysisChat) Complete(_ context.Context, _ agent.ChatRequest) (agent.ChatResponse, error) {
+	return agent.ChatResponse{Content: a.answer}, nil
+}
+
+func TestImportRecipeURLFailureIsRecordedAndAnalysed(t *testing.T) {
+	f := newOwnFixture(t)
+	ctx := context.Background()
+	svc := food.New(f.st, f.workspaces, food.WithURLImport(errFetcher{}, nil, analysisChat{answer: "Site blocks bots; enable the browser import."}))
+	job, err := svc.ImportRecipeURL(ctx, f.owner, f.space, "https://closed.example/recipe")
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitImportJob(t, svc, f.owner, f.space, job.ID, "failed")
+
+	jid, _ := workspace.ParseID(job.ID)
+	wid, _ := workspace.ParseID(f.space)
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		row, err := f.st.Queries().GetFoodRecipeImport(ctx, db.GetFoodRecipeImportParams{ID: jid, WorkspaceID: wid})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(row.FailDetail, "connection refused") {
+			t.Fatalf("fail_detail = %q", row.FailDetail)
+		}
+		if row.Analysis != "" {
+			if !strings.Contains(row.Analysis, "blocks bots") || !row.AnalyzedAt.Valid {
+				t.Fatalf("analysis = %q at %v", row.Analysis, row.AnalyzedAt)
+			}
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("analysis was not stored")
+		}
+		time.Sleep(50 * time.Millisecond)
 	}
 }

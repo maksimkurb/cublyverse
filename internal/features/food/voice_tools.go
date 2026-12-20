@@ -96,6 +96,12 @@ var voiceToolRegistry = []voiceTool{
 		run:         voiceToolPrefsGet,
 	},
 	{
+		Name:        "food_recipe_quick",
+		Description: "Create a quick recipe the family cooks from memory: a title and ingredient lines (e.g. \"макароны 300 г\"), no steps. With day+slot it is also put into that plan slot at once. Writes immediately (no confirmation card): an occupied slot or an unsafe dish leaves the recipe created but not placed and says why in place_error. Tell the user it can be completed later in the recipe editor.",
+		Parameters:  `{"type":"object","additionalProperties":false,"required":["title","ingredients"],"properties":{"title":{"type":"string"},"ingredients":{"type":"array","minItems":1,"maxItems":60,"items":{"type":"string","description":"Product with optional quantity, e.g. «фарш 400 г»."}},"servings":{"type":"integer","minimum":1,"maximum":24},"day":{"type":"string","description":"Calendar day YYYY-MM-DD; together with slot."},"slot":{"type":"string","enum":["breakfast","lunch","dinner","snack"]},"leftover_days":{"type":"integer","minimum":0,"maximum":3}}}`,
+		run:         voiceToolRecipeQuick,
+	},
+	{
 		Name:        "food_propose",
 		Description: "Propose changes (plan.set/clear, shop.add/set_qty/hide, pantry.upsert/level, feedback.set) plus memories. Creates a PENDING proposal only: nothing is written until the person presses «Принять». Use ids only from tool results. Invalid ops are rejected with an error you can correct.",
 		Parameters:  voiceProposeSchema,
@@ -110,13 +116,13 @@ const voiceProposeSchema = `{"type":"object","additionalProperties":false,"requi
 // voiceScreenTools maps a screen to its tool subset (names, registry order
 // preserved by voiceToolsForScreen).
 var voiceScreenTools = map[string][]string{
-	VoiceScreenHome:    {"food_pantry_list", "food_shopping_list", "food_recipe_search", "food_recipe_get", "food_prefs_get", "food_propose"},
-	VoiceScreenWeek:    {"food_plan_get", "food_plan_suggest", "food_plan_regenerate_day", "food_recipe_search", "food_recipe_get", "food_pantry_list", "food_shopping_list", "food_prefs_get", "food_propose"},
+	VoiceScreenHome:    {"food_pantry_list", "food_shopping_list", "food_recipe_search", "food_recipe_get", "food_prefs_get", "food_recipe_quick", "food_propose"},
+	VoiceScreenWeek:    {"food_plan_get", "food_plan_suggest", "food_plan_regenerate_day", "food_recipe_search", "food_recipe_get", "food_pantry_list", "food_shopping_list", "food_prefs_get", "food_recipe_quick", "food_propose"},
 	VoiceScreenShop:    {"food_shopping_list", "food_pantry_list", "food_recipe_search", "food_prefs_get", "food_propose"},
-	VoiceScreenCatalog: {"food_recipe_search", "food_recipe_get", "food_propose"},
+	VoiceScreenCatalog: {"food_recipe_search", "food_recipe_get", "food_recipe_quick", "food_propose"},
 	VoiceScreenCook:    {"food_recipe_get", "food_plan_get", "food_propose"},
 	// The bot has no screen: the full chat tool set is available.
-	VoiceScreenChat: {"food_plan_get", "food_plan_suggest", "food_plan_regenerate_day", "food_recipe_search", "food_recipe_get", "food_pantry_list", "food_shopping_list", "food_prefs_get", "food_propose"},
+	VoiceScreenChat: {"food_plan_get", "food_plan_suggest", "food_plan_regenerate_day", "food_recipe_search", "food_recipe_get", "food_pantry_list", "food_shopping_list", "food_prefs_get", "food_recipe_quick", "food_propose"},
 }
 
 // voiceToolsForScreen returns the stable tool list of one screen.
@@ -365,6 +371,32 @@ func voiceToolRecipeGet(ctx context.Context, call *voiceToolCall, args json.RawM
 			names = append(names, m.DisplayName)
 		}
 		out["unsafe_for"] = names
+	}
+	return compactVoiceResult(out), nil, nil
+}
+
+func voiceToolRecipeQuick(ctx context.Context, call *voiceToolCall, args json.RawMessage) (string, *Proposal, error) {
+	var in struct {
+		Title        string   `json:"title"`
+		Ingredients  []string `json:"ingredients"`
+		Servings     *int     `json:"servings"`
+		Day          string   `json:"day"`
+		Slot         string   `json:"slot"`
+		LeftoverDays *int     `json:"leftover_days"`
+	}
+	if err := decodeVoiceToolArgs(args, &in); err != nil {
+		return "", nil, err
+	}
+	res, err := call.svc.QuickRecipe(ctx, call.userID, call.workspace, QuickRecipeInput{
+		Title: in.Title, Ingredients: in.Ingredients, Servings: in.Servings,
+		Day: in.Day, Slot: in.Slot, LeftoverDays: in.LeftoverDays,
+	})
+	if err != nil {
+		return "", nil, err
+	}
+	out := map[string]any{"recipe_id": res.RecipeID, "title": res.Title, "placed": res.Placed}
+	if res.PlaceError != "" {
+		out["place_error"] = res.PlaceError
 	}
 	return compactVoiceResult(out), nil, nil
 }

@@ -386,14 +386,23 @@ func (s *Service) processImportJob(ctx context.Context, jobID string) {
 		}
 		return
 	}
-	fail := func(step, message string) {
-		if ferr := q.FailFoodRecipeImport(ctx, db.FailFoodRecipeImportParams{ID: job.ID, Error: message}); ferr != nil {
+	var page []byte
+	var hadMarkup bool
+	fail := func(step, message, detail string) {
+		if ferr := q.FailFoodRecipeImport(ctx, db.FailFoodRecipeImportParams{
+			ID: job.ID, Error: message, FailDetail: detail,
+			PageBytes: int32(len(page)), HadMarkup: hadMarkup,
+		}); ferr != nil {
 			slog.WarnContext(ctx, "food url import: fail marking failed", slog.String("error", errKind(ferr)))
 		}
+		slog.WarnContext(ctx, "food url import failed",
+			slog.String("url", job.Url), slog.String("step", step),
+			slog.String("detail", detail), slog.Int("page_bytes", len(page)),
+			slog.Bool("had_markup", hadMarkup))
 		if job.RecipeID.Valid {
 			s.notify(ctx, workspace.FormatID(job.WorkspaceID), NotifyRecipes)
 		}
-		_ = step
+		s.scheduleImportAnalysis(job.ID, job.Url, step, detail, hadMarkup, urlimport.CleanText(page))
 	}
 	progress := func(step string) {
 		_ = q.UpdateFoodRecipeImportProgress(ctx, db.UpdateFoodRecipeImportProgressParams{ID: job.ID, Step: step})
@@ -401,10 +410,9 @@ func (s *Service) processImportJob(ctx context.Context, jobID string) {
 
 	// Step 1: fetch the page (plain HTTP, Camofox when needed).
 	progress(ImportStepFetch)
-	page, err := s.fetchImportPage(ctx, job.Url)
+	page, err = s.fetchImportPage(ctx, job.Url)
 	if err != nil {
-		slog.InfoContext(ctx, "food url import: fetch failed", slog.String("error", errKind(err)))
-		fail(ImportStepFetch, msgImportFetchFail)
+		fail(ImportStepFetch, msgImportFetchFail, errKind(err))
 		return
 	}
 
@@ -412,14 +420,14 @@ func (s *Service) processImportJob(ctx context.Context, jobID string) {
 	// when the page has none.
 	progress(ImportStepParse)
 	draft, ok := urlimport.Parse(page, job.Url)
+	hadMarkup = ok
 	if !ok || !draft.Complete() {
 		agentDraft, aerr := s.agentRecipeDraft(ctx, urlimport.CleanText(page))
 		if aerr != nil {
-			slog.InfoContext(ctx, "food url import: agent draft failed", slog.String("error", errKind(aerr)))
 			if errors.Is(aerr, agent.ErrNotConfigured) {
-				fail(ImportStepParse, msgImportParseFail)
+				fail(ImportStepParse, msgImportParseFail, "agent draft: "+errKind(aerr))
 			} else {
-				fail(ImportStepParse, msgImportBadDraft)
+				fail(ImportStepParse, msgImportBadDraft, "agent draft: "+errKind(aerr))
 			}
 			return
 		}
@@ -430,7 +438,7 @@ func (s *Service) processImportJob(ctx context.Context, jobID string) {
 		draft = agentDraft
 	}
 	if !draft.Complete() {
-		fail(ImportStepParse, msgImportParseNoDraft)
+		fail(ImportStepParse, msgImportParseNoDraft, "draft incomplete: "+draftGaps(draft))
 		return
 	}
 
@@ -441,8 +449,7 @@ func (s *Service) processImportJob(ctx context.Context, jobID string) {
 	// Step 4: match the ingredients and write the draft into the recipe.
 	progress(ImportStepMatch)
 	if err := s.applyImportDraft(ctx, q, job, draft, mainPhotoID, stepPhotoIDs); err != nil {
-		slog.WarnContext(ctx, "food url import: apply failed", slog.String("error", errKind(err)))
-		fail(ImportStepMatch, "Не удалось распознать ингредиенты и сохранить рецепт.")
+		fail(ImportStepMatch, "Не удалось распознать ингредиенты и сохранить рецепт.", "apply draft: "+errKind(err))
 		return
 	}
 	if err := q.FinishFoodRecipeImportAwaiting(ctx, job.ID); err != nil {

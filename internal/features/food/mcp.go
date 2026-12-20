@@ -25,6 +25,7 @@ const (
 	toolFoodPrefsGet     = "food_prefs_get"
 	toolFoodPropose      = "food_propose"
 	toolFoodImportURL    = "food_import_url"
+	toolFoodRecipeQuick  = "food_recipe_quick"
 	toolFoodRegenDay     = "food_plan_regenerate_day"
 )
 
@@ -115,6 +116,13 @@ func (f *Feature) registerMCP(server *mcpserver.Server) {
 		Description: "Импортировать рецепт по ссылке: сервер сам скачивает страницу (при необходимости — через браузер), разбирает разметку schema.org/Recipe или текст страницы, скачивает фото и привязывает ингредиенты к справочнику. Создаётся личный рецепт пространства в состоянии проверки: верните человеку ссылку review_url на экран проверки, а не разбирайте страницу сами. Импорт идёт в фоне; состояние — food_recipe_get по recipe_id (import_status).",
 		Annotations: foodProposeAnnotations("Рецепт по ссылке"),
 	}, f.mcpImportURL)
+
+	mcpserver.AddTool(server, &mcp.Tool{
+		Name: toolFoodRecipeQuick, Title: "Быстрый рецепт",
+		Description: "Создать быстрый рецепт блюда, которое семья готовит по памяти: название и ингредиенты, без шагов. С day и slot блюдо сразу ставится в слот плана. " +
+			"Пишет сразу, без подтверждения: занятый слот или небезопасное блюдо оставляют рецепт созданным, но не поставленным (place_error). Шаги, фото и время можно дописать позже в редакторе рецепта.",
+		Annotations: foodProposeAnnotations("Быстрый рецепт"),
+	}, f.mcpRecipeQuick)
 
 	mcpserver.AddTool(server, &mcp.Tool{
 		Name: toolFoodRegenDay, Title: "Пересобрать день",
@@ -1160,4 +1168,36 @@ func (f *Feature) mcpImportURL(ctx context.Context, _ *mcp.CallToolRequest, in f
 		out.ReviewURL = &link
 	}
 	return nil, out, nil
+}
+
+type foodRecipeQuickInput struct {
+	foodSpace
+	Title        string   `json:"title" jsonschema:"название блюда"`
+	Ingredients  []string `json:"ingredients" jsonschema:"ингредиенты строками с необязательным количеством, например «фарш 400 г»"`
+	Servings     *int     `json:"servings,omitempty" jsonschema:"порций (1..24); по умолчанию порции пространства"`
+	Day          string   `json:"day,omitempty" jsonschema:"день плана YYYY-MM-DD; вместе с slot ставит блюдо в слот"`
+	Slot         string   `json:"slot,omitempty" jsonschema:"приём пищи: breakfast, lunch, dinner или snack; вместе с day"`
+	LeftoverDays *int     `json:"leftover_days,omitempty" jsonschema:"варим ещё на N дней (0..3), только вместе с day и slot"`
+}
+
+type foodRecipeQuickOutput struct {
+	RecipeID   string `json:"recipe_id" jsonschema:"id созданного рецепта пространства"`
+	Title      string `json:"title" jsonschema:"название рецепта"`
+	Placed     bool   `json:"placed" jsonschema:"блюдо стоит в слоте плана"`
+	PlaceError string `json:"place_error,omitempty" jsonschema:"почему блюдо не поставлено в слот (рецепт при этом создан)"`
+}
+
+func (f *Feature) mcpRecipeQuick(ctx context.Context, _ *mcp.CallToolRequest, in foodRecipeQuickInput) (*mcp.CallToolResult, foodRecipeQuickOutput, error) {
+	user, ws, err := f.foodAccess(ctx, auth.ScopeFoodPropose, in.Space)
+	if err != nil {
+		return nil, foodRecipeQuickOutput{}, err
+	}
+	res, err := f.service.QuickRecipe(ctx, user, ws, QuickRecipeInput{
+		Title: in.Title, Ingredients: in.Ingredients, Servings: in.Servings,
+		Day: in.Day, Slot: in.Slot, LeftoverDays: in.LeftoverDays,
+	})
+	if err != nil {
+		return nil, foodRecipeQuickOutput{}, foodMCPError(err)
+	}
+	return nil, foodRecipeQuickOutput{RecipeID: res.RecipeID, Title: res.Title, Placed: res.Placed, PlaceError: res.PlaceError}, nil
 }

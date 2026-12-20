@@ -463,16 +463,21 @@ type FoodRecipeFeedback struct {
 }
 
 type FoodRecipeImport struct {
-	ID          pgtype.UUID `json:"id"`
-	WorkspaceID pgtype.UUID `json:"workspace_id"`
-	UserID      pgtype.UUID `json:"user_id"`
-	Url         string      `json:"url"`
-	State       string      `json:"state"`
-	Step        string      `json:"step"`
-	Error       string      `json:"error"`
-	RecipeID    pgtype.UUID `json:"recipe_id"`
-	CreatedAt   time.Time   `json:"created_at"`
-	UpdatedAt   time.Time   `json:"updated_at"`
+	ID          pgtype.UUID        `json:"id"`
+	WorkspaceID pgtype.UUID        `json:"workspace_id"`
+	UserID      pgtype.UUID        `json:"user_id"`
+	Url         string             `json:"url"`
+	State       string             `json:"state"`
+	Step        string             `json:"step"`
+	Error       string             `json:"error"`
+	RecipeID    pgtype.UUID        `json:"recipe_id"`
+	CreatedAt   time.Time          `json:"created_at"`
+	UpdatedAt   time.Time          `json:"updated_at"`
+	FailDetail  string             `json:"fail_detail"`
+	PageBytes   int32              `json:"page_bytes"`
+	HadMarkup   bool               `json:"had_markup"`
+	Analysis    string             `json:"analysis"`
+	AnalyzedAt  pgtype.Timestamptz `json:"analyzed_at"`
 }
 
 type FoodRecipeIngredient struct {

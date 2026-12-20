@@ -18,7 +18,7 @@ SET state = 'running', updated_at = now()
 WHERE id = $1
   AND (state = 'pending'
        OR (state = 'running' AND updated_at < $2))
-RETURNING id, workspace_id, user_id, url, state, step, error, recipe_id, created_at, updated_at
+RETURNING id, workspace_id, user_id, url, state, step, error, recipe_id, created_at, updated_at, fail_detail, page_bytes, had_markup, analysis, analyzed_at
 `
 
 type ClaimFoodRecipeImportParams struct {
@@ -41,6 +41,11 @@ func (q *Queries) ClaimFoodRecipeImport(ctx context.Context, arg ClaimFoodRecipe
 		&i.RecipeID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.FailDetail,
+		&i.PageBytes,
+		&i.HadMarkup,
+		&i.Analysis,
+		&i.AnalyzedAt,
 	)
 	return i, err
 }
@@ -48,7 +53,7 @@ func (q *Queries) ClaimFoodRecipeImport(ctx context.Context, arg ClaimFoodRecipe
 const createFoodRecipeImport = `-- name: CreateFoodRecipeImport :one
 INSERT INTO food_recipe_imports (workspace_id, user_id, url, recipe_id)
 VALUES ($1, $2, $3, $4)
-RETURNING id, workspace_id, user_id, url, state, step, error, recipe_id, created_at, updated_at
+RETURNING id, workspace_id, user_id, url, state, step, error, recipe_id, created_at, updated_at, fail_detail, page_bytes, had_markup, analysis, analyzed_at
 `
 
 type CreateFoodRecipeImportParams struct {
@@ -79,6 +84,11 @@ func (q *Queries) CreateFoodRecipeImport(ctx context.Context, arg CreateFoodReci
 		&i.RecipeID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.FailDetail,
+		&i.PageBytes,
+		&i.HadMarkup,
+		&i.Analysis,
+		&i.AnalyzedAt,
 	)
 	return i, err
 }
@@ -98,17 +108,27 @@ func (q *Queries) DoneFoodRecipeImportByRecipe(ctx context.Context, recipeID pgt
 
 const failFoodRecipeImport = `-- name: FailFoodRecipeImport :exec
 UPDATE food_recipe_imports
-SET state = 'failed', error = $2, updated_at = now()
+SET state = 'failed', error = $2, fail_detail = $3, page_bytes = $4,
+    had_markup = $5, updated_at = now()
 WHERE id = $1
 `
 
 type FailFoodRecipeImportParams struct {
-	ID    pgtype.UUID `json:"id"`
-	Error string      `json:"error"`
+	ID         pgtype.UUID `json:"id"`
+	Error      string      `json:"error"`
+	FailDetail string      `json:"fail_detail"`
+	PageBytes  int32       `json:"page_bytes"`
+	HadMarkup  bool        `json:"had_markup"`
 }
 
 func (q *Queries) FailFoodRecipeImport(ctx context.Context, arg FailFoodRecipeImportParams) error {
-	_, err := q.db.Exec(ctx, failFoodRecipeImport, arg.ID, arg.Error)
+	_, err := q.db.Exec(ctx, failFoodRecipeImport,
+		arg.ID,
+		arg.Error,
+		arg.FailDetail,
+		arg.PageBytes,
+		arg.HadMarkup,
+	)
 	return err
 }
 
@@ -187,7 +207,7 @@ func (q *Queries) FoodRecipeImportStatuses(ctx context.Context, recipeIds []pgty
 }
 
 const getFoodRecipeImport = `-- name: GetFoodRecipeImport :one
-SELECT id, workspace_id, user_id, url, state, step, error, recipe_id, created_at, updated_at FROM food_recipe_imports
+SELECT id, workspace_id, user_id, url, state, step, error, recipe_id, created_at, updated_at, fail_detail, page_bytes, had_markup, analysis, analyzed_at FROM food_recipe_imports
 WHERE id = $1 AND workspace_id = $2
 `
 
@@ -210,6 +230,11 @@ func (q *Queries) GetFoodRecipeImport(ctx context.Context, arg GetFoodRecipeImpo
 		&i.RecipeID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.FailDetail,
+		&i.PageBytes,
+		&i.HadMarkup,
+		&i.Analysis,
+		&i.AnalyzedAt,
 	)
 	return i, err
 }
@@ -373,6 +398,23 @@ func (q *Queries) ListStaleFoodRecipeImports(ctx context.Context, arg ListStaleF
 		return nil, err
 	}
 	return items, nil
+}
+
+const setFoodRecipeImportAnalysis = `-- name: SetFoodRecipeImportAnalysis :exec
+UPDATE food_recipe_imports
+SET analysis = $2, analyzed_at = now()
+WHERE id = $1
+`
+
+type SetFoodRecipeImportAnalysisParams struct {
+	ID       pgtype.UUID `json:"id"`
+	Analysis string      `json:"analysis"`
+}
+
+// The agent's diagnosis of a failed import, written by a background call.
+func (q *Queries) SetFoodRecipeImportAnalysis(ctx context.Context, arg SetFoodRecipeImportAnalysisParams) error {
+	_, err := q.db.Exec(ctx, setFoodRecipeImportAnalysis, arg.ID, arg.Analysis)
+	return err
 }
 
 const setFoodRecipeImportSourceURL = `-- name: SetFoodRecipeImportSourceURL :exec

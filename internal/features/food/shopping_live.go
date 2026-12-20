@@ -127,6 +127,9 @@ func ShoppingLiveMessage(list ShoppingList, link string) unibot.Message {
 	return message
 }
 
+// shoppingLiveShareTimeout bounds the detached send-and-track of a share.
+const shoppingLiveShareTimeout = 60 * time.Second
+
 // ShareShoppingLive sends the live message of the workspace list to the caller
 // or to every member of the space (the caller included). Each member receives
 // it in their own delivery mode; every sent copy is tracked so later changes
@@ -165,6 +168,11 @@ func (s *Service) ShareShoppingLive(ctx context.Context, userID, workspaceID, we
 	}
 	message := ShoppingLiveMessage(list, s.ShoppingLiveLink())
 	out := ShoppingLiveResult{Unreached: []string{}}
+	// Sending and tracking must finish even if the client hangs up (a closed
+	// WebApp cancels the request): a copy that was sent but not tracked is a
+	// message that never updates again.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), shoppingLiveShareTimeout)
+	defer cancel()
 	for _, member := range members {
 		if audience == ShoppingLiveAudienceSelf && member.UserID != userID {
 			continue

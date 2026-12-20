@@ -9,6 +9,8 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 
+import { useScrollLock } from "../../ui/scrollLock";
+
 import type { FoodPlanEntry, FoodRecipeCard } from "../../api/client";
 import { describeApiError } from "../../api/errors";
 import { useHost, useHostBackButton } from "../../host/HostContext";
@@ -145,6 +147,7 @@ export function CookScreen({
   entry?: FoodPlanEntry | null;
   onClose: () => void;
 }) {
+  useScrollLock();
   const host = useHost();
   const online = useOnline();
   const card = useFoodRecipe(workspaceId, recipeId);

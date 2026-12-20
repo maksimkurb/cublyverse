@@ -35,6 +35,8 @@ export function withForwardedProps(body: string, context: AssistantContext): str
     workspace_id: context.workspaceId,
     week: context.week,
     timezone: browserTimezone(),
+    // The `present` schema lives on the server; the browser only says it can draw cards.
+    capabilities: ["present"],
   };
   return JSON.stringify(input);
 }

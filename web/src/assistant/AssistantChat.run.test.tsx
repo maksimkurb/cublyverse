@@ -14,12 +14,13 @@ class Stub extends AbstractAgent {
   }
 }
 beforeAll(() => { vi.stubGlobal("ResizeObserver", RO); });
-it("uploads the present tool and the screen context with a run", async () => {
+it("declares the card capability without uploading the present schema", async () => {
   vi.spyOn(mod, "createAssistantAgent").mockImplementation(() => new Stub() as never);
   render(<AssistantChat context={{ screen: "craft", workspaceId: "w", week: "" }} />);
   const input = await screen.findByPlaceholderText("Напишите Куби…");
   await act(async () => { fireEvent.change(input, { target: { value: "hi" } }); });
   await act(async () => { fireEvent.click(screen.getByLabelText("Отправить")); });
   await new Promise((r) => setTimeout(r, 300));
-  expect(seen?.tools?.map((t) => t.name)).toContain("present");
+  expect(seen?.tools ?? []).toEqual([]);
+  expect(mod.withForwardedProps("{}", { screen: "craft", workspaceId: "w", week: "" })).toContain('"capabilities":["present"]');
 });

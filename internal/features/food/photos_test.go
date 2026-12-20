@@ -84,3 +84,17 @@ func TestDisplayExtraPhotos(t *testing.T) {
 		t.Fatalf("extra photos nil = %q, want an empty list", got)
 	}
 }
+
+func TestFullSizePhoto(t *testing.T) {
+	for _, tc := range []struct{ in, want string }{
+		{"https://www.povarenok.ru/data/cache/2018apr/02/48/2307206_59692-710x550x.jpg", "https://www.povarenok.ru/data/cache/2018apr/02/48/2307206_59692.jpg"},
+		{"https://www.povarenok.ru/data/cache/2020dec/15/46/2804867_20612-300x0.jpg", "https://www.povarenok.ru/data/cache/2020dec/15/46/2804867_20612.jpg"},
+		{"https://www.povarenok.ru/images/recipes/step/small/31/3182/318223.jpg", "https://www.povarenok.ru/images/recipes/step/31/3182/318223.jpg"},
+		{"https://www.povarenok.ru/images/recipes/33/3301/330151.jpg", "https://www.povarenok.ru/images/recipes/33/3301/330151.jpg"},
+		{"https://example.com/data/cache/a-300x0.jpg", "https://example.com/data/cache/a-300x0.jpg"},
+	} {
+		if got := food.FullSizePhoto(tc.in); got != tc.want {
+			t.Errorf("FullSizePhoto(%q) = %q, want %q", tc.in, got, tc.want)
+		}
+	}
+}

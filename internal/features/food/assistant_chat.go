@@ -7,6 +7,7 @@ package food
 
 import (
 	"context"
+	"encoding/json"
 	"regexp"
 	"strings"
 
@@ -59,9 +60,25 @@ func (c *voiceConversation) isClientTool(name string) bool {
 	return false
 }
 
-// presentToolName is the frontend tool the browser declares when it can draw
+// PresentToolName is the frontend tool the browser declares when it can draw
 // cards (the web chat); LiveKit voice and the bots never declare it.
-const presentToolName = "present"
+const PresentToolName = "present"
+
+// PresentTool is the server-owned definition of the `present` tool. The
+// browser only says it can draw cards (it declares a tool of this name);
+// its own, much larger schema is never trusted or forwarded to the model, so
+// the request stays small and the vocabulary is decided here.
+var PresentTool = agent.Tool{
+	Name:        PresentToolName,
+	Description: "Show a card in the chat. _type is InfoCard (title, subtitle?, rows, actions?) or Checklist (title, subtitle?, items, action?). Use it only for an answer that has no ready card of its own.",
+	Parameters: json.RawMessage(`{"type":"object","required":["_type","title"],"properties":{` +
+		`"_type":{"type":"string","enum":["InfoCard","Checklist"]},` +
+		`"title":{"type":"string"},"subtitle":{"type":"string"},` +
+		`"rows":{"type":"array","maxItems":60,"description":"InfoCard rows.","items":{"type":"object","required":["title"],"properties":{"title":{"type":"string"},"subtitle":{"type":"string"},"value":{"type":"string","description":"Right side, e.g. a quantity."},"status":{"type":"string","description":"Short status pill."}}}},` +
+		`"items":{"type":"array","maxItems":60,"description":"Checklist items.","items":{"type":"object","required":["title"],"properties":{"title":{"type":"string"},"subtitle":{"type":"string"},"value":{"type":"string"},"checked":{"type":"boolean"}}}},` +
+		`"actions":{"type":"array","maxItems":2,"description":"InfoCard buttons.","items":{"type":"object","required":["label","action"],"properties":{"label":{"type":"string"},"action":{"type":"string","description":"Action type."}}}},` +
+		`"action":{"type":"string","description":"Checklist: action type fired when a tick changes."}}}`),
+}
 
 // assistantCardsPrompt is appended to the system prompt of a turn whose
 // client declared `present`: the chat draws ready cards from the results of
@@ -74,7 +91,7 @@ const assistantCardsPrompt = `Карточки в чате. Результаты
 // systemPrompt is the system message of a request: the stable prompt of the
 // conversation, plus the cards section when the client can draw cards.
 func (c *voiceConversation) systemPrompt() string {
-	if c.isClientTool(presentToolName) {
+	if c.isClientTool(PresentToolName) {
 		return c.system + "\n\n" + assistantCardsPrompt
 	}
 	return c.system
@@ -116,6 +133,9 @@ func (s *Service) AssistantChatTurn(ctx context.Context, userID string, in Assis
 	for _, t := range in.ClientTools {
 		if strings.TrimSpace(t.Name) == "" || len(tools) >= maxClientTools {
 			continue
+		}
+		if t.Name == PresentToolName {
+			t = PresentTool
 		}
 		tools = append(tools, t)
 	}

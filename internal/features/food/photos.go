@@ -1,6 +1,9 @@
 package food
 
-import "strings"
+import (
+	"regexp"
+	"strings"
+)
 
 // PhotoPlaceholder is the stable photo marker the API returns for catalogue
 // recipes that carry no photo. Catalogue photos come from the dataset
@@ -11,6 +14,24 @@ import "strings"
 // robots.txt allows the image paths. It is a WebApp asset path, not an
 // imageproxy address.
 const PhotoPlaceholder = "food/placeholder.svg"
+
+// povarenokThumb matches the size suffix of a povarenok cache thumbnail
+// (`…/data/cache/2018apr/02/48/2307206_59692-710x550x.jpg`, `…-300x0.jpg`);
+// the same path without the suffix is the original picture.
+var povarenokThumb = regexp.MustCompile(`^(https://(?:www\.)?povarenok\.ru/data/cache/.+?)-\d+x\d*x?(\.(?:jpe?g|png))$`)
+
+// FullSizePhoto maps a povarenok thumbnail address to the original picture:
+// the dataset stores the 300-pixel step thumbnails and the 710x550 recipe
+// ones, which look blurry on a phone. Other addresses are returned as they are.
+func FullSizePhoto(raw string) string {
+	if m := povarenokThumb.FindStringSubmatch(raw); m != nil {
+		return m[1] + m[2]
+	}
+	if strings.HasPrefix(raw, "https://www.povarenok.ru/images/recipes/step/small/") {
+		return strings.Replace(raw, "/step/small/", "/step/", 1)
+	}
+	return raw
+}
 
 // DisplayPhoto maps a stored recipe photo to the address the client shows:
 // the proxied address for a stored photo, the placeholder for a catalogue

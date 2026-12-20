@@ -147,6 +147,7 @@ SET timezone        = $2,
     agent_planner = $13,
     fiber_goal_g = $14,
     planner_instructions = $15,
+    dinner_to_lunch = $16,
     updated_at      = now()
 WHERE workspace_id = $1;
 

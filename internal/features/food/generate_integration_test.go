@@ -1395,3 +1395,123 @@ func dateOf(day string) (out pgtype.Date) {
 	out.Time, out.Valid = t, true
 	return out
 }
+
+// TestGenerateDinnerToLunch: with «ужин доедаем на обед» on, a generated week
+// writes dinner cooks with the portions of two days and a leftover of the
+// same dish in the next day's lunch; the leftover points at the dinner.
+func TestGenerateDinnerToLunch(t *testing.T) {
+	f := newGenFixture(t, time.Date(2026, 12, 14, 8, 0, 0, 0, time.UTC))
+	f.baseWeek(t)
+	on := true
+	if _, err := f.svc.UpdatePrefs(context.Background(), f.owner, f.space, food.PrefsPatch{DinnerToLunch: &on}); err != nil {
+		t.Fatal(err)
+	}
+	f.generate(t, food.GenerateEmpty, seed64(5))
+
+	plan, err := f.svc.WeekPlan(context.Background(), f.owner, f.space, f.week())
+	if err != nil {
+		t.Fatal(err)
+	}
+	byID := map[string]food.PlanEntry{}
+	for _, e := range plan.Entries {
+		byID[e.ID] = e
+	}
+	carried := 0
+	for _, e := range plan.Entries {
+		if e.CookMode != food.CookModeLeftover || e.LeftoverOf == nil {
+			continue
+		}
+		cook := byID[*e.LeftoverOf]
+		if cook.Slot != "dinner" {
+			continue // a lunch cook-ahead
+		}
+		carried++
+		if e.Slot != "lunch" || cook.RecipeID == nil || e.RecipeID == nil || *cook.RecipeID != *e.RecipeID {
+			t.Errorf("carryover %+v of %+v", e, cook)
+		}
+		want, _ := time.Parse("2006-01-02", cook.Day)
+		if e.Day != want.AddDate(0, 0, 1).Format("2006-01-02") {
+			t.Errorf("carryover day %s, cook day %s", e.Day, cook.Day)
+		}
+		if cook.Servings != 2*e.Servings {
+			t.Errorf("cook servings %d, leftover %d", cook.Servings, e.Servings)
+		}
+	}
+	if carried == 0 {
+		t.Fatal("no dinner carryover generated")
+	}
+
+	// A new generation in mode all replaces the week without leaving
+	// orphaned carryovers: every leftover still points at a cook.
+	f.generate(t, food.GenerateAll, seed64(9))
+	plan, err = f.svc.WeekPlan(context.Background(), f.owner, f.space, f.week())
+	if err != nil {
+		t.Fatal(err)
+	}
+	byID = map[string]food.PlanEntry{}
+	for _, e := range plan.Entries {
+		byID[e.ID] = e
+	}
+	for _, e := range plan.Entries {
+		if e.CookMode == food.CookModeLeftover {
+			if e.LeftoverOf == nil {
+				t.Errorf("orphaned leftover %+v", e)
+			} else if _, ok := byID[*e.LeftoverOf]; !ok {
+				t.Errorf("leftover %+v points at a missing cook", e)
+			}
+		}
+	}
+}
+
+// TestPlaceDinnerCarryover: a hand-placed dinner leaves a lunch leftover the
+// next day with the pref on; an explicit leftover_days 0 and an occupied lunch
+// suppress it, and Sunday never crosses into the next week.
+func TestPlaceDinnerCarryover(t *testing.T) {
+	f := newGenFixture(t, time.Date(2026, 12, 14, 8, 0, 0, 0, time.UTC))
+	f.baseWeek(t)
+	ctx := context.Background()
+	on := true
+	if _, err := f.svc.UpdatePrefs(ctx, f.owner, f.space, food.PrefsPatch{DinnerToLunch: &on}); err != nil {
+		t.Fatal(err)
+	}
+	put := func(day, slot, recipe string, ahead *int) food.PlanEntry {
+		t.Helper()
+		e, err := f.svc.SetPlanSlot(ctx, f.owner, f.space, day, slot, f.recipes[recipe], nil, nil, false, ahead)
+		if err != nil {
+			t.Fatalf("put %s %s: %v", day, slot, err)
+		}
+		return e
+	}
+
+	cook := put("2026-12-15", "dinner", "main-pork", nil)
+	lunch := f.entryAt(t, "2026-12-16", "lunch")
+	if lunch == nil || lunch.CookMode != food.CookModeLeftover || lunch.LeftoverOf == nil || *lunch.LeftoverOf != cook.ID {
+		t.Fatalf("carryover lunch = %+v, cook = %+v", lunch, cook)
+	}
+	if cook.Servings != 2*lunch.Servings {
+		t.Errorf("cook servings %d, leftover %d", cook.Servings, lunch.Servings)
+	}
+
+	zero := 0
+	put("2026-12-17", "dinner", "main-beef", &zero)
+	if e := f.entryAt(t, "2026-12-18", "lunch"); e != nil {
+		t.Errorf("leftover_days 0 still carried over: %+v", e)
+	}
+
+	put("2026-12-19", "lunch", "soup-beef", nil)
+	put("2026-12-18", "dinner", "main-pork", nil)
+	if e := f.entryAt(t, "2026-12-19", "lunch"); e == nil || e.CookMode == food.CookModeLeftover {
+		t.Errorf("an occupied lunch was overwritten: %+v", e)
+	}
+
+	put("2026-12-20", "dinner", "main-fish", nil) // Sunday: next day is next week
+	next, err := f.svc.WeekPlan(ctx, f.owner, f.space, "2026-12-21")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range next.Entries {
+		if e.CookMode == food.CookModeLeftover {
+			t.Errorf("leftover crossed into the next week: %+v", e)
+		}
+	}
+}

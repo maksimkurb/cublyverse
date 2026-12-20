@@ -150,6 +150,7 @@ func foodPrefsPatch(body gen.FoodPrefsPatch) food.PrefsPatch {
 		AisleOrder:          body.AisleOrder,
 		ServingsAuto:        body.ServingsAuto != nil && *body.ServingsAuto,
 		Onboarded:           body.Onboarded != nil && *body.Onboarded,
+		DinnerToLunch:       body.DinnerToLunch,
 		AgentPlanner:        body.AgentPlanner,
 		PlannerInstructions: body.PlannerInstructions,
 	}

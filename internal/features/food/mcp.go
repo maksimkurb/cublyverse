@@ -569,6 +569,7 @@ type foodPrefsGetOutput struct {
 	BreakfastMaxMin     int              `json:"breakfast_max_min" jsonschema:"лимит минут на завтрак; рецепты без известного времени на завтрак предлагаются только если избранные или любимые известные"`
 	FiberGoalG          *int             `json:"fiber_goal_g" jsonschema:"цель по клетчатке в день, г на порцию; null — цели нет, подбор клетчатку не учитывает"`
 	PlannerInstructions string           `json:"planner_instructions" jsonschema:"пожелания семьи для ИИ-планировщика свободным текстом; пусто — нет"`
+	DinnerToLunch       bool             `json:"dinner_to_lunch" jsonschema:"ужин доедаем на обед: приготовленный ужин оставляет порцию на обед следующего дня той же недели"`
 	AgentPlanner        bool             `json:"agent_planner" jsonschema:"ИИ-планировщик включён для пространства: Hermes распределяет блюда по неделе, Go проверяет каждое назначение"`
 	AgentConfigured     bool             `json:"agent_configured" jsonschema:"агент настроен на сервере (FOOD_AGENT_*); иначе ИИ-планировщик не действует"`
 	CuisinesPrefer      []string         `json:"cuisines_prefer" jsonschema:"предпочитаемые кухни"`
@@ -1001,7 +1002,7 @@ func (f *Feature) mcpPrefsGet(ctx context.Context, _ *mcp.CallToolRequest, in fo
 		Servings: prefs.Servings, ServingsAuto: prefs.ServingsAuto,
 		WeekdayMaxMin: prefs.WeekdayMaxMin, WeekendMaxMin: prefs.WeekendMaxMin, BreakfastMaxMin: prefs.BreakfastMaxMin, FiberGoalG: prefs.FiberGoalG,
 		PlannerInstructions: prefs.PlannerInstructions,
-		AgentPlanner:        prefs.AgentPlanner, AgentConfigured: prefs.AgentConfigured,
+		DinnerToLunch:       prefs.DinnerToLunch, AgentPlanner: prefs.AgentPlanner, AgentConfigured: prefs.AgentConfigured,
 		CuisinesPrefer: append([]string{}, prefs.CuisinesPrefer...),
 		CuisinesAvoid:  append([]string{}, prefs.CuisinesAvoid...),
 		AisleOrder:     append([]string{}, prefs.AisleOrder...),

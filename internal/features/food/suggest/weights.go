@@ -101,6 +101,9 @@ const (
 	MaxLeftovers = 2
 	// CookMeal is the only meal the planner cooks ahead for.
 	CookMeal = "lunch"
+	// DinnerMeal is the meal whose leftovers go to the next lunch when the
+	// space turned on «ужин доедаем на обед».
+	DinnerMeal = "dinner"
 	// FamilyCapPrimary caps one family at one dish per week in the primary
 	// stage, separately for breakfasts and for lunch+dinner (lunch and
 	// dinner share a family, so вареники at lunch block вареники at dinner).

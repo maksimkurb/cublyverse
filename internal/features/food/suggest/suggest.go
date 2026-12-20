@@ -75,6 +75,14 @@ type MealDay struct {
 	Meals []string
 }
 
+// cookMeal is the meal of the cooked dish of a kept leftover.
+func (k Kept) cookMeal() string {
+	if k.CookMeal != "" {
+		return k.CookMeal
+	}
+	return k.Meal
+}
+
 // Kept is a standing plan entry occupying its slot.
 type Kept struct {
 	Day      time.Time
@@ -85,6 +93,9 @@ type Kept struct {
 	Leftover bool
 	// CookDay is set for leftovers: the day of their cooked dish.
 	CookDay time.Time
+	// CookMeal is the meal of that cooked dish; empty means the leftover's
+	// own meal (the usual cook-ahead).
+	CookMeal string
 	// RecipeID is set for pinned (agent-accepted) entries: the exact recipe
 	// the agent chose for the slot. Empty for ordinary standing entries.
 	RecipeID string
@@ -138,6 +149,9 @@ type Input struct {
 	// ReplacePlanned (mode all) makes planned kept entries fillable;
 	// otherwise (mode empty) only empty slots are filled.
 	ReplacePlanned bool
+	// DinnerToLunch makes a freshly cooked dinner leave one portion of
+	// leftovers for the lunch of the next day (same week).
+	DinnerToLunch bool
 }
 
 // Assignment is the decision for one fillable slot: either a recipe (with the
@@ -153,9 +167,22 @@ type Assignment struct {
 	// Leftover marks leftovers of a cooked dish; LeftoverOf is its day.
 	Leftover   bool
 	LeftoverOf time.Time
+	// CookMeal is the meal of the cooked dish of a leftover when it differs
+	// from the leftover's own meal (dinner leftovers eaten at lunch); empty
+	// means the same meal.
+	CookMeal string
 	// Servings is the final portions of the written row: a cooked dish keeps
 	// the portions of all its days, every other row keeps one day.
 	Servings int
+}
+
+// CookedMeal is the meal of the dish a leftover comes from: its own meal
+// unless the leftover moved to another meal (dinner eaten at lunch).
+func (a Assignment) CookedMeal() string {
+	if a.CookMeal != "" {
+		return a.CookMeal
+	}
+	return a.Meal
 }
 
 // Output is the week the pass produced, in pass order.
@@ -1086,6 +1113,22 @@ func Plan(in Input) Output {
 					}
 				}
 			}
+			if in.DinnerToLunch && m == DinnerMeal && !a.Cook {
+				next := d.Day.AddDate(0, 0, 1)
+				lk := slotKey{day: next, meal: CookMeal}
+				if next.Weekday() != time.Monday && scheduled[lk] && fillMemo(lk) && !consumed[lk] {
+					a.Cook = true
+					a.Servings = in.Servings * 2
+					consumed[lk] = true
+					consumedProtein[lk] = protein
+					out.Slots = append(out.Slots, Assignment{
+						Day: next, Meal: CookMeal, CookMeal: m, RecipeID: a.RecipeID,
+						Reasons: []string{"остатки с ужина " + d.Day.Format("02.01")},
+						Score:   a.Score, Leftover: true, LeftoverOf: d.Day,
+						Servings: in.Servings,
+					})
+				}
+			}
 			if !a.Cook && (m == "lunch" || m == "dinner") {
 				cooks = append(cooks, cookRef{idx: len(out.Slots), day: d.Day, meal: m, score: a.Score})
 			}
@@ -1119,7 +1162,7 @@ func fillableUncached(in Input, keptBy map[slotKey]Kept, k slotKey, fillMemo fun
 	if !kept.Leftover {
 		return true
 	}
-	return fillMemo(slotKey{day: kept.CookDay, meal: k.meal})
+	return fillMemo(slotKey{day: kept.CookDay, meal: kept.cookMeal()})
 }
 
 // pick chooses the dish of one slot through the fallback chain: the repeat

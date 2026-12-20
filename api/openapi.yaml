@@ -6601,6 +6601,7 @@ components:
       - aisle_order
       - onboarded_at
       - planner_instructions
+      - dinner_to_lunch
       - agent_planner
       - agent_configured
       - members
@@ -6664,6 +6665,9 @@ components:
           format: date-time
           nullable: true
           description: When the shared questionnaire was done or skipped; `null` before.
+        dinner_to_lunch:
+          type: boolean
+          description: '«Ужин доедаем на обед»: a cooked dinner leaves one portion of leftovers for the next day lunch of the same week, in generation and when a dinner is placed by hand. Off by default.'
         agent_planner:
           type: boolean
           description: '«ИИ-планировщик»: ask the server agent (Hermes) to distribute dishes over the week during generation. Off by default; Go validates every assignment and the deterministic planner fills the rest.'
@@ -6748,6 +6752,9 @@ components:
         onboarded:
           type: boolean
           description: '`true` marks the shared questionnaire as done or skipped.'
+        dinner_to_lunch:
+          type: boolean
+          description: '«Ужин доедаем на обед» on or off for this space.'
         agent_planner:
           type: boolean
           description: '«ИИ-планировщик» on or off for this space.'

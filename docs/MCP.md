@@ -6278,6 +6278,10 @@ Change the quantity, priority, note or status of a wish list entry. Omitted fiel
         "array"
       ]
     },
+    "dinner_to_lunch": {
+      "description": "ужин доедаем на обед: приготовленный ужин оставляет порцию на обед следующего дня той же недели",
+      "type": "boolean"
+    },
     "equipment": {
       "description": "посуда пространства",
       "items": {
@@ -6648,6 +6652,7 @@ Change the quantity, priority, note or status of a wish list entry. Omitted fiel
     "breakfast_max_min",
     "fiber_goal_g",
     "planner_instructions",
+    "dinner_to_lunch",
     "agent_planner",
     "agent_configured",
     "cuisines_prefer",

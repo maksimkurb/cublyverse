@@ -852,12 +852,12 @@ func (s *Service) generatePlan(ctx context.Context, userID, workspaceID string, 
 				}
 				targets := map[string]bool{}
 				for _, t := range planned.Slots {
-					if t.LeftoverOf.Equal(a.Day) && t.Meal == a.Meal && t.RecipeID != "" {
-						targets[t.Day.Format("2006-01-02")] = true
+					if t.LeftoverOf.Equal(a.Day) && t.CookedMeal() == a.Meal && t.RecipeID != "" {
+						targets[t.Day.Format("2006-01-02")+" "+t.Meal] = true
 					}
 				}
 				for _, l := range leftovers {
-					if targets[l.Day.Time.Format("2006-01-02")] {
+					if targets[l.Day.Time.Format("2006-01-02")+" "+l.Slot] {
 						if _, err := q.DeleteFoodPlanLeftover(ctx, db.DeleteFoodPlanLeftoverParams{
 							WorkspaceID: wid, ID: l.ID, LeftoverOf: row.ID,
 						}); err != nil {
@@ -891,7 +891,7 @@ func (s *Service) generatePlan(ctx context.Context, userID, workspaceID string, 
 			if !a.Leftover || a.RecipeID == "" {
 				continue
 			}
-			if _, ok := written[a.LeftoverOf.Format("2006-01-02")+" "+a.Meal]; !ok {
+			if _, ok := written[a.LeftoverOf.Format("2006-01-02")+" "+a.CookedMeal()]; !ok {
 				continue
 			}
 			day := pgtype.Date{Time: a.Day, Valid: true}
@@ -918,7 +918,7 @@ func (s *Service) generatePlan(ctx context.Context, userID, workspaceID string, 
 			if !a.Leftover || a.RecipeID == "" {
 				continue
 			}
-			cook, ok := written[a.LeftoverOf.Format("2006-01-02")+" "+a.Meal]
+			cook, ok := written[a.LeftoverOf.Format("2006-01-02")+" "+a.CookedMeal()]
 			if !ok {
 				continue
 			}
@@ -1010,6 +1010,7 @@ func (s *Service) suggestInput(monday, today time.Time, prefs Prefs, p *pool, we
 		WeekdayMaxMin: prefs.WeekdayMaxMin, WeekendMaxMin: prefs.WeekendMaxMin, BreakfastMaxMin: prefs.BreakfastMaxMin, FiberGoalG: fiberGoal, Balance: balance,
 		CuisinesPrefer: prefs.CuisinesPrefer, CuisinesAvoid: prefs.CuisinesAvoid,
 		Candidates: cands, Seed: seed, ReplacePlanned: replacePlanned,
+		DinnerToLunch: prefs.DinnerToLunch,
 	}
 	if onlyDay != nil {
 		// Single-day run: the planner sees only that day; the standing
@@ -1032,8 +1033,10 @@ func (s *Service) suggestInput(monday, today time.Time, prefs Prefs, p *pool, we
 		return workspace.FormatID(id)
 	}
 	dayByID := map[pgtype.UUID]time.Time{}
+	slotByID := map[pgtype.UUID]string{}
 	for _, r := range weekRows {
 		dayByID[r.ID] = r.Day.Time
+		slotByID[r.ID] = r.Slot
 	}
 	for _, r := range weekRows {
 		if !r.RecipeID.Valid {
@@ -1056,6 +1059,7 @@ func (s *Service) suggestInput(monday, today time.Time, prefs Prefs, p *pool, we
 		if r.CookMode == CookModeLeftover && r.LeftoverOf.Valid {
 			if d, ok := dayByID[r.LeftoverOf]; ok {
 				k.CookDay = d
+				k.CookMeal = slotByID[r.LeftoverOf]
 			}
 		}
 		in.Kept = append(in.Kept, k)

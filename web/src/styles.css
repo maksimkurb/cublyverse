@@ -8370,12 +8370,26 @@ body:has(.food-receipt-fab) .cv-toasts {
   padding: env(safe-area-inset-top) var(--head-pad-x) 0;
   border: 0;
   border-radius: 0;
+}
+
+/* The gradient bleeds sideways to the edges of the main area (clipped by it),
+   whatever the page width is; the controls stay where the page puts them. */
+.page__head--app::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0 -100vw;
+  pointer-events: none;
   background: linear-gradient(
     to bottom,
     color-mix(in srgb, var(--accent) 16%, var(--bg)) 0%,
     color-mix(in srgb, var(--accent) 6%, var(--bg)) 70%,
     color-mix(in srgb, var(--accent) 0%, var(--bg)) 100%
   );
+}
+
+.cv-shell__main {
+  overflow-x: clip;
 }
 
 .page__head--app .space-button,
@@ -8408,8 +8422,8 @@ body:has(.food-receipt-fab) .cv-toasts {
 
 @media (min-width: 860px) {
   .page__head--app {
-    --head-pad-x: clamp(20px, 4vw, 48px);
-    margin-top: -28px;
+    --head-pad-x: clamp(16px, 3vw, 32px);
+    margin-top: -20px;
   }
 }
 

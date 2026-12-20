@@ -193,6 +193,10 @@ func (s *Service) runVoiceTool(ctx context.Context, call *voiceToolCall, name st
 		args = json.RawMessage(`{}`)
 	}
 	if call.conv != nil && call.conv.isModule {
+		if name == enableToolsName {
+			result, err := runEnableTools(call, args)
+			return result, nil, err
+		}
 		if s.voiceModules == nil {
 			return "", nil, fmt.Errorf("ассистент раздела недоступен")
 		}

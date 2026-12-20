@@ -27,6 +27,10 @@ func (f *fakeVoiceModules) Tools(context.Context, string, string, string) ([]age
 	return f.tools, nil
 }
 
+func (f *fakeVoiceModules) ToolsFor(context.Context, string, []string) ([]agent.Tool, error) {
+	return f.tools, nil
+}
+
 func (f *fakeVoiceModules) Snapshot(context.Context, string, string, string, string) (string, error) {
 	return f.snapshot, nil
 }
@@ -89,8 +93,8 @@ func TestVoiceDialogModuleOpenAITools(t *testing.T) {
 		t.Errorf("events = %v, want tool events and RUN_FINISHED", eventTypes(events))
 	}
 	first := chat.request(0)
-	if len(first.Tools) != 1 || first.Tools[0].Name != "reminders_create" {
-		t.Errorf("tools = %+v, want reminders_create", first.Tools)
+	if len(first.Tools) != 2 || first.Tools[0].Name != "reminders_create" || first.Tools[1].Name != "enable_tools" {
+		t.Errorf("tools = %+v, want reminders_create and enable_tools", first.Tools)
 	}
 	if !strings.Contains(first.Messages[0].Content, `"screen":"reminders"`) {
 		t.Errorf("system prompt = %q, want module snapshot context", first.Messages[0].Content)
@@ -331,7 +335,7 @@ func TestVoiceModulePromptCardsOnlyForClientsThatDrawThem(t *testing.T) {
 		t.Fatalf("voice turn: %v", err)
 	}
 	voiceSystem := chat.request(0).Messages[0].Content
-	if strings.Contains(voiceSystem, "Карточки в чате") || strings.Contains(voiceSystem, "InfoCard") {
+	if strings.Contains(voiceSystem, "Cards in chat") || strings.Contains(voiceSystem, "InfoCard") {
 		t.Errorf("voice system prompt mentions cards: %q", voiceSystem)
 	}
 
@@ -346,7 +350,7 @@ func TestVoiceModulePromptCardsOnlyForClientsThatDrawThem(t *testing.T) {
 	}
 	system := chat.request(1).Messages[0].Content
 	for _, want := range []string{
-		"Карточки в чате", "НЕ пересказывай", "InfoCard", "Checklist",
+		"Cards in chat", "do NOT retell", "InfoCard", "Checklist",
 		"craft_stock_check", "reminders_create", "food_recipe_get", "profile_token_create",
 	} {
 		if !strings.Contains(system, want) {

@@ -8412,3 +8412,18 @@ body:has(.food-receipt-fab) .cv-toasts {
     margin-top: -28px;
   }
 }
+
+/* Voice replies toggle of the chat composer. */
+.cv-chat__composer .cv-chat__speak {
+  margin-left: auto;
+  background: transparent;
+  color: var(--muted, currentColor);
+}
+
+.cv-chat__composer .cv-chat__speak[aria-pressed="true"] {
+  color: var(--accent);
+}
+
+.cv-chat__composer .cv-chat__speak + .cv-chat__mic {
+  margin-left: 0;
+}

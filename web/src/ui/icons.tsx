@@ -279,3 +279,23 @@ export function IconSwap(props: IconProps) {
     </Icon>
   );
 }
+
+/** Loudspeaker with sound waves: the assistant answers aloud. */
+export function IconSpeaker(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5Z" />
+      <path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11" />
+    </Icon>
+  );
+}
+
+/** Loudspeaker crossed out: the voice replies are off. */
+export function IconSpeakerOff(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5Z" />
+      <path d="m16 9.5 5 5m0-5-5 5" />
+    </Icon>
+  );
+}

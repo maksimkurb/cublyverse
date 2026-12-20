@@ -8,6 +8,7 @@ package httpapi
 
 import (
 	"context"
+	"github.com/maksimkurb/cublyverse/internal/features/food/agent"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -222,6 +223,8 @@ type FoodService interface {
 	DictationAudio(userID, id string, pcm []byte) (string, error)
 	DictationFinish(ctx context.Context, userID, id string) (string, error)
 	DictationCancel(userID, id string)
+	// Speak streams the synthesised PCM16 of a phrase (food/speak.go).
+	Speak(ctx context.Context, userID, text string, onFormat func(agent.TTSFormat) error, onAudio func([]byte) error) error
 	ResolveVoiceProposal(ctx context.Context, userID, workspaceID, proposalID string, ops []food.ProposalOp, memories []food.ProposalMemory) (food.Proposal, error)
 	NoteVoiceProposalResolution(userID, conversationID string, proposalID, status string)
 	// LiveKitVoiceSession mints a short-lived LiveKit room token for the
@@ -353,6 +356,9 @@ type Deps struct {
 	// FoodVoice is reported as features.food_voice in GET /me: true when the
 	// speech-to-text and agent endpoints are configured.
 	FoodVoice bool
+	// AssistantTTS is reported as features.assistant_tts in GET /me: true when
+	// the text-to-speech endpoint is configured.
+	AssistantTTS bool
 	// LiveKitVoice is reported as features.livekit_voice in GET /me: true when
 	// the LiveKit URL, API key and secret are configured. Never expose the
 	// address or credentials, only this flag.
@@ -419,6 +425,7 @@ func New(deps Deps) http.Handler {
 	apiMux.HandleFunc("POST /assistant/dictation/{id}/audio", h.assistantDictationAudio)
 	apiMux.HandleFunc("POST /assistant/dictation/{id}/finish", h.assistantDictationFinish)
 	apiMux.HandleFunc("DELETE /assistant/dictation/{id}", h.assistantDictationCancel)
+	apiMux.HandleFunc("POST /assistant/speak", h.assistantSpeak)
 	strict := gen.NewStrictHandlerWithOptions(h, nil, gen.StrictHTTPServerOptions{
 		RequestErrorHandlerFunc:  rejectRequest,
 		ResponseErrorHandlerFunc: failRequest,

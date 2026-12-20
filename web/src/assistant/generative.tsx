@@ -23,8 +23,7 @@ export function createGenerativeToolkit(handlers: AssistantActions = {}) {
     library: { ...defaultGenerativeUILibrary, ...namedComponents },
     actions: createActionRegistry(handlers),
   });
-  // `present()` marks its schema as held by a "use generative" server build
-  // and so never uploads it. Without that compiler the agent has no copy of
-  // the schema, so the browser uploads it with every run.
-  return { present: { ...generative.present(), unstable_backendDefault: undefined } };
+  // `present()` is marked as held by the server, so the browser uploads only
+  // its name: the schema of the tool lives in `internal/features/food/assistant_chat.go`.
+  return { present: generative.present() };
 }

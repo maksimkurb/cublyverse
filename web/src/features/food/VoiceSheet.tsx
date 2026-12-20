@@ -1193,6 +1193,10 @@ export function VoiceMic({ workspaceId, screen, week, variant = "inline", hidden
     if (next) {
       pushed.current = true;
       setQueryParam("assistant", "voice");
+    } else if (new URLSearchParams(window.location.search).get("assistant") === null) {
+      // A card already navigated away: the sheet is gone with the address,
+      // going back would undo that navigation.
+      pushed.current = false;
     } else if (pushed.current) {
       pushed.current = false;
       window.history.back();

@@ -250,6 +250,8 @@ func (h *handlers) recipeCardToAPI(card food.RecipeCard) gen.FoodRecipeCard {
 			Have: gen.FoodRecipeIngredientHave(string(in.Have)), Display: in.Display,
 		})
 	}
+	// The recipe page shows the full-size pictures, not the stored thumbnails.
+	fullSize := func(u string) string { return h.proxied(food.FullSizePhoto(u)) }
 	steps := make([]gen.FoodRecipeStep, 0, len(card.Steps))
 	for _, st := range card.Steps {
 		refs := make([]gen.FoodRecipeStepRef, 0, len(st.Refs))
@@ -267,7 +269,7 @@ func (h *handlers) recipeCardToAPI(card food.RecipeCard) gen.FoodRecipeCard {
 		steps = append(steps, gen.FoodRecipeStep{
 			Pos: st.Pos, Text: st.Text, TextAnnotated: st.Annotated,
 			Refs: refs, Timers: timers,
-			ImageUrl: st.ImageURL, ImageProxyUrl: displayStepStoredPhoto(st.ImageURL, h.proxied, h.signedPath),
+			ImageUrl: st.ImageURL, ImageProxyUrl: displayStepStoredPhoto(st.ImageURL, fullSize, h.signedPath),
 		})
 	}
 	variants := make([]gen.FoodRecipeVariant, 0, len(card.Variants))
@@ -287,7 +289,7 @@ func (h *handlers) recipeCardToAPI(card food.RecipeCard) gen.FoodRecipeCard {
 	}
 	return gen.FoodRecipeCard{
 		Id: card.ID, Title: card.Title, Description: card.Description,
-		ImageUrl: card.ImageURL, ImageProxyUrl: displayRecipePhoto(card.SourceCode, card.ImageURL, h.proxied, h.signedPath), TotalMin: card.TotalMin,
+		ImageUrl: card.ImageURL, ImageProxyUrl: displayRecipePhoto(card.SourceCode, card.ImageURL, fullSize, h.signedPath), TotalMin: card.TotalMin,
 		Servings: card.Servings, BaseServings: card.BaseServings,
 		Cuisine: card.Cuisine, Course: nonNil(card.Course),
 		DishType: card.DishType, ProteinKind: card.ProteinKind,
@@ -300,7 +302,7 @@ func (h *handlers) recipeCardToAPI(card food.RecipeCard) gen.FoodRecipeCard {
 		SourceDisabled: card.SourceDisabled, SourceNote: card.SourceNote,
 		Equipment: nonNil(card.Equipment), MissingEquipment: nonNil(card.MissingEquipment),
 		Ingredients: ingredients, Steps: steps,
-		ExtraPhotos: food.DisplayExtraPhotos(card.ExtraImageURLs, h.proxied),
+		ExtraPhotos: food.DisplayExtraPhotos(card.ExtraImageURLs, fullSize),
 		Variants:    variants, VariantsCount: card.VariantsCount,
 		HaveHave: card.Have, HaveTotal: card.HaveTotal, HaveShare: card.HaveShare,
 		UnsafeFor: unsafeFor, Warning: card.Warning,

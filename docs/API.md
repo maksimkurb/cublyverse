@@ -626,6 +626,14 @@ Origin (`isSameOriginBinaryUpload`).
 наличие озвучки заранее видно в `features.assistant_tts` ответа `GET /me`.
 Токен личного доступа получает `403`.
 
+Чат не присылает схему карточек: браузер сообщает `forwardedProps.capabilities:
+["present"]`, а схема инструмента `present` (`InfoCard`, `Checklist`) принадлежит
+серверу (`food.PresentTool`), поэтому запрос остаётся в пределах нескольких
+килобайт. Фото рецепта, шагов и дополнительные фото карточки рецепта
+(`GET /food/recipes/{id}`) отдаются в полном размере: суффикс размера
+povarenok-превью (`-710x550x`, `-300x0`, `/step/small/`) отбрасывается
+(`food.FullSizePhoto`); в списках остаются превью.
+
 `POST /api/v1/assistant/chat` — текстовый чат общего ассистента «Куби» как один
 запуск по протоколу AG-UI (excluded из strict-кодогенерации, обработчик
 `internal/httpapi/assistant_chat.go`). Тело — AG-UI `RunAgentInput`:

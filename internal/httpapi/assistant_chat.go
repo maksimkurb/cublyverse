@@ -45,6 +45,9 @@ type aguiRunInput struct {
 		WorkspaceID string `json:"workspace_id"`
 		Week        string `json:"week"`
 		Timezone    string `json:"timezone"`
+		// Capabilities lists what the browser can draw; "present" is the
+		// card tool, whose schema the server owns (food.PresentTool).
+		Capabilities []string `json:"capabilities"`
 	} `json:"forwardedProps"`
 }
 
@@ -118,6 +121,11 @@ func (h *handlers) assistantChat(w http.ResponseWriter, r *http.Request) {
 		in.ClientTools = append(in.ClientTools, agent.Tool{Name: t.Name, Description: t.Description, Parameters: t.Parameters})
 	}
 
+	for _, c := range req.ForwardedProps.Capabilities {
+		if c == food.PresentToolName && !hasTool(in.ClientTools, food.PresentToolName) {
+			in.ClientTools = append(in.ClientTools, food.PresentTool)
+		}
+	}
 	names := make([]string, 0, len(in.ClientTools))
 	for _, t := range in.ClientTools {
 		names = append(names, t.Name)
@@ -272,4 +280,13 @@ func (s *aguiStream) custom(ev food.VoiceDialogEvent) {
 	default:
 		s.event(map[string]any{"type": food.EventCustom, "name": ev.Name, "value": voiceCustomValue(ev)})
 	}
+}
+
+func hasTool(tools []agent.Tool, name string) bool {
+	for _, t := range tools {
+		if t.Name == name {
+			return true
+		}
+	}
+	return false
 }

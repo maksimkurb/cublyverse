@@ -43,6 +43,11 @@ type Service struct {
 	// widgetSync tracks the background widget pushes so tests can wait for
 	// them before closing the database.
 	widgetSync sync.WaitGroup
+
+	// importAnalysisMu guards importAnalysisAt, the start times of the
+	// background failure analyses of the last hour (a cap on agent calls).
+	importAnalysisMu sync.Mutex
+	importAnalysisAt []time.Time
 	// webAppURL is the absolute WebApp root ("https://host/app/") used by the
 	// «Открыть» button of proposal bot messages. Empty means no link button:
 	// the message still lists the changes.

@@ -9,6 +9,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/maksimkurb/cublyverse/internal/features/food"
+	"github.com/maksimkurb/cublyverse/internal/features/food/agent"
 	"github.com/maksimkurb/cublyverse/internal/mcpserver"
 )
 
@@ -44,48 +45,53 @@ func newTestMCPServer(t *testing.T) *mcpserver.Server {
 	return server
 }
 
-func TestAllModuleToolsAreOfferedOnEveryScreen(t *testing.T) {
+func toolNames(t *testing.T, tools []agent.Tool, err error) map[string]bool {
+	t.Helper()
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := map[string]bool{}
+	for _, tool := range tools {
+		out[tool.Name] = true
+	}
+	return out
+}
+
+func TestScreenStartsWithItsOwnModuleOnly(t *testing.T) {
 	svc := New(newTestMCPServer(t), nil, nil)
-	rem, err := svc.Tools(context.Background(), "u1", "w1", food.VoiceScreenReminders)
-	if err != nil {
-		t.Fatal(err)
+	ctx := context.Background()
+	rem, err := svc.Tools(ctx, "u1", "w1", food.VoiceScreenReminders)
+	names := toolNames(t, rem, err)
+	if !names["reminders_echo"] || !names["spaces_list"] || !names["whoami"] {
+		t.Errorf("reminders screen = %v, want reminders_echo and the shared tools", names)
 	}
-	names := map[string]bool{}
-	for _, tool := range rem {
-		names[tool.Name] = true
+	if names["craft_echo"] || names["profile_get"] {
+		t.Errorf("reminders screen carries other modules: %v", names)
 	}
-	if !names["reminders_echo"] || !names["spaces_list"] {
-		t.Errorf("reminders tools = %v, want reminders_echo and spaces_list", names)
+	craft, err := svc.Tools(ctx, "u1", "w1", food.VoiceScreenCraft)
+	craftNames := toolNames(t, craft, err)
+	if !craftNames["craft_echo"] || craftNames["reminders_echo"] {
+		t.Errorf("craft screen = %v, want craft_echo only of the modules", craftNames)
 	}
-	if !names["craft_echo"] || !names["profile_get"] {
-		t.Errorf("reminders screen lacks other module tools: %v", names)
-	}
-	if names["profile_token_create"] || names["profile_token_revoke"] {
-		t.Errorf("credential tools offered outside the profile screen: %v", names)
-	}
-	craft, err := svc.Tools(context.Background(), "u1", "w1", food.VoiceScreenCraft)
-	if err != nil {
-		t.Fatal(err)
-	}
-	craftNames := map[string]bool{}
-	for _, tool := range craft {
-		craftNames[tool.Name] = true
-	}
-	if !craftNames["craft_echo"] || !craftNames["reminders_echo"] {
-		t.Errorf("craft tools = %v, want craft_echo and reminders_echo", craftNames)
-	}
-	profile, err := svc.Tools(context.Background(), "u1", "", food.VoiceScreenProfile)
-	if err != nil {
-		t.Fatal(err)
-	}
-	profileNames := map[string]bool{}
-	for _, tool := range profile {
-		profileNames[tool.Name] = true
-	}
+	profile, err := svc.Tools(ctx, "u1", "", food.VoiceScreenProfile)
+	profileNames := toolNames(t, profile, err)
 	for _, want := range []string{"profile_get", "profile_tokens_list", "profile_token_create", "whoami"} {
 		if !profileNames[want] {
 			t.Errorf("profile tools = %v, want %s", profileNames, want)
 		}
+	}
+}
+
+func TestToolsForAddsModulesOnRequest(t *testing.T) {
+	svc := New(newTestMCPServer(t), nil, nil)
+	ctx := context.Background()
+	all, err := svc.ToolsFor(ctx, food.VoiceScreenReminders, Modules)
+	names := toolNames(t, all, err)
+	if !names["reminders_echo"] || !names["craft_echo"] || !names["profile_get"] {
+		t.Errorf("all modules = %v", names)
+	}
+	if names["profile_token_create"] || names["profile_token_revoke"] {
+		t.Errorf("credential tools offered outside the profile screen: %v", names)
 	}
 }
 
@@ -122,5 +128,18 @@ func TestSnapshotContainsTimeAndWorkspace(t *testing.T) {
 	}
 	if got["now"] == "" || got["today"] == "" {
 		t.Errorf("snapshot lacks date/time: %s", raw)
+	}
+}
+
+func TestCompactSchemaKeepsPropertiesNamedTitle(t *testing.T) {
+	raw := json.RawMessage(`{"$schema":"x","title":"T","type":"object","properties":{"title":{"type":"string","title":"Title","examples":["a"]}},"required":["title"]}`)
+	got := string(compactSchema(raw))
+	for _, gone := range []string{`"$schema"`, `"examples"`, `"title":"T"`, `"title":"Title"`} {
+		if strings.Contains(got, gone) {
+			t.Errorf("%s survived in %s", gone, got)
+		}
+	}
+	if !strings.Contains(got, `"properties":{"title":{"type":"string"}}`) || !strings.Contains(got, `"required":["title"]`) {
+		t.Errorf("the title property was damaged: %s", got)
 	}
 }

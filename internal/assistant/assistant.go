@@ -151,29 +151,124 @@ func (s *Service) customProfile() map[string]agent.Tool {
 	return out
 }
 
-// Tools returns the stable OpenAI tool definitions of one module screen.
+// Module groups of the tools. Shared tools (whoami, spaces_list) belong to
+// none and are always offered.
+const (
+	ModuleReminders = "reminders"
+	ModuleCraft     = "craft"
+	ModuleProfile   = "profile"
+)
+
+// Modules lists the groups the model may switch on with enable_tools.
+var Modules = []string{ModuleReminders, ModuleCraft, ModuleProfile}
+
+func moduleOfScreen(screen string) string {
+	switch screen {
+	case food.VoiceScreenCraft:
+		return ModuleCraft
+	case food.VoiceScreenProfile:
+		return ModuleProfile
+	default:
+		return ModuleReminders
+	}
+}
+
+func moduleOfTool(name string) string {
+	switch {
+	case profileTool(name):
+		return ModuleProfile
+	case strings.HasPrefix(name, "reminders_"):
+		return ModuleReminders
+	case strings.HasPrefix(name, "craft_"):
+		return ModuleCraft
+	default:
+		return ""
+	}
+}
+
+// Tools returns the OpenAI tool definitions the chat starts with on one module
+// screen: the shared tools and those of the screen's own module. The model
+// loads the others with enable_tools when a request crosses modules, so a
+// request about reminders does not carry the whole craft vocabulary.
 func (s *Service) Tools(ctx context.Context, _ string, _ string, screen string) ([]agent.Tool, error) {
+	return s.ToolsFor(ctx, screen, []string{moduleOfScreen(screen)})
+}
+
+// ToolsFor returns the shared tools plus those of the given modules.
+func (s *Service) ToolsFor(ctx context.Context, screen string, modules []string) ([]agent.Tool, error) {
 	docs, _, err := s.loadDocs(ctx)
 	if err != nil {
 		return nil, err
 	}
+	want := make(map[string]bool, len(modules))
+	for _, m := range modules {
+		want[m] = true
+	}
+	include := func(name string) bool {
+		if !allowedTool(screen, name) {
+			return false
+		}
+		module := moduleOfTool(name)
+		return module == "" || want[module]
+	}
 	out := make([]agent.Tool, 0, 16)
 	for _, doc := range docs {
-		if !allowedTool(screen, doc.Name) || profileTool(doc.Name) {
+		if !include(doc.Name) || profileTool(doc.Name) {
 			continue
 		}
 		params := doc.InputSchema
 		if len(params) == 0 {
 			params = json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{}}`)
 		}
-		out = append(out, agent.Tool{Name: doc.Name, Description: doc.Description, Parameters: params})
+		out = append(out, agent.Tool{Name: doc.Name, Description: doc.Description, Parameters: compactSchema(params)})
 	}
 	for _, tool := range customProfileTools {
-		if allowedTool(screen, tool.Name) {
+		if include(tool.Name) {
 			out = append(out, tool)
 		}
 	}
 	return out, nil
+}
+
+// compactSchema drops what a model does not need from a tool schema:
+// `$schema`, titles and examples. Meaning (types, enums, required,
+// descriptions) stays untouched.
+func compactSchema(raw json.RawMessage) json.RawMessage {
+	var node any
+	if err := json.Unmarshal(raw, &node); err != nil {
+		return raw
+	}
+	// namedSchemas holds schemas by name: a property called "title" is a
+	// property, not the keyword, and must stay.
+	namedSchemas := map[string]bool{"properties": true, "$defs": true, "definitions": true, "patternProperties": true}
+	var walk func(v any)
+	walk = func(v any) {
+		switch x := v.(type) {
+		case map[string]any:
+			delete(x, "$schema")
+			delete(x, "title")
+			delete(x, "examples")
+			for key, child := range x {
+				if m, ok := child.(map[string]any); ok && namedSchemas[key] {
+					for _, schema := range m {
+						walk(schema)
+					}
+					continue
+				}
+				walk(child)
+			}
+		case []any:
+			for _, child := range x {
+				walk(child)
+			}
+		}
+	}
+	walk(node)
+	out, err := json.Marshal(node)
+	if err != nil {
+		return raw
+	}
+	return out
 }
 
 // Snapshot returns compact JSON context of the active module screen: current

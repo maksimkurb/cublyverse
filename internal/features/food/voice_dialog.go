@@ -148,6 +148,9 @@ type voiceConversation struct {
 	// voiceModuleSystemPrompt instead of the food registry/snapshot.
 	isModule bool
 	tools    []agent.Tool
+	// enabled are the modules the model switched on with enable_tools.
+	enabledMu sync.Mutex
+	enabled   map[string]bool
 	// clientTools are the frontend tools of the browser (the generative-UI
 	// `present`); they are refreshed on every chat turn.
 	clientToolsMu sync.Mutex
@@ -336,6 +339,17 @@ func (s *Service) openVoiceDialogContext(ctx context.Context, userID, workspaceI
 		if snapErr != nil {
 			slog.WarnContext(ctx, "voice module snapshot failed", slog.String("screen", screen), slog.String("error", snapErr.Error()))
 			snapshot = ""
+		}
+		loader, canLoad := s.voiceModules.(moduleToolLoader)
+		switch {
+		case !openAITools && canLoad:
+			// Text protocol: the tools live in the prompt, which is built once,
+			// so every module is listed up front.
+			if all, allErr := loader.ToolsFor(ctx, screen, moduleNames); allErr == nil {
+				tools = all
+			}
+		case canLoad:
+			tools = append(append([]agent.Tool(nil), tools...), enableToolsTool)
 		}
 		conv.tools = tools
 		conv.system = voiceModuleSystemPrompt(screen, speaker, snapshot, tools, !openAITools)
@@ -652,7 +666,9 @@ func (s *Service) runVoiceDialogTurn(ctx context.Context, conv *voiceConversatio
 		return s.runTextDialogTurn(ctx, conv, userText, runID, emit)
 	}
 	tools := conv.tools
-	if !conv.isModule {
+	if conv.isModule {
+		tools = s.moduleRoundTools(ctx, conv)
+	} else {
 		tools = voiceToolsForScreen(conv.screen)
 	}
 	tools = withClientTools(tools, conv.clientToolList())

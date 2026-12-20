@@ -82,6 +82,65 @@ type ChatResponse struct {
 	SessionID string
 }
 
+// Usage is the token accounting a provider reports with an answer; zero
+// fields mean the gateway sent none.
+type Usage struct {
+	PromptTokens     int
+	CompletionTokens int
+	// CachedTokens is the part of the prompt served from the prefix cache.
+	CachedTokens int
+}
+
+// usageWire is the OpenAI `usage` object.
+type usageWire struct {
+	PromptTokens     int `json:"prompt_tokens"`
+	CompletionTokens int `json:"completion_tokens"`
+	PromptDetails    struct {
+		CachedTokens int `json:"cached_tokens"`
+	} `json:"prompt_tokens_details"`
+}
+
+func (u *usageWire) usage() Usage {
+	if u == nil {
+		return Usage{}
+	}
+	return Usage{PromptTokens: u.PromptTokens, CompletionTokens: u.CompletionTokens, CachedTokens: u.PromptDetails.CachedTokens}
+}
+
+// requestShape is what a request weighs, in bytes: what to look at when the
+// prompt tokens grow. Texts never reach a log, only sizes.
+type requestShape struct {
+	messages    int
+	systemBytes int
+	toolsCount  int
+	toolsBytes  int
+	bodyBytes   int
+}
+
+func shapeOf(r ChatRequest, body []byte) requestShape {
+	shape := requestShape{messages: len(r.Messages), toolsCount: len(r.Tools), bodyBytes: len(body)}
+	for _, m := range r.Messages {
+		if m.Role == "system" {
+			shape.systemBytes += len(m.Content)
+		}
+	}
+	for _, t := range r.Tools {
+		shape.toolsBytes += len(t.Name) + len(t.Description) + len(t.Parameters)
+	}
+	return shape
+}
+
+// logUsage records the weight of a request and the tokens the provider
+// reported for it (0 when the gateway reports none).
+func (c *Chat) logUsage(ctx context.Context, op string, shape requestShape, usage Usage) {
+	c.b.logger.InfoContext(ctx, "food llm usage", slog.String("op", op),
+		slog.Int("messages", shape.messages), slog.Int("system_bytes", shape.systemBytes),
+		slog.Int("tools", shape.toolsCount), slog.Int("tools_bytes", shape.toolsBytes),
+		slog.Int("body_bytes", shape.bodyBytes),
+		slog.Int("prompt_tokens", usage.PromptTokens), slog.Int("completion_tokens", usage.CompletionTokens),
+		slog.Int("cached_tokens", usage.CachedTokens))
+}
+
 // Paths of the Hermes client-tools-proxy plugin. Where it is installed, the
 // endpoint forwards client OpenAI tools to the provider as they are, so the
 // tool-using voice dialog is sent there instead of to the agent loop.
@@ -159,6 +218,7 @@ func (c *Chat) Complete(ctx context.Context, r ChatRequest) (ChatResponse, error
 		return ChatResponse{}, err
 	}
 	var out struct {
+		Usage   *usageWire `json:"usage"`
 		Choices []struct {
 			FinishReason string `json:"finish_reason"`
 			Message      struct {
@@ -178,6 +238,7 @@ func (c *Chat) Complete(ctx context.Context, r ChatRequest) (ChatResponse, error
 	if err := json.Unmarshal(body, &out); err != nil || len(out.Choices) == 0 {
 		return ChatResponse{}, errors.New("agent chat: answer has no choices")
 	}
+	c.logUsage(ctx, "chat", shapeOf(r, raw), out.Usage.usage())
 	choice := out.Choices[0]
 	msg := choice.Message
 	resp := ChatResponse{SessionID: header.Get("X-Hermes-Session-Id"), FinishReason: choice.FinishReason}
@@ -249,7 +310,8 @@ func (c *Chat) StreamComplete(ctx context.Context, r ChatRequest) (<-chan Stream
 	if model == "" {
 		model = c.b.cfg.Model
 	}
-	payload := map[string]any{"model": model, "messages": r.Messages, "stream": true}
+	payload := map[string]any{"model": model, "messages": r.Messages, "stream": true,
+		"stream_options": map[string]any{"include_usage": true}}
 	if r.Temperature != nil {
 		payload["temperature"] = *r.Temperature
 	}
@@ -297,11 +359,14 @@ func (c *Chat) StreamComplete(ctx context.Context, r ChatRequest) (<-chan Stream
 		return nil, err
 	}
 	out := make(chan StreamDelta, 8)
+	shape := shapeOf(r, raw)
 	go func() {
 		defer close(out)
+		var usage Usage
 		defer func() {
 			_ = respBody.Close()
 			cancel()
+			c.logUsage(context.WithoutCancel(ctx), "chat_stream", shape, usage)
 		}()
 		scanner := bufio.NewScanner(respBody)
 		scanner.Buffer(make([]byte, 0, 64<<10), 1<<20)
@@ -316,6 +381,9 @@ func (c *Chat) StreamComplete(ctx context.Context, r ChatRequest) (<-chan Stream
 			if data == "[DONE]" {
 				return
 			}
+			if u := parseStreamUsage(data); u != (Usage{}) {
+				usage = u
+			}
 			for _, delta := range parseStreamDelta(data, tools) {
 				select {
 				case out <- delta:
@@ -326,6 +394,21 @@ func (c *Chat) StreamComplete(ctx context.Context, r ChatRequest) (<-chan Stream
 		}
 	}()
 	return out, nil
+}
+
+// parseStreamUsage reads the `usage` object of a chunk (the last chunk of a
+// stream asked with include_usage); zero when the chunk has none.
+func parseStreamUsage(data string) Usage {
+	if !strings.Contains(data, `"usage"`) {
+		return Usage{}
+	}
+	var chunk struct {
+		Usage *usageWire `json:"usage"`
+	}
+	if err := json.Unmarshal([]byte(data), &chunk); err != nil {
+		return Usage{}
+	}
+	return chunk.Usage.usage()
 }
 
 // streamToolAcc accumulates one streamed tool call by its index.

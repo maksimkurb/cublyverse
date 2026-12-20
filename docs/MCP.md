@@ -180,6 +180,7 @@ reverse proxy (в бэклоге — `docs/PLAN.md` §7).
 | `food_prefs_get` | Настройки | только чтение |
 | `food_propose` | Предложить изменения | изменяет |
 | `food_recipe_get` | Рецепт | только чтение |
+| `food_recipe_quick` | Быстрый рецепт | изменяет |
 | `food_recipe_search` | Поиск рецептов | только чтение |
 | `food_shopping_list` | Список покупок | только чтение |
 | `reminders_complete` | Complete a reminder occurrence | изменяет |
@@ -7303,6 +7304,101 @@ Change the quantity, priority, note or status of a wish list entry. Omitted fiel
     "unsafe_for",
     "variants_count",
     "favorite"
+  ],
+  "type": "object"
+}
+```
+
+### `food_recipe_quick`
+
+Быстрый рецепт
+
+Создать быстрый рецепт блюда, которое семья готовит по памяти: название и ингредиенты, без шагов. С day и slot блюдо сразу ставится в слот плана. Пишет сразу, без подтверждения: занятый слот или небезопасное блюдо оставляют рецепт созданным, но не поставленным (place_error). Шаги, фото и время можно дописать позже в редакторе рецепта.
+
+**Доступ:** изменяет. Каждый вызов создаёт новое состояние.
+
+**Входная схема**
+
+```json
+{
+  "additionalProperties": false,
+  "properties": {
+    "day": {
+      "description": "день плана YYYY-MM-DD; вместе с slot ставит блюдо в слот",
+      "type": "string"
+    },
+    "ingredients": {
+      "description": "ингредиенты строками с необязательным количеством, например «фарш 400 г»",
+      "items": {
+        "type": "string"
+      },
+      "type": [
+        "null",
+        "array"
+      ]
+    },
+    "leftover_days": {
+      "description": "варим ещё на N дней (0..3), только вместе с day и slot",
+      "type": [
+        "null",
+        "integer"
+      ]
+    },
+    "servings": {
+      "description": "порций (1..24); по умолчанию порции пространства",
+      "type": [
+        "null",
+        "integer"
+      ]
+    },
+    "slot": {
+      "description": "приём пищи: breakfast, lunch, dinner или snack; вместе с day",
+      "type": "string"
+    },
+    "space": {
+      "description": "id или название пространства «Покушать» (см. spaces_list); можно не указывать, если оно одно",
+      "type": "string"
+    },
+    "title": {
+      "description": "название блюда",
+      "type": "string"
+    }
+  },
+  "required": [
+    "title",
+    "ingredients"
+  ],
+  "type": "object"
+}
+```
+
+**Выходная схема**
+
+```json
+{
+  "additionalProperties": false,
+  "properties": {
+    "place_error": {
+      "description": "почему блюдо не поставлено в слот (рецепт при этом создан)",
+      "type": "string"
+    },
+    "placed": {
+      "description": "блюдо стоит в слоте плана",
+      "type": "boolean"
+    },
+    "recipe_id": {
+      "description": "id созданного рецепта пространства",
+      "type": "string"
+    },
+    "title": {
+      "description": "название рецепта",
+      "type": "string"
+    }
+  },
+  "required": [
+    "recipe_id",
+    "title",
+    "placed"
   ],
   "type": "object"
 }

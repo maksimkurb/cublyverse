@@ -4633,6 +4633,13 @@ body:not(:has(.food-voice-fab)) .food-receipt-fab {
   background: transparent;
 }
 
+/* Anything pressable inside a step sits above the tap zones (the zones cover
+   the text and the photo, never a button). */
+.food-cook__scroll :is(button, a, input, select, textarea, summary) {
+  position: relative;
+  z-index: 3;
+}
+
 .food-cook__zone--prev {
   left: 0;
 }

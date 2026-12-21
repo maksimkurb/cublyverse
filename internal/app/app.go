@@ -24,6 +24,7 @@ import (
 	"github.com/maksimkurb/cublyverse/internal/features/food/receipt"
 	"github.com/maksimkurb/cublyverse/internal/features/food/urlimport"
 	"github.com/maksimkurb/cublyverse/internal/features/reminders"
+	"github.com/maksimkurb/cublyverse/internal/homeassistant"
 	"github.com/maksimkurb/cublyverse/internal/httpapi"
 	"github.com/maksimkurb/cublyverse/internal/imageproxy"
 	"github.com/maksimkurb/cublyverse/internal/interaction/postgres"
@@ -157,6 +158,10 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 			APISecret: cfg.LiveKit.APISecret,
 			AgentName: cfg.LiveKit.AgentNameOrDefault(),
 		}))
+	if ha := homeassistant.New(cfg.Food.HomeAssistantURL, cfg.Food.HomeAssistantToken); ha != nil && cfg.Food.HomeAssistantSpaceID != "" {
+		foodOpts = append(foodOpts, food.WithTimerPhones(ha, cfg.Food.HomeAssistantSpaceID), food.WithTimerDevice(cfg.Food.HomeAssistantTimerTopic))
+		logger.Info("food timers ring phones through Home Assistant")
+	}
 	for _, opt := range foodOpts {
 		opt(foodService)
 	}

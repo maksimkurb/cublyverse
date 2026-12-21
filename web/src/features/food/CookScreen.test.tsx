@@ -17,6 +17,12 @@ import { useFoodRecipe, useFoodWriteoff } from "./data";
 // Stable spies: the component calls the hook on every render, so the test
 // asserts on these instead of per-render instances.
 const submits = vi.hoisted(() => ({ cook: vi.fn(async () => undefined), feedback: vi.fn(async () => undefined) }));
+const timerApi = vi.hoisted(() => ({
+  list: { data: undefined as unknown, dataUpdatedAt: 0 },
+  start: vi.fn<(request: unknown) => Promise<unknown>>(async () => undefined),
+  cancel: vi.fn<(request: unknown) => Promise<undefined>>(async () => undefined),
+  phone: undefined as unknown,
+}));
 
 vi.mock("./data", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./data")>();
@@ -34,6 +40,13 @@ vi.mock("./data", async (importOriginal) => {
     useFoodWriteoff: vi.fn(() => query({ items: [] })),
     useCookFoodPlanSlot: () => ({ mutateAsync: submits.cook, isPending: false }),
     useSetFoodFeedback: () => ({ mutateAsync: submits.feedback, isPending: false }),
+    useFoodTimers: () => timerApi.list,
+    useStartFoodTimer: () => ({ mutateAsync: timerApi.start, isPending: false }),
+    useCancelFoodTimer: () => ({ mutateAsync: timerApi.cancel, isPending: false }),
+    useFoodTimerPhone: () => query(timerApi.phone),
+    useSetFoodTimerPhone: () => ({ mutateAsync: vi.fn(), isPending: false }),
+    useSetFoodTimerSpeakers: () => ({ mutateAsync: vi.fn(), isPending: false }),
+    useTestFoodTimerPhone: () => ({ mutateAsync: vi.fn(), isPending: false }),
   };
 });
 
@@ -289,6 +302,57 @@ describe("cook steps and tap zones", () => {
 });
 
 describe("cook timers", () => {
+  afterEach(() => {
+    timerApi.list = { data: undefined, dataUpdatedAt: 0 };
+    timerApi.phone = undefined;
+  });
+
+  it("asks for the phone on the first timer only, and the timer runs anyway", () => {
+    timerApi.phone = { available: true, phones: [{ service: "mobile_app_pixel", name: "Pixel" }], selected: null, speakers: [], selected_speakers: [] };
+    const recipe = card();
+    recipe.steps = [{ ...recipe.steps[0]!, text: "Варить 15 минут.", text_annotated: null, refs: [], timers: [] }];
+    recipeMock.mockReturnValue({ data: recipe, isPending: false, isError: false, error: null, refetch: vi.fn() } as never);
+    renderWithHost(<CookScreen workspaceId="w" recipeId="r-1" onClose={vi.fn()} />, makeFakeHost());
+    fireEvent.click(screen.getByRole("button", { name: "Вперёд" }));
+    fireEvent.click(screen.getByRole("button", { name: "Запустить таймер: 15 мин" }));
+    const dialog = screen.getByRole("dialog", { name: "Какой у вас телефон?" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Закрыть" }));
+    expect(screen.getByRole("list", { name: "Запущенные таймеры" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Запустить таймер: 15 мин" }));
+    expect(screen.queryByRole("dialog", { name: "Какой у вас телефон?" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Выбрать свой телефон" })).toBeInTheDocument();
+  });
+
+  it("cancels a timer stopped before the server answered", async () => {
+    let answer: (value: unknown) => void = () => undefined;
+    timerApi.start.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+    const recipe = card();
+    recipe.steps = [{ ...recipe.steps[0]!, text: "Варить 15 минут.", text_annotated: null, refs: [], timers: [] }];
+    recipeMock.mockReturnValue({ data: recipe, isPending: false, isError: false, error: null, refetch: vi.fn() } as never);
+    renderWithHost(<CookScreen workspaceId="w" recipeId="r-1" onClose={vi.fn()} />, makeFakeHost());
+    fireEvent.click(screen.getByRole("button", { name: "Вперёд" }));
+    fireEvent.click(screen.getByRole("button", { name: "Запустить таймер: 15 мин" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Остановить таймер/ }));
+    await act(async () => answer({ id: "t-2" }));
+    expect(timerApi.cancel).toHaveBeenCalledWith({ params: { path: { id: "w", timer_id: "t-2" } } });
+  });
+
+  it("shows the timers kept on the server and stops them there", () => {
+    const now = Date.now();
+    timerApi.list = {
+      data: {
+        server_time: new Date(now).toISOString(),
+        timers: [{ id: "t-1", label: "Бульон", seconds: 600, ends_at: new Date(now + 600_000).toISOString(), rung: false }],
+      },
+      dataUpdatedAt: now,
+    };
+    recipeMock.mockReturnValue({ data: card(), isPending: false, isError: false, error: null, refetch: vi.fn() } as never);
+    renderWithHost(<CookScreen workspaceId="w" recipeId="r-1" onClose={vi.fn()} />, makeFakeHost());
+    fireEvent.click(screen.getByRole("button", { name: "Остановить таймер: Бульон" }));
+    expect(timerApi.cancel).toHaveBeenCalledWith({ params: { path: { id: "w", timer_id: "t-1" } } });
+    expect(screen.queryByText("Бульон")).not.toBeInTheDocument();
+  });
+
   it("runs several end-time timers and keeps them on another step", () => {
     vi.useFakeTimers();
     try {

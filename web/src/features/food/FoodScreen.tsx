@@ -22,6 +22,7 @@ import { useFoodPresence, useFoodStream } from "./stream";
 import type { FoodPresenceMember } from "./stream";
 import { browserTimeZone, currentMonday, mondayOfISO } from "./week";
 import type { FoodVoiceScreen } from "./voice";
+import { ActiveTimers } from "./timers";
 import { WeekPanel } from "./WeekPanel";
 
 export type FoodTab = "week" | "recipes" | "shopping" | "pantry";
@@ -243,6 +244,7 @@ export default function FoodScreen() {
 
       {current && !showOnboarding && recipeMatch === null && settingsMatch === null && (
         <>
+          <ActiveTimers key={`timers-${current.id}`} workspaceId={current.id} />
           {tab === "week" && (
             <WeekPanel key={current.id} workspaceId={current.id} initialWeek={panelWeek} onShownWeekChange={setPanelWeek} />
           )}

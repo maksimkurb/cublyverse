@@ -26,6 +26,9 @@ const (
 	toolFoodPropose      = "food_propose"
 	toolFoodImportURL    = "food_import_url"
 	toolFoodRecipeQuick  = "food_recipe_quick"
+	toolFoodTimerStart   = "food_timer_start"
+	toolFoodTimerList    = "food_timer_list"
+	toolFoodTimerCancel  = "food_timer_cancel"
 	toolFoodRegenDay     = "food_plan_regenerate_day"
 )
 
@@ -123,6 +126,24 @@ func (f *Feature) registerMCP(server *mcpserver.Server) {
 			"Пишет сразу, без подтверждения: занятый слот или небезопасное блюдо оставляют рецепт созданным, но не поставленным (place_error). Шаги, фото и время можно дописать позже в редакторе рецепта.",
 		Annotations: foodProposeAnnotations("Быстрый рецепт"),
 	}, f.mcpRecipeQuick)
+
+	mcpserver.AddTool(server, &mcp.Tool{
+		Name: toolFoodTimerStart, Title: "Поставить таймер",
+		Description: "Поставить кухонный таймер. Когда он сработает, поставивший получит сообщение и сигнал на телефон (если телефон выбран в настройках).",
+		Annotations: foodProposeAnnotations("Поставить таймер"),
+	}, f.mcpTimerStart)
+
+	mcpserver.AddTool(server, &mcp.Tool{
+		Name: toolFoodTimerList, Title: "Таймеры",
+		Description: "Идущие и только что сработавшие таймеры пространства.",
+		Annotations: foodReadAnnotations("Таймеры"),
+	}, f.mcpTimerList)
+
+	mcpserver.AddTool(server, &mcp.Tool{
+		Name: toolFoodTimerCancel, Title: "Остановить таймер",
+		Description: "Остановить идущий или убрать сработавший таймер по id из food_timer_list.",
+		Annotations: foodProposeAnnotations("Остановить таймер"),
+	}, f.mcpTimerCancel)
 
 	mcpserver.AddTool(server, &mcp.Tool{
 		Name: toolFoodRegenDay, Title: "Пересобрать день",
@@ -1200,4 +1221,81 @@ func (f *Feature) mcpRecipeQuick(ctx context.Context, _ *mcp.CallToolRequest, in
 		return nil, foodRecipeQuickOutput{}, foodMCPError(err)
 	}
 	return nil, foodRecipeQuickOutput{RecipeID: res.RecipeID, Title: res.Title, Placed: res.Placed, PlaceError: res.PlaceError}, nil
+}
+
+type foodTimerStartInput struct {
+	foodSpace
+	Label   string `json:"label,omitempty" jsonschema:"что готовится, например «паста»"`
+	Seconds int    `json:"seconds" jsonschema:"длительность в секундах (1..86400)"`
+}
+
+type foodTimerItem struct {
+	ID          string `json:"id" jsonschema:"id таймера"`
+	Label       string `json:"label" jsonschema:"подпись"`
+	SecondsLeft int    `json:"seconds_left" jsonschema:"сколько секунд осталось"`
+	Rung        bool   `json:"rung" jsonschema:"уже сработал"`
+	Hint        string `json:"hint,omitempty" jsonschema:"что сказать пользователю"`
+}
+
+type foodTimerListOutput struct {
+	Timers []foodTimerItem `json:"timers"`
+}
+
+type foodTimerCancelInput struct {
+	foodSpace
+	ID string `json:"id" jsonschema:"id таймера"`
+}
+
+type foodTimerCancelOutput struct {
+	Cancelled bool `json:"cancelled"`
+}
+
+// timerItem renders a timer relative to now, so a model needs no clock.
+func (s *Service) timerItem(t Timer) foodTimerItem {
+	left := int(t.EndsAt.Sub(s.now()).Round(time.Second) / time.Second)
+	if left < 0 || t.Rung {
+		left = 0
+	}
+	return foodTimerItem{ID: t.ID, Label: t.Label, SecondsLeft: left, Rung: t.Rung}
+}
+
+func (f *Feature) mcpTimerStart(ctx context.Context, _ *mcp.CallToolRequest, in foodTimerStartInput) (*mcp.CallToolResult, foodTimerItem, error) {
+	user, ws, err := f.foodAccess(ctx, auth.ScopeFoodPropose, in.Space)
+	if err != nil {
+		return nil, foodTimerItem{}, err
+	}
+	timer, err := f.service.StartTimer(ctx, user, ws, in.Label, in.Seconds)
+	if err != nil {
+		return nil, foodTimerItem{}, foodMCPError(err)
+	}
+	item := f.service.timerItem(timer)
+	item.Hint = f.service.noPhoneHint(ctx, user, ws)
+	return nil, item, nil
+}
+
+func (f *Feature) mcpTimerList(ctx context.Context, _ *mcp.CallToolRequest, in foodSpace) (*mcp.CallToolResult, foodTimerListOutput, error) {
+	user, ws, err := f.foodAccess(ctx, auth.ScopeFoodRead, in.Space)
+	if err != nil {
+		return nil, foodTimerListOutput{}, err
+	}
+	timers, err := f.service.Timers(ctx, user, ws)
+	if err != nil {
+		return nil, foodTimerListOutput{}, foodMCPError(err)
+	}
+	out := foodTimerListOutput{Timers: []foodTimerItem{}}
+	for _, t := range timers {
+		out.Timers = append(out.Timers, f.service.timerItem(t))
+	}
+	return nil, out, nil
+}
+
+func (f *Feature) mcpTimerCancel(ctx context.Context, _ *mcp.CallToolRequest, in foodTimerCancelInput) (*mcp.CallToolResult, foodTimerCancelOutput, error) {
+	user, ws, err := f.foodAccess(ctx, auth.ScopeFoodPropose, in.Space)
+	if err != nil {
+		return nil, foodTimerCancelOutput{}, err
+	}
+	if err := f.service.CancelTimer(ctx, user, ws, in.ID); err != nil {
+		return nil, foodTimerCancelOutput{}, foodMCPError(err)
+	}
+	return nil, foodTimerCancelOutput{Cancelled: true}, nil
 }

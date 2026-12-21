@@ -104,6 +104,13 @@ type WorkspaceService interface {
 // FoodService is the «Покушать» business logic. The real implementation is
 // *food.Service; operations are added by the stories that need them.
 type FoodService interface {
+	Timers(ctx context.Context, userID, workspaceID string) ([]food.Timer, error)
+	StartTimer(ctx context.Context, userID, workspaceID, label string, seconds int) (food.Timer, error)
+	CancelTimer(ctx context.Context, userID, workspaceID, timerID string) error
+	TimerPhoneSettings(ctx context.Context, userID, workspaceID string) (food.TimerPhoneSettings, error)
+	SetTimerPhone(ctx context.Context, userID, workspaceID, service, platform string) error
+	SetTimerSpeakers(ctx context.Context, userID, workspaceID string, entityIDs []string) error
+	TestTimerPhone(ctx context.Context, userID, workspaceID string) error
 	// Space returns the food space of the user, or workspace.ErrNotFound for
 	// a foreign space or a space of another mini-app.
 	Space(ctx context.Context, userID, workspaceID string) (workspace.Workspace, error)

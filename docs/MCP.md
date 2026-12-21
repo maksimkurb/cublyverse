@@ -183,6 +183,9 @@ reverse proxy (в бэклоге — `docs/PLAN.md` §7).
 | `food_recipe_quick` | Быстрый рецепт | изменяет |
 | `food_recipe_search` | Поиск рецептов | только чтение |
 | `food_shopping_list` | Список покупок | только чтение |
+| `food_timer_cancel` | Остановить таймер | изменяет |
+| `food_timer_list` | Таймеры | только чтение |
+| `food_timer_start` | Поставить таймер | изменяет |
 | `reminders_complete` | Complete a reminder occurrence | изменяет |
 | `reminders_create` | Create a reminder | изменяет |
 | `reminders_delete` | Delete a reminder | изменяет и удаляет |
@@ -7883,6 +7886,199 @@ Change the quantity, priority, note or status of a wish list entry. Omitted fiel
     "lines",
     "total",
     "truncated"
+  ],
+  "type": "object"
+}
+```
+
+### `food_timer_cancel`
+
+Остановить таймер
+
+Остановить идущий или убрать сработавший таймер по id из food_timer_list.
+
+**Доступ:** изменяет. Каждый вызов создаёт новое состояние.
+
+**Входная схема**
+
+```json
+{
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "description": "id таймера",
+      "type": "string"
+    },
+    "space": {
+      "description": "id или название пространства «Покушать» (см. spaces_list); можно не указывать, если оно одно",
+      "type": "string"
+    }
+  },
+  "required": [
+    "id"
+  ],
+  "type": "object"
+}
+```
+
+**Выходная схема**
+
+```json
+{
+  "additionalProperties": false,
+  "properties": {
+    "cancelled": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "cancelled"
+  ],
+  "type": "object"
+}
+```
+
+### `food_timer_list`
+
+Таймеры
+
+Идущие и только что сработавшие таймеры пространства.
+
+**Доступ:** только чтение. Инструмент ничего не меняет, его можно вызывать свободно.
+
+**Входная схема**
+
+```json
+{
+  "additionalProperties": false,
+  "properties": {
+    "space": {
+      "description": "id или название пространства «Покушать» (см. spaces_list); можно не указывать, если оно одно",
+      "type": "string"
+    }
+  },
+  "type": "object"
+}
+```
+
+**Выходная схема**
+
+```json
+{
+  "additionalProperties": false,
+  "properties": {
+    "timers": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "hint": {
+            "description": "что сказать пользователю",
+            "type": "string"
+          },
+          "id": {
+            "description": "id таймера",
+            "type": "string"
+          },
+          "label": {
+            "description": "подпись",
+            "type": "string"
+          },
+          "rung": {
+            "description": "уже сработал",
+            "type": "boolean"
+          },
+          "seconds_left": {
+            "description": "сколько секунд осталось",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "seconds_left",
+          "rung"
+        ],
+        "type": "object"
+      },
+      "type": [
+        "null",
+        "array"
+      ]
+    }
+  },
+  "required": [
+    "timers"
+  ],
+  "type": "object"
+}
+```
+
+### `food_timer_start`
+
+Поставить таймер
+
+Поставить кухонный таймер. Когда он сработает, поставивший получит сообщение и сигнал на телефон (если телефон выбран в настройках).
+
+**Доступ:** изменяет. Каждый вызов создаёт новое состояние.
+
+**Входная схема**
+
+```json
+{
+  "additionalProperties": false,
+  "properties": {
+    "label": {
+      "description": "что готовится, например «паста»",
+      "type": "string"
+    },
+    "seconds": {
+      "description": "длительность в секундах (1..86400)",
+      "type": "integer"
+    },
+    "space": {
+      "description": "id или название пространства «Покушать» (см. spaces_list); можно не указывать, если оно одно",
+      "type": "string"
+    }
+  },
+  "required": [
+    "seconds"
+  ],
+  "type": "object"
+}
+```
+
+**Выходная схема**
+
+```json
+{
+  "additionalProperties": false,
+  "properties": {
+    "hint": {
+      "description": "что сказать пользователю",
+      "type": "string"
+    },
+    "id": {
+      "description": "id таймера",
+      "type": "string"
+    },
+    "label": {
+      "description": "подпись",
+      "type": "string"
+    },
+    "rung": {
+      "description": "уже сработал",
+      "type": "boolean"
+    },
+    "seconds_left": {
+      "description": "сколько секунд осталось",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "id",
+    "label",
+    "seconds_left",
+    "rung"
   ],
   "type": "object"
 }

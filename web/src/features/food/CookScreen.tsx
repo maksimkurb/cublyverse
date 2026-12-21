@@ -37,7 +37,8 @@ import {
 } from "./cook";
 import { loadCookRecipe, saveCookRecipe } from "./cookCache";
 import { useOnline } from "./online";
-import { useFoodRecipe, useSetFoodFeedback } from "./data";
+import { useCancelFoodTimer, useFoodRecipe, useFoodTimerPhone, useFoodTimers, useSetFoodFeedback, useStartFoodTimer } from "./data";
+import { localEndsAt, TimerAlarmSettings } from "./timers";
 import { formatNum } from "./week";
 import { CookedDialog, RatingDialog } from "./WeekDialogs";
 
@@ -48,6 +49,10 @@ interface CookTimer {
   seconds: number;
   endsAt: number;
   fired: boolean;
+  /** Set once the server keeps the timer; without it the timer is local only. */
+  serverId?: string;
+  /** The server has listed it, so its absence means it was stopped elsewhere. */
+  listed?: boolean;
 }
 
 /** Stars and a reason (F3-3) for a recipe cooked outside the plan. */
@@ -168,6 +173,46 @@ export function CookScreen({
   const audioRef = useRef<AudioContext | null>(null);
   const idRef = useRef(1);
   const flashTimer = useRef<number | null>(null);
+  const serverTimers = useFoodTimers(workspaceId);
+  const startServerTimer = useStartFoodTimer();
+  const cancelServerTimer = useCancelFoodTimer();
+  const alarm = useFoodTimerPhone(workspaceId);
+  const [alarmOpen, setAlarmOpen] = useState(false);
+  // The phone question opens by itself once per cooking; then the button stays.
+  const alarmAsked = useRef(false);
+  const noPhone = alarm.data?.available === true && !alarm.data.selected;
+  const stopped = useRef(new Set<string>());
+  // Local ids stopped before the server answered with its id.
+  const droppedEarly = useRef(new Set<number>());
+
+  // Timers started earlier or on another device appear here; a listed one that
+  // disappears was stopped there.
+  const serverList = serverTimers.data;
+  const serverAt = serverTimers.dataUpdatedAt;
+  useEffect(() => {
+    if (!serverList) {
+      return;
+    }
+    setTimers((current) => {
+      const byId = new Map(serverList.timers.map((timer) => [timer.id, timer]));
+      const kept = current
+        .filter((timer) => !timer.serverId || !timer.listed || byId.has(timer.serverId))
+        .map((timer) => (timer.serverId && byId.has(timer.serverId) ? { ...timer, listed: true } : timer));
+      const known = new Set(kept.map((timer) => timer.serverId));
+      const added = serverList.timers
+        .filter((timer) => !known.has(timer.id) && !stopped.current.has(timer.id))
+        .map((timer) => ({
+          id: idRef.current++,
+          label: timer.label,
+          seconds: timer.seconds,
+          endsAt: localEndsAt(timer.ends_at, serverList.server_time, serverAt),
+          fired: timer.rung,
+          serverId: timer.id,
+          listed: true,
+        }));
+      return [...kept, ...added];
+    });
+  }, [serverList, serverAt]);
   useHostBackButton(onClose);
 
   // The photo worker registers when cook mode opens; photos stay online-only
@@ -341,6 +386,46 @@ export function CookScreen({
     const id = idRef.current;
     idRef.current += 1;
     setTimers((current) => [...current, { id, label: match.label, seconds: match.seconds, endsAt: Date.now() + match.seconds * 1000, fired: false }]);
+    void keepTimer(id, data ? `${data.title}: ${match.label}` : match.label, match.seconds);
+    if (noPhone && !alarmAsked.current) {
+      alarmAsked.current = true;
+      setAlarmOpen(true);
+    }
+  }
+
+  async function keepTimer(id: number, label: string, seconds: number) {
+    try {
+      const saved = await startServerTimer.mutateAsync({ params: { path: { id: workspaceId } }, body: { label, seconds } });
+      if (!saved) {
+        return;
+      }
+      if (droppedEarly.current.has(id)) {
+        cancelSaved(saved.id);
+        return;
+      }
+      setTimers((current) =>
+        current
+          // The list may have delivered it before this answer.
+          .filter((timer) => timer.id === id || timer.serverId !== saved.id)
+          .map((timer) => (timer.id === id ? { ...timer, serverId: saved.id } : timer)),
+      );
+    } catch {
+      // Offline: the timer still runs on this screen.
+    }
+  }
+
+  function stopTimer(timer: CookTimer) {
+    setTimers((current) => current.filter((candidate) => candidate.id !== timer.id));
+    if (timer.serverId) {
+      cancelSaved(timer.serverId);
+    } else {
+      droppedEarly.current.add(timer.id);
+    }
+  }
+
+  function cancelSaved(serverId: string) {
+    stopped.current.add(serverId);
+    void Promise.resolve(cancelServerTimer.mutateAsync({ params: { path: { id: workspaceId, timer_id: serverId } } })).catch(() => undefined);
   }
 
   function changeFont(delta: number) {
@@ -529,7 +614,7 @@ export function CookScreen({
                       type="button"
                       className="food-cook__tbtn"
                       aria-label={timer.fired ? `Убрать таймер: ${timer.label}` : `Остановить таймер: ${timer.label}`}
-                      onClick={() => setTimers((current) => current.filter((candidate) => candidate.id !== timer.id))}
+                      onClick={() => stopTimer(timer)}
                     >
                       {timer.fired ? "Убрать" : "Стоп"}
                     </button>
@@ -537,6 +622,14 @@ export function CookScreen({
                 );
               })}
             </ul>
+          )}
+
+          {timers.length > 0 && noPhone && (
+            <p className="food-cook__banner">
+              <Button size="s" onClick={() => setAlarmOpen(true)}>
+                Выбрать свой телефон
+              </Button>
+            </p>
           )}
 
           <div className="food-cook__dock">
@@ -590,6 +683,12 @@ export function CookScreen({
               );
             })}
           </ul>
+        </Sheet>
+      )}
+
+      {alarmOpen && (
+        <Sheet title="Какой у вас телефон?" onClose={() => setAlarmOpen(false)}>
+          <TimerAlarmSettings workspaceId={workspaceId} />
         </Sheet>
       )}
 

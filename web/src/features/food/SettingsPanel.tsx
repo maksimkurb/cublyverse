@@ -49,6 +49,7 @@ import {
   weekdayLabel,
 } from "./prefs";
 import { plural } from "./units";
+import { TimerAlarmSettings } from "./timers";
 import { formatNum } from "./week";
 
 /** One checkbox with a text label; the box itself carries the accessible name. */
@@ -725,7 +726,8 @@ export type FoodSettingsSection =
   | "allergies"
   | "diet"
   | "notes"
-  | "notify";
+  | "notify"
+  | "timers";
 
 function mealShort(meal: FoodMeal): string {
   switch (meal) {
@@ -793,6 +795,8 @@ function sectionValue(section: FoodSettingsSection, prefs: FoodPrefs, myPrefs: F
       const count = myPrefs.notes.length;
       return count === 0 ? "нет" : `${formatNum(count)} ${plural(count, ["заметка", "заметки", "заметок"])}`;
     }
+    case "timers":
+      return "телефон и колонки";
     case "notify": {
       const weekly = myPrefs.notify.weekly;
       const morning = myPrefs.notify.morning;
@@ -835,6 +839,7 @@ const ROOT_GROUPS: ReadonlyArray<{
       { id: "diet", title: "Не ем и не люблю", icon: IconHeart },
       { id: "notes", title: "Заметки", icon: IconEdit },
       { id: "notify", title: "Уведомления", icon: IconBell },
+      { id: "timers", title: "Сигналы таймера", icon: IconBell },
     ],
   },
 ];
@@ -850,6 +855,7 @@ export const SECTION_TITLES: Record<FoodSettingsSection, string> = {
   diet: "Не ем и не люблю",
   notes: "Заметки",
   notify: "Уведомления",
+  timers: "Сигналы таймера",
 };
 
 /** One subpage: a back row with the host back button and the section. */
@@ -942,6 +948,8 @@ export function SettingsPanel({
           return <NotesSection workspaceId={workspaceId} myPrefs={mine} />;
         case "notify":
           return <NotifySection workspaceId={workspaceId} myPrefs={mine} />;
+        case "timers":
+          return <TimerAlarmSettings workspaceId={workspaceId} />;
       }
     })();
     return (

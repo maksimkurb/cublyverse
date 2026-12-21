@@ -102,6 +102,24 @@ var voiceToolRegistry = []voiceTool{
 		run:         voiceToolRecipeQuick,
 	},
 	{
+		Name:        "food_timer_start",
+		Description: "Start a cooking timer now (no confirmation). The person gets a message and a phone alarm when it is due.",
+		Parameters:  `{"type":"object","additionalProperties":false,"required":["seconds"],"properties":{"label":{"type":"string","description":"What is cooking, in Russian."},"seconds":{"type":"integer","minimum":1,"maximum":86400}}}`,
+		run:         voiceToolTimerStart,
+	},
+	{
+		Name:        "food_timer_list",
+		Description: "Running and freshly rung cooking timers with the seconds left. Read-only.",
+		Parameters:  `{"type":"object","additionalProperties":false,"properties":{}}`,
+		run:         voiceToolTimerList,
+	},
+	{
+		Name:        "food_timer_cancel",
+		Description: "Stop a timer by the id from food_timer_list.",
+		Parameters:  `{"type":"object","additionalProperties":false,"required":["id"],"properties":{"id":{"type":"string"}}}`,
+		run:         voiceToolTimerCancel,
+	},
+	{
 		Name:        "food_propose",
 		Description: "Propose changes (plan.set/clear, shop.add/set_qty/hide, pantry.upsert/level, feedback.set) plus memories. Creates a PENDING proposal only: nothing is written until the person presses «Принять». Use ids only from tool results. Invalid ops are rejected with an error you can correct.",
 		Parameters:  voiceProposeSchema,
@@ -116,13 +134,13 @@ const voiceProposeSchema = `{"type":"object","additionalProperties":false,"requi
 // voiceScreenTools maps a screen to its tool subset (names, registry order
 // preserved by voiceToolsForScreen).
 var voiceScreenTools = map[string][]string{
-	VoiceScreenHome:    {"food_pantry_list", "food_shopping_list", "food_recipe_search", "food_recipe_get", "food_prefs_get", "food_recipe_quick", "food_propose"},
-	VoiceScreenWeek:    {"food_plan_get", "food_plan_suggest", "food_plan_regenerate_day", "food_recipe_search", "food_recipe_get", "food_pantry_list", "food_shopping_list", "food_prefs_get", "food_recipe_quick", "food_propose"},
-	VoiceScreenShop:    {"food_shopping_list", "food_pantry_list", "food_recipe_search", "food_prefs_get", "food_propose"},
-	VoiceScreenCatalog: {"food_recipe_search", "food_recipe_get", "food_recipe_quick", "food_propose"},
-	VoiceScreenCook:    {"food_recipe_get", "food_plan_get", "food_propose"},
+	VoiceScreenHome:    {"food_pantry_list", "food_shopping_list", "food_recipe_search", "food_recipe_get", "food_prefs_get", "food_recipe_quick", "food_timer_start", "food_timer_list", "food_timer_cancel", "food_propose"},
+	VoiceScreenWeek:    {"food_plan_get", "food_plan_suggest", "food_plan_regenerate_day", "food_recipe_search", "food_recipe_get", "food_pantry_list", "food_shopping_list", "food_prefs_get", "food_recipe_quick", "food_timer_start", "food_timer_list", "food_timer_cancel", "food_propose"},
+	VoiceScreenShop:    {"food_shopping_list", "food_pantry_list", "food_recipe_search", "food_prefs_get", "food_timer_start", "food_timer_list", "food_timer_cancel", "food_propose"},
+	VoiceScreenCatalog: {"food_recipe_search", "food_recipe_get", "food_recipe_quick", "food_timer_start", "food_timer_list", "food_timer_cancel", "food_propose"},
+	VoiceScreenCook:    {"food_recipe_get", "food_plan_get", "food_timer_start", "food_timer_list", "food_timer_cancel", "food_propose"},
 	// The bot has no screen: the full chat tool set is available.
-	VoiceScreenChat: {"food_plan_get", "food_plan_suggest", "food_plan_regenerate_day", "food_recipe_search", "food_recipe_get", "food_pantry_list", "food_shopping_list", "food_prefs_get", "food_recipe_quick", "food_propose"},
+	VoiceScreenChat: {"food_plan_get", "food_plan_suggest", "food_plan_regenerate_day", "food_recipe_search", "food_recipe_get", "food_pantry_list", "food_shopping_list", "food_prefs_get", "food_recipe_quick", "food_timer_start", "food_timer_list", "food_timer_cancel", "food_propose"},
 }
 
 // voiceToolsForScreen returns the stable tool list of one screen.
@@ -677,4 +695,46 @@ func voiceToolPropose(ctx context.Context, call *voiceToolCall, args json.RawMes
 		"note": "Предложение показано человеку карточкой; он примет или отклонит его кнопкой.",
 	})
 	return result, &proposal, nil
+}
+
+func voiceToolTimerStart(ctx context.Context, call *voiceToolCall, args json.RawMessage) (string, *Proposal, error) {
+	var in struct {
+		Label   string `json:"label"`
+		Seconds int    `json:"seconds"`
+	}
+	if err := decodeVoiceToolArgs(args, &in); err != nil {
+		return "", nil, err
+	}
+	timer, err := call.svc.StartTimer(ctx, call.userID, call.workspace, in.Label, in.Seconds)
+	if err != nil {
+		return "", nil, err
+	}
+	item := call.svc.timerItem(timer)
+	item.Hint = call.svc.noPhoneHint(ctx, call.userID, call.workspace)
+	return compactVoiceResult(item), nil, nil
+}
+
+func voiceToolTimerList(ctx context.Context, call *voiceToolCall, _ json.RawMessage) (string, *Proposal, error) {
+	timers, err := call.svc.Timers(ctx, call.userID, call.workspace)
+	if err != nil {
+		return "", nil, err
+	}
+	items := make([]foodTimerItem, 0, len(timers))
+	for _, t := range timers {
+		items = append(items, call.svc.timerItem(t))
+	}
+	return compactVoiceResult(map[string]any{"timers": items}), nil, nil
+}
+
+func voiceToolTimerCancel(ctx context.Context, call *voiceToolCall, args json.RawMessage) (string, *Proposal, error) {
+	var in struct {
+		ID string `json:"id"`
+	}
+	if err := decodeVoiceToolArgs(args, &in); err != nil {
+		return "", nil, err
+	}
+	if err := call.svc.CancelTimer(ctx, call.userID, call.workspace, in.ID); err != nil {
+		return "", nil, err
+	}
+	return compactVoiceResult(map[string]any{"cancelled": true}), nil, nil
 }

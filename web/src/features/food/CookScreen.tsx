@@ -179,6 +179,8 @@ export function CookScreen({
   const alarm = useFoodTimerPhone(workspaceId);
   const [alarmOpen, setAlarmOpen] = useState(false);
   const stopped = useRef(new Set<string>());
+  // Local ids stopped before the server answered with its id.
+  const droppedEarly = useRef(new Set<number>());
 
   // Timers started earlier or on another device appear here; a listed one that
   // disappears was stopped there.
@@ -390,6 +392,10 @@ export function CookScreen({
       if (!saved) {
         return;
       }
+      if (droppedEarly.current.has(id)) {
+        cancelSaved(saved.id);
+        return;
+      }
       setTimers((current) =>
         current
           // The list may have delivered it before this answer.
@@ -404,9 +410,15 @@ export function CookScreen({
   function stopTimer(timer: CookTimer) {
     setTimers((current) => current.filter((candidate) => candidate.id !== timer.id));
     if (timer.serverId) {
-      stopped.current.add(timer.serverId);
-      void Promise.resolve(cancelServerTimer.mutateAsync({ params: { path: { id: workspaceId, timer_id: timer.serverId } } })).catch(() => undefined);
+      cancelSaved(timer.serverId);
+    } else {
+      droppedEarly.current.add(timer.id);
     }
+  }
+
+  function cancelSaved(serverId: string) {
+    stopped.current.add(serverId);
+    void Promise.resolve(cancelServerTimer.mutateAsync({ params: { path: { id: workspaceId, timer_id: serverId } } })).catch(() => undefined);
   }
 
   function changeFont(delta: number) {

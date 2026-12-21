@@ -302,6 +302,20 @@ describe("cook timers", () => {
     timerApi.list = { data: undefined, dataUpdatedAt: 0 };
   });
 
+  it("cancels a timer stopped before the server answered", async () => {
+    let answer: (value: unknown) => void = () => undefined;
+    timerApi.start.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+    const recipe = card();
+    recipe.steps = [{ ...recipe.steps[0]!, text: "Варить 15 минут.", text_annotated: null, refs: [], timers: [] }];
+    recipeMock.mockReturnValue({ data: recipe, isPending: false, isError: false, error: null, refetch: vi.fn() } as never);
+    renderWithHost(<CookScreen workspaceId="w" recipeId="r-1" onClose={vi.fn()} />, makeFakeHost());
+    fireEvent.click(screen.getByRole("button", { name: "Вперёд" }));
+    fireEvent.click(screen.getByRole("button", { name: "Запустить таймер: 15 мин" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Остановить таймер/ }));
+    await act(async () => answer({ id: "t-2" }));
+    expect(timerApi.cancel).toHaveBeenCalledWith({ params: { path: { id: "w", timer_id: "t-2" } } });
+  });
+
   it("shows the timers kept on the server and stops them there", () => {
     const now = Date.now();
     timerApi.list = {

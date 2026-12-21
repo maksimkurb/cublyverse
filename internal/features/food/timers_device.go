@@ -6,7 +6,9 @@ package food
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 	"time"
 
@@ -71,6 +73,40 @@ func (s *Service) inBackground(fn func(context.Context)) {
 		defer cancel()
 		fn(ctx)
 	}()
+}
+
+// SyncSpeakerCancels stops the app timers that were cancelled on the speaker
+// (by voice or in Home Assistant). A timer that Home Assistant no longer lists
+// is left alone: a restart there must not silence the phone.
+func (s *Service) SyncSpeakerCancels(ctx context.Context) error {
+	if !s.speakerCounts(s.timerPhonesSpace) {
+		return nil
+	}
+	ws, err := workspace.ParseID(s.timerPhonesSpace)
+	if err != nil {
+		return nil
+	}
+	rows, err := s.st.Queries().ListRunningSpeakerTimers(ctx, ws)
+	if err != nil {
+		return fmt.Errorf("list speaker timers: %w", err)
+	}
+	if len(rows) == 0 {
+		return nil
+	}
+	cancelled, err := s.timerPhones.CancelledTimers(ctx, s.timerList)
+	if err != nil {
+		return fmt.Errorf("read speaker timers: %w", err)
+	}
+	for _, row := range rows {
+		if !slices.Contains(cancelled, row.SpeakerTimerID) {
+			continue
+		}
+		if _, err := s.st.Queries().CancelFoodTimer(ctx, db.CancelFoodTimerParams{ID: row.ID, WorkspaceID: ws}); err != nil {
+			return fmt.Errorf("cancel timer: %w", err)
+		}
+		s.stopSpeakerTimer(s.timerPhonesSpace, row.SpeakerTimerID)
+	}
+	return nil
 }
 
 // cancelledSpeakerID is the speaker timer of the rows a cancel touched.

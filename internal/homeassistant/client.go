@@ -154,6 +154,29 @@ func (c *Client) StopTimer(ctx context.Context, list, timerID string) error {
 	return nil
 }
 
+// CancelledTimers returns the ids of the cancelled timers of a timer list.
+func (c *Client) CancelledTimers(ctx context.Context, list string) ([]string, error) {
+	var out struct {
+		ServiceResponse map[string]struct {
+			Timers []struct {
+				TimerID string `json:"timer_id"`
+				Status  string `json:"status"`
+			} `json:"timers"`
+		} `json:"service_response"`
+	}
+	if err := c.do(ctx, http.MethodPost, "/api/services/timer_list/get_timers?return_response",
+		map[string]any{"entity_id": list, "status": []string{"cancelled"}}, &out); err != nil {
+		return nil, err
+	}
+	ids := []string{}
+	for _, t := range out.ServiceResponse[list].Timers {
+		if t.Status == "cancelled" {
+			ids = append(ids, t.TimerID)
+		}
+	}
+	return ids, nil
+}
+
 // Alarm is what rings on the phone.
 type Alarm struct {
 	Title string

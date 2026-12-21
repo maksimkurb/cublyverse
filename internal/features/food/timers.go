@@ -34,6 +34,8 @@ const (
 	timerStale = time.Hour
 	// timerKeep is how long finished timers are kept.
 	timerKeep = 7 * 24 * time.Hour
+	// timerSpeakerSync is how often cancels made on the speaker are read.
+	timerSpeakerSync = 3 * time.Second
 	// timerTick is how often the scheduler looks for due timers.
 	timerTick        = 2 * time.Second
 	timerRingTimeout = 30 * time.Second
@@ -47,6 +49,7 @@ type TimerPhones interface {
 	Announce(ctx context.Context, entityIDs []string, message string) error
 	StartTimer(ctx context.Context, list, name string, duration time.Duration) (string, error)
 	StopTimer(ctx context.Context, list, timerID string) error
+	CancelledTimers(ctx context.Context, list string) ([]string, error)
 }
 
 // WithTimerPhones connects Home Assistant for the members of one space: the
@@ -127,7 +130,29 @@ func (s *Service) StartTimer(ctx context.Context, userID, workspaceID, label str
 		return Timer{}, fmt.Errorf("create timer: %w", err)
 	}
 	s.startSpeakerTimer(row)
+	s.announceStart(ctx, userID, workspaceID, row)
 	return timerFromRow(row), nil
+}
+
+// announceStart messages the member who started the timer, so the chat keeps
+// when it began even if the alarm is missed. Best effort, in the background.
+func (s *Service) announceStart(ctx context.Context, userID, workspaceID string, row db.FoodTimer) {
+	if s.delivery == nil {
+		return
+	}
+	_, loc, err := s.planLocation(ctx, userID, workspaceID)
+	if err != nil {
+		loc = time.UTC
+	}
+	start := row.EndsAt.Add(-time.Duration(row.Seconds) * time.Second)
+	text := fmt.Sprintf("%s — %s, с %s до %s", row.Label, describeTimer(int(row.Seconds)),
+		start.In(loc).Format("15:04"), row.EndsAt.In(loc).Format("15:04"))
+	s.inBackground(func(ctx context.Context) {
+		message := unibot.Message{Text: "⏳ Таймер запущен: " + text, HTML: "⏳ <b>Таймер запущен:</b> " + unibot.EscapeHTML(text)}
+		if _, err := s.delivery.Send(ctx, userID, message); err != nil {
+			slog.WarnContext(ctx, "send timer start message failed", slog.String("error", err.Error()))
+		}
+	})
 }
 
 // Timers lists the running and the freshly rung timers of the space.
@@ -452,6 +477,8 @@ func (j *timersJob) Run(ctx context.Context) error {
 	defer ticker.Stop()
 	cleanup := time.NewTicker(time.Hour)
 	defer cleanup.Stop()
+	speaker := time.NewTicker(timerSpeakerSync)
+	defer speaker.Stop()
 	for {
 		select {
 		case <-ctx.Done():
@@ -459,6 +486,10 @@ func (j *timersJob) Run(ctx context.Context) error {
 		case <-ticker.C:
 			if err := j.service.RingDueTimers(ctx); err != nil && ctx.Err() == nil {
 				j.logger.ErrorContext(ctx, "food timers failed", slog.String("error", err.Error()))
+			}
+		case <-speaker.C:
+			if err := j.service.SyncSpeakerCancels(ctx); err != nil && ctx.Err() == nil {
+				j.logger.WarnContext(ctx, "food speaker sync failed", slog.String("error", err.Error()))
 			}
 		case <-cleanup.C:
 			if _, err := j.service.st.Queries().DeleteOldFoodTimers(ctx, j.service.now().Add(-timerKeep)); err != nil && ctx.Err() == nil {

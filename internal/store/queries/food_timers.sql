@@ -74,3 +74,9 @@ WHERE workspace_id = $1;
 INSERT INTO food_timer_speakers (workspace_id, entity_id)
 VALUES ($1, $2)
 ON CONFLICT DO NOTHING;
+
+-- name: ListRunningSpeakerTimers :many
+-- The running timers of a space that the speaker counts down too.
+SELECT *
+FROM food_timers
+WHERE workspace_id = $1 AND fired_at IS NULL AND cancelled_at IS NULL AND speaker_timer_id <> '';

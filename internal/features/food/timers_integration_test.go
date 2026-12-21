@@ -2,11 +2,13 @@ package food_test
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/maksimkurb/cublyverse/internal/features/food"
 	"github.com/maksimkurb/cublyverse/internal/homeassistant"
+	unibot "github.com/maksimkurb/cublyverse/unibot"
 )
 
 type fakePhones struct {
@@ -43,6 +45,10 @@ func (f fakePhones) StopTimer(_ context.Context, list, id string) error {
 	return nil
 }
 
+func (f fakePhones) CancelledTimers(context.Context, string) ([]string, error) {
+	return []string{"ha-Паста"}, nil
+}
+
 func TestSpeakerCountsEveryTimer(t *testing.T) {
 	f := newOwnFixture(t)
 	ctx := context.Background()
@@ -74,6 +80,16 @@ func TestSpeakerCountsEveryTimer(t *testing.T) {
 		t.Fatal(err)
 	}
 	expect("stop timer_list.kitchen ha-Бульон")
+
+	// «Паста» was cancelled on the speaker: the app timer stops too.
+	if err := svc.SyncSpeakerCancels(ctx); err != nil {
+		t.Fatal(err)
+	}
+	expect("stop timer_list.kitchen ha-Паста")
+	svc.WaitWidgetSync()
+	if timers, err := svc.Timers(ctx, f.owner, f.space); err != nil || len(timers) != 0 {
+		t.Fatalf("after speaker cancel: %+v, %v", timers, err)
+	}
 }
 
 func TestTimersRingThePickedPhone(t *testing.T) {
@@ -158,5 +174,31 @@ func TestTimersRingThePickedPhone(t *testing.T) {
 	}
 	if err := other.TestTimerPhone(ctx, f.owner, f.space); err == nil {
 		t.Error("foreign space rang a phone")
+	}
+}
+
+// timerChat records the messages; only Send is used by the timers.
+type timerChat struct {
+	food.Delivery
+	sent chan string
+}
+
+func (c *timerChat) Send(_ context.Context, userID string, m unibot.Message) ([]unibot.SentMessage, error) {
+	c.sent <- userID + " " + m.Text
+	return nil, nil
+}
+
+func TestTimerStartIsAnnounced(t *testing.T) {
+	f := newOwnFixture(t)
+	now := time.Date(2026, 3, 2, 12, 0, 0, 0, time.UTC)
+	delivery := &timerChat{sent: make(chan string, 2)}
+	svc := food.New(f.st, f.workspaces, food.WithClock(func() time.Time { return now }), food.WithDelivery(delivery))
+	if _, err := svc.StartTimer(context.Background(), f.owner, f.space, "Борщ: 20 мин", 1200); err != nil {
+		t.Fatal(err)
+	}
+	svc.WaitWidgetSync()
+	got := <-delivery.sent
+	if !strings.HasPrefix(got, f.owner+" ⏳ Таймер запущен: Борщ: 20 мин — 20 мин, с ") {
+		t.Errorf("message %q", got)
 	}
 }

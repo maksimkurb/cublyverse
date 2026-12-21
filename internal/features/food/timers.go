@@ -34,6 +34,8 @@ const (
 	timerStale = time.Hour
 	// timerKeep is how long finished timers are kept.
 	timerKeep = 7 * 24 * time.Hour
+	// timerSpeakerSync is how often cancels made on the speaker are read.
+	timerSpeakerSync = 3 * time.Second
 	// timerTick is how often the scheduler looks for due timers.
 	timerTick        = 2 * time.Second
 	timerRingTimeout = 30 * time.Second
@@ -47,6 +49,7 @@ type TimerPhones interface {
 	Announce(ctx context.Context, entityIDs []string, message string) error
 	StartTimer(ctx context.Context, list, name string, duration time.Duration) (string, error)
 	StopTimer(ctx context.Context, list, timerID string) error
+	CancelledTimers(ctx context.Context, list string) ([]string, error)
 }
 
 // WithTimerPhones connects Home Assistant for the members of one space: the
@@ -452,6 +455,8 @@ func (j *timersJob) Run(ctx context.Context) error {
 	defer ticker.Stop()
 	cleanup := time.NewTicker(time.Hour)
 	defer cleanup.Stop()
+	speaker := time.NewTicker(timerSpeakerSync)
+	defer speaker.Stop()
 	for {
 		select {
 		case <-ctx.Done():
@@ -459,6 +464,10 @@ func (j *timersJob) Run(ctx context.Context) error {
 		case <-ticker.C:
 			if err := j.service.RingDueTimers(ctx); err != nil && ctx.Err() == nil {
 				j.logger.ErrorContext(ctx, "food timers failed", slog.String("error", err.Error()))
+			}
+		case <-speaker.C:
+			if err := j.service.SyncSpeakerCancels(ctx); err != nil && ctx.Err() == nil {
+				j.logger.WarnContext(ctx, "food speaker sync failed", slog.String("error", err.Error()))
 			}
 		case <-cleanup.C:
 			if _, err := j.service.st.Queries().DeleteOldFoodTimers(ctx, j.service.now().Add(-timerKeep)); err != nil && ctx.Err() == nil {

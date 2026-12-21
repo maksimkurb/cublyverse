@@ -43,6 +43,10 @@ func (f fakePhones) StopTimer(_ context.Context, list, id string) error {
 	return nil
 }
 
+func (f fakePhones) CancelledTimers(context.Context, string) ([]string, error) {
+	return []string{"ha-Паста"}, nil
+}
+
 func TestSpeakerCountsEveryTimer(t *testing.T) {
 	f := newOwnFixture(t)
 	ctx := context.Background()
@@ -74,6 +78,16 @@ func TestSpeakerCountsEveryTimer(t *testing.T) {
 		t.Fatal(err)
 	}
 	expect("stop timer_list.kitchen ha-Бульон")
+
+	// «Паста» was cancelled on the speaker: the app timer stops too.
+	if err := svc.SyncSpeakerCancels(ctx); err != nil {
+		t.Fatal(err)
+	}
+	expect("stop timer_list.kitchen ha-Паста")
+	svc.WaitWidgetSync()
+	if timers, err := svc.Timers(ctx, f.owner, f.space); err != nil || len(timers) != 0 {
+		t.Fatalf("after speaker cancel: %+v, %v", timers, err)
+	}
 }
 
 func TestTimersRingThePickedPhone(t *testing.T) {

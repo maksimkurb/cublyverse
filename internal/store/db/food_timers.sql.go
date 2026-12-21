@@ -289,6 +289,44 @@ func (q *Queries) ListFoodTimers(ctx context.Context, arg ListFoodTimersParams) 
 	return items, nil
 }
 
+const listRunningSpeakerTimers = `-- name: ListRunningSpeakerTimers :many
+SELECT id, workspace_id, user_id, label, seconds, ends_at, fired_at, cancelled_at, created_at, speaker_timer_id
+FROM food_timers
+WHERE workspace_id = $1 AND fired_at IS NULL AND cancelled_at IS NULL AND speaker_timer_id <> ''
+`
+
+// The running timers of a space that the speaker counts down too.
+func (q *Queries) ListRunningSpeakerTimers(ctx context.Context, workspaceID pgtype.UUID) ([]FoodTimer, error) {
+	rows, err := q.db.Query(ctx, listRunningSpeakerTimers, workspaceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []FoodTimer{}
+	for rows.Next() {
+		var i FoodTimer
+		if err := rows.Scan(
+			&i.ID,
+			&i.WorkspaceID,
+			&i.UserID,
+			&i.Label,
+			&i.Seconds,
+			&i.EndsAt,
+			&i.FiredAt,
+			&i.CancelledAt,
+			&i.CreatedAt,
+			&i.SpeakerTimerID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const setFoodTimerSpeakerID = `-- name: SetFoodTimerSpeakerID :one
 UPDATE food_timers
 SET speaker_timer_id = $2

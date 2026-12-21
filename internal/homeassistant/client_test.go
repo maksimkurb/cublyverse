@@ -33,6 +33,10 @@ func TestPhonesAndRing(t *testing.T) {
 			_, _ = w.Write([]byte(`{"service_response":{"timer_list.kitchen":{"timer_id":"T1"}}}`))
 			return
 		}
+		if r.URL.Path == "/api/services/timer_list/get_timers" {
+			_, _ = w.Write([]byte(`{"service_response":{"timer_list.kitchen":{"timers":[{"timer_id":"T1","status":"cancelled"},{"timer_id":"T2","status":"active"}]}}}`))
+			return
+		}
 		_, _ = w.Write([]byte(`[]`))
 	}))
 	defer srv.Close()
@@ -60,6 +64,10 @@ func TestPhonesAndRing(t *testing.T) {
 	sent = nil
 	if err := c.StopTimer(ctx, "timer_list.kitchen", id); err != nil || len(sent) != 2 || sent[1]["path"] != "/api/services/timer_list/remove_timer" {
 		t.Fatalf("StopTimer() sent %+v, %v", sent, err)
+	}
+
+	if ids, err := c.CancelledTimers(ctx, "timer_list.kitchen"); err != nil || len(ids) != 1 || ids[0] != "T1" {
+		t.Fatalf("CancelledTimers() = %v, %v", ids, err)
 	}
 
 	tests := []struct {

@@ -130,7 +130,29 @@ func (s *Service) StartTimer(ctx context.Context, userID, workspaceID, label str
 		return Timer{}, fmt.Errorf("create timer: %w", err)
 	}
 	s.startSpeakerTimer(row)
+	s.announceStart(ctx, userID, workspaceID, row)
 	return timerFromRow(row), nil
+}
+
+// announceStart messages the member who started the timer, so the chat keeps
+// when it began even if the alarm is missed. Best effort, in the background.
+func (s *Service) announceStart(ctx context.Context, userID, workspaceID string, row db.FoodTimer) {
+	if s.delivery == nil {
+		return
+	}
+	_, loc, err := s.planLocation(ctx, userID, workspaceID)
+	if err != nil {
+		loc = time.UTC
+	}
+	start := row.EndsAt.Add(-time.Duration(row.Seconds) * time.Second)
+	text := fmt.Sprintf("%s — %s, с %s до %s", row.Label, describeTimer(int(row.Seconds)),
+		start.In(loc).Format("15:04"), row.EndsAt.In(loc).Format("15:04"))
+	s.inBackground(func(ctx context.Context) {
+		message := unibot.Message{Text: "⏳ Таймер запущен: " + text, HTML: "⏳ <b>Таймер запущен:</b> " + unibot.EscapeHTML(text)}
+		if _, err := s.delivery.Send(ctx, userID, message); err != nil {
+			slog.WarnContext(ctx, "send timer start message failed", slog.String("error", err.Error()))
+		}
+	})
 }
 
 // Timers lists the running and the freshly rung timers of the space.

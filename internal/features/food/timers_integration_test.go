@@ -2,11 +2,13 @@ package food_test
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/maksimkurb/cublyverse/internal/features/food"
 	"github.com/maksimkurb/cublyverse/internal/homeassistant"
+	unibot "github.com/maksimkurb/cublyverse/unibot"
 )
 
 type fakePhones struct {
@@ -172,5 +174,31 @@ func TestTimersRingThePickedPhone(t *testing.T) {
 	}
 	if err := other.TestTimerPhone(ctx, f.owner, f.space); err == nil {
 		t.Error("foreign space rang a phone")
+	}
+}
+
+// timerChat records the messages; only Send is used by the timers.
+type timerChat struct {
+	food.Delivery
+	sent chan string
+}
+
+func (c *timerChat) Send(_ context.Context, userID string, m unibot.Message) ([]unibot.SentMessage, error) {
+	c.sent <- userID + " " + m.Text
+	return nil, nil
+}
+
+func TestTimerStartIsAnnounced(t *testing.T) {
+	f := newOwnFixture(t)
+	now := time.Date(2026, 3, 2, 12, 0, 0, 0, time.UTC)
+	delivery := &timerChat{sent: make(chan string, 2)}
+	svc := food.New(f.st, f.workspaces, food.WithClock(func() time.Time { return now }), food.WithDelivery(delivery))
+	if _, err := svc.StartTimer(context.Background(), f.owner, f.space, "Борщ: 20 мин", 1200); err != nil {
+		t.Fatal(err)
+	}
+	svc.WaitWidgetSync()
+	got := <-delivery.sent
+	if !strings.HasPrefix(got, f.owner+" ⏳ Таймер запущен: Борщ: 20 мин — 20 мин, с ") {
+		t.Errorf("message %q", got)
 	}
 }

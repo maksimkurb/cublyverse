@@ -572,15 +572,16 @@ type FoodSource struct {
 }
 
 type FoodTimer struct {
-	ID          pgtype.UUID        `json:"id"`
-	WorkspaceID pgtype.UUID        `json:"workspace_id"`
-	UserID      pgtype.UUID        `json:"user_id"`
-	Label       string             `json:"label"`
-	Seconds     int32              `json:"seconds"`
-	EndsAt      time.Time          `json:"ends_at"`
-	FiredAt     pgtype.Timestamptz `json:"fired_at"`
-	CancelledAt pgtype.Timestamptz `json:"cancelled_at"`
-	CreatedAt   time.Time          `json:"created_at"`
+	ID             pgtype.UUID        `json:"id"`
+	WorkspaceID    pgtype.UUID        `json:"workspace_id"`
+	UserID         pgtype.UUID        `json:"user_id"`
+	Label          string             `json:"label"`
+	Seconds        int32              `json:"seconds"`
+	EndsAt         time.Time          `json:"ends_at"`
+	FiredAt        pgtype.Timestamptz `json:"fired_at"`
+	CancelledAt    pgtype.Timestamptz `json:"cancelled_at"`
+	CreatedAt      time.Time          `json:"created_at"`
+	SpeakerTimerID string             `json:"speaker_timer_id"`
 }
 
 type FoodTimerPhone struct {

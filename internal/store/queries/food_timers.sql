@@ -20,11 +20,18 @@ SELECT count(*)
 FROM food_timers
 WHERE workspace_id = $1 AND fired_at IS NULL AND cancelled_at IS NULL;
 
--- name: CancelFoodTimer :execrows
+-- name: CancelFoodTimer :many
 -- Stops a running timer and dismisses a rung one.
 UPDATE food_timers
 SET cancelled_at = now()
-WHERE id = $1 AND workspace_id = $2 AND cancelled_at IS NULL;
+WHERE id = $1 AND workspace_id = $2 AND cancelled_at IS NULL
+RETURNING speaker_timer_id;
+
+-- name: SetFoodTimerSpeakerID :one
+UPDATE food_timers
+SET speaker_timer_id = $2
+WHERE id = $1
+RETURNING cancelled_at;
 
 -- name: ClaimDueFoodTimers :many
 -- Marks the due timers as rung; one statement, so two replicas never ring the

@@ -45,7 +45,8 @@ type TimerPhones interface {
 	Ring(ctx context.Context, service, platform string, alarm homeassistant.Alarm) error
 	Speakers(ctx context.Context) ([]homeassistant.Speaker, error)
 	Announce(ctx context.Context, entityIDs []string, message string) error
-	Publish(ctx context.Context, topic, payload string) error
+	StartTimer(ctx context.Context, list, name string, duration time.Duration) (string, error)
+	StopTimer(ctx context.Context, list, timerID string) error
 }
 
 // WithTimerPhones connects Home Assistant for the members of one space: the
@@ -125,7 +126,7 @@ func (s *Service) StartTimer(ctx context.Context, userID, workspaceID, label str
 	if err != nil {
 		return Timer{}, fmt.Errorf("create timer: %w", err)
 	}
-	s.scheduleDeviceSync(workspaceID, "")
+	s.startSpeakerTimer(row)
 	return timerFromRow(row), nil
 }
 
@@ -163,13 +164,11 @@ func (s *Service) CancelTimer(ctx context.Context, userID, workspaceID, timerID 
 	if err != nil {
 		return invalid("Такого таймера нет.")
 	}
-	cancelled, err := s.st.Queries().CancelFoodTimer(ctx, db.CancelFoodTimerParams{ID: id, WorkspaceID: ws})
+	speakerIDs, err := s.st.Queries().CancelFoodTimer(ctx, db.CancelFoodTimerParams{ID: id, WorkspaceID: ws})
 	if err != nil {
 		return fmt.Errorf("cancel timer: %w", err)
 	}
-	if cancelled > 0 {
-		s.scheduleDeviceSync(workspaceID, workspace.FormatID(id))
-	}
+	s.stopSpeakerTimer(workspaceID, cancelledSpeakerID(speakerIDs))
 	return nil
 }
 
@@ -377,7 +376,6 @@ func (s *Service) RingDueTimers(ctx context.Context) error {
 		return fmt.Errorf("claim due timers: %w", err)
 	}
 	for _, row := range rows {
-		s.holdDevice(workspace.FormatID(row.ID))
 		if now.Sub(row.EndsAt) > timerStale {
 			continue
 		}
@@ -462,7 +460,6 @@ func (j *timersJob) Run(ctx context.Context) error {
 			if err := j.service.RingDueTimers(ctx); err != nil && ctx.Err() == nil {
 				j.logger.ErrorContext(ctx, "food timers failed", slog.String("error", err.Error()))
 			}
-			j.service.handOverDevice(ctx)
 		case <-cleanup.C:
 			if _, err := j.service.st.Queries().DeleteOldFoodTimers(ctx, j.service.now().Add(-timerKeep)); err != nil && ctx.Err() == nil {
 				j.logger.WarnContext(ctx, "delete old timers failed", slog.String("error", err.Error()))

@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -120,10 +121,37 @@ func (c *Client) Announce(ctx context.Context, entityIDs []string, message strin
 		map[string]any{"entity_id": entityIDs, "message": message}, nil)
 }
 
-// Publish sends an MQTT message through Home Assistant's broker connection.
-func (c *Client) Publish(ctx context.Context, topic, payload string) error {
-	return c.do(ctx, http.MethodPost, "/api/services/mqtt/publish",
-		map[string]any{"topic": topic, "payload": payload}, nil)
+// StartTimer adds a named timer to a timer list and returns its id.
+func (c *Client) StartTimer(ctx context.Context, list, name string, duration time.Duration) (string, error) {
+	seconds := int(duration.Round(time.Second) / time.Second)
+	var out struct {
+		ServiceResponse map[string]struct {
+			TimerID string `json:"timer_id"`
+		} `json:"service_response"`
+	}
+	err := c.do(ctx, http.MethodPost, "/api/services/timer_list/create_timer?return_response", map[string]any{
+		"entity_id": list, "name": name,
+		"duration": fmt.Sprintf("%02d:%02d:%02d", seconds/3600, seconds%3600/60, seconds%60),
+	}, &out)
+	if err != nil {
+		return "", err
+	}
+	id := out.ServiceResponse[list].TimerID
+	if id == "" {
+		return "", fmt.Errorf("homeassistant: %s did not create a timer", list)
+	}
+	return id, nil
+}
+
+// StopTimer cancels the timer and removes it from the list.
+func (c *Client) StopTimer(ctx context.Context, list, timerID string) error {
+	payload := map[string]any{"entity_id": list, "timer_id": timerID}
+	// A finished timer cannot be cancelled, only removed.
+	cancelErr := c.do(ctx, http.MethodPost, "/api/services/timer_list/cancel_timer", payload, nil)
+	if err := c.do(ctx, http.MethodPost, "/api/services/timer_list/remove_timer", payload, nil); err != nil {
+		return errors.Join(cancelErr, err)
+	}
+	return nil
 }
 
 // Alarm is what rings on the phone.

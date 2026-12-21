@@ -182,6 +182,12 @@ type FoodConfig struct {
 	// STTProtocol selects the STT wire protocol: STTProtocolOpenAI
 	// (default, HTTP) or STTProtocolWyoming (TCP, tcp://host:port).
 	STTProtocol string
+	// HomeAssistantURL, HomeAssistantToken (a long-lived access token) and
+	// HomeAssistantSpaceID (HOMEASSISTANT_*) let cooking timers ring phones;
+	// only members of that food space may list or ring them.
+	HomeAssistantURL     string
+	HomeAssistantToken   string
+	HomeAssistantSpaceID string
 	// TTSBaseURL is the Wyoming text-to-speech endpoint (FOOD_TTS_BASE_URL,
 	// tcp://host:port); empty keeps the assistant silent. TTSVoice is the
 	// optional speaker name (FOOD_TTS_VOICE).
@@ -341,12 +347,15 @@ func foodFromEnv(getenv func(string) string, publicBaseURL string) (FoodConfig, 
 			APIKey:  strings.TrimSpace(getenv("FOOD_AGENT_API_KEY")),
 			Model:   strings.TrimSpace(getenv("FOOD_AGENT_MODEL")),
 		},
-		TTSBaseURL:   trimBaseURL(getenv("FOOD_TTS_BASE_URL")),
-		TTSVoice:     strings.TrimSpace(getenv("FOOD_TTS_VOICE")),
-		ImportSync:   strings.TrimSpace(getenv("FOOD_IMPORT_SYNC")) == "1",
-		STTProtocol:  defaultString(strings.ToLower(strings.TrimSpace(getenv("FOOD_STT_PROTOCOL"))), STTProtocolOpenAI),
-		AgentTools:   defaultString(strings.ToLower(strings.TrimSpace(getenv("FOOD_AGENT_TOOLS"))), FoodAgentToolsAuto),
-		AgentTimeout: DefaultFoodAgentTimeout,
+		HomeAssistantURL:     trimBaseURL(getenv("HOMEASSISTANT_URL")),
+		HomeAssistantToken:   strings.TrimSpace(getenv("HOMEASSISTANT_TOKEN")),
+		HomeAssistantSpaceID: strings.TrimSpace(getenv("HOMEASSISTANT_SPACE_ID")),
+		TTSBaseURL:           trimBaseURL(getenv("FOOD_TTS_BASE_URL")),
+		TTSVoice:             strings.TrimSpace(getenv("FOOD_TTS_VOICE")),
+		ImportSync:           strings.TrimSpace(getenv("FOOD_IMPORT_SYNC")) == "1",
+		STTProtocol:          defaultString(strings.ToLower(strings.TrimSpace(getenv("FOOD_STT_PROTOCOL"))), STTProtocolOpenAI),
+		AgentTools:           defaultString(strings.ToLower(strings.TrimSpace(getenv("FOOD_AGENT_TOOLS"))), FoodAgentToolsAuto),
+		AgentTimeout:         DefaultFoodAgentTimeout,
 	}
 	sttTimeout, err := durationFromEnv(getenv, "FOOD_STT_TIMEOUT", DefaultFoodSTTTimeout)
 	if err != nil {

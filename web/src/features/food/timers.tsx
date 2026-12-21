@@ -1,0 +1,186 @@
+// Cooking timers outside cook mode (the timers live on the server) and the
+// choice of the phone and the voice speakers that ring when one is due.
+
+import { useEffect, useState } from "react";
+
+import { describeApiError } from "../../api/errors";
+import { Button, Checkbox, Notice } from "../../ui/controls";
+import { formatCountdown, remainingSeconds } from "./cook";
+import {
+  useCancelFoodTimer,
+  useFoodTimerPhone,
+  useFoodTimers,
+  useSetFoodTimerPhone,
+  useSetFoodTimerSpeakers,
+  useTestFoodTimerPhone,
+} from "./data";
+
+interface ServerTimer {
+  id: string;
+  label: string;
+  ends_at: string;
+  rung: boolean;
+}
+
+/** The end of a server timer on this device's clock. */
+export function localEndsAt(endsAt: string, serverTime: string, receivedAt: number): number {
+  return Date.parse(endsAt) - Date.parse(serverTime) + receivedAt;
+}
+
+function TimerList({ workspaceId, timers, serverTime, receivedAt }: { workspaceId: string; timers: ServerTimer[]; serverTime: string; receivedAt: number }) {
+  const cancel = useCancelFoodTimer();
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const tick = window.setInterval(() => setNow(Date.now()), 500);
+    return () => window.clearInterval(tick);
+  }, []);
+
+  return (
+    <ul className="food-cook__active food-timers" aria-label="Запущенные таймеры">
+      {timers.map((timer) => {
+        const left = remainingSeconds(localEndsAt(timer.ends_at, serverTime, receivedAt), now);
+        const done = timer.rung || left <= 0;
+        return (
+          <li key={timer.id} className={done ? "food-cook__fire" : undefined}>
+            <span className="food-cook__tlabel">{timer.label}</span>
+            <b className="food-cook__tleft">{done ? "Готов!" : formatCountdown(left)}</b>
+            <button
+              type="button"
+              className="food-cook__tbtn"
+              aria-label={done ? `Убрать таймер: ${timer.label}` : `Остановить таймер: ${timer.label}`}
+              onClick={() => void cancel.mutateAsync({ params: { path: { id: workspaceId, timer_id: timer.id } } })}
+            >
+              {done ? "Убрать" : "Стоп"}
+            </button>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/** The running timers of the space; nothing when there are none. */
+export function ActiveTimers({ workspaceId }: { workspaceId: string }) {
+  const query = useFoodTimers(workspaceId);
+  if (!query.data || query.data.timers.length === 0) {
+    return null;
+  }
+  return <TimerList workspaceId={workspaceId} timers={query.data.timers} serverTime={query.data.server_time} receivedAt={query.dataUpdatedAt} />;
+}
+
+function guessPlatform(): "android" | "ios" {
+  return /iphone|ipad|ipod/i.test(navigator.userAgent) ? "ios" : "android";
+}
+
+/** «Which phone is yours» and the speakers of the household, with a test. */
+export function TimerAlarmSettings({ workspaceId }: { workspaceId: string }) {
+  const settings = useFoodTimerPhone(workspaceId);
+  const setPhone = useSetFoodTimerPhone();
+  const setSpeakers = useSetFoodTimerSpeakers();
+  const test = useTestFoodTimerPhone();
+  const [platform, setPlatform] = useState<"android" | "ios" | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [tested, setTested] = useState(false);
+  const path = { params: { path: { id: workspaceId } } };
+
+  if (settings.isPending) {
+    return <p role="status">Спрашиваем Home Assistant…</p>;
+  }
+  if (!settings.data) {
+    return <Notice tone="error">Не удалось загрузить настройки сигналов.</Notice>;
+  }
+  const data = settings.data;
+  if (!data.available) {
+    return <p>Home Assistant не подключён: о таймере придёт только сообщение в мессенджер.</p>;
+  }
+  const chosenPlatform = platform ?? (data.selected?.platform as "android" | "ios" | undefined) ?? guessPlatform();
+
+  async function run(action: () => Promise<unknown>) {
+    setError(null);
+    setTested(false);
+    try {
+      await action();
+    } catch (cause) {
+      setError(describeApiError(cause));
+    }
+  }
+
+  return (
+    <div className="food-timers__settings">
+      <label className="food-timers__field">
+        <span>Мой телефон</span>
+        <select
+          value={data.selected?.service ?? ""}
+          onChange={(event) => {
+            const service = event.target.value;
+            void run(() => setPhone.mutateAsync({ ...path, body: { service, platform: chosenPlatform } }));
+          }}
+        >
+          <option value="">не звонить</option>
+          {data.phones.map((phone) => (
+            <option key={phone.service} value={phone.service}>
+              {phone.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="food-timers__field">
+        <span>Тип телефона</span>
+        <select
+          value={chosenPlatform}
+          onChange={(event) => {
+            const next = event.target.value as "android" | "ios";
+            setPlatform(next);
+            const service = data.selected?.service;
+            if (service) {
+              void run(() => setPhone.mutateAsync({ ...path, body: { service, platform: next } }));
+            }
+          }}
+        >
+          <option value="android">Android</option>
+          <option value="ios">iPhone</option>
+        </select>
+      </label>
+      {data.speakers.length > 0 && (
+        <fieldset className="food-timers__speakers">
+          <legend>Объявлять на колонках (для всей семьи)</legend>
+          {data.speakers.map((speaker) => {
+            const on = data.selected_speakers.includes(speaker.entity_id);
+            return (
+              <label key={speaker.entity_id} className="food-checkrow">
+                <Checkbox
+                  checked={on}
+                  aria-label={speaker.name}
+                  onCheckedChange={(next) => {
+                    const ids = next
+                      ? [...data.selected_speakers, speaker.entity_id]
+                      : data.selected_speakers.filter((id) => id !== speaker.entity_id);
+                    void run(() => setSpeakers.mutateAsync({ ...path, body: { entity_ids: ids } }));
+                  }}
+                />
+                <span className="food-checkrow__label">{speaker.name}</span>
+              </label>
+            );
+          })}
+        </fieldset>
+      )}
+      {error && <Notice tone="error">{error}</Notice>}
+      {tested && <p role="status">Сигнал отправлен.</p>}
+      <div className="food-prefs__actions">
+        <Button
+          size="s"
+          loading={test.isPending}
+          disabled={!data.selected && data.selected_speakers.length === 0}
+          onClick={() =>
+            void run(async () => {
+              await test.mutateAsync(path);
+              setTested(true);
+            })
+          }
+        >
+          Проверить сигнал
+        </Button>
+      </div>
+    </div>
+  );
+}

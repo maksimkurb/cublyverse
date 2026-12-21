@@ -576,3 +576,57 @@ export function useRecipeImport(spaceId: string, jobId: string | null) {
     },
   );
 }
+
+/** How often the running timers are re-read: another device may change them. */
+const TIMERS_REFETCH_MS = 10_000;
+
+/** Running and freshly rung cooking timers of the space. */
+export function useFoodTimers(spaceId: string) {
+  return $api.useQuery(
+    "get",
+    "/workspaces/{id}/food/timers",
+    { params: { path: { id: spaceId } } },
+    { enabled: spaceId !== "", refetchInterval: TIMERS_REFETCH_MS },
+  );
+}
+
+/** Refreshes the timer queries only; the rest of food data is unaffected. */
+function invalidateTimers(queryClient: QueryClient): Promise<void> {
+  return queryClient.invalidateQueries({
+    predicate: (query) => typeof query.queryKey[1] === "string" && (query.queryKey[1] as string).includes("/food/timer"),
+  });
+}
+
+export function useStartFoodTimer() {
+  const queryClient = useQueryClient();
+  return $api.useMutation("post", "/workspaces/{id}/food/timers", { onSuccess: () => invalidateTimers(queryClient) });
+}
+
+export function useCancelFoodTimer() {
+  const queryClient = useQueryClient();
+  return $api.useMutation("delete", "/workspaces/{id}/food/timers/{timer_id}", { onSuccess: () => invalidateTimers(queryClient) });
+}
+
+/** Phones and speakers Home Assistant offers, and what is picked. */
+export function useFoodTimerPhone(spaceId: string) {
+  return $api.useQuery(
+    "get",
+    "/workspaces/{id}/food/timer-phone",
+    { params: { path: { id: spaceId } } },
+    { enabled: spaceId !== "" },
+  );
+}
+
+export function useSetFoodTimerPhone() {
+  const queryClient = useQueryClient();
+  return $api.useMutation("put", "/workspaces/{id}/food/timer-phone", { onSuccess: () => invalidateTimers(queryClient) });
+}
+
+export function useSetFoodTimerSpeakers() {
+  const queryClient = useQueryClient();
+  return $api.useMutation("put", "/workspaces/{id}/food/timer-speakers", { onSuccess: () => invalidateTimers(queryClient) });
+}
+
+export function useTestFoodTimerPhone() {
+  return $api.useMutation("post", "/workspaces/{id}/food/timer-phone/test");
+}

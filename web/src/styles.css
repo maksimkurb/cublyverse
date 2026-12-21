@@ -8441,3 +8441,32 @@ body:has(.food-receipt-fab) .cv-toasts {
 .cv-chat__composer .cv-chat__speak + .cv-chat__mic {
   margin-left: 0;
 }
+
+/* Cooking timers outside cook mode and the alarm settings. */
+.food-timers {
+  border-radius: 12px;
+  margin-bottom: 12px;
+}
+
+.food-timers__settings,
+.food-timers__field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.food-timers__field select {
+  min-height: 44px;
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: 1px solid currentColor;
+  border-radius: 10px;
+  padding: 0 10px;
+}
+
+.food-timers__speakers {
+  border: 0;
+  margin: 0;
+  padding: 0;
+}

@@ -1,0 +1,69 @@
+-- Server side cooking timers (docs/food/DESIGN.md, timers).
+
+-- name: CreateFoodTimer :one
+INSERT INTO food_timers (workspace_id, user_id, label, seconds, ends_at)
+VALUES ($1, $2, $3, $4, $5)
+RETURNING *;
+
+-- name: ListFoodTimers :many
+-- Running timers plus the ones that rang since the given moment and were not
+-- dismissed.
+SELECT *
+FROM food_timers
+WHERE workspace_id = $1
+  AND cancelled_at IS NULL
+  AND (fired_at IS NULL OR fired_at >= sqlc.arg(fired_since)::timestamptz)
+ORDER BY ends_at, id;
+
+-- name: CountRunningFoodTimers :one
+SELECT count(*)
+FROM food_timers
+WHERE workspace_id = $1 AND fired_at IS NULL AND cancelled_at IS NULL;
+
+-- name: CancelFoodTimer :execrows
+-- Stops a running timer and dismisses a rung one.
+UPDATE food_timers
+SET cancelled_at = now()
+WHERE id = $1 AND workspace_id = $2 AND cancelled_at IS NULL;
+
+-- name: ClaimDueFoodTimers :many
+-- Marks the due timers as rung; one statement, so two replicas never ring the
+-- same timer.
+UPDATE food_timers
+SET fired_at = sqlc.arg(now)::timestamptz
+WHERE fired_at IS NULL AND cancelled_at IS NULL AND ends_at <= sqlc.arg(now)::timestamptz
+RETURNING *;
+
+-- name: DeleteOldFoodTimers :execrows
+DELETE FROM food_timers
+WHERE ends_at < $1;
+
+-- name: UpsertFoodTimerPhone :exec
+INSERT INTO food_timer_phones (workspace_id, user_id, service, platform)
+VALUES ($1, $2, $3, $4)
+ON CONFLICT (workspace_id, user_id)
+DO UPDATE SET service = excluded.service, platform = excluded.platform;
+
+-- name: GetFoodTimerPhone :one
+SELECT *
+FROM food_timer_phones
+WHERE workspace_id = $1 AND user_id = $2;
+
+-- name: DeleteFoodTimerPhone :exec
+DELETE FROM food_timer_phones
+WHERE workspace_id = $1 AND user_id = $2;
+
+-- name: ListFoodTimerSpeakers :many
+SELECT entity_id
+FROM food_timer_speakers
+WHERE workspace_id = $1
+ORDER BY entity_id;
+
+-- name: DeleteFoodTimerSpeakers :exec
+DELETE FROM food_timer_speakers
+WHERE workspace_id = $1;
+
+-- name: AddFoodTimerSpeaker :exec
+INSERT INTO food_timer_speakers (workspace_id, entity_id)
+VALUES ($1, $2)
+ON CONFLICT DO NOTHING;

@@ -1897,6 +1897,145 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{id}/food/timers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List cooking timers
+         * @description Running timers of the space and the ones that rang in the last 15 minutes and were not dismissed.
+         */
+        get: operations["listFoodTimers"];
+        put?: never;
+        /**
+         * Start a cooking timer
+         * @description The server keeps the timer; when it is due the caller gets a chat message and, when a phone is picked, a Home Assistant alarm.
+         */
+        post: operations["startFoodTimer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{id}/food/timers/{timer_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+                timer_id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Stop or dismiss a timer
+         * @description Stops a running timer or dismisses a rung one; repeating is harmless.
+         */
+        delete: operations["cancelFoodTimer"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{id}/food/timer-phone": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Get the timer phone settings
+         * @description Whether phones can ring in this space, the phones Home Assistant knows and the one the caller picked.
+         */
+        get: operations["getFoodTimerPhone"];
+        /**
+         * Pick the timer phone
+         * @description Stores which phone is the caller's own; an empty service clears it.
+         */
+        put: operations["setFoodTimerPhone"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{id}/food/timer-phone/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Test the timer alert
+         * @description Sends a test alarm to the caller's phone and the selected speakers.
+         */
+        post: operations["testFoodTimerPhone"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{id}/food/timer-speakers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Pick the timer speakers
+         * @description Replaces the voice satellites of the space that announce due timers; an empty list switches them off.
+         */
+        put: operations["setFoodTimerSpeakers"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspaces/{id}/food/shopping/share": {
         parameters: {
             query?: never;
@@ -4342,6 +4481,81 @@ export interface components {
         FoodShoppingManualBatch: {
             /** @description Lines to add; one batch is how the client posts "добавить недостающее". */
             items: components["schemas"]["FoodShoppingManualCreate"][];
+        };
+        /** @description One cooking timer. */
+        FoodTimer: {
+            /**
+             * Format: uuid
+             * @description Identifier.
+             */
+            id: string;
+            /** @description What is cooking. */
+            label: string;
+            /** @description Length in seconds. */
+            seconds: number;
+            /**
+             * Format: date-time
+             * @description When the timer is due.
+             */
+            ends_at: string;
+            /** @description The timer is over and the alert was sent. */
+            rung: boolean;
+        };
+        /** @description The timers of a space. */
+        FoodTimerList: {
+            /** @description Running and freshly rung timers. */
+            timers: components["schemas"]["FoodTimer"][];
+            /**
+             * Format: date-time
+             * @description The server clock, to correct a wrong device clock.
+             */
+            server_time: string;
+        };
+        /** @description A timer to start. */
+        FoodTimerStart: {
+            /** @description What is cooking. */
+            label: string;
+            /** @description Length in seconds. */
+            seconds: number;
+        };
+        /** @description The phone of a member. */
+        FoodTimerPhone: {
+            /** @description Home Assistant notify service (mobile_app_…); empty clears the pick. */
+            service: string;
+            /** @description "android" or "ios". */
+            platform: string;
+        };
+        /** @description A phone Home Assistant knows. */
+        FoodTimerPhoneOption: {
+            /** @description Home Assistant notify service. */
+            service: string;
+            /** @description Human name of the device. */
+            name: string;
+        };
+        /** @description Where due timers can ring. */
+        FoodTimerPhoneSettings: {
+            /** @description Home Assistant is connected to this space. */
+            available: boolean;
+            /** @description Phones that accept notifications. */
+            phones: components["schemas"]["FoodTimerPhoneOption"][];
+            /** @description The phone the caller picked. */
+            selected: components["schemas"]["FoodTimerPhone"] | null;
+            /** @description Voice satellites that can announce. */
+            speakers: components["schemas"]["FoodTimerSpeaker"][];
+            /** @description Speakers of the space that announce due timers. */
+            selected_speakers: string[];
+        };
+        /** @description A voice speaker. */
+        FoodTimerSpeaker: {
+            /** @description Home Assistant entity of the speaker. */
+            entity_id: string;
+            /** @description Human name of the device. */
+            name: string;
+        };
+        /** @description The picked speakers. */
+        FoodTimerSpeakerPick: {
+            /** @description Speakers to announce on. */
+            entity_ids: string[];
         };
         /** @description Sends the one «Купить» list of the space to every member. */
         FoodShoppingShareRequest: {
@@ -10453,6 +10667,270 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listFoodTimers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoodTimerList"];
+                };
+            };
+            /** @description A value is invalid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    startFoodTimer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FoodTimerStart"];
+            };
+        };
+        responses: {
+            /** @description Done. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoodTimer"];
+                };
+            };
+            /** @description A value is invalid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    cancelFoodTimer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+                timer_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A value is invalid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getFoodTimerPhone: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoodTimerPhoneSettings"];
+                };
+            };
+            /** @description A value is invalid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    setFoodTimerPhone: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FoodTimerPhone"];
+            };
+        };
+        responses: {
+            /** @description Done. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A value is invalid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    testFoodTimerPhone: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A value is invalid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    setFoodTimerSpeakers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FoodTimerSpeakerPick"];
+            };
+        };
+        responses: {
+            /** @description Done. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A value is invalid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
         };
     };

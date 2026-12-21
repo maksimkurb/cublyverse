@@ -17,6 +17,11 @@ import { useFoodRecipe, useFoodWriteoff } from "./data";
 // Stable spies: the component calls the hook on every render, so the test
 // asserts on these instead of per-render instances.
 const submits = vi.hoisted(() => ({ cook: vi.fn(async () => undefined), feedback: vi.fn(async () => undefined) }));
+const timerApi = vi.hoisted(() => ({
+  list: { data: undefined as unknown, dataUpdatedAt: 0 },
+  start: vi.fn<(request: unknown) => Promise<unknown>>(async () => undefined),
+  cancel: vi.fn<(request: unknown) => Promise<undefined>>(async () => undefined),
+}));
 
 vi.mock("./data", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./data")>();
@@ -34,6 +39,10 @@ vi.mock("./data", async (importOriginal) => {
     useFoodWriteoff: vi.fn(() => query({ items: [] })),
     useCookFoodPlanSlot: () => ({ mutateAsync: submits.cook, isPending: false }),
     useSetFoodFeedback: () => ({ mutateAsync: submits.feedback, isPending: false }),
+    useFoodTimers: () => timerApi.list,
+    useStartFoodTimer: () => ({ mutateAsync: timerApi.start, isPending: false }),
+    useCancelFoodTimer: () => ({ mutateAsync: timerApi.cancel, isPending: false }),
+    useFoodTimerPhone: () => query(undefined),
   };
 });
 
@@ -289,6 +298,26 @@ describe("cook steps and tap zones", () => {
 });
 
 describe("cook timers", () => {
+  afterEach(() => {
+    timerApi.list = { data: undefined, dataUpdatedAt: 0 };
+  });
+
+  it("shows the timers kept on the server and stops them there", () => {
+    const now = Date.now();
+    timerApi.list = {
+      data: {
+        server_time: new Date(now).toISOString(),
+        timers: [{ id: "t-1", label: "Бульон", seconds: 600, ends_at: new Date(now + 600_000).toISOString(), rung: false }],
+      },
+      dataUpdatedAt: now,
+    };
+    recipeMock.mockReturnValue({ data: card(), isPending: false, isError: false, error: null, refetch: vi.fn() } as never);
+    renderWithHost(<CookScreen workspaceId="w" recipeId="r-1" onClose={vi.fn()} />, makeFakeHost());
+    fireEvent.click(screen.getByRole("button", { name: "Остановить таймер: Бульон" }));
+    expect(timerApi.cancel).toHaveBeenCalledWith({ params: { path: { id: "w", timer_id: "t-1" } } });
+    expect(screen.queryByText("Бульон")).not.toBeInTheDocument();
+  });
+
   it("runs several end-time timers and keeps them on another step", () => {
     vi.useFakeTimers();
     try {

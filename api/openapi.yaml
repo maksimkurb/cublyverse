@@ -3303,6 +3303,211 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
 
+  /workspaces/{id}/food/timers:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+    get:
+      operationId: listFoodTimers
+      tags:
+        - food
+      summary: List cooking timers
+      description: Running timers of the space and the ones that rang in the last 15 minutes and were not dismissed.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      responses:
+        "200":
+          description: Done.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FoodTimerList'
+        "400":
+          description: A value is invalid.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    post:
+      operationId: startFoodTimer
+      tags:
+        - food
+      summary: Start a cooking timer
+      description: The server keeps the timer; when it is due the caller gets a chat message and, when a phone is picked, a Home Assistant alarm.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FoodTimerStart'
+      responses:
+        "201":
+          description: Done.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FoodTimer'
+        "400":
+          description: A value is invalid.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /workspaces/{id}/food/timers/{timer_id}:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+      - name: timer_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    delete:
+      operationId: cancelFoodTimer
+      tags:
+        - food
+      summary: Stop or dismiss a timer
+      description: Stops a running timer or dismisses a rung one; repeating is harmless.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      responses:
+        "204":
+          description: Done.
+        "400":
+          description: A value is invalid.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /workspaces/{id}/food/timer-phone:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+    get:
+      operationId: getFoodTimerPhone
+      tags:
+        - food
+      summary: Get the timer phone settings
+      description: Whether phones can ring in this space, the phones Home Assistant knows and the one the caller picked.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      responses:
+        "200":
+          description: Done.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FoodTimerPhoneSettings'
+        "400":
+          description: A value is invalid.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    put:
+      operationId: setFoodTimerPhone
+      tags:
+        - food
+      summary: Pick the timer phone
+      description: Stores which phone is the caller's own; an empty service clears it.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FoodTimerPhone'
+      responses:
+        "204":
+          description: Done.
+        "400":
+          description: A value is invalid.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /workspaces/{id}/food/timer-phone/test:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+    post:
+      operationId: testFoodTimerPhone
+      tags:
+        - food
+      summary: Test the timer alert
+      description: Sends a test alarm to the caller's phone and the selected speakers.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      responses:
+        "204":
+          description: Done.
+        "400":
+          description: A value is invalid.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /workspaces/{id}/food/timer-speakers:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+    put:
+      operationId: setFoodTimerSpeakers
+      tags:
+        - food
+      summary: Pick the timer speakers
+      description: Replaces the voice satellites of the space that announce due timers; an empty list switches them off.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FoodTimerSpeakerPick'
+      responses:
+        "204":
+          description: Done.
+        "400":
+          description: A value is invalid.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
   /workspaces/{id}/food/shopping/share:
     parameters:
       - $ref: "#/components/parameters/WorkspaceID"
@@ -7418,6 +7623,129 @@ components:
             $ref: '#/components/schemas/FoodShoppingManualCreate'
           description: Lines to add; one batch is how the client posts "добавить недостающее".
 
+    FoodTimer:
+      description: One cooking timer.
+      type: object
+      required: [id, label, seconds, ends_at, rung]
+      properties:
+        id:
+          description: 'Identifier.'
+          type: string
+          format: uuid
+        label:
+          description: 'What is cooking.'
+          type: string
+        seconds:
+          description: 'Length in seconds.'
+          type: integer
+        ends_at:
+          description: 'When the timer is due.'
+          type: string
+          format: date-time
+        rung:
+          type: boolean
+          description: The timer is over and the alert was sent.
+    FoodTimerList:
+      description: The timers of a space.
+      type: object
+      required: [timers, server_time]
+      properties:
+        timers:
+          description: 'Running and freshly rung timers.'
+          type: array
+          items:
+            $ref: '#/components/schemas/FoodTimer'
+        server_time:
+          type: string
+          format: date-time
+          description: The server clock, to correct a wrong device clock.
+    FoodTimerStart:
+      description: A timer to start.
+      type: object
+      required: [label, seconds]
+      properties:
+        label:
+          description: 'What is cooking.'
+          type: string
+        seconds:
+          description: 'Length in seconds.'
+          type: integer
+          minimum: 1
+          maximum: 86400
+    FoodTimerPhone:
+      description: The phone of a member.
+      type: object
+      required: [service, platform]
+      properties:
+        service:
+          type: string
+          description: Home Assistant notify service (mobile_app_…); empty clears the pick.
+        platform:
+          type: string
+          description: '"android" or "ios".'
+    FoodTimerPhoneOption:
+      description: A phone Home Assistant knows.
+      type: object
+      required: [service, name]
+      properties:
+        service:
+          description: 'Home Assistant notify service.'
+          type: string
+        name:
+          description: 'Human name of the device.'
+          type: string
+    FoodTimerPhoneSettings:
+      description: Where due timers can ring.
+      type: object
+      required: [available, phones, selected, speakers, selected_speakers]
+      properties:
+        available:
+          description: 'Home Assistant is connected to this space.'
+          type: boolean
+        phones:
+          description: 'Phones that accept notifications.'
+          type: array
+          items:
+            $ref: '#/components/schemas/FoodTimerPhoneOption'
+        selected:
+          description: 'The phone the caller picked.'
+          nullable: true
+          allOf:
+            - $ref: '#/components/schemas/FoodTimerPhone'
+        speakers:
+          description: 'Voice satellites that can announce.'
+          type: array
+          items:
+            $ref: '#/components/schemas/FoodTimerSpeaker'
+        selected_speakers:
+          description: 'Speakers of the space that announce due timers.'
+          type: array
+          items:
+            description: One entry.
+            type: string
+    FoodTimerSpeaker:
+      description: A voice speaker.
+      type: object
+      required: [entity_id, name]
+      properties:
+        entity_id:
+          description: 'Home Assistant entity of the speaker.'
+          type: string
+        name:
+          description: 'Human name of the device.'
+          type: string
+    FoodTimerSpeakerPick:
+      description: The picked speakers.
+      type: object
+      required: [entity_ids]
+      properties:
+        entity_ids:
+          description: 'Speakers to announce on.'
+          type: array
+          maxItems: 20
+          items:
+            description: One entry.
+            type: string
     FoodShoppingShareRequest:
       type: object
       additionalProperties: false

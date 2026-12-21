@@ -571,6 +571,30 @@ type FoodSource struct {
 	Attribution string `json:"attribution"`
 }
 
+type FoodTimer struct {
+	ID          pgtype.UUID        `json:"id"`
+	WorkspaceID pgtype.UUID        `json:"workspace_id"`
+	UserID      pgtype.UUID        `json:"user_id"`
+	Label       string             `json:"label"`
+	Seconds     int32              `json:"seconds"`
+	EndsAt      time.Time          `json:"ends_at"`
+	FiredAt     pgtype.Timestamptz `json:"fired_at"`
+	CancelledAt pgtype.Timestamptz `json:"cancelled_at"`
+	CreatedAt   time.Time          `json:"created_at"`
+}
+
+type FoodTimerPhone struct {
+	WorkspaceID pgtype.UUID `json:"workspace_id"`
+	UserID      pgtype.UUID `json:"user_id"`
+	Service     string      `json:"service"`
+	Platform    string      `json:"platform"`
+}
+
+type FoodTimerSpeaker struct {
+	WorkspaceID pgtype.UUID `json:"workspace_id"`
+	EntityID    string      `json:"entity_id"`
+}
+
 type Interaction struct {
 	ID             pgtype.UUID `json:"id"`
 	TokenHash      []byte      `json:"token_hash"`

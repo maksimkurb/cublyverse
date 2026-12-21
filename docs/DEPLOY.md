@@ -41,6 +41,7 @@ client secret) живут только в окружении и никогда �
 | `HOMEASSISTANT_URL` | нет | — | адрес Home Assistant (`http://home-assistant.home.svc:8123`) для сигналов таймеров на телефоны и колонки |
 | `HOMEASSISTANT_TOKEN` | с `HOMEASSISTANT_URL` | — | долгоживущий токен доступа Home Assistant; секрет |
 | `HOMEASSISTANT_SPACE_ID` | с `HOMEASSISTANT_URL` | — | id пространства «Покушать», участникам которого доступны телефоны и колонки; без любого из трёх значений таймеры присылают только сообщение |
+| `HOMEASSISTANT_TIMER_TOPIC` | нет | — | базовый MQTT-топик колонки со своим таймером (Qingping CGS2 — `cgs2`): отсчёт идёт и на ней, команды идут через `mqtt.publish` Home Assistant |
 | `FOOD_STT_API_KEY` | нет | — | ключ распознавания (только протокол `openai`); не попадает ни в журнал, ни в ответы API |
 | `FOOD_STT_MODEL` | при `FOOD_STT_BASE_URL` и протоколе `openai` | — | модель распознавания; при протоколе `wyoming` необязательна (модель у сервера) |
 | `FOOD_AGENT_BASE_URL` | нет | — | адрес OpenAI-совместимого агента без `/v1` (`POST /v1/chat/completions`, тайм-аут 25 с) |

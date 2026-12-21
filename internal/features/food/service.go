@@ -52,6 +52,11 @@ type Service struct {
 	// the members of timerPhonesSpace. Nil means timers send messages only.
 	timerPhones      TimerPhones
 	timerPhonesSpace string
+	// timerDeviceTopic is the speaker that counts timers down
+	// (timers_device.go); device, guarded by deviceMu, is what it was told.
+	timerDeviceTopic string
+	deviceMu         sync.Mutex
+	device           deviceState
 
 	// webAppURL is the absolute WebApp root ("https://host/app/") used by the
 	// «Открыть» button of proposal bot messages. Empty means no link button:

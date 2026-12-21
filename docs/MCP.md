@@ -7971,6 +7971,10 @@ Change the quantity, priority, note or status of a wish list entry. Omitted fiel
       "items": {
         "additionalProperties": false,
         "properties": {
+          "hint": {
+            "description": "что сказать пользователю",
+            "type": "string"
+          },
           "id": {
             "description": "id таймера",
             "type": "string"
@@ -8049,6 +8053,10 @@ Change the quantity, priority, note or status of a wish list entry. Omitted fiel
 {
   "additionalProperties": false,
   "properties": {
+    "hint": {
+      "description": "что сказать пользователю",
+      "type": "string"
+    },
     "id": {
       "description": "id таймера",
       "type": "string"

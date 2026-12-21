@@ -709,7 +709,9 @@ func voiceToolTimerStart(ctx context.Context, call *voiceToolCall, args json.Raw
 	if err != nil {
 		return "", nil, err
 	}
-	return compactVoiceResult(call.svc.timerItem(timer)), nil, nil
+	item := call.svc.timerItem(timer)
+	item.Hint = call.svc.noPhoneHint(ctx, call.userID, call.workspace)
+	return compactVoiceResult(item), nil, nil
 }
 
 func voiceToolTimerList(ctx context.Context, call *voiceToolCall, _ json.RawMessage) (string, *Proposal, error) {

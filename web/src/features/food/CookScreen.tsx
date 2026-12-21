@@ -178,6 +178,9 @@ export function CookScreen({
   const cancelServerTimer = useCancelFoodTimer();
   const alarm = useFoodTimerPhone(workspaceId);
   const [alarmOpen, setAlarmOpen] = useState(false);
+  // The phone question opens by itself once per cooking; then the button stays.
+  const alarmAsked = useRef(false);
+  const noPhone = alarm.data?.available === true && !alarm.data.selected;
   const stopped = useRef(new Set<string>());
   // Local ids stopped before the server answered with its id.
   const droppedEarly = useRef(new Set<number>());
@@ -384,6 +387,10 @@ export function CookScreen({
     idRef.current += 1;
     setTimers((current) => [...current, { id, label: match.label, seconds: match.seconds, endsAt: Date.now() + match.seconds * 1000, fired: false }]);
     void keepTimer(id, data ? `${data.title}: ${match.label}` : match.label, match.seconds);
+    if (noPhone && !alarmAsked.current) {
+      alarmAsked.current = true;
+      setAlarmOpen(true);
+    }
   }
 
   async function keepTimer(id: number, label: string, seconds: number) {
@@ -617,10 +624,10 @@ export function CookScreen({
             </ul>
           )}
 
-          {timers.length > 0 && alarm.data?.available && !alarm.data.selected && alarm.data.selected_speakers.length === 0 && (
+          {timers.length > 0 && noPhone && (
             <p className="food-cook__banner">
               <Button size="s" onClick={() => setAlarmOpen(true)}>
-                Выбрать, где звонить
+                Выбрать свой телефон
               </Button>
             </p>
           )}
@@ -680,7 +687,7 @@ export function CookScreen({
       )}
 
       {alarmOpen && (
-        <Sheet title="Где звонить" onClose={() => setAlarmOpen(false)}>
+        <Sheet title="Какой у вас телефон?" onClose={() => setAlarmOpen(false)}>
           <TimerAlarmSettings workspaceId={workspaceId} />
         </Sheet>
       )}

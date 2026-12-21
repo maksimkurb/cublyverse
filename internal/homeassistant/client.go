@@ -120,6 +120,12 @@ func (c *Client) Announce(ctx context.Context, entityIDs []string, message strin
 		map[string]any{"entity_id": entityIDs, "message": message}, nil)
 }
 
+// Publish sends an MQTT message through Home Assistant's broker connection.
+func (c *Client) Publish(ctx context.Context, topic, payload string) error {
+	return c.do(ctx, http.MethodPost, "/api/services/mqtt/publish",
+		map[string]any{"topic": topic, "payload": payload}, nil)
+}
+
 // Alarm is what rings on the phone.
 type Alarm struct {
 	Title string

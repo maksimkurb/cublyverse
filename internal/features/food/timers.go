@@ -45,6 +45,7 @@ type TimerPhones interface {
 	Ring(ctx context.Context, service, platform string, alarm homeassistant.Alarm) error
 	Speakers(ctx context.Context) ([]homeassistant.Speaker, error)
 	Announce(ctx context.Context, entityIDs []string, message string) error
+	Publish(ctx context.Context, topic, payload string) error
 }
 
 // WithTimerPhones connects Home Assistant for the members of one space: the
@@ -124,6 +125,7 @@ func (s *Service) StartTimer(ctx context.Context, userID, workspaceID, label str
 	if err != nil {
 		return Timer{}, fmt.Errorf("create timer: %w", err)
 	}
+	s.scheduleDeviceSync(workspaceID, "")
 	return timerFromRow(row), nil
 }
 
@@ -161,10 +163,26 @@ func (s *Service) CancelTimer(ctx context.Context, userID, workspaceID, timerID 
 	if err != nil {
 		return invalid("Такого таймера нет.")
 	}
-	if _, err := s.st.Queries().CancelFoodTimer(ctx, db.CancelFoodTimerParams{ID: id, WorkspaceID: ws}); err != nil {
+	cancelled, err := s.st.Queries().CancelFoodTimer(ctx, db.CancelFoodTimerParams{ID: id, WorkspaceID: ws})
+	if err != nil {
 		return fmt.Errorf("cancel timer: %w", err)
 	}
+	if cancelled > 0 {
+		s.scheduleDeviceSync(workspaceID, workspace.FormatID(id))
+	}
 	return nil
+}
+
+// noPhoneHint is what the assistant passes on after starting a timer for a
+// member who has not picked a phone yet; empty when nothing is missing.
+func (s *Service) noPhoneHint(ctx context.Context, userID, workspaceID string) string {
+	if !s.phonesAllowed(workspaceID) {
+		return ""
+	}
+	if phone, err := s.timerPhone(ctx, userID, workspaceID); err != nil || phone != nil {
+		return ""
+	}
+	return "Телефон не выбран, на него таймер не позвонит. Выбрать: настройки «Покушать» → «Сигналы таймера»."
 }
 
 // phonesAllowed reports whether the space may use Home Assistant.
@@ -359,6 +377,7 @@ func (s *Service) RingDueTimers(ctx context.Context) error {
 		return fmt.Errorf("claim due timers: %w", err)
 	}
 	for _, row := range rows {
+		s.holdDevice(workspace.FormatID(row.ID))
 		if now.Sub(row.EndsAt) > timerStale {
 			continue
 		}
@@ -443,6 +462,7 @@ func (j *timersJob) Run(ctx context.Context) error {
 			if err := j.service.RingDueTimers(ctx); err != nil && ctx.Err() == nil {
 				j.logger.ErrorContext(ctx, "food timers failed", slog.String("error", err.Error()))
 			}
+			j.service.handOverDevice(ctx)
 		case <-cleanup.C:
 			if _, err := j.service.st.Queries().DeleteOldFoodTimers(ctx, j.service.now().Add(-timerKeep)); err != nil && ctx.Err() == nil {
 				j.logger.WarnContext(ctx, "delete old timers failed", slog.String("error", err.Error()))

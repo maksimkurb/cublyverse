@@ -159,7 +159,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 			AgentName: cfg.LiveKit.AgentNameOrDefault(),
 		}))
 	if ha := homeassistant.New(cfg.Food.HomeAssistantURL, cfg.Food.HomeAssistantToken); ha != nil && cfg.Food.HomeAssistantSpaceID != "" {
-		foodOpts = append(foodOpts, food.WithTimerPhones(ha, cfg.Food.HomeAssistantSpaceID))
+		foodOpts = append(foodOpts, food.WithTimerPhones(ha, cfg.Food.HomeAssistantSpaceID), food.WithTimerDevice(cfg.Food.HomeAssistantTimerTopic))
 		logger.Info("food timers ring phones through Home Assistant")
 	}
 	for _, opt := range foodOpts {

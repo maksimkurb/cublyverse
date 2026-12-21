@@ -1234,6 +1234,7 @@ type foodTimerItem struct {
 	Label       string `json:"label" jsonschema:"подпись"`
 	SecondsLeft int    `json:"seconds_left" jsonschema:"сколько секунд осталось"`
 	Rung        bool   `json:"rung" jsonschema:"уже сработал"`
+	Hint        string `json:"hint,omitempty" jsonschema:"что сказать пользователю"`
 }
 
 type foodTimerListOutput struct {
@@ -1267,7 +1268,9 @@ func (f *Feature) mcpTimerStart(ctx context.Context, _ *mcp.CallToolRequest, in 
 	if err != nil {
 		return nil, foodTimerItem{}, foodMCPError(err)
 	}
-	return nil, f.service.timerItem(timer), nil
+	item := f.service.timerItem(timer)
+	item.Hint = f.service.noPhoneHint(ctx, user, ws)
+	return nil, item, nil
 }
 
 func (f *Feature) mcpTimerList(ctx context.Context, _ *mcp.CallToolRequest, in foodSpace) (*mcp.CallToolResult, foodTimerListOutput, error) {

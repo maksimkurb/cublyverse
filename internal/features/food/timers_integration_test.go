@@ -33,27 +33,30 @@ func (f fakePhones) Announce(_ context.Context, _ []string, message string) erro
 	return nil
 }
 
-func (f fakePhones) Publish(_ context.Context, topic, payload string) error {
-	f.published <- topic + " " + payload
+func (f fakePhones) StartTimer(_ context.Context, list, name string, d time.Duration) (string, error) {
+	f.published <- "start " + list + " " + name + " " + d.String()
+	return "ha-" + name, nil
+}
+
+func (f fakePhones) StopTimer(_ context.Context, list, id string) error {
+	f.published <- "stop " + list + " " + id
 	return nil
 }
 
-func TestSpeakerCountsTheNearestTimer(t *testing.T) {
+func TestSpeakerCountsEveryTimer(t *testing.T) {
 	f := newOwnFixture(t)
 	ctx := context.Background()
-	now := time.Now()
 	ha := fakePhones{rung: make(chan homeassistant.Alarm, 4), announced: make(chan string, 4), published: make(chan string, 8)}
-	svc := food.New(f.st, f.workspaces, food.WithClock(func() time.Time { return now }),
-		food.WithTimerPhones(ha, f.space), food.WithTimerDevice("cgs2/"))
-	expect := func(payload string) {
+	svc := food.New(f.st, f.workspaces, food.WithTimerPhones(ha, f.space), food.WithTimerList("timer_list.kitchen"))
+	expect := func(want string) {
 		t.Helper()
 		select {
 		case got := <-ha.published:
-			if got != "cgs2/timer/set "+payload {
-				t.Fatalf("published %q, want %q", got, payload)
+			if got != want {
+				t.Fatalf("speaker got %q, want %q", got, want)
 			}
 		case <-time.After(5 * time.Second):
-			t.Fatalf("nothing published, want %q", payload)
+			t.Fatalf("speaker got nothing, want %q", want)
 		}
 	}
 
@@ -61,20 +64,16 @@ func TestSpeakerCountsTheNearestTimer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	expect(`{"action":"start","seconds":3600}`)
-	short, err := svc.StartTimer(ctx, f.owner, f.space, "Паста", 60)
-	if err != nil {
+	expect("start timer_list.kitchen Бульон 1h0m0s")
+	if _, err := svc.StartTimer(ctx, f.owner, f.space, "Паста", 60); err != nil {
 		t.Fatal(err)
 	}
-	expect(`{"action":"start","seconds":60}`)
-	if err := svc.CancelTimer(ctx, f.owner, f.space, short.ID); err != nil {
-		t.Fatal(err)
-	}
-	expect(`{"action":"start","seconds":3600}`)
+	expect("start timer_list.kitchen Паста 1m0s")
+	svc.WaitWidgetSync()
 	if err := svc.CancelTimer(ctx, f.owner, f.space, long.ID); err != nil {
 		t.Fatal(err)
 	}
-	expect(`{"action":"reset"}`)
+	expect("stop timer_list.kitchen ha-Бульон")
 }
 
 func TestTimersRingThePickedPhone(t *testing.T) {

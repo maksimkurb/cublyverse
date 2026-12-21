@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 )
 
 func TestPhonesAndRing(t *testing.T) {
@@ -28,6 +29,10 @@ func TestPhonesAndRing(t *testing.T) {
 		_ = json.NewDecoder(r.Body).Decode(&body)
 		body["path"] = r.URL.Path
 		sent = append(sent, body)
+		if r.URL.Path == "/api/services/timer_list/create_timer" {
+			_, _ = w.Write([]byte(`{"service_response":{"timer_list.kitchen":{"timer_id":"T1"}}}`))
+			return
+		}
 		_, _ = w.Write([]byte(`[]`))
 	}))
 	defer srv.Close()
@@ -45,6 +50,16 @@ func TestPhonesAndRing(t *testing.T) {
 	}
 	if err := c.Announce(ctx, []string{speakers[0].EntityID}, "Готово"); err != nil || sent[0]["path"] != "/api/services/assist_satellite/announce" {
 		t.Fatalf("Announce() sent %+v, %v", sent, err)
+	}
+
+	sent = nil
+	id, err := c.StartTimer(ctx, "timer_list.kitchen", "Паста", 3725*time.Second)
+	if err != nil || id != "T1" || sent[0]["duration"] != "01:02:05" {
+		t.Fatalf("StartTimer() = %q, %v, sent %+v", id, err, sent)
+	}
+	sent = nil
+	if err := c.StopTimer(ctx, "timer_list.kitchen", id); err != nil || len(sent) != 2 || sent[1]["path"] != "/api/services/timer_list/remove_timer" {
+		t.Fatalf("StopTimer() sent %+v, %v", sent, err)
 	}
 
 	tests := []struct {

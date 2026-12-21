@@ -28,10 +28,11 @@ func (q *Queries) AddFoodTimerSpeaker(ctx context.Context, arg AddFoodTimerSpeak
 	return err
 }
 
-const cancelFoodTimer = `-- name: CancelFoodTimer :execrows
+const cancelFoodTimer = `-- name: CancelFoodTimer :many
 UPDATE food_timers
 SET cancelled_at = now()
 WHERE id = $1 AND workspace_id = $2 AND cancelled_at IS NULL
+RETURNING speaker_timer_id
 `
 
 type CancelFoodTimerParams struct {
@@ -40,19 +41,31 @@ type CancelFoodTimerParams struct {
 }
 
 // Stops a running timer and dismisses a rung one.
-func (q *Queries) CancelFoodTimer(ctx context.Context, arg CancelFoodTimerParams) (int64, error) {
-	result, err := q.db.Exec(ctx, cancelFoodTimer, arg.ID, arg.WorkspaceID)
+func (q *Queries) CancelFoodTimer(ctx context.Context, arg CancelFoodTimerParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, cancelFoodTimer, arg.ID, arg.WorkspaceID)
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
-	return result.RowsAffected(), nil
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var speaker_timer_id string
+		if err := rows.Scan(&speaker_timer_id); err != nil {
+			return nil, err
+		}
+		items = append(items, speaker_timer_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const claimDueFoodTimers = `-- name: ClaimDueFoodTimers :many
 UPDATE food_timers
 SET fired_at = $1::timestamptz
 WHERE fired_at IS NULL AND cancelled_at IS NULL AND ends_at <= $1::timestamptz
-RETURNING id, workspace_id, user_id, label, seconds, ends_at, fired_at, cancelled_at, created_at
+RETURNING id, workspace_id, user_id, label, seconds, ends_at, fired_at, cancelled_at, created_at, speaker_timer_id
 `
 
 // Marks the due timers as rung; one statement, so two replicas never ring the
@@ -76,6 +89,7 @@ func (q *Queries) ClaimDueFoodTimers(ctx context.Context, now time.Time) ([]Food
 			&i.FiredAt,
 			&i.CancelledAt,
 			&i.CreatedAt,
+			&i.SpeakerTimerID,
 		); err != nil {
 			return nil, err
 		}
@@ -104,7 +118,7 @@ const createFoodTimer = `-- name: CreateFoodTimer :one
 
 INSERT INTO food_timers (workspace_id, user_id, label, seconds, ends_at)
 VALUES ($1, $2, $3, $4, $5)
-RETURNING id, workspace_id, user_id, label, seconds, ends_at, fired_at, cancelled_at, created_at
+RETURNING id, workspace_id, user_id, label, seconds, ends_at, fired_at, cancelled_at, created_at, speaker_timer_id
 `
 
 type CreateFoodTimerParams struct {
@@ -135,6 +149,7 @@ func (q *Queries) CreateFoodTimer(ctx context.Context, arg CreateFoodTimerParams
 		&i.FiredAt,
 		&i.CancelledAt,
 		&i.CreatedAt,
+		&i.SpeakerTimerID,
 	)
 	return i, err
 }
@@ -228,7 +243,7 @@ func (q *Queries) ListFoodTimerSpeakers(ctx context.Context, workspaceID pgtype.
 }
 
 const listFoodTimers = `-- name: ListFoodTimers :many
-SELECT id, workspace_id, user_id, label, seconds, ends_at, fired_at, cancelled_at, created_at
+SELECT id, workspace_id, user_id, label, seconds, ends_at, fired_at, cancelled_at, created_at, speaker_timer_id
 FROM food_timers
 WHERE workspace_id = $1
   AND cancelled_at IS NULL
@@ -262,6 +277,7 @@ func (q *Queries) ListFoodTimers(ctx context.Context, arg ListFoodTimersParams) 
 			&i.FiredAt,
 			&i.CancelledAt,
 			&i.CreatedAt,
+			&i.SpeakerTimerID,
 		); err != nil {
 			return nil, err
 		}
@@ -271,6 +287,25 @@ func (q *Queries) ListFoodTimers(ctx context.Context, arg ListFoodTimersParams) 
 		return nil, err
 	}
 	return items, nil
+}
+
+const setFoodTimerSpeakerID = `-- name: SetFoodTimerSpeakerID :one
+UPDATE food_timers
+SET speaker_timer_id = $2
+WHERE id = $1
+RETURNING cancelled_at
+`
+
+type SetFoodTimerSpeakerIDParams struct {
+	ID             pgtype.UUID `json:"id"`
+	SpeakerTimerID string      `json:"speaker_timer_id"`
+}
+
+func (q *Queries) SetFoodTimerSpeakerID(ctx context.Context, arg SetFoodTimerSpeakerIDParams) (pgtype.Timestamptz, error) {
+	row := q.db.QueryRow(ctx, setFoodTimerSpeakerID, arg.ID, arg.SpeakerTimerID)
+	var cancelled_at pgtype.Timestamptz
+	err := row.Scan(&cancelled_at)
+	return cancelled_at, err
 }
 
 const upsertFoodTimerPhone = `-- name: UpsertFoodTimerPhone :exec

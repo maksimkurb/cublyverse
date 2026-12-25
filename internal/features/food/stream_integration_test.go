@@ -607,6 +607,42 @@ func TestStreamKeepalive(t *testing.T) {
 	}
 }
 
+// TestStreamFullQueueOnPresenceTick checks that a client that stopped reading is
+// dropped by the presence tick without blocking the hub for everybody else.
+func TestStreamFullQueueOnPresenceTick(t *testing.T) {
+	cfg := testStreamConfig()
+	cfg.QueueSize = 2
+	cfg.PresenceInterval = 50 * time.Millisecond
+	f := newStreamFixture(t, cfg)
+	stuck, err := f.hub.Subscribe(context.Background(), f.user, f.space, f.monday)
+	if err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(10 * time.Second)
+	for !stuck.Done() {
+		if time.Now().After(deadline) {
+			t.Fatal("a stream with a full queue stayed open")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	opened := make(chan error, 1)
+	go func() {
+		sub, err := f.hub.Subscribe(context.Background(), f.user2, f.space, f.monday)
+		if err == nil {
+			sub.Close()
+		}
+		opened <- err
+	}()
+	select {
+	case err := <-opened:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the hub is blocked after dropping a stuck stream")
+	}
+}
+
 // TestStreamSessionExpiryCloses checks that a dead session (expired or
 // revoked) closes the stream on the next keepalive, so the client refreshes
 // its token and reconnects.
@@ -622,7 +658,7 @@ func TestStreamSessionExpiryCloses(t *testing.T) {
 	if w, _ := nextFrame(t, sub, 5*time.Second); w.Type != "snapshot" {
 		t.Fatalf("first frame = %q, want snapshot", w.Type)
 	}
-	sub.SessionCheck = func(context.Context) bool { return false }
+	sub.SetSessionCheck(func(context.Context) bool { return false })
 	if !closedWithin(sub, 5*time.Second) {
 		t.Fatal("stream stayed open with an expired session")
 	}

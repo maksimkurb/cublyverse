@@ -67,6 +67,14 @@ WHERE id = sqlc.arg(id)
   AND workspace_id = sqlc.arg(workspace_id)
 RETURNING *;
 
+-- name: LockCraftWishlistItem :one
+-- Serialises changes that also move stock: the second «Куплено» waits here and
+-- then reads the status the first one stored.
+SELECT id FROM craft_wishlist_items
+WHERE id = $1
+  AND workspace_id = $2
+FOR UPDATE;
+
 -- name: SetCraftWishlistStatus :one
 UPDATE craft_wishlist_items
 SET status     = $3,

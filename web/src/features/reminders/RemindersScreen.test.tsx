@@ -6,14 +6,14 @@ import { makeFakeHost } from "../../test/fakeHost";
 import { makeReminder } from "../../test/fixtures";
 import { renderWithHost } from "../../test/render";
 import RemindersScreen from "./RemindersScreen";
-import { useCompleteReminder, useRemindersQuery, useUpdateReminder } from "./data";
+import { useCompleteReminder, useRemindersQuery, useSetReminderEnabled } from "./data";
 
 vi.mock("./data", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./data")>();
   return {
     ...actual,
     useRemindersQuery: vi.fn(),
-    useUpdateReminder: vi.fn(),
+    useSetReminderEnabled: vi.fn(),
     useCompleteReminder: vi.fn(),
   };
 });
@@ -47,7 +47,7 @@ vi.mock("../../auth/AuthProvider", async (importOriginal) => {
 });
 
 const queryMock = vi.mocked(useRemindersQuery);
-const updateMock = vi.mocked(useUpdateReminder);
+const updateMock = vi.mocked(useSetReminderEnabled);
 const completeMock = vi.mocked(useCompleteReminder);
 
 function queryResult(overrides: Record<string, unknown>) {
@@ -76,7 +76,7 @@ beforeEach(() => {
   } as unknown as ReturnType<typeof useCompleteReminder>);
   updateMock.mockReturnValue({
     mutateAsync: vi.fn().mockResolvedValue(undefined),
-  } as unknown as ReturnType<typeof useUpdateReminder>);
+  } as unknown as ReturnType<typeof useSetReminderEnabled>);
 });
 
 describe("RemindersScreen", () => {
@@ -173,7 +173,7 @@ describe("RemindersScreen", () => {
   it("rolls the switch back and shows an alert when the update fails", async () => {
     queryMock.mockReturnValue(queryResult({ data: [makeReminder({ enabled: true })] }));
     const mutateAsync = vi.fn().mockRejectedValue({ code: "internal", message: "Сервер упал" });
-    updateMock.mockReturnValue({ mutateAsync } as unknown as ReturnType<typeof useUpdateReminder>);
+    updateMock.mockReturnValue({ mutateAsync } as unknown as ReturnType<typeof useSetReminderEnabled>);
     const host = renderScreen();
 
     const control = screen.getByRole("switch");
@@ -188,7 +188,7 @@ describe("RemindersScreen", () => {
     );
     expect(control).toBeChecked();
     expect(mutateAsync).toHaveBeenCalledWith(
-      expect.objectContaining({ body: expect.objectContaining({ enabled: false }) }),
+      expect.objectContaining({ body: { enabled: false } }),
     );
   });
 

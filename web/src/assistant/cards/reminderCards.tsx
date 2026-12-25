@@ -4,7 +4,7 @@ import { useState } from "react";
 
 import type { Reminder } from "../../api/client";
 import { describeApiError } from "../../api/errors";
-import { toggleBody, useRemindersQuery, useUpdateReminder } from "../../features/reminders/data";
+import { useRemindersQuery, useSetReminderEnabled } from "../../features/reminders/data";
 import { describeSchedule, formatDateTime } from "../../features/reminders/format";
 import { useHost } from "../../host/HostContext";
 import { IconBell, IconCheck } from "../../ui/icons";
@@ -77,7 +77,7 @@ function ReminderBody({ reminder, title }: { reminder: ReminderView; title: stri
   const go = useCardNavigate();
   const host = useHost();
   const list = useRemindersQuery(reminder.spaceId);
-  const update = useUpdateReminder();
+  const update = useSetReminderEnabled();
   const [enabled, setEnabled] = useState(reminder.enabled);
   const [busy, setBusy] = useState(false);
   const source: Reminder | undefined = list.data?.find((r) => r.id === reminder.id);
@@ -89,7 +89,7 @@ function ReminderBody({ reminder, title }: { reminder: ReminderView; title: stri
     }
     setBusy(true);
     try {
-      await update.mutateAsync({ params: { path: { id: reminder.id } }, body: toggleBody(source, !enabled) });
+      await update.mutateAsync({ params: { path: { id: reminder.id } }, body: { enabled: !enabled } });
       setEnabled(!enabled);
       host.haptic("success");
     } catch (cause) {

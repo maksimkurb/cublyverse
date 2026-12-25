@@ -393,6 +393,12 @@ func (s *Service) RemoveMember(ctx context.Context, userID, workspaceID, memberI
 		return ErrUserNotFound
 	}
 	return s.st.InTx(ctx, func(q *db.Queries) error {
+		if _, err := q.LockWorkspace(ctx, wid); err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return ErrNotFound
+			}
+			return fmt.Errorf("lock workspace: %w", err)
+		}
 		n, err := q.CountWorkspaceMembers(ctx, wid)
 		if err != nil {
 			return fmt.Errorf("count members: %w", err)

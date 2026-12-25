@@ -117,6 +117,38 @@ func TestWorkspaceMembershipIsolation(t *testing.T) {
 	}
 }
 
+// TestLastMembersLeaveTogether checks that two members leaving at the same
+// moment cannot leave a space nobody can open.
+func TestLastMembersLeaveTogether(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	first, second := e.user(t, "first", "first@example.com"), e.user(t, "second", "second@example.com")
+	for range 10 {
+		space, err := e.workspaces.Create(ctx, first, workspace.AppWarehouse, "Общий")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := e.workspaces.AddMember(ctx, first, space.ID, second); err != nil {
+			t.Fatal(err)
+		}
+		errs := make(chan error, 2)
+		for _, user := range []string{first, second} {
+			go func() { errs <- e.workspaces.RemoveMember(ctx, user, space.ID, user) }()
+		}
+		refused := 0
+		for range 2 {
+			if err := <-errs; errors.Is(err, workspace.ErrLastMember) {
+				refused++
+			} else if err != nil {
+				t.Fatalf("RemoveMember: %v", err)
+			}
+		}
+		if refused != 1 {
+			t.Fatalf("refused = %d, want exactly one member kept", refused)
+		}
+	}
+}
+
 func TestInventoryAdjustAndLink(t *testing.T) {
 	e := newEnv(t)
 	ctx := context.Background()

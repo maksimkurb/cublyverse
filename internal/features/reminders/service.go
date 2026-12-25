@@ -243,6 +243,8 @@ type API interface {
 	Get(ctx context.Context, principalID, id string) (Reminder, error)
 	// Update replaces the whole rule of a reminder.
 	Update(ctx context.Context, principalID, id string, input Input) (Reminder, error)
+	// SetEnabled switches a reminder on or off and keeps the rest of the rule.
+	SetEnabled(ctx context.Context, principalID, id string, enabled bool) (Reminder, error)
 	// Delete removes a reminder and its occurrences.
 	Delete(ctx context.Context, principalID, id string) error
 	// Complete confirms the pending occurrence of a reminder.
@@ -472,35 +474,9 @@ func (s *Service) Update(ctx context.Context, principalID, id string, input Inpu
 				return err
 			}
 		}
-		row, err := q.UpdateReminder(ctx, db.UpdateReminderParams{
-			WorkspaceID:       spaceID,
-			ID:                reminderID,
-			UserID:            userID,
-			Message:           rule.message,
-			Timezone:          rule.timezone,
-			ScheduleKind:      string(rule.kind),
-			ScheduleDays:      daysToInt16(rule.days),
-			TimeHhmm:          rule.hhmm,
-			RepeatMinutes:     int32(rule.repeatMinutes),
-			Enabled:           rule.enabled,
-			NextDueAt:         timestamp(rule.nextDueAt),
-			IntervalCount:     int32(rule.interval),
-			MonthWeekPosition: optionalInt16(rule.monthWeekPosition),
-			MonthWeekday:      optionalInt16(rule.monthWeekday),
-			StartDate:         dateToPg(rule.startDate),
-			EndKind:           string(rule.end.Kind),
-			EndDate:           dateToPg(rule.end.Date),
-			EndCount:          optionalInt32(rule.end.Count),
-		})
-		if errors.Is(err, pgx.ErrNoRows) {
-			return ErrNotFound
-		}
+		row, err := replaceRule(ctx, q, userID, reminderID, spaceID, rule)
 		if err != nil {
-			return fmt.Errorf("update reminder: %w", err)
-		}
-		// The old message must not repeat: the user asked for another rule.
-		if _, err := q.CancelActiveOccurrence(ctx, reminderID); err != nil {
-			return fmt.Errorf("cancel active occurrence: %w", err)
+			return err
 		}
 		updated = row
 
@@ -526,6 +502,80 @@ func (s *Service) Update(ctx context.Context, principalID, id string, input Inpu
 	reminder := reminderFromRow(updated, nil)
 	reminder.Recipients = recipients
 	return reminder, nil
+}
+
+// replaceRule stores a whole rule and cancels the pending occurrence.
+func replaceRule(ctx context.Context, q *db.Queries, userID, reminderID, spaceID pgtype.UUID, rule rule) (db.Reminder, error) {
+	row, err := q.UpdateReminder(ctx, db.UpdateReminderParams{
+		WorkspaceID:       spaceID,
+		ID:                reminderID,
+		UserID:            userID,
+		Message:           rule.message,
+		Timezone:          rule.timezone,
+		ScheduleKind:      string(rule.kind),
+		ScheduleDays:      daysToInt16(rule.days),
+		TimeHhmm:          rule.hhmm,
+		RepeatMinutes:     int32(rule.repeatMinutes),
+		Enabled:           rule.enabled,
+		NextDueAt:         timestamp(rule.nextDueAt),
+		IntervalCount:     int32(rule.interval),
+		MonthWeekPosition: optionalInt16(rule.monthWeekPosition),
+		MonthWeekday:      optionalInt16(rule.monthWeekday),
+		StartDate:         dateToPg(rule.startDate),
+		EndKind:           string(rule.end.Kind),
+		EndDate:           dateToPg(rule.end.Date),
+		EndCount:          optionalInt32(rule.end.Count),
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return db.Reminder{}, ErrNotFound
+	}
+	if err != nil {
+		return db.Reminder{}, fmt.Errorf("update reminder: %w", err)
+	}
+	// The old message must not repeat: the user asked for another rule.
+	if _, err := q.CancelActiveOccurrence(ctx, reminderID); err != nil {
+		return db.Reminder{}, fmt.Errorf("cancel active occurrence: %w", err)
+	}
+	return row, nil
+}
+
+// SetEnabled switches a reminder on or off. It works on the stored rule under a
+// row lock, so a client with an old copy of the reminder cannot overwrite an
+// edit made elsewhere. The consequences are those of Update; asking for the
+// state the reminder already has changes nothing.
+func (s *Service) SetEnabled(ctx context.Context, principalID, id string, enabled bool) (Reminder, error) {
+	userID, err := parsePrincipal(principalID)
+	if err != nil {
+		return Reminder{}, err
+	}
+	reminderID, err := parseReminderID(id)
+	if err != nil {
+		return Reminder{}, err
+	}
+	err = s.st.InTx(ctx, func(q *db.Queries) error {
+		current, err := q.LockReminder(ctx, db.LockReminderParams{ID: reminderID, UserID: userID})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return fmt.Errorf("lock reminder: %w", err)
+		}
+		if current.Enabled == enabled {
+			return nil
+		}
+		input := inputFromReminder(reminderFromRow(current, nil))
+		input.Enabled = enabled
+		rule, err := s.normalize(input)
+		if err != nil {
+			return err
+		}
+		_, err = replaceRule(ctx, q, userID, reminderID, current.WorkspaceID, rule)
+		return err
+	})
+	if err != nil {
+		return Reminder{}, err
+	}
+	return s.Get(ctx, principalID, id)
 }
 
 // Delete removes a reminder; its occurrences go with it through the foreign key.

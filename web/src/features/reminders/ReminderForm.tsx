@@ -4,6 +4,7 @@ import { describeApiError } from "../../api/errors";
 import { useHost } from "../../host/HostContext";
 import { Button, Notice, Segmented, SelectField, Switch, TextAreaField, TextField } from "../../ui/controls";
 import { IconClose } from "../../ui/icons";
+import { Kubi } from "../../ui/kubi/Kubi";
 import { formatMonthDays, parseMonthDays } from "./monthDays";
 import {
   CUSTOM_UNITS,
@@ -14,6 +15,9 @@ import {
   positionOptions,
   presetOf,
   presetOptions,
+  summarizeForm,
+  MAX_INTERVAL,
+  MIN_INTERVAL,
   type ReminderFormValues,
   type ReminderPreset,
   type SavePlan,
@@ -145,6 +149,21 @@ export function ReminderForm({ mode, initial, timezone, onSave, onDelete }: Remi
     setValues((current) => ({ ...current, monthMode: next }));
   }
 
+  /**
+   * Any interval or end condition other than the default one is «Своё…», so
+   * the select never names a preset that the values no longer match.
+   */
+  function changeInterval(value: string) {
+    setCustomMode(true);
+    update("interval", value);
+  }
+
+  function stepInterval(delta: number) {
+    host.haptic("selection");
+    const current = Number(values.interval) || MIN_INTERVAL;
+    changeInterval(String(Math.min(MAX_INTERVAL, Math.max(MIN_INTERVAL, current + delta))));
+  }
+
   /** The day grid and the text field edit the same list of days. */
   function toggleMonthDay(day: number) {
     host.haptic("selection");
@@ -199,22 +218,20 @@ export function ReminderForm({ mode, initial, timezone, onSave, onDelete }: Remi
   }
 
   return (
-    <form className="cv-form" onSubmit={handleSubmit} noValidate>
-      {error && (
-        <Notice tone="error" title="Проверьте данные">
-          {error}
-        </Notice>
-      )}
+    <form className="rem-form" onSubmit={handleSubmit} noValidate>
+      <div className="rem-form__head">
+        <TextAreaField
+          label="Что напомнить"
+          placeholder="Например: выпить таблетку"
+          rows={2}
+          maxLength={1500}
+          value={values.text}
+          onChange={(event) => update("text", event.target.value)}
+        />
+        <Kubi app="reminders" mood={values.text.trim() ? "wink" : "listen"} fill={values.text.trim() ? 0.6 : 0.2} size={104} />
+      </div>
 
-      <TextAreaField
-        label="Что напомнить"
-        placeholder="Например: 💊 Выпить таблетку"
-        rows={3}
-        maxLength={1500}
-        value={values.text}
-        onChange={(event) => update("text", event.target.value)}
-      />
-
+      <h3 className="kb-group">Когда</h3>
       <section className="reminder-form__times" aria-label="Время напоминания">
         {values.times.map((time, index) => (
           <div className="reminder-form__time-row" key={index}>
@@ -250,6 +267,7 @@ export function ReminderForm({ mode, initial, timezone, onSave, onDelete }: Remi
         onChange={(event) => changeStartDate(event.target.value)}
       />
 
+      <h3 className="kb-group">Повторять</h3>
       <SelectField label="Повтор" value={preset} onChange={(event) => choosePreset(event.target.value as ReminderPreset)}>
         {presetOptions(values).map((option) => (
           <option value={option.value} key={option.value}>
@@ -257,31 +275,6 @@ export function ReminderForm({ mode, initial, timezone, onSave, onDelete }: Remi
           </option>
         ))}
       </SelectField>
-
-      {custom && (
-        <section className="reminder-form__custom" aria-label="Своё расписание">
-          <div className="reminder-form__interval">
-            <TextField
-              type="number"
-              mono
-              min={1}
-              max={1000}
-              label="Каждые"
-              value={values.interval}
-              onChange={(event) => update("interval", event.target.value)}
-            />
-            <SelectField
-              label="Единица"
-              value={values.scheduleKind}
-              onChange={(event) => update("scheduleKind", event.target.value as ReminderFormValues["scheduleKind"])}
-            >
-              {CUSTOM_UNITS.map((unit) => (
-                <option value={unit.value} key={unit.value}>
-                  {unit.label}
-                </option>
-              ))}
-            </SelectField>
-          </div>
 
           {values.scheduleKind === "weekly" && (
             <div className="weekdays" role="group" aria-label="Дни недели">
@@ -302,6 +295,45 @@ export function ReminderForm({ mode, initial, timezone, onSave, onDelete }: Remi
             </div>
           )}
 
+      {values.scheduleKind !== "once" && (
+        <div className="reminder-form__interval">
+          <button
+            type="button"
+            className="rem-form__step"
+            aria-label="Уменьшить интервал"
+            disabled={Number(values.interval) <= MIN_INTERVAL}
+            onClick={() => stepInterval(-1)}
+          >
+            −
+          </button>
+          <TextField
+            type="number"
+            mono
+            min={MIN_INTERVAL}
+            max={MAX_INTERVAL}
+            label="Каждые"
+            value={values.interval}
+            onChange={(event) => changeInterval(event.target.value)}
+          />
+          <button type="button" className="rem-form__step" aria-label="Увеличить интервал" onClick={() => stepInterval(1)}>
+            +
+          </button>
+        </div>
+      )}
+
+      {custom && (
+        <section className="reminder-form__custom" aria-label="Своё расписание">
+          <SelectField
+            label="Единица"
+            value={values.scheduleKind}
+            onChange={(event) => update("scheduleKind", event.target.value as ReminderFormValues["scheduleKind"])}
+          >
+            {CUSTOM_UNITS.map((unit) => (
+              <option value={unit.value} key={unit.value}>
+                {unit.label}
+              </option>
+            ))}
+          </SelectField>
           {values.scheduleKind === "monthly" && (
             <>
               <Segmented
@@ -368,10 +400,18 @@ export function ReminderForm({ mode, initial, timezone, onSave, onDelete }: Remi
             </>
           )}
 
+        </section>
+      )}
+
+      {values.scheduleKind !== "once" && (
+        <>
           <SelectField
             label="Окончание"
             value={values.endKind}
-            onChange={(event) => update("endKind", event.target.value as ReminderFormValues["endKind"])}
+            onChange={(event) => {
+              setCustomMode(true);
+              update("endKind", event.target.value as ReminderFormValues["endKind"]);
+            }}
           >
             {END_KINDS.map((option) => (
               <option value={option.value} key={option.value}>
@@ -399,9 +439,10 @@ export function ReminderForm({ mode, initial, timezone, onSave, onDelete }: Remi
               onChange={(event) => update("endCount", event.target.value)}
             />
           )}
-        </section>
+        </>
       )}
 
+      <h3 className="kb-group">Напоминать, пока не отмечено</h3>
       <TextField
         type="number"
         mono
@@ -418,15 +459,25 @@ export function ReminderForm({ mode, initial, timezone, onSave, onDelete }: Remi
         <Switch aria-label="Включено" checked={values.enabled} onCheckedChange={(checked) => update("enabled", checked)} />
       </div>
 
-      <Button type="submit" variant="primary" block loading={busy}>
-        Сохранить
-      </Button>
-
       {mode === "edit" && onDelete && (
         <Button variant={deleteArmed ? "danger" : "ghost"} block disabled={busy} onClick={handleDelete}>
           {deleteArmed ? "Подтвердить удаление" : "Удалить напоминание"}
         </Button>
       )}
+
+      <div className="rem-form__foot">
+        {error && (
+          <Notice tone="error" title="Проверьте данные">
+            {error}
+          </Notice>
+        )}
+        <p className="rem-form__summary" data-testid="schedule-summary">
+          {summarizeForm(values, timezone)}
+        </p>
+        <Button type="submit" variant="primary" block loading={busy}>
+          Сохранить
+        </Button>
+      </div>
     </form>
   );
 }

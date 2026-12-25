@@ -47,6 +47,10 @@ html:root {
   --kb-bg: #ffffff;
   --kb-bad: #b42318;
   --kb-warn: #9c4508;
+  --kb-head: #bcc6ff;
+  --kb-a: #3242c4;
+  --kb-at: #3242c4;
+  --kb-soft: #e9ebff;
 
   /* Mobile nav: 54px items_row + 8px padding (+ safe area folded in below). */
   --kb-nav-h: calc(62px + env(safe-area-inset-bottom));
@@ -63,6 +67,10 @@ html:root[data-theme="dark"] {
   --kb-bg: #13151f;
   --kb-bad: #ff9c8f;
   --kb-warn: #ffc07a;
+  --kb-head: #2b3276;
+  --kb-a: #5566ee;
+  --kb-at: #a9b4ff;
+  --kb-soft: #242a55;
 }
 
 /* Per-app header/accent colours (light). */
@@ -115,4 +123,11 @@ html:root[data-theme="dark"][data-app="profile"] {
   --kb-a: #7a4be0;
   --kb-at: #c9b2ff;
   --kb-soft: #2d2150;
+}
+
+/* Numbers line up without a separate monospace face. */
+html:root .cv-mono,
+html:root .cv-input--mono {
+  font-family: var(--font-text);
+  font-variant-numeric: tabular-nums;
 }

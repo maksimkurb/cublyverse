@@ -39,8 +39,8 @@ export function appOfRoute(route: string): string {
 /**
  * Frame of every signed-in screen: the brand, the section navigation (a bottom
  * bar on a phone, a sidebar on a wide screen) and the screen itself. The shell
- * carries the 2px accent bar and the accent of the open mini-app; the shared
- * voice FAB sits in the corner on every section.
+ * carries the accent of the open mini-app; the shared bottom bar (ui/fabs.tsx)
+ * sits above the navigation.
  */
 export function AppShell({ route, children }: { route: string; children: ReactNode }) {
   const current = route === "/" ? homeRoute : route;
@@ -57,7 +57,6 @@ export function AppShell({ route, children }: { route: string; children: ReactNo
 
   return (
     <div className="cv-shell" data-app={app}>
-      <div className="cv-accent-bar" aria-hidden="true" />
       <header className="cv-shell__brand">
         <Logo />
         <span className="cv-wordmark">cublyverse</span>
@@ -84,7 +83,6 @@ export function AppShell({ route, children }: { route: string; children: ReactNo
       </nav>
 
       <main className="cv-shell__main">{children}</main>
-
     </div>
   );
 }

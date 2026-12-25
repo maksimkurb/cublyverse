@@ -9,6 +9,7 @@ import {
   validateForm,
   validationMessages,
   type ReminderFormValues,
+  summarizeForm,
 } from "./form";
 import { makeReminder } from "../../test/fixtures";
 
@@ -274,5 +275,23 @@ describe("form values", () => {
     expect(form.monthMode).toBe("weekday");
     expect(form.monthWeekPosition).toBe(2);
     expect(form.monthWeekday).toBe(2);
+  });
+});
+
+describe("summarizeForm", () => {
+  const base = { ...emptyFormValues(), startDate: "2026-01-05", weekdays: [1, 3] };
+
+  it("states the repeat interval before the text is typed", () => {
+    expect(summarizeForm({ ...base, interval: "2" })).toBe("Каждые 2 недели по пн, ср в 09:00 · с 5 января");
+  });
+
+  it("lists every extra time", () => {
+    expect(summarizeForm({ ...base, times: ["08:00", "20:00"] })).toBe(
+      "Каждую неделю по пн, ср в 08:00, также в 20:00 · с 5 января",
+    );
+  });
+
+  it("shows what is wrong with an incomplete schedule", () => {
+    expect(summarizeForm({ ...base, weekdays: [] })).toBe("Укажите хотя бы один день недели");
   });
 });

@@ -194,26 +194,6 @@ export function describeSchedule(reminder: Reminder, zone: string = browserTimez
   return description + endDescription(reminder);
 }
 
-/** Short label used by the list chips for kinds without a day grid. */
-export function scheduleChipLabel(reminder: Reminder): string {
-  switch (reminder.schedule_kind) {
-    case "once":
-      return "Один раз";
-    case "daily":
-      return reminder.interval === 1 ? "Каждый день" : `Каждые ${reminder.interval} дн.`;
-    case "yearly":
-      return "Каждый год";
-    case "monthly":
-      if (reminder.month_week_position !== null && reminder.month_week_position !== undefined) {
-        const position = reminder.month_week_position === -1 ? "Последний" : `${reminder.month_week_position}-й`;
-        return `${position} ${WEEKDAY_LABELS[(reminder.month_weekday ?? 1) - 1]}`;
-      }
-      return "";
-    default:
-      return "";
-  }
-}
-
 function formatParts(date: Date, timezone: string): string | null {
   try {
     const formatter = new Intl.DateTimeFormat("ru-RU", {

@@ -6,7 +6,6 @@ import {
   formatDateTime,
   reminderScheduleLine,
   reminderStatusLine,
-  scheduleChipLabel,
 } from "./format";
 import { makeReminder } from "../../test/fixtures";
 
@@ -85,14 +84,6 @@ describe("describeSchedule", () => {
     expect(
       describeSchedule(makeReminder({ end_kind: "count", end_count: 3 })),
     ).toBe("каждую неделю по пн, ср, пт в 09:30 (всего 3 раза)");
-  });
-});
-
-describe("scheduleChipLabel", () => {
-  it("labels the kinds without a day grid", () => {
-    expect(scheduleChipLabel(makeReminder({ schedule_kind: "once", schedule_days: [] }))).toBe("Один раз");
-    expect(scheduleChipLabel(makeReminder({ schedule_kind: "daily", schedule_days: [] }))).toBe("Каждый день");
-    expect(scheduleChipLabel(makeReminder({ schedule_kind: "yearly", schedule_days: [] }))).toBe("Каждый год");
   });
 });
 

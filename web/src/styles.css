@@ -5760,41 +5760,43 @@ body:has(.food-voice-fab) .food-recipeview .food-dock {
    ========================================================================== */
 
 :root {
-  --radius: 12px;
-  --radius-card: 16px;
+  --radius: 14px;
+  --radius-card: 18px;
   --border: 1px solid var(--line);
-  --lift: 0 1px 2px rgb(0 0 0 / 4%);
-  --shadow: 0 1px 2px rgb(0 0 0 / 4%);
+  --lift: none;
+  --shadow: none;
 
-  --bg: #f5f5f3;
-  --surface: #ffffff;
-  --surface-2: #ededeb;
-  --surface-3: #dfdfd9;
-  --text: #141518;
-  --muted: #64676e;
-  --line: #e2e2dc;
-  --line-strong: #141518;
-  --line-soft: #deded7;
-  --track: #ededeb;
-  --solid-bg: #141518;
-  --solid-text: #ffffff;
-  --side-bg: #ffffff;
-  --side-text: #141518;
-  --violet-soft: #f3ecff;
-  --violet-ink: #5521b5;
-  --focus: #3b5bdb;
-  --danger: #b42318;
+  /* The older component styles read these; they resolve to the «Живой Куби»
+     palette of kubi/tokens.css, which switches on app and theme. */
+  --bg: var(--kb-bg);
+  --surface: var(--kb-bg);
+  --surface-2: var(--kb-fill);
+  --surface-3: var(--kb-off);
+  --text: var(--kb-ink);
+  --muted: var(--kb-muted);
+  --line: var(--kb-line);
+  --line-strong: var(--kb-ink);
+  --line-soft: var(--kb-line);
+  --track: var(--kb-fill);
+  --solid-bg: var(--kb-ink);
+  --solid-text: var(--kb-bg);
+  --side-bg: var(--kb-head);
+  --side-text: var(--kb-ink);
+  --violet-soft: var(--kb-soft);
+  --violet-ink: var(--kb-at);
+  --focus: var(--kb-at);
+  --danger: var(--kb-bad);
   --backdrop: rgb(8 9 12 / 46%);
-  --amber: #fef3c7;
+  --amber: var(--kb-soft);
   --ok: #067647;
   --ok-soft: #dcfae6;
-  --warn: #b45309;
+  --warn: var(--kb-warn);
   --warn-soft: #fef3c7;
   --danger-soft: #fee4e2;
 
-  --accent: #3b5bdb;
-  --accent-soft: #edf2ff;
-  --accent-ink: #2b44b5;
+  --accent: var(--kb-a);
+  --accent-soft: var(--kb-soft);
+  --accent-ink: var(--kb-at);
   --accent-text: #ffffff;
   --lime: var(--accent);
 
@@ -5806,105 +5808,17 @@ body:has(.food-voice-fab) .food-recipeview .food-dock {
 }
 
 :root[data-theme="dark"] {
-  --bg: #0e0f12;
-  --surface: #16181d;
-  --surface-2: #1f2229;
-  --surface-3: #2b2f38;
-  --text: #f0f1f4;
-  --muted: #9398a3;
-  --line: #262932;
-  --line-strong: #f0f1f4;
-  --line-soft: #262932;
-  --track: #1f2229;
-  --solid-bg: #f0f1f4;
-  --solid-text: #0e0f12;
-  --side-bg: #16181d;
-  --side-text: #f0f1f4;
-  --violet-soft: rgba(167, 139, 250, 0.15);
-  --violet-ink: #ddd6fe;
-  --focus: #a78bfa;
-  --danger: #fda29b;
-  --backdrop: rgb(0 0 0 / 62%);
   --ok: #75e0a7;
   --ok-soft: rgba(23, 178, 106, 0.16);
-  --warn: #fbbf24;
   --warn-soft: rgba(251, 191, 36, 0.14);
   --danger-soft: rgba(240, 68, 56, 0.16);
-}
-
-/* Per-app accents: light */
-:root[data-app="reminders"] {
-  --accent: #3b5bdb;
-  --accent-soft: #edf2ff;
-  --accent-ink: #2b44b5;
-  --accent-text: #ffffff;
-  --lime: var(--accent);
-}
-:root[data-app="food"] {
-  --accent: #c85224;
-  --accent-soft: #fff1eb;
-  --accent-ink: #9e3b15;
-  --accent-text: #ffffff;
-  --lime: var(--accent);
-}
-:root[data-app="craft"] {
-  --accent: #0f766e;
-  --accent-soft: #e6f7f5;
-  --accent-ink: #0b5c56;
-  --accent-text: #ffffff;
-  --lime: var(--accent);
-}
-:root[data-app="profile"] {
-  --accent: #6d28d9;
-  --accent-soft: #f3ecff;
-  --accent-ink: #5521b5;
-  --accent-text: #ffffff;
-  --lime: var(--accent);
-}
-
-/* Per-app accents: dark */
-:root[data-theme="dark"][data-app="reminders"] {
-  --accent: #6b84f8;
-  --accent-soft: rgba(107, 132, 248, 0.14);
-  --accent-ink: #b8c5ff;
-  --accent-text: #0b1024;
-}
-:root[data-theme="dark"][data-app="food"] {
-  --accent: #f07b4f;
-  --accent-soft: rgba(240, 123, 79, 0.14);
-  --accent-ink: #ffbba1;
-  --accent-text: #1c0c05;
-}
-:root[data-theme="dark"][data-app="craft"] {
-  --accent: #2dd4bf;
-  --accent-soft: rgba(45, 212, 191, 0.13);
-  --accent-ink: #99f6e4;
-  --accent-text: #06211e;
-}
-:root[data-theme="dark"][data-app="profile"] {
-  --accent: #a78bfa;
-  --accent-soft: rgba(167, 139, 250, 0.15);
-  --accent-ink: #ddd6fe;
-  --accent-text: #140b29;
+  --backdrop: rgb(0 0 0 / 62%);
 }
 
 /* Focus follows the section accent. */
-:root[data-app] {
-  --focus: var(--accent);
-}
-
 body {
   background: var(--bg);
   color: var(--text);
-}
-
-/* 2 px accent bar across the top of the viewport. */
-.cv-accent-bar {
-  position: fixed;
-  inset: 0 0 auto;
-  z-index: 120;
-  height: 2px;
-  background: var(--accent);
 }
 
 /* ---------- Shell and navigation ---------- */
@@ -6955,7 +6869,7 @@ body {
   height: var(--fab-feature-size);
   border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--line));
   background: var(--surface);
-  color: var(--accent);
+  color: var(--accent-ink);
   box-shadow: 0 4px 12px rgb(0 0 0 / 14%), 0 1px 2px rgb(0 0 0 / 8%);
 }
 
@@ -7078,16 +6992,6 @@ body:has(.food-receipt-fab) .cv-toasts {
   font-size: 13px;
   font-weight: 600;
   line-height: 1.4;
-}
-
-/* Navigation icons stay flat: no filled highlight on the icon itself. */
-.cv-nav__icon,
-.cv-nav__item[aria-current="page"] .cv-nav__icon,
-.cv-nav__item:active .cv-nav__icon,
-.cv-nav__item[aria-current="page"]:active .cv-nav__icon {
-  border-color: transparent;
-  background: transparent;
-  filter: none;
 }
 
 /* One shared corner stack: every floating button of the shell folds away as
@@ -8262,7 +8166,7 @@ body:has(.food-receipt-fab) .cv-toasts {
 }
 
 :root[data-theme="dark"] .cv-card__foot .cv-btn--outline {
-  color: var(--accent);
+  color: var(--accent-ink);
 }
 
 /* The app checkbox, readable on both themes: a clear frame and a visible tick. */
@@ -8442,7 +8346,7 @@ body:has(.food-receipt-fab) .cv-toasts {
 }
 
 .cv-chat__composer .cv-chat__speak[aria-pressed="true"] {
-  color: var(--accent);
+  color: var(--accent-ink);
 }
 
 .cv-chat__composer .cv-chat__speak + .cv-chat__mic {

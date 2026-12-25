@@ -100,6 +100,11 @@
   letter-spacing: -0.01em;
   text-wrap: balance;
   margin: 0;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
 }
 
 .kb-hero__line {
@@ -221,4 +226,36 @@ html:root[data-theme="dark"] .kb-btn--white {
   .kb-btn {
     transition: none;
   }
+}
+
+/* The workspace switcher reads as plain text in the coloured strip. */
+.kb-strip .space-button {
+  min-height: 44px;
+  padding: 0 11px;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--kb-ink);
+  font-size: 16px;
+  font-weight: 500;
+}
+
+.kb-strip .space-button svg {
+  width: 18px;
+  height: 18px;
+}
+
+.kb-strip .space-button__name {
+  max-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kb-strip .cv-iconbtn {
+  width: 44px;
+  height: 44px;
+  border: 0;
+  background: none;
+  color: var(--kb-ink);
 }

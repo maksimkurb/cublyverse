@@ -9,6 +9,11 @@ import { usePageTitle } from "../router/router";
 import { useAnyVoiceAvailable } from "../features/food/livekit";
 import { useRegisterVoiceFab } from "../ui/fabs";
 import { Button, Notice, SelectField } from "../ui/controls";
+import { HeroHeader } from "../ui/HeroHeader";
+import { Kubi } from "../ui/kubi/Kubi";
+
+import "../ui/rows.css";
+import "./profile.css";
 
 /** Delivery modes in the order the user reads them. */
 const DELIVERY_OPTIONS: ReadonlyArray<{ value: DeliveryMode; label: string }> = [
@@ -24,26 +29,38 @@ const SPACE_SECTIONS: ReadonlyArray<{ app: "reminders" | "food" | "warehouse"; t
   { app: "warehouse", title: "Склад" },
 ];
 
-/** One mini-app row of the spaces tile: its spaces, or a quiet placeholder. */
+/** The spaces of one mini-app as rows, or a quiet placeholder. */
 function SpaceGroup({ app, title }: { app: "reminders" | "food" | "warehouse"; title: string }) {
   const query = useWorkspacesQuery(app);
   const spaces = query.data ?? [];
+  const note = query.isPending ? "…" : query.isError ? "не удалось" : spaces.length === 0 ? "Пространств нет." : null;
   return (
-    <div className="profile-space">
-      <div className="profile-space__head">
-        <span className="profile-space__app">{title}</span>
-        {query.isPending && <span className="profile-space__meta">…</span>}
-        {query.isError && <span className="profile-space__meta">не удалось</span>}
-      </div>
+    <ul className="kb-rows">
+      {note !== null && (
+        <li className="kb-row">
+          <span className="kb-row__lead profile-lead" aria-hidden="true">
+            {title.charAt(0)}
+          </span>
+          <span className="kb-row__main">
+            <span className="kb-row__title">{title}</span>
+            <span className="kb-row__sub">{note}</span>
+          </span>
+        </li>
+      )}
       {spaces.map((space) => (
-        <div className="profile-space__row" key={space.id}>
-          <span className="profile-space__dot" aria-hidden="true" />
-          <b>{space.name}</b>
-          <span className="profile-space__meta">{space.personal ? "личное" : "общее"}</span>
-        </div>
+        <li className="kb-row" key={space.id}>
+          <span className="kb-row__lead profile-lead" aria-hidden="true">
+            {title.charAt(0)}
+          </span>
+          <span className="kb-row__main">
+            <span className="kb-row__title">{space.name}</span>
+            <span className="kb-row__sub">
+              {title}, {space.personal ? "личное" : "общее"}
+            </span>
+          </span>
+        </li>
       ))}
-      {query.isSuccess && spaces.length === 0 && <p className="profile-space__meta">Пространств нет.</p>}
-    </div>
+    </ul>
   );
 }
 
@@ -90,84 +107,76 @@ export default function ProfileScreen() {
 
   const name = user.display_name?.trim() || "Профиль";
   const email = user.email?.trim();
-  const initial = Array.from(name)[0]?.toUpperCase() ?? "?";
-
   return (
     <div className="page page--profile">
-      <header className="page__head page__head--app">
-        <div className="page__head-title">
-          <span className="page__head-mark" aria-hidden="true" />
-          <h1 className="page__title">Профиль</h1>
-        </div>
-        <span className="header-chip">
-          <i aria-hidden="true" />
-          {host.isTelegram ? "Telegram" : "Браузер"}
-        </span>
-      </header>
-
-      <div className="bento bento--profile">
-        <section className="card profile-hero bento__full" aria-label="Пользователь">
-          <span className="profile-avatar" aria-hidden="true">
-            {initial}
-          </span>
-          <div className="profile-hero__text">
-            <h2 className="profile-name">{name}</h2>
-            {email && <p className="profile-mail">{email}</p>}
+      <HeroHeader
+        title="Профиль"
+        shortTitle={name}
+        heroTitle={name}
+        heroText={email}
+        visual={<Kubi app="profile" mood="wink" fill={1} />}
+        right={<span className="profile-host">{host.isTelegram ? "Telegram" : "Браузер"}</span>}
+        sheetClassName="profile-sheet"
+      >
+        <section aria-label="Доставка напоминаний">
+          <h2 className="kb-group">Напоминания приходят</h2>
+          <div className="profile-field">
+            <SelectField
+              label="Куда присылать напоминания"
+              hint="Если выбранный мессенджер не привязан, напоминание придёт в привязанные."
+              value={user.delivery_mode}
+              disabled={busy}
+              onChange={(event) => void changeDelivery(event.target.value as DeliveryMode)}
+            >
+              {DELIVERY_OPTIONS.map((option) => (
+                <option value={option.value} key={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </SelectField>
           </div>
         </section>
 
-        <section className="card profile-tile bento__full" aria-label="Доставка напоминаний">
-          <SelectField
-            label="Куда присылать напоминания"
-            hint="Если выбранный мессенджер не привязан, напоминание придёт в привязанные."
-            value={user.delivery_mode}
-            disabled={busy}
-            onChange={(event) => void changeDelivery(event.target.value as DeliveryMode)}
-          >
-            {DELIVERY_OPTIONS.map((option) => (
-              <option value={option.value} key={option.value}>
-                {option.label}
-              </option>
+        <section aria-label="Привязанные аккаунты">
+          <h2 className="kb-group">Привязанные аккаунты</h2>
+          {user.bindings.length === 0 && <p className="profile-empty">Мессенджеры не привязаны.</p>}
+          <ul className="kb-rows">
+            {user.bindings.map((binding) => (
+              <li className="kb-row" key={`${binding.platform}:${binding.remote_user_id}`}>
+                <span className="kb-row__lead profile-lead" aria-hidden="true">
+                  {binding.platform === "telegram" ? "T" : "M"}
+                </span>
+                <span className="kb-row__main">
+                  <span className="kb-row__title">{platformLabel(binding.platform)}</span>
+                  <span className="kb-row__sub cv-mono">{binding.remote_user_id}</span>
+                </span>
+                <span className="kb-row__sub">с {formatDate(binding.verified_at)}</span>
+              </li>
             ))}
-          </SelectField>
+          </ul>
         </section>
 
-        <section className="card profile-tile" aria-label="Привязанные аккаунты">
-          <h2 className="profile-tile__title">Привязанные аккаунты</h2>
-          {user.bindings.length === 0 && <p className="profile-tile__empty">Мессенджеры не привязаны.</p>}
-          {user.bindings.map((binding) => (
-            <div className="profile-binding" key={`${binding.platform}:${binding.remote_user_id}`}>
-              <span className="profile-binding__dot" aria-hidden="true">
-                {binding.platform === "telegram" ? "T" : "M"}
-              </span>
-              <div className="profile-binding__body">
-                <span className="profile-binding__name">{platformLabel(binding.platform)}</span>
-                <span className="profile-binding__id cv-mono">{binding.remote_user_id}</span>
-              </div>
-              <span className="profile-binding__since">с {formatDate(binding.verified_at)}</span>
-            </div>
-          ))}
-        </section>
-
-        <section className="card profile-tile" aria-label="Пространства">
-          <h2 className="profile-tile__title">Пространства</h2>
+        <section aria-label="Пространства">
+          <h2 className="kb-group">Пространства</h2>
           {SPACE_SECTIONS.map((section) => (
             <SpaceGroup key={section.app} app={section.app} title={section.title} />
           ))}
         </section>
 
-        <div className="bento__full">
+        <div className="profile-tokens-wrap">
           <TokensSection />
         </div>
-      </div>
 
-      {error && <Notice tone="error">{error}</Notice>}
+        {error && <Notice tone="error">{error}</Notice>}
 
-      {!host.isTelegram && (
-        <Button block loading={busy} onClick={() => void logout()}>
-          Выйти
-        </Button>
-      )}
+        {!host.isTelegram && (
+          <div className="profile-logout">
+            <Button block loading={busy} onClick={() => void logout()}>
+              Выйти
+            </Button>
+          </div>
+        )}
+      </HeroHeader>
     </div>
   );
 }

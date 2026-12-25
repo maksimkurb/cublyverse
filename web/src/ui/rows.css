@@ -1,0 +1,205 @@
+/* Shared anatomy of the white sheet: group headings and plain rows with
+ * hairlines — object at the left, name and one secondary line, value at the
+ * right. Also the sheet's tab bar and the cube switch. */
+
+.kb-group {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 20px 2px;
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--kb-muted);
+}
+
+.kb-group button {
+  min-height: 44px;
+  margin: -12px 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--kb-at);
+  cursor: pointer;
+}
+
+.kb-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.kb-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr) auto;
+  gap: 0 14px;
+  align-items: center;
+  min-height: 62px;
+  padding: 7px 20px;
+}
+
+.kb-row + .kb-row::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 82px;
+  right: 20px;
+  height: 1px;
+  background: var(--kb-line);
+}
+
+.kb-row__lead {
+  display: flex;
+  justify-content: center;
+}
+
+.kb-row__main {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+button.kb-row__main {
+  cursor: pointer;
+}
+
+.kb-row__title {
+  display: block;
+  font-size: 17px;
+  font-weight: 500;
+  line-height: 1.25;
+}
+
+.kb-row__sub {
+  display: block;
+  margin-top: 2px;
+  font-size: 14px;
+  color: var(--kb-muted);
+}
+
+.kb-row__value {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 5px;
+  font-weight: 600;
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* Text actions inside the sheet. */
+.kb-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-weight: 600;
+  color: var(--kb-at);
+  cursor: pointer;
+}
+
+/* Sheet tabs and filters: one pill, the active item filled with ink. */
+.kb-sheet .cv-segmented.cv-segmented {
+  gap: 4px;
+  margin: 10px 12px 0;
+  padding: 4px;
+  border: 0;
+  border-radius: 18px;
+  background: var(--kb-fill);
+}
+
+.kb-sheet .cv-segmented .cv-segmented__item {
+  flex: 1 0 auto;
+  min-height: 44px;
+  border-radius: 14px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--kb-muted);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.kb-sheet .cv-segmented .cv-segmented__item[aria-pressed="true"] {
+  background: var(--kb-ink);
+  color: var(--kb-bg);
+  font-weight: 600;
+}
+
+/* Switches: a small cube that is awake or asleep. */
+.cv-switch.cv-switch {
+  position: relative;
+  width: 56px;
+  height: 32px;
+  padding: 3px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--kb-off);
+  transition: background-color 0.2s;
+}
+
+/* 44px hit area around the 32px visual. */
+.cv-switch.cv-switch::after {
+  content: "";
+  position: absolute;
+  inset: -6px 0;
+}
+
+.cv-switch .cv-switch__thumb {
+  position: relative;
+  width: 26px;
+  height: 26px;
+  border-radius: 9px;
+  background: #fff;
+  transition: transform 0.2s cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+
+.cv-switch .cv-switch__thumb::after {
+  content: "";
+  position: absolute;
+  left: 6px;
+  top: 13px;
+  width: 5px;
+  height: 2px;
+  border-radius: 2px;
+  background: #6d7085;
+  box-shadow: 9px 0 #6d7085;
+}
+
+.cv-switch.cv-switch[data-checked] {
+  background: var(--kb-a);
+}
+
+.cv-switch.cv-switch[data-checked] .cv-switch__thumb {
+  background: #fff;
+  transform: translateX(24px);
+}
+
+.cv-switch[data-checked] .cv-switch__thumb::after {
+  top: 8px;
+  left: 7px;
+  width: 4px;
+  height: 7px;
+  background: #14163a;
+  box-shadow: 8px 0 #14163a;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cv-switch.cv-switch,
+  .cv-switch .cv-switch__thumb {
+    transition: none;
+  }
+}

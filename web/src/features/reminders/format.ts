@@ -1,4 +1,5 @@
 import type { Reminder } from "../../api/client";
+import { plural } from "../../ui/plural";
 import { browserTimezone, reminderLocalTime } from "./zone";
 
 /** Short Russian weekday names, indexed by ISO weekday (Mon = 1). */
@@ -48,23 +49,6 @@ export function formatSchedule(kind: "weekly" | "monthly", days: number[]): stri
     return `${sorted[0]}-е число каждого месяца`;
   }
   return `${sorted.join(", ")} числа месяца`;
-}
-
-function plural(number: number, one: string, few: string, many: string): string {
-  const mod100 = number % 100;
-  if (mod100 >= 11 && mod100 <= 14) {
-    return many;
-  }
-  switch (number % 10) {
-    case 1:
-      return one;
-    case 2:
-    case 3:
-    case 4:
-      return few;
-    default:
-      return many;
-  }
 }
 
 function everyDays(interval: number): string {
@@ -192,26 +176,6 @@ export function describeSchedule(reminder: Reminder, zone: string = browserTimez
       description = `${time}`;
   }
   return description + endDescription(reminder);
-}
-
-/** Short label used by the list chips for kinds without a day grid. */
-export function scheduleChipLabel(reminder: Reminder): string {
-  switch (reminder.schedule_kind) {
-    case "once":
-      return "Один раз";
-    case "daily":
-      return reminder.interval === 1 ? "Каждый день" : `Каждые ${reminder.interval} дн.`;
-    case "yearly":
-      return "Каждый год";
-    case "monthly":
-      if (reminder.month_week_position !== null && reminder.month_week_position !== undefined) {
-        const position = reminder.month_week_position === -1 ? "Последний" : `${reminder.month_week_position}-й`;
-        return `${position} ${WEEKDAY_LABELS[(reminder.month_weekday ?? 1) - 1]}`;
-      }
-      return "";
-    default:
-      return "";
-  }
 }
 
 function formatParts(date: Date, timezone: string): string | null {

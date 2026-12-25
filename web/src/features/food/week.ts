@@ -1,7 +1,7 @@
 // Pure helpers of the food week screen: dates in the space time zone,
 // Russian labels and number formatting. No React, no network.
 
-import type { FoodMeal, FoodPlanSummary } from "../../api/client";
+import type { FoodMeal } from "../../api/client";
 import { formatQtyUnit, plural } from "./units";
 
 /** Meal slots in serving order. */
@@ -208,17 +208,6 @@ export function formatQtyTimes(qty: number | null, unit: string | null): string 
     return `×${formatNum(qty)}`;
   }
   return formatNeed(qty, unit);
-}
-
-/** Week balance as label/text pairs for the summary block. */
-export function summaryItems(summary: FoodPlanSummary): Array<{ label: string; text: string }> {
-  const total = `из ${formatNum(summary.total)}`;
-  return [
-    { label: "Много клетчатки", text: `${formatNum(summary.fiber_high)} ${total}` },
-    { label: "Нежирное", text: `${formatNum(summary.low_fat)} ${total}` },
-    { label: "Рыба", text: `${formatNum(summary.fish)} ${plural(summary.fish, ["раз", "раза", "раз"])}` },
-    { label: "Бобовые", text: `${formatNum(summary.legume)} ${plural(summary.legume, ["раз", "раза", "раз"])}` },
-  ];
 }
 
 /** «Небезопасно для: Аня» from member names; falls back to a nameless form. */

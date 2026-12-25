@@ -299,3 +299,19 @@ export function IconSpeakerOff(props: IconProps) {
     </Icon>
   );
 }
+
+export function IconSliders(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4" />
+    </Icon>
+  );
+}
+
+export function IconStar(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="m12 4 2.4 5 5.4.7-4 3.8 1 5.5L12 16.3 7.2 19l1-5.5-4-3.8 5.4-.7z" />
+    </Icon>
+  );
+}

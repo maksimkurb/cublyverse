@@ -1,0 +1,153 @@
+/* Warehouse: the sheet holds plain rows; older card lists lose their frames. */
+
+.craft-sheet__body {
+  scroll-margin-top: calc(56px + env(safe-area-inset-top));
+}
+
+.craft-sheet .page__section {
+  gap: 0;
+  margin-top: 4px;
+}
+
+.craft-sheet .page__section > :not(.kb-rows, .card-list) {
+  margin-left: 20px;
+  margin-right: 20px;
+}
+
+.craft-sheet .craft-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 6px 0;
+}
+
+.craft-sheet .craft-filters > * {
+  flex: 1 1 140px;
+  min-width: 0;
+}
+
+.craft-sheet .craft-filters > .craft-search {
+  flex-basis: 100%;
+}
+
+.craft-sheet .craft-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.craft-sheet .craft-toolbar > .cv-field {
+  flex: 1;
+  min-width: 0;
+}
+
+.craft-sheet .craft-toolbar .cv-input {
+  min-height: 44px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--kb-fill);
+  font-size: 16px;
+}
+
+.craft-sheet .cv-iconbtn {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 14px;
+  background: none;
+}
+
+.craft-sheet .cv-iconbtn[aria-expanded="true"] {
+  background: var(--kb-soft);
+  color: var(--kb-at);
+}
+
+.craft-sheet .switch-row {
+  min-height: 44px;
+}
+
+/* Rows of the other tabs: hairlines instead of cards. */
+.craft-sheet .card-list {
+  gap: 0;
+}
+
+.craft-sheet .card {
+  border: 0;
+  border-bottom: 1px solid var(--kb-line);
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  padding-left: 20px;
+  padding-right: 20px;
+}
+
+.craft-sheet li:last-child > .card,
+.craft-sheet li.card:last-child {
+  border-bottom: 0;
+}
+
+.craft-sheet .cv-btn {
+  min-height: 44px;
+}
+
+/* The object at the left is a 44px cube or photo. */
+.craft-sheet .craft-swatch {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+}
+
+.stock-row {
+  grid-template-columns: 48px minmax(0, 1fr);
+}
+
+.stock-row__main {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  cursor: pointer;
+}
+
+.stock-row__text {
+  display: block;
+  flex: 1;
+  min-width: 0;
+}
+
+.stock-row__notes {
+  font-style: italic;
+}
+
+.stock-row__qty--none {
+  color: var(--kb-bad);
+}
+
+.stock-row__qty--low {
+  color: var(--kb-warn);
+}
+
+.stock-row__low {
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.craft-sheet .craft-row__title,
+.craft-sheet .wish-card__title {
+  font-size: 17px;
+  font-weight: 500;
+}
+
+.craft-sheet .craft-row__meta,
+.craft-sheet .wish-card__meta,
+.craft-sheet .wish-card__note,
+.craft-sheet .craft-qty,
+.craft-sheet .craft-row__notes {
+  font-family: var(--font-text);
+  font-size: 14px;
+}
+
+.craft-sheet .badge {
+  font-family: var(--font-text);
+  font-size: 12px;
+}

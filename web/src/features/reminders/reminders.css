@@ -1,0 +1,193 @@
+/* Reminders: the time is the object of a row. */
+
+.rem-row {
+  grid-template-columns: 48px minmax(0, 1fr) auto;
+}
+
+.rem-row__time {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.rem-row--off .rem-row__time,
+.rem-row--off .kb-row__title {
+  color: var(--kb-muted);
+  font-weight: 400;
+}
+
+.rem-row__body {
+  min-width: 0;
+}
+
+.rem-note {
+  padding: 16px 20px;
+  font-size: 15px;
+}
+
+/* ---------- Form sheet ---------- */
+
+.cv-sheet.rem-sheet .cv-sheet__head {
+  background: var(--kb-head);
+  color: var(--kb-ink);
+  border-radius: inherit;
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.cv-sheet.rem-sheet .cv-sheet__body {
+  padding: 0;
+}
+
+.rem-sheet .recipients {
+  margin: 0;
+  padding: 12px 20px;
+}
+
+.rem-form {
+  display: flex;
+  flex-direction: column;
+}
+
+/* The coloured head continues: the message is the main thing, Kubi beside it. */
+.rem-form__head {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 4px 20px 16px;
+  background: var(--kb-head);
+  color: var(--kb-ink);
+}
+
+.rem-form__head .cv-field {
+  flex: 1;
+  min-width: 0;
+}
+
+.rem-form__head .cv-field__label {
+  color: var(--kb-ink);
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.rem-form__head textarea.cv-input {
+  border: 0;
+  border-radius: 14px;
+  background: var(--kb-bg);
+  font-size: 18px;
+  font-weight: 500;
+}
+
+/* Rows below: plain fields separated by hairlines. */
+.rem-form > .reminder-form__times,
+.rem-form > .cv-field,
+.rem-form > .reminder-form__interval,
+.rem-form > .reminder-form__custom,
+.rem-form > .weekdays,
+.rem-form > .switch-row {
+  margin: 0 20px;
+  padding: 8px 0;
+}
+
+.rem-form .cv-input {
+  min-height: 44px;
+  font-size: 16px;
+}
+
+.rem-form .weekdays {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 5px;
+}
+
+.rem-form .weekdays__day {
+  min-width: 0;
+  min-height: 48px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--kb-fill);
+  color: var(--kb-ink);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.rem-form .month-days .weekdays__day {
+  min-height: 44px;
+}
+
+.rem-form .weekdays__day[aria-pressed="true"] {
+  background: var(--kb-a);
+  color: #fff;
+}
+
+.rem-form .reminder-form__interval {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.rem-form .reminder-form__interval .cv-field {
+  flex: 1;
+  min-width: 0;
+  text-align: center;
+}
+
+.rem-form__step {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--kb-fill);
+  color: var(--kb-ink);
+  font-size: 22px;
+  cursor: pointer;
+}
+
+.rem-form__step:disabled {
+  opacity: 0.45;
+}
+
+.rem-form > .cv-btn {
+  margin: 4px 20px;
+}
+
+.rem-form__foot {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 20px calc(16px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--kb-line);
+  background: var(--kb-bg);
+}
+
+.rem-form__foot .cv-btn {
+  min-height: 52px;
+  border-radius: 16px;
+  font-size: 17px;
+}
+
+.rem-form__summary {
+  margin: 0;
+  font-size: 15px;
+  color: var(--kb-muted);
+}
+
+.rem-form .cv-btn {
+  min-height: 44px;
+}
+
+.cv-sheet.rem-sheet .cv-sheet__head .cv-iconbtn {
+  width: 44px;
+  height: 44px;
+  border: 0;
+  background: none;
+  color: var(--kb-ink);
+}
+
+.rem-form .cv-iconbtn {
+  width: 44px;
+  height: 44px;
+}

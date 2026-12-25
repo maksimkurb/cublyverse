@@ -1,6 +1,6 @@
 import type { CreateReminderRequest, Reminder, UpdateReminderRequest } from "../../api/client";
 import { formatMonthDays, parseMonthDays } from "./monthDays";
-import { WEEKDAY_LABELS } from "./format";
+import { describeSchedule, WEEKDAY_LABELS } from "./format";
 import { reminderLocalTime } from "./zone";
 
 /** Recurrence kinds accepted by the API. */
@@ -531,6 +531,57 @@ export function buildSavePlan(values: ReminderFormValues, timezone: string): Sav
     ok: true,
     plan: { primary: bodies[0], extra: bodies.slice(1) },
   };
+}
+
+const MONTH_GENITIVE = [
+  "января",
+  "февраля",
+  "марта",
+  "апреля",
+  "мая",
+  "июня",
+  "июля",
+  "августа",
+  "сентября",
+  "октября",
+  "ноября",
+  "декабря",
+];
+
+/**
+ * One-line summary of the schedule exactly as the form holds it, so the repeat
+ * interval («каждые 2 недели») is read without opening anything. The text of
+ * the reminder and the repeat-until-done minutes do not change the schedule.
+ */
+export function summarizeForm(values: ReminderFormValues, timezone = "UTC"): string {
+  const validation = validateForm({ ...values, text: "-", repeatMinutes: String(MIN_REPEAT_MINUTES) });
+  if (!validation.ok) {
+    return validation.message;
+  }
+  const times = values.times.map((time) => time.trim());
+  const description = describeSchedule(
+    {
+      time: times[0],
+      timezone,
+      next_due_at: null,
+      schedule_kind: validation.kind,
+      schedule_days: validation.days,
+      interval: validation.interval,
+      month_week_position: validation.monthWeekPosition,
+      month_weekday: validation.monthWeekday,
+      start_date: validation.startDate,
+      end_kind: validation.endKind,
+      end_date: validation.endDate,
+      end_count: validation.endCount,
+    } as Reminder,
+    timezone,
+  );
+  const extra = times.slice(1);
+  const clocks = extra.length > 0 ? `, также в ${extra.join(" и ")}` : "";
+  const start = parseISODate(validation.startDate);
+  const since =
+    validation.kind === "once" || !start ? "" : ` · с ${start.day} ${MONTH_GENITIVE[start.month - 1]}`;
+  return `${description.charAt(0).toUpperCase()}${description.slice(1)}${clocks}${since}`;
 }
 
 /** Weekday chip labels with their ISO day. */

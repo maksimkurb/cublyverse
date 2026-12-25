@@ -134,6 +134,7 @@ describe("CraftScreen", () => {
     // The row has only the pencil; the stepper lives in the dialog.
     expect(screen.queryByRole("button", { name: /Увеличить/ })).not.toBeInTheDocument();
 
+    fireEvent.click(screen.getByRole("button", { name: "Фильтры" }));
     fireEvent.click(screen.getByRole("switch", { name: /Только малое количество/ }));
     await waitFor(() => {
       const last = inventoryMock.mock.calls[inventoryMock.mock.calls.length - 1][1];
@@ -280,5 +281,16 @@ describe("CraftScreen", () => {
 
     expect(screen.getByText("Список закупок пуст")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Добавить в закупки" })).toBeInTheDocument();
+  });
+
+  it("leads from the hero to the positions that run low", () => {
+    inventoryMock.mockReturnValue(queryResult({ data: [makeStock({ qty: 0 })] }));
+
+    renderWithHost(<CraftScreen />);
+    fireEvent.click(screen.getByRole("button", { name: "Каталог" }));
+    fireEvent.click(screen.getByRole("button", { name: "Показать позиции" }));
+
+    expect(screen.getByRole("switch", { name: /Только малое количество/ })).toBeChecked();
+    expect(screen.getByRole("list", { name: "Запасы" })).toHaveTextContent("нет");
   });
 });

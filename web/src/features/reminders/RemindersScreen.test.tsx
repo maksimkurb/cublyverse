@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Me } from "../../api/client";
@@ -62,6 +62,9 @@ function queryResult(overrides: Record<string, unknown>) {
   } as unknown as ReturnType<typeof useRemindersQuery>;
 }
 
+/** The list below the hero, which repeats the next reminder by design. */
+const list = () => within(screen.getByRole("region", { name: "Напоминания" }));
+
 function renderScreen(host = makeFakeHost()) {
   renderWithHost(<RemindersScreen />, host);
   return host;
@@ -84,8 +87,8 @@ describe("RemindersScreen", () => {
     queryMock.mockReturnValue(queryResult({ data: [makeReminder()] }));
     renderScreen();
 
-    expect(screen.getByText("09:30")).toBeInTheDocument();
-    expect(screen.getByText("Выпить таблетку")).toBeInTheDocument();
+    expect(list().getAllByText("09:30")[0]).toBeInTheDocument();
+    expect(list().getByText("Выпить таблетку")).toBeInTheDocument();
     expect(screen.getByText("каждую неделю по пн, ср, пт в 09:30 · повтор каждые 10 мин")).toBeInTheDocument();
     expect(screen.getByText("Следующее: 12.01 09:30")).toBeInTheDocument();
     expect(screen.getByRole("switch")).toBeChecked();
@@ -115,7 +118,7 @@ describe("RemindersScreen", () => {
     completeMock.mockReturnValue({ mutateAsync } as unknown as ReturnType<typeof useCompleteReminder>);
     renderScreen();
 
-    expect(screen.getByText("Ждёт отметки")).toBeInTheDocument();
+    expect(screen.getByText(/^Ждёт отметки с/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Выполнено" }));
 
     await waitFor(() =>
@@ -144,8 +147,8 @@ describe("RemindersScreen", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Один раз" }));
 
-    expect(screen.queryByText("Выпить таблетку")).not.toBeInTheDocument();
-    expect(screen.getByText("Записаться к врачу")).toBeInTheDocument();
+    expect(list().queryByText("Выпить таблетку")).not.toBeInTheDocument();
+    expect(list().getByText("Записаться к врачу")).toBeInTheDocument();
   });
 
   it("shows the empty state", () => {
@@ -229,10 +232,13 @@ describe("RemindersScreen", () => {
     renderScreen();
 
     // One hero only, and it is the first pending reminder.
-    expect(screen.getAllByText("Ждёт отметки")).toHaveLength(1);
+    expect(screen.getAllByText(/^Ждёт отметки с/)).toHaveLength(1);
     // The hero is not repeated in the list; the other pending reminder stays there.
-    expect(screen.getAllByText("Выпить таблетку")).toHaveLength(1);
+    // The sticky strip repeats the title for the scrolled state only.
+    expect(screen.getAllByText("Выпить таблетку", { ignore: ".kb-strip__short" })).toHaveLength(1);
     expect(screen.getByText("Позвонить маме")).toBeInTheDocument();
+    // Every other pending row can be confirmed by itself.
+    expect(screen.getByRole("button", { name: "Выполнено: Позвонить маме" })).toBeInTheDocument();
     expect(screen.getByText("Полить цветы")).toBeInTheDocument();
   });
 });

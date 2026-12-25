@@ -6,7 +6,6 @@ import {
   cuisineLabel,
   equipmentLabel,
   haveLabel,
-  haveLine,
   isCookPlanned,
   labelName,
   missingLines,
@@ -76,8 +75,7 @@ describe("catalog labels", () => {
     expect(proteinLabel("tofu")).toBe("tofu");
   });
 
-  it("counts the have share and the variants", () => {
-    expect(haveLine(3, 5)).toBe("есть дома 3 из 5");
+  it("counts the variants", () => {
     expect(variantsLine(1)).toBe("ещё 1 вариант");
     expect(variantsLine(3)).toBe("ещё 3 варианта");
     expect(variantsLine(5)).toBe("ещё 5 вариантов");

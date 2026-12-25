@@ -184,4 +184,15 @@ describe("ReminderForm", () => {
     expect(plan.primary.start_date).toBe("2026-01-05");
     expect(plan.extra).toHaveLength(0);
   });
+
+  it("sets «каждые 2 недели» with one tap and says so in the summary", async () => {
+    const { onSave } = renderForm({ initial: initialValues({ weekdays: [1] }) });
+    fireEvent.change(screen.getByLabelText("Что напомнить"), { target: { value: "Вынести мусор" } });
+    fireEvent.click(screen.getByRole("button", { name: "Увеличить интервал" }));
+
+    expect(screen.getByText("Каждые 2 недели по пн в 09:00 · с 5 января")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Сохранить" }));
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+    expect((onSave.mock.calls[0][0] as SavePlan).primary.interval).toBe(2);
+  });
 });

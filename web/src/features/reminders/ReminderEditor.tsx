@@ -10,6 +10,8 @@ import { useCreateReminder, useDeleteReminder, useUpdateReminder } from "./data"
 import { emptyFormValues, formValuesFromReminder, type SavePlan } from "./form";
 import { browserTimezone } from "./zone";
 
+import "./reminders.css";
+
 /** Props of the modal editor. */
 export interface ReminderEditorProps {
   mode: "create" | "edit";
@@ -74,7 +76,7 @@ export function ReminderEditor({ mode, reminder, spaceId, currentUserId, onClose
   }
 
   return (
-    <Sheet title={title} onClose={onClose}>
+    <Sheet title={title} onClose={onClose} className="rem-sheet">
       {shared && (
         <fieldset className="recipients">
           <legend className="cv-eyebrow">Кому присылать</legend>

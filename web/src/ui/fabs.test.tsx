@@ -68,7 +68,7 @@ describe("FabProvider", () => {
     expect(screen.getByRole("button", { name: "Снаружи" })).toBeInTheDocument();
   });
 
-  it("hides the feature FAB together with the voice and receipt buttons on scroll down", () => {
+  it("keeps the primary action in the ask bar on scroll (the dock never hides)", () => {
     let scrollY = 0;
     Object.defineProperty(window, "scrollY", { configurable: true, get: () => scrollY });
     render(
@@ -77,14 +77,11 @@ describe("FabProvider", () => {
       </FabProvider>,
     );
     const fab = screen.getByRole("button", { name: "Новое напоминание" });
-    expect(fab).not.toHaveClass("cv-fab--hidden");
+    expect(fab).toBeInTheDocument();
 
     scrollY = 200;
     fireEvent.scroll(window);
-    expect(fab).toHaveClass("cv-fab--hidden");
-
-    scrollY = 0;
-    fireEvent.scroll(window);
+    expect(fab).toBeInTheDocument();
     expect(fab).not.toHaveClass("cv-fab--hidden");
   });
 });

@@ -1,0 +1,333 @@
+/* HeroHeader: coloured head, white sheet, sticky strip and the flying
+ * visual (see HeroHeader.tsx). Tokens come from kubi/tokens.css. */
+
+.kb-hero-wrap {
+  position: relative;
+  margin: -8px -12px 0;
+}
+
+.kb-strip {
+  position: sticky;
+  top: 0;
+  z-index: 45;
+  height: calc(56px + env(safe-area-inset-top));
+  padding: calc(4px + env(safe-area-inset-top)) 20px 0;
+  background: var(--kb-head);
+  color: var(--kb-ink);
+  display: flex;
+  align-items: center;
+}
+
+.kb-strip__title {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--font-text);
+  font-size: 16px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.kb-strip--back .kb-strip__title,
+.kb-strip--back .kb-strip__short {
+  margin-left: 30px;
+}
+
+.kb-strip__short {
+  position: absolute;
+  left: 20px;
+  top: calc(4px + env(safe-area-inset-top));
+  line-height: 52px;
+  font-family: var(--font-display);
+  font-size: 19px;
+  font-weight: 700;
+  opacity: 0;
+  pointer-events: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  right: 76px;
+}
+
+.kb-strip--back .kb-strip__short {
+  left: 64px;
+}
+
+.kb-strip__right {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  margin-right: -11px;
+  flex: none;
+}
+
+.kb-strip .kb-back {
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  flex: none;
+  margin-left: -11px;
+}
+
+.kb-hero {
+  background: var(--kb-head);
+  color: var(--kb-ink);
+  padding: 2px 20px 34px;
+}
+
+.kb-hero__row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.kb-hero__text {
+  flex: 1;
+  min-width: 0;
+  min-height: 96px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.kb-hero__title {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 29px;
+  line-height: 1.12;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+  margin: 0;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+}
+
+.kb-hero__line {
+  margin: 8px 0 0;
+  font-size: 16px;
+  line-height: 1.3;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.kb-hero__actions {
+  margin-top: 14px;
+  display: flex;
+  gap: 8px;
+  position: relative;
+}
+
+.kb-hero__actions:empty {
+  display: none;
+}
+
+.kb-hero__slot {
+  flex: none;
+}
+
+.kb-fly {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 46;
+  pointer-events: none;
+  transform-origin: 0 0;
+  will-change: transform;
+}
+
+.kb-sheet {
+  background: var(--kb-bg);
+  color: var(--kb-ink);
+  border-radius: 28px 28px 0 0;
+  margin-top: -24px;
+  position: relative;
+  z-index: 2;
+  padding: 2px 0 12px;
+  min-height: 50vh;
+}
+
+/* Hero buttons. */
+.kb-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 52px;
+  padding: 0 22px;
+  border-radius: 16px;
+  background: var(--kb-a);
+  color: #fff;
+  font-family: var(--font-text);
+  font-weight: 600;
+  font-size: 17px;
+  border: 0;
+  cursor: pointer;
+  transition: transform 0.12s ease-out;
+  text-decoration: none;
+  min-width: 44px;
+}
+
+.kb-btn:active {
+  transform: scale(0.96);
+}
+
+.kb-btn--ghost {
+  background: var(--kb-fill);
+  color: var(--kb-ink);
+}
+
+.kb-btn--white {
+  background: #fff;
+  color: var(--kb-ink);
+}
+
+html:root[data-theme="dark"] .kb-btn--white {
+  background: rgb(255 255 255 / 0.16);
+  color: #fff;
+}
+
+.kb-hero__actions .kb-btn {
+  flex: 1;
+}
+
+/* Circular dish photo used as the recipe hero visual. */
+.kb-plate {
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  overflow: hidden;
+  position: relative;
+}
+
+.kb-plate img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+@media (min-width: 860px) {
+  .kb-hero-wrap {
+    margin: -20px -32px 0;
+  }
+
+  .kb-sheet {
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kb-btn {
+    transition: none;
+  }
+}
+
+/* The workspace switcher reads as plain text in the coloured strip. */
+.kb-strip .space-button {
+  min-height: 44px;
+  padding: 0 11px;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--kb-ink);
+  font-size: 16px;
+  font-weight: 500;
+}
+
+.kb-strip .space-button svg {
+  width: 18px;
+  height: 18px;
+}
+
+.kb-strip .space-button__name {
+  max-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kb-strip .cv-iconbtn {
+  width: 44px;
+  height: 44px;
+  border: 0;
+  background: none;
+  color: var(--kb-ink);
+}
+
+/* Recipe: the dish on its own row, the headline under it. */
+.kb-hero--stacked .kb-hero__row {
+  flex-direction: column-reverse;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.kb-hero--stacked .kb-hero__slot {
+  align-self: center;
+}
+
+.kb-hero--stacked .kb-hero__text {
+  min-height: 0;
+}
+
+/* Wide screen: the hero moves into the coloured column under the navigation
+ * (AppShell widens it), the sheet fills the main column. */
+@media (min-width: 1100px) {
+  .kb-hero {
+    position: fixed;
+    left: 0;
+    bottom: 0;
+    z-index: 30;
+    box-sizing: border-box;
+    width: var(--kb-side);
+    max-height: calc(100dvh - 320px);
+    overflow-y: auto;
+    padding: 12px 8px 24px;
+    background: transparent;
+  }
+
+  .kb-hero__row {
+    flex-direction: column-reverse;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .kb-hero__text {
+    min-height: 0;
+  }
+
+  .kb-hero__slot {
+    align-self: flex-start;
+  }
+
+  .kb-hero--stacked .kb-hero__slot {
+    align-self: center;
+  }
+
+  div.kb-hero .food-days {
+    margin-inline: -4px;
+    gap: 1px;
+  }
+
+  .kb-strip,
+  .kb-strip__right {
+    background: var(--kb-bg);
+  }
+
+  .kb-sheet {
+    margin-top: 0;
+    border-radius: 0;
+  }
+}
+
+@media (max-width: 374px) {
+  .kb-hero__title {
+    font-size: 25px;
+  }
+}

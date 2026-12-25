@@ -15,7 +15,6 @@ import {
   MEAL_ORDER,
   mondayOfISO,
   parseYMD,
-  summaryItems,
   unsafeLabel,
   weekDays,
   weekRangeLabel,
@@ -94,19 +93,6 @@ describe("week formatting", () => {
     expect(formatQtyTimes(3, "pcs")).toBe("×3");
     expect(formatQtyTimes(3, null)).toBe("×3");
     expect(formatQtyTimes(450, "g")).toBe("450 г");
-  });
-
-  it("summarizes the week balance", () => {
-    const items = summaryItems({ total: 21, fiber_high: 15, low_fat: 18, fish: 0, legume: 1 });
-    expect(items.map((item) => `${item.label}: ${item.text}`)).toEqual([
-      "Много клетчатки: 15 из 21",
-      "Нежирное: 18 из 21",
-      "Рыба: 0 раз",
-      "Бобовые: 1 раз",
-    ]);
-    const plural = summaryItems({ total: 21, fiber_high: 15, low_fat: 18, fish: 2, legume: 5 });
-    expect(plural[2]?.text).toBe("2 раза");
-    expect(plural[3]?.text).toBe("5 раз");
   });
 
   it("labels unsafe dishes and leftover days", () => {

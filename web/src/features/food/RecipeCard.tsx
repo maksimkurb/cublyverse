@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import type {
   FoodMeal,
@@ -41,6 +41,11 @@ import { CookScreen } from "./CookScreen";
 import { cookStepMarks, splitAnnotated } from "./cook";
 import { OwnRecipeForm } from "./OwnRecipeForm";
 import { isPhotoPlaceholder, Lightbox, Photo } from "../../ui/photo";
+import { HeroHeader } from "../../ui/HeroHeader";
+import { DishArt, dishKindOf } from "../../ui/kubi/Dish";
+import { FillCube, Kubi } from "../../ui/kubi/Kubi";
+import { IconStar } from "../../ui/icons";
+import { HAVE_FILL, recipeRemark } from "./hero";
 
 /** Photo of the card: the proxy image or a placeholder block; tap zooms. */
 function RecipePhoto({ url, title }: { url: string | null; title: string }) {
@@ -531,6 +536,7 @@ export function RecipeCardContent({
   chooseLabel = null,
   onChoose = null,
   onTitle = null,
+  frame = null,
 }: {
   workspaceId: string;
   recipeId: string;
@@ -543,6 +549,8 @@ export function RecipeCardContent({
   chooseLabel?: string | null;
   onChoose?: ((leftoverDays: number) => void) | null;
   onTitle?: ((title: string) => void) | null;
+  /** Full-screen route: the dish gets the coloured header with this «Назад». */
+  frame?: { back: ReactNode } | null;
 }) {
   const host = useHost();
   const prefs = useFoodPrefs(workspaceId);
@@ -683,7 +691,7 @@ export function RecipeCardContent({
     }
   }
 
-  return (
+  const content = (
     <>
       <div className="cv-form food-card">
         {card.isPending && <Skeleton rows={2} card />}
@@ -697,9 +705,14 @@ export function RecipeCardContent({
         )}
         {data && (
           <>
-            <RecipePhoto url={data.image_proxy_url} title={data.title} />
-            <p className="food-card__rating">{ratingLine(data)}</p>
+            {!frame && (
+              <>
+                <RecipePhoto url={data.image_proxy_url} title={data.title} />
+                <p className="food-card__rating">{ratingLine(data)}</p>
+              </>
+            )}
             <div className="food-card__row">
+              {!frame && (
               <Button
                 size="s"
                 variant="ghost"
@@ -709,6 +722,7 @@ export function RecipeCardContent({
               >
                 {data.favorite ? "★ В избранном" : "☆ В избранное"}
               </Button>
+              )}
               {data.source_code === "manual" && (
                 <>
                   <Button size="s" onClick={() => setEditing(true)}>
@@ -822,7 +836,7 @@ export function RecipeCardContent({
               <ul className="food-ing">
                 {scaled.map((row) => (
                   <li key={row.line.pos} className="food-ing__row">
-                    <span className={`food-dot food-dot--${row.line.have}`} aria-hidden="true" />
+                    <FillCube fill={HAVE_FILL[row.line.have]} size={24} />
                     <span className="food-ing__name">{row.line.ingredient_name ?? row.line.raw}</span>
                     <span className="food-ing__qty">
                       {row.display} · {haveLabel(row.line.have)}
@@ -991,6 +1005,70 @@ export function RecipeCardContent({
         />
       )}
     </>
+  );
+
+  if (!frame) {
+    return content;
+  }
+  if (!data) {
+    return (
+      <>
+        {frame.back}
+        {content}
+      </>
+    );
+  }
+  const remark = recipeRemark(data.ingredients);
+  const time = data.total_min !== null && data.total_min !== undefined ? `${formatNum(data.total_min)} мин` : null;
+  return (
+    <HeroHeader
+      title="Рецепт"
+      shortTitle={data.title}
+      back={frame.back}
+      right={
+        <button
+          type="button"
+          className="cv-iconbtn food-fav"
+          aria-pressed={data.favorite}
+          aria-label={data.favorite ? "Убрать из избранного" : "В избранное"}
+          onClick={() => void handleFavorite()}
+        >
+          <IconStar fill={data.favorite ? "currentColor" : "none"} />
+        </button>
+      }
+      stacked
+      visualSize={172}
+      visual={
+        <div className="kb-plate food-plate">
+          {isPhotoPlaceholder(data.image_proxy_url) ? (
+            <DishArt kind={dishKindOf(data.dish_type)} size={172} />
+          ) : (
+            <RecipePhoto url={data.image_proxy_url} title={data.title} />
+          )}
+        </div>
+      }
+      heroTitle={data.title}
+      heroText={
+        <>
+          {time !== null && `${time} · `}
+          {ratingLine(data)}
+        </>
+      }
+      heroBottom={
+        remark && (
+          <div className="food-remark">
+            <Kubi app="food" mood={remark.mood} fill={remark.fill} size={56} />
+            <p>
+              <strong>{remark.title}</strong>
+              <span>{remark.text}</span>
+            </p>
+          </div>
+        )
+      }
+      sheetClassName="food-sheet food-recipeview__sheet"
+    >
+      {content}
+    </HeroHeader>
   );
 }
 

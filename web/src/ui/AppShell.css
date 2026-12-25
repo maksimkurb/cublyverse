@@ -1,0 +1,106 @@
+/* AppShell in the «Живой Куби» language: coloured sidebar/header per app,
+ * the active nav item as a head-coloured pill, room for the ask bar. */
+
+.cv-shell__brand {
+  background: var(--kb-head);
+  color: var(--kb-ink);
+}
+
+.cv-shell .cv-wordmark {
+  color: var(--kb-ink);
+}
+
+/* The nav is in flow (sticky); only the fixed ask bar needs room. */
+.cv-shell__main {
+  padding-bottom: calc(var(--kb-ask-h) + 16px);
+}
+
+.cv-nav {
+  background: var(--kb-bg);
+  border-top: 1px solid var(--kb-line);
+  padding: 4px 12px calc(4px + env(safe-area-inset-bottom));
+  height: var(--kb-nav-h);
+  box-sizing: border-box;
+}
+
+.cv-nav__item {
+  min-height: 44px;
+  height: 54px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--kb-muted);
+  border-radius: 0;
+}
+
+.cv-nav__icon {
+  width: 46px;
+  height: 30px;
+  border-radius: 11px;
+  display: grid;
+  place-items: center;
+}
+
+.cv-nav__item[aria-current="page"] {
+  color: var(--kb-at);
+  font-weight: 700;
+}
+
+.cv-nav__item[aria-current="page"] .cv-nav__icon {
+  background: var(--kb-head);
+  color: var(--kb-ink);
+}
+
+@media (min-width: 860px) {
+  .cv-shell {
+    background: var(--kb-head);
+  }
+
+  .cv-shell__brand {
+    background: transparent;
+    border-bottom: 0;
+  }
+
+  .cv-nav {
+    background: transparent;
+    border-right: 0;
+    border-top: 0;
+    height: auto;
+    padding: 8px 16px 20px;
+  }
+
+  .cv-nav__item {
+    height: 50px;
+    min-height: 50px;
+    justify-content: flex-start;
+    padding: 0 14px;
+    gap: 14px;
+    border-radius: 16px;
+    font-size: 16px;
+    color: var(--kb-ink);
+  }
+
+  .cv-nav__item[aria-current="page"] {
+    background: var(--kb-bg);
+    color: var(--kb-at);
+    font-weight: 700;
+  }
+
+  .cv-nav__item[aria-current="page"] .cv-nav__icon {
+    background: transparent;
+  }
+
+  .cv-shell__main {
+    padding-bottom: calc(var(--kb-ask-h) + 32px);
+  }
+}
+
+@media (min-width: 1100px) {
+  .cv-shell {
+    --kb-side: 340px;
+    grid-template-columns: var(--kb-side) minmax(0, 1fr);
+  }
+
+  .cv-shell__main {
+    background: var(--kb-bg);
+  }
+}

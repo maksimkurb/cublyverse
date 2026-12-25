@@ -1,11 +1,14 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
+// Global styles come first: component stylesheets imported by the app must win
+// over the older layers at equal specificity.
+import "./styles.css";
+import "./ui/touch.css";
+import "./ui/kubi/tokens.css";
 import App from "./App";
 import { host } from "./host";
 import { registerAppShell } from "./pwa";
-
-import "./styles.css";
 
 // The colour scheme (`data-theme`) must be on <html> before the first paint; the auth
 // layer repeats the call after React mounts (Telegram's ready/expand).

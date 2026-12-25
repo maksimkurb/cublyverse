@@ -14,19 +14,33 @@ import {
 import { createPortal } from "react-dom";
 
 import type { VoiceScreen } from "../features/food/voice";
+import { setQueryParam } from "../router/router";
+import { BottomBar } from "./BottomBar";
 import { Sheet } from "./controls";
-import { IconMic, IconPlus } from "./icons";
+import { IconMic } from "./icons";
 
 /*
- * Floating actions of the shell.
+ * Actions of the shell.
  *
- * Two buttons live in the bottom-right corner on every screen: the shared
- * voice assistant «Куби» at the bottom and the primary action of the current
- * screen or tab right above it. Screens do not render the buttons themselves:
+ * Every screen shares one bottom bar: the primary action of the current
+ * screen or tab («+»), a line that opens the Kubi chat and the microphone of
+ * the shared voice assistant. Screens do not render the buttons themselves:
  * they register what the action is (`useFabAction`) and, for the voice sheet,
  * which food context it speaks for (`useRegisterVoiceFab`). That keeps one
  * button per action instead of a header button and a FAB doing the same thing.
  */
+
+/** Prompt of the bar's text line on each screen. */
+const ASK_LABELS: Record<VoiceScreen, string> = {
+  reminders: "Напомнить…",
+  craft: "Спросить о материалах…",
+  profile: "Спросить Куби…",
+  home: "Добавить домой…",
+  week: "Что приготовить…",
+  shop: "Добавить в покупки…",
+  catalog: "Рецепт или продукты…",
+  cook: "Спросить Куби…",
+};
 
 /* ---------- Feature action ---------- */
 
@@ -49,24 +63,18 @@ interface FabStore {
 
 const FabContext = createContext<FabStore | null>(null);
 const VoiceFabContext = createContext<VoiceFabValue | null>(null);
-const FabHiddenContext = createContext(false);
-const FabStackContext = createContext<HTMLDivElement | null>(null);
+const FabStackContext = createContext<HTMLElement | null>(null);
 
-/** Current scroll-hidden state of the shared corner stack. */
-export function useFabHidden(): boolean {
-  return useContext(FabHiddenContext);
-}
-
-/** Renders a floating action inside the single shared corner stack. */
+/** Renders an extra action inside the shared bottom bar. */
 export function FabPortal({ children }: { children: ReactNode }) {
   const target = useContext(FabStackContext);
   return target ? createPortal(children, target) : <>{children}</>;
 }
 
 /**
- * Holds the registered actions and renders the primary-action FAB. Mounted
- * once at the root, so every screen (and every test that renders a screen
- * through `renderWithHost`) has the same floating button.
+ * Holds the registered actions and renders the bottom bar. Mounted once at
+ * the root, so every screen (and every test that renders a screen through
+ * `renderWithHost`) has the same buttons.
  */
 export function FabProvider({ children }: { children: ReactNode }) {
   const entries = useRef<FabEntry[]>([]);
@@ -94,38 +102,34 @@ export function FabProvider({ children }: { children: ReactNode }) {
   const store = useMemo(() => ({ register, registerVoice }), [register, registerVoice]);
   const entry = entries.current[entries.current.length - 1] ?? null;
   const voice = voiceEntries.current[voiceEntries.current.length - 1] ?? null;
-  // The whole corner stack shares one visibility state, so the voice, feature,
-  // receipt and week buttons fold away as one block on scroll down.
-  const hidden = useVoiceFabHidden();
-  const [stack, setStack] = useState<HTMLDivElement | null>(null);
+  const [stack, setStack] = useState<HTMLSpanElement | null>(null);
+  const [unavailableOpen, setUnavailableOpen] = useState(false);
 
   return (
     <FabContext.Provider value={store}>
       <VoiceFabContext.Provider value={voice}>
-        <FabHiddenContext.Provider value={hidden}>
           <FabStackContext.Provider value={stack}>
             {children}
-            <div
-              ref={setStack}
-              className={hidden ? "cv-fab-stack cv-fab-stack--hidden" : "cv-fab-stack"}
-            >
-              <VoiceAssistantFab />
-              {entry && (
-                <button
-                  type="button"
-                  className={hidden ? "cv-fab cv-fab--feature cv-fab--hidden" : "cv-fab cv-fab--feature"}
-                  aria-label={entry.label}
-                  aria-hidden={hidden || undefined}
-                  tabIndex={hidden ? -1 : undefined}
-                  title={entry.label}
-                  onClick={() => entry.run()}
-                >
-                  <IconPlus size={20} aria-hidden="true" />
-                </button>
-              )}
-            </div>
+            {(entry || voice) && (
+              <BottomBar
+                askLabel={voice ? ASK_LABELS[voice.screen] : undefined}
+                entry={entry}
+                extraRef={setStack}
+                onAsk={
+                  voice
+                    ? () =>
+                        voice.available
+                          ? setQueryParam("assistant", "chat")
+                          : setUnavailableOpen(true)
+                    : null
+                }
+                mic={<VoiceAssistantFab />}
+              />
+            )}
+            {unavailableOpen && voice && !voice.available && (
+              <AssistantSheet onClose={() => setUnavailableOpen(false)} />
+            )}
           </FabStackContext.Provider>
-        </FabHiddenContext.Provider>
       </VoiceFabContext.Provider>
     </FabContext.Provider>
   );
@@ -171,60 +175,6 @@ function useVoiceFab(): VoiceFabValue | null {
   return useContext(VoiceFabContext);
 }
 
-/* ---------- Scroll-hide reducer (shared with the food FABs) ---------- */
-
-/** Distance from the page top within which the FAB is always shown. */
-export const VOICE_FAB_TOP_THRESHOLD_PX = 48;
-
-/** Scroll travel from the anchor before the visibility flips. */
-export const VOICE_FAB_SCROLL_DELTA_PX = 8;
-
-export interface VoiceFabScrollState {
-  hidden: boolean;
-  /** Scroll position the current visibility was decided at. */
-  anchorY: number;
-}
-
-/**
- * Pure scroll-hide reducer: near the top the FAB shows; moving down past the
- * delta from the anchor hides it; moving up past the delta shows it again.
- */
-export function reduceVoiceFabScroll(state: VoiceFabScrollState, scrollY: number): VoiceFabScrollState {
-  const y = Math.max(0, scrollY);
-  if (y <= VOICE_FAB_TOP_THRESHOLD_PX) {
-    return { hidden: false, anchorY: y };
-  }
-  if (y - state.anchorY > VOICE_FAB_SCROLL_DELTA_PX) {
-    return { hidden: true, anchorY: y };
-  }
-  if (state.anchorY - y > VOICE_FAB_SCROLL_DELTA_PX) {
-    return { hidden: false, anchorY: y };
-  }
-  return state;
-}
-
-/** Tracks the shell FAB visibility from the window scroll position. */
-export function useVoiceFabHidden(): boolean {
-  const [state, setState] = useState<VoiceFabScrollState>(() => ({
-    hidden: false,
-    anchorY: typeof window === "undefined" ? 0 : window.scrollY,
-  }));
-  const stateRef = useRef(state);
-  stateRef.current = state;
-
-  useEffect(() => {
-    function onScroll() {
-      const next = reduceVoiceFabScroll(stateRef.current, window.scrollY);
-      stateRef.current = next;
-      setState(next);
-    }
-    window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
-  }, []);
-
-  return state.hidden;
-}
-
 /* ---------- Voice FAB ---------- */
 
 // The sheet is heavy and opens only on tap: load it on demand, keeping it out
@@ -234,7 +184,6 @@ const VoiceMic = lazy(() => import("../features/food/VoiceSheet").then((module) 
 /** The shared «Куби» FAB: the real assistant sheet on every registered module. */
 export function VoiceAssistantFab() {
   const voice = useVoiceFab();
-  const hidden = useFabHidden();
   const [open, setOpen] = useState(false);
 
   // No registered context (settings, loading screens) means no microphone
@@ -252,7 +201,6 @@ export function VoiceAssistantFab() {
             screen={voice.screen}
             week={voice.week}
             variant="fab"
-            hidden={hidden}
           />
         </Suspense>
       </div>
@@ -263,10 +211,9 @@ export function VoiceAssistantFab() {
     <>
       <button
         type="button"
-        className={hidden ? "cv-fab cv-fab--voice cv-fab--hidden" : "cv-fab cv-fab--voice"}
+        className="cv-fab cv-fab--voice"
         aria-label="Голосовой ассистент Куби"
         title="Спросить Куби"
-        tabIndex={hidden ? -1 : undefined}
         onClick={() => setOpen(true)}
       >
         <IconMic size={22} aria-hidden="true" />

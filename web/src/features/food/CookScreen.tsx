@@ -9,6 +9,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 
+import { Kubi } from "../../ui/kubi/Kubi";
 import { useScrollLock } from "../../ui/scrollLock";
 
 import type { FoodPlanEntry, FoodRecipeCard } from "../../api/client";
@@ -41,6 +42,8 @@ import { useCancelFoodTimer, useFoodRecipe, useFoodTimerPhone, useFoodTimers, us
 import { localEndsAt, TimerAlarmSettings } from "./timers";
 import { formatNum } from "./week";
 import { CookedDialog, RatingDialog } from "./WeekDialogs";
+
+import "./cook.css";
 
 /** A running timer: the end time rules, never ticks (DESIGN §13). */
 interface CookTimer {
@@ -493,9 +496,17 @@ export function CookScreen({
 
       {data && (
         <>
-          <p className="food-cook__progress" aria-live="polite">
-            {progress}
-          </p>
+          <div className="food-cook__segments" aria-hidden="true">
+            {steps.map((item, index) => (
+              <i key={item.pos} className={!atEquipment && index <= position ? "food-cook__segment food-cook__segment--on" : "food-cook__segment"} />
+            ))}
+          </div>
+          <div className="food-cook__status">
+            <Kubi app="food" mood="cook" fill={steps.length > 0 && !atEquipment ? (position + 1) / steps.length : 0.3} size={56} />
+            <p className="food-cook__progress" aria-live="polite">
+              {progress}
+            </p>
+          </div>
 
           <div className="food-cook__serv" role="group" aria-label="Порции">
             <button type="button" className="food-cook__btn" aria-label="Меньше порций" disabled={shownServings <= 1} onClick={() => setServings(shownServings - 1)}>

@@ -1,3 +1,4 @@
+import { LIVE_QUERY } from "../../api/live";
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 
 import type { CraftItemInput, WishStatus } from "../../api/client";
@@ -82,7 +83,7 @@ export function useCraftInventory(workspaceId: string, filter: CraftFilter) {
         offset: filter.offset,
       },
     },
-  });
+  }, LIVE_QUERY);
 }
 
 /** Creates a private catalogue item. */
@@ -153,7 +154,7 @@ export function useLinkCraftItem() {
 export function useWishes(workspaceId: string, status: WishStatus | "all" = "all") {
   return $api.useQuery("get", "/workspaces/{id}/wishlist", {
     params: { path: { id: workspaceId }, query: { status } },
-  });
+  }, LIVE_QUERY);
 }
 
 /** Adds a wish list entry: a catalogue item or free text. */
@@ -208,14 +209,14 @@ export function useMarkWishBought() {
 export function useProjects(workspaceId: string) {
   return $api.useQuery("get", "/workspaces/{id}/projects", {
     params: { path: { id: workspaceId } },
-  });
+  }, LIVE_QUERY);
 }
 
 /** One project with its materials, stock and shortage. */
 export function useProject(workspaceId: string, projectId: string) {
   return $api.useQuery("get", "/workspaces/{id}/projects/{project_id}", {
     params: { path: { id: workspaceId, project_id: projectId } },
-  });
+  }, LIVE_QUERY);
 }
 
 /** Creates an empty craft project. */

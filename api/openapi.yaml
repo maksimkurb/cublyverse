@@ -410,6 +410,49 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+    patch:
+      operationId: setReminderEnabled
+      tags:
+        - reminders
+      summary: Switch a reminder on or off
+      description: |
+        Changes only `enabled` and keeps the stored rule, so a client with an
+        old copy of the reminder cannot overwrite an edit made elsewhere.
+
+        Switching off cancels the pending occurrence and clears the next due
+        time. Switching on computes the nearest future occurrence and starts
+        the count of firings again. The state the reminder already has changes
+        nothing.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SetReminderEnabledRequest"
+      responses:
+        "200":
+          description: The reminder after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Reminder"
+        "400":
+          description: |
+            The body is invalid, or the reminder cannot be switched on because
+            its schedule has no future occurrence.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
     delete:
       operationId: deleteReminder
       tags:
@@ -10552,6 +10595,17 @@ components:
             without a next due time.
           example: true
 
+    SetReminderEnabledRequest:
+      type: object
+      additionalProperties: false
+      description: The new state of a reminder.
+      required:
+        - enabled
+      properties:
+        enabled:
+          type: boolean
+          description: "`true` switches the reminder on, `false` switches it off."
+          example: false
     UpdateReminderRequest:
       type: object
       additionalProperties: false

@@ -197,7 +197,17 @@ export interface paths {
         delete: operations["deleteReminder"];
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Switch a reminder on or off
+         * @description Changes only `enabled` and keeps the stored rule, so a client with an
+         *     old copy of the reminder cannot overwrite an edit made elsewhere.
+         *
+         *     Switching off cancels the pending occurrence and clears the next due
+         *     time. Switching on computes the nearest future occurrence and starts
+         *     the count of firings again. The state the reminder already has changes
+         *     nothing.
+         */
+        patch: operations["setReminderEnabled"];
         trace?: never;
     };
     "/reminders/{id}/complete": {
@@ -6255,6 +6265,14 @@ export interface components {
              */
             enabled: boolean;
         };
+        /** @description The new state of a reminder. */
+        SetReminderEnabledRequest: {
+            /**
+             * @description `true` switches the reminder on, `false` switches it off.
+             * @example false
+             */
+            enabled: boolean;
+        };
         /**
          * @description The whole rule: `PUT` replaces every field, so the rule fields are
          *     required. Recurrence additions are optional with the same defaults as a
@@ -7695,6 +7713,51 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    setReminderEnabled: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Reminder id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     reminder that does not exist.
+                 */
+                id: components["parameters"]["ReminderID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetReminderEnabledRequest"];
+            };
+        };
+        responses: {
+            /** @description The reminder after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Reminder"];
+                };
+            };
+            /**
+             * @description The body is invalid, or the reminder cannot be switched on because
+             *     its schedule has no future occurrence.
+             */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];

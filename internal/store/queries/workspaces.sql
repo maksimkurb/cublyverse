@@ -43,6 +43,13 @@ INSERT INTO workspace_members (workspace_id, user_id, added_by)
 VALUES ($1, $2, $3)
 ON CONFLICT (workspace_id, user_id) DO NOTHING;
 
+-- name: LockWorkspace :one
+-- Serialises membership removals of one space, so the "last member stays"
+-- check holds when two members leave at once.
+SELECT id FROM workspaces
+WHERE id = $1
+FOR NO KEY UPDATE;
+
 -- name: RemoveWorkspaceMember :execrows
 DELETE FROM workspace_members
 WHERE workspace_id = $1

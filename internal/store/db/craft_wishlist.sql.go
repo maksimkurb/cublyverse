@@ -401,6 +401,27 @@ func (q *Queries) ListCraftWishlistLinksForWorkspace(ctx context.Context, arg Li
 	return items, nil
 }
 
+const lockCraftWishlistItem = `-- name: LockCraftWishlistItem :one
+SELECT id FROM craft_wishlist_items
+WHERE id = $1
+  AND workspace_id = $2
+FOR UPDATE
+`
+
+type LockCraftWishlistItemParams struct {
+	ID          pgtype.UUID `json:"id"`
+	WorkspaceID pgtype.UUID `json:"workspace_id"`
+}
+
+// Serialises changes that also move stock: the second «Куплено» waits here and
+// then reads the status the first one stored.
+func (q *Queries) LockCraftWishlistItem(ctx context.Context, arg LockCraftWishlistItemParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, lockCraftWishlistItem, arg.ID, arg.WorkspaceID)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const setCraftWishlistStatus = `-- name: SetCraftWishlistStatus :one
 UPDATE craft_wishlist_items
 SET status     = $3,

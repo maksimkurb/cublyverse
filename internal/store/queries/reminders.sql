@@ -33,6 +33,18 @@ WHERE r.id = sqlc.arg(id)::uuid
           AND m.user_id = sqlc.arg(user_id)::uuid
       );
 
+-- name: LockReminder :one
+-- GetReminder that also locks the row, so a partial change is applied to the
+-- rule as it is stored now.
+SELECT r.* FROM reminders r
+WHERE r.id = sqlc.arg(id)::uuid
+  AND EXISTS (
+        SELECT 1 FROM workspace_members m
+        WHERE m.workspace_id = r.workspace_id
+          AND m.user_id = sqlc.arg(user_id)::uuid
+      )
+FOR UPDATE OF r;
+
 -- name: ListReminders :many
 -- Reminders of every space of the user, or of one space when workspace_id is
 -- given.

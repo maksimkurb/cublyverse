@@ -11,6 +11,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 
@@ -331,6 +332,14 @@ func (s *Service) MarkBought(ctx context.Context, userID, workspaceID, wishID st
 	}
 	actor, _ := workspace.ParseID(userID)
 	err = s.st.InTx(ctx, func(q *db.Queries) error {
+		// Lock before reading the status, so two members marking the same
+		// purchase cannot both add it to the stock.
+		if _, err := q.LockCraftWishlistItem(ctx, db.LockCraftWishlistItemParams{ID: pid, WorkspaceID: wid}); err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return ErrNotFound
+			}
+			return fmt.Errorf("lock wish: %w", err)
+		}
 		existing, err := s.loadWishRow(ctx, q, wid, pid)
 		if err != nil {
 			return err

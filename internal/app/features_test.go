@@ -2,6 +2,7 @@ package app_test
 
 import (
 	"context"
+	"errors"
 	"io"
 	"log/slog"
 	"testing"
@@ -88,6 +89,42 @@ func TestRunnerStopsEveryJobOnCancel(t *testing.T) {
 
 	for _, job := range jobs {
 		waitClosed(t, job.stopped, job.name+" did not stop")
+	}
+}
+
+// flakyJob panics, then fails, then runs until it is cancelled.
+type flakyJob struct {
+	runs    int
+	healthy chan struct{}
+}
+
+func (j *flakyJob) Name() string { return "flaky" }
+
+func (j *flakyJob) Run(ctx context.Context) error {
+	j.runs++
+	switch j.runs {
+	case 1:
+		panic("boom")
+	case 2:
+		return errors.New("failed")
+	}
+	close(j.healthy)
+	<-ctx.Done()
+	return ctx.Err()
+}
+
+func TestRunnerRestartsFailedJob(t *testing.T) {
+	job := &flakyJob{healthy: make(chan struct{})}
+	runner := app.NewRunner(slog.New(slog.NewTextHandler(io.Discard, nil)),
+		app.WithRestartBackoff(func(int) time.Duration { return time.Millisecond }))
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	runner.Start(ctx, []app.Job{job})
+	waitClosed(t, job.healthy, "the job was not started again after a panic and an error")
+	cancel()
+	waitClosed(t, makeClosed(runner.Wait), "runner did not return after cancel")
+	if job.runs != 3 {
+		t.Fatalf("runs = %d, want 3: a cancelled job must not restart", job.runs)
 	}
 }
 

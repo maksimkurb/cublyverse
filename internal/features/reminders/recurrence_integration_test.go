@@ -2,6 +2,7 @@ package reminders_test
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -272,5 +273,39 @@ func TestUpdateResetsFiredCounter(t *testing.T) {
 	}
 	if updated.NextDueAt == nil {
 		t.Error("an edited repeating reminder has no next_due_at")
+	}
+}
+
+// TestServiceSetEnabledKeepsNewerRule checks that switching a reminder off and
+// on works on the stored rule, not on a copy the client loaded earlier.
+func TestServiceSetEnabledKeepsNewerRule(t *testing.T) {
+	env := newTestEnv(t)
+	alice, bob := env.createUser("alice"), env.createUser("bob")
+	ctx := context.Background()
+	created, err := env.service.Create(ctx, alice, recurrenceInput())
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	edited := recurrenceInput()
+	edited.Message, edited.TimeHHMM = "Новый текст", "12:00"
+	if _, err := env.service.Update(ctx, alice, created.ID, edited); err != nil {
+		t.Fatalf("Update: %v", err)
+	}
+	off, err := env.service.SetEnabled(ctx, alice, created.ID, false)
+	if err != nil {
+		t.Fatalf("SetEnabled(false): %v", err)
+	}
+	if off.Enabled || off.NextDueAt != nil || off.Message != "Новый текст" || off.TimeHHMM != "12:00" {
+		t.Errorf("switched off = %+v, want the edited rule without a due time", off)
+	}
+	on, err := env.service.SetEnabled(ctx, alice, created.ID, true)
+	if err != nil {
+		t.Fatalf("SetEnabled(true): %v", err)
+	}
+	if !on.Enabled || on.NextDueAt == nil || on.Message != "Новый текст" || len(on.Recipients) != 1 {
+		t.Errorf("switched on = %+v, want the edited rule with a due time", on)
+	}
+	if _, err := env.service.SetEnabled(ctx, bob, created.ID, false); !errors.Is(err, reminders.ErrNotFound) {
+		t.Errorf("foreign SetEnabled = %v, want ErrNotFound", err)
 	}
 }

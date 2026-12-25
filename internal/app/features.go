@@ -2,7 +2,10 @@ package app
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
+	"runtime/debug"
+	"time"
 
 	"github.com/maksimkurb/cublyverse/internal/bot"
 	"github.com/maksimkurb/cublyverse/internal/feature"
@@ -76,17 +79,48 @@ func (r *Registry) RegisterMCP(server *mcpserver.Server) {
 // Runner starts background jobs, one goroutine per job, and waits for them on
 // shutdown.
 type Runner struct {
-	logger *slog.Logger
-	jobs   []Job
-	done   chan struct{}
+	logger  *slog.Logger
+	backoff func(failures int) time.Duration
+	jobs    []Job
+	done    chan struct{}
+}
+
+// Restart delays of a failed job: doubled after every failure, up to a minute.
+// A job that ran for longer than restartHealthy starts over from the first one.
+const (
+	restartMin     = time.Second
+	restartMax     = time.Minute
+	restartHealthy = 10 * time.Minute
+)
+
+func restartBackoff(failures int) time.Duration {
+	delay := restartMin
+	for i := 1; i < failures && delay < restartMax; i++ {
+		delay *= 2
+	}
+	return min(delay, restartMax)
+}
+
+// RunnerOption customises the runner.
+type RunnerOption func(*Runner)
+
+// WithRestartBackoff sets the delay before restart number failures (from 1).
+func WithRestartBackoff(backoff func(failures int) time.Duration) RunnerOption {
+	return func(r *Runner) { r.backoff = backoff }
 }
 
 // NewRunner returns a runner that logs through logger.
-func NewRunner(logger *slog.Logger) *Runner {
-	return &Runner{logger: logger, done: make(chan struct{})}
+func NewRunner(logger *slog.Logger, opts ...RunnerOption) *Runner {
+	r := &Runner{logger: logger, backoff: restartBackoff, done: make(chan struct{})}
+	for _, opt := range opts {
+		opt(r)
+	}
+	return r
 }
 
 // Start launches one goroutine per job. Every job stops when ctx is cancelled.
+// A job that panics or returns an error before that is started again after a
+// growing delay; a job that returns nil is finished and stays stopped.
 func (r *Runner) Start(ctx context.Context, jobs []Job) {
 	if r.logger == nil {
 		r.logger = slog.Default()
@@ -100,18 +134,8 @@ func (r *Runner) Start(ctx context.Context, jobs []Job) {
 	finished := make(chan struct{}, len(jobs))
 	for _, job := range jobs {
 		go func() {
-			defer func() {
-				if recovered := recover(); recovered != nil {
-					r.logger.Error("background job panicked", slog.String("job", job.Name()), slog.Any("panic", recovered))
-				}
-				finished <- struct{}{}
-			}()
-			r.logger.Info("background job started", slog.String("job", job.Name()))
-			if err := job.Run(ctx); err != nil {
-				r.logger.Error("background job failed", slog.String("job", job.Name()), slog.String("error", err.Error()))
-				return
-			}
-			r.logger.Info("background job stopped", slog.String("job", job.Name()))
+			defer func() { finished <- struct{}{} }()
+			r.supervise(ctx, job)
 		}()
 	}
 
@@ -122,6 +146,58 @@ func (r *Runner) Start(ctx context.Context, jobs []Job) {
 		close(r.done)
 	}()
 }
+
+// supervise runs one job until it finishes or ctx is cancelled.
+func (r *Runner) supervise(ctx context.Context, job Job) {
+	name := slog.String("job", job.Name())
+	failures := 0
+	for {
+		r.logger.Info("background job started", name)
+		started := time.Now()
+		err := runJob(ctx, job)
+		if err == nil {
+			r.logger.Info("background job stopped", name)
+			return
+		}
+		if ctx.Err() != nil {
+			r.logger.Info("background job stopped", name, slog.String("error", err.Error()))
+			return
+		}
+		if time.Since(started) >= restartHealthy {
+			failures = 0
+		}
+		failures++
+		delay := r.backoff(failures)
+		r.logger.Error("background job failed, restarting", name, slog.String("error", err.Error()),
+			slog.Int("failures", failures), slog.Duration("delay", delay))
+		timer := time.NewTimer(delay)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return
+		case <-timer.C:
+		}
+	}
+}
+
+// runJob runs a job once and turns a panic into an error with its stack.
+func runJob(ctx context.Context, job Job) (err error) {
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			err = fmt.Errorf("panic: %v\n%s", recovered, debug.Stack())
+		}
+	}()
+	return job.Run(ctx)
+}
+
+// jobFunc is a one-off background task run by the runner.
+type jobFunc struct {
+	name string
+	run  func(ctx context.Context) error
+}
+
+func (j jobFunc) Name() string                  { return j.name }
+func (j jobFunc) Run(ctx context.Context) error { return j.run(ctx) }
 
 // Wait blocks until every job returned.
 func (r *Runner) Wait() {

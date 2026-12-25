@@ -10,8 +10,9 @@
   color: var(--kb-ink);
 }
 
+/* The nav is in flow (sticky); only the fixed ask bar needs room. */
 .cv-shell__main {
-  padding-bottom: calc(var(--kb-nav-h) + var(--kb-ask-h) + 24px);
+  padding-bottom: calc(var(--kb-ask-h) + 16px);
 }
 
 .cv-nav {
@@ -89,6 +90,6 @@
   }
 
   .cv-shell__main {
-    padding-bottom: calc(var(--kb-ask-h) + 56px);
+    padding-bottom: calc(var(--kb-ask-h) + 32px);
   }
 }

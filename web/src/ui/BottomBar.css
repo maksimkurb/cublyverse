@@ -133,3 +133,12 @@
     transition: none;
   }
 }
+
+/* An open on-screen keyboard shrinks the viewport: the fixed bar must not
+   cover the field being typed in. */
+@media (max-width: 859px) {
+  body:has(.cv-shell__main :is(textarea, input:not([type="checkbox"], [type="radio"], [type="file"])):focus)
+    .kb-askbar {
+    visibility: hidden;
+  }
+}

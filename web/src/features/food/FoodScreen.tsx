@@ -9,7 +9,7 @@ import { IconSettings } from "../../ui/icons";
 import { useCurrentWorkspace } from "../workspaces/selection";
 import { SpaceState } from "../workspaces/SpaceBar";
 import { CatalogPanel } from "./CatalogPanel";
-import { FoodChrome, FoodFrame, type FoodChromeValue } from "./chrome";
+import { FoodChrome, type FoodChromeValue } from "./chrome";
 import { useFoodPlan, useFoodPrefs, useMyFoodPrefs, useUpdateFoodPrefs } from "./data";
 import { useAnyVoiceAvailable } from "./livekit";
 import { Onboarding } from "./Onboarding";
@@ -251,20 +251,9 @@ export default function FoodScreen() {
           )}
           {tab === "recipes" && <CatalogPanel key={current.id} workspaceId={current.id} />}
           {tab === "shopping" && (
-            <FoodFrame>
-              <ShoppingPanel
-                key={current.id}
-                workspaceId={current.id}
-                initialWeek={panelWeek ?? undefined}
-                week={panelWeek}
-              />
-            </FoodFrame>
+            <ShoppingPanel key={current.id} workspaceId={current.id} initialWeek={panelWeek ?? undefined} week={panelWeek} />
           )}
-          {tab === "pantry" && (
-            <FoodFrame>
-              <PantryPanel key={current.id} workspaceId={current.id} />
-            </FoodFrame>
-          )}
+          {tab === "pantry" && <PantryPanel key={current.id} workspaceId={current.id} />}
         </FoodChrome.Provider>
       )}
 

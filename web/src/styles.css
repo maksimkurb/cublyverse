@@ -3868,24 +3868,6 @@ body:not(:has(.food-voice-fab)) .food-receipt-fab {
   white-space: nowrap;
 }
 
-.food-pantry__level {
-  flex: none;
-}
-
-.food-pantry__level[data-level="have"] {
-  background: var(--lime);
-  color: var(--ink);
-}
-
-.food-pantry__level[data-level="low"] {
-  background: var(--amber);
-  color: var(--ink);
-}
-
-.food-pantry__level[data-level="out"] {
-  color: var(--muted);
-}
-
 .food-pantry__sub {
   margin: 0;
   color: var(--muted);
@@ -6944,8 +6926,8 @@ body:has(.food-recipeview) {
 }
 
 .food-shop__stepper .cv-btn {
-  min-width: 40px;
-  min-height: 40px;
+  min-width: 44px;
+  min-height: 44px;
   padding: 0;
   border: 1px solid var(--line);
   border-radius: var(--radius);

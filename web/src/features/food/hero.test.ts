@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import type { FoodPlanEntry, FoodRecipeIngredient, FoodRecipeSummary } from "../../api/client";
-import { daySeed, pickRecipeHero, pickWeekHero, recipeRemark } from "./hero";
+import type { FoodPantryItem, FoodPlanEntry, FoodRecipeIngredient, FoodRecipeSummary, FoodShoppingLine } from "../../api/client";
+import { daySeed, pickPantryHero, pickRecipeHero, pickShopHero, pickWeekHero, recipeRemark } from "./hero";
 
 const entry = (overrides: Partial<FoodPlanEntry>) =>
   ({ day: "2026-12-26", slot: "dinner", status: "planned", title: "Борщ", servings: 4, ...overrides }) as FoodPlanEntry;
@@ -73,5 +73,38 @@ describe("recipeRemark", () => {
       text: "Купить: а, б и ещё 1",
     });
     expect(recipeRemark([])).toBeNull();
+  });
+});
+
+const row = (bought: boolean, hidden = false) => ({ bought, hidden }) as FoodShoppingLine;
+
+describe("pickShopHero", () => {
+  it("counts bought of the shown rows", () => {
+    expect(pickShopHero([row(true), row(false), row(false), row(false, true)])).toMatchObject({
+      title: "Осталось 2 продукта",
+      text: "1 из 3 уже в корзине",
+    });
+    expect(pickShopHero([row(true)])).toMatchObject({ title: "Всё куплено", fill: 1 });
+    expect(pickShopHero([])).toMatchObject({ title: "Покупать нечего" });
+  });
+});
+
+const product = (name: string, overrides: Partial<FoodPantryItem>) =>
+  ({ name, level: "have", qty: null, unit: null, expires_on: null, expired: false, expiring_soon: false, ...overrides }) as FoodPantryItem;
+
+describe("pickPantryHero", () => {
+  it("takes the expired product before the expiring one", () => {
+    const hero = pickPantryHero([
+      product("сыр", { expiring_soon: true, expires_on: "2026-12-27" }),
+      product("молоко", { expired: true, expires_on: "2026-12-25" }),
+      product("сметана", { expired: true, level: "out" }),
+    ]);
+    expect(hero).toMatchObject({ mood: "worry", title: "Проверьте: молоко" });
+    expect(hero.item?.name).toBe("молоко");
+  });
+
+  it("is glad when nothing expires", () => {
+    expect(pickPantryHero([product("рис", {})])).toMatchObject({ item: null, title: "Всё свежее" });
+    expect(pickPantryHero([])).toMatchObject({ item: null, title: "Дома пусто" });
   });
 });

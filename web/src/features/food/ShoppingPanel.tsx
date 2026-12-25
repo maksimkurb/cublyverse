@@ -1,10 +1,12 @@
-import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { useContext, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 
 import type { FoodIngredientRef, FoodShoppingLine, FoodShoppingManualCreate } from "../../api/client";
 import { describeApiError } from "../../api/errors";
 import { useHost } from "../../host/HostContext";
 import { Button, Checkbox, EmptyState, Menu, Notice, Sheet, Skeleton } from "../../ui/controls";
 import { useFabAction } from "../../ui/fabs";
+import { HeroButton } from "../../ui/HeroHeader";
+import { Kubi } from "../../ui/kubi/Kubi";
 import { IconEye, IconPlus, IconSend, IconStore, IconTrash, IconUsers } from "../../ui/icons";
 import { pushToast } from "../../ui/toasts";
 import {
@@ -32,6 +34,8 @@ import {
   type FoodShoppingBatchBody,
   type FoodShoppingBoughtBody,
 } from "./data";
+import { FoodChrome, FoodFrame } from "./chrome";
+import { pickShopHero } from "./hero";
 import { groupShopping, shoppingLineQty, storeLines } from "./lists";
 import { ListSearchField } from "./ListSearchField";
 import { SwipeToDeleteRow } from "./SwipeToDeleteRow";
@@ -86,7 +90,7 @@ function ShoppingRow({
       return;
     }
     const target = event.target as HTMLElement | null;
-    if (target?.closest(".cv-check, .food-shop__stepper")) {
+    if (target?.closest(".cv-check, .food-shop__stepper, .food-shop__edit")) {
       return;
     }
     clearPress();
@@ -118,7 +122,7 @@ function ShoppingRow({
   /** A tap anywhere on the row (outside controls) toggles the bought mark. */
   function toggleFromRow(event: ReactMouseEvent<HTMLDivElement>) {
     const target = event.target as HTMLElement | null;
-    if (target?.closest(".cv-check, .food-shop__stepper, .food-shop__text")) {
+    if (target?.closest(".cv-check, .food-shop__stepper, .food-shop__text, .food-shop__edit")) {
       return;
     }
     if (longPressed.current) {
@@ -239,7 +243,7 @@ function ShoppingRow({
               <span className="food-shop__name">
                 {line.name}
                 {haveText !== null && <span className="food-shop__have"> · {haveText}</span>}
-                {sub !== "" && <span className="food-shop__inline"> · {sub}</span>}
+                {sub !== "" && <span className="food-shop__inline">{sub}</span>}
               </span>
               {line.manual.length === 0 && (
                 <span className="food-shop__qty">{qty === "" ? "по вкусу" : qty}</span>
@@ -258,6 +262,9 @@ function ShoppingRow({
           )}
         </div>
         {singlePart && line.manual[0] && renderStepper(line.manual[0], true)}
+        <button type="button" className="cv-iconbtn food-shop__edit" aria-label={`Изменить строку: ${line.name}`} onClick={() => onEdit(line)}>
+          <span aria-hidden="true">⋯</span>
+        </button>
       </div>
     </SwipeToDeleteRow>
   );
@@ -745,7 +752,9 @@ export function ShoppingPanel({
   const groups = useMemo(() => groupShopping(lines, aisleOrder), [lines, aisleOrder]);
   const hiddenCount = useMemo(() => allLines.filter((line) => line.hidden).length, [allLines]);
 
-  return (
+  const inShell = useContext(FoodChrome).tabs !== null;
+
+  const body = (
     <div className={`food-shop${storeMode ? " food-shop--store" : ""}`}>
       <AddShoppingForm
         workspaceId={workspaceId}
@@ -882,5 +891,28 @@ export function ShoppingPanel({
         />
       )}
     </div>
+  );
+
+  if (!inShell) {
+    return body;
+  }
+  const hero = shopping.isSuccess ? pickShopHero(allLines) : null;
+  return (
+    <FoodFrame
+      shortTitle={hero?.title}
+      heroTitle={hero?.title}
+      heroText={hero?.text}
+      visual={<Kubi app="food" mood={hero?.mood ?? "calm"} fill={hero?.fill ?? 0.5} label={hero?.kubiLabel} />}
+      actions={
+        hero && allLines.length > 0 ? (
+          <HeroButton variant="white" onClick={() => setStoreMode((value) => !value)}>
+            <IconStore size={18} aria-hidden="true" />
+            {storeMode ? "Обычный список" : "Режим магазина"}
+          </HeroButton>
+        ) : undefined
+      }
+    >
+      {body}
+    </FoodFrame>
   );
 }

@@ -1,7 +1,15 @@
-import type { FoodMeal, FoodPlanEntry, FoodRecipeIngredient, FoodRecipeSummary } from "../../api/client";
+import type {
+  FoodMeal,
+  FoodPantryItem,
+  FoodPlanEntry,
+  FoodRecipeIngredient,
+  FoodRecipeSummary,
+  FoodShoppingLine,
+} from "../../api/client";
 import type { KubiMood } from "../../ui/kubi/Kubi";
 import { plural } from "../../ui/plural";
-import { formatNum, MEAL_ORDER } from "./week";
+import { expiryLabel } from "./lists";
+import { formatNum, formatQtyTimes, MEAL_ORDER } from "./week";
 
 /*
  * The one main thing of each food screen, as pure functions of the data the
@@ -158,4 +166,60 @@ export function recipeRemark(ingredients: ReadonlyArray<FoodRecipeIngredient>): 
     title: missing.length <= 2 ? "Почти всё есть" : `Не хватает ${formatNum(missing.length)} из ${formatNum(ingredients.length)}`,
     text: `Купить: ${names.join(", ")}${rest > 0 ? ` и ещё ${formatNum(rest)}` : ""}`,
   };
+}
+
+/** Shopping: how much of the list is already bought. Hidden rows don't count. */
+export function pickShopHero(lines: ReadonlyArray<FoodShoppingLine>): FoodHero {
+  const shown = lines.filter((line) => !line.hidden);
+  const bought = shown.filter((line) => line.bought).length;
+  const left = shown.length - bought;
+  if (shown.length === 0) {
+    return { mood: "listen", fill: 0, title: "Покупать нечего", text: "Список пуст", kubiLabel: "Куби ждёт список" };
+  }
+  if (left === 0) {
+    return { mood: "glad", fill: 1, title: "Всё куплено", text: `${formatNum(bought)} из ${formatNum(shown.length)} в корзине`, kubiLabel: "Куби доволен" };
+  }
+  return {
+    mood: bought > 0 ? "almost" : "calm",
+    fill: bought / shown.length,
+    title: `Осталось ${formatNum(left)} ${plural(left, "продукт", "продукта", "продуктов")}`,
+    text: `${formatNum(bought)} из ${formatNum(shown.length)} уже в корзине`,
+    kubiLabel: "Куби следит за покупками",
+  };
+}
+
+export interface PantryHero extends FoodHero {
+  /** The product to act on: expired first, then expiring soon. */
+  item: FoodPantryItem | null;
+}
+
+export function pickPantryHero(items: ReadonlyArray<FoodPantryItem>): PantryHero {
+  const present = items.filter((item) => item.level !== "out");
+  const byDate = (a: FoodPantryItem, b: FoodPantryItem) => (a.expires_on ?? "").localeCompare(b.expires_on ?? "");
+  const expired = present.filter((item) => item.expired).sort(byDate);
+  const soon = present.filter((item) => item.expiring_soon && !item.expired).sort(byDate);
+  const item = expired[0] ?? soon[0] ?? null;
+  if (item) {
+    const when = item.expires_on ? expiryLabel(item.expires_on) : "";
+    const amount = item.qty === null ? "" : `, ${formatQtyTimes(item.qty, item.unit)}`;
+    const others = expired.length + soon.length - 1;
+    return {
+      item,
+      mood: "worry",
+      fill: item.level === "low" ? 0.35 : 1,
+      title: `Проверьте: ${item.name}`,
+      text: `${item.expired ? "Срок был" : "Съесть"} ${when}${amount}${others > 0 ? `. Ещё ${formatNum(others)}` : ""}`,
+      kubiLabel: "Куби волнуется за срок",
+    };
+  }
+  return items.length === 0
+    ? { item: null, mood: "listen", fill: 0, title: "Дома пусто", text: "Добавьте первое — достаточно названия", kubiLabel: "Куби ждёт продукты" }
+    : {
+        item: null,
+        mood: "glad",
+        fill: present.length / items.length,
+        title: "Всё свежее",
+        text: `${formatNum(present.length)} из ${formatNum(items.length)} есть дома`,
+        kubiLabel: "Куби доволен",
+      };
 }

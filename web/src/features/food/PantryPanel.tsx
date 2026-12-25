@@ -1,10 +1,12 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import type { FoodIngredientRef, FoodPantryItem } from "../../api/client";
 import { describeApiError } from "../../api/errors";
 import { useHost } from "../../host/HostContext";
 import { Button, EmptyState, Menu, Notice, SelectField, Sheet, Skeleton, TextField } from "../../ui/controls";
 import { useFabAction } from "../../ui/fabs";
+import { HeroButton } from "../../ui/HeroHeader";
+import { FillCube, Kubi } from "../../ui/kubi/Kubi";
 import { pushToast } from "../../ui/toasts";
 import { IconPlus } from "../../ui/icons";
 import {
@@ -22,6 +24,8 @@ import {
   type FoodPantryCreateBody,
   type FoodPantryPatchBody,
 } from "./data";
+import { FoodChrome, FoodFrame } from "./chrome";
+import { HAVE_FILL, pickPantryHero } from "./hero";
 import { IngredientNameField, parseQtyInput, QtyChips, UnitField } from "./IngredientField";
 import { ListSearchField } from "./ListSearchField";
 import { SwipeToDeleteRow } from "./SwipeToDeleteRow";
@@ -67,29 +71,33 @@ function PantryRow({ item, today, actions }: { item: FoodPantryItem; today: stri
     >
       <div className="card food-pantry__row">
         <div className="food-pantry__main">
-          <button type="button" className="food-pantry__text" aria-label={`Изменить: ${item.name}`} onClick={() => actions.onEdit(item)}>
-            <span className="food-pantry__info">
-              <span className="food-pantry__name">{item.name}</span>
-              {status !== "" && <span className="food-pantry__sub">{status}</span>}
-            </span>
-            {expiry !== "" && (
-              <span className={`food-pantry__expiry${badge ? ` food-pantry__expiry--${badge.kind}` : ""}`}>
-                {expiry}
-              </span>
-            )}
-            {item.level !== "out" && (
-              <span className="food-pantry__qty">{formatQtyTimes(item.qty, item.unit)}</span>
-            )}
-          </button>
           <button
             type="button"
-            className="cv-btn cv-btn--s food-pantry__level"
+            className="food-pantry__level"
             data-level={item.level}
             aria-label={`Отметка: ${LEVEL_NAMES[item.level] ?? item.level}. Нажать, чтобы сменить`}
             onClick={cycleLevel}
           >
-            <span aria-hidden="true">{item.level === "have" ? "● " : item.level === "low" ? "◐ " : "○ "}</span>
-            {LEVEL_NAMES[item.level] ?? item.level}
+            <FillCube fill={HAVE_FILL[item.level === "out" ? "none" : item.level]} size={28} />
+          </button>
+          <button type="button" className="food-pantry__text" aria-label={`Изменить: ${item.name}`} onClick={() => actions.onEdit(item)}>
+            <span className="food-pantry__info">
+              <span className="food-pantry__name">{item.name}</span>
+              <span className="food-pantry__sub">
+                {item.level !== "have" && <span className="food-pantry__levelname">{LEVEL_NAMES[item.level] ?? item.level}</span>}
+                {item.level !== "have" && status !== "" && " · "}
+                {status}
+                {expiry !== "" && (
+                  <>
+                    {(item.level !== "have" || status !== "") && " · "}
+                    <span className={`food-pantry__expiry${badge ? ` food-pantry__expiry--${badge.kind}` : ""}`}>{expiry}</span>
+                  </>
+                )}
+              </span>
+            </span>
+            {item.level !== "out" && (
+              <span className="food-pantry__qty">{formatQtyTimes(item.qty, item.unit)}</span>
+            )}
           </button>
         </div>
       </div>
@@ -705,7 +713,9 @@ export function PantryPanel({ workspaceId }: { workspaceId: string }) {
     });
   }
 
-  return (
+  const inShell = useContext(FoodChrome).tabs !== null;
+
+  const body = (
     <div className="food-pantry">
       <AddPantryForm
         workspaceId={workspaceId}
@@ -837,5 +847,40 @@ export function PantryPanel({ workspaceId }: { workspaceId: string }) {
         </Sheet>
       )}
     </div>
+  );
+
+  if (!inShell) {
+    return body;
+  }
+  const hero = pantry.isSuccess ? pickPantryHero(items) : null;
+  const main = hero?.item ?? null;
+
+  async function discard(item: FoodPantryItem) {
+    if (await host.showConfirm(`Убрать «${item.name}» из «Дома»?`)) {
+      await removeItem(item);
+    }
+  }
+
+  return (
+    <FoodFrame
+      shortTitle={hero?.title}
+      heroTitle={hero?.title}
+      heroText={hero?.text}
+      visual={<Kubi app="food" mood={hero?.mood ?? "calm"} fill={hero?.fill ?? 0.5} label={hero?.kubiLabel} />}
+      actions={
+        main ? (
+          <>
+            <HeroButton ariaLabel={`Сменить срок: ${main.name}`} onClick={() => setEditing(main)}>
+              Сменить срок
+            </HeroButton>
+            <HeroButton variant="white" ariaLabel={`Выбросить: ${main.name}`} onClick={() => void discard(main)}>
+              Выбросить
+            </HeroButton>
+          </>
+        ) : undefined
+      }
+    >
+      {body}
+    </FoodFrame>
   );
 }

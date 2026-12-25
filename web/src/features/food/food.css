@@ -363,3 +363,136 @@ html:root[data-theme="dark"] .kb-hero .food-day {
     bottom: var(--kb-ask-h);
   }
 }
+
+/* ---------- Shopping and pantry: plain rows ---------- */
+
+.food-sheet > .food-shop,
+.food-sheet > .food-pantry {
+  gap: 4px;
+}
+
+.food-sheet > .food-shop .card-list,
+.food-sheet > .food-pantry .card-list {
+  gap: 0;
+  margin: 0 -16px;
+}
+
+.food-sheet > .food-shop .card-list > *,
+.food-sheet > .food-pantry .card-list > * {
+  border-radius: 0;
+}
+
+.food-sheet > .food-shop .card-list > * + *,
+.food-sheet > .food-pantry .card-list > * + * {
+  border-top: 1px solid var(--kb-line);
+}
+
+.food-sheet > .food-shop .page__subtitle,
+.food-sheet > .food-pantry .page__subtitle {
+  margin: 12px 4px 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--kb-muted);
+}
+
+.food-sheet .food-shop__row,
+.food-sheet .food-pantry__row {
+  flex-direction: row;
+  align-items: center;
+  gap: 4px;
+  min-height: 56px;
+  padding: 4px 16px;
+  border: 0;
+  border-radius: 0;
+  background: var(--kb-bg);
+  box-shadow: none;
+}
+
+.food-sheet .food-shop__content {
+  flex: 1;
+  min-width: 0;
+}
+
+.food-sheet .food-shop__main {
+  gap: 10px;
+}
+
+.food-sheet .food-shop__name,
+.food-sheet .food-pantry__name {
+  font-size: 17px;
+  font-weight: 500;
+}
+
+.food-sheet .food-shop__qty,
+.food-sheet .food-pantry__qty {
+  font-family: var(--font-text);
+  font-size: 16px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.food-sheet .food-shop__partname,
+.food-sheet .food-shop__have,
+.food-sheet .food-shop__inline,
+.food-sheet .food-pantry__sub,
+.food-sheet .food-pantry__expiry {
+  font-size: 14px;
+  font-family: var(--font-text);
+}
+
+.food-shop__edit {
+  flex: none;
+}
+
+.food-sheet .food-pantry__main {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: center;
+  gap: 10px;
+}
+
+.food-sheet .food-pantry__text {
+  flex: 1;
+  min-width: 0;
+  min-height: 48px;
+}
+
+.food-sheet .food-pantry__level {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.food-pantry__sub:empty {
+  display: none;
+}
+
+.food-pantry__levelname {
+  color: var(--danger);
+  font-weight: 600;
+}
+
+.food-sheet > .food-shop .page__subtitle,
+.food-sheet > .food-pantry .page__subtitle {
+  background: var(--kb-bg);
+}
+
+/* Name on the first line, what it is needed for under it. */
+.food-sheet .food-shop__inline {
+  display: block;
+  white-space: normal;
+  font-weight: 400;
+}
+
+.food-sheet .food-shop__name {
+  display: block;
+  white-space: normal;
+}

@@ -14,8 +14,10 @@ import {
 import { createPortal } from "react-dom";
 
 import type { VoiceScreen } from "../features/food/voice";
+import { setQueryParam } from "../router/router";
+import { BottomBar } from "./BottomBar";
 import { Sheet } from "./controls";
-import { IconMic, IconPlus } from "./icons";
+import { IconMic } from "./icons";
 
 /*
  * Floating actions of the shell.
@@ -50,7 +52,7 @@ interface FabStore {
 const FabContext = createContext<FabStore | null>(null);
 const VoiceFabContext = createContext<VoiceFabValue | null>(null);
 const FabHiddenContext = createContext(false);
-const FabStackContext = createContext<HTMLDivElement | null>(null);
+const FabStackContext = createContext<HTMLElement | null>(null);
 
 /** Current scroll-hidden state of the shared corner stack. */
 export function useFabHidden(): boolean {
@@ -94,10 +96,11 @@ export function FabProvider({ children }: { children: ReactNode }) {
   const store = useMemo(() => ({ register, registerVoice }), [register, registerVoice]);
   const entry = entries.current[entries.current.length - 1] ?? null;
   const voice = voiceEntries.current[voiceEntries.current.length - 1] ?? null;
-  // The whole corner stack shares one visibility state, so the voice, feature,
-  // receipt and week buttons fold away as one block on scroll down.
+  // The «Живой Куби» dock is always visible: the ask bar stays put on
+  // scroll. The scroll-hide reducer remains for standalone components.
   const hidden = useVoiceFabHidden();
-  const [stack, setStack] = useState<HTMLDivElement | null>(null);
+  const [stack, setStack] = useState<HTMLSpanElement | null>(null);
+  const [unavailableOpen, setUnavailableOpen] = useState(false);
 
   return (
     <FabContext.Provider value={store}>
@@ -105,25 +108,24 @@ export function FabProvider({ children }: { children: ReactNode }) {
         <FabHiddenContext.Provider value={hidden}>
           <FabStackContext.Provider value={stack}>
             {children}
-            <div
-              ref={setStack}
-              className={hidden ? "cv-fab-stack cv-fab-stack--hidden" : "cv-fab-stack"}
-            >
-              <VoiceAssistantFab />
-              {entry && (
-                <button
-                  type="button"
-                  className={hidden ? "cv-fab cv-fab--feature cv-fab--hidden" : "cv-fab cv-fab--feature"}
-                  aria-label={entry.label}
-                  aria-hidden={hidden || undefined}
-                  tabIndex={hidden ? -1 : undefined}
-                  title={entry.label}
-                  onClick={() => entry.run()}
-                >
-                  <IconPlus size={20} aria-hidden="true" />
-                </button>
-              )}
-            </div>
+            {(entry || voice) && (
+              <BottomBar
+                entry={entry}
+                extraRef={setStack}
+                onAsk={
+                  voice
+                    ? () =>
+                        voice.available
+                          ? setQueryParam("assistant", "chat")
+                          : setUnavailableOpen(true)
+                    : null
+                }
+                mic={<VoiceAssistantFab />}
+              />
+            )}
+            {unavailableOpen && voice && !voice.available && (
+              <AssistantSheet onClose={() => setUnavailableOpen(false)} />
+            )}
           </FabStackContext.Provider>
         </FabHiddenContext.Provider>
       </VoiceFabContext.Provider>
@@ -234,7 +236,8 @@ const VoiceMic = lazy(() => import("../features/food/VoiceSheet").then((module) 
 /** The shared «Куби» FAB: the real assistant sheet on every registered module. */
 export function VoiceAssistantFab() {
   const voice = useVoiceFab();
-  const hidden = useFabHidden();
+  // The dock never hides on scroll any more; the mic stays reachable.
+  const hidden = false;
   const [open, setOpen] = useState(false);
 
   // No registered context (settings, loading screens) means no microphone
@@ -263,10 +266,9 @@ export function VoiceAssistantFab() {
     <>
       <button
         type="button"
-        className={hidden ? "cv-fab cv-fab--voice cv-fab--hidden" : "cv-fab cv-fab--voice"}
+        className="cv-fab cv-fab--voice"
         aria-label="Голосовой ассистент Куби"
         title="Спросить Куби"
-        tabIndex={hidden ? -1 : undefined}
         onClick={() => setOpen(true)}
       >
         <IconMic size={22} aria-hidden="true" />

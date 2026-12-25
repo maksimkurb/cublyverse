@@ -61,24 +61,13 @@ describe("ReceiptFab", () => {
     expect(button).toHaveAttribute("title", "Сканировать чек (нужна сеть)");
   });
 
-  it("hides on scroll down together with the mic and returns on scroll up", () => {
+  it("stays in the dock on scroll (the ask bar never hides)", () => {
     renderWithHost(<ReceiptFab workspaceId="space-1" />, makeFakeHost());
     const button = screen.getByRole("button", { name: "Сканировать чек" });
 
     scrollToY(300);
-    expect(button).toHaveClass("food-scan-fab--hidden");
-    expect(button).toHaveAttribute("tabindex", "-1");
-    expect(button).toHaveAttribute("aria-hidden", "true");
-
-    scrollToY(280);
     expect(button).not.toHaveClass("food-scan-fab--hidden");
     expect(button).not.toHaveAttribute("tabindex");
     expect(button).not.toHaveAttribute("aria-hidden");
-
-    // Back at the very top it is visible again regardless of direction.
-    scrollToY(500);
-    expect(button).toHaveClass("food-scan-fab--hidden");
-    scrollToY(0);
-    expect(button).not.toHaveClass("food-scan-fab--hidden");
   });
 });

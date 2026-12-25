@@ -4,6 +4,9 @@ import { features } from "../features/registry";
 import { Link } from "../router/router";
 import { IconUser, Logo } from "./icons";
 
+import "./AppShell.css";
+import "./kubi/tokens.css";
+
 interface NavItem {
   route: string;
   title: string;

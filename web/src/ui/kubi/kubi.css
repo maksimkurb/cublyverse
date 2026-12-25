@@ -1,0 +1,88 @@
+/* Kubi cube, fill cube and pips (see Kubi.tsx). */
+
+.kb-kubi,
+.kb-dish {
+  display: block;
+  flex: none;
+  overflow: visible;
+}
+
+.kb-eyes {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  animation: kb-blink 5.5s infinite;
+}
+
+@keyframes kb-blink {
+  0%, 94%, 100% { transform: none; }
+  97% { transform: scaleY(0.12); }
+}
+
+/* Small fill cube: inset outline when partial, solid when full. */
+.kb-cube {
+  width: var(--kb-cube-s, 44px);
+  height: var(--kb-cube-s, 44px);
+  border-radius: calc(var(--kb-cube-s, 44px) * 0.27);
+  position: relative;
+  overflow: hidden;
+  flex: none;
+  display: block;
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--kb-cube-c, var(--kb-a, #3242c4)) 50%, var(--kb-off));
+}
+
+.kb-cube::before {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: var(--kb-cube-f, 0%);
+  background: var(--kb-cube-c, var(--kb-a, #3242c4));
+}
+
+.kb-cube--full {
+  box-shadow: none;
+}
+
+.kb-cube--full::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.1);
+}
+
+/* «N из M» pips. */
+.kb-pips {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.kb-pips__row {
+  display: flex;
+  gap: 3px;
+}
+
+.kb-pips__pip {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  box-shadow: inset 0 0 0 1.5px #cf9a92;
+}
+
+.kb-pips__pip--on {
+  background: var(--kb-a, #3242c4);
+  box-shadow: none;
+}
+
+html:root[data-theme="dark"] .kb-pips__pip:not(.kb-pips__pip--on) {
+  box-shadow: inset 0 0 0 1.5px #8a5a4c;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kb-eyes {
+    animation: none !important;
+  }
+}

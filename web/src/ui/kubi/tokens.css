@@ -1,0 +1,117 @@
+/* «Живой Куби» tokens: brand fonts and per-app colours from the approved
+ * mocks. Loaded by the kubi components; `html:root` outranks the base
+ * `:root` layer in styles.css regardless of import order. */
+
+@font-face {
+  font-family: "Golos Text";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400 900;
+  src: url("/fonts/golos-text-cyrillic-wght-normal.woff2") format("woff2");
+  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+@font-face {
+  font-family: "Golos Text";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400 900;
+  src: url("/fonts/golos-text-latin-wght-normal.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Rubik";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 600 700;
+  src: url("/fonts/rubik-cyrillic-wght.woff2") format("woff2");
+  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+@font-face {
+  font-family: "Rubik";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 600 700;
+  src: url("/fonts/rubik-latin-wght.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+html:root {
+  --font-text: "Golos Text", "Onest", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-display: "Rubik", "Golos Text", system-ui, sans-serif;
+
+  --kb-ink: #14163a;
+  --kb-muted: #585b72;
+  --kb-line: #e8e9f0;
+  --kb-fill: #f1f2f7;
+  --kb-off: #c7c9d6;
+  --kb-bg: #ffffff;
+  --kb-bad: #b42318;
+  --kb-warn: #9c4508;
+
+  /* Mobile nav: 54px items_row + 8px padding (+ safe area folded in below). */
+  --kb-nav-h: calc(62px + env(safe-area-inset-bottom));
+  --kb-ask-h: 52px;
+}
+
+html:root[data-theme="dark"] {
+  --kb-ink: #f2f2f7;
+  --kb-muted: #a8abc0;
+  --kb-line: #292c3d;
+  --kb-fill: #212433;
+  --kb-off: #50546b;
+  --kb-bg: #13151f;
+  --kb-bad: #ff9c8f;
+  --kb-warn: #ffc07a;
+}
+
+/* Per-app header/accent colours (light). */
+html:root[data-app="reminders"] {
+  --kb-head: #bcc6ff;
+  --kb-a: #3242c4;
+  --kb-at: #3242c4;
+  --kb-soft: #e9ebff;
+}
+html:root[data-app="craft"] {
+  --kb-head: #97e0c3;
+  --kb-a: #08644e;
+  --kb-at: #08644e;
+  --kb-soft: #dcf5eb;
+}
+html:root[data-app="food"] {
+  --kb-head: #ffcb3d;
+  --kb-a: #b42f13;
+  --kb-at: #b02c10;
+  --kb-soft: #fff0c2;
+}
+html:root[data-app="profile"] {
+  --kb-head: #d8c8ff;
+  --kb-a: #5a2fb4;
+  --kb-at: #5a2fb4;
+  --kb-soft: #efe8ff;
+}
+
+/* Per-app colours (dark). */
+html:root[data-theme="dark"][data-app="reminders"] {
+  --kb-head: #2b3276;
+  --kb-a: #5566ee;
+  --kb-at: #a9b4ff;
+  --kb-soft: #242a55;
+}
+html:root[data-theme="dark"][data-app="craft"] {
+  --kb-head: #0f5140;
+  --kb-a: #0f8062;
+  --kb-at: #6fe0ba;
+  --kb-soft: #143c31;
+}
+html:root[data-theme="dark"][data-app="food"] {
+  --kb-head: #66430a;
+  --kb-a: #c93f1e;
+  --kb-at: #ff9d80;
+  --kb-soft: #43300f;
+}
+html:root[data-theme="dark"][data-app="profile"] {
+  --kb-head: #40277a;
+  --kb-a: #7a4be0;
+  --kb-at: #c9b2ff;
+  --kb-soft: #2d2150;
+}

@@ -1,6 +1,6 @@
 import { lazy, Suspense, useState } from "react";
 
-import { FabPortal, useFabHidden } from "../../ui/fabs";
+import { FabPortal } from "../../ui/fabs";
 import { IconReceiptScan } from "../../ui/icons";
 import { useOnline } from "./online";
 
@@ -22,7 +22,8 @@ const ReceiptScanner = lazy(() => import("./ReceiptScanner").then((module) => ({
  */
 export function ReceiptFab({ workspaceId }: { workspaceId: string }) {
   const online = useOnline();
-  const hidden = useFabHidden();
+  // The scan button lives in the bottom ask bar now and stays visible.
+  const hidden = false;
   const [open, setOpen] = useState(false);
   const label = online ? "Сканировать чек" : "Сканировать чек (нужна сеть)";
 

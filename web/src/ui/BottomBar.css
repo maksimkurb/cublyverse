@@ -1,0 +1,135 @@
+/* BottomBar ask row (see BottomBar.tsx): fixed above the mobile nav,
+ * at the bottom of the main column on a wide screen. */
+
+.kb-askbar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: var(--kb-nav-h, calc(62px + env(safe-area-inset-bottom)));
+  z-index: 39;
+  background: var(--kb-bg, #fff);
+  border-top: 1px solid var(--kb-line, #e8e9f0);
+  padding: 8px 12px 6px;
+}
+
+.kb-ask {
+  display: flex;
+  align-items: center;
+  height: 52px;
+  background: var(--kb-fill, #f1f2f7);
+  border-radius: 18px;
+  color: var(--kb-muted, #585b72);
+  padding: 0 4px;
+  gap: 2px;
+}
+
+.kb-ask__plus {
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  flex: none;
+  color: var(--kb-at, #3242c4);
+  background: none;
+  border: 0;
+  border-radius: 14px;
+  cursor: pointer;
+  transition: transform 0.12s ease-out;
+}
+
+.kb-ask__plus:active {
+  transform: scale(0.96);
+}
+
+.kb-ask__text {
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 16px;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0 4px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.kb-ask__extra {
+  display: flex;
+  align-items: center;
+  flex: none;
+}
+
+.kb-ask__extra:empty {
+  display: none;
+}
+
+/* The voice mic (food VoiceSheet «fab» variant) becomes the pill's mic. */
+.kb-ask .voice-mic--fab {
+  position: static;
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  background: var(--kb-a, #3242c4);
+  color: #fff;
+  display: grid;
+  place-items: center;
+  flex: none;
+  border: 0;
+  margin: 0;
+}
+
+.kb-ask .cv-fab--voice {
+  position: static;
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  background: var(--kb-a, #3242c4);
+  color: #fff;
+  display: grid;
+  place-items: center;
+  flex: none;
+  border: 0;
+  margin: 0;
+  box-shadow: none;
+}
+
+/* The receipt scan button portalled into the ask row. */
+.kb-ask__extra .food-receipt-fab {
+  position: static;
+}
+
+.kb-ask__extra .food-scan-fab {
+  position: static;
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  background: transparent;
+  color: var(--kb-at, #3242c4);
+  display: grid;
+  place-items: center;
+  border: 0;
+  box-shadow: none;
+}
+
+@media (min-width: 860px) {
+  .kb-askbar {
+    left: calc(208px + 24px);
+    right: 24px;
+    bottom: 16px;
+    background: none;
+    border-top: 0;
+    padding: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kb-ask__plus {
+    transition: none;
+  }
+}

@@ -286,6 +286,9 @@ export function FillCube({ fill, color, size = 44, label }: FillCubeProps) {
   );
 }
 
+const MAX_PIPS = 21;
+const numberFormat = new Intl.NumberFormat("ru-RU");
+
 export interface FillPipsProps {
   have: number;
   total: number;
@@ -297,13 +300,14 @@ export interface FillPipsProps {
 export function FillPips({ have, total, label }: FillPipsProps) {
   const safeTotal = Math.max(0, total);
   const safeHave = Math.min(safeTotal, Math.max(0, have));
+  const count = `${numberFormat.format(safeHave)} из ${numberFormat.format(safeTotal)}`;
+  // Past this many the squares stop being countable: the number says it.
+  const squares = safeTotal <= MAX_PIPS ? safeTotal : 0;
   return (
-    <span className="kb-pips" role="img" aria-label={`${label}: ${safeHave} из ${safeTotal}`}>
-      <span aria-hidden="true">
-        {safeHave} из {safeTotal}
-      </span>
+    <span className="kb-pips" role="img" aria-label={`${label}: ${count}`}>
+      <span aria-hidden="true">{count}</span>
       <span className="kb-pips__row" aria-hidden="true">
-        {Array.from({ length: safeTotal }, (_, i) => (
+        {Array.from({ length: squares }, (_, i) => (
           <i key={i} className={i < safeHave ? "kb-pips__pip kb-pips__pip--on" : "kb-pips__pip"} />
         ))}
       </span>

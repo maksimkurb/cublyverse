@@ -41,6 +41,10 @@ export interface HeroHeaderProps {
   right?: ReactNode;
   /** Back/close button at the left of the strip. */
   back?: ReactNode;
+  /** The big visual on its own centred row above the headline (recipe). */
+  stacked?: boolean;
+  /** Extra hero content below the headline and actions. */
+  heroBottom?: ReactNode;
   /** Extra hero content above the headline (e.g. the week day strip). */
   heroTop?: ReactNode;
   className?: string;
@@ -60,6 +64,8 @@ export function HeroHeader({
   right,
   back,
   heroTop,
+  heroBottom,
+  stacked = false,
   className,
   sheetClassName,
   children,
@@ -98,7 +104,6 @@ export function HeroHeader({
     // text wraps, and reading rects before writing transforms costs no reflow.
     const draw = () => {
       frame = 0;
-      const scrollY = window.scrollY;
       const wrapRect = wrap.getBoundingClientRect();
       const stripRect = stripRef.current?.getBoundingClientRect();
       const heroRect = heroRef.current?.getBoundingClientRect();
@@ -106,12 +111,14 @@ export function HeroHeader({
       const stripHeight = stripRect && stripRect.height > 0 ? stripRect.height : STRIP_H;
       const heroHeight = heroRect ? heroRect.bottom - wrapRect.top : 0;
       const travel = Math.max(120, heroHeight - 24 - stripHeight);
-      const progress = clamp01(scrollY / travel);
+      // Measured from the wrapper, so a header lower on the page works too.
+      const progress = clamp01(-wrapRect.top / travel);
       const reduced = reducedQuery?.matches ?? false;
       // Reduced motion: no travel, the object only switches places.
       const s = reduced ? (progress >= 1 ? 1 : 0) : progress;
       const x0 = slotRect.left;
-      const y0 = reduced && s === 0 ? slotRect.top : slotRect.top + scrollY;
+      // Where the slot sits while the wrapper is not scrolled past.
+      const y0 = reduced && s === 0 ? slotRect.top : slotRect.top - wrapRect.top + Math.max(0, wrapRect.top);
       const x1 = wrapRect.right - 20 - MINI;
       const y1 = (stripRect ? stripRect.top : 0) + stripHeight - STRIP_H + 6;
       const e = 1 - (1 - s) ** power;
@@ -175,7 +182,7 @@ export function HeroHeader({
         </span>
       </div>
 
-      <div ref={heroRef} className="kb-hero">
+      <div ref={heroRef} className={stacked ? "kb-hero kb-hero--stacked" : "kb-hero"}>
         {heroTop}
         <div className="kb-hero__row">
           <div ref={textRef} className="kb-hero__text">
@@ -185,6 +192,7 @@ export function HeroHeader({
           <div ref={slotRef} className="kb-hero__slot" style={{ width: visualSize, height: visualSize }} />
         </div>
         {actions !== undefined && actions !== null && <div className="kb-hero__actions">{actions}</div>}
+        {heroBottom}
       </div>
 
       <div className={sheetClassName ? `kb-sheet ${sheetClassName}` : "kb-sheet"}>{children}</div>

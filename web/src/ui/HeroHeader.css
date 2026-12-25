@@ -259,3 +259,18 @@ html:root[data-theme="dark"] .kb-btn--white {
   background: none;
   color: var(--kb-ink);
 }
+
+/* Recipe: the dish on its own row, the headline under it. */
+.kb-hero--stacked .kb-hero__row {
+  flex-direction: column-reverse;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.kb-hero--stacked .kb-hero__slot {
+  align-self: center;
+}
+
+.kb-hero--stacked .kb-hero__text {
+  min-height: 0;
+}

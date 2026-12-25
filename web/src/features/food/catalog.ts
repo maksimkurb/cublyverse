@@ -175,11 +175,6 @@ export function haveLabel(have: FoodRecipeIngredient["have"]): string {
   }
 }
 
-/** «Есть дома 3 из 5» for a search card. */
-export function haveLine(haveHave: number, haveTotal: number): string {
-  return `есть дома ${formatNum(haveHave)} из ${formatNum(haveTotal)}`;
-}
-
 /** «ещё 3 варианта» for a dish group. */
 export function variantsLine(count: number): string {
   return `ещё ${formatNum(count)} ${plural(count, ["вариант", "варианта", "вариантов"])}`;

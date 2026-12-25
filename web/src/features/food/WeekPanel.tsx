@@ -1,13 +1,18 @@
-import { useEffect, useMemo, useState } from "react";
+import { useContext, useEffect, useMemo, useState } from "react";
 
-import type { FoodGenerationJob, FoodMeal, FoodPlanEntry } from "../../api/client";
+import type { FoodGenerationJob, FoodMeal, FoodPlanEntry, FoodPlanSummary } from "../../api/client";
 import { describeApiError } from "../../api/errors";
 import { useHost } from "../../host/HostContext";
-import { Button, EmptyState, Menu, Notice, Segmented, Sheet, Skeleton, type MenuItem } from "../../ui/controls";
+import { Button, Menu, Notice, Segmented, Sheet, Skeleton, type MenuItem } from "../../ui/controls";
 import { IconBack, IconCalendar, IconCheck, IconClose, IconDice, IconSwap, IconTrash, IconUtensils } from "../../ui/icons";
-import { Lightbox, Photo } from "../../ui/photo";
+import { HeroButton } from "../../ui/HeroHeader";
+import { DishArt } from "../../ui/kubi/Dish";
+import { FillPips, Kubi } from "../../ui/kubi/Kubi";
+import { isPhotoPlaceholder, Lightbox, Photo } from "../../ui/photo";
 import { pushToast } from "../../ui/toasts";
 import { plural } from "./units";
+import { FoodChrome, FoodFrame } from "./chrome";
+import { pickWeekHero } from "./hero";
 import {
   asFoodConflict,
   useClearFoodPlanSlot,
@@ -39,13 +44,22 @@ import {
   formatNum,
   mealLabel,
   mealsForDay,
-  summaryItems,
   unsafeLabel,
   weekdayShort,
   weekDays,
   weekRangeLabel,
   zonedToday,
 } from "./week";
+
+/** The four balance counts of a week, each out of the planned dishes. */
+function balanceItems(summary: FoodPlanSummary): Array<{ label: string; value: number }> {
+  return [
+    { label: "Много клетчатки", value: summary.fiber_high },
+    { label: "Нежирное", value: summary.low_fat },
+    { label: "Рыба", value: summary.fish },
+    { label: "Бобовые", value: summary.legume },
+  ];
+}
 
 interface SlotTarget {
   day: string;
@@ -417,7 +431,8 @@ export function WeekPanel({
   }
 
   function tileSub(entry: FoodPlanEntry): string | null {
-    const badge = statusBadge(entry);
+    // A cooked dish carries a named check mark instead of a status line.
+    const badge = entry.status === "cooked" ? null : statusBadge(entry);
     if (badge) {
       return badge;
     }
@@ -481,11 +496,11 @@ export function WeekPanel({
     const current = (
       <div className="food-tile">
         <span className="food-tile__thumb">
-          <Photo
-            url={entry.photo}
-            alt={entry.title}
-            onOpen={entry.photo ? () => setZoom({ url: entry.photo as string, title: entry.title }) : undefined}
-          />
+          {isPhotoPlaceholder(entry.photo) ? (
+            <DishArt />
+          ) : (
+            <Photo url={entry.photo} alt={entry.title} onOpen={() => setZoom({ url: entry.photo as string, title: entry.title })} />
+          )}
         </span>
         <button type="button" className="food-tile__body" aria-label={`Открыть рецепт: ${title}`} onClick={() => openEntry(entry)}>
           <span className="food-tile__title">{entry.title}</span>
@@ -494,6 +509,11 @@ export function WeekPanel({
             {nutrition !== null && <span className="food-tile__nut">{nutrition}</span>}
           </span>
         </button>
+        {entry.status === "cooked" && (
+          <span className="food-tile__done" role="img" aria-label="Приготовлено">
+            <IconCheck size={20} />
+          </span>
+        )}
         <Menu label={`Действия: ${entry.title}`} items={menuItems(entry)} floating={showAlts} />
       </div>
     );
@@ -507,11 +527,11 @@ export function WeekPanel({
         {entry.alternatives.map((alt) => (
           <div key={alt.recipe_id} className="food-tile">
             <span className="food-tile__thumb">
-              <Photo
-                url={alt.photo}
-                alt={alt.title}
-                onOpen={alt.photo ? () => setZoom({ url: alt.photo as string, title: alt.title }) : undefined}
-              />
+              {isPhotoPlaceholder(alt.photo) ? (
+                <DishArt />
+              ) : (
+                <Photo url={alt.photo} alt={alt.title} onOpen={() => setZoom({ url: alt.photo as string, title: alt.title })} />
+              )}
             </span>
             <button
               type="button"
@@ -576,7 +596,10 @@ export function WeekPanel({
     );
   }
 
+  const chrome = useContext(FoodChrome);
   const weekIsCurrent = shownWeek === currentMonday(timeZone);
+  const hero = pickWeekHero(entries, today, weekIsCurrent);
+  const heroEntry = hero.entry;
   const liveJob = jobQuery.data?.status === "running" ? jobQuery.data : trackedJob?.status === "running" ? trackedJob : null;
   const generatingMode = liveJob?.mode ?? generateMode ?? (generate.isPending ? entries.length > 0 ? "all" : "empty" : null);
   const generating = generatingMode !== null || liveJob !== null;
@@ -593,62 +616,51 @@ export function WeekPanel({
       ? (shownProgress ?? 0.05)
       : null;
 
-  return (
-    <div className="food-week">
-      {replacing ? (
-        <ReplaceSearch
-          workspaceId={workspaceId}
-          day={replacing.day}
-          slot={replacing.slot}
-          entry={entryBySlot.get(`${replacing.day}|${replacing.slot}`)}
-          onClose={closeDialogs}
-          onOpenRecipe={(recipeId, choose) => setViewing({ recipeId, choose })}
-        />
-      ) : (
-        <>
-      <div className="food-week__head">
-        <div className="food-week__top">
-          <div className="food-week__pager" role="group" aria-label={`Неделя: ${weekRangeLabel(shownWeek)}`}>
-            <button
-              type="button"
-              className="cv-iconbtn"
-              aria-label="Предыдущая неделя"
-              onClick={() => {
-                setWeek(addWeeksISO(shownWeek, -1));
-                setSelectedDay(null);
-              }}
-            >
-              <span aria-hidden="true">←</span>
-            </button>
-            <p className="food-week__range">{weekRangeLabel(shownWeek)}</p>
-            <button
-              type="button"
-              className="cv-iconbtn"
-              aria-label="Следующая неделя"
-              onClick={() => {
-                setWeek(addWeeksISO(shownWeek, 1));
-                setSelectedDay(null);
-              }}
-            >
-              <span aria-hidden="true">→</span>
-            </button>
-          </div>
-          {!weekIsCurrent && (
-            <Button
-              size="s"
-              variant="outline"
-              className="food-week__today"
-              onClick={() => {
-                setWeek(null);
-                setSelectedDay(null);
-              }}
-            >
-              <IconCalendar size={16} aria-hidden="true" />
-              Сегодня
-            </Button>
-          )}
-        </div>
-        {plan.isSuccess && (
+  const pager = (
+    <div className="food-week__top">
+      {!weekIsCurrent && (
+        <Button
+          size="s"
+          variant="ghost"
+          className="food-week__today"
+          title="Сегодня"
+          onClick={() => {
+            setWeek(null);
+            setSelectedDay(null);
+          }}
+        >
+          <IconCalendar size={20} aria-hidden="true" />
+          <span className="cv-sr-only">Сегодня</span>
+        </Button>
+      )}
+      <div className="food-week__pager" role="group" aria-label={`Неделя: ${weekRangeLabel(shownWeek)}`}>
+        <button
+          type="button"
+          className="cv-iconbtn"
+          aria-label="Предыдущая неделя"
+          onClick={() => {
+            setWeek(addWeeksISO(shownWeek, -1));
+            setSelectedDay(null);
+          }}
+        >
+          <span aria-hidden="true">‹</span>
+        </button>
+        <button
+          type="button"
+          className="cv-iconbtn"
+          aria-label="Следующая неделя"
+          onClick={() => {
+            setWeek(addWeeksISO(shownWeek, 1));
+            setSelectedDay(null);
+          }}
+        >
+          <span aria-hidden="true">›</span>
+        </button>
+      </div>
+    </div>
+  );
+
+  const dayStrip = plan.isSuccess ? (
           <div className="food-days" role="group" aria-label="Дни недели">
             {shownDays.map((day) => {
               const count = entries.filter((entry) => entry.day === day).length;
@@ -673,9 +685,47 @@ export function WeekPanel({
               );
             })}
           </div>
-        )}
-      </div>
+  ) : undefined;
 
+  const actions =
+    plan.isSuccess && hero.empty ? (
+      <HeroButton loading={generate.isPending} disabled={generating} onClick={() => void handleGenerate("empty")}>
+        <IconDice size={18} aria-hidden="true" />
+        Собрать неделю
+      </HeroButton>
+    ) : heroEntry?.recipe_id && heroEntry.cook_mode !== "leftover" ? (
+      <HeroButton onClick={() => setCookMode(heroEntry)}>Готовить</HeroButton>
+    ) : undefined;
+
+  return (
+    <div className="food-week">
+      {replacing ? (
+        <>
+          <div className="food-week__replacebar">
+            {chrome.tabs}
+            {chrome.tools}
+          </div>
+          <ReplaceSearch
+            workspaceId={workspaceId}
+            day={replacing.day}
+            slot={replacing.slot}
+            entry={entryBySlot.get(`${replacing.day}|${replacing.slot}`)}
+            onClose={closeDialogs}
+            onOpenRecipe={(recipeId, choose) => setViewing({ recipeId, choose })}
+          />
+        </>
+      ) : (
+        <FoodFrame
+          title={weekRangeLabel(shownWeek)}
+          shortTitle={heroEntry ? hero.title : undefined}
+          right={pager}
+          heroTop={dayStrip}
+          heroTitle={plan.isSuccess ? hero.title : undefined}
+          heroText={plan.isSuccess ? hero.text : undefined}
+          actions={actions}
+          visualSize={110}
+          visual={<Kubi app="food" mood={hero.mood} fill={hero.fill} size={110} steam={hero.mood === "cook"} label={hero.kubiLabel} />}
+        >
       {generating && (
         <div className="food-week__generation">
           <GenerationProgress label={generationLabel} progress={generationProgress} />
@@ -692,23 +742,6 @@ export function WeekPanel({
             Повторить
           </Button>
         </Notice>
-      )}
-
-      {plan.isSuccess && entries.length === 0 && (
-        <EmptyState title="Неделя пустая">
-          <span className="food-emptygen__text">Подбор учтёт посуду, аллергии и время.</span>
-          <Button
-            size="s"
-            variant="primary"
-            className="food-emptygen"
-            loading={generate.isPending}
-            disabled={generating}
-            onClick={() => void handleGenerate("empty")}
-          >
-            <IconDice size={16} aria-hidden="true" />
-            Собрать неделю
-          </Button>
-        </EmptyState>
       )}
 
       {plan.isSuccess && (
@@ -738,14 +771,27 @@ export function WeekPanel({
             )}
           </section>
 
+          <div className="kb-group food-balance__head">
+            {plan.data && entries.length > 0 ? <h2 className="food-balance__title">Баланс недели</h2> : <span />}
+            <button
+              type="button"
+              disabled={generating}
+              onClick={() => {
+                setRebuildScope("day");
+                setRebuildBalance("");
+                setRebuildOpen(true);
+              }}
+            >
+              Пересобрать…
+            </button>
+          </div>
           {plan.data && entries.length > 0 && (
-            <section className="card food-summary food-summary--inline" aria-label="Баланс недели">
-              <h2 className="food-summary__title">Баланс недели</h2>
-              <ul className="food-summary__list">
-                {summaryItems(plan.data.summary).map((item) => (
-                  <li key={item.label} className="food-summary__item">
-                    <span className="food-summary__label">{item.label}</span>
-                    <span className="food-summary__value">{item.text}</span>
+            <section aria-label="Баланс недели">
+              <ul className="kb-rows food-balance">
+                {balanceItems(plan.data.summary).map((item) => (
+                  <li key={item.label} className="food-balance__item">
+                    <span>{item.label}</span>
+                    <FillPips have={item.value} total={plan.data.summary.total} label={item.label} />
                   </li>
                 ))}
               </ul>
@@ -761,21 +807,6 @@ export function WeekPanel({
             </section>
           )}
 
-          <Button
-            variant="outline"
-            block
-            className="food-rebuild-btn"
-            disabled={generating}
-            onClick={() => {
-              setRebuildScope("day");
-              setRebuildBalance("");
-              setRebuildOpen(true);
-            }}
-          >
-            <IconDice size={16} aria-hidden="true" />
-            Пересобрать…
-          </Button>
-
           {rebuildOpen && (
             <RebuildSheet
               scope={rebuildScope}
@@ -789,8 +820,7 @@ export function WeekPanel({
           )}
         </>
       )}
-
-        </>
+        </FoodFrame>
       )}
       {cooking && <CookedDialog workspaceId={workspaceId} entry={cooking} onClose={closeDialogs} onCooked={(done) => {
         setCooking(null);

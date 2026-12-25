@@ -1,13 +1,17 @@
-import { lazy, Suspense, useEffect, useState } from "react";
+import { lazy, Suspense, useContext, useEffect, useState } from "react";
 
 import type { FoodMeal, FoodPlanAlternative, FoodRecipeSummary } from "../../api/client";
 import { describeApiError } from "../../api/errors";
 import { Button, EmptyState, Notice, Skeleton, TextField } from "../../ui/controls";
 import { useFabAction } from "../../ui/fabs";
 import { IconClose, IconDice } from "../../ui/icons";
-import { Photo } from "../../ui/photo";
-import { cuisineLabel, equipmentLabel, haveLine, importStatusLabel, labelName, proteinLabel, ratingLine, variantsLine } from "./catalog";
+import { DishArt, dishKindOf } from "../../ui/kubi/Dish";
+import { FillPips } from "../../ui/kubi/Kubi";
+import { isPhotoPlaceholder, Photo } from "../../ui/photo";
+import { cuisineLabel, equipmentLabel, importStatusLabel, labelName, proteinLabel, ratingLine, variantsLine } from "./catalog";
+import { FoodChrome } from "./chrome";
 import { useFoodRecipe, useFoodSearch } from "./data";
+import { RecipesHero } from "./RecipesHero";
 import { openRecipe } from "./FoodScreen";
 import { OwnRecipeForm } from "./OwnRecipeForm";
 
@@ -176,7 +180,6 @@ function RecipeRow({
   const meta = [
     ratingLine(item),
     item.total_min !== null && item.total_min !== undefined ? `${formatNum(item.total_min)} мин` : null,
-    haveLine(item.have_have, item.have_total),
     ...item.labels.map(labelName),
     item.variants_count > 0 ? variantsLine(item.variants_count) : null,
   ]
@@ -186,7 +189,7 @@ function RecipeRow({
     <li className={onChoose ? "card food-recipe food-recipe--choose" : "card food-recipe"}>
       <button type="button" className="food-recipe__main" aria-label={`Открыть рецепт: ${item.title}`} onClick={onOpen}>
         <span className="food-recipe__thumb">
-          <Photo url={item.image_proxy_url} alt={item.title} />
+          {isPhotoPlaceholder(item.image_proxy_url) ? <DishArt kind={dishKindOf(item.dish_type)} /> : <Photo url={item.image_proxy_url} alt={item.title} />}
         </span>
         <span className="food-recipe__body">
           <span className="food-recipe__title">{item.title}</span>
@@ -200,6 +203,7 @@ function RecipeRow({
             </span>
           )}
         </span>
+        {item.have_total > 0 && <FillPips have={item.have_have} total={item.have_total} label="Продуктов дома" />}
       </button>
       {onChoose && (
         <ChooseActions title={item.title} busy={busy} onChoose={onChoose} onChooseAhead={onChooseAhead} />
@@ -431,7 +435,10 @@ export function CatalogPanel({ workspaceId, choose = null }: { workspaceId: stri
     />
   );
 
-  return (
+  // The tab (not the replace search) gets the hero and the food tabs.
+  const inShell = useContext(FoodChrome).tabs !== null && choose === null;
+
+  const body = (
     <div className="food-catalog">
       <form
         className="food-catalog__search"
@@ -624,5 +631,13 @@ export function CatalogPanel({ workspaceId, choose = null }: { workspaceId: stri
         />
       )}
     </div>
+  );
+
+  return inShell ? (
+    <RecipesHero workspaceId={workspaceId} first={items[0]}>
+      {body}
+    </RecipesHero>
+  ) : (
+    body
   );
 }

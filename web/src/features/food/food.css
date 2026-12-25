@@ -1,0 +1,365 @@
+/* Food tabs: hero header, white sheet, rows. Recipe and cook screens at the end. */
+
+.food-sheet .food-tabs {
+  display: flex;
+  min-width: 0;
+  padding: 12px 16px 6px;
+}
+
+.food-sheet .food-tabs .cv-segmented {
+  width: 100%;
+  height: auto;
+}
+
+.food-sheet .food-tabs .cv-segmented__item {
+  height: auto;
+  min-height: 44px;
+  font-size: 15px;
+}
+
+/* Panels scroll with the page; the shell already leaves room for the bar. */
+.food-sheet .food-week,
+.food-sheet .food-catalog {
+  gap: 8px;
+  padding-bottom: 0;
+}
+
+.food-sheet > .food-catalog,
+.food-sheet > .food-shop,
+.food-sheet > .food-pantry {
+  padding: 4px 16px 0;
+}
+
+/* ---------- Week ---------- */
+
+.kb-strip .food-week__top {
+  gap: 2px;
+}
+
+.kb-strip .food-week__pager {
+  flex-wrap: nowrap;
+  gap: 0;
+  font-size: 24px;
+}
+
+.kb-strip .food-week__today.cv-btn {
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  box-shadow: none;
+}
+
+.kb-hero .food-days {
+  gap: 4px;
+  margin: 2px 0 12px;
+}
+
+.kb-hero .food-day {
+  min-height: 52px;
+  border: 0;
+  border-radius: 14px;
+  background: rgb(255 255 255 / 0.55);
+  color: var(--kb-ink);
+}
+
+html:root[data-theme="dark"] .kb-hero .food-day {
+  background: rgb(255 255 255 / 0.08);
+}
+
+.kb-hero .food-day__weekday,
+.kb-hero .food-day__num {
+  color: inherit;
+  font-family: var(--font-text);
+}
+
+.kb-hero .food-day__weekday {
+  font-size: 12px;
+}
+
+.kb-hero .food-day__dot {
+  background: currentcolor;
+}
+
+.kb-hero .food-day[data-today="true"] {
+  background: var(--kb-surface);
+  box-shadow: inset 0 0 0 2px var(--kb-a);
+}
+
+.kb-hero .food-day[aria-pressed="true"] {
+  background: var(--kb-ink);
+  color: var(--kb-bg);
+}
+
+.food-week__replacebar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 0;
+}
+
+.food-week__replacebar .food-tabs {
+  flex: 1;
+}
+
+.food-sheet .food-week > .food-week__generation,
+.food-sheet .food-week > .cv-notice,
+.food-sheet .food-week > .page__state {
+  margin: 8px 20px 0;
+}
+
+.food-sheet .food-meals,
+.food-sheet .food-week section[aria-label="Вне расписания"] .card-list {
+  gap: 0;
+}
+
+.food-sheet .food-meals > li,
+.food-sheet .food-week section[aria-label="Вне расписания"] .card-list > li {
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+
+.food-sheet .food-meals > li + li {
+  border-top: 1px solid var(--kb-line);
+}
+
+.food-sheet .food-slot {
+  padding: 6px 12px 6px 20px;
+}
+
+.food-sheet .food-tile {
+  padding: 4px 0;
+  gap: 14px;
+}
+
+.food-sheet .food-tile__thumb,
+.food-sheet .food-recipe__thumb {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  align-self: center;
+  border-radius: 50%;
+}
+
+.food-sheet .food-tile__thumb .cv-photo,
+.food-sheet .food-recipe__thumb .cv-photo {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+}
+
+.food-tile__title {
+  font-size: 17px;
+  font-weight: 500;
+}
+
+.food-sheet .food-tile__sub {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  font-size: 14px;
+}
+
+.food-sheet .food-tile__meta {
+  overflow: visible;
+}
+
+.food-tile__done {
+  display: flex;
+  flex: none;
+  color: var(--kb-at);
+}
+
+.food-sheet .food-snackrow {
+  margin: 0 20px;
+  width: auto;
+  min-height: 48px;
+  font-size: 15px;
+}
+
+.food-balance__head button:disabled {
+  color: var(--kb-muted);
+}
+
+.food-balance__title {
+  margin: 0;
+  font: inherit;
+}
+
+.food-balance__item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  min-height: 40px;
+  padding: 4px 20px;
+  font-size: 15px;
+}
+
+.food-sheet .food-week .page__subtitle {
+  margin: 12px 20px 0;
+}
+
+/* ---------- Recipes ---------- */
+
+.food-sheet > .food-catalog .card-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  margin: 0 -16px;
+}
+
+.food-sheet > .food-catalog .card-list > li.food-recipe {
+  border: 0;
+  border-bottom: 1px solid var(--kb-line);
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+
+.food-sheet > .food-catalog .food-recipe__main {
+  flex-direction: row;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 20px;
+}
+
+.food-sheet > .food-catalog .food-recipe__title {
+  font-size: 17px;
+  font-weight: 500;
+}
+
+.food-sheet > .food-catalog .food-recipe__meta,
+.food-sheet > .food-catalog .food-recipe__rating {
+  font-family: var(--font-text);
+  font-size: 14px;
+}
+
+.food-sheet > .food-catalog .food-recipe--choose > .food-recipe__main {
+  flex: 1 1 180px;
+}
+
+/* The count stands on its own line under the squares in the narrow column. */
+.food-recipe__main .kb-pips {
+  flex: none;
+  flex-direction: column-reverse;
+  align-items: flex-end;
+  gap: 4px;
+  max-width: 84px;
+  font-size: 13px;
+}
+
+.food-recipe__main .kb-pips__row {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.food-recipe__main .kb-pips__pip {
+  width: 8px;
+  height: 8px;
+}
+
+/* ---------- Recipe ---------- */
+
+.food-plate {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--kb-surface);
+}
+
+/* The flying visual ignores the pointer; the photo stays zoomable. */
+.food-plate .cv-photo,
+.food-plate .cv-photo__open {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+  pointer-events: auto;
+}
+
+.food-plate .cv-photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.food-recipeview .kb-hero__text {
+  text-align: center;
+}
+
+.food-remark {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 14px;
+}
+
+.food-remark > :first-child {
+  flex: none;
+}
+
+.food-remark p {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 18px;
+  background: var(--kb-surface);
+  color: var(--kb-ink);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+
+.food-remark strong {
+  font-size: 16px;
+}
+
+.kb-strip .food-fav {
+  color: inherit;
+}
+
+.food-recipeview__sheet {
+  padding-top: 14px;
+}
+
+.food-recipeview__sheet .food-card {
+  padding: 0 20px 8px;
+}
+
+.food-card .food-ing__row {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  min-height: 44px;
+}
+
+.food-card .food-ing__qty {
+  font-size: 14px;
+  text-align: right;
+}
+
+.food-card .food-nut__cell span {
+  font-size: 12px;
+}
+
+.food-recipeview__sheet .food-dock {
+  bottom: calc(var(--food-tabbar-height) - 13px + var(--kb-ask-h) + env(safe-area-inset-bottom));
+  background: linear-gradient(transparent, var(--kb-bg) 30%);
+}
+
+@media (min-width: 860px) {
+  .food-recipeview__sheet .food-dock {
+    bottom: var(--kb-ask-h);
+  }
+}

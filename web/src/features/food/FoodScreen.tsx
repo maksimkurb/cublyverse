@@ -9,6 +9,7 @@ import { IconSettings } from "../../ui/icons";
 import { useCurrentWorkspace } from "../workspaces/selection";
 import { SpaceState } from "../workspaces/SpaceBar";
 import { CatalogPanel } from "./CatalogPanel";
+import { FoodChrome, FoodFrame, type FoodChromeValue } from "./chrome";
 import { useFoodPlan, useFoodPrefs, useMyFoodPrefs, useUpdateFoodPrefs } from "./data";
 import { useAnyVoiceAvailable } from "./livekit";
 import { Onboarding } from "./Onboarding";
@@ -203,25 +204,25 @@ export default function FoodScreen() {
     () => changeTab("recipes"),
   );
 
+  const chrome: FoodChromeValue = {
+    tabs: (
+      <div className="food-tabs">
+        <Segmented label="Раздел" value={tab} options={TABS} onChange={changeTab} />
+      </div>
+    ),
+    tools: (
+      <>
+        <PresenceBar members={presence} selfId={self?.id ?? null} />
+        <button type="button" className="cv-iconbtn" aria-label="Настройки" onClick={() => navigate("/food/settings")}>
+          <IconSettings />
+        </button>
+      </>
+    ),
+    top: current ? <ActiveTimers key={`timers-${current.id}`} workspaceId={current.id} /> : null,
+  };
+
   return (
     <div className="page food-page">
-      {recipeMatch === null && settingsMatch === null && (
-        <header className="page__head page__head--app page__head--food">
-          {/* During onboarding the tabs and gear would only pretend to work. */}
-          {!showOnboarding && (
-            <div className="food-tabs">
-              <Segmented label="Раздел" value={tab} options={TABS} onChange={changeTab} />
-            </div>
-          )}
-          <PresenceBar members={presence} selfId={self?.id ?? null} />
-          {!showOnboarding && (
-            <button type="button" className="cv-iconbtn" aria-label="Настройки" onClick={() => navigate("/food/settings")}>
-              <IconSettings />
-            </button>
-          )}
-        </header>
-      )}
-
       <SpaceState app="food" space={space} />
 
       {current && showOnboarding && prefs.data && (
@@ -230,6 +231,7 @@ export default function FoodScreen() {
 
       {current && !showOnboarding && recipeMatch !== null && (
         <RecipeView
+          framed
           key={recipeMatch}
           workspaceId={current.id}
           recipeId={recipeMatch}
@@ -243,22 +245,27 @@ export default function FoodScreen() {
       )}
 
       {current && !showOnboarding && recipeMatch === null && settingsMatch === null && (
-        <>
-          <ActiveTimers key={`timers-${current.id}`} workspaceId={current.id} />
+        <FoodChrome.Provider value={chrome}>
           {tab === "week" && (
             <WeekPanel key={current.id} workspaceId={current.id} initialWeek={panelWeek} onShownWeekChange={setPanelWeek} />
           )}
           {tab === "recipes" && <CatalogPanel key={current.id} workspaceId={current.id} />}
           {tab === "shopping" && (
-            <ShoppingPanel
-              key={current.id}
-              workspaceId={current.id}
-              initialWeek={panelWeek ?? undefined}
-              week={panelWeek}
-            />
+            <FoodFrame>
+              <ShoppingPanel
+                key={current.id}
+                workspaceId={current.id}
+                initialWeek={panelWeek ?? undefined}
+                week={panelWeek}
+              />
+            </FoodFrame>
           )}
-          {tab === "pantry" && <PantryPanel key={current.id} workspaceId={current.id} />}
-        </>
+          {tab === "pantry" && (
+            <FoodFrame>
+              <PantryPanel key={current.id} workspaceId={current.id} />
+            </FoodFrame>
+          )}
+        </FoodChrome.Provider>
       )}
 
       {current && !showOnboarding && settingsMatch === null && <ReceiptFab workspaceId={current.id} />}

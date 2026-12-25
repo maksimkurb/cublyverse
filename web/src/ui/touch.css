@@ -28,3 +28,9 @@
   position: absolute;
   inset: -11px;
 }
+
+:root:root .cv-switch::before {
+  content: "";
+  position: absolute;
+  inset: -7px 0;
+}

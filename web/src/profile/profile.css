@@ -1,0 +1,50 @@
+/* Profile: one sheet of groups and plain rows. */
+
+.profile-sheet > section .kb-rows + .kb-rows .kb-row:first-child::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 82px;
+  right: 20px;
+  height: 1px;
+  background: var(--kb-line);
+}
+
+.profile-lead {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  background: var(--kb-soft);
+  color: var(--kb-at);
+  font-weight: 700;
+}
+
+.profile-field,
+.profile-logout,
+.profile-tokens-wrap {
+  padding: 8px 20px 0;
+}
+
+.profile-empty {
+  margin: 0;
+  padding: 8px 20px;
+  color: var(--kb-muted);
+}
+
+.profile-host {
+  padding: 0 4px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.profile-tokens-wrap .page__heading {
+  margin: 0;
+  font-family: var(--font-text);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--kb-muted);
+}

@@ -1,0 +1,34 @@
+/* Head of the chat: what Kubi is doing, on the colour of the section. */
+
+.cv-chat__head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 16px;
+  border-radius: 24px;
+  background: var(--kb-head);
+  color: var(--kb-ink);
+}
+
+.cv-chat__head .cv-chat__greeting {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.15;
+}
+
+.cv-chat__head--empty {
+  padding: 18px 20px;
+}
+
+.cv-chat__head--empty .cv-chat__greeting {
+  font-size: 29px;
+}
+
+.cv-chat__composer .cv-chat__send {
+  min-width: 44px;
+  height: 44px;
+}

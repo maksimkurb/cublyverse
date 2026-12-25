@@ -24,6 +24,7 @@ import { useOptionalUser } from "../auth/AuthProvider";
 import type { FoodProposal } from "../api/client";
 import { ProposalCard } from "../features/food/Proposals";
 import { IconMic, IconSpeaker, IconSpeakerOff } from "../ui/icons";
+import { Kubi, type KubiApp } from "../ui/kubi/Kubi";
 import { createDictationAdapter, LevelMeter } from "./dictation";
 import { createAssistantAgent, newThreadId, type AssistantContext } from "./agent";
 import { cardRenderers } from "./cards/registry";
@@ -31,6 +32,8 @@ import { CardEnvContext } from "./cards/env";
 import { createGenerativeToolkit, type AssistantActions } from "./generative";
 import { SentenceSplitter, setSpeakEnabled, SpeechPlayer, useSpeakEnabled } from "./speech";
 import { toolStepLabel } from "./toolLabels";
+
+import "./chat.css";
 
 const Reasoning: ReasoningMessagePartComponent = ({ text, status }) => (
   <details className="cv-chat__reasoning" open={status.type === "running"}>
@@ -240,6 +243,21 @@ function Composer({
   );
 }
 
+/** Kubi over the thread: it listens to dictation, talks while the answer streams. */
+function ChatHead() {
+  const dictating = useAuiState((s) => s.composer.dictation !== undefined);
+  const running = useAuiState((s) => s.thread.isRunning);
+  const empty = useAuiState((s) => s.thread.messages.length === 0);
+  const mood = dictating ? "listen" : running ? "talk" : "calm";
+  const title = dictating ? "Слушаю" : running ? "Отвечаю" : empty ? "Чем могу помочь?" : "Что ещё?";
+  return (
+    <div className={empty ? "cv-chat__head cv-chat__head--empty" : "cv-chat__head"}>
+      <p className="cv-chat__greeting">{title}</p>
+      <Kubi app={(document.documentElement.dataset.app as KubiApp | undefined) ?? "reminders"} mood={mood} fill={0.7} size={empty ? 120 : 64} />
+    </div>
+  );
+}
+
 function Text({ text }: { text: string }) {
   return <p className="cv-chat__text">{text}</p>;
 }
@@ -307,10 +325,10 @@ export function AssistantChat({ context, actions, threadId: given, autoDictate =
     <AssistantRuntimeProvider runtime={runtime} config={config}>
       <CardEnvContext.Provider value={cardEnv}>
       <ThreadPrimitive.Root className="cv-chat">
+        <ChatHead />
         <ThreadPrimitive.Viewport className="cv-chat__viewport">
           <AuiIf condition={(s) => s.thread.isEmpty}>
             <div className="cv-chat__empty">
-              <p className="cv-chat__greeting">Чем могу помочь?</p>
               <p className="cv-chat__hint">Напоминания, склад, профиль — спросите или продиктуйте.</p>
             </div>
           </AuiIf>

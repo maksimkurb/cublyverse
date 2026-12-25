@@ -274,3 +274,53 @@ html:root[data-theme="dark"] .kb-btn--white {
 .kb-hero--stacked .kb-hero__text {
   min-height: 0;
 }
+
+/* Wide screen: the hero moves into the coloured column under the navigation
+ * (AppShell widens it), the sheet fills the main column. */
+@media (min-width: 1100px) {
+  .kb-hero {
+    position: fixed;
+    left: 0;
+    bottom: 0;
+    z-index: 30;
+    box-sizing: border-box;
+    width: var(--kb-side);
+    max-height: calc(100dvh - 320px);
+    overflow-y: auto;
+    padding: 12px 8px 24px;
+    background: transparent;
+  }
+
+  .kb-hero__row {
+    flex-direction: column-reverse;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .kb-hero__text {
+    min-height: 0;
+  }
+
+  .kb-hero__slot {
+    align-self: flex-start;
+  }
+
+  .kb-hero--stacked .kb-hero__slot {
+    align-self: center;
+  }
+
+  div.kb-hero .food-days {
+    margin-inline: -4px;
+    gap: 1px;
+  }
+
+  .kb-strip,
+  .kb-strip__right {
+    background: var(--kb-bg);
+  }
+
+  .kb-sheet {
+    margin-top: 0;
+    border-radius: 0;
+  }
+}

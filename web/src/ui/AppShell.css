@@ -93,3 +93,14 @@
     padding-bottom: calc(var(--kb-ask-h) + 32px);
   }
 }
+
+@media (min-width: 1100px) {
+  .cv-shell {
+    --kb-side: 340px;
+    grid-template-columns: var(--kb-side) minmax(0, 1fr);
+  }
+
+  .cv-shell__main {
+    background: var(--kb-bg);
+  }
+}

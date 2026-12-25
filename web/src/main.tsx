@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 // Global styles come first: component stylesheets imported by the app must win
 // over the older layers at equal specificity.
 import "./styles.css";
+import "./ui/touch.css";
 import "./ui/kubi/tokens.css";
 import App from "./App";
 import { host } from "./host";

@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
 
 import "./HeroHeader.css";
 import "./kubi/tokens.css";
@@ -19,6 +19,19 @@ const MINI = 44;
 
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
+
+/** From this width the hero sits in the coloured column under the navigation. */
+export const WIDE_QUERY = "(min-width: 1100px)";
+
+const wideQuery = () => (typeof window.matchMedia === "function" ? window.matchMedia(WIDE_QUERY) : null);
+
+function watchWide(onChange: () => void): () => void {
+  const query = wideQuery();
+  query?.addEventListener?.("change", onChange);
+  return () => query?.removeEventListener?.("change", onChange);
+}
+
+const isWide = () => wideQuery()?.matches ?? false;
 
 export interface HeroHeaderProps {
   /** Strip title at scroll 0 (the section name). */
@@ -81,12 +94,19 @@ export function HeroHeader({
   const rightRef = useRef<HTMLSpanElement | null>(null);
 
   const drawRef = useRef<() => void>(() => {});
+  // The side column does not scroll away, so nothing travels there.
+  const wide = useSyncExternalStore(watchWide, isWide);
 
   useLayoutEffect(() => {
     const wrap = wrapRef.current;
     const fly = flyRef.current;
     const slot = slotRef.current;
     if (!wrap || !fly || !slot) {
+      drawRef.current = () => {};
+      // Opacities written while the header was narrow must not stick.
+      for (const element of [textRef.current, titleRef.current, shortRef.current, rightRef.current]) {
+        element?.removeAttribute("style");
+      }
       return;
     }
 
@@ -154,7 +174,7 @@ export function HeroHeader({
         cancelAnimationFrame(frame);
       }
     };
-  }, [power, visualSize]);
+  }, [power, visualSize, wide]);
 
   // New content moves the slot without resizing the wrapper.
   useLayoutEffect(() => {
@@ -163,9 +183,11 @@ export function HeroHeader({
 
   return (
     <div ref={wrapRef} className={className ? `kb-hero-wrap ${className}` : "kb-hero-wrap"}>
-      <div ref={flyRef} className="kb-fly" style={{ width: visualSize }}>
-        {visual}
-      </div>
+      {!wide && (
+        <div ref={flyRef} className="kb-fly" style={{ width: visualSize }}>
+          {visual}
+        </div>
+      )}
 
       <div ref={stripRef} className={back ? "kb-strip kb-strip--back" : "kb-strip"}>
         {back}
@@ -189,7 +211,9 @@ export function HeroHeader({
             {heroTitle !== undefined && <h2 className="kb-hero__title">{heroTitle}</h2>}
             {heroText !== undefined && <p className="kb-hero__line">{heroText}</p>}
           </div>
-          <div ref={slotRef} className="kb-hero__slot" style={{ width: visualSize, height: visualSize }} />
+          <div ref={slotRef} className="kb-hero__slot" style={{ width: visualSize, height: visualSize }}>
+            {wide && visual}
+          </div>
         </div>
         {actions !== undefined && actions !== null && <div className="kb-hero__actions">{actions}</div>}
         {heroBottom}

@@ -1,0 +1,30 @@
+/* Every control is at least 44px to the finger. The doubled :root outranks the
+ * older compact sizes without listing each of them. */
+
+:root:root :is(.cv-btn, .cv-input, .wish-link) {
+  min-height: 44px;
+}
+
+:root:root :is(.cv-iconbtn, .cv-menu__trigger, .food-shop__stepper .cv-btn) {
+  min-width: 44px;
+}
+
+:root:root :is(.cv-iconbtn, .cv-menu__trigger) {
+  min-height: 44px;
+}
+
+:root:root .wish-link {
+  display: inline-flex;
+  align-items: center;
+}
+
+/* Checkbox and switch keep their look; the tap area around them grows. */
+:root:root :is(.cv-check, .cv-switch) {
+  position: relative;
+}
+
+:root:root .cv-check::before {
+  content: "";
+  position: absolute;
+  inset: -11px;
+}

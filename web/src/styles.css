@@ -3386,11 +3386,6 @@ a.wish-link:focus-visible {
   gap: 8px;
 }
 
-.food-shop__toolbar {
-  display: flex;
-  justify-content: flex-end;
-}
-
 .food-receipt {
   display: flex;
   flex-direction: column;

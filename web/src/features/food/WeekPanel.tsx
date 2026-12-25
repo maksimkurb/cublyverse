@@ -52,12 +52,13 @@ import {
 } from "./week";
 
 /** The four balance counts of a week, each out of the planned dishes. */
-function balanceItems(summary: FoodPlanSummary): Array<{ label: string; value: number }> {
+/** Fish and legumes are plain counts: nobody aims at having them in every dish. */
+function balanceItems(summary: FoodPlanSummary): Array<{ label: string; value: number; share: boolean }> {
   return [
-    { label: "Много клетчатки", value: summary.fiber_high },
-    { label: "Нежирное", value: summary.low_fat },
-    { label: "Рыба", value: summary.fish },
-    { label: "Бобовые", value: summary.legume },
+    { label: "Много клетчатки", value: summary.fiber_high, share: true },
+    { label: "Нежирное", value: summary.low_fat, share: true },
+    { label: "Рыба", value: summary.fish, share: false },
+    { label: "Бобовые", value: summary.legume, share: false },
   ];
 }
 
@@ -791,7 +792,13 @@ export function WeekPanel({
                 {balanceItems(plan.data.summary).map((item) => (
                   <li key={item.label} className="food-balance__item">
                     <span>{item.label}</span>
-                    <FillPips have={item.value} total={plan.data.summary.total} label={item.label} />
+                    {item.share ? (
+                      <FillPips have={item.value} total={plan.data.summary.total} label={item.label} />
+                    ) : (
+                      <b>
+                        {formatNum(item.value)} {plural(item.value, ["раз", "раза", "раз"])}
+                      </b>
+                    )}
                   </li>
                 ))}
               </ul>

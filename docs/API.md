@@ -306,6 +306,7 @@ POST /auth/confirm (form: state, token)
 | `POST /reminders` | создать напоминание (`201`), `repeat_minutes` по умолчанию 10, `enabled` — `true` |
 | `GET /reminders/{id}` | одно напоминание |
 | `PUT /reminders/{id}` | полная замена правила; пропущенное поле не сохраняется |
+| `PATCH /reminders/{id}` | включить или выключить (`enabled`), остальное правило не меняется |
 | `DELETE /reminders/{id}` | удалить напоминание вместе с историей (`204`) |
 | `POST /reminders/{id}/complete` | подтвердить активное срабатывание |
 

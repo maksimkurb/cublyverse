@@ -23,7 +23,7 @@ vi.mock("../../features/reminders/data", async () => {
   return {
     ...actual,
     useRemindersQuery: () => ({ data: mocks.remindersData }),
-    useUpdateReminder: () => ({ mutateAsync: mocks.updateReminder }),
+    useSetReminderEnabled: () => ({ mutateAsync: mocks.updateReminder }),
   };
 });
 vi.mock("../../features/food/data", () => ({
@@ -277,8 +277,9 @@ describe("reminder cards", () => {
     expect(within(footer(container) as HTMLElement).getAllByRole("button")).toHaveLength(2);
     fireEvent.click(screen.getByRole("button", { name: "Отключить" }));
     await waitFor(() => expect(mocks.updateReminder).toHaveBeenCalledTimes(1));
-    const call = mocks.updateReminder.mock.calls[0] as unknown as [{ params: unknown; body: { enabled: boolean } }];
-    expect(call[0].body.enabled).toBe(false);
+    const call = mocks.updateReminder.mock.calls[0] as unknown as [{ params: unknown; body: unknown }];
+    // Only the switch travels: the rule must not be resent from an old copy.
+    expect(call[0].body).toEqual({ enabled: false });
     await waitFor(() => expect(screen.getByRole("button", { name: "Включить" })).toBeTruthy());
     fireEvent.click(screen.getByRole("button", { name: "Изменить" }));
     expect(mocks.navigate).toHaveBeenCalledWith("/reminders");

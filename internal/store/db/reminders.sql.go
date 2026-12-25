@@ -840,6 +840,56 @@ func (q *Queries) ListReminders(ctx context.Context, arg ListRemindersParams) ([
 	return items, nil
 }
 
+const lockReminder = `-- name: LockReminder :one
+SELECT r.id, r.user_id, r.message, r.timezone, r.schedule_kind, r.schedule_days, r.time_hhmm, r.repeat_minutes, r.enabled, r.next_due_at, r.last_error, r.lock_until, r.created_at, r.updated_at, r.interval_count, r.month_week_position, r.month_weekday, r.start_date, r.end_kind, r.end_date, r.end_count, r.occurrences_fired, r.finished_at, r.workspace_id FROM reminders r
+WHERE r.id = $1::uuid
+  AND EXISTS (
+        SELECT 1 FROM workspace_members m
+        WHERE m.workspace_id = r.workspace_id
+          AND m.user_id = $2::uuid
+      )
+FOR UPDATE OF r
+`
+
+type LockReminderParams struct {
+	ID     pgtype.UUID `json:"id"`
+	UserID pgtype.UUID `json:"user_id"`
+}
+
+// GetReminder that also locks the row, so a partial change is applied to the
+// rule as it is stored now.
+func (q *Queries) LockReminder(ctx context.Context, arg LockReminderParams) (Reminder, error) {
+	row := q.db.QueryRow(ctx, lockReminder, arg.ID, arg.UserID)
+	var i Reminder
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.Message,
+		&i.Timezone,
+		&i.ScheduleKind,
+		&i.ScheduleDays,
+		&i.TimeHhmm,
+		&i.RepeatMinutes,
+		&i.Enabled,
+		&i.NextDueAt,
+		&i.LastError,
+		&i.LockUntil,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.IntervalCount,
+		&i.MonthWeekPosition,
+		&i.MonthWeekday,
+		&i.StartDate,
+		&i.EndKind,
+		&i.EndDate,
+		&i.EndCount,
+		&i.OccurrencesFired,
+		&i.FinishedAt,
+		&i.WorkspaceID,
+	)
+	return i, err
+}
+
 const recordOccurrenceRepeat = `-- name: RecordOccurrenceRepeat :one
 UPDATE reminder_occurrences
 SET repeat_count   = repeat_count + 1,

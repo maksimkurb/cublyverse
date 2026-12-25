@@ -1104,7 +1104,7 @@ LiveKit — `livekit.ts`, лист и запись — `VoiceSheet.tsx`, под�
 «Недостающие в закупки» / «Всё в закупки» создают записи списка закупок,
 флажок «Куплено» в закупках отмечает покупку (`add_to_stock: false`, остатки
 не меняются), «В закупки» проекта вызывает `shortage-to-wishlist`, «Отключить»
-напоминания — `PUT /reminders/{id}` по тексту из списка напоминаний, флажки
+напоминания — `PATCH /reminders/{id}` (только `enabled`), флажки
 списка покупок — `PUT …/food/shopping/{key}/bought`. «Открыть» переходит на
 экран (`/craft?tab=purchases|projects|inventory`, `/reminders`, `/food`,
 `/food/recipe/{id}`) и закрывает окно чата; вкладку «Склада» выбирает

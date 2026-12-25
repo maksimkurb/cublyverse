@@ -14,7 +14,7 @@ import { SpaceButton, SpaceState } from "../workspaces/SpaceBar";
 import { useAnyVoiceAvailable } from "../food/livekit";
 import { useCurrentWorkspace } from "../workspaces/selection";
 import { ReminderEditor } from "./ReminderEditor";
-import { toggleBody, useCompleteReminder, useRemindersQuery, useUpdateReminder } from "./data";
+import { useCompleteReminder, useRemindersQuery, useSetReminderEnabled } from "./data";
 import { reminderScheduleLine, reminderStatusLine } from "./format";
 import { groupReminders, momentLabel, pickHero, shortSchedule } from "./hero";
 import { reminderLocalTime } from "./zone";
@@ -45,7 +45,7 @@ export default function RemindersScreen() {
     spaceId ? { workspaceId: spaceId, screen: "reminders", week: "", available: voiceAvailable } : null,
   );
   const query = useRemindersQuery(spaceId);
-  const update = useUpdateReminder();
+  const update = useSetReminderEnabled();
   const complete = useCompleteReminder();
 
   const [editor, setEditor] = useState<EditorState>(null);
@@ -107,7 +107,7 @@ export default function RemindersScreen() {
     try {
       await update.mutateAsync({
         params: { path: { id: reminder.id } },
-        body: toggleBody(reminder, enabled),
+        body: { enabled },
       });
     } catch (cause) {
       setOptimistic((current) => {

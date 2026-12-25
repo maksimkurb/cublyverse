@@ -169,8 +169,8 @@ type Hub struct {
 	cancel context.CancelFunc
 	wg     sync.WaitGroup
 
-	listenMu sync.Mutex
-	listener *pgx.Conn
+	listenMu   sync.Mutex
+	stopListen context.CancelFunc
 }
 
 // NewHub returns the hub over the store. The service is attached separately
@@ -257,10 +257,13 @@ func (h *Hub) done() bool {
 
 // listenOnce LISTENs until the connection drops or the hub closes.
 func (h *Hub) listenOnce() error {
-	ctx := h.ctx
-	if ctx == nil {
+	if h.ctx == nil {
 		return nil
 	}
+	// The connection belongs to this goroutine: others only cancel its context,
+	// because pgx connections are not safe for concurrent use.
+	ctx, cancel := context.WithCancel(h.ctx)
+	defer cancel()
 	conn, err := pgx.Connect(ctx, h.connString())
 	if err != nil {
 		return fmt.Errorf("connect listener: %w", err)
@@ -270,11 +273,11 @@ func (h *Hub) listenOnce() error {
 		return fmt.Errorf("listen food: %w", err)
 	}
 	h.listenMu.Lock()
-	h.listener = conn
+	h.stopListen = cancel
 	h.listenMu.Unlock()
 	defer func() {
 		h.listenMu.Lock()
-		h.listener = nil
+		h.stopListen = nil
 		h.listenMu.Unlock()
 		_ = conn.Close(context.Background())
 	}()
@@ -289,11 +292,10 @@ func (h *Hub) listenOnce() error {
 
 func (h *Hub) closeListener() {
 	h.listenMu.Lock()
-	conn := h.listener
-	h.listener = nil
+	stop := h.stopListen
 	h.listenMu.Unlock()
-	if conn != nil {
-		_ = conn.Close(context.Background())
+	if stop != nil {
+		stop()
 	}
 }
 
@@ -432,12 +434,9 @@ func (h *Hub) heartbeatAll() {
 		key := sub.WorkspaceID
 		if !seen[key] {
 			seen[key] = true
-			members := h.presence(key)
-			h.mu.Lock()
-			for s := range h.subs[key] {
-				s.send(wireMessage{Type: "presence", Presence: members})
-			}
-			h.mu.Unlock()
+			// Sends outside h.mu: a full queue closes the stream, and closing
+			// takes h.mu again.
+			h.broadcastPresence(key)
 		}
 		// The heartbeat is local to this replica's streams; the rows in
 		// food_presence are shared, so other replicas see the member on their
@@ -622,11 +621,9 @@ type Subscription struct {
 	// closed when the stream ends.
 	C    chan []byte
 	done chan struct{}
-	// SessionCheck revalidates the session (expiry, revocation) on every
-	// keepalive; a negative answer closes the stream. Nil means always valid.
-	SessionCheck func(ctx context.Context) bool
 
 	mu            sync.Mutex
+	sessionCheck  func(ctx context.Context) bool
 	closed        bool
 	lastShopping  time.Time
 	shoppingTimer *time.Timer
@@ -644,18 +641,46 @@ func sseFrame(payload []byte) []byte {
 // send queues a message; an overflowing queue closes the stream so the client
 // resynchronises from a snapshot.
 func (s *Subscription) send(m wireMessage) {
-	raw := encodeWire(m)
+	frame := sseFrame(encodeWire(m))
 	s.mu.Lock()
 	if s.closed {
 		s.mu.Unlock()
 		return
 	}
-	s.mu.Unlock()
+	// The send never blocks, so it stays under the lock: close() closes C under
+	// the same lock, and a send can never hit a closed channel.
+	queued := false
 	select {
-	case s.C <- sseFrame(raw):
+	case s.C <- frame:
+		queued = true
 	default:
+	}
+	s.mu.Unlock()
+	if !queued {
 		s.close()
 	}
+}
+
+// SetSessionCheck sets how the stream revalidates its session (expiry,
+// revocation) on every keepalive; a negative answer closes the stream. Without
+// one the session is always valid.
+func (s *Subscription) SetSessionCheck(check func(ctx context.Context) bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.sessionCheck = check
+}
+
+// sessionValid runs the session check with a bounded wait.
+func (s *Subscription) sessionValid() bool {
+	s.mu.Lock()
+	check := s.sessionCheck
+	s.mu.Unlock()
+	if check == nil {
+		return true
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	return check(ctx)
 }
 
 // Done reports whether the stream is closed.
@@ -683,14 +708,11 @@ func (s *Subscription) close() {
 		close(s.keepaliveStop)
 		s.keepaliveStop = nil
 	}
+	// Closing C wakes the SSE writer. It happens under the lock together with
+	// the closed flag, so every later send sees the flag and is dropped.
+	close(s.C)
 	s.mu.Unlock()
 	s.hub.remove(s)
-	// Closing C wakes the SSE writer; sends after this are dropped by the
-	// closed flag above.
-	func() {
-		defer func() { _ = recover() }()
-		close(s.C)
-	}()
 }
 
 func (s *Subscription) startLoops(cfg StreamConfig) {
@@ -719,7 +741,7 @@ func (s *Subscription) keepaliveLoop(cfg StreamConfig, stop chan struct{}) {
 			if s.Done() {
 				return
 			}
-			if s.SessionCheck != nil && !s.SessionCheck(context.Background()) {
+			if !s.sessionValid() {
 				s.close()
 				return
 			}

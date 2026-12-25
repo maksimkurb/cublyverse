@@ -343,12 +343,15 @@ function AddShoppingForm({
   online,
   focusSignal = 0,
   search,
+  menu,
 }: {
   workspaceId: string;
   online: boolean;
   focusSignal?: number;
   /** Search box that shares the add row (the unfocused one shrinks to an icon). */
   search?: ReactNode;
+  /** List actions at the end of the add row. */
+  menu?: ReactNode;
 }) {
   const host = useHost();
   const add = useAddFoodShoppingManual();
@@ -475,6 +478,7 @@ function AddShoppingForm({
             onPick={pick}
           />
           {search}
+          {menu}
         </div>
         {name.trim() !== "" && (
           <>
@@ -765,49 +769,48 @@ export function ShoppingPanel({
             <ListSearchField label="Поиск в «Купить»" placeholder="Поиск в «Купить»…" value={query} onChange={setQuery} />
           ) : undefined
         }
+        menu={
+          <Menu
+            label="Действия списка"
+            active={storeMode || showHidden}
+            items={[
+              {
+                label: "Добавить всё для рецептов",
+                icon: <IconPlus size={16} />,
+                onSelect: () => setWeekPickerOpen(true),
+              },
+              {
+                label: "В магазине",
+                icon: <IconStore size={16} />,
+                checked: storeMode,
+                onSelect: () => setStoreMode((value) => !value),
+              },
+              {
+                label: `Показать скрытые${hiddenCount > 0 ? ` (${hiddenCount})` : ""}`,
+                icon: <IconEye size={16} />,
+                checked: showHidden,
+                onSelect: () => setShowHidden((value) => !value),
+              },
+              {
+                label: "Отправить живой список себе",
+                icon: <IconSend size={16} />,
+                onSelect: () => void shareLive("self"),
+              },
+              {
+                label: "Отправить живой список семье",
+                icon: <IconUsers size={16} />,
+                onSelect: () => void shareLive("family"),
+              },
+              {
+                label: "Очистить список",
+                icon: <IconTrash size={16} />,
+                danger: true,
+                onSelect: () => void clearList(),
+              },
+            ]}
+          />
+        }
       />
-
-      <div className="food-shop__toolbar">
-        <Menu
-          label="Действия списка"
-          active={storeMode || showHidden}
-          items={[
-            {
-              label: "Добавить всё для рецептов",
-              icon: <IconPlus size={16} />,
-              onSelect: () => setWeekPickerOpen(true),
-            },
-            {
-              label: "В магазине",
-              icon: <IconStore size={16} />,
-              checked: storeMode,
-              onSelect: () => setStoreMode((value) => !value),
-            },
-            {
-              label: `Показать скрытые${hiddenCount > 0 ? ` (${hiddenCount})` : ""}`,
-              icon: <IconEye size={16} />,
-              checked: showHidden,
-              onSelect: () => setShowHidden((value) => !value),
-            },
-            {
-              label: "Отправить живой список себе",
-              icon: <IconSend size={16} />,
-              onSelect: () => void shareLive("self"),
-            },
-            {
-              label: "Отправить живой список семье",
-              icon: <IconUsers size={16} />,
-              onSelect: () => void shareLive("family"),
-            },
-            {
-              label: "Очистить список",
-              icon: <IconTrash size={16} />,
-              danger: true,
-              onSelect: () => void clearList(),
-            },
-          ]}
-        />
-      </div>
 
       {storeMode && <p className="page__state">В магазине: купленное скрыто, отделы в порядке вашего магазина, строки крупные.</p>}
 

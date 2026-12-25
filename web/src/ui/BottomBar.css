@@ -45,8 +45,7 @@
   flex: 1;
   min-width: 0;
   height: 44px;
-  display: flex;
-  align-items: center;
+  line-height: 44px;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -119,18 +118,16 @@
 
 @media (min-width: 860px) {
   .kb-askbar {
-    left: calc(208px + 24px);
-    right: 24px;
-    bottom: 16px;
-    background: none;
+    left: 208px;
+    bottom: 0;
     border-top: 0;
-    padding: 0;
+    padding: 8px 24px 16px;
   }
 }
 
 @media (min-width: 1100px) {
   .kb-askbar {
-    left: calc(340px + 24px);
+    left: 340px;
   }
 }
 

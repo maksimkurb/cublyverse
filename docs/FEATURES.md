@@ -433,9 +433,10 @@ cublyverse import-n8n --format json tg.json --database-url postgres://…
 
 Операции тега `reminders` в `api/openapi.yaml` (обзор — [API.md](API.md)):
 `GET /reminders`, `POST /reminders`, `GET /reminders/{id}`,
-`PUT /reminders/{id}`, `DELETE /reminders/{id}`,
+`PUT /reminders/{id}`, `PATCH /reminders/{id}`, `DELETE /reminders/{id}`,
 `POST /reminders/{id}/complete`. `PUT` — полная замена: все поля обязательны,
-пропущенное не сохраняется. `complete` отвечает `409 conflict`, если активного
+пропущенное не сохраняется. `PATCH` меняет только `enabled` в сохранённом
+правиле, поэтому переключатель на устаревшем экране не затирает чужую правку. `complete` отвечает `409 conflict`, если активного
 срабатывания нет, и `200` с напоминанием, если подтверждение прошло; сообщение в
 чате при этом обновляется.
 

@@ -236,6 +236,7 @@ function AddPantryForm({
   onQueued,
   focusSignal = 0,
   search,
+  menu,
 }: {
   workspaceId: string;
   online: boolean;
@@ -243,6 +244,8 @@ function AddPantryForm({
   focusSignal?: number;
   /** Search box that shares the add row (the unfocused one shrinks to an icon). */
   search?: ReactNode;
+  /** List actions at the end of the add row. */
+  menu?: ReactNode;
 }) {
   const host = useHost();
   const create = useCreateFoodPantry();
@@ -367,6 +370,7 @@ function AddPantryForm({
             onPick={pick}
           />
           {search}
+          {menu}
         </div>
         {name.trim() !== "" && (
           <>
@@ -727,26 +731,26 @@ export function PantryPanel({ workspaceId }: { workspaceId: string }) {
             <ListSearchField label="Поиск в «Дома»" placeholder="Поиск в «Дома»…" value={query} onChange={setQuery} />
           ) : undefined
         }
+        menu={
+          items.length > 0 ? (
+            <Menu
+              label="Действия «Дома»"
+              items={[
+                {
+                  label: "В «Купить»: чего мало",
+                  icon: <IconPlus size={16} />,
+                  onSelect: () => void addLevelToShopping("low"),
+                },
+                {
+                  label: "В «Купить»: чего нет",
+                  icon: <IconPlus size={16} />,
+                  onSelect: () => void addLevelToShopping("out"),
+                },
+              ]}
+            />
+          ) : undefined
+        }
       />
-      {items.length > 0 && (
-        <div className="food-shop__toolbar">
-          <Menu
-            label="Действия «Дома»"
-            items={[
-              {
-                label: "В «Купить»: чего мало",
-                icon: <IconPlus size={16} />,
-                onSelect: () => void addLevelToShopping("low"),
-              },
-              {
-                label: "В «Купить»: чего нет",
-                icon: <IconPlus size={16} />,
-                onSelect: () => void addLevelToShopping("out"),
-              },
-            ]}
-          />
-        </div>
-      )}
       {pantry.isPending && <Skeleton rows={4} />}
       {pantry.isError && (
         <Notice tone="error">

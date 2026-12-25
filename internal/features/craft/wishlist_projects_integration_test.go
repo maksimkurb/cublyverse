@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/maksimkurb/cublyverse/internal/features/craft"
 	"github.com/maksimkurb/cublyverse/internal/workspace"
@@ -142,10 +143,49 @@ func TestWishlistLifecycleAndIsolation(t *testing.T) {
 		t.Fatalf("foreign workspace ListWishes = %v, want ErrNotFound", err)
 	}
 
-	// Buying adds the wanted quantity to the stock, once.
-	bought, err := e.craft.MarkBought(ctx, user, ws.ID, wish.ID, true)
+	// Buying adds the wanted quantity to the stock, once, even when several
+	// members press the button at the same moment.
+	var bought craft.Wish
+	type result struct {
+		wish craft.Wish
+		err  error
+	}
+	// The stock row is held until both calls wait for a lock, so they really
+	// overlap instead of running one after another.
+	hold, err := e.st.Pool().Begin(ctx)
 	if err != nil {
-		t.Fatalf("MarkBought: %v", err)
+		t.Fatal(err)
+	}
+	defer func() { _ = hold.Rollback(ctx) }()
+	if _, err := hold.Exec(ctx, `SELECT 1 FROM craft_inventory WHERE workspace_id = $1 AND catalog_item_id = $2 FOR UPDATE`, ws.ID, pearl.ID); err != nil {
+		t.Fatal(err)
+	}
+	results := make(chan result, 2)
+	for range cap(results) {
+		go func() {
+			w, err := e.craft.MarkBought(ctx, user, ws.ID, wish.ID, true)
+			results <- result{w, err}
+		}()
+	}
+	deadline := time.Now().Add(10 * time.Second)
+	for waiting := 0; waiting < cap(results); time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("%d calls wait for a lock, want %d", waiting, cap(results))
+		}
+		if err := e.st.Pool().QueryRow(ctx, `SELECT count(*) FROM pg_stat_activity
+			WHERE datname = current_database() AND wait_event_type = 'Lock'`).Scan(&waiting); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := hold.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for range cap(results) {
+		r := <-results
+		if r.err != nil {
+			t.Fatalf("MarkBought: %v", r.err)
+		}
+		bought = r.wish
 	}
 	if bought.Status != "bought" || bought.Item == nil || bought.Item.StockQty != 15 {
 		t.Fatalf("bought = %+v, want status bought and stock 15", bought)

@@ -33,6 +33,20 @@ function watchWide(onChange: () => void): () => void {
 
 const isWide = () => wideQuery()?.matches ?? false;
 
+/** Small phones: the visual gives way so the headline does not break inside words. */
+const NARROW = "(max-width: 374px)";
+const NARROW_SCALE = 0.72;
+
+const narrowQuery = () => (typeof window.matchMedia === "function" ? window.matchMedia(NARROW) : null);
+
+function watchNarrow(onChange: () => void): () => void {
+  const query = narrowQuery();
+  query?.addEventListener?.("change", onChange);
+  return () => query?.removeEventListener?.("change", onChange);
+}
+
+const isNarrow = () => narrowQuery()?.matches ?? false;
+
 export interface HeroHeaderProps {
   /** Strip title at scroll 0 (the section name). */
   title: string;
@@ -96,6 +110,8 @@ export function HeroHeader({
   const drawRef = useRef<() => void>(() => {});
   // The side column does not scroll away, so nothing travels there.
   const wide = useSyncExternalStore(watchWide, isWide);
+  const narrow = useSyncExternalStore(watchNarrow, isNarrow);
+  const slotSize = narrow && !stacked ? Math.round(visualSize * NARROW_SCALE) : visualSize;
 
   useLayoutEffect(() => {
     const wrap = wrapRef.current;
@@ -142,7 +158,7 @@ export function HeroHeader({
       const x1 = wrapRect.right - 20 - MINI;
       const y1 = (stripRect ? stripRect.top : 0) + stripHeight - STRIP_H + 6;
       const e = 1 - (1 - s) ** power;
-      const scale = mix(visualSize, MINI, e) / visualSize;
+      const scale = mix(slotSize, MINI, e) / visualSize;
       fly.style.transform = `translate3d(${mix(x0, x1, e)}px, ${mix(y0, y1, e)}px, 0) scale(${scale})`;
       show(textRef.current, 1 - clamp01((s - 0.12) / 0.3));
       show(titleRef.current, 1 - clamp01((s - 0.5) / 0.12));
@@ -174,7 +190,7 @@ export function HeroHeader({
         cancelAnimationFrame(frame);
       }
     };
-  }, [power, visualSize, wide]);
+  }, [power, visualSize, slotSize, wide]);
 
   // New content moves the slot without resizing the wrapper.
   useLayoutEffect(() => {
@@ -211,7 +227,7 @@ export function HeroHeader({
             {heroTitle !== undefined && <h2 className="kb-hero__title">{heroTitle}</h2>}
             {heroText !== undefined && <p className="kb-hero__line">{heroText}</p>}
           </div>
-          <div ref={slotRef} className="kb-hero__slot" style={{ width: visualSize, height: visualSize }}>
+          <div ref={slotRef} className="kb-hero__slot" style={{ width: slotSize, height: slotSize }}>
             {wide && visual}
           </div>
         </div>

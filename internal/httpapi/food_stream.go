@@ -46,7 +46,7 @@ func (h *handlers) foodStream(w http.ResponseWriter, r *http.Request) {
 	// reconnects. The check replays the same resolution the middleware did.
 	token := auth.BearerToken(r)
 	cookie, _ := r.Cookie(auth.SessionCookieName)
-	sub.SessionCheck = func(ctx context.Context) bool {
+	sub.SetSessionCheck(func(ctx context.Context) bool {
 		req, _ := http.NewRequest(http.MethodGet, r.URL.String(), nil)
 		if token != "" {
 			req.Header.Set("Authorization", "Bearer "+token)
@@ -56,7 +56,7 @@ func (h *handlers) foodStream(w http.ResponseWriter, r *http.Request) {
 		}
 		_, found := h.deps.Auth.ResolveSession(ctx, req)
 		return found
-	}
+	})
 
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-store")

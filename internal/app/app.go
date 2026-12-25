@@ -165,7 +165,6 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 	for _, opt := range foodOpts {
 		opt(foodService)
 	}
-	go foodService.MovePhotosToObjectStore(context.Background())
 	foodHub := food.NewHub(st, workspaces, food.DefaultStreamConfig())
 	foodHub.AttachService(foodService)
 	foodHub.Start(context.Background())
@@ -270,6 +269,10 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 	application.extraJobs = []Job{
 		authService.CleanupJob(),
 		interactions.CleanupJob(logger),
+		jobFunc{name: "food.photos_to_object_store", run: func(ctx context.Context) error {
+			foodService.MovePhotosToObjectStore(ctx)
+			return nil
+		}},
 	}
 	if oauth != nil {
 		application.extraJobs = append(application.extraJobs, oauth.CleanupJob())

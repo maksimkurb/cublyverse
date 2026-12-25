@@ -117,6 +117,33 @@ func (h *handlers) UpdateReminder(ctx context.Context, request gen.UpdateReminde
 	return gen.UpdateReminder200JSONResponse(reminderToAPI(reminder)), nil
 }
 
+// SetReminderEnabled implements PATCH /api/v1/reminders/{id}.
+func (h *handlers) SetReminderEnabled(ctx context.Context, request gen.SetReminderEnabledRequestObject) (gen.SetReminderEnabledResponseObject, error) {
+	principal, ok := h.principalID(ctx)
+	if !ok {
+		return gen.SetReminderEnabled401JSONResponse{
+			UnauthorizedJSONResponse: gen.UnauthorizedJSONResponse(errorPayload(codeUnauthorized, msgLoginRequired)),
+		}, nil
+	}
+	if request.Body == nil {
+		return gen.SetReminderEnabled400JSONResponse(errorPayload(codeBadRequest, "Некорректный запрос")), nil
+	}
+	reminder, err := h.deps.Reminders.SetEnabled(ctx, principal, request.Id, request.Body.Enabled)
+	if err != nil {
+		var invalid *reminders.ValidationError
+		switch {
+		case errors.As(err, &invalid):
+			return gen.SetReminderEnabled400JSONResponse(errorPayload(codeBadRequest, invalid.Message)), nil
+		case errors.Is(err, reminders.ErrNotFound):
+			return gen.SetReminderEnabled404JSONResponse{
+				NotFoundJSONResponse: gen.NotFoundJSONResponse(errorPayload(codeNotFound, msgReminderNotFound)),
+			}, nil
+		}
+		return nil, err
+	}
+	return gen.SetReminderEnabled200JSONResponse(reminderToAPI(reminder)), nil
+}
+
 // DeleteReminder implements DELETE /api/v1/reminders/{id}.
 func (h *handlers) DeleteReminder(ctx context.Context, request gen.DeleteReminderRequestObject) (gen.DeleteReminderResponseObject, error) {
 	principal, ok := h.principalID(ctx)

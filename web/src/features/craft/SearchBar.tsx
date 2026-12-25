@@ -35,7 +35,7 @@ export function SearchBar({ search, label = "Поиск", children }: { search: 
   return (
     <div className="craft-search">
       <div className="craft-toolbar">
-        <TextField label={label} placeholder="Название, артикул, цвет" value={search.text} onChange={(event) => search.setText(event.target.value)} />
+        <TextField label={label} hideLabel placeholder="Название, артикул, цвет" value={search.text} onChange={(event) => search.setText(event.target.value)} />
         <button type="button" className="cv-iconbtn craft-search__color" aria-label="Поиск по цвету" title="Поиск по цвету" onClick={() => setOpen(true)}>
           <IconPipette />
         </button>

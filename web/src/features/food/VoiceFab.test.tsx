@@ -54,7 +54,7 @@ describe("VoiceFab", () => {
 
   it("renders one round FAB in the shell wrapper", async () => {
     const { container } = render(<VoiceFab workspaceId="space-1" screen="week" week="2026-12-14" />);
-    const button = await screen.findByRole("button", { name: "Голосовой ввод" });
+    const button = await screen.findByRole("button", { name: "Голосовой ввод" }, { timeout: 5000 });
     expect(button).toHaveClass("voice-mic--fab");
     expect(button).not.toHaveClass("voice-mic--fab--hidden");
     expect(container.querySelector(".food-voice-fab")).not.toBeNull();

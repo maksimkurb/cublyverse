@@ -1,0 +1,354 @@
+import { useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+
+import type { TodoItem, TodoList } from "../../api/client";
+import { describeApiError } from "../../api/errors";
+import { useHost, useHostBackButton } from "../../host/HostContext";
+import { setQueryParam, useQueryParam } from "../../router/router";
+import { Button, Checkbox, EmptyState, Menu, Notice, type MenuItem } from "../../ui/controls";
+import { useFabAction } from "../../ui/fabs";
+import { HeroButton, HeroHeader } from "../../ui/HeroHeader";
+import { IconBack, IconPlus, IconUsers } from "../../ui/icons";
+import { FillCube, Kubi } from "../../ui/kubi/Kubi";
+import { kubiReact } from "../../ui/kubi/motion";
+import { TodoShareDialog, TodoTextDialog } from "./TodoDialogs";
+import {
+  useAddTodoItem,
+  useClearDoneTodoItems,
+  useCreateTodoList,
+  useDeleteTodoItem,
+  useDeleteTodoList,
+  useLeaveTodoList,
+  useRenameTodoList,
+  useTodoLists,
+  useUpdateTodoItem,
+} from "./todoData";
+import { todoListHero, todoListLine, todoOverviewHero, todoPeopleLine } from "./todoHero";
+
+const TITLE_MAX = 80;
+const TEXT_MAX = 500;
+
+function openList(id: string) {
+  setQueryParam("list", id);
+}
+
+function closeList() {
+  setQueryParam("list", null, true);
+}
+
+/** «Списки»: every to-do list, or the one named in the address. */
+export function TodoPanel({ tabs, currentUserId }: { tabs: ReactNode; currentUserId: string }) {
+  const listId = useQueryParam("list");
+  const [openShared, setOpenShared] = useState(false);
+  const query = useTodoLists(openShared);
+  const lists = query.data ?? [];
+  const current = listId ? lists.find((list) => list.id === listId) : undefined;
+  const shared = (current?.members.length ?? 0) > 1;
+  if (shared !== openShared) {
+    setOpenShared(shared);
+  }
+
+  const problem = query.isError ? (
+    <Notice tone="error">
+      <span>Не удалось загрузить списки: {describeApiError(query.error)}</span>
+      <Button size="s" onClick={() => void query.refetch()}>
+        Повторить
+      </Button>
+    </Notice>
+  ) : query.isPending ? (
+    <p className="page__state rem-note" role="status">
+      Загрузка…
+    </p>
+  ) : null;
+
+  if (current) {
+    return <OpenList key={current.id} list={current} currentUserId={currentUserId} />;
+  }
+  return (
+    <Overview tabs={tabs} lists={lists} loaded={query.isSuccess} currentUserId={currentUserId}>
+      {problem}
+      {listId && query.isSuccess && (
+        <Notice>
+          <span>Этого списка больше нет, или вам закрыли доступ.</span>
+        </Notice>
+      )}
+    </Overview>
+  );
+}
+
+function Overview({
+  tabs,
+  lists,
+  loaded,
+  currentUserId,
+  children,
+}: {
+  tabs: ReactNode;
+  lists: TodoList[];
+  loaded: boolean;
+  currentUserId: string;
+  children: ReactNode;
+}) {
+  const create = useCreateTodoList();
+  const [creating, setCreating] = useState(false);
+  const hero = todoOverviewHero(lists);
+  useFabAction("Новый список", () => setCreating(true));
+
+  return (
+    <>
+      <HeroHeader
+        title="Списки дел"
+        shortTitle={loaded ? hero.title : "Списки дел"}
+        heroTitle={loaded ? hero.title : undefined}
+        heroText={loaded ? hero.text : undefined}
+        visual={<Kubi app="reminders" mood={hero.mood} fill={hero.fill} />}
+        actions={
+          loaded && lists.length === 0 ? <HeroButton onClick={() => setCreating(true)}>Новый список</HeroButton> : undefined
+        }
+      >
+        {tabs}
+        {children}
+        {loaded && lists.length === 0 && (
+          <EmptyState title="Нет списков">Например: дела на даче, сборы в отпуск или подарки к празднику</EmptyState>
+        )}
+        {lists.length > 0 && (
+          <ul className="kb-rows todo-lists" aria-label="Списки дел">
+            {lists.map((list) => (
+              <li className="kb-row" key={list.id}>
+                <span className="kb-row__lead" aria-hidden="true">
+                  <FillCube fill={todoListHero(list).fill} color="var(--kb-a)" />
+                </span>
+                <button type="button" className="kb-row__main" onClick={() => openList(list.id)}>
+                  <span className="kb-row__title">{list.title}</span>
+                  <span className="kb-row__sub">{todoListLine(list, currentUserId)}</span>
+                </button>
+                {list.members.length > 1 && (
+                  <span className="todo-lists__shared">
+                    <IconUsers size={20} aria-hidden="true" />
+                    <span className="cv-sr-only">Общий список</span>
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </HeroHeader>
+      {creating && (
+        <TodoTextDialog
+          title="Новый список"
+          label="Название"
+          placeholder="Например: Дача"
+          maxLength={TITLE_MAX}
+          submitLabel="Создать список"
+          onSubmit={async (title) => openList((await create.mutateAsync({ body: { title } })).id)}
+          onClose={() => setCreating(false)}
+        />
+      )}
+    </>
+  );
+}
+
+type OpenDialog = { kind: "share" } | { kind: "rename" } | { kind: "item"; item: TodoItem } | null;
+
+function OpenList({ list, currentUserId }: { list: TodoList; currentUserId: string }) {
+  const host = useHost();
+  useHostBackButton(closeList);
+  // The list opens from its top, wherever the overview was scrolled to.
+  useLayoutEffect(() => {
+    document.documentElement.scrollTop = 0;
+  }, []);
+  const add = useAddTodoItem();
+  const update = useUpdateTodoItem();
+  const removeItem = useDeleteTodoItem();
+  const clearDone = useClearDoneTodoItems();
+  const rename = useRenameTodoList();
+  const remove = useDeleteTodoList();
+  const leave = useLeaveTodoList();
+  const [dialog, setDialog] = useState<OpenDialog>(null);
+  const [text, setText] = useState("");
+  const inputRef = useRef<HTMLInputElement>(null);
+  useFabAction("Добавить дело", () => inputRef.current?.focus());
+
+  const path = { id: list.id };
+  const hero = todoListHero(list);
+  const people = todoPeopleLine(list, currentUserId);
+  const open = list.items.filter((item) => !item.done);
+  const done = list.items.filter((item) => item.done);
+
+  /** Runs one change; a failure is told and leaves everything as it was. */
+  async function run(what: string, action: () => Promise<unknown>): Promise<boolean> {
+    try {
+      await action();
+      return true;
+    } catch (cause) {
+      host.haptic("error");
+      kubiReact("shake");
+      await host.showAlert(`${what}: ${describeApiError(cause)}`);
+      return false;
+    }
+  }
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    const value = text.trim();
+    if (!value || add.isPending) {
+      return;
+    }
+    if (await run("Не удалось добавить дело", () => add.mutateAsync({ params: { path }, body: { text: value } }))) {
+      host.haptic("success");
+      setText("");
+    }
+    inputRef.current?.focus();
+  }
+
+  function toggle(item: TodoItem) {
+    host.haptic("selection");
+    if (!item.done) {
+      kubiReact(open.length === 1 ? "jump" : "hop");
+    }
+    void run("Не удалось отметить дело", () =>
+      update.mutateAsync({ params: { path: { ...path, item_id: item.id } }, body: { done: !item.done } }),
+    );
+  }
+
+  async function removeList() {
+    const question = list.is_owner
+      ? `Удалить список «${list.title}»${list.members.length > 1 ? " у всех" : ""}?`
+      : `Выйти из списка «${list.title}»? Вернуть доступ сможет только владелец.`;
+    if (!(await host.showConfirm(question))) {
+      return;
+    }
+    const action = list.is_owner ? remove : leave;
+    if (await run(list.is_owner ? "Не удалось удалить список" : "Не удалось выйти", () => action.mutateAsync({ params: { path } }))) {
+      closeList();
+    }
+  }
+
+  const menu: MenuItem[] = [
+    { label: "Переименовать", onSelect: () => setDialog({ kind: "rename" }) },
+    { label: list.is_owner ? "Удалить список" : "Выйти из списка", danger: true, onSelect: () => void removeList() },
+  ];
+
+  const row = (item: TodoItem) => {
+    const doneBy = item.done && list.members.length > 1 ? list.members.find((member) => member.user_id === item.done_by) : null;
+    return (
+      <li className={item.done ? "kb-row todo-item todo-item--done" : "kb-row todo-item"} key={item.id}>
+        <span className="kb-row__lead">
+          <Checkbox checked={item.done} onCheckedChange={() => toggle(item)} aria-label={`Сделано: ${item.text}`} />
+        </span>
+        <button type="button" className="kb-row__main" tabIndex={-1} aria-hidden="true" onClick={() => toggle(item)}>
+          <span className="kb-row__title">{item.text}</span>
+          {doneBy && <span className="kb-row__sub">отметка: {doneBy.display_name}</span>}
+        </button>
+        <Menu
+          label={`Действия: ${item.text}`}
+          items={[
+            { label: "Изменить", onSelect: () => setDialog({ kind: "item", item }) },
+            {
+              label: "Удалить",
+              danger: true,
+              onSelect: () =>
+                void run("Не удалось удалить дело", () => removeItem.mutateAsync({ params: { path: { ...path, item_id: item.id } } })),
+            },
+          ]}
+        />
+      </li>
+    );
+  };
+
+  return (
+    <>
+      <HeroHeader
+        title="Список дел"
+        shortTitle={list.title}
+        heroTitle={hero.title}
+        heroText={people ? `${hero.text} · ${people}` : hero.text}
+        back={
+          host.isTelegram ? undefined : (
+            <button type="button" className="cv-iconbtn kb-back" aria-label="Ко всем спискам" onClick={closeList}>
+              <IconBack />
+            </button>
+          )
+        }
+        right={<Menu label="Действия со списком" items={menu} />}
+        visual={<Kubi app="reminders" mood={hero.mood} fill={hero.fill} />}
+        actions={
+          list.is_owner ? (
+            <HeroButton variant="white" onClick={() => setDialog({ kind: "share" })}>
+              <IconUsers aria-hidden="true" />
+              {people ? "Кому открыт доступ" : "Поделиться"}
+            </HeroButton>
+          ) : undefined
+        }
+      >
+        <form className="todo-add" onSubmit={submit}>
+          <input
+            ref={inputRef}
+            className="cv-input"
+            aria-label="Новое дело"
+            placeholder="Добавить дело…"
+            enterKeyHint="done"
+            maxLength={TEXT_MAX}
+            value={text}
+            onChange={(event) => setText(event.target.value)}
+          />
+          <Button type="submit" variant="primary" aria-label="Добавить" loading={add.isPending}>
+            {!add.isPending && <IconPlus aria-hidden="true" />}
+          </Button>
+        </form>
+
+        {list.items.length === 0 && <p className="page__state rem-note">Впишите первое дело в поле выше.</p>}
+        {open.length > 0 && (
+          <ul className="kb-rows" aria-label="Дела">
+            {open.map(row)}
+          </ul>
+        )}
+        {done.length > 0 && (
+          <>
+            <h3 className="kb-group">
+              Сделано · {done.length}
+              <button
+                type="button"
+                disabled={clearDone.isPending}
+                onClick={() => void run("Не удалось убрать дела", () => clearDone.mutateAsync({ params: { path } }))}
+              >
+                Убрать
+              </button>
+            </h3>
+            <ul className="kb-rows" aria-label="Сделано">
+              {done.map(row)}
+            </ul>
+          </>
+        )}
+      </HeroHeader>
+
+      {dialog?.kind === "share" && (
+        <TodoShareDialog list={list} currentUserId={currentUserId} onClose={() => setDialog(null)} />
+      )}
+      {dialog?.kind === "rename" && (
+        <TodoTextDialog
+          title="Переименовать список"
+          label="Название"
+          initial={list.title}
+          maxLength={TITLE_MAX}
+          submitLabel="Сохранить"
+          onSubmit={async (title) => void (await rename.mutateAsync({ params: { path }, body: { title } }))}
+          onClose={() => setDialog(null)}
+        />
+      )}
+      {dialog?.kind === "item" && (
+        <TodoTextDialog
+          title="Изменить дело"
+          label="Что сделать"
+          initial={dialog.item.text}
+          maxLength={TEXT_MAX}
+          multiline
+          submitLabel="Сохранить"
+          onSubmit={async (value) =>
+            void (await update.mutateAsync({ params: { path: { ...path, item_id: dialog.item.id } }, body: { text: value } }))
+          }
+          onClose={() => setDialog(null)}
+        />
+      )}
+    </>
+  );
+}

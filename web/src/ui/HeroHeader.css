@@ -30,9 +30,8 @@
   text-overflow: ellipsis;
 }
 
-.kb-strip--back .kb-strip__title,
-.kb-strip--back .kb-strip__short {
-  margin-left: 30px;
+.kb-strip--back .kb-strip__title {
+  margin-left: 11px;
 }
 
 .kb-strip__short {

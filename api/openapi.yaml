@@ -62,6 +62,8 @@ tags:
       Reminder rules and their occurrences. A rule says what to send when; an
       occurrence is one firing that waits for confirmation and repeats until the
       user confirms it. Every operation is scoped by the session owner.
+  - name: todo
+    description: To-do lists of the reminders section and who sees them.
   - name: tokens
     description: |
       Personal access tokens (PAT). A token authenticates non-browser clients —
@@ -685,6 +687,360 @@ paths:
       responses:
         "204":
           description: The application is disconnected.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /todo-lists:
+    get:
+      operationId: listTodoLists
+      tags:
+        - todo
+      summary: List the to-do lists of the current user
+      description: |
+        Returns the lists the user owns and the lists shared with them, oldest first,
+        each with its people and items. A list holds at most 300 items.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      responses:
+        "200":
+          description: The lists.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/TodoList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    post:
+      operationId: createTodoList
+      tags:
+        - todo
+      summary: Create a to-do list
+      description: |
+        Creates an empty list. The caller becomes its owner; nobody else sees it
+        until it is shared.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TodoListInput"
+      responses:
+        "201":
+          description: The new list.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TodoList"
+        "400":
+          description: The title is empty or too long, or the user already owns 50 lists.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /todo-lists/people:
+    get:
+      operationId: listTodoPeople
+      tags:
+        - todo
+      summary: List people a to-do list can be shared with
+      description: |
+        Returns users who have signed in at least once, except the caller. `query`
+        filters by display name or e-mail. The list is capped at 50 rows; a longer
+        query narrows it.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      parameters:
+        - name: query
+          in: query
+          required: false
+          description: Case-insensitive substring of the display name or e-mail.
+          schema:
+            type: string
+            example: Иван
+      responses:
+        "200":
+          description: Users to choose from.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/WorkspaceCandidate"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /todo-lists/{id}:
+    parameters:
+      - $ref: "#/components/parameters/TodoListID"
+    patch:
+      operationId: renameTodoList
+      tags:
+        - todo
+      summary: Rename a to-do list
+      description: |
+        Everybody with access to the list may rename it.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TodoListInput"
+      responses:
+        "200":
+          description: The list after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TodoList"
+        "400":
+          description: The title is empty or too long.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    delete:
+      operationId: deleteTodoList
+      tags:
+        - todo
+      summary: Delete a to-do list
+      description: |
+        Deletes the list with its items for everybody. Only the owner may do it:
+        other people get `404` and can leave the list instead.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      responses:
+        "204":
+          description: The list is deleted.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /todo-lists/{id}/members:
+    parameters:
+      - $ref: "#/components/parameters/TodoListID"
+    put:
+      operationId: shareTodoList
+      tags:
+        - todo
+      summary: Choose who sees a to-do list
+      description: |
+        Replaces the people the list is shared with; the owner always keeps access
+        and need not be named. Only the owner may do it, other people get `404`.
+        
+        People who had no access before get a message from the bot, in Telegram or
+        Matrix as they chose, with a button that opens the list. Those the bot could
+        not reach still have access; `unreached` names them.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TodoShareRequest"
+      responses:
+        "200":
+          description: The list and who was told about it.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TodoShareResult"
+        "400":
+          description: One of the users does not exist.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /todo-lists/{id}/leave:
+    parameters:
+      - $ref: "#/components/parameters/TodoListID"
+    post:
+      operationId: leaveTodoList
+      tags:
+        - todo
+      summary: Leave a shared to-do list
+      description: |
+        Takes the list away from the caller. The owner cannot leave and gets `409`:
+        they delete the list instead.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      responses:
+        "204":
+          description: The caller has no access to the list any more.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: The caller owns the list.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /todo-lists/{id}/clear-done:
+    parameters:
+      - $ref: "#/components/parameters/TodoListID"
+    post:
+      operationId: clearDoneTodoItems
+      tags:
+        - todo
+      summary: Remove the done items of a to-do list
+      description: |
+        Deletes every item that is marked done.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      responses:
+        "200":
+          description: The list after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TodoList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /todo-lists/{id}/items:
+    parameters:
+      - $ref: "#/components/parameters/TodoListID"
+    post:
+      operationId: addTodoItem
+      tags:
+        - todo
+      summary: Add an item to a to-do list
+      description: |
+        Adds an item to the end of the list.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TodoItemInput"
+      responses:
+        "201":
+          description: The list after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TodoList"
+        "400":
+          description: The text is empty or too long, or the list is full.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /todo-lists/{id}/items/{item_id}:
+    parameters:
+      - $ref: "#/components/parameters/TodoListID"
+      - $ref: "#/components/parameters/TodoItemID"
+    patch:
+      operationId: updateTodoItem
+      tags:
+        - todo
+      summary: Change an item of a to-do list
+      description: |
+        Marks an item done or not done, or changes its text; what is not given stays.
+        Marking a done item again changes nothing.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TodoItemPatch"
+      responses:
+        "200":
+          description: The list after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TodoList"
+        "400":
+          description: The text is empty or too long.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    delete:
+      operationId: deleteTodoItem
+      tags:
+        - todo
+      summary: Delete an item of a to-do list
+      description: |
+        Deletes one item.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      responses:
+        "200":
+          description: The list after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TodoList"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
@@ -6157,6 +6513,26 @@ components:
         type: string
         example: 6f1c0a3e-5b9d-4a1f-9c2b-7e8d0f1a2b3c
 
+    TodoListID:
+      name: id
+      in: path
+      required: true
+      description: |
+        To-do list id (UUID). A malformed id is reported as `404`, exactly like a
+        list that does not exist or is not shared with the caller.
+      schema:
+        type: string
+        example: 7a1c0a3e-5b9d-4a1f-9c2b-7e8d0f1a2b3c
+
+    TodoItemID:
+      name: item_id
+      in: path
+      required: true
+      description: Item id (UUID). A malformed id is reported as `404`.
+      schema:
+        type: string
+        example: 8b2d1b4f-6cae-4b20-8d3c-8f9e102b3c4d
+
     TokenID:
       name: id
       in: path
@@ -10738,6 +11114,186 @@ components:
         Mini-app a space belongs to. Sharing a space shares the data of that
         mini-app only.
       example: warehouse
+
+    TodoList:
+      type: object
+      additionalProperties: false
+      description: A to-do list with its people and items.
+      required:
+        - id
+        - title
+        - is_owner
+        - members
+        - items
+        - created_at
+      properties:
+        id:
+          type: string
+          description: List id (UUID).
+          example: 7a1c0a3e-5b9d-4a1f-9c2b-7e8d0f1a2b3c
+        title:
+          type: string
+          minLength: 1
+          maxLength: 80
+          description: Name of the list.
+          example: Дача
+        is_owner:
+          type: boolean
+          description: Whether the caller owns the list and so may share and delete it.
+          example: true
+        members:
+          type: array
+          description: Everybody with access, the owner first.
+          items:
+            $ref: "#/components/schemas/TodoMember"
+        items:
+          type: array
+          description: Items in the order they were added.
+          items:
+            $ref: "#/components/schemas/TodoItem"
+        created_at:
+          type: string
+          format: date-time
+          description: When the list was created.
+          example: "2026-01-15T09:30:00Z"
+
+    TodoMember:
+      type: object
+      additionalProperties: false
+      description: A person with access to a to-do list.
+      required:
+        - user_id
+        - display_name
+        - avatar_url
+      properties:
+        user_id:
+          type: string
+          description: Principal id, the same value as `Me.id`.
+          example: 6f1c0a3e-5b9d-4a1f-9c2b-7e8d0f1a2b3c
+        display_name:
+          type: string
+          description: Name to show; the e-mail when the name is unknown.
+          example: Иван Петров
+        avatar_url:
+          type: string
+          description: Gravatar image of the e-mail, with an identicon fallback.
+          example: https://www.gravatar.com/avatar/abc?s=96&d=identicon
+
+    TodoItem:
+      type: object
+      additionalProperties: false
+      description: One thing to do.
+      required:
+        - id
+        - text
+        - done
+      properties:
+        id:
+          type: string
+          description: Item id (UUID).
+          example: 8b2d1b4f-6cae-4b20-8d3c-8f9e102b3c4d
+        text:
+          type: string
+          minLength: 1
+          maxLength: 500
+          description: What to do.
+          example: Купить краску
+        done:
+          type: boolean
+          description: Whether it is done.
+          example: false
+        done_at:
+          type: string
+          format: date-time
+          description: When it was marked done; absent for an open item.
+          example: "2026-01-15T10:00:00Z"
+        done_by:
+          type: string
+          description: Who marked it done; absent for an open item or a deleted user.
+          example: 6f1c0a3e-5b9d-4a1f-9c2b-7e8d0f1a2b3c
+
+    TodoListInput:
+      type: object
+      additionalProperties: false
+      description: Name of a to-do list.
+      required:
+        - title
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 80
+          description: Name of the list.
+          example: Дача
+
+    TodoItemInput:
+      type: object
+      additionalProperties: false
+      description: A new item.
+      required:
+        - text
+      properties:
+        text:
+          type: string
+          minLength: 1
+          maxLength: 500
+          description: What to do.
+          example: Купить краску
+
+    TodoItemPatch:
+      type: object
+      additionalProperties: false
+      description: Fields of an item to change.
+      properties:
+        text:
+          type: string
+          minLength: 1
+          maxLength: 500
+          description: What to do.
+          example: Купить краску
+        done:
+          type: boolean
+          description: Mark the item done or not done.
+          example: true
+
+    TodoShareRequest:
+      type: object
+      additionalProperties: false
+      description: People a to-do list is shared with.
+      required:
+        - user_ids
+      properties:
+        user_ids:
+          type: array
+          maxItems: 50
+          description: Principal ids; an empty array makes the list private again.
+          items:
+            type: string
+            description: Principal id of a person.
+            example: 6f1c0a3e-5b9d-4a1f-9c2b-7e8d0f1a2b3c
+
+    TodoShareResult:
+      type: object
+      additionalProperties: false
+      description: Result of sharing a to-do list.
+      required:
+        - list
+        - notified
+        - unreached
+      properties:
+        list:
+          $ref: "#/components/schemas/TodoList"
+        notified:
+          type: integer
+          description: How many new people got a message.
+          example: 1
+        unreached:
+          type: array
+          description: Names of new people the bot could not reach.
+          items:
+            type: string
+            description: Name of a person.
+            example: Анна
 
     Workspace:
       type: object

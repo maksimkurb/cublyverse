@@ -370,6 +370,228 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/todo-lists": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the to-do lists of the current user
+         * @description Returns the lists the user owns and the lists shared with them, oldest first,
+         *     each with its people and items. A list holds at most 300 items.
+         */
+        get: operations["listTodoLists"];
+        put?: never;
+        /**
+         * Create a to-do list
+         * @description Creates an empty list. The caller becomes its owner; nobody else sees it
+         *     until it is shared.
+         */
+        post: operations["createTodoList"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/todo-lists/people": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List people a to-do list can be shared with
+         * @description Returns users who have signed in at least once, except the caller. `query`
+         *     filters by display name or e-mail. The list is capped at 50 rows; a longer
+         *     query narrows it.
+         */
+        get: operations["listTodoPeople"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/todo-lists/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description To-do list id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     list that does not exist or is not shared with the caller.
+                 */
+                id: components["parameters"]["TodoListID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete a to-do list
+         * @description Deletes the list with its items for everybody. Only the owner may do it:
+         *     other people get `404` and can leave the list instead.
+         */
+        delete: operations["deleteTodoList"];
+        options?: never;
+        head?: never;
+        /**
+         * Rename a to-do list
+         * @description Everybody with access to the list may rename it.
+         */
+        patch: operations["renameTodoList"];
+        trace?: never;
+    };
+    "/todo-lists/{id}/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description To-do list id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     list that does not exist or is not shared with the caller.
+                 */
+                id: components["parameters"]["TodoListID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Choose who sees a to-do list
+         * @description Replaces the people the list is shared with; the owner always keeps access
+         *     and need not be named. Only the owner may do it, other people get `404`.
+         *
+         *     People who had no access before get a message from the bot, in Telegram or
+         *     Matrix as they chose, with a button that opens the list. Those the bot could
+         *     not reach still have access; `unreached` names them.
+         */
+        put: operations["shareTodoList"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/todo-lists/{id}/leave": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description To-do list id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     list that does not exist or is not shared with the caller.
+                 */
+                id: components["parameters"]["TodoListID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Leave a shared to-do list
+         * @description Takes the list away from the caller. The owner cannot leave and gets `409`:
+         *     they delete the list instead.
+         */
+        post: operations["leaveTodoList"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/todo-lists/{id}/clear-done": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description To-do list id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     list that does not exist or is not shared with the caller.
+                 */
+                id: components["parameters"]["TodoListID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Remove the done items of a to-do list
+         * @description Deletes every item that is marked done.
+         */
+        post: operations["clearDoneTodoItems"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/todo-lists/{id}/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description To-do list id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     list that does not exist or is not shared with the caller.
+                 */
+                id: components["parameters"]["TodoListID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add an item to a to-do list
+         * @description Adds an item to the end of the list.
+         */
+        post: operations["addTodoItem"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/todo-lists/{id}/items/{item_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description To-do list id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     list that does not exist or is not shared with the caller.
+                 */
+                id: components["parameters"]["TodoListID"];
+                /** @description Item id (UUID). A malformed id is reported as `404`. */
+                item_id: components["parameters"]["TodoItemID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete an item of a to-do list
+         * @description Deletes one item.
+         */
+        delete: operations["deleteTodoItem"];
+        options?: never;
+        head?: never;
+        /**
+         * Change an item of a to-do list
+         * @description Marks an item done or not done, or changes its text; what is not given stays.
+         *     Marking a done item again changes nothing.
+         */
+        patch: operations["updateTodoItem"];
+        trace?: never;
+    };
     "/workspaces": {
         parameters: {
             query?: never;
@@ -6377,6 +6599,126 @@ export interface components {
          * @enum {string}
          */
         SpaceApp: "warehouse" | "reminders" | "food";
+        /** @description A to-do list with its people and items. */
+        TodoList: {
+            /**
+             * @description List id (UUID).
+             * @example 7a1c0a3e-5b9d-4a1f-9c2b-7e8d0f1a2b3c
+             */
+            id: string;
+            /**
+             * @description Name of the list.
+             * @example Дача
+             */
+            title: string;
+            /**
+             * @description Whether the caller owns the list and so may share and delete it.
+             * @example true
+             */
+            is_owner: boolean;
+            /** @description Everybody with access, the owner first. */
+            members: components["schemas"]["TodoMember"][];
+            /** @description Items in the order they were added. */
+            items: components["schemas"]["TodoItem"][];
+            /**
+             * Format: date-time
+             * @description When the list was created.
+             * @example 2026-01-15T09:30:00Z
+             */
+            created_at: string;
+        };
+        /** @description A person with access to a to-do list. */
+        TodoMember: {
+            /**
+             * @description Principal id, the same value as `Me.id`.
+             * @example 6f1c0a3e-5b9d-4a1f-9c2b-7e8d0f1a2b3c
+             */
+            user_id: string;
+            /**
+             * @description Name to show; the e-mail when the name is unknown.
+             * @example Иван Петров
+             */
+            display_name: string;
+            /**
+             * @description Gravatar image of the e-mail, with an identicon fallback.
+             * @example https://www.gravatar.com/avatar/abc?s=96&d=identicon
+             */
+            avatar_url: string;
+        };
+        /** @description One thing to do. */
+        TodoItem: {
+            /**
+             * @description Item id (UUID).
+             * @example 8b2d1b4f-6cae-4b20-8d3c-8f9e102b3c4d
+             */
+            id: string;
+            /**
+             * @description What to do.
+             * @example Купить краску
+             */
+            text: string;
+            /**
+             * @description Whether it is done.
+             * @example false
+             */
+            done: boolean;
+            /**
+             * Format: date-time
+             * @description When it was marked done; absent for an open item.
+             * @example 2026-01-15T10:00:00Z
+             */
+            done_at?: string;
+            /**
+             * @description Who marked it done; absent for an open item or a deleted user.
+             * @example 6f1c0a3e-5b9d-4a1f-9c2b-7e8d0f1a2b3c
+             */
+            done_by?: string;
+        };
+        /** @description Name of a to-do list. */
+        TodoListInput: {
+            /**
+             * @description Name of the list.
+             * @example Дача
+             */
+            title: string;
+        };
+        /** @description A new item. */
+        TodoItemInput: {
+            /**
+             * @description What to do.
+             * @example Купить краску
+             */
+            text: string;
+        };
+        /** @description Fields of an item to change. */
+        TodoItemPatch: {
+            /**
+             * @description What to do.
+             * @example Купить краску
+             */
+            text?: string;
+            /**
+             * @description Mark the item done or not done.
+             * @example true
+             */
+            done?: boolean;
+        };
+        /** @description People a to-do list is shared with. */
+        TodoShareRequest: {
+            /** @description Principal ids; an empty array makes the list private again. */
+            user_ids: string[];
+        };
+        /** @description Result of sharing a to-do list. */
+        TodoShareResult: {
+            list: components["schemas"]["TodoList"];
+            /**
+             * @description How many new people got a message.
+             * @example 1
+             */
+            notified: number;
+            /** @description Names of new people the bot could not reach. */
+            unreached: string[];
+        };
         /**
          * @description A shared workspace. Every member has the same rights; data of a
          *     workspace is visible to its members only.
@@ -7371,6 +7713,13 @@ export interface components {
          */
         ReminderID: string;
         /**
+         * @description To-do list id (UUID). A malformed id is reported as `404`, exactly like a
+         *     list that does not exist or is not shared with the caller.
+         */
+        TodoListID: string;
+        /** @description Item id (UUID). A malformed id is reported as `404`. */
+        TodoItemID: string;
+        /**
          * @description Personal access token id (UUID). A malformed id is reported as `404`,
          *     exactly like a token that does not exist or belongs to another user.
          */
@@ -7943,6 +8292,379 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listTodoLists: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The lists. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TodoList"][];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    createTodoList: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TodoListInput"];
+            };
+        };
+        responses: {
+            /** @description The new list. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TodoList"];
+                };
+            };
+            /** @description The title is empty or too long, or the user already owns 50 lists. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    listTodoPeople: {
+        parameters: {
+            query?: {
+                /** @description Case-insensitive substring of the display name or e-mail. */
+                query?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Users to choose from. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceCandidate"][];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    deleteTodoList: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description To-do list id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     list that does not exist or is not shared with the caller.
+                 */
+                id: components["parameters"]["TodoListID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The list is deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    renameTodoList: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description To-do list id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     list that does not exist or is not shared with the caller.
+                 */
+                id: components["parameters"]["TodoListID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TodoListInput"];
+            };
+        };
+        responses: {
+            /** @description The list after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TodoList"];
+                };
+            };
+            /** @description The title is empty or too long. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    shareTodoList: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description To-do list id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     list that does not exist or is not shared with the caller.
+                 */
+                id: components["parameters"]["TodoListID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TodoShareRequest"];
+            };
+        };
+        responses: {
+            /** @description The list and who was told about it. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TodoShareResult"];
+                };
+            };
+            /** @description One of the users does not exist. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    leaveTodoList: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description To-do list id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     list that does not exist or is not shared with the caller.
+                 */
+                id: components["parameters"]["TodoListID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The caller has no access to the list any more. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description The caller owns the list. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    clearDoneTodoItems: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description To-do list id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     list that does not exist or is not shared with the caller.
+                 */
+                id: components["parameters"]["TodoListID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The list after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TodoList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    addTodoItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description To-do list id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     list that does not exist or is not shared with the caller.
+                 */
+                id: components["parameters"]["TodoListID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TodoItemInput"];
+            };
+        };
+        responses: {
+            /** @description The list after the change. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TodoList"];
+                };
+            };
+            /** @description The text is empty or too long, or the list is full. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    deleteTodoItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description To-do list id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     list that does not exist or is not shared with the caller.
+                 */
+                id: components["parameters"]["TodoListID"];
+                /** @description Item id (UUID). A malformed id is reported as `404`. */
+                item_id: components["parameters"]["TodoItemID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The list after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TodoList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateTodoItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description To-do list id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     list that does not exist or is not shared with the caller.
+                 */
+                id: components["parameters"]["TodoListID"];
+                /** @description Item id (UUID). A malformed id is reported as `404`. */
+                item_id: components["parameters"]["TodoItemID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TodoItemPatch"];
+            };
+        };
+        responses: {
+            /** @description The list after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TodoList"];
+                };
+            };
+            /** @description The text is empty or too long. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];

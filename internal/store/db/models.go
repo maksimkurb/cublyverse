@@ -742,6 +742,30 @@ type Session struct {
 	CreatedAt  time.Time          `json:"created_at"`
 }
 
+type TodoItem struct {
+	ID        pgtype.UUID        `json:"id"`
+	ListID    pgtype.UUID        `json:"list_id"`
+	Text      string             `json:"text"`
+	CreatedBy pgtype.UUID        `json:"created_by"`
+	CreatedAt time.Time          `json:"created_at"`
+	DoneAt    pgtype.Timestamptz `json:"done_at"`
+	DoneBy    pgtype.UUID        `json:"done_by"`
+}
+
+type TodoList struct {
+	ID        pgtype.UUID `json:"id"`
+	OwnerID   pgtype.UUID `json:"owner_id"`
+	Title     string      `json:"title"`
+	CreatedAt time.Time   `json:"created_at"`
+	UpdatedAt time.Time   `json:"updated_at"`
+}
+
+type TodoListMember struct {
+	ListID    pgtype.UUID `json:"list_id"`
+	UserID    pgtype.UUID `json:"user_id"`
+	CreatedAt time.Time   `json:"created_at"`
+}
+
 type User struct {
 	ID           pgtype.UUID `json:"id"`
 	OidcIssuer   string      `json:"oidc_issuer"`

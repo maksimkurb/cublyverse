@@ -202,6 +202,7 @@ func (s *Service) runTextDialogTurn(ctx context.Context, conv *voiceConversation
 	if pending := conv.pendingProposalMessage(); pending != nil {
 		extra = append(extra, *pending)
 	}
+	var reads readGuard
 	toolRounds := 0
 	correctionUsed := false
 	emptyRetries := 0
@@ -277,7 +278,7 @@ func (s *Service) runTextDialogTurn(ctx context.Context, conv *voiceConversation
 			// re-emits it next round with ids from the results.
 			endText(ans)
 			conv.appendMessage(agent.Message{Role: "assistant", Content: ans.visible})
-			result := s.executeTextToolBlocks(ctx, call, toolBlocks, runID, emit)
+			result := s.executeTextToolBlocks(ctx, call, toolBlocks, &reads, runID, emit)
 			extra = append(extra, agent.Message{Role: "user", Content: result})
 			toolRounds++
 			continue
@@ -332,7 +333,7 @@ func (s *Service) runTextDialogTurn(ctx context.Context, conv *voiceConversation
 // regenerate proposal is emitted as the usual CUSTOM proposal card at once.
 // Malformed blocks become error results the model can correct next round —
 // they never reach the user-visible text.
-func (s *Service) executeTextToolBlocks(ctx context.Context, call *voiceToolCall, blocks []textBlock, runID string, emit func(VoiceDialogEvent)) string {
+func (s *Service) executeTextToolBlocks(ctx context.Context, call *voiceToolCall, blocks []textBlock, reads *readGuard, runID string, emit func(VoiceDialogEvent)) string {
 	conv := call.conv
 	var parts []string
 	executed := blocks
@@ -374,8 +375,14 @@ func (s *Service) executeTextToolBlocks(ctx context.Context, call *voiceToolCall
 			}
 			for i, q := range queries {
 				q := q
+				key, _ := json.Marshal(q)
+				if reads.repeated("food_recipe_search", key) {
+					parts = append(parts, fmt.Sprintf("[search %d] %s", i+1, repeatedReadNote))
+					continue
+				}
 				result := toolEvent("food_recipe_search", func() (string, *Proposal) {
 					out, err := s.execRecipeSearch(ctx, call, q, 6, 10)
+					reads.ran(true, "food_recipe_search", key, err)
 					if err != nil {
 						return compactVoiceResult(map[string]any{"error": err.Error()}), nil
 					}
@@ -386,6 +393,7 @@ func (s *Service) executeTextToolBlocks(ctx context.Context, call *voiceToolCall
 		case textBlockRegenerate:
 			result := toolEvent("food_plan_regenerate_day", func() (string, *Proposal) {
 				out, proposal, err := s.runVoiceTool(ctx, call, "food_plan_regenerate_day", json.RawMessage(b.Payload))
+				reads.ran(false, "food_plan_regenerate_day", nil, err)
 				if err != nil {
 					return compactVoiceResult(map[string]any{"error": err.Error()}), nil
 				}

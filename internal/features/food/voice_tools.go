@@ -43,6 +43,7 @@ type voiceTool struct {
 	Name        string
 	Description string
 	Parameters  string // JSON Schema, kept short for the token budget
+	ReadOnly    bool   // changes nothing: runs once per turn for equal arguments
 	run         func(ctx context.Context, call *voiceToolCall, args json.RawMessage) (string, *Proposal, error)
 }
 
@@ -53,6 +54,7 @@ type voiceTool struct {
 var voiceToolRegistry = []voiceTool{
 	{
 		Name:        "food_recipe_search",
+		ReadOnly:    true,
 		Description: "Search recipes by words, cuisine, time limit, labels, meal or dish type, with required/forbidden products and per-portion fiber/protein/kcal bounds. Returns compact ids, titles, types and nutrition. Read-only.",
 		Parameters:  `{"type":"object","additionalProperties":false,"properties":{"query":{"type":"string"},"cuisine":{"type":"string"},"max_min":{"type":"integer"},"labels":{"type":"array","items":{"type":"string"}},"meal":{"type":"string"},"dish_type":{"type":"string"},"include_ingredients":{"type":"array","items":{"type":"string"}},"exclude_ingredients":{"type":"array","items":{"type":"string"}},"fiber_min":{"type":"number"},"fiber_max":{"type":"number"},"protein_min":{"type":"number"},"protein_max":{"type":"number"},"kcal_min":{"type":"number"},"kcal_max":{"type":"number"},"limit":{"type":"integer","minimum":1,"maximum":20}}}`,
 		run:         voiceToolRecipeSearch,
@@ -65,24 +67,28 @@ var voiceToolRegistry = []voiceTool{
 	},
 	{
 		Name:        "food_recipe_get",
+		ReadOnly:    true,
 		Description: "One recipe by id: compact ingredients and steps. Read-only.",
 		Parameters:  `{"type":"object","additionalProperties":false,"required":["recipe_id"],"properties":{"recipe_id":{"type":"string"},"servings":{"type":"integer"}}}`,
 		run:         voiceToolRecipeGet,
 	},
 	{
 		Name:        "food_plan_get",
+		ReadOnly:    true,
 		Description: "The week plan: entries by day and meal with recipe ids and titles. Read-only.",
 		Parameters:  `{"type":"object","additionalProperties":false,"properties":{"week":{"type":"string"}}}`,
 		run:         voiceToolPlanGet,
 	},
 	{
 		Name:        "food_plan_suggest",
+		ReadOnly:    true,
 		Description: "Planner candidates with reasons: for one day+slot, or (without them) for the empty slots of the week. Read-only.",
 		Parameters:  `{"type":"object","additionalProperties":false,"properties":{"week":{"type":"string"},"day":{"type":"string"},"slot":{"type":"string"},"limit":{"type":"integer","minimum":1,"maximum":10}}}`,
 		run:         voiceToolPlanSuggest,
 	},
 	{
 		Name:        "food_pantry_list",
+		ReadOnly:    true,
 		Description: "Rows at home (Дома) with ids, quantities, levels and locations. Read-only.",
 		Parameters:  `{"type":"object","additionalProperties":false,"properties":{"limit":{"type":"integer","minimum":1,"maximum":100}}}`,
 		run:         voiceToolPantryList,
@@ -95,12 +101,14 @@ var voiceToolRegistry = []voiceTool{
 	},
 	{
 		Name:        "food_shopping_list",
+		ReadOnly:    true,
 		Description: "The one user-managed shopping list (Купить) of the space with product keys, quantities, bought marks, at-home marks and the plan week's needed-for dishes. Read-only.",
 		Parameters:  `{"type":"object","additionalProperties":false,"properties":{"week":{"type":"string"},"limit":{"type":"integer","minimum":1,"maximum":100}}}`,
 		run:         voiceToolShoppingList,
 	},
 	{
 		Name:        "food_prefs_get",
+		ReadOnly:    true,
 		Description: "Space settings and the speaker's own preferences (allergies, never/dislike, notes). Read-only.",
 		Parameters:  `{"type":"object","additionalProperties":false,"properties":{}}`,
 		run:         voiceToolPrefsGet,
@@ -119,6 +127,7 @@ var voiceToolRegistry = []voiceTool{
 	},
 	{
 		Name:        "food_timer_list",
+		ReadOnly:    true,
 		Description: "Running and freshly rung cooking timers with the seconds left. Read-only.",
 		Parameters:  `{"type":"object","additionalProperties":false,"properties":{}}`,
 		run:         voiceToolTimerList,
@@ -196,6 +205,9 @@ func decodeVoiceToolArgs(args json.RawMessage, out any) error {
 	return nil
 }
 
+// maxVoiceResultBytes bounds one tool result.
+const maxVoiceResultBytes = 8000
+
 // compactVoiceResult marshals a tool result; builders cap their rows, and
 // this is the last-resort size bound for the conversation history.
 func compactVoiceResult(v any) string {
@@ -203,10 +215,32 @@ func compactVoiceResult(v any) string {
 	if err != nil {
 		return `{"error":"результат не собирается"}`
 	}
-	if len(raw) > 8000 {
+	if len(raw) > maxVoiceResultBytes {
 		return `{"error":"результат слишком большой, уточните запрос"}`
 	}
 	return string(raw)
+}
+
+// cutToolResult bounds one tool result and says when it was cut.
+func cutToolResult(s string) string {
+	if len([]rune(s)) <= VoiceDialogMaxToolRunes {
+		return s
+	}
+	return truncRunes(s, VoiceDialogMaxToolRunes) + "\n[результат обрезан]"
+}
+
+// compactListResult is compactVoiceResult for a long list: rows are dropped
+// from the end, and marked as truncated, until the result fits.
+func compactListResult(out map[string]any, key string, rows []map[string]any) string {
+	for {
+		out[key] = rows
+		raw, err := json.Marshal(out)
+		if err != nil || len(raw) <= maxVoiceResultBytes || len(rows) == 0 {
+			return compactVoiceResult(out)
+		}
+		out["truncated"] = true
+		rows = rows[:len(rows)*9/10]
+	}
 }
 
 func clampVoiceLimit(limit, def, max int) int {
@@ -584,7 +618,7 @@ func voiceToolPantryList(ctx context.Context, call *voiceToolCall, args json.Raw
 		}
 		rows = append(rows, row)
 	}
-	return compactVoiceResult(map[string]any{"items": rows, "total": len(items), "truncated": truncated}), nil, nil
+	return compactListResult(map[string]any{"total": len(items), "truncated": truncated}, "items", rows), nil, nil
 }
 
 // voiceToolPantryUpdate applies a PantrySyncInput. The result is not bounded
@@ -653,7 +687,7 @@ func voiceToolShoppingList(ctx context.Context, call *voiceToolCall, args json.R
 		}
 		rows = append(rows, row)
 	}
-	return compactVoiceResult(map[string]any{"week": list.Week, "lines": rows, "total": len(list.Lines), "truncated": truncated}), nil, nil
+	return compactListResult(map[string]any{"week": list.Week, "total": len(list.Lines), "truncated": truncated}, "lines", rows), nil, nil
 }
 
 func voiceToolPrefsGet(ctx context.Context, call *voiceToolCall, args json.RawMessage) (string, *Proposal, error) {

@@ -27,11 +27,11 @@ import { IconMic, IconSpeaker, IconSpeakerOff } from "../ui/icons";
 import { Kubi, type KubiApp } from "../ui/kubi/Kubi";
 import { createDictationAdapter, LevelMeter } from "./dictation";
 import { createAssistantAgent, newThreadId, type AssistantContext } from "./agent";
-import { cardRenderers } from "./cards/registry";
+import { cardRenderers, OutcomeCards } from "./cards/registry";
 import { CardEnvContext } from "./cards/env";
 import { createGenerativeToolkit, type AssistantActions } from "./generative";
 import { SentenceSplitter, setSpeakEnabled, SpeechPlayer, useSpeakEnabled } from "./speech";
-import { toolStepLabel } from "./toolLabels";
+import { ToolStep } from "./ToolStep";
 
 import "./chat.css";
 
@@ -42,12 +42,6 @@ const Reasoning: ReasoningMessagePartComponent = ({ text, status }) => (
   </details>
 );
 
-const ToolStep: ToolCallMessagePartComponent = ({ toolName, status }) => (
-  <div className="cv-chat__tool" data-status={status.type}>
-    {toolStepLabel(toolName)}
-    {status.type === "running" ? "…" : ""}
-  </div>
-);
 
 /** Name of the synthetic tool call the server uses to carry a pending food proposal. */
 const PROPOSAL_TOOL = "food_proposal";
@@ -279,6 +273,7 @@ function makeAssistantMessage(workspaceId: string) {
     return (
       <MessagePrimitive.Root className="cv-chat__msg cv-chat__msg--assistant">
         <MessagePrimitive.Parts components={{ Text, Reasoning, tools }} />
+        <OutcomeCards />
         <MessagePrimitive.Error>
           <p className="cv-chat__error">Не получилось ответить. Попробуйте ещё раз.</p>
         </MessagePrimitive.Error>

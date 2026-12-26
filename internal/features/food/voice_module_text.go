@@ -103,6 +103,7 @@ func (s *Service) runModuleTextDialogTurn(ctx context.Context, conv *voiceConver
 	}
 
 	var extra []agent.Message
+	var reads readGuard
 	toolRounds := 0
 	emptyRetries := 0
 	for {
@@ -161,7 +162,7 @@ func (s *Service) runModuleTextDialogTurn(ctx context.Context, conv *voiceConver
 			}
 			endText(ans)
 			conv.appendMessage(agent.Message{Role: "assistant", Content: ans.visible})
-			result := s.executeModuleToolBlocks(ctx, conv, userText, toolBlocks, runID, emit)
+			result := s.executeModuleToolBlocks(ctx, conv, userText, toolBlocks, &reads, runID, emit)
 			extra = append(extra, agent.Message{Role: "user", Content: result})
 			toolRounds++
 			continue
@@ -172,7 +173,7 @@ func (s *Service) runModuleTextDialogTurn(ctx context.Context, conv *voiceConver
 	}
 }
 
-func (s *Service) executeModuleToolBlocks(ctx context.Context, conv *voiceConversation, userText string, blocks []textBlock, runID string, emit func(VoiceDialogEvent)) string {
+func (s *Service) executeModuleToolBlocks(ctx context.Context, conv *voiceConversation, userText string, blocks []textBlock, reads *readGuard, runID string, emit func(VoiceDialogEvent)) string {
 	call := &voiceToolCall{
 		svc: s, conv: conv, userText: userText,
 		screen: conv.screen, week: conv.week,
@@ -201,14 +202,20 @@ func (s *Service) executeModuleToolBlocks(ctx context.Context, conv *voiceConver
 			parts = append(parts, fmt.Sprintf("[%s] %s", tc.Name, compactVoiceResult(map[string]any{"error": "инструмент недоступен в этом разделе"})))
 			continue
 		}
+		readOnly := s.readOnlyTool(ctx, conv, tc.Name)
+		if readOnly && reads.repeated(tc.Name, tc.Arguments) {
+			parts = append(parts, fmt.Sprintf("[%s] %s", tc.Name, repeatedReadNote))
+			continue
+		}
 		id := uuid.NewString()
 		emit(VoiceDialogEvent{Type: EventToolCallStart, ToolCallID: id, ToolName: tc.Name, RunID: runID})
 		result, _, runErr := s.runVoiceTool(ctx, call, tc.Name, tc.Arguments)
 		emit(VoiceDialogEvent{Type: EventToolCallEnd, ToolCallID: id, ToolName: tc.Name, RunID: runID})
+		reads.ran(readOnly, tc.Name, tc.Arguments, runErr)
 		if runErr != nil {
 			result = compactVoiceResult(map[string]any{"error": runErr.Error()})
 		}
-		result = truncRunes(result, 4000)
+		result = cutToolResult(result)
 		parts = append(parts, fmt.Sprintf("[%s] %s", tc.Name, result))
 	}
 	joined := strings.Join(parts, "\n")

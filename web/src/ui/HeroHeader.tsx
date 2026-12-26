@@ -22,7 +22,8 @@ import "./kubi/tokens.css";
  * strip when nothing stands above it), its lower edge follows the headline and
  * it shrinks up and to the right into the same 44px object. From 640px the
  * photo is a rounded card between the margins, below the strip. With `fold` it
- * goes nowhere: it closes to its own middle and the strip keeps its actions.
+ * goes nowhere: it closes to its own middle and the strip keeps its actions. On
+ * a phone the white sheet lies over the lower edge of that photo.
  */
 
 const STRIP_H = 56;
@@ -124,6 +125,7 @@ export function HeroHeader({
   const stripRef = useRef<HTMLDivElement | null>(null);
   const heroRef = useRef<HTMLDivElement | null>(null);
   const slotRef = useRef<HTMLDivElement | null>(null);
+  const sheetRef = useRef<HTMLDivElement | null>(null);
   const flyRef = useRef<HTMLDivElement | null>(null);
   const textRef = useRef<HTMLDivElement | null>(null);
   const titleRef = useRef<HTMLHeadingElement | null>(null);
@@ -140,6 +142,8 @@ export function HeroHeader({
   const overlay = covered && !card && (heroTop === undefined || heroTop === null);
   // The photo says it all: no headline row under it.
   const bare = covered && heroTitle === undefined && heroText === undefined;
+  // The last thing in the head is a folding photo: it goes under the sheet.
+  const under = fold && bare && !wide && !card && !actions && !heroBottom;
   const slotSize = narrow && !stacked ? Math.round(visualSize * NARROW_SCALE) : visualSize;
 
   useLayoutEffect(() => {
@@ -200,9 +204,11 @@ export function HeroHeader({
           // The lower edge follows the finger, the upper one comes down to it
           // and both meet under the strip; the middle of the photo stays put.
           const stripBottom = originY + stripHeight;
-          const q = clamp01(scrolled / Math.max(1, slotRect.top + H + scrolled - stripBottom));
+          const covers = under && sheetRef.current ? Math.max(0, slotRect.bottom - sheetRef.current.getBoundingClientRect().top) : 0;
+          const seen = H - covers;
+          const q = clamp01(scrolled / Math.max(1, slotRect.top + seen + scrolled - stripBottom));
           // Reduced motion: the photo scrolls away under the strip like the rest.
-          const cutTop = reduced ? Math.max(0, stripBottom - slotRect.top) : (H * q) / 2;
+          const cutTop = reduced ? Math.max(0, stripBottom - slotRect.top) : (seen * q) / 2;
           const cutBottom = reduced ? 0 : cutTop;
           const y = reduced ? slotRect.top : slotRect.bottom - H + cutBottom;
           fly.style.width = `${W}px`;
@@ -297,14 +303,14 @@ export function HeroHeader({
         cancelAnimationFrame(frame);
       }
     };
-  }, [power, visualSize, slotSize, wide, covered, overlay, card, bare, fold]);
+  }, [power, visualSize, slotSize, wide, covered, overlay, card, bare, fold, under]);
 
   // New content moves the slot without resizing the wrapper.
   useLayoutEffect(() => {
     drawRef.current();
   });
 
-  const wrapClass = ["kb-hero-wrap", covered && "kb-hero-wrap--cover", bare && "kb-hero-wrap--bare", fold && "kb-hero-wrap--fold", overlay && "kb-hero-wrap--overlay", className];
+  const wrapClass = ["kb-hero-wrap", covered && "kb-hero-wrap--cover", bare && "kb-hero-wrap--bare", fold && "kb-hero-wrap--fold", under && "kb-hero-wrap--under", overlay && "kb-hero-wrap--overlay", className];
   const fly = !wide && (
     // The key resets the inline geometry when the photo arrives or goes away.
     <div key={covered ? "cover" : "fly"} ref={flyRef} className="kb-fly" style={covered ? undefined : { width: visualSize }}>
@@ -313,9 +319,11 @@ export function HeroHeader({
   );
   return (
     <div ref={wrapRef} className={wrapClass.filter(Boolean).join(" ")}>
+      {/* Sticks like the strip, but the sheet is drawn over it. */}
+      {under && <div className="kb-under">{fly}</div>}
       <div ref={stripRef} className={back ? "kb-strip kb-strip--back" : "kb-strip"}>
         {/* The photo sits above the strip colour and below its buttons, Kubi above both. */}
-        {fly}
+        {!under && fly}
         {back}
         <h1 ref={titleRef} className="kb-strip__title">
           {title}
@@ -354,7 +362,7 @@ export function HeroHeader({
         {heroBottom}
       </div>
 
-      <div className={sheetClassName ? `kb-sheet ${sheetClassName}` : "kb-sheet"}>{children}</div>
+      <div ref={sheetRef} className={sheetClassName ? `kb-sheet ${sheetClassName}` : "kb-sheet"}>{children}</div>
     </div>
   );
 }

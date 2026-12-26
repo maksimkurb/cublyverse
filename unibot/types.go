@@ -244,6 +244,10 @@ type Command struct {
 
 type ActionEvent struct {
 	ActionID string
+	// Sent is the message with the pressed button, for Edit and Delete. Only
+	// InlineMessageID is set for a message in a chat the bot is not a member of;
+	// Event.ConversationID is empty then. Transports may leave it empty.
+	Sent SentMessage
 	// Payload is the opaque Action.Payload stored with the interaction.
 	Payload string
 	// PrincipalID, when set, restricts the action to this account: the runtime

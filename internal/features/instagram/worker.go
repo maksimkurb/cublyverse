@@ -126,26 +126,44 @@ func (s *Service) run(ctx context.Context, t task) {
 
 // fail turns the loading message into the text of the error.
 func (s *Service) fail(ctx context.Context, m Messenger, t task, st stats, err error) {
-	text := textFailed
+	text, retry := textFailed, true
 	switch {
 	case ctx.Err() != nil:
 		text = textInterrupted
 	case errors.Is(err, extract.ErrUnavailable):
 		text = textUnavailable
+	case errors.Is(err, extract.ErrRestricted):
+		text = textRestricted
 	case errors.Is(err, extract.ErrRateLimited):
 		text = textRateLimited
 	case errors.Is(err, errTooLarge):
-		text = textTooLarge
+		text, retry = textTooLarge, false
 	case errors.Is(err, errNoVideo):
-		text = textNoVideo
+		text, retry = textNoVideo, false
 	case errors.Is(err, unibot.ErrChatUnavailable):
 		text = textBlocked
 	}
 	s.logFailed(context.WithoutCancel(ctx), t.Request, st, err)
 	editCtx, cancel := s.finishContext(ctx)
 	defer cancel()
-	if editErr := m.Edit(editCtx, t.loading, errorMessage(text, t.Link)); editErr != nil {
+	short, full := errorMessage(text, t.Link), reasonMessage(text, t.Link, err)
+	if retry {
+		short, full = withRetry(short, t.Request, t.loading), withRetry(full, t.Request, t.loading)
+	}
+	// In a chat with other people the details would be noise: the caller gets
+	// them in the private chat.
+	interrupted := ctx.Err() != nil
+	shown := short
+	if !t.elsewhere() && !interrupted {
+		shown = full
+	}
+	if editErr := m.Edit(editCtx, t.loading, shown); editErr != nil {
 		s.logger.WarnContext(editCtx, "instagram: show the error failed", slog.String("error", editErr.Error()))
+	}
+	if t.elsewhere() && !interrupted && !errors.Is(err, unibot.ErrChatUnavailable) {
+		if _, sendErr := m.SendToAddress(editCtx, t.Private, full); sendErr != nil {
+			s.logger.WarnContext(editCtx, "instagram: send the reason failed", slog.String("error", sendErr.Error()))
+		}
 	}
 }
 

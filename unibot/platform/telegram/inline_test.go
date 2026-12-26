@@ -130,3 +130,35 @@ func TestSetupEnablesInlineModeWithoutGuestMode(t *testing.T) {
 		t.Errorf("getUpdates = %s", got)
 	}
 }
+
+func TestButtonOfAnInlineMessage(t *testing.T) {
+	api := newFakeBotAPI(t)
+	adapter := newInlineAdapter(t, api)
+	err := adapter.Edit(context.Background(), unibot.SentMessage{RemoteUserID: "42", InlineMessageID: "in-7"}, unibot.Message{
+		Text: "failed", Actions: [][]unibot.Action{{{ID: "x.retry", Label: "Again", Kind: unibot.ActionSubmit, Payload: "p"}}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sent := lastCall(t, api, "editMessageText")
+	_, data, _ := strings.Cut(sent, `"callback_data":"`)
+	data, _, _ = strings.Cut(data, `"`)
+	press := func(user string) {
+		adapter.handleUpdate(context.Background(), decodeUpdate(t,
+			`{"callback_query":{"id":"cb","from":{"id":`+user+`},"inline_message_id":"in-7","data":"`+data+`"}}`))
+	}
+
+	// Another person in the chat only gets the spinner stopped.
+	press("7")
+	if event, ok := nextEvent(t, adapter); ok {
+		t.Fatalf("event of another person = %+v", event)
+	}
+	lastCall(t, api, "answerCallbackQuery")
+
+	press("42")
+	event, ok := nextEvent(t, adapter)
+	if !ok || event.Kind != unibot.EventAction || event.ConversationID != "" || event.AckToken != "cb" ||
+		event.Action.Payload != "p" || event.Action.Sent.InlineMessageID != "in-7" {
+		t.Fatalf("event = %+v", event)
+	}
+}

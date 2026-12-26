@@ -85,16 +85,18 @@ func classify(err error, stderr string) error {
 	contains := func(fragments ...string) bool {
 		return slices.ContainsFunc(fragments, func(f string) bool { return strings.Contains(stderr, f) })
 	}
-	switch {
-	case contains("exceeded the rate-limit", "HTTP Error 429"):
-		return ErrRateLimited
-	case contains("empty media response", "need to log in", "only available for registered users", "Restricted Video"):
-		return ErrUnavailable
-	}
 	// Addresses are dropped: CDN links must not reach the logs.
 	excerpt := strings.TrimSpace(urlPattern.ReplaceAllString(stderr, "<url>"))
 	if utf8.RuneCountInString(excerpt) > maxStderrExcerpt {
 		excerpt = string([]rune(excerpt)[:maxStderrExcerpt])
+	}
+	switch {
+	case contains("exceeded the rate-limit", "HTTP Error 429"):
+		return fmt.Errorf("%w: %s", ErrRateLimited, excerpt)
+	case contains("isn't available to everyone", "seen by certain audiences", "Restricted Video"):
+		return fmt.Errorf("%w: %s", ErrRestricted, excerpt)
+	case contains("empty media response", "need to log in", "only available for registered users"):
+		return fmt.Errorf("%w: %s", ErrUnavailable, excerpt)
 	}
 	var exit *exec.ExitError
 	if !errors.As(err, &exit) {

@@ -106,7 +106,8 @@ func TestYTDLPErrors(t *testing.T) {
 		{"ERROR: Instagram sent an empty media response", ErrUnavailable},
 		{"ERROR: You need to log in to access this content", ErrUnavailable},
 		{"ERROR: This content is only available for registered users", ErrUnavailable},
-		{"ERROR: Restricted Video", ErrUnavailable},
+		{"ERROR: Restricted Video", ErrRestricted},
+		{"ERROR: [Instagram] X: This content is not for all: It can only be seen by certain audiences.", ErrRestricted},
 		{"ERROR: something else at https://v.cdn.fbcdn.net/secret?token=1", ErrBroken},
 	}
 	for _, tt := range tests {

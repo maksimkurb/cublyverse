@@ -29,6 +29,9 @@ type Item struct {
 var (
 	// ErrUnavailable: the post is deleted, private or behind a sign-in.
 	ErrUnavailable = errors.New("post is unavailable")
+	// ErrRestricted: Instagram shows the post only to a part of its users, for
+	// example to adults, and never without a sign-in.
+	ErrRestricted = errors.New("post has a restricted audience")
 	// ErrRateLimited: Instagram limits anonymous requests.
 	ErrRateLimited = errors.New("instagram rate limit")
 	// ErrBroken: the extractor itself failed.

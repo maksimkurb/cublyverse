@@ -22,6 +22,7 @@ func (f *Feature) Name() string { return "instagram" }
 func (f *Feature) RegisterBot(r *bot.Router) {
 	r.Mention(f.service.handleMention)
 	r.Inline(f.service.handleInlineQuery, f.service.handleInlineChosen)
+	r.Action(actionRetry, f.service.handleRetry)
 	r.Message(f.service.handleMessage)
 }
 

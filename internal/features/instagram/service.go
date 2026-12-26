@@ -47,14 +47,20 @@ type Request struct {
 	Private unibot.Address
 	// QueryID answers a mention.
 	QueryID string
-	// Inline is the message the caller sent through the inline mode; it already
-	// shows textLoading. Without QueryID and Inline the request came from Private.
-	Inline unibot.SentMessage
-	Link   Link
+	// Message already shows textLoading: the caller sent it through the inline
+	// mode or pressed «Повторить попытку» under it.
+	Message unibot.SentMessage
+	Link    Link
 }
 
-// elsewhere reports a request from a chat that the bot cannot write to.
-func (r Request) elsewhere() bool { return r.QueryID != "" || r.Inline.InlineMessageID != "" }
+// announced reports that Message is set.
+func (r Request) announced() bool {
+	return r.Message.InlineMessageID != "" || r.Message.RemoteMessageID != ""
+}
+
+// elsewhere reports a request from a chat that the bot cannot write to; the
+// others came from Private.
+func (r Request) elsewhere() bool { return r.QueryID != "" || r.Message.InlineMessageID != "" }
 
 func (r Request) source() string {
 	switch {
@@ -179,9 +185,9 @@ func (s *Service) Submit(ctx context.Context, r Request) error {
 		return s.reply(ctx, m, r, textQueueFull)
 	}
 
-	loading := r.Inline
+	loading := r.Message
 	var err error
-	if loading.InlineMessageID == "" {
+	if !r.announced() {
 		loading, err = s.send(ctx, m, r, unibot.Message{Text: textLoading})
 	}
 	s.mu.Lock()
@@ -196,7 +202,7 @@ func (s *Service) Submit(ctx context.Context, r Request) error {
 		s.queued--
 		editCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), stopGrace)
 		defer cancel()
-		return m.Edit(editCtx, loading, errorMessage(textInterrupted, r.Link))
+		return m.Edit(editCtx, loading, withRetry(errorMessage(textInterrupted, r.Link), r, loading))
 	}
 	// Never blocks: at most queueSize places are reserved.
 	s.jobs <- task{Request: r, loading: loading}
@@ -215,9 +221,11 @@ func (s *Service) answerFromCache(ctx context.Context, m Messenger, r Request) (
 	case r.QueryID != "":
 		_, err = m.AnswerMentionVideo(ctx, r.Private.Platform, r.QueryID, video)
 	case r.elsewhere():
-		err = m.ReplaceWithVideo(ctx, r.Inline, video)
+		err = m.ReplaceWithVideo(ctx, r.Message, video)
 	default:
-		_, _, err = m.SendVideo(ctx, r.Private, video)
+		if _, _, err = m.SendVideo(ctx, r.Private, video); err == nil && r.announced() {
+			s.remove(ctx, m, r.Message)
+		}
 	}
 	switch {
 	case errors.Is(err, unibot.ErrStaleFile):
@@ -252,15 +260,20 @@ func (s *Service) send(ctx context.Context, m Messenger, r Request, message unib
 	if r.QueryID != "" {
 		return m.AnswerMention(ctx, r.Private.Platform, r.QueryID, message)
 	}
-	if r.elsewhere() {
-		return r.Inline, m.Edit(ctx, r.Inline, message)
+	if r.announced() {
+		return r.Message, m.Edit(ctx, r.Message, message)
 	}
 	return m.SendToAddress(ctx, r.Private, message)
 }
 
 // reply refuses a request with an error text and the address of the post.
 func (s *Service) reply(ctx context.Context, m Messenger, r Request, text string) error {
-	_, err := s.send(ctx, m, r, errorMessage(text, r.Link))
+	message := errorMessage(text, r.Link)
+	// The answer to a mention cannot carry buttons.
+	if r.QueryID == "" {
+		message = withRetry(message, r, r.Message)
+	}
+	_, err := s.send(ctx, m, r, message)
 	return err
 }
 

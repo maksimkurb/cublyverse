@@ -6,6 +6,7 @@ import { useHost, useHostBackButton } from "../../host/HostContext";
 import { Button, Notice, Sheet, TextField } from "../../ui/controls";
 import { CraftItemDialog } from "./CraftDialogs";
 import { ColorTag } from "./ColorTag";
+import { kubiReact } from "../../ui/kubi/motion";
 import { useAdjustCraftStock, useCraftCatalog, useUpdateCraftStockMeta } from "./data";
 import { QtyField } from "./QtyField";
 import { SearchBar, useCraftSearch } from "./SearchBar";
@@ -137,10 +138,12 @@ function QuantityStep({ workspaceId, item, onClose }: { workspaceId: string; ite
         await setMeta.mutateAsync({ params: { path }, body: { location: location.trim(), notes: entry.notes } });
       }
       host.haptic("success");
+      kubiReact("drop");
       onClose();
     } catch (cause) {
       setError(describeApiError(cause));
       host.haptic("error");
+      kubiReact("shake");
     } finally {
       setBusy(false);
     }

@@ -7,6 +7,7 @@ import { Button, EmptyState, Menu, Notice, SelectField, Sheet, Skeleton, TextFie
 import { useFabAction } from "../../ui/fabs";
 import { HeroButton } from "../../ui/HeroHeader";
 import { FillCube, Kubi } from "../../ui/kubi/Kubi";
+import { kubiReact } from "../../ui/kubi/motion";
 import { pushToast } from "../../ui/toasts";
 import { IconPlus } from "../../ui/icons";
 import {
@@ -344,8 +345,10 @@ function AddPantryForm({
       await create.mutateAsync({ params: { path: { id: workspaceId } }, body: createBody });
       reset();
       host.haptic("success");
+      kubiReact("drop");
     } catch (cause) {
       host.haptic("error");
+      kubiReact("shake");
       await host.showAlert(`Не удалось добавить: ${describeApiError(cause)}`);
     }
   }

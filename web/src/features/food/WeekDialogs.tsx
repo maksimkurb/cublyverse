@@ -22,6 +22,7 @@ import {
   useSuggestFoodAlternatives,
   type FoodCookedBody,
 } from "./data";
+import { kubiReact } from "../../ui/kubi/motion";
 import { $api } from "../../api/query";
 import { CatalogPanel } from "./CatalogPanel";
 import { addDaysISO, dayHeading, formatNeed, mealLabel, MEAL_ORDER, unsafeLabel, weekDays } from "./week";
@@ -249,8 +250,10 @@ export function CookedDialog({
     try {
       await cook.mutateAsync({ params: { path: { id: workspaceId, day: entry.day, slot: entry.slot } }, body });
       host.haptic("success");
+      kubiReact("celebrate");
       onCooked(entry);
     } catch (cause) {
+      kubiReact("shake");
       const conflict = asFoodConflict(cause);
       if (conflict?.code === "plan_changed") {
         host.haptic("error");

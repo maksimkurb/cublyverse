@@ -5,6 +5,7 @@ import { useHost } from "../../host/HostContext";
 import { Button, Notice, Segmented, SelectField, Switch, TextAreaField, TextField } from "../../ui/controls";
 import { IconClose } from "../../ui/icons";
 import { Kubi } from "../../ui/kubi/Kubi";
+import { kubiReact } from "../../ui/kubi/motion";
 import { formatMonthDays, parseMonthDays } from "./monthDays";
 import {
   CUSTOM_UNITS,
@@ -192,6 +193,7 @@ export function ReminderForm({ mode, initial, timezone, onSave, onDelete }: Remi
     } catch (cause) {
       setError(describeApiError(cause));
       host.haptic("error");
+      kubiReact("shake");
     } finally {
       setBusy(false);
     }
@@ -213,6 +215,7 @@ export function ReminderForm({ mode, initial, timezone, onSave, onDelete }: Remi
     } catch (cause) {
       setError(describeApiError(cause));
       host.haptic("error");
+      kubiReact("shake");
       setBusy(false);
     }
   }

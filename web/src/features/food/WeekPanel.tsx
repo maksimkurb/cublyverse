@@ -1,4 +1,4 @@
-import { useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import type { FoodGenerationJob, FoodMeal, FoodPlanEntry, FoodPlanSummary } from "../../api/client";
 import { describeApiError } from "../../api/errors";
@@ -8,6 +8,7 @@ import { IconBack, IconCalendar, IconCheck, IconClose, IconDice, IconSwap, IconT
 import { HeroButton } from "../../ui/HeroHeader";
 import { DishArt } from "../../ui/kubi/Dish";
 import { FillPips, Kubi } from "../../ui/kubi/Kubi";
+import { kubiReact } from "../../ui/kubi/motion";
 import { CoverPhoto, isPhotoPlaceholder, Lightbox, Photo, useCoverPhoto } from "../../ui/photo";
 import { pushToast } from "../../ui/toasts";
 import { plural } from "./units";
@@ -210,6 +211,8 @@ export function WeekPanel({
 
   const generate = useGenerateFoodPlan();
   const [generateMode, setGenerateMode] = useState<"empty" | "all" | "day" | null>(null);
+  // Kubi reports only a generation started on this device.
+  const startedHere = useRef(false);
   const [rebuildOpen, setRebuildOpen] = useState(false);
   const [rebuildScope, setRebuildScope] = useState<"day" | "week">("day");
   const [rebuildBalance, setRebuildBalance] = useState<RebuildBalance>("");
@@ -252,10 +255,16 @@ export function WeekPanel({
     if (job.status === "done") {
       pushToast(job.agent_used ? "Готово: неделя собрана (ИИ-планировщик участвовал)." : "Готово: неделя собрана.");
       host.haptic("success");
+      if (startedHere.current) {
+        kubiReact("land");
+      }
       void plan.refetch();
       void comments.refetch();
     } else {
       host.haptic("error");
+      if (startedHere.current) {
+        kubiReact("shake");
+      }
       void host.showAlert(job.error ?? "Не удалось собрать неделю.");
     }
     // plan/comments/host are stable enough for this one-shot transition.
@@ -319,6 +328,7 @@ export function WeekPanel({
     }
     setGenerateMode(mode);
     setShownProgress(null);
+    startedHere.current = true;
     try {
       const job = await generate.mutateAsync({
         params: { path: { id: workspaceId } },
@@ -340,9 +350,11 @@ export function WeekPanel({
       const count = entries ? entries.length : null;
       pushToast(count !== null ? `Готово: ${count} ${plural(count, ["блюдо", "блюда", "блюд"])}.` : "Готово: неделя собрана.");
       host.haptic("success");
+      kubiReact("land");
       setGenerateMode(null);
     } catch (cause) {
       host.haptic("error");
+      kubiReact("shake");
       await host.showAlert(conflictMessage(cause) ?? `Не удалось собрать неделю: ${describeApiError(cause)}`);
       setGenerateMode(null);
     }
@@ -612,7 +624,7 @@ export function WeekPanel({
   // The photo of the next dish fills the header; cut a little, the meals below matter more.
   const photo = useCoverPhoto(heroEntry?.photo, 0.5, 0.58);
   const kubi = (size: number) => (
-    <Kubi app="food" mood={hero.mood} fill={hero.fill} size={size} steam={hero.mood === "cook"} label={hero.kubiLabel} />
+    <Kubi app="food" mood={hero.mood} fill={hero.fill} size={size} steam={hero.mood === "cook"} tumbling={generating} label={hero.kubiLabel} />
   );
   const liveJob = jobQuery.data?.status === "running" ? jobQuery.data : trackedJob?.status === "running" ? trackedJob : null;
   const generatingMode = liveJob?.mode ?? generateMode ?? (generate.isPending ? entries.length > 0 ? "all" : "empty" : null);

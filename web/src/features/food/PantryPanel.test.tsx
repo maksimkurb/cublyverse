@@ -51,6 +51,12 @@ vi.mock("./data", async (importOriginal) => {
 
 const prefsMock = vi.mocked(useFoodPrefs);
 const pantryMock = vi.mocked(useFoodPantry);
+const react = vi.hoisted(() => vi.fn());
+vi.mock("../../ui/kubi/motion", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../ui/kubi/motion")>()),
+  kubiReact: react,
+}));
+
 const createMock = vi.mocked(useCreateFoodPantry);
 const updateMock = vi.mocked(useUpdateFoodPantry);
 const adjustMock = vi.mocked(useAdjustFoodPantry);
@@ -422,5 +428,26 @@ describe("PantryPanel", () => {
     renderWithHost(<><PantryPanel workspaceId="space-1" /><ToastHost /></>, host);
 
     expect(screen.queryByRole("button", { name: /Сканировать чек/ })).not.toBeInTheDocument();
+  });
+});
+
+describe("PantryPanel: Kubi", () => {
+  const addRow = (create: ReturnType<typeof vi.fn>) => {
+    react.mockReset();
+    createMock.mockReturnValue(castMutation(create));
+    renderWithHost(<PantryPanel workspaceId="space-1" />, makeFakeHost());
+    fireEvent.change(screen.getByLabelText("Что дома"), { target: { value: "кефир" } });
+    fireEvent.click(screen.getByRole("button", { name: "Добавить в «Дома»" }));
+  };
+
+  it("catches the drop when a product is added", async () => {
+    addRow(vi.fn().mockResolvedValue({}));
+    await waitFor(() => expect(react).toHaveBeenCalledWith("drop"));
+  });
+
+  it("shakes its head when adding fails", async () => {
+    addRow(vi.fn().mockRejectedValue(new Error("boom")));
+    await waitFor(() => expect(react).toHaveBeenCalledWith("shake"));
+    expect(react).not.toHaveBeenCalledWith("drop");
   });
 });

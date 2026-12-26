@@ -1,10 +1,11 @@
 // Cooking timers outside cook mode (the timers live on the server) and the
 // choice of the phone and the voice speakers that ring when one is due.
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { describeApiError } from "../../api/errors";
 import { Button, Checkbox, Notice } from "../../ui/controls";
+import { kubiReact } from "../../ui/kubi/motion";
 import { formatCountdown, remainingSeconds } from "./cook";
 import {
   useCancelFoodTimer,
@@ -34,6 +35,18 @@ function TimerList({ workspaceId, timers, serverTime, receivedAt }: { workspaceI
     const tick = window.setInterval(() => setNow(Date.now()), 500);
     return () => window.clearInterval(tick);
   }, []);
+
+  // Rings only for a timer seen counting down here, not one already done.
+  const running = useRef(new Set<string>());
+  useEffect(() => {
+    for (const timer of timers) {
+      if (!timer.rung && remainingSeconds(localEndsAt(timer.ends_at, serverTime, receivedAt), now) > 0) {
+        running.current.add(timer.id);
+      } else if (running.current.delete(timer.id)) {
+        kubiReact("alarm");
+      }
+    }
+  }, [timers, serverTime, receivedAt, now]);
 
   return (
     <ul className="food-cook__active food-timers" aria-label="Запущенные таймеры">

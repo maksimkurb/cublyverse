@@ -24,6 +24,12 @@ const timerApi = vi.hoisted(() => ({
   phone: undefined as unknown,
 }));
 
+const react = vi.hoisted(() => vi.fn());
+vi.mock("../../ui/kubi/motion", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../ui/kubi/motion")>()),
+  kubiReact: react,
+}));
+
 vi.mock("./data", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./data")>();
   const query = (data: unknown) => ({
@@ -465,5 +471,42 @@ describe("offline recipe and fallbacks", () => {
     recipeMock.mockReturnValue(pending(undefined) as never);
     renderWithHost(<CookScreen workspaceId="s" recipeId="r-1" entry={entry()} onClose={() => undefined} />, makeFakeHost());
     expect(screen.getByText("Открываем рецепт…")).toBeInTheDocument();
+  });
+});
+
+describe("CookScreen: Kubi", () => {
+  it("celebrates reaching the last step once", () => {
+    react.mockReset();
+    renderWithHost(<CookScreen workspaceId="s" recipeId="r-1" entry={entry()} onClose={() => undefined} />, makeFakeHost());
+    const step = (key: string) => fireEvent.keyDown(window, { key });
+
+    step("ArrowRight");
+    expect(react).not.toHaveBeenCalled();
+    step("ArrowRight");
+    step("ArrowLeft");
+    step("ArrowRight");
+    expect(react).toHaveBeenCalledTimes(1);
+    expect(react).toHaveBeenCalledWith("celebrate");
+  });
+});
+
+describe("«Приготовили»: Kubi", () => {
+  const cook = () => {
+    react.mockReset();
+    renderWithHost(<CookScreen workspaceId="s" recipeId="r-1" entry={entry()} onClose={() => undefined} />, makeFakeHost());
+    fireEvent.click(screen.getByRole("button", { name: "Приготовили" }));
+    fireEvent.click(within(screen.getByRole("dialog", { name: "Приготовили: Борщ" })).getByRole("button", { name: "Приготовили" }));
+  };
+
+  it("celebrates a dish marked cooked", async () => {
+    cook();
+    await waitFor(() => expect(react).toHaveBeenCalledWith("celebrate"));
+  });
+
+  it("shakes its head when the mark fails", async () => {
+    submits.cook.mockRejectedValueOnce(new Error("boom"));
+    cook();
+    await waitFor(() => expect(react).toHaveBeenCalledWith("shake"));
+    expect(react).toHaveBeenCalledTimes(1);
   });
 });

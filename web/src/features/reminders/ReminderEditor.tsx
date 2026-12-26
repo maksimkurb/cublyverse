@@ -3,6 +3,7 @@ import { useState } from "react";
 import type { Reminder } from "../../api/client";
 import { useHostBackButton } from "../../host/HostContext";
 import { Checkbox, Sheet } from "../../ui/controls";
+import { kubiReact } from "../../ui/kubi/motion";
 import { useWorkspaceMembers } from "../workspaces/data";
 import { personName } from "../workspaces/SpaceMembers";
 import { ReminderForm } from "./ReminderForm";
@@ -65,6 +66,9 @@ export function ReminderEditor({ mode, reminder, spaceId, currentUserId, onClose
       await create.mutateAsync({ body: { ...body, ...chosen, space_id: reminder?.space_id ?? spaceId } });
     }
     onFinished();
+    if (mode === "create") {
+      kubiReact("nod");
+    }
   }
 
   async function deleteReminder() {

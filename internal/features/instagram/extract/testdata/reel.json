@@ -1,0 +1,5 @@
+{"_type": "video", "id": "AAAAAAA", "channel": "invented.author", "formats": [
+  {"format_id": "dash-1v", "ext": "mp4", "url": "https://v.cdn.fbcdn.net/dash.mp4", "acodec": "none"},
+  {"format_id": "0", "ext": "mp4", "url": "https://v.cdn.fbcdn.net/low.mp4"},
+  {"format_id": "1", "ext": "mp4", "url": "https://v.cdn.fbcdn.net/best.mp4", "acodec": "mp4a.40.5"}
+]}

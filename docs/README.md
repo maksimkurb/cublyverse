@@ -25,6 +25,9 @@
 
 Проекты в разработке:
 
+- [`INSTAGRAM_VIDEO.md`](INSTAGRAM_VIDEO.md) — видео из Instagram в любом чате
+  Telegram: гостевой режим бота, yt-dlp без входа, кэш `file_id`, лимиты,
+  развёртывание и порядок работ.
 - [`hermes-skills/recipe-extract/SKILL.md`](hermes-skills/recipe-extract/SKILL.md) — скилл Hermes: как собрать рецепт из текста страницы по схеме `food_recipe_draft` (тот же текст сервис импорта по ссылке шлёт системным сообщением агенту).
 - [`hermes-skills/recipe-import-link/SKILL.md`](hermes-skills/recipe-import-link/SKILL.md) — скилл Hermes для чата с ботом: ссылку на рецепт не разбирать самому, а вызвать `food_import_url` и вернуть ссылку на экран проверки.
 - [`hermes-plugins/client-tools-proxy/README.md`](hermes-plugins/client-tools-proxy/README.md) — плагин Hermes: маршрут `/v1/proxy/chat/completions` с пробросом клиентских OpenAI-tools; Cublyverse находит его сам и отправляет туда голосовой диалог.

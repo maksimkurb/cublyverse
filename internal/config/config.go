@@ -58,6 +58,15 @@ type Config struct {
 	Craft     CraftConfig
 	Food      FoodConfig
 	LiveKit   LiveKitConfig
+	Instagram InstagramConfig
+}
+
+// InstagramConfig holds the settings of videos from Instagram
+// (docs/INSTAGRAM_VIDEO.md).
+type InstagramConfig struct {
+	// YTDLPPath is the yt-dlp executable (INSTAGRAM_YTDLP_PATH). Empty turns
+	// the feature and Telegram Guest Mode off.
+	YTDLPPath string
 }
 
 // BotConfig holds messenger-runtime settings.
@@ -298,6 +307,9 @@ func LoadFrom(getenv func(string) string) (Config, error) {
 		},
 		Craft: CraftConfig{
 			CatalogSync: strings.TrimSpace(getenv("CRAFT_CATALOG_SYNC")) == "1",
+		},
+		Instagram: InstagramConfig{
+			YTDLPPath: strings.TrimSpace(getenv("INSTAGRAM_YTDLP_PATH")),
 		},
 		LiveKit: LiveKitConfig{
 			URL:       trimBaseURL(getenv("LIVEKIT_URL")),

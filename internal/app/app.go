@@ -23,6 +23,8 @@ import (
 	"github.com/maksimkurb/cublyverse/internal/features/food/agent"
 	"github.com/maksimkurb/cublyverse/internal/features/food/receipt"
 	"github.com/maksimkurb/cublyverse/internal/features/food/urlimport"
+	"github.com/maksimkurb/cublyverse/internal/features/instagram"
+	"github.com/maksimkurb/cublyverse/internal/features/instagram/extract"
 	"github.com/maksimkurb/cublyverse/internal/features/reminders"
 	"github.com/maksimkurb/cublyverse/internal/features/todo"
 	"github.com/maksimkurb/cublyverse/internal/homeassistant"
@@ -68,6 +70,9 @@ type App struct {
 	// delivery is the reminders messenger adapter; it is attached to the
 	// runtime in startBot.
 	delivery *messengerDelivery
+
+	// instagram is nil when videos from Instagram are off.
+	instagram *instagram.Service
 
 	// extraJobs are the cleanup tasks of the identity layer and the
 	// interaction registry; features bring their own through the registry.
@@ -174,6 +179,16 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 	registry := NewRegistry(craft.NewFeature(craftService, craftOpts...), food.NewFeature(foodService), reminders.NewFeature(reminderService, logger,
 		reminders.WithTickInterval(cfg.RemindersTickIntervalOr()),
 	), todo.NewFeature(todoService))
+	var instagramService *instagram.Service
+	if path := cfg.Instagram.YTDLPPath; path != "" {
+		instagramService = instagram.New(instagram.Options{
+			Extractor: extract.NewChain(&extract.YTDLP{Path: path}, nil, nil),
+			Cache:     instagram.NewStoreCache(st),
+			Bindings:  authService,
+			Logger:    logger,
+		})
+		registry.Add(instagram.NewFeature(instagramService))
+	}
 	logger.Info("features registered", slog.Any("features", registry.Names()))
 
 	// The MCP endpoint is PAT only: the token resolves to the same principal the
@@ -215,6 +230,8 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 		mcp:      mcpServer,
 		foodHub:  foodHub,
 		delivery: delivery,
+
+		instagram: instagramService,
 	}
 
 	var oauthHandler http.Handler
@@ -332,6 +349,9 @@ func (a *App) startBot(ctx context.Context, interactions unibot.InteractionStore
 	// From now on reminders can reach the user; before this point a send fails
 	// with a clear error and the scheduler retries on the next tick.
 	a.delivery.attach(runtime)
+	if a.instagram != nil {
+		a.instagram.AttachMessenger(runtime)
+	}
 
 	// Tell the user in the chat once the binding is confirmed.
 	a.auth.OnLinked = func(ctx context.Context, binding unibot.Binding) {
@@ -385,6 +405,7 @@ func (a *App) transports(interactions unibot.InteractionStore, router *bot.Route
 			Logger:    a.logger,
 			Commands:  telegramCommands(router.Commands()),
 			WebAppURL: menuURL,
+			GuestMode: a.instagram != nil,
 		}, interactions)
 		if err != nil {
 			return nil, fmt.Errorf("configure telegram transport: %w", err)

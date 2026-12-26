@@ -46,6 +46,7 @@ type Router struct {
 	messages        []MessageHandler
 	actions         []actionEntry
 	widget          Handler
+	mention         Handler
 	unlinked        Handler
 	fallback        Handler
 }
@@ -152,6 +153,16 @@ func (r *Router) Widget(handler Handler) {
 	}
 }
 
+// Mention registers the handler of calls of the bot in chats it is not a
+// member of. Like Widget it is routed before the binding check: the «Войти»
+// button must never appear in somebody else's chat, so the handler decides what
+// an account without a binding gets. Without a handler the event is dropped.
+func (r *Router) Mention(handler Handler) {
+	if handler != nil {
+		r.mention = handler
+	}
+}
+
 // Fallback replaces the handler of events that matched no command or action.
 func (r *Router) Fallback(handler Handler) {
 	if handler != nil {
@@ -190,6 +201,12 @@ func (r *Router) Handle(ctx context.Context, botctx *unibot.Context, event unibo
 	if event.Kind == unibot.EventWidgetQuery {
 		if r.widget != nil {
 			return r.widget(ctx, botctx, event)
+		}
+		return nil
+	}
+	if event.Kind == unibot.EventMention {
+		if r.mention != nil {
+			return r.mention(ctx, botctx, event)
 		}
 		return nil
 	}

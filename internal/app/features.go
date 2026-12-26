@@ -37,6 +37,9 @@ func NewRegistry(features ...Feature) *Registry {
 	return &Registry{features: features}
 }
 
+// Add registers a feature that is only enabled by the configuration.
+func (r *Registry) Add(feature Feature) { r.features = append(r.features, feature) }
+
 // Features returns the registered features in registration order.
 func (r *Registry) Features() []Feature {
 	out := make([]Feature, len(r.features))

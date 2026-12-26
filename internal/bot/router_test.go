@@ -415,3 +415,45 @@ func TestCommandsInRegistrationOrder(t *testing.T) {
 		t.Errorf("re-registration did not replace the description: %q", commands[0].Description)
 	}
 }
+
+func TestMentionRoutesBeforeBindingCheck(t *testing.T) {
+	// The login link is personal: a mention in someone else's chat must never
+	// reach the unlinked handler.
+	linker := &links{err: errors.New("must not be called")}
+	for _, registered := range []bool{false, true} {
+		router := bot.NewRouter(bot.WithLoginLinks(linker))
+		received := make(chan unibot.ResolvedEvent, 1)
+		if registered {
+			router.Mention(func(_ context.Context, _ *unibot.Context, event unibot.ResolvedEvent) error {
+				received <- event
+				return nil
+			})
+		}
+		h := newHarness(t, router, false)
+		h.transport.events <- unibot.Event{
+			Kind:         unibot.EventMention,
+			Platform:     unibot.PlatformTelegram,
+			RemoteUserID: "42",
+			ReceivedAt:   time.Now(),
+			Mention:      &unibot.MentionEvent{QueryID: "q", Mentioned: true},
+		}
+		if registered {
+			select {
+			case event := <-received:
+				if event.Linked || event.Mention.QueryID != "q" {
+					t.Errorf("event = %+v", event)
+				}
+			case <-time.After(5 * time.Second):
+				t.Fatal("the mention handler was not called")
+			}
+		}
+		select {
+		case message := <-h.transport.sent:
+			t.Fatalf("the mention got a message: %+v", message)
+		case <-time.After(100 * time.Millisecond):
+		}
+	}
+	if linker.calls != 0 {
+		t.Errorf("linker calls = %d, want 0", linker.calls)
+	}
+}

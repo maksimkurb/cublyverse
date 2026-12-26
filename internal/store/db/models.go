@@ -605,6 +605,15 @@ type FoodTimerSpeaker struct {
 	EntityID    string      `json:"entity_id"`
 }
 
+type InstagramVideo struct {
+	Shortcode string    `json:"shortcode"`
+	Slide     int32     `json:"slide"`
+	FileID    string    `json:"file_id"`
+	FileKind  string    `json:"file_kind"`
+	Caption   string    `json:"caption"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
 type Interaction struct {
 	ID             pgtype.UUID `json:"id"`
 	TokenHash      []byte      `json:"token_hash"`

@@ -29,6 +29,7 @@ The same handler receives normalized `message`, `action`, and `choice` events re
 - Go core with pluggable `Transport` interface.
 - Canonical identity through OIDC; messenger IDs are only verified bindings.
 - Telegram Bot API adapter without a Telegram-specific dependency.
+- Video upload and Telegram Guest Mode (mentions in chats without the bot).
 - Telegram inline callbacks, URL buttons, Mini App buttons, button styles, editing and deletion.
 - Telegram HTML widgets (Bot API 10.4): sending, state edits and query answering through optional transport interfaces.
 - Matrix client adapter based on `mautrix-go` with E2EE via `cryptohelper`.
@@ -61,6 +62,28 @@ unibot.Message{
 - Matrix sends `format=org.matrix.custom.html` plus `formatted_body` and keeps
   `Text` as `body`. An HTML-only message gets `unibot.HTMLToText(HTML)` as the
   plain body.
+
+## Videos and mentions
+
+Both are optional transport capabilities; the Telegram adapter implements them,
+Matrix does not, and the matching `Runtime` methods return an error there.
+
+- `VideoTransport`: `SendVideo` takes one of three sources: a local MP4
+  (`Video.Path`, uploaded as a stream, not held in memory), an https address the
+  messenger downloads itself (`Video.URL`; Telegram accepts up to 20 MB) or a
+  stored `VideoFile`; it returns the stored file with its kind (`video` or
+  `animation`). `ReplaceWithVideo` turns a sent message into a video from an
+  address or a stored file. `ErrStaleFile` means the file id is no longer
+  accepted, `ErrURLRejected` that the address could not be used (an upload may
+  still work), `ErrChatUnavailable` that the user blocked or never started the
+  bot. The address never appears in errors.
+- `MentionAnswerer`: with `telegram.Config.GuestMode` a call of the bot in a chat
+  it is not a member of becomes an `EventMention` (Telegram Guest Mode). The
+  event has an empty `ConversationID` and `AckToken`, so nothing can be sent to
+  that chat; it is answered once with `AnswerMention` or `AnswerMentionVideo`,
+  and the returned `SentMessage` (`InlineMessageID`) can be edited or replaced
+  with a video. A plain reply to a message of the bot is delivered too, with
+  `MentionEvent.Mentioned` false.
 
 ## Commands, acknowledgements, action data
 

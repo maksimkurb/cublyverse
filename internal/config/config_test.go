@@ -433,3 +433,20 @@ func TestLiveKitConfig(t *testing.T) {
 		}
 	}
 }
+
+func TestInstagramConfig(t *testing.T) {
+	for value, want := range map[string]string{"": "", " /opt/yt-dlp/yt-dlp_linux ": "/opt/yt-dlp/yt-dlp_linux"} {
+		cfg, err := LoadFrom(func(name string) string {
+			switch name {
+			case "DATABASE_URL":
+				return "postgres://localhost/db"
+			case "INSTAGRAM_YTDLP_PATH":
+				return value
+			}
+			return ""
+		})
+		if err != nil || cfg.Instagram.YTDLPPath != want {
+			t.Fatalf("path = %q, %v; want %q", cfg.Instagram.YTDLPPath, err, want)
+		}
+	}
+}

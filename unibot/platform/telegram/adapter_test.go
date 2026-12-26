@@ -108,6 +108,8 @@ func (a *fakeBotAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch method {
+	case "answerGuestQuery":
+		_, _ = w.Write([]byte(`{"ok":true,"result":{"inline_message_id":"in-1"}}`))
 	case "getUpdates":
 		_, _ = w.Write([]byte(`{"ok":true,"result":[]}`))
 	case "sendMessage", "editMessageText", "sendWidget":

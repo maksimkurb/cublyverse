@@ -154,6 +154,10 @@ type SentMessage struct {
 	RemoteUserID    string
 	ConversationID  string
 	RemoteMessageID string
+	// InlineMessageID identifies a message the bot sent into a chat it is not a
+	// member of (the answer to a mention). Such a message has no ConversationID
+	// and no RemoteMessageID.
+	InlineMessageID string
 }
 
 type EventKind string
@@ -163,7 +167,30 @@ const (
 	EventAction      EventKind = "action"
 	EventChoice      EventKind = "choice"
 	EventWidgetQuery EventKind = "widget_query"
+	// EventMention is a call of the bot in a chat it is not a member of
+	// (Telegram Guest Mode). It carries Event.Mention, an empty ConversationID
+	// and an empty AckToken: nothing can be sent to that chat, it is only
+	// answered once with a MentionAnswerer.
+	EventMention EventKind = "mention"
 )
+
+// MentionEvent: the bot was called in a chat it is not a member of. The
+// message text itself is not carried: only what a handler needs to act on.
+type MentionEvent struct {
+	// QueryID answers the call (Telegram guest_query_id).
+	QueryID string
+	// Mentioned reports that the message itself names the bot. A plain reply
+	// to a message of the bot is delivered with Mentioned false.
+	Mentioned bool
+	// Links are the URLs of the message: text, caption and text links.
+	Links []string
+	// ReplyLinks are the URLs of the message this one replies to.
+	ReplyLinks []string
+	// ReplyToSelf reports a reply to a message of this very bot.
+	ReplyToSelf bool
+	// BotName is the name the bot is mentioned by, without «@», for usage hints.
+	BotName string
+}
 
 // MaxIncomingAudioBytes bounds the audio bytes a transport downloads for one
 // incoming voice note or audio attachment. A larger file is surfaced as
@@ -193,6 +220,9 @@ type IncomingMessage struct {
 	// Audio is set for a voice note or audio attachment. When it is present,
 	// the transport does not parse Text as a command.
 	Audio *Audio
+	// Links are the URLs of the message (text, caption and text links) as the
+	// messenger detected them. Transports without detection leave it empty.
+	Links []string
 }
 
 // Command is a parsed slash command.
@@ -257,6 +287,7 @@ type Event struct {
 	Action      *ActionEvent
 	Choice      *ChoiceEvent
 	WidgetQuery *WidgetQueryEvent
+	Mention     *MentionEvent
 }
 
 type ResolvedEvent struct {

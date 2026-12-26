@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	unibot "github.com/maksimkurb/cublyverse/unibot"
@@ -40,6 +41,9 @@ type Config struct {
 	// MenuButtonText is the label of the menu button. Defaults to a Russian
 	// "Открыть приложение".
 	MenuButtonText string
+	// GuestMode serves calls of the bot in chats it is not a member of: it asks
+	// for guest_message updates and enables guest queries with setMySettings.
+	GuestMode bool
 }
 
 type Adapter struct {
@@ -50,6 +54,9 @@ type Adapter struct {
 	events       chan unibot.Event
 	cancel       context.CancelFunc
 	closeOnce    sync.Once
+	// self is the bot account (getMe), needed to recognise mentions in guest
+	// messages. Nil until getMe succeeded.
+	self atomic.Pointer[tgUser]
 }
 
 func New(cfg Config, interactions unibot.InteractionStore) (*Adapter, error) {
@@ -113,6 +120,11 @@ func (a *Adapter) Start(parent context.Context) error {
 // without them, so failures are logged as warnings instead of failing the
 // start: a messenger outage must not stop message delivery.
 func (a *Adapter) setup(ctx context.Context) {
+	if a.cfg.GuestMode {
+		if err := a.call(ctx, "setMySettings", map[string]any{"supports_guest_queries": true}, nil); err != nil {
+			a.logger.WarnContext(ctx, "telegram setMySettings failed: enable Guest Mode in BotFather", slog.String("error", err.Error()))
+		}
+	}
 	if len(a.cfg.Commands) > 0 {
 		payload := map[string]any{
 			"commands":      a.cfg.Commands,
@@ -149,7 +161,12 @@ func (a *Adapter) Close() error {
 func (a *Adapter) poll(ctx context.Context) {
 	defer close(a.events)
 	var offset int64
+	var selfTried time.Time
 	for ctx.Err() == nil {
+		if a.cfg.GuestMode && a.self.Load() == nil && time.Since(selfTried) >= selfRetryDelay {
+			selfTried = time.Now()
+			a.loadSelf(ctx)
+		}
 		updates, err := a.getUpdates(ctx, offset)
 		if err != nil {
 			select {
@@ -174,13 +191,17 @@ func (a *Adapter) handleUpdate(ctx context.Context, update tgUpdate) {
 		a.handleWidgetQuery(ctx, q, now)
 		return
 	}
+	if update.GuestMessage != nil {
+		a.handleGuestMessage(ctx, update.GuestMessage, now)
+		return
+	}
 	if update.Message != nil && update.Message.From != nil {
 		// The bot only serves private chats: group and channel messages are
 		// ignored, so no reminder or binding can leak into a shared room.
 		if update.Message.Chat.Type != chatTypePrivate {
 			return
 		}
-		message := &unibot.IncomingMessage{Text: update.Message.Text}
+		message := &unibot.IncomingMessage{Text: update.Message.Text, Links: messageLinks(update.Message)}
 		if audio := a.incomingAudio(ctx, update.Message); audio != nil {
 			message.Audio = audio
 		} else if command, ok := unibot.ParseCommand(update.Message.Text); ok {
@@ -583,14 +604,13 @@ func (a *Adapter) Edit(ctx context.Context, sent unibot.SentMessage, message uni
 	if err != nil {
 		return err
 	}
-	messageID, err := strconv.ParseInt(sent.RemoteMessageID, 10, 64)
+	payload, err := messageTarget(sent)
 	if err != nil {
 		return err
 	}
-	payload := map[string]any{
-		"chat_id":    chatIDValue(sent.ConversationID),
-		"message_id": messageID,
-		"text":       textPayload(message),
+	payload["text"] = textPayload(message)
+	if sent.InlineMessageID != "" {
+		payload["link_preview_options"] = map[string]any{"is_disabled": true}
 	}
 	if message.HTML != "" {
 		payload["parse_mode"] = "HTML"
@@ -598,11 +618,31 @@ func (a *Adapter) Edit(ctx context.Context, sent unibot.SentMessage, message uni
 	if len(keyboard.InlineKeyboard) > 0 {
 		payload["reply_markup"] = keyboard
 	}
-	err = a.call(ctx, "editMessageText", payload, nil)
+	if sent.InlineMessageID != "" {
+		err = a.callRetrying(ctx, "editMessageText", payload, nil)
+	} else {
+		err = a.call(ctx, "editMessageText", payload, nil)
+	}
 	if err != nil && strings.Contains(err.Error(), "message is not modified") {
 		return nil
 	}
 	return err
+}
+
+// messageTarget returns the parameters that address a sent message in an edit:
+// the inline message id of a mention answer, else the chat and message id.
+func messageTarget(sent unibot.SentMessage) (map[string]any, error) {
+	if sent.InlineMessageID != "" {
+		return map[string]any{"inline_message_id": sent.InlineMessageID}, nil
+	}
+	messageID, err := strconv.ParseInt(sent.RemoteMessageID, 10, 64)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{
+		"chat_id":    chatIDValue(sent.ConversationID),
+		"message_id": messageID,
+	}, nil
 }
 
 // textPayload returns what Telegram should render: the HTML variant when it is
@@ -702,45 +742,127 @@ func (a *Adapter) AnswerWidgetQuery(ctx context.Context, queryID, data string) e
 }
 
 func (a *Adapter) getUpdates(ctx context.Context, offset int64) ([]tgUpdate, error) {
+	allowed := []string{"message", "callback_query", "widget_query"}
+	if a.cfg.GuestMode {
+		allowed = append(allowed, "guest_message")
+	}
 	var result []tgUpdate
 	err := a.call(ctx, "getUpdates", map[string]any{
 		"offset":          offset,
 		"timeout":         int(a.cfg.PollTimeout.Seconds()),
-		"allowed_updates": []string{"message", "callback_query", "widget_query"},
+		"allowed_updates": allowed,
 	}, &result)
 	return result, err
 }
+
+// apiError is a Bot API answer with ok false.
+type apiError struct {
+	method      string
+	code        int
+	description string
+	retryAfter  time.Duration
+}
+
+func (e *apiError) Error() string { return fmt.Sprintf("telegram %s: %s", e.method, e.description) }
 
 func (a *Adapter) call(ctx context.Context, method string, payload any, result any) error {
 	body, err := json.Marshal(payload)
 	if err != nil {
 		return err
 	}
-	url := strings.TrimRight(a.cfg.BaseURL, "/") + "/bot" + a.cfg.Token + "/" + method
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(body))
+	req, err := a.newRequest(ctx, method, "application/json", bytes.NewReader(body))
 	if err != nil {
 		return err
 	}
-	req.Header.Set("Content-Type", "application/json")
-	resp, err := a.http.Do(req)
+	return a.do(a.http, req, method, result)
+}
+
+// callLong is callRetrying without the client timeout, for requests during
+// which Telegram downloads a file itself: only ctx bounds them.
+func (a *Adapter) callLong(ctx context.Context, method string, payload any, result any) error {
+	body, err := json.Marshal(payload)
 	if err != nil {
 		return err
+	}
+	return retryFlood(ctx, func() error {
+		req, err := a.newRequest(ctx, method, "application/json", bytes.NewReader(body))
+		if err != nil {
+			return err
+		}
+		return a.do(a.untimedClient(), req, method, result)
+	})
+}
+
+// untimedClient shares the transport but not the timeout of the polling client,
+// which is too short for large transfers.
+func (a *Adapter) untimedClient() *http.Client { return &http.Client{Transport: a.http.Transport} }
+
+// callRetrying repeats a call once after a flood-control answer that asks for a
+// short wait.
+func (a *Adapter) callRetrying(ctx context.Context, method string, payload any, result any) error {
+	return retryFlood(ctx, func() error { return a.call(ctx, method, payload, result) })
+}
+
+// maxRetryAfter is the longest flood-control wait worth waiting for.
+const maxRetryAfter = 30 * time.Second
+
+func retryFlood(ctx context.Context, send func() error) error {
+	err := send()
+	var apiErr *apiError
+	if !errors.As(err, &apiErr) || apiErr.code != http.StatusTooManyRequests ||
+		apiErr.retryAfter <= 0 || apiErr.retryAfter > maxRetryAfter {
+		return err
+	}
+	timer := time.NewTimer(apiErr.retryAfter)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return err
+	case <-timer.C:
+	}
+	return send()
+}
+
+func (a *Adapter) newRequest(ctx context.Context, method, contentType string, body io.Reader) (*http.Request, error) {
+	endpoint := strings.TrimRight(a.cfg.BaseURL, "/") + "/bot" + a.cfg.Token + "/" + method
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, body)
+	if err != nil {
+		// The parse error repeats the URL, and the URL carries the token.
+		return nil, fmt.Errorf("telegram %s: invalid request", method)
+	}
+	req.Header.Set("Content-Type", contentType)
+	return req, nil
+}
+
+// do sends one Bot API request. No returned error contains the request URL:
+// it carries the bot token, and callers log these errors.
+func (a *Adapter) do(client *http.Client, req *http.Request, method string, result any) error {
+	resp, err := client.Do(req)
+	if err != nil {
+		return a.transportError(method, err)
 	}
 	defer resp.Body.Close()
 	data, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
 	if err != nil {
-		return err
+		return a.transportError(method, err)
 	}
 	var envelope struct {
 		OK          bool            `json:"ok"`
+		ErrorCode   int             `json:"error_code"`
 		Description string          `json:"description"`
 		Result      json.RawMessage `json:"result"`
+		Parameters  struct {
+			RetryAfter int `json:"retry_after"`
+		} `json:"parameters"`
 	}
 	if err := json.Unmarshal(data, &envelope); err != nil {
 		return fmt.Errorf("telegram %s: decode: %w", method, err)
 	}
 	if !envelope.OK {
-		return fmt.Errorf("telegram %s: %s", method, envelope.Description)
+		return &apiError{
+			method: method, code: envelope.ErrorCode, description: envelope.Description,
+			retryAfter: time.Duration(envelope.Parameters.RetryAfter) * time.Second,
+		}
 	}
 	if result != nil && len(envelope.Result) > 0 {
 		if err := json.Unmarshal(envelope.Result, result); err != nil {
@@ -748,6 +870,19 @@ func (a *Adapter) call(ctx context.Context, method string, payload any, result a
 		}
 	}
 	return nil
+}
+
+// transportError drops the URL of a network error (*url.Error repeats it) and
+// keeps the cause, so context cancellation is still recognisable.
+func (a *Adapter) transportError(method string, err error) error {
+	var urlErr *url.Error
+	if errors.As(err, &urlErr) {
+		err = urlErr.Err
+	}
+	if strings.Contains(err.Error(), a.cfg.Token) {
+		return fmt.Errorf("telegram %s: request failed", method)
+	}
+	return fmt.Errorf("telegram %s: %w", method, err)
 }
 
 func chatIDValue(value string) any {
@@ -762,6 +897,7 @@ type tgUpdate struct {
 	Message       *tgMessage       `json:"message"`
 	CallbackQuery *tgCallbackQuery `json:"callback_query"`
 	WidgetQuery   *tgWidgetQuery   `json:"widget_query"`
+	GuestMessage  *tgMessage       `json:"guest_message"`
 }
 
 // tgWidgetQuery is an incoming query from a widget (Bot API 10.4). Chat and
@@ -791,6 +927,16 @@ type tgMessage struct {
 	Text      string   `json:"text"`
 	Voice     *tgMedia `json:"voice"`
 	Audio     *tgMedia `json:"audio"`
+
+	Caption         string     `json:"caption"`
+	Entities        []tgEntity `json:"entities"`
+	CaptionEntities []tgEntity `json:"caption_entities"`
+	ReplyToMessage  *tgMessage `json:"reply_to_message"`
+	ViaBot          *tgUser    `json:"via_bot"`
+	Video           *tgFile    `json:"video"`
+	Animation       *tgFile    `json:"animation"`
+	// GuestQueryID is set on guest messages only.
+	GuestQueryID string `json:"guest_query_id"`
 }
 
 // tgMedia is one voice note or audio attachment of a message (the fields the
@@ -809,7 +955,9 @@ type tgFile struct {
 }
 
 type tgUser struct {
-	ID int64 `json:"id"`
+	ID       int64  `json:"id"`
+	IsBot    bool   `json:"is_bot"`
+	Username string `json:"username"`
 }
 
 type tgChat struct {

@@ -26,17 +26,6 @@ function Icon({ size = 18, children, ...rest }: IconProps & { children: ReactNod
   );
 }
 
-/** The Cublyverse mark: an isometric cube with lime, ink and violet faces. */
-export function Logo({ size = 30 }: { size?: number }) {
-  return (
-    <svg className="cv-logo" aria-hidden="true" width={size} height={size} viewBox="0 0 28 28">
-      <path className="cv-logo__top" d="M14 2 25 8 14 14 3 8Z" />
-      <path className="cv-logo__left" d="M3 8 14 14V26L3 20Z" />
-      <path className="cv-logo__right" d="M25 8 14 14V26L25 20Z" />
-    </svg>
-  );
-}
-
 export function IconBack(props: IconProps) {
   return (
     <Icon {...props}>

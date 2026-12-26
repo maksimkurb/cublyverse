@@ -2,7 +2,8 @@ import { useEffect, type ComponentType, type ReactNode } from "react";
 
 import { features } from "../features/registry";
 import { Link } from "../router/router";
-import { IconUser, Logo } from "./icons";
+import { IconUser } from "./icons";
+import { Kubi, type KubiApp } from "./kubi/Kubi";
 
 import "./AppShell.css";
 import "./kubi/tokens.css";
@@ -23,7 +24,7 @@ export const navItems: NavItem[] = [
 export const homeRoute = navItems[0].route;
 
 /** The mini-app a route belongs to, used for the per-app accent tint. */
-export function appOfRoute(route: string): string {
+export function appOfRoute(route: string): KubiApp {
   if (route.startsWith("/food")) {
     return "food";
   }
@@ -58,7 +59,7 @@ export function AppShell({ route, children }: { route: string; children: ReactNo
   return (
     <div className="cv-shell" data-app={app}>
       <header className="cv-shell__brand">
-        <Logo />
+        <Kubi app={app} mood="calm" fill={1} size={30} shadow={false} />
         <span className="cv-wordmark">cublyverse</span>
       </header>
 

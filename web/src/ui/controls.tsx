@@ -8,6 +8,7 @@ import {
   type ReactNode,
   type SelectHTMLAttributes,
   type TextareaHTMLAttributes, type CSSProperties, } from "react";
+import { createPortal } from "react-dom";
 import { Checkbox as BaseCheckbox } from "@base-ui/react/checkbox";
 import { Dialog } from "@base-ui/react/dialog";
 import { Switch as BaseSwitch } from "@base-ui/react/switch";
@@ -275,14 +276,21 @@ function estimateMenuListSize(items: MenuItem[]): MenuListSize {
  * in one menu instead of a row of buttons. Escape, an outside tap, or the
  * host back button closes it. On open the list is placed inside the viewport
  * (see {@link computeMenuPlacement}): it flips up near the bottom edge and
- * is clamped horizontally near the side edges.
+ * is clamped horizontally near the side edges. The list renders next to the
+ * app, above every bar and scroll container of the screen; inside a dialog it
+ * stays in place, because a dialog makes everything outside it inert.
  */
-function menuListStyle(placement: MenuPlacement & { anchor: DOMRect }, floating: boolean): CSSProperties {
+interface OpenMenuPlacement extends MenuPlacement {
+  anchor: DOMRect;
+  layer: HTMLElement | null;
+}
+
+function menuListStyle(placement: OpenMenuPlacement): CSSProperties {
   const { anchor, flipUp, left, width, maxWidth } = placement;
   // The non-flipped edge must be reset to auto explicitly: the stylesheet's
   // top would otherwise stretch the list between the two edges. The explicit
   // width keeps the list and every full-width item from shrinking or clipping.
-  if (floating) {
+  if (placement.layer) {
     return {
       position: "fixed",
       top: flipUp ? "auto" : anchor.bottom + 4,
@@ -308,7 +316,6 @@ export function Menu({
   items,
   triggerClassName,
   active = false,
-  floating = false,
 }: {
   label: string;
   items: MenuItem[];
@@ -316,11 +323,9 @@ export function Menu({
   triggerClassName?: string;
   /** A filter-like toggle is on: the trigger carries a red dot. */
   active?: boolean;
-  /** The trigger sits in a scroll container, which would clip the list. */
-  floating?: boolean;
 }) {
   const [open, setOpen] = useState(false);
-  const [placement, setPlacement] = useState<(MenuPlacement & { anchor: DOMRect }) | null>(null);
+  const [placement, setPlacement] = useState<OpenMenuPlacement | null>(null);
   const boxRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
@@ -334,7 +339,7 @@ export function Menu({
         { width: window.innerWidth, height: window.innerHeight },
         estimateMenuListSize(items),
       );
-      setPlacement({ ...computed, anchor: rect });
+      setPlacement({ ...computed, anchor: rect, layer: boxRef.current.closest(".cv-sheet") ? null : document.body });
     }
     setOpen((value) => !value);
   }
@@ -348,10 +353,13 @@ export function Menu({
     enabledItems()[0]?.focus();
 
     function onPointer(event: PointerEvent) {
-      if (boxRef.current && !boxRef.current.contains(event.target as Node)) {
+      const target = event.target as Node;
+      if (!boxRef.current?.contains(target) && !listRef.current?.contains(target)) {
         setOpen(false);
       }
     }
+    // The list does not move with the page: scrolling closes it.
+    const onScroll = () => setOpen(false);
     function onKey(event: KeyboardEvent) {
       if (event.key === "Escape") {
         setOpen(false);
@@ -373,11 +381,64 @@ export function Menu({
     }
     window.addEventListener("pointerdown", onPointer);
     window.addEventListener("keydown", onKey);
+    window.addEventListener("scroll", onScroll, { passive: true });
     return () => {
+      window.removeEventListener("scroll", onScroll);
       window.removeEventListener("pointerdown", onPointer);
       window.removeEventListener("keydown", onKey);
     };
-  }, [open ]);
+  }, [open]);
+
+  const list = open && (
+    <>
+      {/* Transparent backdrop above floating buttons: an outside tap closes. */}
+      <span
+        className="cv-menu__backdrop"
+        aria-hidden="true"
+        onPointerDown={() => setOpen(false)}
+      />
+    <ul
+      ref={listRef}
+      className="cv-menu__list"
+      role="menu"
+      aria-labelledby={buttonId}
+      data-flip={placement?.flipUp ? "up" : undefined}
+      style={placement ? menuListStyle(placement) : undefined}
+    >
+      {items.map((item) => (
+        <li key={item.label} role="none">
+          <button
+            type="button"
+            role={item.checked === undefined ? "menuitem" : "menuitemcheckbox"}
+            aria-checked={item.checked === undefined ? undefined : item.checked}
+            className="cv-menu__item"
+            data-danger={item.danger || undefined}
+            disabled={item.disabled}
+            onClick={() => {
+              setOpen(false);
+              triggerRef.current?.focus();
+              item.onSelect();
+            }}
+          >
+            {item.icon !== undefined && (
+              <span className="cv-menu__icon" aria-hidden="true">
+                {item.icon}
+              </span>
+            )}
+            <span className="cv-menu__label">
+              {item.checked ? (
+                <span className="cv-menu__check" aria-hidden="true">
+                  ✓
+                </span>
+              ) : null}
+              <span className="cv-menu__text">{item.label}</span>
+            </span>
+          </button>
+        </li>
+      ))}
+    </ul>
+    </>
+  );
 
   return (
     <div className="cv-menu" ref={boxRef}>
@@ -395,56 +456,7 @@ export function Menu({
         <span aria-hidden="true">⋯</span>
         {active && <span className="cv-menu__dot" aria-hidden="true" data-testid="menu-active-dot" />}
       </button>
-      {open && (
-        <>
-          {/* Transparent backdrop above floating buttons: an outside tap closes. */}
-          <span
-            className="cv-menu__backdrop"
-            aria-hidden="true"
-            onPointerDown={() => setOpen(false)}
-          />
-        <ul
-          ref={listRef}
-          className="cv-menu__list"
-          role="menu"
-          aria-labelledby={buttonId}
-          data-flip={placement?.flipUp ? "up" : undefined}
-          style={placement ? menuListStyle(placement, floating) : undefined}
-        >
-          {items.map((item) => (
-            <li key={item.label} role="none">
-              <button
-                type="button"
-                role={item.checked === undefined ? "menuitem" : "menuitemcheckbox"}
-                aria-checked={item.checked === undefined ? undefined : item.checked}
-                className="cv-menu__item"
-                data-danger={item.danger || undefined}
-                disabled={item.disabled}
-                onClick={() => {
-                  setOpen(false);
-                  triggerRef.current?.focus();
-                  item.onSelect();
-                }}
-              >
-                {item.icon !== undefined && (
-                  <span className="cv-menu__icon" aria-hidden="true">
-                    {item.icon}
-                  </span>
-                )}
-                <span className="cv-menu__label">
-                  {item.checked ? (
-                    <span className="cv-menu__check" aria-hidden="true">
-                      ✓
-                    </span>
-                  ) : null}
-                  <span className="cv-menu__text">{item.label}</span>
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
-        </>
-      )}
+      {placement?.layer ? createPortal(list, placement.layer) : list}
     </div>
   );
 }

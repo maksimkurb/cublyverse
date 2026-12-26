@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-import { Button, Menu, computeMenuPlacement } from "./controls";
+import { Button, Menu, computeMenuPlacement, Sheet } from "./controls";
 
 describe("Button loading", () => {
   it("shows a decorative spinner and keeps the label while busy", () => {
@@ -87,7 +87,10 @@ describe("Menu", () => {
     expect(list.style.left).toBe("12px");
     expect(list.style.maxWidth).not.toBe("");
     expect(list.style.width).toBe(list.style.maxWidth);
-    expect(list.style.top).toBe("calc(100% + 4px)");
+    // Next to the app, so no bar or scroll container of the screen covers it.
+    expect(list.parentElement).toBe(document.body);
+    expect(list.style.position).toBe("fixed");
+    expect(list.style.top).toBe("4px");
 
     fireEvent.click(screen.getByRole("menuitem", { name: "Собрать неделю" }));
     expect(onSelect).toHaveBeenCalledTimes(1);
@@ -112,7 +115,7 @@ describe("Menu", () => {
       fireEvent.click(screen.getByRole("button", { name: "Действия недели" }));
       const list = screen.getByRole("menu");
       expect(list.dataset.flip).toBe("up");
-      expect(list.style.bottom).toBe("calc(100% + 4px)");
+      expect(list.style.bottom).toBe(`${window.innerHeight - 700 + 4}px`);
       expect(list.style.top).toBe("auto");
     } finally {
       spy.mockRestore();
@@ -135,18 +138,16 @@ describe("Menu", () => {
   });
 
   it("renders a backdrop above the page while open and closes on it", () => {
-    const { container } = render(
-      <Menu label="Действия" items={[{ label: "Пункт", onSelect: () => undefined }]} />,
-    );
+    render(<Menu label="Действия" items={[{ label: "Пункт", onSelect: () => undefined }]} />);
     fireEvent.click(screen.getByRole("button", { name: "Действия" }));
-    const backdrop = container.querySelector(".cv-menu__backdrop");
+    const backdrop = document.querySelector(".cv-menu__backdrop");
     expect(backdrop).not.toBeNull();
     fireEvent.pointerDown(backdrop as Element);
     expect(screen.queryByRole("menu")).not.toBeInTheDocument();
   });
 
   it("draws the check only on a ticked item", () => {
-    const { container } = render(
+    render(
       <Menu
         label="Действия списка"
         items={[
@@ -161,7 +162,7 @@ describe("Menu", () => {
     expect(ticked.querySelector(".cv-menu__check")).toHaveTextContent("✓");
     const unticked = screen.getByRole("menuitemcheckbox", { name: "Показать скрытые" });
     expect(unticked.querySelector(".cv-menu__check")).toBeNull();
-    expect(container.querySelectorAll(".cv-menu__label")).toHaveLength(2);
+    expect(document.querySelectorAll(".cv-menu__label")).toHaveLength(2);
   });
 
   it("moves focus with arrows/Home/End and returns it to the trigger on Escape", () => {
@@ -213,6 +214,23 @@ describe("Menu", () => {
     const list = screen.getByRole("menu");
     expect(list.style.width).not.toBe("");
     expect(list.style.width).toBe(list.style.maxWidth);
+  });
+
+  it("stays inside a dialog, which makes everything outside it inert", () => {
+    render(
+      <Sheet title="Лист" onClose={() => undefined}>
+        <Menu label="Действия" items={[{ label: "Пункт", onSelect: () => undefined }]} />
+      </Sheet>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Действия" }));
+    expect(screen.getByRole("dialog")).toContainElement(screen.getByRole("menu"));
+  });
+
+  it("closes when the page scrolls", () => {
+    render(<Menu label="Действия" items={[{ label: "Пункт", onSelect: () => undefined }]} />);
+    fireEvent.click(screen.getByRole("button", { name: "Действия" }));
+    fireEvent.scroll(window);
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
   });
 
   it("closes on Escape", () => {

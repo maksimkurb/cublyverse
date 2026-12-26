@@ -12,6 +12,10 @@ import "./kubi/tokens.css";
  * of the sticky strip while the strip title swaps to the short one. One rAF
  * per frame; only `transform` and `opacity` are written; the listener is
  * passive. With `prefers-reduced-motion` there is no travel, only the switch.
+ *
+ * `cover` is the same header for a photo: it fills the whole width (under the
+ * strip when nothing stands above it), its lower edge follows the headline and
+ * it shrinks up and to the right into the same 44px object.
  */
 
 const STRIP_H = 56;
@@ -68,6 +72,13 @@ export interface HeroHeaderProps {
   right?: ReactNode;
   /** Back/close button at the left of the strip. */
   back?: ReactNode;
+  /**
+   * Full-width photo instead of the round visual: height / width of the box.
+   * `visual` must fill its parent.
+   */
+  cover?: number;
+  /** Small object at the right of the headline while `cover` shows the photo. */
+  aside?: ReactNode;
   /** The big visual on its own centred row above the headline (recipe). */
   stacked?: boolean;
   /** Extra hero content below the headline and actions. */
@@ -93,6 +104,8 @@ export function HeroHeader({
   heroTop,
   heroBottom,
   stacked = false,
+  cover,
+  aside,
   className,
   sheetClassName,
   children,
@@ -111,6 +124,9 @@ export function HeroHeader({
   // The side column does not scroll away, so nothing travels there.
   const wide = useSyncExternalStore(watchWide, isWide);
   const narrow = useSyncExternalStore(watchNarrow, isNarrow);
+  const covered = cover !== undefined;
+  // Nothing stands above the photo: it starts at the top edge, under the strip.
+  const overlay = covered && (heroTop === undefined || heroTop === null);
   const slotSize = narrow && !stacked ? Math.round(visualSize * NARROW_SCALE) : visualSize;
 
   useLayoutEffect(() => {
@@ -152,18 +168,54 @@ export function HeroHeader({
       const reduced = reducedQuery?.matches ?? false;
       // Reduced motion: no travel, the object only switches places.
       const s = reduced ? (progress >= 1 ? 1 : 0) : progress;
+      const right = rightRef.current;
+      const y1 = (stripRect ? stripRect.top : 0) + stripHeight - STRIP_H + 6;
+      if (covered) {
+        const W = slotRect.width;
+        const H = Math.min(slotRect.height, W);
+        if (W === 0 || H === 0) {
+          return;
+        }
+        // The photo loses height at the speed of the finger, so its lower edge
+        // stays on the headline until it docks.
+        const scrolled = Math.max(0, -wrapRect.top);
+        const bottom0 = slotRect.top + H + scrolled;
+        const linear = clamp01(scrolled / Math.max(1, bottom0 - y1 - MINI));
+        const q = reduced ? (linear >= 1 ? 1 : 0) : linear;
+        const top = reduced && q === 0 ? slotRect.top : mix(slotRect.top + scrolled, y1, q);
+        const w = mix(W, MINI, q);
+        const h = mix(H, MINI, q);
+        const crop = mix(W, H, q);
+        const k = w / crop;
+        const centre = mix(slotRect.right, wrapRect.right - 20, q) - w / 2;
+        fly.style.width = `${W}px`;
+        fly.style.height = `${H}px`;
+        fly.style.transform = `translate3d(${centre - (W / 2) * k}px, ${top + h / 2 - (H / 2) * k}px, 0) scale(${k})`;
+        fly.style.clipPath =
+          q === 0 ? "none" : `inset(${Math.max(0, (H - h / k) / 2)}px ${(W - crop) / 2}px round ${(w * 0.5 * clamp01(q * 1.2)) / k}px)`;
+        wrap.style.setProperty("--kb-plate", overlay ? String(1 - clamp01(q / 0.3)) : "0");
+        const textRect = textRef.current?.getBoundingClientRect();
+        const passed = textRect ? clamp01((y1 + MINI + 8 - textRect.top) / Math.max(1, textRect.height * 0.7)) : 0;
+        show(titleRef.current, overlay ? 0 : 1 - clamp01((passed - 0.5) / 0.2));
+        show(shortRef.current, clamp01((passed - 0.75) / 0.25));
+        if (right) {
+          // Over the photo the buttons leave with their discs.
+          const gone = overlay ? clamp01(q / 0.3) : clamp01((q - 0.5) / 0.25);
+          right.style.opacity = String(1 - gone);
+          right.style.visibility = gone === 1 ? "hidden" : "visible";
+        }
+        return;
+      }
       const x0 = slotRect.left;
       // Where the slot sits while the wrapper is not scrolled past.
       const y0 = reduced && s === 0 ? slotRect.top : slotRect.top - wrapRect.top + Math.max(0, wrapRect.top);
       const x1 = wrapRect.right - 20 - MINI;
-      const y1 = (stripRect ? stripRect.top : 0) + stripHeight - STRIP_H + 6;
       const e = 1 - (1 - s) ** power;
       const scale = mix(slotSize, MINI, e) / visualSize;
       fly.style.transform = `translate3d(${mix(x0, x1, e)}px, ${mix(y0, y1, e)}px, 0) scale(${scale})`;
       show(textRef.current, 1 - clamp01((s - 0.12) / 0.3));
       show(titleRef.current, 1 - clamp01((s - 0.5) / 0.12));
       show(shortRef.current, clamp01((s - 0.62) / 0.16));
-      const right = rightRef.current;
       if (right) {
         right.style.opacity = String(1 - clamp01((s - 0.35) / 0.2));
         right.style.visibility = s > 0.54 ? "hidden" : "visible";
@@ -190,22 +242,27 @@ export function HeroHeader({
         cancelAnimationFrame(frame);
       }
     };
-  }, [power, visualSize, slotSize, wide]);
+  }, [power, visualSize, slotSize, wide, covered, overlay]);
 
   // New content moves the slot without resizing the wrapper.
   useLayoutEffect(() => {
     drawRef.current();
   });
 
+  const wrapClass = ["kb-hero-wrap", covered && "kb-hero-wrap--cover", overlay && "kb-hero-wrap--overlay", className];
+  const fly = !wide && (
+    // The key resets the inline geometry when the photo arrives or goes away.
+    <div key={covered ? "cover" : "fly"} ref={flyRef} className="kb-fly" style={covered ? undefined : { width: visualSize }}>
+      {visual}
+    </div>
+  );
   return (
-    <div ref={wrapRef} className={className ? `kb-hero-wrap ${className}` : "kb-hero-wrap"}>
-      {!wide && (
-        <div ref={flyRef} className="kb-fly" style={{ width: visualSize }}>
-          {visual}
-        </div>
-      )}
+    <div ref={wrapRef} className={wrapClass.filter(Boolean).join(" ")}>
+      {!covered && fly}
 
       <div ref={stripRef} className={back ? "kb-strip kb-strip--back" : "kb-strip"}>
+        {/* Inside the strip the photo sits above its colour and below its buttons. */}
+        {covered && fly}
         {back}
         <h1 ref={titleRef} className="kb-strip__title">
           {title}
@@ -222,14 +279,23 @@ export function HeroHeader({
 
       <div ref={heroRef} className={stacked ? "kb-hero kb-hero--stacked" : "kb-hero"}>
         {heroTop}
+        {covered && (
+          <div ref={slotRef} className="kb-hero__cover" style={{ aspectRatio: String(1 / cover) }}>
+            {wide && visual}
+          </div>
+        )}
         <div className="kb-hero__row">
           <div ref={textRef} className="kb-hero__text">
             {heroTitle !== undefined && <h2 className="kb-hero__title">{heroTitle}</h2>}
             {heroText !== undefined && <p className="kb-hero__line">{heroText}</p>}
           </div>
-          <div ref={slotRef} className="kb-hero__slot" style={{ width: slotSize, height: slotSize }}>
-            {wide && visual}
-          </div>
+          {covered ? (
+            !wide && aside
+          ) : (
+            <div ref={slotRef} className="kb-hero__slot" style={{ width: slotSize, height: slotSize }}>
+              {wide && visual}
+            </div>
+          )}
         </div>
         {actions !== undefined && actions !== null && <div className="kb-hero__actions">{actions}</div>}
         {heroBottom}

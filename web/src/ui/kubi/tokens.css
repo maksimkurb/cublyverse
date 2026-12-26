@@ -36,7 +36,7 @@
 }
 
 html:root {
-  --font-text: "Golos Text", "Onest", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-text: "Golos Text", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-display: "Rubik", "Golos Text", system-ui, sans-serif;
 
   --kb-ink: #14163a;

@@ -7,13 +7,13 @@
 // Two caches:
 //   * `food-images-v1` - step photos, cache-first: a photo opens without a
 //     network after the first opening;
-//   * `app-shell-v1` - the WebApp itself: the `/app/` index is the offline
+//   * `app-shell-v2` - the WebApp itself: the `/app/` index is the offline
 //     fallback of every SPA route, static files are cached on first use.
 // API responses are never cached, photos are the only exception. Old caches
 // are dropped on activation and a new worker takes over at once.
 
 const IMAGE_CACHE = "food-images-v1";
-const SHELL_CACHE = "app-shell-v1";
+const SHELL_CACHE = "app-shell-v2";
 const IMAGE_PATH = "/api/v1/images";
 const APP_SHELL = "/app/";
 const PRECACHE = [

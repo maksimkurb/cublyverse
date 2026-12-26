@@ -7,7 +7,7 @@ import { resolve } from "node:path";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { appBase, registerAppShell, serviceWorkerUrl } from "./pwa";
+import { appBase, followThemeColor, registerAppShell, serviceWorkerUrl } from "./pwa";
 
 // Vitest runs with the `web/` root as the working directory.
 const webRoot = process.cwd();
@@ -46,9 +46,9 @@ describe("web app manifest", () => {
     expect(manifest.start_url).toBe("/app/");
     expect(manifest.scope).toBe("/app/");
     expect(manifest.display).toBe("standalone");
-    // Brand palette from styles.css: light canvas and ink.
-    expect(manifest.background_color).toBe("#f3f4ef");
-    expect(manifest.theme_color).toBe("#15171c");
+    // Brand palette from ui/kubi/tokens.css: light canvas and the default head.
+    expect(manifest.background_color).toBe("#ffffff");
+    expect(manifest.theme_color).toBe("#bcc6ff");
   });
 
   it("lists 192 and 512 PNG icons plus a maskable one that exist on disk", () => {
@@ -74,7 +74,7 @@ describe("index.html head", () => {
 
   it("links the manifest, theme colour and touch icons", () => {
     expect(html).toContain('rel="manifest" href="/manifest.webmanifest"');
-    expect(html).toContain('name="theme-color" content="#15171c"');
+    expect(html).toContain('name="theme-color" content="#bcc6ff"');
     expect(html).toContain('name="apple-mobile-web-app-capable" content="yes"');
     expect(html).toContain('name="apple-mobile-web-app-title" content="Cublyverse"');
     expect(html).toContain('name="mobile-web-app-capable" content="yes"');
@@ -84,7 +84,7 @@ describe("index.html head", () => {
 
   it("keeps the Telegram bootstrap and font preloads", () => {
     expect(html).toContain("telegram.org/js/telegram-web-app.js");
-    expect(html).toContain('rel="preload" href="/fonts/onest-cyrillic-wght-normal.woff2"');
+    expect(html).toContain('rel="preload" href="/fonts/golos-text-cyrillic-wght-normal.woff2"');
   });
 });
 
@@ -92,7 +92,7 @@ describe("app shell service worker", () => {
   const source = readText("food-sw.js");
 
   it("keeps the app shell and the photo cache as separate caches", () => {
-    expect(source).toContain('const SHELL_CACHE = "app-shell-v1"');
+    expect(source).toContain('const SHELL_CACHE = "app-shell-v2"');
     expect(source).toContain('const IMAGE_CACHE = "food-images-v1"');
     expect(source).toContain('const APP_SHELL = "/app/"');
   });
@@ -151,5 +151,21 @@ describe("service worker registration", () => {
       serviceWorker: { register: vi.fn().mockRejectedValue(new Error("insecure scope")) },
     });
     await expect(registerAppShell()).resolves.toBe(false);
+  });
+});
+
+describe("theme colour", () => {
+  it("follows the head colour of the open mini-app", async () => {
+    document.head.innerHTML = '<meta name="theme-color" content="#bcc6ff">';
+    document.documentElement.style.setProperty("--kb-head", "#97e0c3");
+    followThemeColor();
+    const meta = document.querySelector('meta[name="theme-color"]');
+    expect(meta).toHaveAttribute("content", "#97e0c3");
+
+    document.documentElement.style.setProperty("--kb-head", "#ffcb3d");
+    document.documentElement.dataset.app = "food";
+    await vi.waitFor(() => expect(meta).toHaveAttribute("content", "#ffcb3d"));
+    delete document.documentElement.dataset.app;
+    document.documentElement.removeAttribute("style");
   });
 });

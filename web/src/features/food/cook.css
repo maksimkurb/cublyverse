@@ -205,7 +205,7 @@
   padding: 0 8px;
   border-radius: 8px;
   background: var(--cook-accent);
-  color: #15171c;
+  color: var(--cook-bg);
   font-weight: 600;
   line-height: 1.35;
   white-space: nowrap;

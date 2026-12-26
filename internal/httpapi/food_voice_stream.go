@@ -143,16 +143,25 @@ func (h *handlers) foodVoiceStream(w http.ResponseWriter, r *http.Request) {
 		flush(w)
 	}
 
+	writeEvent := func(ev food.VoiceStreamEvent) {
+		commit()
+		if ev.Kind == "tool" {
+			writeLine(map[string]string{"type": "tool", "name": ev.Name, "args": ev.Text})
+		} else {
+			writeLine(map[string]string{"type": ev.Kind, "text": ev.Text})
+		}
+	}
+
 	for {
 		select {
 		case ev := <-events:
-			commit()
-			if ev.Kind == "tool" {
-				writeLine(map[string]string{"type": "tool", "name": ev.Name, "args": ev.Text})
-			} else {
-				writeLine(map[string]string{"type": ev.Kind, "text": ev.Text})
-			}
+			writeEvent(ev)
 		case res := <-results:
+			// Every event was queued before the result, and select picks a ready
+			// case at random: write what is still queued first.
+			for len(events) > 0 {
+				writeEvent(<-events)
+			}
 			if res.err != nil {
 				var verr *food.VoiceError
 				var invalid *food.ValidationError

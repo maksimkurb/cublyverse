@@ -204,7 +204,12 @@ func (s *Service) Leave(ctx context.Context, userID, listID string) error {
 
 // AddItem adds an item to the end of the list.
 func (s *Service) AddItem(ctx context.Context, userID, listID, text string) (List, error) {
-	text, err := cleanText(text, MaxTextRunes, "Напишите, что нужно сделать.", "Дело")
+	return s.AddItems(ctx, userID, listID, []string{text})
+}
+
+// AddItems adds several items in the given order, all or none of them.
+func (s *Service) AddItems(ctx context.Context, userID, listID string, texts []string) (List, error) {
+	texts, err := cleanItems(texts)
 	if err != nil {
 		return List{}, err
 	}
@@ -213,11 +218,30 @@ func (s *Service) AddItem(ctx context.Context, userID, listID, text string) (Lis
 		if err != nil {
 			return err
 		}
-		if count >= MaxItems {
-			return invalid("В списке уже %d дел: уберите выполненные.", MaxItems)
+		if int(count)+len(texts) > MaxItems {
+			return invalid("В списке может быть не больше %d дел: уберите выполненные.", MaxItems)
 		}
-		return q.CreateTodoItem(ctx, db.CreateTodoItemParams{ListID: list.ID, Text: text, CreatedBy: uid})
+		for _, text := range texts {
+			if err := q.CreateTodoItem(ctx, db.CreateTodoItemParams{ListID: list.ID, Text: text, CreatedBy: uid}); err != nil {
+				return err
+			}
+		}
+		return nil
 	})
+}
+
+func cleanItems(texts []string) ([]string, error) {
+	if len(texts) == 0 {
+		return nil, invalid("Напишите, что нужно сделать.")
+	}
+	out := make([]string, len(texts))
+	for i, text := range texts {
+		var err error
+		if out[i], err = cleanText(text, MaxTextRunes, "Напишите, что нужно сделать.", "Дело"); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
 }
 
 // UpdateItem marks an item or changes its text.

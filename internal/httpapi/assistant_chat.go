@@ -45,6 +45,8 @@ type aguiRunInput struct {
 		WorkspaceID string `json:"workspace_id"`
 		Week        string `json:"week"`
 		Timezone    string `json:"timezone"`
+		// TodoList is the open to-do list, or "all" over the overview.
+		TodoList string `json:"todo_list"`
 		// Capabilities lists what the browser can draw; "present" is the
 		// card tool, whose schema the server owns (food.PresentTool).
 		Capabilities []string `json:"capabilities"`
@@ -96,7 +98,7 @@ func (h *handlers) assistantChat(w http.ResponseWriter, r *http.Request) {
 	in := food.AssistantChatInput{
 		ThreadID: req.ThreadID, Screen: req.ForwardedProps.Screen,
 		WorkspaceID: req.ForwardedProps.WorkspaceID, Week: req.ForwardedProps.Week,
-		Timezone: req.ForwardedProps.Timezone,
+		Timezone: req.ForwardedProps.Timezone, TodoList: req.ForwardedProps.TodoList,
 	}
 	last := -1
 	for i, m := range req.Messages {

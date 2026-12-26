@@ -55,8 +55,10 @@ describe("TodoPanel", () => {
   it("creates a list and opens it", async () => {
     const create = mutation("useCreateTodoList", makeTodoList({ id: "new" }));
     show([]);
-    fireEvent.click(screen.getAllByRole("button", { name: "Новый список" })[0]);
-    fireEvent.change(await screen.findByLabelText("Название"), { target: { value: " Отпуск " } });
+    const input = screen.getByLabelText("Название нового списка");
+    fireEvent.click(screen.getByRole("button", { name: "Новый список" }));
+    expect(input).toHaveFocus();
+    fireEvent.change(input, { target: { value: " Отпуск " } });
     fireEvent.click(screen.getByRole("button", { name: "Создать список" }));
     await waitFor(() => expect(window.location.search).toBe("?tab=lists&list=new"));
     expect(create).toHaveBeenCalledWith({ body: { title: "Отпуск" } });

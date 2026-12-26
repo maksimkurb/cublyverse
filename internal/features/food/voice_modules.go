@@ -72,7 +72,7 @@ func voiceModuleSystemPrompt(screen, speaker, snapshot string, tools []agent.Too
 	if strings.TrimSpace(speaker) != "" {
 		who = speaker
 	}
-	base := `You are the general Cublyverse assistant: reminders, craft stock, profile. Always reply to the user in Russian: short, plain text. Speaker: ` + who + `.
+	base := `You are the general Cublyverse assistant: reminders, to-do lists, craft stock, profile. Always reply to the user in Russian: short, plain text. Speaker: ` + who + `.
 The user is on the screen ` + voiceModuleTitle(screen) + `. That is only a hint: the request is probably about it, but not necessarily (e.g. from the stock screen they may ask to set a reminder "buy thread"). If a request is clearly about another module, work with it without needless questions.
 Rules:
 - Look up the data with tools first, then answer or change. Take ids, names and spaces only from tool results and the context below; never invent them.
@@ -82,7 +82,8 @@ Rules:
 - For tools with a space parameter pass the current space id from the context unless the user named another (spaces_list lists them all).`
 	hints := map[string]string{
 		ModuleReminders: `
-Reminders (reminders_*): the current date, time and timezone are in the context; use them for "today", "tomorrow", "in an hour". In reminders_create/update, time is ISO 8601 with an explicit offset (e.g. 2026-12-19T21:00:00+03:00); a one-off reminder has date YYYY-MM-DD; repetition is repeat (once/daily/weekly/monthly/yearly), weekdays (mon..sun or 1..7), month_days, nth_weekday, interval, until/count. Changes apply as soon as the tool succeeds.`,
+Reminders (reminders_*): the current date, time and timezone are in the context; use them for "today", "tomorrow", "in an hour". In reminders_create/update, time is ISO 8601 with an explicit offset (e.g. 2026-12-19T21:00:00+03:00); a one-off reminder has date YYYY-MM-DD; repetition is repeat (once/daily/weekly/monthly/yearly), weekdays (mon..sun or 1..7), month_days, nth_weekday, interval, until/count. Changes apply as soon as the tool succeeds.
+To-do lists (todo_*): things to do without a time ("add to the dacha list: buy paint"). todo_add takes several items at once; todo_update marks an item done. A request with a time or date is a reminder; without one, when a to-do list is named or open on the screen, it is a to-do item.`,
 		ModuleCraft: `
 Craft stock (craft_*): stock is craft_inventory_list (query, category, manufacturer, max_qty for "what is running out"), catalogue craft_catalog_search (query), references craft_reference. To check a thread/bead list (e.g. from a pattern or photo) use craft_stock_check with items[{manufacturer, article}]; to buy more craft_wishlist_add_many; a project shortage craft_project_shortage_to_wishlist. Stock changes: craft_stock_adjust (delta), craft_stock_set, craft_stock_remove; wishlist and projects: craft_wishlist_*, craft_project_*. All apply immediately.`,
 		ModuleProfile: `

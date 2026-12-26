@@ -10,6 +10,7 @@ import {
   useRef,
   useState,
   type ReactNode,
+  type Ref,
 } from "react";
 import { createPortal } from "react-dom";
 
@@ -17,7 +18,7 @@ import type { VoiceScreen } from "../features/food/voice";
 import { setQueryParam } from "../router/router";
 import { BottomBar } from "./BottomBar";
 import { Sheet } from "./controls";
-import { IconMic } from "./icons";
+import { IconMic, IconSend } from "./icons";
 
 /*
  * Actions of the shell.
@@ -59,16 +60,77 @@ interface VoiceFabValue {
 interface FabStore {
   register: (entry: FabEntry) => () => void;
   registerVoice: (value: VoiceFabValue) => () => void;
+  registerField: () => () => void;
 }
 
 const FabContext = createContext<FabStore | null>(null);
 const VoiceFabContext = createContext<VoiceFabValue | null>(null);
 const FabStackContext = createContext<HTMLElement | null>(null);
+const FieldSlotContext = createContext<HTMLElement | null>(null);
 
 /** Renders an extra action inside the shared bottom bar. */
 export function FabPortal({ children }: { children: ReactNode }) {
   const target = useContext(FabStackContext);
   return target ? createPortal(children, target) : <>{children}</>;
+}
+
+export interface AskFieldProps {
+  label: string;
+  placeholder: string;
+  /** Name of the send button. */
+  submitLabel: string;
+  value: string;
+  maxLength: number;
+  busy?: boolean;
+  inputRef?: Ref<HTMLInputElement>;
+  onChange: (value: string) => void;
+  onSubmit: () => void;
+  /** Shown right above the bar, for example when to remind. */
+  above?: ReactNode;
+}
+
+/**
+ * Turns the text line of the bottom bar into a field of the screen: what is
+ * typed goes straight to the screen, without the assistant. The microphone
+ * stays until there is something to send.
+ */
+export function AskField({ label, placeholder, submitLabel, value, maxLength, busy = false, inputRef, onChange, onSubmit, above }: AskFieldProps) {
+  const store = useContext(FabContext);
+  const target = useContext(FieldSlotContext);
+  useEffect(() => store?.registerField(), [store]);
+  if (!target) {
+    return null;
+  }
+  return createPortal(
+    <form
+      className="kb-ask__form"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (value.trim() && !busy) {
+          onSubmit();
+        }
+      }}
+    >
+      {above && <div className="kb-ask__above">{above}</div>}
+      <input
+        ref={inputRef}
+        className="kb-ask__input"
+        aria-label={label}
+        placeholder={placeholder}
+        enterKeyHint="done"
+        autoComplete="off"
+        maxLength={maxLength}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+      />
+      {value.trim() !== "" && (
+        <button type="submit" className="kb-ask__send" aria-label={submitLabel} title={submitLabel} disabled={busy}>
+          <IconSend size={22} aria-hidden="true" />
+        </button>
+      )}
+    </form>,
+    target,
+  );
 }
 
 /**
@@ -99,7 +161,14 @@ export function FabProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  const store = useMemo(() => ({ register, registerVoice }), [register, registerVoice]);
+  const [fields, setFields] = useState(0);
+  const registerField = useCallback(() => {
+    setFields((count) => count + 1);
+    return () => setFields((count) => count - 1);
+  }, []);
+  const [fieldSlot, setFieldSlot] = useState<HTMLDivElement | null>(null);
+
+  const store = useMemo(() => ({ register, registerVoice, registerField }), [register, registerVoice, registerField]);
   const entry = entries.current[entries.current.length - 1] ?? null;
   const voice = voiceEntries.current[voiceEntries.current.length - 1] ?? null;
   const [stack, setStack] = useState<HTMLSpanElement | null>(null);
@@ -109,12 +178,13 @@ export function FabProvider({ children }: { children: ReactNode }) {
     <FabContext.Provider value={store}>
       <VoiceFabContext.Provider value={voice}>
           <FabStackContext.Provider value={stack}>
-            {children}
-            {(entry || voice) && (
+            <FieldSlotContext.Provider value={fieldSlot}>{children}</FieldSlotContext.Provider>
+            {(entry || voice || fields > 0) && (
               <BottomBar
                 askLabel={voice ? ASK_LABELS[voice.screen] : undefined}
                 entry={entry}
                 extraRef={setStack}
+                fieldRef={fields > 0 ? setFieldSlot : undefined}
                 onAsk={
                   voice
                     ? () =>

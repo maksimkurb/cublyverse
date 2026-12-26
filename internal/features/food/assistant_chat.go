@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/maksimkurb/cublyverse/internal/features/food/agent"
+	"github.com/maksimkurb/cublyverse/internal/workspace"
 )
 
 // clientToolAck is the tool result the model sees for a frontend tool.
@@ -30,6 +31,9 @@ type AssistantChatInput struct {
 	Week        string
 	Timezone    string
 	Text        string
+	// TodoList tells that the to-do tab is open: the id of the open list, or
+	// TodoListsOpen over all of them.
+	TodoList string
 	// History holds earlier user/assistant text of the thread, used to
 	// seed a conversation the server no longer has (restart, expiry).
 	History []agent.Message
@@ -116,6 +120,22 @@ func withClientTools(tools, client []agent.Tool) []agent.Tool {
 	return out
 }
 
+// TodoListsOpen is AssistantChatInput.TodoList when no single list is open.
+const TodoListsOpen = "all"
+
+// todoScreenNote tells the model what «here» means on the to-do tab. It goes
+// with the message, because a chat outlives the list it was opened over.
+func todoScreenNote(list string) string {
+	if list == TodoListsOpen {
+		return "\n\n[Screen now: the tab of all to-do lists]"
+	}
+	id, err := workspace.ParseID(list)
+	if err != nil {
+		return ""
+	}
+	return "\n\n[Screen now: the open to-do list, id " + workspace.FormatID(id) + "; new things without a time go there with todo_add]"
+}
+
 // AssistantChatTurn runs one text turn of the thread and streams the events.
 // A thread the server does not know yet opens a new conversation under the
 // client's thread id; a known one is retargeted when the user moved to
@@ -140,7 +160,7 @@ func (s *Service) AssistantChatTurn(ctx context.Context, userID string, in Assis
 		tools = append(tools, t)
 	}
 	conv.setClientTools(tools)
-	return s.VoiceDialogText(ctx, userID, conv.id, in.Text, emit)
+	return s.VoiceDialogText(ctx, userID, conv.id, in.Text+todoScreenNote(in.TodoList), emit)
 }
 
 // chatConversation returns the conversation of a chat thread, opening or

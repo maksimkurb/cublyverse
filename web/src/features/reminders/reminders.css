@@ -19,6 +19,53 @@
   min-width: 0;
 }
 
+/* Cards of the sheet line up with the tabs above them. */
+.page--reminders .kb-sheet > :is(.cv-empty, .cv-notice) {
+  margin: 12px 12px 0;
+}
+
+.page--reminders .kb-sheet > .cv-empty {
+  padding: 28px 20px;
+  border: 0;
+  border-radius: 20px;
+  background: var(--kb-fill);
+}
+
+/* When to remind: a row of choices over the bottom bar. */
+.rem-when {
+  display: flex;
+  gap: 8px;
+  padding: 8px 12px 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+@media (min-width: 860px) {
+  .rem-when {
+    /* The side padding of the bar. */
+    padding-inline: clamp(28px, calc(3vw + 4px), 32px);
+  }
+}
+
+.rem-when button {
+  flex: none;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--kb-fill);
+  color: var(--kb-ink);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.rem-when button[aria-pressed="true"] {
+  background: var(--kb-ink);
+  color: var(--kb-bg);
+}
+
 /* Where the sheet scrolls to when the archive opens. */
 .rem-top {
   scroll-margin-top: calc(56px + var(--safe-top));
@@ -229,6 +276,11 @@
 
 /* ---------- To-do lists ---------- */
 
+/* Air between the first row and the tabs or the edge of the sheet. */
+.page--reminders .kb-sheet > .kb-rows {
+  margin-top: 10px;
+}
+
 .todo-lists .kb-row__main::after {
   /* The whole row opens the list. */
   content: "";
@@ -239,26 +291,6 @@
 .todo-lists__shared {
   display: flex;
   color: var(--kb-muted);
-}
-
-.todo-add {
-  display: flex;
-  gap: 8px;
-  padding: 14px 12px 6px;
-}
-
-.todo-add .cv-input {
-  flex: 1;
-  min-width: 0;
-  min-height: 48px;
-  font-size: 16px;
-}
-
-.todo-add .cv-btn {
-  flex: none;
-  width: 48px;
-  min-height: 48px;
-  padding: 0;
 }
 
 .todo-item .cv-check {

@@ -7,7 +7,7 @@ import { makeFakeHost } from "../../test/fakeHost";
 import { makeReminder } from "../../test/fixtures";
 import { renderWithHost } from "../../test/render";
 import RemindersScreen from "./RemindersScreen";
-import { useCompleteReminder, useRemindersQuery, useSetReminderEnabled } from "./data";
+import { useCompleteReminder, useCreateReminder, useRemindersQuery, useSetReminderEnabled } from "./data";
 
 const react = vi.hoisted(() => vi.fn());
 vi.mock("../../ui/kubi/motion", async (importOriginal) => ({
@@ -22,6 +22,7 @@ vi.mock("./data", async (importOriginal) => {
     useRemindersQuery: vi.fn(),
     useSetReminderEnabled: vi.fn(),
     useCompleteReminder: vi.fn(),
+    useCreateReminder: vi.fn(),
   };
 });
 
@@ -56,6 +57,7 @@ vi.mock("../../auth/AuthProvider", async (importOriginal) => {
 const queryMock = vi.mocked(useRemindersQuery);
 const updateMock = vi.mocked(useSetReminderEnabled);
 const completeMock = vi.mocked(useCompleteReminder);
+const createReminder = vi.fn();
 
 function queryResult(overrides: Record<string, unknown>) {
   return {
@@ -82,6 +84,8 @@ beforeEach(() => {
   queryMock.mockReset();
   updateMock.mockReset();
   completeMock.mockReset();
+  createReminder.mockReset().mockResolvedValue(undefined);
+  vi.mocked(useCreateReminder).mockReturnValue({ mutateAsync: createReminder, isPending: false } as never);
   completeMock.mockReturnValue({
     mutateAsync: vi.fn().mockResolvedValue(undefined),
   } as unknown as ReturnType<typeof useCompleteReminder>);
@@ -134,6 +138,58 @@ describe("RemindersScreen: archive", () => {
     queryMock.mockReturnValue(queryResult({ data: [makeReminder()] }));
     renderScreen();
     expect(screen.queryByRole("button", { name: /^Архив/ })).toBeNull();
+  });
+});
+
+describe("RemindersScreen: typed line", () => {
+  beforeEach(() => window.history.replaceState(null, "", "/app/reminders"));
+
+  function type(value: string) {
+    queryMock.mockReturnValue(queryResult({ data: [] }));
+    renderWithHost(
+      <QueryClientProvider client={new QueryClient()}>
+        <RemindersScreen />
+      </QueryClientProvider>,
+    );
+    const input = screen.getByLabelText("О чём напомнить");
+    fireEvent.change(input, { target: { value } });
+    return input;
+  }
+
+  it("adds a one-time reminder without the assistant", async () => {
+    const input = type("позвонить маме завтра в 9");
+    expect(screen.getByRole("button", { name: "Завтра в 09:00" })).toHaveAttribute("aria-pressed", "true");
+    fireEvent.submit(input);
+    await waitFor(() => expect(input).toHaveValue(""));
+    expect(createReminder.mock.calls[0][0].body).toMatchObject({
+      message: "Позвонить маме",
+      schedule_kind: "once",
+      time: "09:00",
+      space_id: "44444444-4444-4444-8444-444444444444",
+    });
+    expect(window.location.search).toBe("");
+  });
+
+  it("takes the picked moment when the line names none", async () => {
+    const input = type("Купить молоко");
+    fireEvent.click(screen.getByRole("button", { name: "Завтра в 9:00" }));
+    fireEvent.submit(input);
+    await waitFor(() => expect(createReminder).toHaveBeenCalled());
+    expect(createReminder.mock.calls[0][0].body).toMatchObject({ message: "Купить молоко", time: "09:00" });
+  });
+
+  it("keeps the line when saving fails", async () => {
+    createReminder.mockRejectedValue(new Error("x"));
+    const input = type("Купить молоко");
+    fireEvent.submit(input);
+    await waitFor(() => expect(react).toHaveBeenCalledWith("shake"));
+    expect(input).toHaveValue("Купить молоко");
+  });
+
+  it("opens the form with the text for a repeating reminder", async () => {
+    fireEvent.submit(type("каждый день в 9 пить таблетку"));
+    expect(await screen.findByLabelText("Что напомнить")).toHaveValue("каждый день в 9 пить таблетку");
+    expect(createReminder).not.toHaveBeenCalled();
   });
 });
 

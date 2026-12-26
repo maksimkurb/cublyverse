@@ -26,6 +26,12 @@ function browserTimezone(): string {
   }
 }
 
+/** The to-do list on the screen, or `all` over the overview of them. */
+function openTodoList(): string | undefined {
+  const params = new URLSearchParams(window.location.search);
+  return params.get("tab") === "lists" ? (params.get("list") ?? "all") : undefined;
+}
+
 /** Adds the screen context to the AG-UI run body. */
 export function withForwardedProps(body: string, context: AssistantContext): string {
   const input = JSON.parse(body) as Record<string, unknown>;
@@ -35,6 +41,7 @@ export function withForwardedProps(body: string, context: AssistantContext): str
     workspace_id: context.workspaceId,
     week: context.week,
     timezone: browserTimezone(),
+    todo_list: context.screen === "reminders" ? openTodoList() : undefined,
     // The `present` schema lives on the server; the browser only says it can draw cards.
     capabilities: ["present"],
   };

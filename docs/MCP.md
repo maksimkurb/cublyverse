@@ -107,8 +107,8 @@ POST /oauth/revoke    (RFC 7009)
 | Scope | Что разрешает |
 |---|---|
 | `profile:read` | `whoami`, `spaces_list`; выдается неявно, если у токена есть любой другой scope |
-| `reminders:read` | `reminders_list`, `reminders_get` |
-| `reminders:write` | `reminders_create`, `reminders_update`, `reminders_delete`, `reminders_complete` |
+| `reminders:read` | `reminders_list`, `reminders_get`, `todo_lists` |
+| `reminders:write` | `reminders_create`, `reminders_update`, `reminders_delete`, `reminders_complete`, `todo_add`, `todo_update` |
 | `craft:read` | чтение каталога, запасов, закупок и проектов складов (инструменты `craft_*`) |
 | `craft:write` | изменение каталога, запасов, закупок и проектов складов |
 | `food:read` | чтение «Покушать»: план, рецепты, продукты дома и список покупок (инструменты `food_recipe_search`, `food_recipe_get`, `food_plan_get`, `food_plan_suggest`, `food_pantry_list`, `food_shopping_list`, `food_prefs_get`) |
@@ -193,6 +193,9 @@ reverse proxy (в бэклоге — `docs/PLAN.md` §7).
 | `reminders_list` | List reminders | только чтение |
 | `reminders_update` | Update a reminder | изменяет |
 | `spaces_list` | List spaces | только чтение |
+| `todo_add` | Add things to a to-do list | изменяет |
+| `todo_lists` | Show to-do lists | только чтение |
+| `todo_update` | Update a to-do item | изменяет |
 | `whoami` | Who am I | только чтение |
 
 ### `craft_catalog_search`
@@ -9634,6 +9637,322 @@ List the spaces of the user: every mini-app (warehouse, reminders, food) keeps i
   },
   "required": [
     "spaces"
+  ],
+  "type": "object"
+}
+```
+
+### `todo_add`
+
+Add things to a to-do list
+
+Add one or several things to a to-do list, all in one call. The list is named by id or title; with create_list an unknown title makes a new list (items may then be empty). Returns the whole list.
+
+**Доступ:** изменяет. Каждый вызов создаёт новое состояние.
+
+**Входная схема**
+
+```json
+{
+  "additionalProperties": false,
+  "properties": {
+    "create_list": {
+      "description": "create a list with this title when there is none. Only when the user asked for a new list",
+      "type": "boolean"
+    },
+    "items": {
+      "description": "things to do in the user's language, one per element, up to 500 characters each",
+      "items": {
+        "type": "string"
+      },
+      "type": [
+        "null",
+        "array"
+      ]
+    },
+    "list": {
+      "description": "id or title of the list. May be omitted when the user has exactly one list",
+      "type": "string"
+    }
+  },
+  "type": "object"
+}
+```
+
+**Выходная схема**
+
+```json
+{
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "description": "list id (UUID)",
+      "type": "string"
+    },
+    "items": {
+      "description": "things to do, oldest first",
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "done": {
+            "description": "whether it is done",
+            "type": "boolean"
+          },
+          "id": {
+            "description": "item id (UUID)",
+            "type": "string"
+          },
+          "text": {
+            "description": "what to do",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "text",
+          "done"
+        ],
+        "type": "object"
+      },
+      "type": [
+        "null",
+        "array"
+      ]
+    },
+    "shared_with": {
+      "description": "names of the other people who see and change the list",
+      "items": {
+        "type": "string"
+      },
+      "type": [
+        "null",
+        "array"
+      ]
+    },
+    "title": {
+      "description": "title of the list",
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "title",
+    "shared_with",
+    "items"
+  ],
+  "type": "object"
+}
+```
+
+### `todo_lists`
+
+Show to-do lists
+
+Show the to-do lists the current user has access to, with their items. A list holds things to do without a time; reminders with a time are reminders_*.
+
+**Доступ:** только чтение. Инструмент ничего не меняет, его можно вызывать свободно.
+
+**Входная схема**
+
+```json
+{
+  "additionalProperties": false,
+  "properties": {
+    "list": {
+      "description": "id or title of one list. Omit to show every list",
+      "type": "string"
+    }
+  },
+  "type": "object"
+}
+```
+
+**Выходная схема**
+
+```json
+{
+  "additionalProperties": false,
+  "properties": {
+    "lists": {
+      "description": "to-do lists, oldest first; empty when there are none",
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "description": "list id (UUID)",
+            "type": "string"
+          },
+          "items": {
+            "description": "things to do, oldest first",
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "done": {
+                  "description": "whether it is done",
+                  "type": "boolean"
+                },
+                "id": {
+                  "description": "item id (UUID)",
+                  "type": "string"
+                },
+                "text": {
+                  "description": "what to do",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "text",
+                "done"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "shared_with": {
+            "description": "names of the other people who see and change the list",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "title": {
+            "description": "title of the list",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "shared_with",
+          "items"
+        ],
+        "type": "object"
+      },
+      "type": [
+        "null",
+        "array"
+      ]
+    }
+  },
+  "required": [
+    "lists"
+  ],
+  "type": "object"
+}
+```
+
+### `todo_update`
+
+Update a to-do item
+
+Mark one item of a to-do list as done or not done, or change its text. Take the item id from todo_lists. Returns the whole list.
+
+**Доступ:** изменяет. Повторный вызов не создаёт нового состояния; ответ может отличаться (например, «уже подтверждено»).
+
+**Входная схема**
+
+```json
+{
+  "additionalProperties": false,
+  "properties": {
+    "done": {
+      "description": "true marks the item as done, false returns it to the open ones",
+      "type": [
+        "null",
+        "boolean"
+      ]
+    },
+    "item": {
+      "description": "item id (UUID) returned by todo_lists",
+      "type": "string"
+    },
+    "list": {
+      "description": "id or title of the list",
+      "type": "string"
+    },
+    "text": {
+      "description": "new text of the item. Omit to keep it",
+      "type": [
+        "null",
+        "string"
+      ]
+    }
+  },
+  "required": [
+    "list",
+    "item"
+  ],
+  "type": "object"
+}
+```
+
+**Выходная схема**
+
+```json
+{
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "description": "list id (UUID)",
+      "type": "string"
+    },
+    "items": {
+      "description": "things to do, oldest first",
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "done": {
+            "description": "whether it is done",
+            "type": "boolean"
+          },
+          "id": {
+            "description": "item id (UUID)",
+            "type": "string"
+          },
+          "text": {
+            "description": "what to do",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "text",
+          "done"
+        ],
+        "type": "object"
+      },
+      "type": [
+        "null",
+        "array"
+      ]
+    },
+    "shared_with": {
+      "description": "names of the other people who see and change the list",
+      "items": {
+        "type": "string"
+      },
+      "type": [
+        "null",
+        "array"
+      ]
+    },
+    "title": {
+      "description": "title of the list",
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "title",
+    "shared_with",
+    "items"
   ],
   "type": "object"
 }

@@ -4152,7 +4152,7 @@ body {
 
 @media (min-width: 860px) {
   .cv-shell {
-    grid-template-columns: 208px minmax(0, 1fr);
+    grid-template-columns: 232px minmax(0, 1fr);
   }
 
   .cv-shell__brand {

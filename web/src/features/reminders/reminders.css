@@ -19,6 +19,41 @@
   min-width: 0;
 }
 
+/* Where the sheet scrolls to when the archive opens. */
+.rem-top {
+  scroll-margin-top: calc(56px + env(safe-area-inset-top));
+}
+
+.rem-archive {
+  display: flex;
+  margin: 16px 20px 8px;
+}
+
+.rem-archive__head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 10px 12px 0;
+}
+
+.rem-archive__head .cv-iconbtn {
+  border: 0;
+  background: none;
+}
+
+.rem-archive__head h3 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.rem-archive__note {
+  margin: 0;
+  padding: 0 20px 8px;
+  color: var(--kb-muted);
+  font-size: 14px;
+}
+
 .rem-note {
   padding: 16px 20px;
   font-size: 15px;

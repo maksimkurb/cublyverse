@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -87,6 +88,53 @@ beforeEach(() => {
   updateMock.mockReturnValue({
     mutateAsync: vi.fn().mockResolvedValue(undefined),
   } as unknown as ReturnType<typeof useSetReminderEnabled>);
+});
+
+describe("RemindersScreen: archive", () => {
+  const past = makeReminder({
+    id: "past",
+    message: "Записаться к врачу",
+    schedule_kind: "once",
+    schedule_days: [],
+    start_date: "2020-01-05",
+    enabled: false,
+    next_due_at: null,
+  });
+
+  beforeEach(() => window.history.replaceState(null, "", "/app/reminders"));
+
+  it("keeps past reminders out of the list and opens them from the link below", () => {
+    queryMock.mockReturnValue(queryResult({ data: [makeReminder(), past] }));
+    renderScreen();
+    expect(screen.queryByText("Записаться к врачу")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Архив · 1" }));
+    const archive = within(screen.getByRole("region", { name: "Архив" }));
+    expect(archive.getByText("Записаться к врачу")).toBeInTheDocument();
+    expect(archive.queryByRole("switch")).toBeNull();
+    expect(screen.queryByRole("region", { name: "Напоминания" })).toBeNull();
+
+    fireEvent.click(archive.getByRole("button", { name: "К списку напоминаний" }));
+    expect(screen.getByRole("region", { name: "Напоминания" })).toBeInTheDocument();
+  });
+
+  it("offers to switch a past reminder on again when it is edited", async () => {
+    window.history.replaceState(null, "", "/app/reminders?view=archive");
+    queryMock.mockReturnValue(queryResult({ data: [past] }));
+    renderWithHost(
+      <QueryClientProvider client={new QueryClient()}>
+        <RemindersScreen />
+      </QueryClientProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Изменить напоминание: Записаться к врачу" }));
+    expect(await screen.findByRole("switch", { name: "Включено" })).toBeChecked();
+  });
+
+  it("has no link when nothing is archived", () => {
+    queryMock.mockReturnValue(queryResult({ data: [makeReminder()] }));
+    renderScreen();
+    expect(screen.queryByRole("button", { name: /^Архив/ })).toBeNull();
+  });
 });
 
 describe("RemindersScreen", () => {

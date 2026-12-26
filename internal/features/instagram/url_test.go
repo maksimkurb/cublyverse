@@ -126,7 +126,11 @@ func TestOtherURLErrorsDoNotFallBack(t *testing.T) {
 			r := urlRig(t, 1)
 			failURL(r, err)
 			calls := r.submit(t, request("q"))
-			if len(calls) != 3 || !strings.HasPrefix(calls[2], "edit inline ") || len(r.downloads) != 0 {
+			want := 4 // with the reason in the private chat
+			if name == "blocked" {
+				want = 3
+			}
+			if len(calls) != want || !strings.HasPrefix(calls[2], "edit inline ") || len(r.downloads) != 0 {
 				t.Fatalf("calls = %q downloads = %q", calls, r.downloads)
 			}
 		})
@@ -139,7 +143,7 @@ func TestTimeout(t *testing.T) {
 	r := urlRig(t, 1)
 	failURL(r, timeout)
 	expect(t, r.submit(t, request("")),
-		"send 42 "+textLoading, "sendVideo 42 url:best.mp4 silent=false", "edit text "+textFailed+"\n"+testURL)
+		"send 42 "+textLoading, "sendVideo 42 url:best.mp4 silent=false", "edit text reason")
 
 	// Replacing a guest message again is safe.
 	r = urlRig(t, 1)

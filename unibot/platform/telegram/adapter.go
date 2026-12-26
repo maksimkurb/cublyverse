@@ -249,13 +249,14 @@ func (a *Adapter) handleUpdate(ctx context.Context, update tgUpdate) {
 	}
 
 	q := update.CallbackQuery
-	if q == nil || q.Message == nil {
+	if q == nil || (q.Message == nil && q.InlineMessageID == "") {
 		return
 	}
-	// Callback queries are only served from private chats. Telegram expects an
+	// Callback queries are only served from private chats and from messages sent
+	// through the inline mode. Telegram expects an
 	// answer for every callback query, so the dropped ones are acknowledged
 	// here; handled ones are acknowledged by the runtime or the handler.
-	if q.Message.Chat.Type != chatTypePrivate {
+	if q.Message != nil && q.Message.Chat.Type != chatTypePrivate {
 		a.answerQuietly(ctx, q.ID)
 		return
 	}
@@ -279,10 +280,15 @@ func (a *Adapter) handleUpdate(ctx context.Context, update tgUpdate) {
 		a.answerQuietly(ctx, q.ID)
 		return
 	}
+	sent := unibot.SentMessage{Platform: unibot.PlatformTelegram, RemoteUserID: remoteUserID, InlineMessageID: q.InlineMessageID}
+	if q.Message != nil {
+		sent.ConversationID = strconv.FormatInt(q.Message.Chat.ID, 10)
+		sent.RemoteMessageID = strconv.FormatInt(q.Message.MessageID, 10)
+	}
 	base := unibot.Event{
 		Platform:       unibot.PlatformTelegram,
 		RemoteUserID:   remoteUserID,
-		ConversationID: strconv.FormatInt(q.Message.Chat.ID, 10),
+		ConversationID: sent.ConversationID,
 		RemoteEventID:  q.ID,
 		ReceivedAt:     now,
 		// The callback stays unanswered until the handler calls Context.Ack or
@@ -300,6 +306,7 @@ func (a *Adapter) handleUpdate(ctx context.Context, update tgUpdate) {
 		base.Kind = unibot.EventAction
 		base.Action = &unibot.ActionEvent{
 			ActionID:    interaction.ActionID,
+			Sent:        sent,
 			Payload:     interaction.Payload,
 			PrincipalID: interaction.PrincipalID,
 		}
@@ -953,6 +960,8 @@ type tgCallbackQuery struct {
 	From    tgUser     `json:"from"`
 	Message *tgMessage `json:"message"`
 	Data    string     `json:"data"`
+	// InlineMessageID replaces Message for a message sent through the bot.
+	InlineMessageID string `json:"inline_message_id"`
 }
 
 type tgMessage struct {

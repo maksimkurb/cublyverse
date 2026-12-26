@@ -98,7 +98,7 @@ func TestInlineChosenBecomesVideo(t *testing.T) {
 
 	r = newRig(t)
 	r.extractor.err = extract.ErrUnavailable
-	expect(t, r.choose(t, inlineDownload, testURL, true), "edit sent "+textUnavailable+"\n"+testURL)
+	expect(t, r.choose(t, inlineDownload, testURL, true), "edit sent "+textUnavailable+"\n"+testURL, "send 42 reason")
 	expect(t, r.choose(t, inlineCached, testURL, true))
 	expect(t, r.choose(t, inlineDownload, testURL, false))
 }

@@ -74,5 +74,5 @@ func (s *Service) handleInlineChosen(ctx context.Context, _ *unibot.Context, eve
 	if err != nil {
 		return errors.Join(err, m.Edit(ctx, chosen.Sent, errorMessage(textFailed, link)))
 	}
-	return s.Submit(ctx, Request{Principal: event.PrincipalID, Private: private, Inline: chosen.Sent, Link: link})
+	return s.Submit(ctx, Request{Principal: event.PrincipalID, Private: private, Message: chosen.Sent, Link: link})
 }

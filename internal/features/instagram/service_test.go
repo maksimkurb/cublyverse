@@ -27,6 +27,8 @@ type fakeMessenger struct {
 	mu     sync.Mutex
 	calls  []string
 	videos []unibot.Video
+	// messages are the texts that were sent or edited.
+	messages []unibot.Message
 	// fail returns the error of a call, by its name.
 	fail  func(call string, v unibot.Video) error
 	next  int
@@ -42,6 +44,17 @@ func (f *fakeMessenger) record(line string, v unibot.Video) error {
 		return f.fail(name, v)
 	}
 	return nil
+}
+
+// textLine notes a text; the explanation of a failure is shortened to «reason».
+func (f *fakeMessenger) textLine(call string, m unibot.Message) string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.messages = append(f.messages, m)
+	if strings.HasPrefix(m.Text, textReason) {
+		return call + " reason"
+	}
+	return call + " " + m.Text
 }
 
 func source(v unibot.Video) string {
@@ -95,7 +108,7 @@ func (f *fakeMessenger) ReplaceWithVideo(_ context.Context, sent unibot.SentMess
 }
 
 func (f *fakeMessenger) SendToAddress(_ context.Context, to unibot.Address, m unibot.Message) (unibot.SentMessage, error) {
-	err := f.record("send "+to.ConversationID+" "+m.Text, unibot.Video{})
+	err := f.record(f.textLine("send "+to.ConversationID, m), unibot.Video{})
 	return unibot.SentMessage{ConversationID: to.ConversationID, RemoteMessageID: "text"}, err
 }
 
@@ -103,7 +116,7 @@ func (f *fakeMessenger) Edit(ctx context.Context, sent unibot.SentMessage, m uni
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	return f.record("edit "+sent.InlineMessageID+sent.RemoteMessageID+" "+m.Text, unibot.Video{})
+	return f.record(f.textLine("edit "+sent.InlineMessageID+sent.RemoteMessageID, m), unibot.Video{})
 }
 
 func (f *fakeMessenger) Delete(_ context.Context, sent unibot.SentMessage) error {
@@ -309,6 +322,7 @@ func TestErrorTexts(t *testing.T) {
 		text  string
 	}{
 		{"unavailable", func(r *rig) { r.extractor.err = extract.ErrUnavailable }, textUnavailable},
+		{"restricted", func(r *rig) { r.extractor.err = extract.ErrRestricted }, textRestricted},
 		{"rate limit", func(r *rig) { r.extractor.err = extract.ErrRateLimited }, textRateLimited},
 		{"broken", func(r *rig) { r.extractor.err = extract.ErrBroken }, textFailed},
 		{"photo", func(r *rig) { r.extractor.post = videoless }, textNoVideo},
@@ -335,8 +349,18 @@ func TestErrorTexts(t *testing.T) {
 			r := newRig(t)
 			tt.setup(r)
 			calls := r.submit(t, request("q"))
-			if got, want := calls[len(calls)-1], "edit inline "+tt.text+"\n"+testURL; got != want {
-				t.Fatalf("last call = %q, want %q", got, want)
+			want := []string{"edit inline " + tt.text + "\n" + testURL, "send 42 reason"}
+			if tt.text == textBlocked { // The private chat is what does not work.
+				want = want[:1]
+			}
+			expect(t, calls[len(calls)-len(want):], want...)
+			if last := r.messenger.messages[len(r.messenger.messages)-1]; !strings.Contains(last.Text, tt.text) {
+				t.Fatalf("the reason does not explain the failure: %q", last.Text)
+			}
+			for _, m := range r.messenger.messages[1:] {
+				if got, want := len(m.Actions) == 1, tt.text != textNoVideo && tt.text != textTooLarge; got != want {
+					t.Fatalf("retry button = %v, want %v under %q", got, want, m.Text)
+				}
 			}
 		})
 	}
@@ -355,6 +379,7 @@ func TestReplaceFailureKeepsTheUpload(t *testing.T) {
 		"sendVideo 42 path silent=true",
 		"replace inline file:new",
 		"edit inline "+textFailed+"\n"+testURL,
+		"send 42 reason",
 	)
 }
 

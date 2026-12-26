@@ -48,7 +48,7 @@ func (a *Adapter) handleChosenInlineResult(ctx context.Context, c *tgChosenInlin
 	}
 	chosen := &unibot.InlineChosenEvent{ResultID: c.ResultID, Text: c.Query}
 	if c.InlineMessageID != "" {
-		chosen.Sent = unibot.SentMessage{Platform: unibot.PlatformTelegram, InlineMessageID: c.InlineMessageID}
+		chosen.Sent = unibot.SentMessage{Platform: unibot.PlatformTelegram, RemoteUserID: strconv.FormatInt(c.From.ID, 10), InlineMessageID: c.InlineMessageID}
 	}
 	a.emit(ctx, unibot.Event{
 		Kind:          unibot.EventInlineChosen,

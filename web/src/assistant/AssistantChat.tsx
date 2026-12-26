@@ -351,7 +351,7 @@ export function AssistantChat({ context, actions, threadId: given, autoDictate =
           <ChatHead />
           <AuiIf condition={(s) => s.thread.isEmpty}>
             <div className="cv-chat__empty">
-              <p className="cv-chat__hint">Напоминания, склад, профиль — спросите или продиктуйте.</p>
+              <p className="cv-chat__hint">Напоминания, продукты, склад — спросите или продиктуйте.</p>
             </div>
           </AuiIf>
           <ThreadPrimitive.Messages components={{ UserMessage, AssistantMessage }} />

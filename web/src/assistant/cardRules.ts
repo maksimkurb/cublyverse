@@ -1,6 +1,7 @@
 // What one answer of the assistant shows. A card is an outcome, not a trace of
 // the thinking: a read tool shows only its text step while the answer is being
-// made, and at the end one card per tool and arguments, the latest. A read is
+// made, and at the end one card per tool and arguments, the latest; reads that
+// brought the same data in spite of different arguments are one card too. A read is
 // not shown at all when the same answer changed its area. Cards of writes,
 // proposals and new tokens are not decided here: they show at once.
 
@@ -91,17 +92,22 @@ export function outcomeCards(parts: readonly AnswerPart[], running: boolean): st
       (WRITE_AREAS[part.toolName] ?? []).forEach((area) => written.add(area));
     }
   }
-  const latest = new Map<string, string>();
+  const latest = new Map<string, { id: string; shows: string }>();
   for (const part of parts) {
     const area = part.type === "tool-call" ? READ_TOOL_AREAS[part.toolName ?? ""] : undefined;
     if (area === undefined || written.has(area) || !succeeded(part)) {
       continue;
     }
     const key = `${part.toolName} ${canonical(part.args ?? {})}`;
-    latest.delete(key);
-    latest.set(key, part.toolCallId ?? "");
+    const shows = `${part.toolName} ${canonical(toolResult(part.result))}`;
+    for (const [other, card] of latest) {
+      if (other === key || card.shows === shows) {
+        latest.delete(other);
+      }
+    }
+    latest.set(key, { id: part.toolCallId ?? "", shows });
   }
-  return [...latest.values()];
+  return [...latest.values()].map((card) => card.id);
 }
 
 /**

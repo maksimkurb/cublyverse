@@ -25,11 +25,16 @@ describe("outcomeCards", () => {
     [
       "different arguments or tools keep their cards",
       [
-        call("a", "food_recipe_search", { args: { query: "суп" } }),
-        call("b", "food_recipe_search", { args: { query: "каша" } }),
+        call("a", "food_recipe_search", { args: { query: "суп" }, result: { items: [{ id: "1" }] } }),
+        call("b", "food_recipe_search", { args: { query: "каша" }, result: { items: [{ id: "2" }] } }),
         call("c", "food_pantry_list"),
       ],
       ["a", "b", "c"],
+    ],
+    [
+      "different arguments with the same data are one card",
+      [call("a", "food_pantry_list"), call("b", "food_pantry_list", { args: { limit: 100 } })],
+      ["b"],
     ],
     [
       "a failed or repeated call does not replace the good one",

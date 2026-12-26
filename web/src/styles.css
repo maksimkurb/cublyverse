@@ -5412,6 +5412,11 @@ body {
   padding: 6px;
 }
 
+/* The cards go almost to the edge of the bubble; the words keep its usual inset. */
+.cv-chat__msg--assistant:has(.cv-card) > :is(.cv-chat__text, .cv-chat__tool, .cv-chat__reasoning, .cv-chat__error) {
+  padding: 4px 8px;
+}
+
 .cv-card {
   overflow: hidden;
   border: 1px solid var(--line);

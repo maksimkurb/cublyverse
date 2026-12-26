@@ -36,7 +36,7 @@ import {
   useSetFoodFeedback,
   useSetFoodPlanSlot,
 } from "./data";
-import { browserTimeZone, currentMonday, dayHeading, formatNum, leftoverLabel, mealLabel, mealsForDay, unsafeLabel, weekDays } from "./week";
+import { browserTimeZone, currentMonday, dayHeading, formatNum, leftoverLabel, mealLabel, mealsForDay, unsafeLabel, weekDays, zonedToday } from "./week";
 import { CookScreen } from "./CookScreen";
 import { cookStepMarks, splitAnnotated } from "./cook";
 import { OwnRecipeForm } from "./OwnRecipeForm";
@@ -191,7 +191,10 @@ function PlanDialog({
   const prefs = useFoodPrefs(workspaceId);
   const plan = useFoodPlan(workspaceId, week);
   const setSlot = useSetFoodPlanSlot();
-  const [day, setDay] = useState(week);
+  const [day, setDay] = useState(() => {
+    const today = zonedToday(prefs.data?.timezone ?? browserTimeZone());
+    return weekDays(week).includes(today) ? today : week;
+  });
   const [meal, setMeal] = useState<FoodMeal>("dinner");
   const [leftoverDays, setLeftoverDays] = useState(0);
   const [confirmed, setConfirmed] = useState(false);

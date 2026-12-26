@@ -83,7 +83,7 @@ export function useCraftInventory(workspaceId: string, filter: CraftFilter) {
         offset: filter.offset,
       },
     },
-  }, LIVE_QUERY);
+  }, { ...LIVE_QUERY, enabled: workspaceId !== "" });
 }
 
 /** Creates a private catalogue item. */
@@ -209,7 +209,7 @@ export function useMarkWishBought() {
 export function useProjects(workspaceId: string) {
   return $api.useQuery("get", "/workspaces/{id}/projects", {
     params: { path: { id: workspaceId } },
-  }, LIVE_QUERY);
+  }, { ...LIVE_QUERY, enabled: workspaceId !== "" });
 }
 
 /** One project with its materials, stock and shortage. */

@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { api, type Me } from "../api/client";
+import { describeApiError } from "../api/errors";
 import { useHost } from "../host/HostContext";
 import type { HostBridge } from "../host/types";
 import { setSessionRefresher, setSessionToken, setUnauthorizedHandler } from "./session";
@@ -168,7 +169,7 @@ export function AuthProvider({ children, deps = defaultAuthDeps }: AuthProviderP
         })
         .catch((cause: unknown) => {
           if (!cancelled) {
-            setState({ kind: "error", message: errorMessage(cause) });
+            setState({ kind: "error", message: describeApiError(cause) });
           }
         });
     } else {
@@ -192,7 +193,7 @@ export function AuthProvider({ children, deps = defaultAuthDeps }: AuthProviderP
         })
         .catch((cause: unknown) => {
           if (!cancelled) {
-            setState({ kind: "error", message: errorMessage(cause) });
+            setState({ kind: "error", message: describeApiError(cause) });
           }
         });
     }
@@ -241,8 +242,4 @@ export function AuthProvider({ children, deps = defaultAuthDeps }: AuthProviderP
         </AuthContext.Provider>
       );
   }
-}
-
-function errorMessage(cause: unknown): string {
-  return cause instanceof Error ? cause.message : String(cause);
 }

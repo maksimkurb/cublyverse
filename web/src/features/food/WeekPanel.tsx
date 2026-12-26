@@ -195,7 +195,7 @@ export function WeekPanel({
       ? selectedDay
       : shownDays.includes(today)
         ? today
-        : shownDays[0];
+        : (shownDays.find((day) => day > today) ?? shownDays[shownDays.length - 1]);
 
   const meals = useMemo<ReadonlyArray<FoodMeal>>(
     () => mealsForDay(prefs.data?.meals.days, shownDay),
@@ -607,7 +607,7 @@ export function WeekPanel({
 
   const chrome = useContext(FoodChrome);
   const weekIsCurrent = shownWeek === currentMonday(timeZone);
-  const hero = pickWeekHero(entries, today, weekIsCurrent);
+  const hero = pickWeekHero(entries, shownDay ?? today, today);
   const heroEntry = hero.entry;
   // The photo of the next dish fills the header; cut a little, the meals below matter more.
   const photo = useCoverPhoto(heroEntry?.photo, 0.5, 0.58);

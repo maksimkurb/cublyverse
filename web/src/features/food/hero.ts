@@ -37,14 +37,14 @@ export function portionsLabel(count: number): string {
 }
 
 export interface WeekHero extends FoodHero {
-  /** The next planned meal of today, when there is one. */
+  /** The next planned meal of the shown day, when there is one. */
   entry: FoodPlanEntry | null;
   /** The shown week has no dishes at all. */
   empty: boolean;
 }
 
-/** Week: the next planned meal of today. */
-export function pickWeekHero(entries: ReadonlyArray<FoodPlanEntry>, today: string, currentWeek: boolean): WeekHero {
+/** Week: the next planned meal of the day the screen shows. */
+export function pickWeekHero(entries: ReadonlyArray<FoodPlanEntry>, day: string, today: string): WeekHero {
   if (entries.length === 0) {
     return {
       entry: null,
@@ -56,19 +56,9 @@ export function pickWeekHero(entries: ReadonlyArray<FoodPlanEntry>, today: strin
       kubiLabel: "Куби ждёт план",
     };
   }
-  if (!currentWeek) {
-    return {
-      entry: null,
-      empty: false,
-      mood: "calm",
-      fill: 0.5,
-      title: `${formatNum(entries.length)} ${plural(entries.length, "блюдо", "блюда", "блюд")} в плане`,
-      text: "Другая неделя",
-      kubiLabel: "Куби спокоен",
-    };
-  }
-  const todays = entries.filter((entry) => entry.day === today);
-  const next = [...todays]
+  const isToday = day === today;
+  const dishes = entries.filter((entry) => entry.day === day);
+  const next = [...dishes]
     .filter((entry) => entry.status === "planned")
     .sort((a, b) => MEAL_ORDER.indexOf(a.slot as FoodMeal) - MEAL_ORDER.indexOf(b.slot as FoodMeal))[0];
   if (next) {
@@ -82,13 +72,13 @@ export function pickWeekHero(entries: ReadonlyArray<FoodPlanEntry>, today: strin
       kubiLabel: "Куби готовит",
     };
   }
-  return todays.length > 0
+  return dishes.length > 0
     ? {
         entry: null,
         empty: false,
         mood: "glad",
         fill: 1,
-        title: "На сегодня всё",
+        title: isToday ? "На сегодня всё" : "На этот день всё",
         text: "Блюда дня уже отмечены",
         kubiLabel: "Куби доволен",
       }
@@ -97,8 +87,8 @@ export function pickWeekHero(entries: ReadonlyArray<FoodPlanEntry>, today: strin
         empty: false,
         mood: "calm",
         fill: 0.5,
-        title: "Сегодня без готовки",
-        text: "На этот день ничего не запланировано",
+        title: isToday ? "Сегодня без готовки" : "День без готовки",
+        text: "Ничего не запланировано",
         kubiLabel: "Куби спокоен",
       };
 }

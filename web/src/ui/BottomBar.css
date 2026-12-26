@@ -121,7 +121,9 @@
     left: 208px;
     bottom: 0;
     border-top: 0;
-    padding: 8px 24px 16px;
+    /* The width of the page column, so the pill ends with the rows above. */
+    max-width: 1044px;
+    padding: 8px clamp(28px, calc(3vw + 4px), 32px) 16px;
   }
 }
 

@@ -241,7 +241,7 @@ function ShoppingRow({
               }}
             >
               <span className="food-shop__name">
-                {line.name}
+                <b>{line.name}</b>
                 {haveText !== null && <span className="food-shop__have"> · {haveText}</span>}
                 {sub !== "" && <span className="food-shop__inline">{sub}</span>}
               </span>

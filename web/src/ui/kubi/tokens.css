@@ -44,6 +44,8 @@ html:root {
   --kb-line: #e8e9f0;
   --kb-fill: #f1f2f7;
   --kb-off: #c7c9d6;
+  /* Outline of an empty control: 3:1 on both backgrounds. */
+  --kb-edge: #868aa3;
   --kb-bg: #ffffff;
   --kb-bad: #b42318;
   --kb-warn: #9c4508;
@@ -56,6 +58,13 @@ html:root {
   --kb-nav-h: calc(62px + env(safe-area-inset-bottom));
   /* Ask row: 52px pill, 8px + 6px padding, 1px hairline. */
   --kb-ask-h: 67px;
+}
+
+/* The bar at the bottom of the main column has more air under the pill. */
+@media (min-width: 860px) {
+  html:root {
+    --kb-ask-h: 76px;
+  }
 }
 
 html:root[data-theme="dark"] {

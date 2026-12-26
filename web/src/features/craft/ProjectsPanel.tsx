@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 
 import type { ProjectMaterial } from "../../api/client";
 import { describeApiError } from "../../api/errors";
@@ -223,11 +223,35 @@ export default function ProjectsPanel({
   const [selectedId, setSelectedId] = useState<string | null>(initialProjectId);
   const [createOpen, setCreateOpen] = useState(false);
   const query = useProjects(workspaceId);
+  const detailRef = useRef<HTMLDivElement>(null);
+  const listScroll = useRef(0);
+
+  // The card opens from its top; going back returns to the same place of the list.
+  useLayoutEffect(() => {
+    const detail = detailRef.current;
+    if (detail) {
+      if (detail.getBoundingClientRect().top < 0) {
+        detail.scrollIntoView?.({ block: "start" });
+      }
+    } else if (listScroll.current > 0) {
+      window.scrollTo(0, listScroll.current);
+      listScroll.current = 0;
+    }
+  }, [selectedId]);
+
+  function open(id: string) {
+    listScroll.current = window.scrollY;
+    setSelectedId(id);
+  }
 
   useFabAction(selectedId ? null : "Новый проект", () => setCreateOpen(true));
 
   if (selectedId) {
-    return <ProjectDetail workspaceId={workspaceId} projectId={selectedId} onBack={() => setSelectedId(null)} />;
+    return (
+      <div className="project-detail" ref={detailRef}>
+        <ProjectDetail workspaceId={workspaceId} projectId={selectedId} onBack={() => setSelectedId(null)} />
+      </div>
+    );
   }
 
   const projects = query.data ?? [];
@@ -257,7 +281,7 @@ export default function ProjectsPanel({
         <ul className="card-list" aria-label="Проекты">
           {projects.map((project) => (
             <li className="card project-card" key={project.id}>
-              <button type="button" className="project-card__open" onClick={() => setSelectedId(project.id)}>
+              <button type="button" className="project-card__open" onClick={() => open(project.id)}>
                 <span className="project-card__title">{project.name}</span>
                 <span className="project-card__meta">
                   {materialsCountLabel(project.material_count)}

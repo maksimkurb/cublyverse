@@ -17,7 +17,7 @@ import {
   useSetFoodPlanSlot,
   useUpdateFoodRecipe,
 } from "./data";
-import { currentMonday, weekDays } from "./week";
+import { currentMonday, zonedToday, weekDays } from "./week";
 import { CatalogPanel } from "./CatalogPanel";
 import { RecipeView } from "./RecipeView";
 
@@ -611,7 +611,7 @@ describe("recipe card from the catalog", () => {
         entries: [
           {
             id: "entry-1",
-            day: monday,
+            day: zonedToday(TZ),
             slot: "dinner",
             recipe_id: "recipe-2",
             title: "Плов",

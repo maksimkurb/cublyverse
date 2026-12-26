@@ -53,6 +53,12 @@ function queryResult(overrides: Record<string, unknown>) {
 
 type MutationStub = { mutateAsync: ReturnType<typeof vi.fn> };
 
+const react = vi.hoisted(() => vi.fn());
+vi.mock("../../ui/kubi/motion", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../ui/kubi/motion")>()),
+  kubiReact: react,
+}));
+
 function mutation(result: unknown = undefined): MutationStub {
   return { mutateAsync: vi.fn().mockResolvedValue(result) };
 }
@@ -164,5 +170,27 @@ describe("PurchasesPanel", () => {
       params: { path: { id: makeWorkspace().id } },
       body: { catalog_item_id: makeItem().id, qty_wanted: 2, priority: 1, note: "" },
     });
+  });
+});
+
+describe("PurchasesPanel: Kubi", () => {
+  const buy = () => {
+    react.mockReset();
+    wishesMock.mockReturnValue(queryResult({ data: [makeWish()] }));
+    renderWithHost(<PurchasesPanel workspaceId={makeWorkspace().id} />);
+    fireEvent.click(screen.getByRole("button", { name: "Куплено: Жемчуг айвори 2 мм" }));
+    fireEvent.click(screen.getByRole("button", { name: "Отметить купленным" }));
+  };
+
+  it("catches the drop after a purchase is marked bought", async () => {
+    buy();
+    await waitFor(() => expect(react).toHaveBeenCalledWith("drop"));
+  });
+
+  it("shakes its head when that fails", async () => {
+    boughtMock.mockReturnValue({ mutateAsync: vi.fn().mockRejectedValue(new Error("boom")) } as never);
+    buy();
+    await waitFor(() => expect(react).toHaveBeenCalledWith("shake"));
+    expect(react).toHaveBeenCalledTimes(1);
   });
 });

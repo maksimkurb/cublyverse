@@ -8,6 +8,12 @@ import { renderWithHost } from "../../test/render";
 import RemindersScreen from "./RemindersScreen";
 import { useCompleteReminder, useRemindersQuery, useSetReminderEnabled } from "./data";
 
+const react = vi.hoisted(() => vi.fn());
+vi.mock("../../ui/kubi/motion", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../ui/kubi/motion")>()),
+  kubiReact: react,
+}));
+
 vi.mock("./data", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./data")>();
   return {
@@ -71,6 +77,7 @@ function renderScreen(host = makeFakeHost()) {
 }
 
 beforeEach(() => {
+  react.mockReset();
   queryMock.mockReset();
   updateMock.mockReset();
   completeMock.mockReset();
@@ -240,5 +247,42 @@ describe("RemindersScreen", () => {
     // Every other pending row can be confirmed by itself.
     expect(screen.getByRole("button", { name: "Выполнено: Позвонить маме" })).toBeInTheDocument();
     expect(screen.getByText("Полить цветы")).toBeInTheDocument();
+  });
+});
+
+describe("RemindersScreen: Kubi", () => {
+  const pending = makeReminder({
+    active_occurrence: {
+      id: "33333333-3333-4333-8333-333333333333",
+      reminder_id: "11111111-1111-4111-8111-111111111111",
+      scheduled_at: "2026-01-12T06:30:00Z",
+      first_sent_at: "2026-01-12T06:30:00Z",
+      repeat_count: 1,
+      next_repeat_at: null,
+      status: "active",
+      completed_at: null,
+    },
+  });
+
+  it("jumps after a reminder is marked done, not on rendering it", async () => {
+    queryMock.mockReturnValue(queryResult({ data: [pending] }));
+    renderScreen();
+    expect(react).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Выполнено" }));
+    await waitFor(() => expect(react).toHaveBeenCalledWith("jump"));
+    expect(react).toHaveBeenCalledTimes(1);
+  });
+
+  it("shakes its head when marking fails", async () => {
+    queryMock.mockReturnValue(queryResult({ data: [pending] }));
+    completeMock.mockReturnValue({
+      mutateAsync: vi.fn().mockRejectedValue(new Error("boom")),
+    } as unknown as ReturnType<typeof useCompleteReminder>);
+    renderScreen();
+
+    fireEvent.click(screen.getByRole("button", { name: "Выполнено" }));
+    await waitFor(() => expect(react).toHaveBeenCalledWith("shake"));
+    expect(react).not.toHaveBeenCalledWith("jump");
   });
 });

@@ -11,6 +11,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import { Kubi } from "../../ui/kubi/Kubi";
+import { kubiReact } from "../../ui/kubi/motion";
 import { useScrollLock } from "../../ui/scrollLock";
 
 import type { FoodPlanEntry, FoodRecipeCard } from "../../api/client";
@@ -303,6 +304,7 @@ export function CookScreen({
       }
       vibrateCookTimer();
       host.haptic("success");
+      kubiReact("alarm");
     }
     const tick = window.setInterval(() => {
       const at = Date.now();
@@ -446,6 +448,15 @@ export function CookScreen({
       scrollRef.current.scrollTop = 0;
     }
   }, [position]);
+
+  // The last step, once per cooking.
+  const lastStepSeen = useRef(false);
+  useEffect(() => {
+    if (!lastStepSeen.current && steps.length > 0 && position === steps.length - 1) {
+      lastStepSeen.current = true;
+      kubiReact("celebrate");
+    }
+  }, [position, steps.length]);
 
   const canPrev = position > -1;
   const canNext = step !== null && position < steps.length - 1;

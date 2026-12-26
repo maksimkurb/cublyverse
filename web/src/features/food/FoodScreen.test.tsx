@@ -105,6 +105,12 @@ vi.mock("../../api/query", () => ({
 
 const prefsMock = vi.mocked(useFoodPrefs);
 const myPrefsMock = vi.mocked(useMyFoodPrefs);
+const react = vi.hoisted(() => vi.fn());
+vi.mock("../../ui/kubi/motion", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../ui/kubi/motion")>()),
+  kubiReact: react,
+}));
+
 const planMock = vi.mocked(useFoodPlan);
 const commentsMock = vi.mocked(useFoodComments);
 const writeoffMock = vi.mocked(useFoodWriteoff);
@@ -781,5 +787,26 @@ describe("FoodScreen week", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /Посуда/ }));
     expect(window.location.pathname).toBe("/app/food/settings/equipment");
+  });
+});
+
+describe("FoodScreen week: Kubi", () => {
+  const generate = (mutateAsync: ReturnType<typeof vi.fn>) => {
+    react.mockReset();
+    generateMock.mockReturnValue(castMutation(mutateAsync));
+    renderScreen();
+    fireEvent.click(screen.getByRole("button", { name: "Собрать неделю" }));
+  };
+
+  it("lands once the week is put together", async () => {
+    generate(vi.fn().mockResolvedValue({ entries: [], reasons: [], week: MONDAY, seed: 1 }));
+    await waitFor(() => expect(react).toHaveBeenCalledWith("land"));
+    expect(react).toHaveBeenCalledTimes(1);
+  });
+
+  it("shakes its head when generation fails", async () => {
+    generate(vi.fn().mockRejectedValue(new Error("boom")));
+    await waitFor(() => expect(react).toHaveBeenCalledWith("shake"));
+    expect(react).not.toHaveBeenCalledWith("land");
   });
 });

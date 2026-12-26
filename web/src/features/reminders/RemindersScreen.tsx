@@ -10,6 +10,7 @@ import { useFabAction, useRegisterVoiceFab } from "../../ui/fabs";
 import { HeroButton, HeroHeader } from "../../ui/HeroHeader";
 import { IconCheck } from "../../ui/icons";
 import { Kubi } from "../../ui/kubi/Kubi";
+import { kubiReact } from "../../ui/kubi/motion";
 import { SpaceButton, SpaceState } from "../workspaces/SpaceBar";
 import { useAnyVoiceAvailable } from "../food/livekit";
 import { useCurrentWorkspace } from "../workspaces/selection";
@@ -116,6 +117,7 @@ export default function RemindersScreen() {
         return next;
       });
       host.haptic("error");
+      kubiReact("shake");
       await host.showAlert(`Не удалось изменить напоминание: ${describeApiError(cause)}`);
     } finally {
       setToggling((current) => {
@@ -131,8 +133,10 @@ export default function RemindersScreen() {
     try {
       await complete.mutateAsync({ params: { path: { id: reminder.id } } });
       host.haptic("success");
+      kubiReact("jump");
     } catch (cause) {
       host.haptic("error");
+      kubiReact("shake");
       await host.showAlert(`Не удалось отметить напоминание: ${describeApiError(cause)}`);
     } finally {
       setCompleting(null);

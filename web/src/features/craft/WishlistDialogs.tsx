@@ -4,6 +4,7 @@ import type { CraftItem, Wish, WishLink } from "../../api/client";
 import { describeApiError } from "../../api/errors";
 import { useHost, useHostBackButton } from "../../host/HostContext";
 import { Button, Checkbox, Notice, Segmented, SelectField, Sheet, TextAreaField, TextField } from "../../ui/controls";
+import { kubiReact } from "../../ui/kubi/motion";
 import {
   useAddWishLink,
   useCraftCatalog,
@@ -413,10 +414,12 @@ export function BoughtDialog({ workspaceId, wish, onClose }: BoughtDialogProps) 
         body: { add_to_stock: canStock && addToStock },
       });
       host.haptic("success");
+      kubiReact(canStock && addToStock ? "drop" : "hop");
       onClose();
     } catch (cause) {
       setError(describeApiError(cause));
       host.haptic("error");
+      kubiReact("shake");
     } finally {
       setBusy(false);
     }

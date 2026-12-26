@@ -60,6 +60,12 @@ vi.mock("./data", async (importOriginal) => {
 const referenceMock = vi.mocked(useCraftReference);
 const inventoryMock = vi.mocked(useCraftInventory);
 const catalogMock = vi.mocked(useCraftCatalog);
+const react = vi.hoisted(() => vi.fn());
+vi.mock("../../ui/kubi/motion", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../ui/kubi/motion")>()),
+  kubiReact: react,
+}));
+
 const adjustMock = vi.mocked(useAdjustCraftStock);
 const createMock = vi.mocked(useCreateCraftItem);
 const setStockMock = vi.mocked(useSetCraftStock);
@@ -241,6 +247,7 @@ describe("CraftScreen", () => {
     fireEvent.click(screen.getByRole("button", { name: "Добавить" }));
 
     await waitFor(() => expect(setMeta.mutateAsync).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(react).toHaveBeenCalledWith("drop"));
     expect(adjust.mutateAsync.mock.calls[0][0].body).toMatchObject({ delta: 2.5 });
     expect(setMeta.mutateAsync.mock.calls[0][0].body).toEqual({ location: "Ящик 1", notes: "уже было" });
   });

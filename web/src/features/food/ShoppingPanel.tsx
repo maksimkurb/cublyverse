@@ -7,6 +7,7 @@ import { Button, Checkbox, EmptyState, Menu, Notice, Sheet, Skeleton } from "../
 import { useFabAction } from "../../ui/fabs";
 import { HeroButton } from "../../ui/HeroHeader";
 import { Kubi } from "../../ui/kubi/Kubi";
+import { kubiReact } from "../../ui/kubi/motion";
 import { IconEye, IconPlus, IconSend, IconStore, IconTrash, IconUsers } from "../../ui/icons";
 import { pushToast } from "../../ui/toasts";
 import {
@@ -628,6 +629,10 @@ export function ShoppingPanel({
     try {
       await bought.mutateAsync({ params: { path: { id: workspaceId, key: line.product_key } }, body });
       host.haptic("selection");
+      if (next) {
+        const left = linesRef.current.filter((other) => !other.hidden && !other.bought && other.product_key !== line.product_key);
+        kubiReact(left.length === 0 ? "celebrate" : "hop");
+      }
       if (storeMode && next) {
         const qty = shoppingLineQty(line);
         pushToast(`Куплено: ${line.name}${qty === "" ? "" : ` · ${qty}`}`, {
@@ -636,6 +641,7 @@ export function ShoppingPanel({
       }
     } catch (cause) {
       host.haptic("error");
+      kubiReact("shake");
       await host.showAlert(`Не удалось отметить: ${describeApiError(cause)}`);
     }
   }
@@ -741,6 +747,9 @@ export function ShoppingPanel({
 
   const normalizedQuery = query.trim().toLowerCase().replace(/ё/g, "е");
   const allLines = useMemo(() => shopping.data?.lines ?? [], [shopping.data]);
+  // The list as it is when a mark is saved, not when it was tapped.
+  const linesRef = useRef(allLines);
+  linesRef.current = allLines;
   const matchedLines = useMemo(() => {
     const visible = showHidden ? allLines : allLines.filter((line) => !line.hidden);
     if (normalizedQuery === "") {

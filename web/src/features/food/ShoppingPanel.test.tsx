@@ -24,6 +24,12 @@ import { ShoppingPanel } from "./ShoppingPanel";
 import { ToastHost, resetToastsForTests } from "../../ui/toasts";
 import { addWeeksISO, currentMonday } from "./week";
 
+const react = vi.hoisted(() => vi.fn());
+vi.mock("../../ui/kubi/motion", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../ui/kubi/motion")>()),
+  kubiReact: react,
+}));
+
 vi.mock("./stream", () => ({
   useFoodStream: () => undefined,
   useFoodPresence: () => [],
@@ -804,5 +810,40 @@ describe("ShoppingPanel", () => {
     window.dispatchEvent(new Event("online"));
     await waitFor(() => expect(bought).toHaveBeenCalledTimes(1));
     expect((bought.mock.calls[0]?.[0] as { body: Record<string, unknown> }).body).not.toHaveProperty("week");
+  });
+});
+
+describe("ShoppingPanel: Kubi", () => {
+  const show = (lines: FoodShoppingLine[]) => {
+    shoppingMock.mockReturnValue(castQuery({ week: WEEK, lines }));
+    return renderWithHost(<ShoppingPanel workspaceId="space-1" />, makeFakeHost());
+  };
+  const mark = () => fireEvent.click(screen.getByRole("checkbox", { name: "Куплено: Морковь" }));
+
+  it("hops for a bought item while others are left", async () => {
+    show([line(), line({ product_key: "b", name: "Хлеб" })]);
+    mark();
+    await waitFor(() => expect(react).toHaveBeenCalledWith("hop"));
+  });
+
+  it("celebrates the last item", async () => {
+    show([line(), line({ product_key: "b", name: "Хлеб", bought: true })]);
+    mark();
+    await waitFor(() => expect(react).toHaveBeenCalledWith("celebrate"));
+  });
+
+  it("shakes its head, without celebrating, when the mark fails", async () => {
+    boughtMock.mockReturnValue(castMutation(vi.fn().mockRejectedValue(new Error("boom"))));
+    show([line()]);
+    mark();
+    await waitFor(() => expect(react).toHaveBeenCalledWith("shake"));
+    expect(react).toHaveBeenCalledTimes(1);
+  });
+
+  it("stays still when a refetch brings marks from another device", () => {
+    const view = show([line()]);
+    shoppingMock.mockReturnValue(castQuery({ week: WEEK, lines: [line({ bought: true })] }));
+    view.rerender(<ShoppingPanel workspaceId="space-1" />);
+    expect(react).not.toHaveBeenCalled();
   });
 });

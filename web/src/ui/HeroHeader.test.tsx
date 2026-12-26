@@ -54,4 +54,18 @@ describe("HeroHeader", () => {
     expect(container.querySelector(".kb-hero-wrap")).toHaveClass("kb-hero-wrap--fold", "kb-hero-wrap--bare");
     expect(container.querySelector(".kb-hero__row")).toBeNull();
   });
+
+  it("puts a folding photo under the sheet unless something stands below it", () => {
+    const head = (actions?: string) => (
+      <HeroHeader title="Неделя" cover={0.6} fold actions={actions} visual={<img src="/a.jpg" alt="Борщ" />}>
+        <p>строки</p>
+      </HeroHeader>
+    );
+    const { container, rerender } = render(head());
+    expect(container.querySelector(".kb-under .kb-fly")).not.toBeNull();
+    expect(container.querySelector(".kb-strip .kb-fly")).toBeNull();
+    rerender(head("Собрать неделю"));
+    expect(container.querySelector(".kb-under")).toBeNull();
+    expect(container.querySelector(".kb-strip .kb-fly")).not.toBeNull();
+  });
 });

@@ -300,6 +300,25 @@ html:root[data-theme="dark"] .kb-btn--white {
   margin-bottom: 0;
 }
 
+/* The sheet lies over the lower edge of the photo: no strip of colour between. */
+.kb-hero-wrap--under .kb-hero {
+  padding-bottom: 0;
+}
+
+.kb-hero-wrap--under .kb-sheet {
+  margin-top: -28px;
+}
+
+.kb-under {
+  position: sticky;
+  top: 0;
+  height: 0;
+}
+
+.kb-hero-wrap--under .kb-under .kb-fly {
+  z-index: 0;
+}
+
 /* The strip actions stay: the short title leaves them room. */
 .kb-hero-wrap--fold .kb-strip__short {
   right: 190px;

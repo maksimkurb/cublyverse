@@ -552,6 +552,23 @@ ul {
   overflow-y: auto;
 }
 
+/* A swipe that runs out of sheet content stays there: no scrolling of the page
+   behind, no pull-to-refresh that would reload a half-filled form. */
+html:has(.cv-sheet),
+html:has(.cv-sheet) body,
+.cv-sheet__body,
+.cv-sheet .cv-chat__viewport,
+.cv-sheet .food-voice__thread {
+  overscroll-behavior-y: contain;
+}
+
+/* The title row drags the phone sheet (sheetSwipe.ts), it never scrolls. */
+@media (max-width: 639px) {
+  .cv-sheet__head {
+    touch-action: none;
+  }
+}
+
 @media (min-width: 640px) {
   .cv-sheet {
     top: 50%;
@@ -3573,6 +3590,8 @@ a.wish-link:focus-visible {
   padding: 16px;
   background: rgb(0 0 0 / 88%);
   cursor: zoom-out;
+  /* A swipe closes the photo; it must not scroll or refresh the page. */
+  touch-action: none;
 }
 
 .cv-lightbox__img {

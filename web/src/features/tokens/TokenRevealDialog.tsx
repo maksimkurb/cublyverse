@@ -28,7 +28,7 @@ export function TokenRevealDialog({ created, onClose }: TokenRevealDialogProps) 
   }
 
   return (
-    <Sheet title="Токен создан" onClose={onClose}>
+    <Sheet title="Токен создан" onClose={onClose} swipeGuard="header">
       <div className="cv-form">
         <div className="reveal">
           <strong>Скопируйте токен сейчас</strong>

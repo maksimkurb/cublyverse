@@ -16,7 +16,7 @@ import { useScrollLock } from "../../ui/scrollLock";
 
 import type { FoodPlanEntry, FoodRecipeCard } from "../../api/client";
 import { describeApiError } from "../../api/errors";
-import { useHost, useHostBackButton } from "../../host/HostContext";
+import { useHost, useHostBackButton, useVerticalSwipeLock } from "../../host/HostContext";
 import { Button, Notice, Sheet, TextField } from "../../ui/controls";
 import { equipmentLabel, scaleIngredient, servingsFactor, servingsMultiplier } from "./catalog";
 import {
@@ -158,6 +158,7 @@ export function CookScreen({
   onClose: () => void;
 }) {
   useScrollLock();
+  useVerticalSwipeLock();
   const host = useHost();
   const online = useOnline();
   const card = useFoodRecipe(workspaceId, recipeId);

@@ -59,6 +59,11 @@ export interface HostBridge {
   openExternal(url: string): void;
   /** Closes the Mini App / window. */
   close(): void;
+  /**
+   * Turns the host's swipe-down-to-minimise gesture off until the returned
+   * release is called. Holds nest: the gesture returns after the last one.
+   */
+  holdVerticalSwipes(): () => void;
   /** Back button of the host. */
   readonly backButton: BackButton;
 }

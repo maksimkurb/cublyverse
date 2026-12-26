@@ -108,6 +108,38 @@ function isSameOrigin(win: HostWindow, url: string): boolean {
   }
 }
 
+/**
+ * Telegram minimises the Mini App on a swipe down whenever the page itself is
+ * not scrolled, which is always the case under an overlay: its inner scroll
+ * areas do not count. The header still drags the app while swipes are off.
+ */
+function createSwipeHold(webApp: TelegramWebApp): () => () => void {
+  let holds = 0;
+  let restore = false;
+  return () => {
+    // Older clients have no such switch; the SDK throws there.
+    if (!webApp.isVersionAtLeast?.("7.7")) {
+      return () => {};
+    }
+    if (holds === 0) {
+      restore = webApp.isVerticalSwipesEnabled !== false;
+      webApp.disableVerticalSwipes?.();
+    }
+    holds += 1;
+    let held = true;
+    return () => {
+      if (!held) {
+        return;
+      }
+      held = false;
+      holds -= 1;
+      if (holds === 0 && restore) {
+        webApp.enableVerticalSwipes?.();
+      }
+    };
+  };
+}
+
 function noopBackButton(): BackButton {
   return {
     show: () => {},
@@ -173,6 +205,7 @@ export function createBrowserBridge(win: HostWindow, kind: "browser" | "matrix" 
     close() {
       win.close?.();
     },
+    holdVerticalSwipes: () => () => {},
     backButton: noopBackButton(),
   };
 }
@@ -252,6 +285,7 @@ export function createTelegramBridge(win: HostWindow, webApp: TelegramWebApp): H
     close() {
       webApp.close();
     },
+    holdVerticalSwipes: createSwipeHold(webApp),
     backButton: {
       show() {
         webApp.BackButton?.show();

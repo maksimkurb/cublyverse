@@ -24,6 +24,12 @@ export function useHostTheme(): HostTheme {
   return theme;
 }
 
+/** Keeps the host's own swipe-down gesture off while a full-screen overlay is mounted. */
+export function useVerticalSwipeLock(): void {
+  const host = useHost();
+  useEffect(() => host.holdVerticalSwipes(), [host]);
+}
+
 /**
  * Back button handlers, newest last. The host shows one button, so nested
  * screens (a modal over a list) share it: the most recent handler wins and the

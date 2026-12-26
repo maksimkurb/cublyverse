@@ -1024,7 +1024,7 @@ export function VoiceSheet({
   }
 
   return (
-    <Sheet title="Голосовой ввод" onClose={handleClose} className="cv-sheet--voice">
+    <Sheet title="Голосовой ввод" onClose={handleClose} className="cv-sheet--voice" swipeGuard="header">
       <div className="food-voice">
         <div className="food-voice__orb-area">
           <div

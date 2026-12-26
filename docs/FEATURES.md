@@ -465,7 +465,8 @@ cublyverse import-n8n --format json tg.json --database-url postgres://…
 
 **Проект** — план материалов: для каждой позиции хранятся `qty_planned` и
 `qty_used`, а `shortage = max(0, qty_planned - qty_used - stock)` показывает,
-сколько ещё нужно купить. `use_material` списывает остаток и увеличивает
+сколько ещё нужно купить; `shortage_count` проекта — число таких позиций, он
+есть и в списке проектов. `use_material` списывает остаток и увеличивает
 `qty_used` одной транзакцией (при нехватке — `ErrInsufficientStock`, без
 изменений), `shortage_to_wishlist` переносит положительные дефициты в wishlist,
 пропуская уже добавленное, а `craft_inventory_log.project_id` помнит, на какой

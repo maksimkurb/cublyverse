@@ -10,7 +10,7 @@ import { useProjects, useProject, useRemoveProjectMaterial, useShortageToWishlis
 import { Swatch } from "./Swatch";
 import { itemMeta } from "./format";
 import { AddMaterialDialog, CreateProjectDialog, EditProjectDialog, SetMaterialDialog, UseMaterialDialog } from "./ProjectDialogs";
-import { materialsCountLabel, plannedLabel, shortageLabel, stockLabel, usedLabel } from "./project";
+import { materialsCountLabel, needsLabel, plannedLabel, shortageLabel, stockLabel, usedLabel } from "./project";
 import { addedWishesLabel } from "./wishlist";
 
 /** One material of a project with its plan, usage, stock and shortage. */
@@ -152,11 +152,15 @@ function ProjectDetail({ workspaceId, projectId, onBack }: { workspaceId: string
           </header>
           {project.notes && <p className="page__state">{project.notes}</p>}
 
-          <div className="craft-actions craft-actions--fill">
-            <Button onClick={() => void handleShortage()} loading={shortage.isPending}>
-              Недостающее в закупки
-            </Button>
-          </div>
+          {project.shortage_count > 0 ? (
+            <div className="craft-actions craft-actions--fill">
+              <Button onClick={() => void handleShortage()} loading={shortage.isPending}>
+                Недостающее в закупки ({project.shortage_count})
+              </Button>
+            </div>
+          ) : (
+            project.material_count > 0 && <p className="page__state">Докупать нечего: материалов по плану хватает.</p>
+          )}
 
           {notice && (
             <p className="page__state" role="status">
@@ -208,8 +212,15 @@ function ProjectDetail({ workspaceId, projectId, onBack }: { workspaceId: string
 }
 
 /** The project list of one workspace; opening an entry shows its page. */
-export default function ProjectsPanel({ workspaceId }: { workspaceId: string }) {
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+export default function ProjectsPanel({
+  workspaceId,
+  initialProjectId = null,
+}: {
+  workspaceId: string;
+  /** Project opened right away (the hero button leads to it). */
+  initialProjectId?: string | null;
+}) {
+  const [selectedId, setSelectedId] = useState<string | null>(initialProjectId);
   const [createOpen, setCreateOpen] = useState(false);
   const query = useProjects(workspaceId);
 
@@ -248,7 +259,15 @@ export default function ProjectsPanel({ workspaceId }: { workspaceId: string }) 
             <li className="card project-card" key={project.id}>
               <button type="button" className="project-card__open" onClick={() => setSelectedId(project.id)}>
                 <span className="project-card__title">{project.name}</span>
-                <span className="project-card__meta">{materialsCountLabel(project.material_count)}</span>
+                <span className="project-card__meta">
+                  {materialsCountLabel(project.material_count)}
+                  {needsLabel(project) !== "" && (
+                    <>
+                      {" · "}
+                      <span className={project.shortage_count > 0 ? "project-card__short" : undefined}>{needsLabel(project)}</span>
+                    </>
+                  )}
+                </span>
                 {project.notes && <span className="project-card__notes">{project.notes}</span>}
               </button>
             </li>

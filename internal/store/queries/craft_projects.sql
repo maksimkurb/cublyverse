@@ -4,10 +4,13 @@ VALUES ($1, $2, $3)
 RETURNING *;
 
 -- name: ListCraftProjects :many
--- Projects of a workspace with the number of materials planned in each.
-SELECT p.*, count(pm.catalog_item_id)::bigint AS material_count
+-- Projects of a workspace with the number of materials planned in each and how
+-- many of them are short: planned - used - stock is positive.
+SELECT p.*, count(pm.catalog_item_id)::bigint AS material_count,
+       (count(*) FILTER (WHERE pm.qty_planned - pm.qty_used - COALESCE(inv.qty, 0) > 0))::bigint AS shortage_count
 FROM craft_projects p
 LEFT JOIN craft_project_materials pm ON pm.project_id = p.id
+LEFT JOIN craft_inventory inv ON inv.catalog_item_id = pm.catalog_item_id AND inv.workspace_id = p.workspace_id
 WHERE p.workspace_id = $1
 GROUP BY p.id
 ORDER BY p.name;

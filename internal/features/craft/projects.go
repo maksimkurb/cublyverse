@@ -42,6 +42,8 @@ type Project struct {
 	Notes         string
 	CreatedAt     time.Time
 	MaterialCount int
+	// ShortageCount is how many materials have a positive shortage.
+	ShortageCount int
 	Materials     []ProjectMaterial
 }
 
@@ -87,6 +89,7 @@ func (s *Service) ListProjects(ctx context.Context, userID, workspaceID string) 
 		out = append(out, Project{
 			ID: workspace.FormatID(row.ID), Name: row.Name, Notes: row.Notes,
 			CreatedAt: row.CreatedAt, MaterialCount: int(row.MaterialCount),
+			ShortageCount: int(row.ShortageCount),
 		})
 	}
 	return out, nil
@@ -384,7 +387,11 @@ func (s *Service) loadProject(ctx context.Context, q *db.Queries, wid, pid pgtyp
 		Materials: make([]ProjectMaterial, 0, len(rows)),
 	}
 	for _, material := range rows {
-		project.Materials = append(project.Materials, projectMaterialFromRow(material))
+		loaded := projectMaterialFromRow(material)
+		if loaded.Shortage > 0 {
+			project.ShortageCount++
+		}
+		project.Materials = append(project.Materials, loaded)
 	}
 	return project, nil
 }

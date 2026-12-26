@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { makeItem, makeStock } from "../../test/fixtures";
+import { makeProject } from "../../test/fixtures";
 import { pickCraftHero, stockLevel } from "./hero";
 
-const row = (name: string, qty: number) => makeStock({ qty, item: makeItem({ name }) });
+const project = (name: string, material_count: number, shortage_count: number) =>
+  makeProject({ id: name, name, material_count, shortage_count, materials: [] });
 
 describe("stockLevel", () => {
   it.each([
@@ -17,17 +18,35 @@ describe("stockLevel", () => {
 });
 
 describe("pickCraftHero", () => {
-  it("has nothing to buy when nothing is short", () => {
-    expect(pickCraftHero([row("Бисер", 9)])).toMatchObject({ count: 0, mood: "calm", title: "Докупать нечего" });
+  it("leads to the only project that lacks materials", () => {
+    expect(pickCraftHero([project("Серьги", 4, 3), project("Колье", 2, 0)])).toMatchObject({
+      mood: "worry",
+      fill: 0.25,
+      title: "Докупить 3 материала",
+      text: "Для проекта «Серьги»",
+      target: { kind: "project", id: "Серьги" },
+    });
   });
 
-  it("names what is out before what is low", () => {
-    const hero = pickCraftHero([row("Мононить", 3), row("Бисер", 0)]);
-    expect(hero).toMatchObject({ count: 2, fill: 0, title: "Докупить 2 материала", text: "Бисер и Мононить" });
+  it("counts the projects when several lack materials", () => {
+    expect(pickCraftHero([project("А", 1, 1), project("Б", 2, 1), project("В", 1, 1)])).toMatchObject({
+      title: "Докупить для 3 проектов",
+      text: "«А», «Б» и ещё 1",
+      target: { kind: "projects" },
+    });
   });
 
-  it("counts the rest beyond two names", () => {
-    const hero = pickCraftHero([row("А", 1), row("Б", 2), row("В", 3), row("Г", 4), row("Д", 5)]);
-    expect(hero).toMatchObject({ title: "Докупить 5 материалов", text: "А, Б и ещё 3", fill: 0.35 });
+  it("has nothing to buy when every project is covered", () => {
+    expect(pickCraftHero([project("Серьги", 2, 0)])).toMatchObject({
+      title: "Докупать нечего",
+      text: "Проекту «Серьги» всего хватает",
+      target: null,
+    });
+    expect(pickCraftHero([project("А", 2, 0), project("Б", 1, 0)]).text).toBe("2 проектам всего хватает");
+  });
+
+  it("does not call an empty plan complete", () => {
+    expect(pickCraftHero([])).toMatchObject({ title: "Что мастерим?", target: { kind: "projects" } });
+    expect(pickCraftHero([project("Серьги", 0, 0)])).toMatchObject({ title: "Материалы не выбраны" });
   });
 });

@@ -134,13 +134,53 @@ html:root .kb-hero .food-day[aria-pressed="true"] {
   border-top: 1px solid var(--kb-line);
 }
 
+/* The tile itself holds the padding, so the hover fills the whole row. */
 .food-sheet .food-slot {
-  padding: 6px 12px 6px 20px;
+  gap: 0;
+  padding: 0;
 }
 
 .food-sheet .food-tile {
-  padding: 4px 0;
+  position: relative;
+  box-sizing: border-box;
+  min-height: 72px;
+  padding: 10px 12px 10px 20px;
   gap: 14px;
+}
+
+/* A press anywhere on the row opens the dish; the controls lie above. */
+.food-sheet .food-tile__body::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.food-sheet .food-tile > :not(.food-tile__body, .food-tile__done) {
+  position: relative;
+  z-index: 1;
+}
+
+.food-sheet .food-slot__comments {
+  margin: 0;
+  padding: 0 20px 12px;
+}
+
+.food-swipe__next {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: var(--kb-at);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
 }
 
 .food-sheet .food-tile__thumb,
@@ -183,7 +223,7 @@ html:root .kb-hero .food-day[aria-pressed="true"] {
 }
 
 .food-sheet .food-snackrow {
-  margin: 0 20px;
+  margin: 12px 20px 4px;
   width: auto;
   min-height: 48px;
   font-size: 15px;

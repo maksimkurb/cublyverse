@@ -243,8 +243,12 @@ func TestProjectMaterialsShortageAndIsolation(t *testing.T) {
 		t.Fatalf("SetProjectMaterial thread: %v", err)
 	}
 	project, err = e.craft.GetProject(ctx, user, ws.ID, project.ID)
-	if err != nil || project.MaterialCount != 2 {
+	if err != nil || project.MaterialCount != 2 || project.ShortageCount != 1 {
 		t.Fatalf("GetProject = %+v, %v", project, err)
+	}
+	listed, err := e.craft.ListProjects(ctx, user, ws.ID)
+	if err != nil || len(listed) != 1 || listed[0].MaterialCount != 2 || listed[0].ShortageCount != 1 {
+		t.Fatalf("ListProjects = %+v, %v; want one short material of two", listed, err)
 	}
 	beadMaterial := findMaterial(t, project, beads.ID)
 	if beadMaterial.Shortage != 6 || beadMaterial.QtyUsed != 0 {

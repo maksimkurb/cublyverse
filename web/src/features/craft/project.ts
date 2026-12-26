@@ -1,4 +1,4 @@
-import type { ProjectMaterial } from "../../api/client";
+import type { Project, ProjectMaterial } from "../../api/client";
 import { formatQty } from "./format";
 
 /** Quantity with a unit, for example «20 шт». */
@@ -43,6 +43,14 @@ export function materialsCountLabel(count: number): string {
     return `${count} материала`;
   }
   return `${count} материалов`;
+}
+
+/** What the project still lacks; empty while nothing is planned. */
+export function needsLabel(project: Pick<Project, "material_count" | "shortage_count">): string {
+  if (project.material_count === 0) {
+    return "";
+  }
+  return project.shortage_count > 0 ? `докупить ${project.shortage_count}` : "докупать нечего";
 }
 
 /** Reports whether at least one material has to be bought. */

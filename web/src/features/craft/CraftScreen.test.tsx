@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { makeCategory, makeItem, makeStock, makeWorkspace } from "../../test/fixtures";
+import { makeCategory, makeItem, makeProject, makeStock, makeWorkspace } from "../../test/fixtures";
 import { renderWithHost } from "../../test/render";
 import CraftScreen from "./CraftScreen";
 import {
@@ -16,6 +16,8 @@ import {
   useRemoveCraftStock,
   useSetCraftStock,
   useUpdateCraftStockMeta,
+  useProject,
+  useProjects,
   useWishes,
 } from "./data";
 
@@ -47,6 +49,10 @@ vi.mock("./data", async (importOriginal) => {
     useUpdateCraftStockMeta: vi.fn(),
     useRemoveCraftStock: vi.fn(),
     useLinkCraftItem: vi.fn(),
+    useProject: vi.fn(),
+    useProjects: vi.fn(),
+    useRemoveProjectMaterial: () => ({ mutateAsync: vi.fn() }),
+    useShortageToWishlist: () => ({ mutateAsync: vi.fn(), isPending: false }),
     useWishes: vi.fn(),
   };
 });
@@ -82,6 +88,7 @@ function mutation(result: unknown = undefined): MutationStub {
 beforeEach(() => {
   window.history.replaceState(null, "", "/app/craft");
   vi.clearAllMocks();
+  vi.mocked(useProjects).mockReturnValue(queryResult({ data: [] }));
   vi.mocked(useWishes).mockReturnValue(queryResult({ data: [] }));
   referenceMock.mockReturnValue(
     queryResult({
@@ -283,14 +290,23 @@ describe("CraftScreen", () => {
     expect(screen.getByRole("button", { name: "Добавить в закупки" })).toBeInTheDocument();
   });
 
-  it("leads from the hero to the positions that run low", () => {
+  it("leads from the hero to the project that lacks materials", () => {
+    vi.mocked(useProjects).mockReturnValue(queryResult({ data: [makeProject({ material_count: 3, shortage_count: 2, materials: [] })] }));
+    vi.mocked(useProject).mockReturnValue(queryResult({ data: makeProject({ material_count: 3, shortage_count: 2 }) }));
+
+    renderWithHost(<CraftScreen />);
+    expect(screen.getByRole("heading", { name: "Докупить 2 материала" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Открыть проект" }));
+
+    expect(screen.getByRole("heading", { name: "Серьги «Майорка»" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Недостающее в закупки (2)" })).toBeInTheDocument();
+  });
+
+  it("does not ask to buy what merely runs low", () => {
     inventoryMock.mockReturnValue(queryResult({ data: [makeStock({ qty: 0 })] }));
 
     renderWithHost(<CraftScreen />);
-    fireEvent.click(screen.getByRole("button", { name: "Каталог" }));
-    fireEvent.click(screen.getByRole("button", { name: "Показать позиции" }));
 
-    expect(screen.getByRole("switch", { name: /Только малое количество/ })).toBeChecked();
-    expect(screen.getByRole("list", { name: "Запасы" })).toHaveTextContent("нет");
+    expect(screen.queryByText(/Докупить/)).not.toBeInTheDocument();
   });
 });

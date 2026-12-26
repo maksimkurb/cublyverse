@@ -217,6 +217,7 @@ export function makeProject(overrides: Partial<Project> = {}): Project {
     notes: "Подарок на день рождения",
     created_at: "2026-01-15T09:30:00Z",
     material_count: 1,
+    shortage_count: 1,
     materials: [makeMaterial()],
     ...overrides,
   };

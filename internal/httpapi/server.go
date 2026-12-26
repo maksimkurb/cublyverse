@@ -18,6 +18,7 @@ import (
 	"github.com/maksimkurb/cublyverse/internal/features/craft"
 	"github.com/maksimkurb/cublyverse/internal/features/food"
 	"github.com/maksimkurb/cublyverse/internal/features/reminders"
+	"github.com/maksimkurb/cublyverse/internal/features/todo"
 	"github.com/maksimkurb/cublyverse/internal/httpapi/gen"
 	"github.com/maksimkurb/cublyverse/internal/imageproxy"
 	"github.com/maksimkurb/cublyverse/internal/oauthserver"
@@ -338,6 +339,8 @@ type Deps struct {
 	// Reminders serves the reminders feature. Without it the reminders
 	// operations answer 500: it is always wired by internal/app.
 	Reminders reminders.API
+	// Todo serves the to-do lists. It is always wired by internal/app.
+	Todo *todo.Service
 	// MCP serves the Model Context Protocol endpoint at /mcp. It performs its
 	// own personal access token authentication, so it is mounted outside the
 	// session middleware.

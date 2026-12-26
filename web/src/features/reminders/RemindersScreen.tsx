@@ -13,11 +13,12 @@ import { Kubi } from "../../ui/kubi/Kubi";
 import { kubiReact } from "../../ui/kubi/motion";
 import { SpaceButton, SpaceState } from "../workspaces/SpaceBar";
 import { useAnyVoiceAvailable } from "../food/livekit";
-import { useCurrentWorkspace } from "../workspaces/selection";
+import { useCurrentWorkspace, type CurrentWorkspace } from "../workspaces/selection";
 import { ReminderEditor } from "./ReminderEditor";
 import { useCompleteReminder, useRemindersQuery, useSetReminderEnabled } from "./data";
 import { reminderScheduleLine, reminderStatusLine } from "./format";
 import { archiveLine, groupReminders, isArchived, momentLabel, pickHero, shortSchedule, sortArchive } from "./hero";
+import { TodoPanel } from "./TodoPanel";
 import { reminderLocalTime } from "./zone";
 
 import "../../ui/rows.css";
@@ -33,18 +34,47 @@ const FILTERS: ReadonlyArray<{ value: Filter; label: string }> = [
   { value: "once", label: "Один раз" },
 ];
 
-/** Reminders screen: one main thing in the hero, then every reminder by day. */
+type Tab = "reminders" | "lists";
+
+const TABS: ReadonlyArray<{ value: Tab; label: string }> = [
+  { value: "reminders", label: "Напоминания" },
+  { value: "lists", label: "Списки дел" },
+];
+
+/** The section has two tabs: reminders of a space and personal to-do lists. */
 export default function RemindersScreen() {
-  const host = useHost();
   const { user } = useAuth();
   usePageTitle("Напоминания");
-
   const space = useCurrentWorkspace("reminders");
   const spaceId = space.current?.id ?? "";
   const voiceAvailable = useAnyVoiceAvailable();
   useRegisterVoiceFab(
     spaceId ? { workspaceId: spaceId, screen: "reminders", week: "", available: voiceAvailable } : null,
   );
+  const tab: Tab = useQueryParam("tab") === "lists" ? "lists" : "reminders";
+  const tabs = (
+    <Segmented
+      label="Раздел"
+      value={tab}
+      options={TABS}
+      onChange={(next) => setQueryParam("tab", next === "lists" ? next : null, true)}
+    />
+  );
+  return (
+    <div className="page page--reminders">
+      {tab === "lists" ? (
+        <TodoPanel tabs={tabs} currentUserId={user.id} />
+      ) : (
+        <RemindersPanel tabs={tabs} space={space} currentUserId={user.id} />
+      )}
+    </div>
+  );
+}
+
+/** Reminders: one main thing in the hero, then every reminder by day. */
+function RemindersPanel({ tabs, space, currentUserId }: { tabs: ReactNode; space: CurrentWorkspace; currentUserId: string }) {
+  const host = useHost();
+  const spaceId = space.current?.id ?? "";
   const query = useRemindersQuery(spaceId);
   const update = useSetReminderEnabled();
   const complete = useCompleteReminder();
@@ -218,7 +248,7 @@ export default function RemindersScreen() {
   }
 
   return (
-    <div className="page page--reminders">
+    <>
       <HeroHeader
         title="Напоминания"
         shortTitle={loaded && hero.reminderId ? hero.title : "Напоминания"}
@@ -236,6 +266,7 @@ export default function RemindersScreen() {
         }
       >
         <div ref={sheetRef} className="rem-top" />
+        {!archiveOpen && tabs}
         <SpaceState app="reminders" space={space} />
 
         {spaceId && query.isPending && (
@@ -304,12 +335,12 @@ export default function RemindersScreen() {
           mode={editor.mode}
           reminder={editor.mode === "edit" ? editor.reminder : undefined}
           spaceId={spaceId}
-          currentUserId={user.id}
+          currentUserId={currentUserId}
           onClose={() => setEditor(null)}
           onFinished={() => setEditor(null)}
         />
       )}
-    </div>
+    </>
   );
 }
 

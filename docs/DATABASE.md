@@ -83,6 +83,7 @@ cublyverse migrate status
 | 00053 | `00053_food_dinner_to_lunch.sql` | «Покушать», «ужин доедаем на обед»: `food_prefs.dinner_to_lunch boolean NOT NULL DEFAULT false`. Включённый признак оставляет порцию приготовленного ужина на обед следующего дня той же недели при сборке недели и при ручной постановке ужина. Down удаляет колонку. |
 | 00054 | `00054_food_timers.sql` | «Покушать», кухонные таймеры на сервере: `food_timers` (подпись, длительность, `ends_at`, `fired_at`, `cancelled_at`; кто поставил — `user_id`), `food_timer_phones` (телефон участника: notify-сервис Home Assistant и платформа `android`/`ios`), `food_timer_speakers` (колонки пространства для объявления). Down удаляет все три таблицы. |
 | 00055 | `00055_food_timer_speaker_id.sql` | «Покушать»: `food_timers.speaker_timer_id` — id таймера в списке таймеров колонки (Home Assistant). Down удаляет колонку. |
+| 00056 | `00056_todo_lists.sql` | «Напоминания», списки дел: `todo_lists` (владелец `owner_id`, название), `todo_list_members` (все, у кого есть доступ, вместе с владельцем), `todo_items` (текст, кто добавил, `done_at` и `done_by`). Доступ выдаётся на список, а не на пространство. Down удаляет таблицы. |
 
 Нумерация не переиспользуется: следующая миграция — `00052_<тема>.sql`.
 `make check` сверяет, что каждый файл из `internal/store/migrations/*.sql`

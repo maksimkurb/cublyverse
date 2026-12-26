@@ -24,6 +24,7 @@ import (
 	"github.com/maksimkurb/cublyverse/internal/features/food/receipt"
 	"github.com/maksimkurb/cublyverse/internal/features/food/urlimport"
 	"github.com/maksimkurb/cublyverse/internal/features/reminders"
+	"github.com/maksimkurb/cublyverse/internal/features/todo"
 	"github.com/maksimkurb/cublyverse/internal/homeassistant"
 	"github.com/maksimkurb/cublyverse/internal/httpapi"
 	"github.com/maksimkurb/cublyverse/internal/imageproxy"
@@ -242,6 +243,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 		Auth:         authService,
 		AuthPages:    authService.Handler(),
 		Reminders:    reminderService,
+		Todo:         todo.New(st, delivery, webAppURL, logger),
 		Workspaces:   workspaces,
 		Craft:        craftService,
 		Food:         foodService,

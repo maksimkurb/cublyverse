@@ -7,6 +7,7 @@ import type {
   Project,
   ProjectMaterial,
   Reminder,
+  TodoList,
   Wish,
   WishLink,
   Workspace,
@@ -221,4 +222,9 @@ export function makeProject(overrides: Partial<Project> = {}): Project {
     materials: [makeMaterial()],
     ...overrides,
   };
+}
+
+/** An own empty to-do list. */
+export function makeTodoList(overrides: Partial<TodoList> = {}): TodoList {
+  return { id: "list-1", title: "Дача", is_owner: true, members: [], items: [], created_at: "2026-01-15T09:30:00Z", ...overrides };
 }

@@ -78,8 +78,9 @@
   border-radius: 0;
   background: none;
   box-shadow: none;
-  padding-left: 20px;
-  padding-right: 20px;
+  margin: 0 20px;
+  padding-left: 0;
+  padding-right: 0;
 }
 
 .craft-sheet li:last-child > .card,
@@ -155,4 +156,12 @@
 .project-card__short {
   color: var(--kb-warn);
   font-weight: 600;
+}
+
+.craft-sheet .project-card__open {
+  padding: 12px 0;
+}
+
+.project-detail {
+  scroll-margin-top: calc(56px + env(safe-area-inset-top));
 }

@@ -401,7 +401,9 @@ html:root .kb-hero .food-day[aria-pressed="true"] {
 
 .food-recipeview__sheet .food-dock {
   bottom: calc(var(--kb-nav-h) + var(--kb-ask-h) - 1px);
-  background: linear-gradient(transparent, var(--kb-bg) 30%);
+  margin-inline: -20px;
+  padding: 10px 20px;
+  background: var(--kb-bg);
 }
 
 @media (min-width: 860px) {
@@ -543,6 +545,46 @@ html:root .kb-hero .food-day[aria-pressed="true"] {
   white-space: normal;
 }
 
+.food-shop__name > b {
+  font-weight: inherit;
+}
+
+/* Notes start under the name, not under the checkbox. */
+.food-sheet .food-shop__manual {
+  padding-left: 34px;
+}
+
+/* On a phone the amount goes to its own line, the name keeps the width. */
+@media (max-width: 559px) {
+  .food-sheet .food-shop__row--single {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto 44px;
+    gap: 0;
+  }
+
+  .food-sheet .food-shop__row--single .food-shop__content {
+    display: contents;
+  }
+
+  .food-sheet .food-shop__row--single .food-shop__main {
+    grid-area: 1 / 1 / 2 / 3;
+    min-height: 44px;
+  }
+
+  .food-sheet .food-shop__row--single .food-shop__edit {
+    grid-area: 1 / 3;
+  }
+
+  .food-sheet .food-shop__row--single .food-shop__manual {
+    grid-area: 2 / 1;
+    align-self: center;
+  }
+
+  .food-sheet .food-shop__row--single .food-shop__stepper {
+    grid-area: 2 / 2 / 3 / 4;
+  }
+}
+
 /* The stepper keeps its button height when the row wraps to several lines. */
 .food-sheet .food-shop__stepper--full {
   align-self: center;
@@ -559,4 +601,13 @@ html:root .kb-hero .food-day[aria-pressed="true"] {
   .food-recipeview .food-nut {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
+}
+
+/* The source of a recipe opens another site. */
+.food-recipeview .food-card__meta a {
+  display: inline-block;
+  padding: 12px 0;
+  margin: -12px 0;
+  color: var(--kb-at);
+  font-weight: 600;
 }

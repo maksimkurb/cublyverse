@@ -8,25 +8,28 @@ const entry = (overrides: Partial<FoodPlanEntry>) =>
 
 describe("pickWeekHero", () => {
   it("offers to build an empty week", () => {
-    expect(pickWeekHero([], "2026-12-26", true)).toMatchObject({ empty: true, title: "Неделя пустая" });
+    expect(pickWeekHero([], "2026-12-26", "2026-12-26")).toMatchObject({ empty: true, title: "Неделя пустая" });
   });
 
   it("takes the earliest meal of today still planned", () => {
     const hero = pickWeekHero(
       [entry({ slot: "dinner" }), entry({ slot: "lunch", title: "Щи" }), entry({ slot: "breakfast", status: "cooked" })],
       "2026-12-26",
-      true,
+      "2026-12-26",
     );
     expect(hero).toMatchObject({ title: "Щи на обед", text: "4 порции", mood: "cook" });
   });
 
   it("is glad when today is done and calm when nothing was planned", () => {
-    expect(pickWeekHero([entry({ status: "cooked" })], "2026-12-26", true).mood).toBe("glad");
-    expect(pickWeekHero([entry({ day: "2026-12-27" })], "2026-12-26", true).title).toBe("Сегодня без готовки");
+    expect(pickWeekHero([entry({ status: "cooked" })], "2026-12-26", "2026-12-26").mood).toBe("glad");
+    expect(pickWeekHero([entry({ day: "2026-12-27" })], "2026-12-26", "2026-12-26").title).toBe("Сегодня без готовки");
   });
 
-  it("only counts the dishes of another week", () => {
-    expect(pickWeekHero([entry({})], "2026-12-26", false)).toMatchObject({ entry: null, title: "1 блюдо в плане" });
+  it("describes the shown day, not today", () => {
+    const entries = [entry({}), entry({ day: "2026-12-28", title: "Плов" }), entry({ day: "2026-12-29", status: "cooked" })];
+    expect(pickWeekHero(entries, "2026-12-28", "2026-12-26").title).toBe("Плов на ужин");
+    expect(pickWeekHero(entries, "2026-12-29", "2026-12-26").title).toBe("На этот день всё");
+    expect(pickWeekHero(entries, "2026-12-30", "2026-12-26").title).toBe("День без готовки");
   });
 });
 

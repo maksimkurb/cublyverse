@@ -367,7 +367,7 @@ ul {
   justify-content: center;
   width: 24px;
   height: 24px;
-  border: var(--border);
+  border: 1.5px solid var(--kb-edge);
   border-radius: 8px;
   background: var(--surface);
   color: var(--accent-text);
@@ -2085,10 +2085,6 @@ a.wish-link:focus-visible {
   gap: 10px;
 }
 
-.food-day[aria-pressed="true"] .food-day__dot {
-  background: var(--accent);
-}
-
 .food-slot {
   display: flex;
   flex-direction: column;
@@ -2258,9 +2254,8 @@ a.wish-link:focus-visible {
   display: flex;
   align-items: center;
   gap: 6px;
-  overflow-x: auto;
-  padding-bottom: 2px;
-  scrollbar-width: thin;
+  overflow: auto hidden;
+  scrollbar-width: none;
   /* The row scrolls sideways; fade the cut-off edge so it reads as a
      scroller instead of a broken clipped chip. */
   -webkit-mask-image: linear-gradient(to right, black calc(100% - 28px), transparent);
@@ -3084,8 +3079,11 @@ a.wish-link:focus-visible {
   display: none;
 }
 
-.food-shop__row--bought .food-shop__name {
+.food-shop__row--bought .food-shop__name > b {
   text-decoration: line-through;
+}
+
+.food-shop__row--bought .food-shop__name {
   color: var(--muted);
 }
 
@@ -4286,9 +4284,8 @@ body {
 
 .cv-segmented__item[aria-pressed="true"] {
   border: 0;
-  background: var(--surface);
-  box-shadow: 0 1px 2px rgb(0 0 0 / 8%);
-  color: var(--text);
+  background: var(--kb-ink);
+  color: var(--kb-bg);
   font-weight: 700;
 }
 
@@ -4583,10 +4580,6 @@ body {
 
 .food-day[data-today="true"] .food-day__weekday {
   color: var(--accent-ink);
-}
-
-.food-day[data-today="true"] .food-day__dot {
-  background: var(--accent-ink);
 }
 
 /* Meals stay a vertical list of compact rows, like the original: breakfast,
@@ -5063,7 +5056,7 @@ body {
 
 .food-addrow--find:has(> .food-find__search :focus) > .cv-combo,
 .food-addrow--find:has(> .cv-combo :focus) > .food-find__search {
-  flex: 0 0 40px;
+  flex: 0 0 44px;
   overflow: hidden;
 }
 
@@ -5092,6 +5085,27 @@ body {
 
 .food-addrow--find:has(> .cv-combo :focus) > .food-find__search .cv-input {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238a8a8a' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E");
+}
+
+/* A phone has no room for two placeholders: search waits as its icon until it
+   is tapped or holds a query. */
+@media (max-width: 559px) {
+  .food-addrow--find > .food-find__search:not(:focus-within):has(:placeholder-shown) {
+    flex: 0 0 44px;
+    overflow: hidden;
+  }
+
+  .food-addrow--find > .food-find__search:not(:focus-within) .cv-input:placeholder-shown {
+    padding: 0;
+    background-position: center;
+    background-repeat: no-repeat;
+    background-size: 18px;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238a8a8a' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E");
+  }
+
+  .food-addrow--find > .food-find__search:not(:focus-within) .cv-input::placeholder {
+    color: transparent;
+  }
 }
 
 .cv-chat {
@@ -5317,8 +5331,7 @@ body {
 .cv-chat__empty .cv-chat__hint {
   margin: 0;
   font-size: 13px;
-  color: var(--muted, var(--text));
-  opacity: 0.7;
+  color: var(--muted);
 }
 
 .cv-chat__viewport {
@@ -5329,15 +5342,15 @@ body {
 .cv-chat__composer {
   flex-wrap: wrap;
   align-items: center;
-  padding: 12px 12px 10px 16px;
+  padding: 4px 12px 10px 16px;
   border-radius: 20px;
   row-gap: 4px;
 }
 
 .cv-chat__composer .cv-chat__input {
   flex: 1 0 100%;
-  min-height: 28px;
-  padding: 2px 0 8px;
+  min-height: 44px;
+  padding: 10px 0;
   font-size: 16px;
 }
 
@@ -5752,7 +5765,7 @@ body {
   font: inherit;
   color: inherit;
   background: transparent;
-  border: 1px solid currentColor;
+  border: 1px solid var(--line);
   border-radius: 10px;
   padding: 0 10px;
 }

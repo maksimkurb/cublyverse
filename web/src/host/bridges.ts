@@ -111,7 +111,6 @@ export function createBrowserBridge(win: HostWindow, kind: "browser" | "matrix" 
     initData: "",
     init() {
       setDocumentTheme(win, theme);
-      win.document?.documentElement.style.setProperty("color-scheme", theme);
     },
     onThemeChange(listener) {
       listeners.add(listener);

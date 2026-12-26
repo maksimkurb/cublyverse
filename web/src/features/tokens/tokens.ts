@@ -29,12 +29,12 @@ export const SCOPE_OPTIONS: ScopeOption[] = [
   },
   {
     value: "craft:read",
-    label: "Чтение «Бусинок»",
+    label: "Чтение «Склада»",
     description: "Смотреть каталог, запасы, закупки и проекты складов",
   },
   {
     value: "craft:write",
-    label: "Изменение «Бусинок»",
+    label: "Изменение «Склада»",
     description: "Менять запасы, каталог, закупки и проекты складов",
   },
   {

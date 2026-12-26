@@ -1,5 +1,6 @@
 import { useCallback, useLayoutEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
 
+import { attachHeroSnap } from "./heroSnap";
 import "./HeroHeader.css";
 import "./kubi/tokens.css";
 
@@ -15,10 +16,13 @@ import "./kubi/tokens.css";
  * The visual is positioned inside the sticky strip, not fixed to the screen:
  * the overscroll bounce moves the strip but is not reported to scripts.
  *
+ * A page let go half way scrolls on to one of the two states (heroSnap.ts).
+ *
  * `cover` is the same header for a photo: it fills the whole width (under the
  * strip when nothing stands above it), its lower edge follows the headline and
  * it shrinks up and to the right into the same 44px object. From 640px the
- * photo is a rounded card between the margins, below the strip.
+ * photo is a rounded card between the margins, below the strip. With `fold` it
+ * goes nowhere: it closes to its own middle and the strip keeps its actions.
  */
 
 const STRIP_H = 56;
@@ -59,7 +63,7 @@ export interface HeroHeaderProps {
   title: string;
   /** Short title shown in the strip after the travel. */
   shortTitle?: ReactNode;
-  /** The one main thing: a big Rubik headline. */
+  /** The one main thing: a big Rubik headline. With `cover` and neither headline nor line the photo stands alone. */
   heroTitle?: ReactNode;
   /** One supporting line under the headline. */
   heroText?: ReactNode;
@@ -80,6 +84,8 @@ export interface HeroHeaderProps {
    * `visual` must fill its parent.
    */
   cover?: number;
+  /** The `cover` closes to its middle on scroll instead of travelling to the strip. */
+  fold?: boolean;
   /** Small object at the right of the headline while `cover` shows the photo. */
   aside?: ReactNode;
   /** The big visual on its own centred row above the headline (recipe). */
@@ -108,6 +114,7 @@ export function HeroHeader({
   heroBottom,
   stacked = false,
   cover,
+  fold = false,
   aside,
   className,
   sheetClassName,
@@ -131,6 +138,8 @@ export function HeroHeader({
   const covered = cover !== undefined;
   // Nothing stands above the photo: on a phone it starts at the top edge, under the strip.
   const overlay = covered && !card && (heroTop === undefined || heroTop === null);
+  // The photo says it all: no headline row under it.
+  const bare = covered && heroTitle === undefined && heroText === undefined;
   const slotSize = narrow && !stacked ? Math.round(visualSize * NARROW_SCALE) : visualSize;
 
   useLayoutEffect(() => {
@@ -156,6 +165,9 @@ export function HeroHeader({
       }
     };
 
+    // The scroll that brings the white sheet under the strip.
+    const travelOf = (heroHeight: number, stripHeight: number) => Math.max(120, heroHeight - 24 - stripHeight);
+
     // Geometry is read on every frame: the hero moves when data arrives or the
     // text wraps, and reading rects before writing transforms costs no reflow.
     const draw = () => {
@@ -166,7 +178,7 @@ export function HeroHeader({
       const slotRect = slot.getBoundingClientRect();
       const stripHeight = stripRect && stripRect.height > 0 ? stripRect.height : STRIP_H;
       const heroHeight = heroRect ? heroRect.bottom - wrapRect.top : 0;
-      const travel = Math.max(120, heroHeight - 24 - stripHeight);
+      const travel = travelOf(heroHeight, stripHeight);
       // Measured from the wrapper, so a header lower on the page works too.
       const progress = clamp01(-wrapRect.top / travel);
       const reduced = reducedQuery?.matches ?? false;
@@ -183,9 +195,27 @@ export function HeroHeader({
         if (W === 0 || H === 0) {
           return;
         }
+        const scrolled = Math.max(0, -wrapRect.top);
+        if (fold) {
+          // The lower edge follows the finger, the upper one comes down to it
+          // and both meet under the strip; the middle of the photo stays put.
+          const stripBottom = originY + stripHeight;
+          const q = clamp01(scrolled / Math.max(1, slotRect.top + H + scrolled - stripBottom));
+          // Reduced motion: the photo scrolls away under the strip like the rest.
+          const cutTop = reduced ? Math.max(0, stripBottom - slotRect.top) : (H * q) / 2;
+          const cutBottom = reduced ? 0 : cutTop;
+          const y = reduced ? slotRect.top : slotRect.bottom - H + cutBottom;
+          fly.style.width = `${W}px`;
+          fly.style.height = `${H}px`;
+          fly.style.transform = `translate3d(${slotRect.left - originX}px, ${y - originY}px, 0)`;
+          fly.style.clipPath = `inset(${Math.min(cutTop, H)}px 0 ${cutBottom}px round ${card ? CARD_RADIUS : 0}px)`;
+          fly.style.visibility = q === 1 ? "hidden" : "visible";
+          show(titleRef.current, 1 - clamp01((q - 0.7) / 0.12));
+          show(shortRef.current, clamp01((q - 0.84) / 0.16));
+          return;
+        }
         // The photo loses height at the speed of the finger, so its lower edge
         // stays on the headline until it docks.
-        const scrolled = Math.max(0, -wrapRect.top);
         const bottom0 = slotRect.top + H + scrolled;
         const linear = clamp01(scrolled / Math.max(1, bottom0 - y1 - MINI));
         const q = reduced ? (linear >= 1 ? 1 : 0) : linear;
@@ -237,12 +267,29 @@ export function HeroHeader({
       }
     };
 
+    const measure = () => {
+      const heroRect = heroRef.current?.getBoundingClientRect();
+      if (!heroRect || heroRect.height === 0) {
+        return null;
+      }
+      const top = wrap.getBoundingClientRect().top;
+      const heroHeight = heroRect.bottom - top;
+      return {
+        scrolled: -top,
+        travel: travelOf(heroHeight, stripRef.current?.offsetHeight || STRIP_H),
+        reach: document.documentElement.scrollHeight - window.innerHeight - window.scrollY - top,
+        fits: heroHeight <= window.innerHeight,
+      };
+    };
+
     draw();
+    const detachSnap = attachHeroSnap(measure, () => reducedQuery?.matches ?? false);
     window.addEventListener("scroll", onScroll, { passive: true });
     window.addEventListener("resize", onScroll);
     const observer = typeof ResizeObserver === "function" ? new ResizeObserver(onScroll) : null;
     observer?.observe(wrap);
     return () => {
+      detachSnap();
       window.removeEventListener("scroll", onScroll);
       window.removeEventListener("resize", onScroll);
       observer?.disconnect();
@@ -250,14 +297,14 @@ export function HeroHeader({
         cancelAnimationFrame(frame);
       }
     };
-  }, [power, visualSize, slotSize, wide, covered, overlay, card]);
+  }, [power, visualSize, slotSize, wide, covered, overlay, card, bare, fold]);
 
   // New content moves the slot without resizing the wrapper.
   useLayoutEffect(() => {
     drawRef.current();
   });
 
-  const wrapClass = ["kb-hero-wrap", covered && "kb-hero-wrap--cover", overlay && "kb-hero-wrap--overlay", className];
+  const wrapClass = ["kb-hero-wrap", covered && "kb-hero-wrap--cover", bare && "kb-hero-wrap--bare", fold && "kb-hero-wrap--fold", overlay && "kb-hero-wrap--overlay", className];
   const fly = !wide && (
     // The key resets the inline geometry when the photo arrives or goes away.
     <div key={covered ? "cover" : "fly"} ref={flyRef} className="kb-fly" style={covered ? undefined : { width: visualSize }}>
@@ -290,7 +337,7 @@ export function HeroHeader({
             {wide && visual}
           </div>
         )}
-        <div className="kb-hero__row">
+        {!bare && <div className="kb-hero__row">
           <div ref={textRef} className="kb-hero__text">
             {heroTitle !== undefined && <h2 className="kb-hero__title">{heroTitle}</h2>}
             {heroText !== undefined && <p className="kb-hero__line">{heroText}</p>}
@@ -302,7 +349,7 @@ export function HeroHeader({
               {wide && visual}
             </div>
           )}
-        </div>
+        </div>}
         {actions !== undefined && actions !== null && <div className="kb-hero__actions">{actions}</div>}
         {heroBottom}
       </div>

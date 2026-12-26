@@ -296,6 +296,15 @@ html:root[data-theme="dark"] .kb-btn--white {
   margin-top: calc(-58px - var(--safe-top));
 }
 
+.kb-hero-wrap--bare .kb-hero__cover {
+  margin-bottom: 0;
+}
+
+/* The strip actions stay: the short title leaves them room. */
+.kb-hero-wrap--fold .kb-strip__short {
+  right: 190px;
+}
+
 .kb-hero-wrap--cover .kb-hero__text {
   min-height: 0;
 }

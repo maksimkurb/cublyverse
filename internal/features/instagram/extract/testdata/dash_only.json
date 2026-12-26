@@ -1,0 +1,4 @@
+{"channel": "invented.author", "formats": [
+  {"format_id": "dash-1v", "ext": "mp4", "url": "https://v.cdn.fbcdn.net/dv.mp4", "acodec": "none"},
+  {"format_id": "dash-1a", "ext": "m4a", "url": "https://v.cdn.fbcdn.net/da.m4a"}
+]}

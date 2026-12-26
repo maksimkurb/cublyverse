@@ -1,0 +1,6 @@
+{"_type": "playlist", "id": "BBBBBBB", "entries": [
+  {"channel": "invented.author", "formats": []},
+  {"channel": "invented.author", "formats": [{"format_id": "0", "ext": "mp4", "url": "https://v.cdn.fbcdn.net/two.mp4"}]},
+  {"channel": "invented.author"},
+  {"channel": "invented.author", "formats": [{"format_id": "0", "ext": "mp4", "url": "https://v.cdn.fbcdn.net/four.mp4"}]}
+]}

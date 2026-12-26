@@ -40,7 +40,7 @@ import { browserTimeZone, currentMonday, dayHeading, formatNum, leftoverLabel, m
 import { CookScreen } from "./CookScreen";
 import { cookStepMarks, splitAnnotated } from "./cook";
 import { OwnRecipeForm } from "./OwnRecipeForm";
-import { isPhotoPlaceholder, Lightbox, Photo } from "../../ui/photo";
+import { CoverPhoto, isPhotoPlaceholder, Lightbox, Photo, useCoverPhoto } from "../../ui/photo";
 import { HeroHeader } from "../../ui/HeroHeader";
 import { DishArt, dishKindOf } from "../../ui/kubi/Dish";
 import { FillCube, Kubi } from "../../ui/kubi/Kubi";
@@ -572,6 +572,7 @@ export function RecipeCardContent({
   const removeRecipe = useDeleteFoodRecipe();
 
   const data = card.data;
+  const photo = useCoverPhoto(data?.image_proxy_url, 0.6, 1);
   const isInitial = currentId === recipeId;
 
   useEffect(() => {
@@ -1018,6 +1019,7 @@ export function RecipeCardContent({
       </>
     );
   }
+  const hasPhoto = photo.usable;
   const remark = recipeRemark(data.ingredients);
   const time = data.total_min !== null && data.total_min !== undefined ? `${formatNum(data.total_min)} мин` : null;
   return (
@@ -1036,16 +1038,17 @@ export function RecipeCardContent({
           <IconStar fill={data.favorite ? "currentColor" : "none"} />
         </button>
       }
-      stacked
+      stacked={!hasPhoto}
+      cover={hasPhoto ? photo.ratio : undefined}
       visualSize={172}
       visual={
-        <div className="kb-plate food-plate">
-          {isPhotoPlaceholder(data.image_proxy_url) ? (
+        hasPhoto ? (
+          <CoverPhoto photo={photo} alt={data.title} zoom />
+        ) : (
+          <div className="kb-plate food-plate">
             <DishArt kind={dishKindOf(data.dish_type)} size={172} />
-          ) : (
-            <RecipePhoto url={data.image_proxy_url} title={data.title} />
-          )}
-        </div>
+          </div>
+        )
       }
       heroTitle={data.title}
       heroText={

@@ -23,4 +23,25 @@ describe("HeroHeader", () => {
     expect(screen.getByText("строки")).toBeInTheDocument();
     expect(screen.getByRole("img", { name: "Куби ждёт" })).toBeInTheDocument();
   });
+
+  it("puts a full-width photo under the strip buttons instead of the round visual", () => {
+    const { container } = render(
+      <HeroHeader title="Рецепт" heroTitle="Борщ" cover={0.75} visual={<img src="/a.jpg" alt="Борщ" />} back={<button type="button">Назад</button>}>
+        <p>строки</p>
+      </HeroHeader>,
+    );
+    expect(container.querySelector(".kb-hero-wrap")).toHaveClass("kb-hero-wrap--cover", "kb-hero-wrap--overlay");
+    expect(container.querySelector(".kb-strip")).toContainElement(screen.getByRole("img", { name: "Борщ" }));
+    expect(container.querySelector(".kb-hero__slot")).toBeNull();
+  });
+
+  it("keeps the photo below what stands above the headline", () => {
+    const { container } = render(
+      <HeroHeader title="Неделя" heroTitle="Борщ" cover={0.5} heroTop={<p>дни</p>} aside={<span>Куби</span>} visual={<img src="/a.jpg" alt="" />}>
+        <p>строки</p>
+      </HeroHeader>,
+    );
+    expect(container.querySelector(".kb-hero-wrap")).not.toHaveClass("kb-hero-wrap--overlay");
+    expect(screen.getByText("Куби")).toBeInTheDocument();
+  });
 });

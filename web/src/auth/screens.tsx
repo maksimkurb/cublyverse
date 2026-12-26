@@ -1,21 +1,34 @@
 import type { ReactNode } from "react";
 
-import { Button } from "../ui/controls";
-import { Logo } from "../ui/icons";
+import { HeroButton } from "../ui/HeroHeader";
+import { Kubi, type KubiMood } from "../ui/kubi/Kubi";
+import "./gate.css";
 
-/** The dark full-screen frame of every page shown before the app opens. */
-function Gate({ title, children, action }: { title?: string; children: ReactNode; action?: ReactNode }) {
+/** The full-screen frame of every page shown before the app opens. */
+function Gate({
+  mood,
+  fill,
+  title,
+  children,
+  action,
+}: {
+  mood: KubiMood;
+  fill: number;
+  title?: string;
+  children: ReactNode;
+  action?: ReactNode;
+}) {
   return (
     <main className="cv-gate">
-      <div className="cv-gate__brand">
-        <Logo />
+      <div className="cv-gate__head">
+        <Kubi mood={mood} fill={fill} size={168} />
         <span className="cv-wordmark">cublyverse</span>
       </div>
-      <div className="cv-gate__body">
+      <div className="cv-gate__sheet">
         {title && <h1 className="cv-gate__title">{title}</h1>}
         <div className="cv-gate__text">{children}</div>
+        {action && <div className="cv-gate__actions">{action}</div>}
       </div>
-      {action && <div className="cv-gate__actions">{action}</div>}
     </main>
   );
 }
@@ -23,7 +36,7 @@ function Gate({ title, children, action }: { title?: string; children: ReactNode
 /** Shown while the session is being established. */
 export function SignInProgress() {
   return (
-    <Gate>
+    <Gate mood="calm" fill={0.5}>
       <p role="status">Загрузка…</p>
     </Gate>
   );
@@ -36,9 +49,11 @@ export function SignInProgress() {
 export function LoginRequiredScreen() {
   return (
     <Gate
+      mood="wink"
+      fill={1}
       title="Нужно войти"
       action={
-        <a className="cv-btn cv-btn--primary cv-btn--block" href="/auth/login?return_to=/app/">
+        <a className="kb-btn kb-btn--primary" href="/auth/login?return_to=/app/">
           Войти
         </a>
       }
@@ -52,11 +67,13 @@ export function LoginRequiredScreen() {
 export function LinkRequiredScreen({ linkUrl, onOpen }: { linkUrl: string; onOpen: (url: string) => void }) {
   return (
     <Gate
+      mood="talk"
+      fill={0.5}
       title="Нужно привязать аккаунт"
       action={
-        <Button variant="primary" block onClick={() => onOpen(linkUrl)}>
+        <HeroButton onClick={() => onOpen(linkUrl)}>
           Привязать аккаунт
-        </Button>
+        </HeroButton>
       }
     >
       <p>
@@ -70,11 +87,13 @@ export function LinkRequiredScreen({ linkUrl, onOpen }: { linkUrl: string; onOpe
 export function SessionErrorScreen({ message, onRetry }: { message: string; onRetry: () => void }) {
   return (
     <Gate
+      mood="worry"
+      fill={0}
       title="Не удалось открыть приложение"
       action={
-        <Button variant="primary" block onClick={onRetry}>
+        <HeroButton onClick={onRetry}>
           Повторить
-        </Button>
+        </HeroButton>
       }
     >
       <p role="alert">{message}</p>

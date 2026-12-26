@@ -8,7 +8,7 @@ import { IconBack, IconCalendar, IconCheck, IconClose, IconDice, IconSwap, IconT
 import { HeroButton } from "../../ui/HeroHeader";
 import { DishArt } from "../../ui/kubi/Dish";
 import { FillPips, Kubi } from "../../ui/kubi/Kubi";
-import { isPhotoPlaceholder, Lightbox, Photo } from "../../ui/photo";
+import { CoverPhoto, isPhotoPlaceholder, Lightbox, Photo, useCoverPhoto } from "../../ui/photo";
 import { pushToast } from "../../ui/toasts";
 import { plural } from "./units";
 import { FoodChrome, FoodFrame } from "./chrome";
@@ -516,7 +516,7 @@ export function WeekPanel({
           </span>
         )}
         {next}
-        <Menu label={`Действия: ${entry.title}`} items={menuItems(entry)} floating={showAlts} />
+        <Menu label={`Действия: ${entry.title}`} items={menuItems(entry)} />
       </div>
     );
     if (!showAlts) {
@@ -609,6 +609,11 @@ export function WeekPanel({
   const weekIsCurrent = shownWeek === currentMonday(timeZone);
   const hero = pickWeekHero(entries, today, weekIsCurrent);
   const heroEntry = hero.entry;
+  // The photo of the next dish fills the header; cut a little, the meals below matter more.
+  const photo = useCoverPhoto(heroEntry?.photo, 0.5, 0.58);
+  const kubi = (size: number) => (
+    <Kubi app="food" mood={hero.mood} fill={hero.fill} size={size} steam={hero.mood === "cook"} label={hero.kubiLabel} />
+  );
   const liveJob = jobQuery.data?.status === "running" ? jobQuery.data : trackedJob?.status === "running" ? trackedJob : null;
   const generatingMode = liveJob?.mode ?? generateMode ?? (generate.isPending ? entries.length > 0 ? "all" : "empty" : null);
   const generating = generatingMode !== null || liveJob !== null;
@@ -733,7 +738,9 @@ export function WeekPanel({
           heroText={plan.isSuccess ? hero.text : undefined}
           actions={actions}
           visualSize={110}
-          visual={<Kubi app="food" mood={hero.mood} fill={hero.fill} size={110} steam={hero.mood === "cook"} label={hero.kubiLabel} />}
+          cover={photo.usable ? photo.ratio : undefined}
+          aside={kubi(76)}
+          visual={photo.usable ? <CoverPhoto photo={photo} alt={hero.title ?? ""} /> : kubi(110)}
         >
       {generating && (
         <div className="food-week__generation">

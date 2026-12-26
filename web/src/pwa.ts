@@ -37,3 +37,22 @@ export async function registerAppShell(): Promise<boolean> {
     return false;
   }
 }
+
+/**
+ * The browser and system bars take the colour of the screen head
+ * (`--kb-head`), which changes with the mini-app and the theme.
+ */
+export function followThemeColor(doc: Document = document): void {
+  const meta = doc.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+  if (!meta || typeof MutationObserver !== "function") {
+    return;
+  }
+  const sync = () => {
+    const color = getComputedStyle(doc.documentElement).getPropertyValue("--kb-head").trim();
+    if (color !== "") {
+      meta.content = color;
+    }
+  };
+  sync();
+  new MutationObserver(sync).observe(doc.documentElement, { attributes: true, attributeFilter: ["data-app", "data-theme"] });
+}

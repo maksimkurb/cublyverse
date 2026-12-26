@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/maksimkurb/cublyverse/internal/auth"
+	"github.com/maksimkurb/cublyverse/internal/brandpage"
 	"github.com/maksimkurb/cublyverse/internal/store/db"
 	"github.com/maksimkurb/cublyverse/internal/workspace"
 )
@@ -253,42 +254,22 @@ func pkceMatches(challenge, verifier string) bool {
 
 // --- pages ---------------------------------------------------------------------
 
-const pageStyle = `
-:root{color-scheme:light dark}
-body{font:16px/1.5 system-ui,sans-serif;margin:0;min-height:100vh;display:grid;place-items:center;background:#f4f4f6;color:#15171c}
-main{background:#fff;max-width:30rem;width:calc(100% - 2rem);padding:1.5rem;border-radius:14px;box-shadow:0 1px 8px #0002}
-h1{font-size:1.25rem;margin:.2rem 0 .8rem}
-ul{padding-left:1.1rem}
-.muted{color:#666;font-size:.9rem}
-.row{display:flex;gap:.6rem;margin-top:1.2rem}
-button{font:inherit;padding:.6rem 1rem;border-radius:8px;border:1px solid #5546e8;cursor:pointer;background:#5546e8;color:#fff}
-button.secondary{background:transparent;color:#5546e8}
-code{background:#eee;padding:.05rem .35rem;border-radius:5px}
-.warn{background:#fff3cd;padding:.6rem .8rem;border-radius:8px;font-size:.9rem}
-@media (prefers-color-scheme:dark){body{background:#15171c;color:#eee}main{background:#1f222a}.muted{color:#aaa}code{background:#2c3039}.warn{background:#4a3f12}button.secondary{color:#a9a0ff}}
-`
+var errorPage = brandpage.Must("oauth-error", `<h1>{{.Title}}</h1>
+<p>{{.Message}}</p>`)
 
-var errorPage = template.Must(template.New("e").Parse(`<!doctype html><html lang="ru"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>{{.Title}} — Cublyverse</title><style>` + pageStyle + `</style></head>
-<body><main><h1>{{.Title}}</h1><p>{{.Message}}</p></main></body></html>`))
-
-var consentPage = template.Must(template.New("c").Parse(`<!doctype html><html lang="ru"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>{{.Title}} — Cublyverse</title><style>` + pageStyle + `</style></head>
-<body><main>
-<h1>Приложение «{{.Client}}» просит доступ</h1>
+var consentPage = brandpage.Must("oauth-consent", `<h1>Приложение «{{.Client}}» просит доступ</h1>
 <p class="muted">После подтверждения оно вернёт вас на <code>{{.RedirectHost}}</code>.
 {{if .CIMD}}Адрес приложения: <code>{{.ClientID}}</code>.{{end}}</p>
 {{if .Message}}<p class="warn">{{.Message}}</p>{{end}}
 <p>Что оно сможет делать от вашего имени:</p>
 <ul>{{range .Scopes}}<li>{{.Description}}</li>{{end}}</ul>
+<p class="muted">Приложение получит доступ ко всем вашим пространствам в пределах перечисленных прав. Доступ можно отозвать в настройках Cublyverse.</p>
 <form method="post" action="/oauth/authorize">
 {{range $k, $v := .Hidden}}<input type="hidden" name="{{$k}}" value="{{$v}}">{{end}}
 <input type="hidden" name="csrf" value="{{.CSRF}}">
-<div class="row"><button type="submit" name="decision" value="allow">Разрешить</button>
-<button type="submit" name="decision" value="deny" class="secondary">Отказать</button></div>
-</form>
-<p class="muted">Приложение получит доступ ко всем вашим пространствам в пределах перечисленных прав. Доступ можно отозвать в настройках Cublyverse.</p>
-</main></body></html>`))
+<button type="submit" name="decision" value="allow">Разрешить</button>
+<button type="submit" name="decision" value="deny" class="secondary">Отказать</button>
+</form>`)
 
 func (s *Service) renderPage(w http.ResponseWriter, status int, tmpl *template.Template, view consentView) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -296,7 +277,7 @@ func (s *Service) renderPage(w http.ResponseWriter, status int, tmpl *template.T
 	w.Header().Set("Referrer-Policy", "no-referrer")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("X-Frame-Options", "DENY")
-	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'")
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; font-src "+brandpage.FontSource+"; frame-ancestors 'none'")
 	w.WriteHeader(status)
 	if err := tmpl.Execute(w, view); err != nil {
 		s.cfg.Logger.Error("render oauth page", "error", err)

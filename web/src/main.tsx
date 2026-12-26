@@ -8,11 +8,12 @@ import "./ui/touch.css";
 import "./ui/kubi/tokens.css";
 import App from "./App";
 import { host } from "./host";
-import { registerAppShell } from "./pwa";
+import { followThemeColor, registerAppShell } from "./pwa";
 
 // The colour scheme (`data-theme`) must be on <html> before the first paint; the auth
 // layer repeats the call after React mounts (Telegram's ready/expand).
 host.init();
+followThemeColor();
 
 const container = document.getElementById("root");
 if (!container) {

@@ -337,7 +337,7 @@ html:root .kb-hero .food-day[aria-pressed="true"] {
   object-fit: cover;
 }
 
-.food-recipeview .kb-hero__text {
+.food-recipeview .kb-hero--stacked .kb-hero__text {
   text-align: center;
 }
 
@@ -400,7 +400,7 @@ html:root .kb-hero .food-day[aria-pressed="true"] {
 }
 
 .food-recipeview__sheet .food-dock {
-  bottom: calc(var(--food-tabbar-height) - 13px + var(--kb-ask-h) + env(safe-area-inset-bottom));
+  bottom: calc(var(--kb-nav-h) + var(--kb-ask-h) - 1px);
   background: linear-gradient(transparent, var(--kb-bg) 30%);
 }
 

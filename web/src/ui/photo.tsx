@@ -65,6 +65,62 @@ export function Photo({
   );
 }
 
+export interface CoverPhotoState {
+  url: string;
+  /** The photo exists and did not fail to load. */
+  usable: boolean;
+  /** Height / width for the header, close to the photo's own proportions. */
+  ratio: number;
+  onLoad: (width: number, height: number) => void;
+  onError: () => void;
+}
+
+/**
+ * State of a full-width header photo (HeroHeader `cover`): the box takes the
+ * proportions of the picture between `min` and `max` once it is loaded.
+ */
+export function useCoverPhoto(url: string | null | undefined, min: number, max: number): CoverPhotoState {
+  const [known, setKnown] = useState<{ url: string; ratio: number | null } | null>(null);
+  const current = known !== null && known.url === url ? known : null;
+  const address = url ?? "";
+  return {
+    url: address,
+    usable: !isPhotoPlaceholder(url) && !(current !== null && current.ratio === null),
+    ratio: Math.min(max, Math.max(min, current?.ratio ?? 0.75)),
+    onLoad: (width, height) => {
+      if (width > 0 && height > 0) {
+        setKnown({ url: address, ratio: height / width });
+      }
+    },
+    onError: () => setKnown({ url: address, ratio: null }),
+  };
+}
+
+/** The picture itself; with `zoom` a tap opens it full screen. */
+export function CoverPhoto({ photo, alt, zoom = false }: { photo: CoverPhotoState; alt: string; zoom?: boolean }) {
+  const [open, setOpen] = useState(false);
+  const img = (
+    <img
+      src={photo.url}
+      alt={zoom ? "" : alt}
+      draggable={false}
+      onLoad={(event) => photo.onLoad(event.currentTarget.naturalWidth, event.currentTarget.naturalHeight)}
+      onError={photo.onError}
+    />
+  );
+  if (!zoom) {
+    return <span className="kb-photo">{img}</span>;
+  }
+  return (
+    <>
+      <button type="button" className="kb-photo kb-photo--zoom" aria-label={`Увеличить фото: ${alt}`} onClick={() => setOpen(true)}>
+        {img}
+      </button>
+      {open && <Lightbox url={photo.url} alt={alt} onClose={() => setOpen(false)} />}
+    </>
+  );
+}
+
 /** Full-screen photo: tap or swipe anywhere, Escape, or the host back button closes it. */
 export function Lightbox({ url, alt, onClose }: { url: string; alt: string; onClose: () => void }) {
   useHostBackButton(onClose);

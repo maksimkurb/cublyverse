@@ -1,0 +1,68 @@
+/* Pages before the app opens: the coloured head with Kubi, a white sheet with
+ * the one action (see screens.tsx). Server pages (internal/brandpage) repeat it. */
+
+.cv-gate {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+  background: var(--kb-head);
+  color: var(--kb-ink);
+}
+
+.cv-gate__head {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  padding: calc(32px + env(safe-area-inset-top)) 20px 32px;
+}
+
+.cv-gate__sheet {
+  padding: 28px 20px calc(28px + env(safe-area-inset-bottom));
+  border-radius: 28px 28px 0 0;
+  background: var(--kb-bg);
+}
+
+.cv-gate__sheet > * {
+  width: 100%;
+  max-width: 440px;
+  margin-inline: auto;
+}
+
+.cv-gate__title {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 29px;
+  line-height: 1.12;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+
+.cv-gate__text {
+  margin-top: 10px;
+  color: var(--kb-muted);
+  font-size: 16px;
+  line-height: 1.45;
+}
+
+.cv-gate__actions {
+  margin-top: 24px;
+}
+
+.cv-gate__actions .kb-btn {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+@media (min-width: 640px) {
+  .cv-gate__head {
+    flex: 0 1 46vh;
+  }
+
+  .cv-gate__sheet {
+    flex: 1;
+    padding-top: 40px;
+  }
+}

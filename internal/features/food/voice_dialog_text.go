@@ -38,6 +38,10 @@ const textProposalErrorNote = "Не получилось оформить пре
 // that stayed malformed or unterminated after the bounded tool rounds.
 const textToolErrorNote = "Не получилось подобрать рецепты: ассистент прислал запрос в непонятном виде. Ничего не записано — попробуйте ещё раз."
 
+// textPantryKeptNote replaces the notes above once a ```pantry block of the
+// turn has already written «Дома»: «nothing was recorded» would be a lie.
+const textPantryKeptNote = "Изменения в «Дома» я записала, а остальное оформить не получилось — попробуйте ещё раз."
+
 // textEmptyAnswerRetryNote is the ephemeral follow-up sent once when a
 // reasoning model ends a turn without any visible text or tool call (for
 // example a provider that streams only reasoning_content or returns a
@@ -66,24 +70,34 @@ func voiceDialogTextSystemPrompt(screen, week, speaker, snapshot string) string 
 	if strings.TrimSpace(speaker) != "" {
 		who = speaker
 	}
+	pantryBlock := ""
+	writes := "Ты ничего не записываешь сам: изменения человек увидит карточкой и запишет их лишь когда нажмёт «Принять». Не говори «готово», пока карточка не принята."
+	proposalPantryOps := "pantry.upsert {name, qty?, unit?}; pantry.level {pantry_id, level}; "
+	outRule := "«кончилось» — pantry.level out и shop.add"
+	if screenWritesPantry(screen) {
+		pantryBlock = "\n```pantry\n{\"mode\":\"merge\",\"items\":[{\"name\":\"Бананы\",\"qty\":2,\"unit\":\"pcs\"}]}\n``` — сразу записывает «Дома» (без подтверждения, отмена на карточке). Поля: mode (merge/replace), location (fridge/freezer/pantry — только если место названо), items [{name, qty, unit, change: set/add/subtract, level: have/low/out, location, expires_on}], remove [названия] (только merge). Названия сопоставит сервер, id не нужны."
+		writes = "План, «Купить» и оценки ты не записываешь сам: изменения человек увидит карточкой и запишет их лишь когда нажмёт «Принять»; не говори «готово», пока карточка не принята. Что есть дома — только блоком pantry, не через proposal.\n" + voicePantryRules
+		proposalPantryOps = ""
+		outRule = "«кончилось» — блок pantry с level=out и shop.add"
+	}
 	base := `Ты — помощник семьи по еде «Покушать». Отвечай по-русски, коротко, обычным текстом. Говорит: ` + who + `. Неделя на экране: ` + week + ` (понедельник).
 Все данные — план, «Дома», «Купить», кандидаты рецептов и настройки — в снимке экрана ниже. Id бери только из снимка или из результатов поиска ниже, ничего не выдумывай.
 Настоящих OpenAI-инструментов у тебя нет, но есть текстовые ручки — fence-блоки, которые сервер сам выполнит и вернёт результат следующим сообщением этого же хода (пользователь блоки и результаты не видит, только строку хода «Ищу рецепты…»):
 ` + "```search\n{\"queries\":[{...}]}\n```" + ` — поиск рецептов по критериям (можно один запрос объектом без queries или несколько в queries, не больше 4): поля query (текст), cuisine, max_min, labels, meal (breakfast/lunch/dinner/snack), dish_type (soup, main, side, salad, porridge, breakfast, bake, dessert, drink, snack, other), include_ingredients и exclude_ingredients (списки названий продуктов), fiber_min/fiber_max, protein_min/protein_max, kcal_min/kcal_max (на порцию), limit. В этом ответе после блока поиска ничего не предлагай: сначала посмотри результаты.
-` + "```regenerate\n{\"day\":\"YYYY-MM-DD\"}\n```" + ` — сервер сам перестроит один день целиком и покажет человеку карточку предложения; после результата просто объясни текстом, блок proposal не прикладывай.
-Ты ничего не записываешь сам: изменения человек увидит карточкой и запишет их лишь когда нажмёт «Принять». Не говори «готово», пока карточка не принята.
+` + "```regenerate\n{\"day\":\"YYYY-MM-DD\"}\n```" + ` — сервер сам перестроит один день целиком и покажет человеку карточку предложения; после результата просто объясни текстом, блок proposal не прикладывай.` + pantryBlock + `
+` + writes + `
 Чтобы предложить изменения, закончи ответ одним блоком (последним в ответе; после него ничего не пиши):
 ` + "```proposal\n{\"ops\":[...],\"memories\":[...]}\n```" + `
 В блоке только ops и memories, по одному объекту на операцию, с полями её операции:
-plan.set {day, slot, recipe_id}; plan.clear {day, slot}; shop.add {week, name, qty?, unit?}; shop.set_qty {week, product_key, qty, unit?}; shop.hide {week, product_key}; pantry.upsert {name, qty?, unit?}; pantry.level {pantry_id, level}; feedback.set {recipe_id, stars}. Даты YYYY-MM-DD, week — понедельник. Recipe_id можно брать и из снимка, и из результатов поиска этого хода.
-В shop.add и pantry.upsert name — только название продукта, без количества и веса («Картофель», не «Картофель 3шт»); количество — числом в qty (три → 3), единица — в unit (pcs для штук, g, kg, ml, l, tbsp, tsp, pack, bunch). «Добавь три картофелины» → pantry.upsert {name:"Картофель", qty:3, unit:"pcs"}; не пиши количество в name и не ставь qty:1, если количество названо.
+plan.set {day, slot, recipe_id}; plan.clear {day, slot}; shop.add {week, name, qty?, unit?}; shop.set_qty {week, product_key, qty, unit?}; shop.hide {week, product_key}; ` + proposalPantryOps + `feedback.set {recipe_id, stars}. Даты YYYY-MM-DD, week — понедельник. Recipe_id можно брать и из снимка, и из результатов поиска этого хода.
+В shop.add и при записи «Дома» name — только название продукта, без количества и веса («Картофель», не «Картофель 3шт»); количество — числом в qty (три → 3), единица — в unit (pcs для штук, g, kg, ml, l, tbsp, tsp, pack, bunch). «Три картофелины» → {name:"Картофель", qty:3, unit:"pcs"}; не пиши количество в name и не ставь qty:1, если количество названо.
 Если изменений не надо — просто ответь текстом, без блока.
-«кончилось» — pantry.level out и shop.add; «надо купить» — только shop.add. Причины «жирно», «долго», «остро», «не люблю продукт» — это memories, а не правки.
+` + outRule + `; «надо купить» — только shop.add. Причины «жирно», «долго», «остро», «не люблю продукт» — это memories, а не правки.
 planner_instructions в снимке (prefs) — пожелания семьи для подбора. Учитывай их при выборе блюд и перестройке плана: они перевешивают разнообразие, но не аллергии, «не ем» и лимиты времени.
 Если просьба непонятна или намерение неоднозначно — задай ONE короткий уточняющий вопрос текстом и ничего не предлагай: лучше переспросить, чем записать не то.`
 	switch screen {
 	case VoiceScreenHome:
-		base += "\nЭкран «Дома»: «у нас есть X», «кончилось X» — по умолчанию pantry-операции; вопрос «что приготовить из этого?» — ответь текстом по pantry и candidates из снимка, без предложения, пока человек явно не попросит поставить блюдо."
+		base += "\nЭкран «Дома»: «у нас есть X», «кончилось X» — это блок pantry; вопрос «что приготовить из этого?» — ответь текстом по pantry и candidates из снимка, без предложения, пока человек явно не попросит поставить блюдо."
 	case VoiceScreenShop:
 		base += "\nЭкран «Купить»: «надо купить X» и количества — по умолчанию shop-операции."
 	case VoiceScreenWeek:
@@ -149,7 +163,15 @@ func (s *Service) runTextDialogTurn(ctx context.Context, conv *voiceConversation
 		conv.touch(s.now())
 		return nil
 	}
+	call := &voiceToolCall{
+		svc: s, conv: conv, userText: userText,
+		screen: conv.screen, week: conv.week,
+		userID: conv.userID, workspace: conv.workspace,
+	}
 	emitNote := func(ans *textAnswer, note string) {
+		if len(call.pantryApplied) > 0 {
+			note = textPantryKeptNote
+		}
 		text := ans.visible
 		if strings.TrimSpace(text) != "" {
 			if !strings.HasSuffix(text, "\n") {
@@ -180,6 +202,7 @@ func (s *Service) runTextDialogTurn(ctx context.Context, conv *voiceConversation
 	if pending := conv.pendingProposalMessage(); pending != nil {
 		extra = append(extra, *pending)
 	}
+	var reads readGuard
 	toolRounds := 0
 	correctionUsed := false
 	emptyRetries := 0
@@ -209,12 +232,20 @@ func (s *Service) runTextDialogTurn(ctx context.Context, conv *voiceConversation
 		proposals := ans.proposalsOf()
 		var toolBlocks []textBlock
 		for _, b := range ans.blocks {
-			if b.Kind == textBlockSearch || b.Kind == textBlockRegenerate {
+			if b.Kind == textBlockSearch || b.Kind == textBlockRegenerate || b.Kind == textBlockPantry {
 				toolBlocks = append(toolBlocks, b)
 			}
 		}
 		toolBlocks = append(toolBlocks, nativeFoodToolBlocks(ans.toolCalls)...)
 		empty := strings.TrimSpace(ans.visible) == "" && len(ans.blocks) == 0 && len(ans.toolCalls) == 0 && !ans.unterminated()
+		if len(call.pantryApplied) > 0 && (empty || ans.unterminatedKind == textBlockPantry) {
+			// «Дома» is already written and the card shows it: nothing to add.
+			endText(ans)
+			if strings.TrimSpace(ans.visible) != "" {
+				conv.appendMessage(agent.Message{Role: "assistant", Content: ans.visible})
+			}
+			return finish()
+		}
 		if empty && emptyRetries == 0 {
 			// Reasoning-only or truncated empty answer: one ephemeral nudge
 			// before giving up with agent_invalid.
@@ -247,7 +278,7 @@ func (s *Service) runTextDialogTurn(ctx context.Context, conv *voiceConversation
 			// re-emits it next round with ids from the results.
 			endText(ans)
 			conv.appendMessage(agent.Message{Role: "assistant", Content: ans.visible})
-			result := s.executeTextToolBlocks(ctx, conv, userText, toolBlocks, runID, emit)
+			result := s.executeTextToolBlocks(ctx, call, toolBlocks, &reads, runID, emit)
 			extra = append(extra, agent.Message{Role: "user", Content: result})
 			toolRounds++
 			continue
@@ -293,7 +324,7 @@ func (s *Service) runTextDialogTurn(ctx context.Context, conv *voiceConversation
 	}
 }
 
-// executeTextToolBlocks runs the search/regenerate blocks of one model
+// executeTextToolBlocks runs the search/regenerate/pantry blocks of one model
 // answer through the same service methods as the OpenAI tools
 // (execRecipeSearch over SearchRecipes, food_plan_regenerate_day over
 // ProposeRegenerateDay) and returns the aggregate result message to feed
@@ -302,16 +333,12 @@ func (s *Service) runTextDialogTurn(ctx context.Context, conv *voiceConversation
 // regenerate proposal is emitted as the usual CUSTOM proposal card at once.
 // Malformed blocks become error results the model can correct next round —
 // they never reach the user-visible text.
-func (s *Service) executeTextToolBlocks(ctx context.Context, conv *voiceConversation, userText string, blocks []textBlock, runID string, emit func(VoiceDialogEvent)) string {
-	call := &voiceToolCall{
-		svc: s, conv: conv, userText: userText,
-		screen: conv.screen, week: conv.week,
-		userID: conv.userID, workspace: conv.workspace,
-	}
+func (s *Service) executeTextToolBlocks(ctx context.Context, call *voiceToolCall, blocks []textBlock, reads *readGuard, runID string, emit func(VoiceDialogEvent)) string {
+	conv := call.conv
 	var parts []string
 	executed := blocks
 	if len(executed) > textToolMaxBlocksPerAnswer {
-		parts = append(parts, fmt.Sprintf("[search/regenerate] В этом ответе блоков больше %d — выполнила только первые.", textToolMaxBlocksPerAnswer))
+		parts = append(parts, fmt.Sprintf("[tools] В этом ответе блоков больше %d — выполнила только первые.", textToolMaxBlocksPerAnswer))
 		executed = executed[:textToolMaxBlocksPerAnswer]
 	}
 	toolEvent := func(name string, run func() (string, *Proposal)) string {
@@ -348,8 +375,14 @@ func (s *Service) executeTextToolBlocks(ctx context.Context, conv *voiceConversa
 			}
 			for i, q := range queries {
 				q := q
+				key, _ := json.Marshal(q)
+				if reads.repeated("food_recipe_search", key) {
+					parts = append(parts, fmt.Sprintf("[search %d] %s", i+1, repeatedReadNote))
+					continue
+				}
 				result := toolEvent("food_recipe_search", func() (string, *Proposal) {
 					out, err := s.execRecipeSearch(ctx, call, q, 6, 10)
+					reads.ran(true, "food_recipe_search", key, err)
 					if err != nil {
 						return compactVoiceResult(map[string]any{"error": err.Error()}), nil
 					}
@@ -360,12 +393,29 @@ func (s *Service) executeTextToolBlocks(ctx context.Context, conv *voiceConversa
 		case textBlockRegenerate:
 			result := toolEvent("food_plan_regenerate_day", func() (string, *Proposal) {
 				out, proposal, err := s.runVoiceTool(ctx, call, "food_plan_regenerate_day", json.RawMessage(b.Payload))
+				reads.ran(false, "food_plan_regenerate_day", nil, err)
 				if err != nil {
 					return compactVoiceResult(map[string]any{"error": err.Error()}), nil
 				}
 				return out, proposal
 			})
 			parts = append(parts, "[regenerate] "+result)
+		case textBlockPantry:
+			// The result rides the events too: the chat draws the change card
+			// with its undo button from it.
+			id := uuid.NewString()
+			emit(VoiceDialogEvent{Type: EventToolCallStart, ToolCallID: id, ToolName: toolPantryUpdate, RunID: runID})
+			result, _, err := s.runVoiceTool(ctx, call, toolPantryUpdate, json.RawMessage(b.Payload))
+			if err != nil {
+				result = compactVoiceResult(map[string]any{"error": err.Error()})
+			}
+			args := ""
+			if json.Valid([]byte(b.Payload)) {
+				args = strings.TrimSpace(b.Payload)
+			}
+			emit(VoiceDialogEvent{Type: EventToolCallEnd, ToolCallID: id, ToolName: toolPantryUpdate, ToolArgs: args, RunID: runID})
+			emit(VoiceDialogEvent{Type: EventToolCallResult, ToolCallID: id, Result: result, RunID: runID})
+			parts = append(parts, "[pantry] "+result)
 		}
 	}
 	joined := strings.Join(parts, "\n")
@@ -374,7 +424,7 @@ func (s *Service) executeTextToolBlocks(ctx context.Context, conv *voiceConversa
 	}
 	return "[Результаты инструментов из блоков search/regenerate (пользователь их не видит; бери id рецептов оттуда и из снимка, ничего не выдумывай):\n" +
 		joined +
-		"\nТеперь ответь снова по-русски: если нужна карточка — заверши ответ блоком ```proposal с id из снимка или результатов поиска; если regenerate уже создал карточку — просто объясни текстом.]"
+		"\nТеперь ответь снова по-русски: если нужна карточка — заверши ответ блоком ```proposal с id из снимка или результатов поиска; если regenerate уже создал карточку — просто объясни текстом; после pantry — одна короткая фраза и при неполном списке вопрос про untouched, блок pantry не повторяй.]"
 }
 
 // parseTextSearchQueries strictly decodes one ```search payload: either
@@ -460,6 +510,8 @@ func nativeFoodToolBlocks(calls []voiceRoundToolCall) []textBlock {
 			out = append(out, textBlock{Kind: textBlockSearch, Payload: args})
 		case "food_plan_regenerate_day":
 			out = append(out, textBlock{Kind: textBlockRegenerate, Payload: args})
+		case toolPantryUpdate:
+			out = append(out, textBlock{Kind: textBlockPantry, Payload: args})
 		case "food_propose":
 			var payload struct {
 				Ops      json.RawMessage `json:"ops"`

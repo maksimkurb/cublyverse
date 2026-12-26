@@ -1,4 +1,38 @@
-/* Head of the chat: what Kubi is doing, on the colour of the section. */
+/* The chat sheet keeps one tall height, so the thread gets the screen and the
+   first message does not resize it. */
+
+.cv-sheet.cv-chat-sheet {
+  height: min(92dvh, calc(100dvh - var(--safe-top) - 8px));
+}
+
+.cv-chat-sheet .cv-sheet__head {
+  padding: 10px 12px 0 16px;
+}
+
+.cv-chat-sheet .cv-sheet__body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  padding-top: 6px;
+  padding-bottom: calc(8px + var(--safe-bottom));
+}
+
+@media (min-width: 640px) {
+  .cv-sheet.cv-chat-sheet {
+    height: min(720px, calc(100dvh - 48px - 2 * var(--safe-top)));
+  }
+
+  .cv-chat-sheet .cv-sheet__head {
+    padding: 12px 16px 0 20px;
+  }
+
+  .cv-chat-sheet .cv-sheet__body {
+    padding: 8px 20px 16px;
+  }
+}
+
+/* Head of the thread: what Kubi is doing, on the colour of the section. */
 
 .cv-chat__head {
   display: flex;
@@ -6,13 +40,13 @@
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: 10px 16px;
+  padding: 12px 16px 12px 20px;
   border-radius: 24px;
   background: var(--kb-head);
   color: var(--kb-ink);
 }
 
-.cv-chat__head .cv-chat__greeting {
+.cv-chat__greeting {
   margin: 0;
   font-family: var(--font-display);
   font-size: 24px;
@@ -20,12 +54,12 @@
   line-height: 1.15;
 }
 
-.cv-chat__head--empty {
-  padding: 18px 20px;
-}
-
-.cv-chat__head--empty .cv-chat__greeting {
-  font-size: 29px;
+/* Kubi beside the input while it listens or answers. */
+.cv-chat__state {
+  display: flex;
+  flex: none;
+  align-items: center;
+  height: 44px;
 }
 
 .cv-chat__composer .cv-chat__send {

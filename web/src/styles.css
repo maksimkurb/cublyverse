@@ -552,6 +552,23 @@ ul {
   overflow-y: auto;
 }
 
+/* A swipe that runs out of sheet content stays there: no scrolling of the page
+   behind, no pull-to-refresh that would reload a half-filled form. */
+html:has(.cv-sheet),
+html:has(.cv-sheet) body,
+.cv-sheet__body,
+.cv-sheet .cv-chat__viewport,
+.cv-sheet .food-voice__thread {
+  overscroll-behavior-y: contain;
+}
+
+/* The title row drags the phone sheet (sheetSwipe.ts), it never scrolls. */
+@media (max-width: 639px) {
+  .cv-sheet__head {
+    touch-action: none;
+  }
+}
+
 @media (min-width: 640px) {
   .cv-sheet {
     top: 50%;
@@ -3573,6 +3590,8 @@ a.wish-link:focus-visible {
   padding: 16px;
   background: rgb(0 0 0 / 88%);
   cursor: zoom-out;
+  /* A swipe closes the photo; it must not scroll or refresh the page. */
+  touch-action: none;
 }
 
 .cv-lightbox__img {
@@ -5130,16 +5149,19 @@ body {
 
 .cv-chat {
   display: flex;
+  flex: 1;
   flex-direction: column;
-  min-height: 55vh;
-  max-height: 70vh;
+  min-height: 0;
 }
 
 .cv-chat__viewport {
+  display: flex;
   flex: 1;
-  overflow-y: auto;
+  flex-direction: column;
   gap: 10px;
-  padding: 4px 0 12px;
+  min-height: 0;
+  overflow-y: auto;
+  padding-bottom: 4px;
 }
 
 .cv-chat__hint {
@@ -5244,9 +5266,13 @@ body {
 .cv-chat__composer {
   position: relative;
   display: flex;
-  gap: 6px;
-  margin-top: 10px;
+  flex: none;
+  align-items: flex-end;
+  gap: 4px;
+  margin-top: 8px;
+  padding: 4px 6px 4px 14px;
   border: 1px solid var(--line-soft);
+  border-radius: 26px;
   background: var(--surface);
   box-shadow: 0 2px 12px rgb(0 0 0 / 6%);
 }
@@ -5291,7 +5317,7 @@ body {
   inset: 0;
   z-index: 0;
   pointer-events: none;
-  border-radius: 24px;
+  border-radius: inherit;
   box-shadow:
     0 0 calc(14px + var(--level) * 22px) calc(1px + var(--level) * 4px) color-mix(in srgb, var(--accent) 55%, transparent),
     0 -6px calc(18px + var(--level) * 26px) color-mix(in srgb, #b07cff 40%, transparent);
@@ -5329,23 +5355,13 @@ body {
   cursor: default;
 }
 
-/* Claude-like empty state and two-row composer (text on top, actions below). */
+/* Empty thread: the hint sits in the middle of the room under the head. */
 .cv-chat__empty {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 14px;
   margin: auto 0;
-  padding: 24px 0;
   text-align: center;
-}
-
-.cv-chat__greeting {
-  margin: 0;
-  font-family: Georgia, "Times New Roman", serif;
-  font-size: 26px;
-  font-weight: 400;
-  color: var(--text);
 }
 
 .cv-chat__empty .cv-chat__hint {
@@ -5354,28 +5370,28 @@ body {
   color: var(--muted);
 }
 
-.cv-chat__viewport {
-  display: flex;
-  flex-direction: column;
-}
-
-.cv-chat__composer {
-  flex-wrap: wrap;
-  align-items: center;
-  padding: 4px 12px 10px 16px;
-  border-radius: 20px;
-  row-gap: 4px;
-}
-
+/* One row: the text grows upwards, the buttons stay at the bottom. */
 .cv-chat__composer .cv-chat__input {
-  flex: 1 0 100%;
+  flex: 1;
+  min-width: 0;
   min-height: 44px;
   padding: 10px 0;
   font-size: 16px;
+  line-height: 24px;
 }
 
-.cv-chat__composer .cv-chat__mic {
-  margin-left: auto;
+.cv-chat__composer--tall {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.cv-chat__composer--tall .cv-chat__input {
+  flex-basis: 100%;
+  order: -1;
+}
+
+.cv-chat__composer--tall .cv-chat__state {
+  margin-right: auto;
 }
 
 .cv-chat__composer .cv-chat__mic svg {
@@ -5394,6 +5410,11 @@ body {
   width: 100%;
   max-width: 100%;
   padding: 6px;
+}
+
+/* The cards go almost to the edge of the bubble; the words keep its usual inset. */
+.cv-chat__msg--assistant:has(.cv-card) > :is(.cv-chat__text, .cv-chat__tool, .cv-chat__reasoning, .cv-chat__error) {
+  padding: 4px 8px;
 }
 
 .cv-card {
@@ -5754,17 +5775,12 @@ body {
 
 /* Voice replies toggle of the chat composer. */
 .cv-chat__composer .cv-chat__speak {
-  margin-left: auto;
   background: transparent;
   color: var(--muted, currentColor);
 }
 
 .cv-chat__composer .cv-chat__speak[aria-pressed="true"] {
   color: var(--accent-ink);
-}
-
-.cv-chat__composer .cv-chat__speak + .cv-chat__mic {
-  margin-left: 0;
 }
 
 /* Cooking timers outside cook mode and the alarm settings. */

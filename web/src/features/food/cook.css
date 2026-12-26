@@ -159,6 +159,7 @@
 .food-cook__scroll {
   height: 100%;
   overflow-y: auto;
+  overscroll-behavior-y: contain;
   -webkit-overflow-scrolling: touch;
 }
 

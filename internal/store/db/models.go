@@ -301,6 +301,15 @@ type FoodNotificationsSent struct {
 	SentAt      time.Time   `json:"sent_at"`
 }
 
+type FoodPantryBatch struct {
+	ID          pgtype.UUID        `json:"id"`
+	WorkspaceID pgtype.UUID        `json:"workspace_id"`
+	UserID      pgtype.UUID        `json:"user_id"`
+	Changes     []byte             `json:"changes"`
+	CreatedAt   time.Time          `json:"created_at"`
+	UndoneAt    pgtype.Timestamptz `json:"undone_at"`
+}
+
 type FoodPantryItem struct {
 	ID           pgtype.UUID `json:"id"`
 	WorkspaceID  pgtype.UUID `json:"workspace_id"`

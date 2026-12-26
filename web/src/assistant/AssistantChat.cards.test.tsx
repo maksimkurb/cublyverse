@@ -19,10 +19,16 @@ class RO {
   disconnect() {}
 }
 
-/** A stub server: one run that makes the given tool calls with the given results. */
-function stubAgent(calls: Array<{ id: string; name: string; args?: string; result?: string; hold?: boolean }>) {
+type StubCall = { id: string; name: string; args?: string; result?: string; hold?: boolean };
+
+/** What the next run of the stub answers with. */
+let next: StubCall[] = [];
+
+/** A stub server: each run makes the tool calls of `next` with their results. */
+function stubAgent() {
   return class extends AbstractAgent {
     run(input: RunAgentInput): Observable<BaseEvent> {
+      const calls = next;
       return new Observable((s) => {
         const e = (x: object) => s.next(x as BaseEvent);
         e({ type: EventType.RUN_STARTED, threadId: input.threadId, runId: input.runId });
@@ -43,17 +49,22 @@ function stubAgent(calls: Array<{ id: string; name: string; args?: string; resul
   };
 }
 
-async function ask(calls: Parameters<typeof stubAgent>[0]) {
-  const Agent = stubAgent(calls);
-  vi.spyOn(agentModule, "createAssistantAgent").mockImplementation(() => new Agent() as never);
-  render(<AssistantChat context={{ screen: "craft", workspaceId: "w", week: "" }} />);
+async function send(text: string) {
   const input = await screen.findByPlaceholderText("Напишите Куби…");
   await act(async () => {
-    fireEvent.change(input, { target: { value: "что на складе" } });
+    fireEvent.change(input, { target: { value: text } });
   });
   await act(async () => {
     fireEvent.click(screen.getByLabelText("Отправить"));
   });
+}
+
+async function ask(calls: StubCall[]) {
+  next = calls;
+  const Agent = stubAgent();
+  vi.spyOn(agentModule, "createAssistantAgent").mockImplementation(() => new Agent() as never);
+  render(<AssistantChat context={{ screen: "craft", workspaceId: "w", week: "" }} />);
+  await send("что на складе");
 }
 
 describe("tool results in the chat", () => {
@@ -61,11 +72,43 @@ describe("tool results in the chat", () => {
     vi.stubGlobal("ResizeObserver", RO);
   });
 
-  it("draws the ready card for a finished tool call", async () => {
+  it("draws the ready card under a finished answer and keeps the step", async () => {
     await ask([{ id: "c1", name: "craft_inventory_list", result: JSON.stringify(inventory) }]);
     await waitFor(() => expect(document.querySelector(".cv-card")).not.toBeNull());
     expect(screen.getByText("Склад")).toBeTruthy();
-    expect(document.querySelector(".cv-chat__tool")).toBeNull();
+    expect(document.querySelectorAll(".cv-chat__tool").length).toBe(1);
+  });
+
+  it("draws one card and one step for a read made three times", async () => {
+    const result = JSON.stringify(inventory);
+    const repeated = '{"repeated":true,"error":"repeated_call"}';
+    await ask([
+      { id: "r1", name: "craft_inventory_list", result },
+      { id: "r2", name: "craft_inventory_list", result: repeated },
+      { id: "r3", name: "craft_inventory_list", result: repeated },
+    ]);
+    await waitFor(() => expect(document.querySelectorAll(".cv-card").length).toBe(1));
+    expect(document.querySelectorAll(".cv-chat__tool").length).toBe(1);
+  });
+
+  it("shows no read card while the answer still runs, and a write card at once", async () => {
+    await ask([
+      { id: "r1", name: "craft_inventory_list", result: JSON.stringify(inventory) },
+      { id: "w1", name: "profile_token_create", result: '{"name":"t","token":"secret","scopes":[]}' },
+      { id: "r2", name: "craft_wishlist_list", hold: true },
+    ]);
+    await waitFor(() => expect(document.querySelectorAll(".cv-card").length).toBe(1));
+    expect(screen.queryByText("Склад")).toBeNull();
+    expect(document.querySelectorAll(".cv-chat__tool").length).toBe(2);
+  });
+
+  it("keeps the card of an earlier answer while the next one runs", async () => {
+    await ask([{ id: "r1", name: "craft_inventory_list", result: JSON.stringify(inventory) }]);
+    await waitFor(() => expect(document.querySelectorAll(".cv-card").length).toBe(1));
+    next = [{ id: "r2", name: "craft_inventory_list", hold: true }];
+    await send("ещё раз");
+    await waitFor(() => expect(document.querySelectorAll(".cv-chat__tool").length).toBe(2));
+    expect(document.querySelectorAll(".cv-card").length).toBe(1);
   });
 
   it("keeps the text step while the call runs", async () => {
@@ -81,7 +124,7 @@ describe("tool results in the chat", () => {
       { id: "c4", name: "craft_inventory_list", result: '{"stock":[{"item":{"id":"a"}\n[результат обрезан]' },
       { id: "c5", name: "craft_inventory_list", result: '{"unexpected":true}' },
     ]);
-    await waitFor(() => expect(document.querySelectorAll(".cv-chat__tool").length).toBe(3));
+    await waitFor(() => expect(document.querySelectorAll(".cv-chat__tool").length).toBe(1));
     expect(document.querySelector(".cv-card")).toBeNull();
   });
 

@@ -9,6 +9,8 @@ const mocks = vi.hoisted(() => ({
   shortage: vi.fn(async () => []),
   updateReminder: vi.fn(async () => ({})),
   shoppingBought: vi.fn(async () => ({})),
+  undoPantry: vi.fn(async () => ({ already_undone: false, undone: 3, skipped: [] as string[] })),
+  refreshFood: vi.fn(),
   remindersData: [] as unknown[],
 }));
 
@@ -30,13 +32,15 @@ vi.mock("../../features/food/data", () => ({
   newOpId: () => "op-1",
   useFoodRecipe: () => ({ data: { image_proxy_url: "/api/v1/images?u=x&s=y", kcal: 520, protein: 32, fat: 18, carbs: 58 } }),
   useSetFoodShoppingBought: () => ({ mutateAsync: mocks.shoppingBought }),
+  useUndoFoodPantryBatch: () => ({ mutateAsync: mocks.undoPantry }),
+  useRefreshFood: () => mocks.refreshFood,
 }));
 
 import { AssistantCard, CardBody, CardThumb } from "./AssistantCard";
 import { ItemList, ProjectCard, ProjectList, StockChange, StockCheck, WishAdded, WishList } from "./craftCards";
 import { CardEnvContext, type ToolCardProps } from "./env";
 import * as fx from "./fixtures";
-import { PantryList, PlanWeek, RecipeCard, RecipeList, ShoppingList, dayLabel } from "./foodCards";
+import { PantryList, PantryUpdate, PlanWeek, RecipeCard, RecipeList, ShoppingList, dayLabel } from "./foodCards";
 import { ProfileToken } from "./profileCards";
 import { ActionDone, ReminderCard, ReminderList } from "./reminderCards";
 import type { Rec } from "./shapes";
@@ -387,5 +391,68 @@ describe("profile card", () => {
     expect(within(footer(container) as HTMLElement).getAllByRole("button")).toHaveLength(1);
     fireEvent.click(screen.getByRole("button", { name: "Скопировать" }));
     await waitFor(() => expect(writeText).toHaveBeenCalledWith("cv_pat_ab12cdef0123456789"));
+  });
+});
+
+describe("food_pantry_update", () => {
+  const data = {
+    batch_id: "b-1",
+    unchanged: 2,
+    added: [{ id: "a", name: "Сыр", level: "have", location: "fridge" }],
+    changed: [
+      {
+        before: { id: "b", name: "Бананы", qty: 4, unit: "pcs", level: "have", location: "fridge" },
+        after: { id: "b", name: "Бананы", qty: 2, unit: "pcs", level: "have", location: "fridge" },
+      },
+      {
+        before: { id: "c", name: "Молоко", level: "have", location: "pantry" },
+        after: { id: "c", name: "Молоко", level: "low", location: "fridge" },
+      },
+    ],
+    removed: [{ id: "d", name: "Кефир", level: "have", location: "fridge" }],
+  };
+
+  it("shows only the changes and refreshes the pantry", () => {
+    show(<PantryUpdate {...props("food_pantry_update", data)} />);
+    expect(screen.getByText("Обновил продукты")).toBeTruthy();
+    expect(screen.getByText("Добавлено")).toBeTruthy();
+    expect(screen.getByText("Изменено")).toBeTruthy();
+    expect(screen.getByText("4 → 2 шт")).toBeTruthy();
+    expect(screen.getByText("есть → мало · Шкаф → Холодильник")).toBeTruthy();
+    expect(screen.getByText("Кефир").closest(".cv-card__row")?.className).toContain("cv-card__row--done");
+    expect(screen.getByText("Без изменений: 2")).toBeTruthy();
+    expect(mocks.refreshFood).toHaveBeenCalled();
+  });
+
+  it("undoes the batch", async () => {
+    show(<PantryUpdate {...props("food_pantry_update", data)} />);
+    fireEvent.click(screen.getByRole("button", { name: "Вернуть как было" }));
+    await waitFor(() => expect(screen.getByRole("status").textContent).toBe("Вернул как было"));
+    expect(mocks.undoPantry).toHaveBeenCalledWith({ params: { path: { id: "ws-1", bid: "b-1" } } });
+    expect(screen.queryByRole("button", { name: "Вернуть как было" })).toBeNull();
+  });
+
+  it("names the rows that could not be put back", async () => {
+    mocks.undoPantry.mockResolvedValueOnce({ already_undone: false, undone: 1, skipped: ["Бананы"] });
+    show(<PantryUpdate {...props("food_pantry_update", data)} />);
+    fireEvent.click(screen.getByRole("button", { name: "Вернуть как было" }));
+    await waitFor(() => expect(screen.getByRole("status").textContent).toContain("Вернул не всё"));
+    expect(screen.getByRole("status").textContent).toContain("Бананы");
+  });
+
+  it("keeps the button after a failure", async () => {
+    mocks.undoPantry.mockRejectedValueOnce(new Error("offline"));
+    show(<PantryUpdate {...props("food_pantry_update", data)} />);
+    fireEvent.click(screen.getByRole("button", { name: "Вернуть как было" }));
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("Не получилось вернуть"));
+    expect(screen.getByRole("button", { name: "Вернуть как было" })).toBeTruthy();
+  });
+
+  it("offers no undo when nothing changed", () => {
+    const { container } = show(
+      <PantryUpdate {...props("food_pantry_update", { batch_id: "", unchanged: 3, added: [], changed: [], removed: [] })} />,
+    );
+    expect(screen.getByText("Ничего не поменялось")).toBeTruthy();
+    expect(footer(container)).toBeNull();
   });
 });

@@ -3248,6 +3248,45 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
 
+  /workspaces/{id}/food/pantry/batches/{bid}/undo:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+      - name: bid
+        in: path
+        required: true
+        description: Id of an assistant update of «Дома» (`batch_id` of the `food_pantry_update` result).
+        schema:
+          type: string
+    post:
+      operationId: undoFoodPantryBatch
+      tags:
+        - food
+      summary: Undo an assistant update of «Дома»
+      description: |
+        Puts back what one `food_pantry_update` call of the assistant changed:
+        removed rows return with their ids, added rows are deleted and changed
+        rows get their old values. A row that was changed after the update is
+        left as it is and named in `skipped`. A second call changes nothing and
+        answers `already_undone = true`. Updates are kept for 30 days; an
+        unknown or older one is `404`. Session only: a personal access token
+        gets `403`.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      responses:
+        "200":
+          description: What was put back.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FoodPantryUndoResult"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
   /workspaces/{id}/food/pantry/{pid}:
     parameters:
       - $ref: "#/components/parameters/WorkspaceID"
@@ -7666,6 +7705,28 @@ components:
           type: string
           format: date
           description: Default today plus `default_shelf_days`.
+
+    FoodPantryUndoResult:
+      type: object
+      additionalProperties: false
+      description: What undoing an assistant update of «Дома» did.
+      required:
+        - already_undone
+        - undone
+        - skipped
+      properties:
+        already_undone:
+          type: boolean
+          description: An earlier call had undone the update; nothing changed now.
+        undone:
+          type: integer
+          description: Rows put back.
+        skipped:
+          type: array
+          items:
+            type: string
+            description: Product name.
+          description: Names of the rows changed since the update; they were left as they are.
 
     FoodReceiptParseRequest:
       type: object

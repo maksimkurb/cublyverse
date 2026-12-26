@@ -133,6 +133,7 @@ type FoodService interface {
 	UpdatePantryItem(ctx context.Context, userID, workspaceID, itemID string, up food.PantryUpdate) (food.PantryItem, error)
 	AdjustPantry(ctx context.Context, userID, workspaceID, itemID, opID string, delta float64) (food.PantryItem, error)
 	DeletePantryItem(ctx context.Context, userID, workspaceID, itemID string) error
+	UndoPantryBatch(ctx context.Context, userID, workspaceID, batchID string) (food.PantryUndoResult, error)
 	// Search and card (F3-1).
 	SearchRecipes(ctx context.Context, userID, workspaceID string, filter food.SearchFilter) (food.RecipeList, error)
 	RecipeCard(ctx context.Context, userID, workspaceID, recipeID string, servings *int) (food.RecipeCard, error)

@@ -230,6 +230,16 @@ func (s *Service) ToolsFor(ctx context.Context, screen string, modules []string)
 	return out, nil
 }
 
+// ReadOnlyTool reports whether a module tool changes nothing: the MCP
+// ReadOnlyHint, or for the profile tools built here, their own list.
+func (s *Service) ReadOnlyTool(ctx context.Context, name string) bool {
+	if profileTool(name) {
+		return name == "profile_get" || name == "profile_tokens_list"
+	}
+	_, byName, err := s.loadDocs(ctx)
+	return err == nil && byName[name].ReadOnly
+}
+
 // compactSchema drops what a model does not need from a tool schema:
 // `$schema`, titles and examples. Meaning (types, enums, required,
 // descriptions) stays untouched.

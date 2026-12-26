@@ -17,6 +17,7 @@ const (
 	msgFoodOpConflict       = "Этот op_id уже использован для другой операции"
 	msgFoodGenConflict      = "Данные изменились, обновите страницу"
 	msgFoodShareRateLimited = "Список уже отправляли меньше минуты назад, подождите"
+	msgFoodBatchNotFound    = "Это изменение уже нельзя отменить"
 )
 
 // pantryFailure classifies an error of the pantry operations: 400 (message),
@@ -213,4 +214,26 @@ func (h *handlers) DeleteFoodPantryItem(ctx context.Context, request gen.DeleteF
 		return nil, err
 	}
 	return gen.DeleteFoodPantryItem204Response{}, nil
+}
+
+// UndoFoodPantryBatch implements
+// POST /api/v1/workspaces/{id}/food/pantry/batches/{bid}/undo.
+func (h *handlers) UndoFoodPantryBatch(ctx context.Context, request gen.UndoFoodPantryBatchRequestObject) (gen.UndoFoodPantryBatchResponseObject, error) {
+	principal, ok := h.principalID(ctx)
+	if !ok {
+		return gen.UndoFoodPantryBatch401JSONResponse{UnauthorizedJSONResponse: unauthorizedFood()}, nil
+	}
+	res, err := h.deps.Food.UndoPantryBatch(ctx, principal, request.Id, request.Bid)
+	if err != nil {
+		if errors.Is(err, food.ErrPantryBatchNotFound) {
+			return gen.UndoFoodPantryBatch404JSONResponse{NotFoundJSONResponse: notFoundFoodCode(codeNotFound, msgFoodBatchNotFound)}, nil
+		}
+		if status, code, message := pantryFailure(err); status == http.StatusNotFound {
+			return gen.UndoFoodPantryBatch404JSONResponse{NotFoundJSONResponse: notFoundFoodCode(code, message)}, nil
+		}
+		return nil, err
+	}
+	return gen.UndoFoodPantryBatch200JSONResponse{
+		AlreadyUndone: res.AlreadyUndone, Undone: res.Undone, Skipped: res.Skipped,
+	}, nil
 }

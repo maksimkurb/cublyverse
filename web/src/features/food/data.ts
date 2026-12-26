@@ -1,4 +1,5 @@
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { useCallback } from "react";
 
 import { markFoodMutation } from "./stream";
 
@@ -298,6 +299,20 @@ export function useDeleteFoodPantry() {
   return $api.useMutation("delete", "/workspaces/{id}/food/pantry/{pid}", {
     onSuccess: () => invalidateFood(queryClient),
   });
+}
+
+/** Undoes one assistant update of «Дома»; rows changed since are reported back. */
+export function useUndoFoodPantryBatch() {
+  const queryClient = useQueryClient();
+  return $api.useMutation("post", "/workspaces/{id}/food/pantry/batches/{bid}/undo", {
+    onSuccess: () => invalidateFood(queryClient),
+  });
+}
+
+/** Refetches food data after a change made outside these hooks (the assistant). */
+export function useRefreshFood() {
+  const queryClient = useQueryClient();
+  return useCallback(() => invalidateFood(queryClient), [queryClient]);
 }
 
 /** One user-managed «Купить» list of the space with computed annotations. */

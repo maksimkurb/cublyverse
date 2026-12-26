@@ -24,6 +24,10 @@ export interface TelegramWebApp {
   /** Bot API 8.0+. */
   isFullscreen?: boolean;
   requestFullscreen?(): void;
+  /** Bot API 7.7+. */
+  isVerticalSwipesEnabled?: boolean;
+  enableVerticalSwipes?(): void;
+  disableVerticalSwipes?(): void;
   ready(): void;
   expand(): void;
   close(): void;

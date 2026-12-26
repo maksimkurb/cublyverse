@@ -445,6 +445,36 @@ export function parsePantry(result: Rec): PantryRowView[] {
   }));
 }
 
+/** A changed row of `food_pantry_update`. */
+export interface PantryChangeView {
+  before: PantryRowView;
+  after: PantryRowView;
+}
+
+export interface PantryUpdateView {
+  batchId: string;
+  added: PantryRowView[];
+  changed: PantryChangeView[];
+  removed: PantryRowView[];
+  unchanged: number;
+}
+
+/** `food_pantry_update`: only what changed. */
+export function parsePantryUpdate(result: Rec): PantryUpdateView {
+  const rows = (value: unknown) => parsePantry({ items: value });
+  return {
+    batchId: str(result.batch_id),
+    added: rows(result.added),
+    changed: recs(result.changed).flatMap((c) => {
+      const [before] = rows([c.before]);
+      const [after] = rows([c.after]);
+      return before && after ? [{ before, after }] : [];
+    }),
+    removed: rows(result.removed),
+    unchanged: num(result.unchanged) ?? 0,
+  };
+}
+
 /** `profile_token_create`: the secret is shown once. */
 export function parseToken(result: Rec): { token: string; name: string; prefix: string } | null {
   const token = str(result.token);

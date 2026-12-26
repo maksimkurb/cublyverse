@@ -59,7 +59,7 @@ func (r *rig) choose(t *testing.T, id, text string, linked bool) []string {
 
 func TestInlineQueryAnswers(t *testing.T) {
 	r := newRig(t)
-	expect(t, r.query(t, testURL, false), "inline iq hint:"+textInlineLogin)
+	expect(t, r.query(t, testURL, false))
 	expect(t, r.query(t, "", true), "inline iq hint:"+textInlineHint)
 	expect(t, r.query(t, "https://example.com/", true), "inline iq hint:"+textInlineHint)
 	expect(t, r.query(t, "https://www.instagram.com/share/reel/abc", true), "inline iq hint:"+textInlineShare)
@@ -100,7 +100,7 @@ func TestInlineChosenBecomesVideo(t *testing.T) {
 	r.extractor.err = extract.ErrUnavailable
 	expect(t, r.choose(t, inlineDownload, testURL, true), "edit sent "+textUnavailable+"\n"+testURL)
 	expect(t, r.choose(t, inlineCached, testURL, true))
-	expect(t, r.choose(t, inlineDownload, testURL, false), "edit sent "+textStranger)
+	expect(t, r.choose(t, inlineDownload, testURL, false))
 }
 
 func TestInlineChosenRefusals(t *testing.T) {

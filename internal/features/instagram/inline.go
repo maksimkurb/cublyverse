@@ -18,6 +18,10 @@ const (
 // chat. Nothing is downloaded yet: Telegram sends a query for every change of
 // the text.
 func (s *Service) handleInlineQuery(ctx context.Context, _ *unibot.Context, event unibot.ResolvedEvent) error {
+	// Accounts without a binding are ignored.
+	if !event.Linked {
+		return nil
+	}
 	m := s.attached()
 	if m == nil {
 		return errors.New("instagram: no messenger is attached")
@@ -25,11 +29,6 @@ func (s *Service) handleInlineQuery(ctx context.Context, _ *unibot.Context, even
 	query := event.InlineQuery
 	answer := func(a unibot.InlineAnswer) error {
 		return m.AnswerInline(ctx, event.Platform, query.QueryID, a)
-	}
-	// Only the caller sees the hint, and it leads to the private chat, where the
-	// bot offers to sign in.
-	if !event.Linked {
-		return answer(unibot.InlineAnswer{Hint: textInlineLogin})
 	}
 	link, err := firstLink(strings.Fields(query.Text))
 	switch {
@@ -60,15 +59,12 @@ func (s *Service) handleInlineQuery(ctx context.Context, _ *unibot.Context, even
 // handleInlineChosen starts the download for the message the user has just sent.
 func (s *Service) handleInlineChosen(ctx context.Context, _ *unibot.Context, event unibot.ResolvedEvent) error {
 	chosen := event.InlineChosen
-	if chosen.ResultID != inlineDownload || chosen.Sent.InlineMessageID == "" {
+	if !event.Linked || chosen.ResultID != inlineDownload || chosen.Sent.InlineMessageID == "" {
 		return nil
 	}
 	m := s.attached()
 	if m == nil {
 		return errors.New("instagram: no messenger is attached")
-	}
-	if !event.Linked {
-		return m.Edit(ctx, chosen.Sent, unibot.Message{Text: textStranger})
 	}
 	link, err := firstLink(strings.Fields(chosen.Text))
 	if err != nil {

@@ -108,7 +108,6 @@ type Service struct {
 	stopped   bool
 	stopBy    time.Time // deadline of the goodbye messages at shutdown
 	history   map[string][]time.Time
-	strangers map[string]time.Time
 }
 
 // New returns the service. Without AttachMessenger every request fails.
@@ -127,7 +126,6 @@ func New(o Options) *Service {
 		extracting: make(chan struct{}, 1),
 		jobs:       make(chan task, queueSize),
 		history:    map[string][]time.Time{},
-		strangers:  map[string]time.Time{},
 	}
 }
 

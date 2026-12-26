@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 
 import { useHostBackButton } from "../host/HostContext";
 import { IconClose } from "./icons";
@@ -83,7 +84,7 @@ export function Lightbox({ url, alt, onClose }: { url: string; alt: string; onCl
   const [start, setStart] = useState<{ x: number; y: number } | null>(null);
   const close = useCallback(() => onClose(), [onClose]);
 
-  return (
+  return createPortal(
     <div
       className="cv-lightbox"
       role="dialog"
@@ -107,6 +108,7 @@ export function Lightbox({ url, alt, onClose }: { url: string; alt: string; onCl
       <button type="button" ref={closeRef} className="cv-lightbox__close" aria-label="Закрыть фото" onClick={close}>
         <IconClose />
       </button>
-    </div>
+    </div>,
+    document.body,
   );
 }

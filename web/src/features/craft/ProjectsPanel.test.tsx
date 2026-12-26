@@ -82,7 +82,7 @@ describe("ProjectsPanel", () => {
     renderWithHost(<ProjectsPanel workspaceId={makeWorkspace().id} />);
 
     expect(screen.getByText("Серьги «Майорка»")).toBeInTheDocument();
-    expect(screen.getByText("1 материал")).toBeInTheDocument();
+    expect(screen.getByText(/1 материал/)).toHaveTextContent("1 материал · докупить 1");
 
     fireEvent.click(screen.getByRole("button", { name: /Серьги «Майорка»/ }));
 
@@ -118,7 +118,7 @@ describe("ProjectsPanel", () => {
 
     renderWithHost(<ProjectsPanel workspaceId={makeWorkspace().id} />);
     fireEvent.click(screen.getByRole("button", { name: /Серьги «Майорка»/ }));
-    fireEvent.click(screen.getByRole("button", { name: "Недостающее в закупки" }));
+    fireEvent.click(screen.getByRole("button", { name: "Недостающее в закупки (1)" }));
 
     await waitFor(() => expect(shortage.mutateAsync).toHaveBeenCalledTimes(1));
     expect(shortage.mutateAsync.mock.calls[0][0]).toMatchObject({

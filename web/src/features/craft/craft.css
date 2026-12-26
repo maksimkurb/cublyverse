@@ -151,3 +151,8 @@
   font-family: var(--font-text);
   font-size: 12px;
 }
+
+.project-card__short {
+  color: var(--kb-warn);
+  font-weight: 600;
+}

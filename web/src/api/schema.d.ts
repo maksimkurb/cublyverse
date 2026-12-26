@@ -7227,8 +7227,9 @@ export interface components {
         };
         /**
          * @description A craft project: what is being made and which materials it needs.
-         *     `material_count` is the number of planned materials; the list endpoint
-         *     returns it without the materials themselves.
+         *     `material_count` is the number of planned materials and
+         *     `shortage_count` how many of them still have to be bought; the list
+         *     endpoint returns both without the materials themselves.
          */
         Project: {
             /**
@@ -7257,6 +7258,12 @@ export interface components {
              * @example 2
              */
             material_count: number;
+            /**
+             * @description Number of materials with a positive `shortage`: planned minus used
+             *     minus stock. Zero means nothing has to be bought for the project.
+             * @example 1
+             */
+            shortage_count: number;
             /**
              * @description Planned materials with their stock and shortage; empty in the list
              *     response.

@@ -1905,12 +1905,17 @@ Create a craft project with a name and optional notes. Materials are added with 
     "notes": {
       "description": "free-text notes",
       "type": "string"
+    },
+    "shortage_count": {
+      "description": "number of materials that still have to be bought; 0 means nothing is missing",
+      "type": "integer"
     }
   },
   "required": [
     "id",
     "name",
     "material_count",
+    "shortage_count",
     "materials",
     "created_at"
   ],
@@ -2103,12 +2108,17 @@ Return one project with its materials: planned quantity, quantity already used, 
     "notes": {
       "description": "free-text notes",
       "type": "string"
+    },
+    "shortage_count": {
+      "description": "number of materials that still have to be bought; 0 means nothing is missing",
+      "type": "integer"
     }
   },
   "required": [
     "id",
     "name",
     "material_count",
+    "shortage_count",
     "materials",
     "created_at"
   ],
@@ -2120,7 +2130,7 @@ Return one project with its materials: planned quantity, quantity already used, 
 
 List projects
 
-List the craft projects of the workspace with the number of materials planned in each.
+List the craft projects of the workspace with the number of materials planned in each and how many of them still have to be bought (shortage_count).
 
 **Доступ:** только чтение. Инструмент ничего не меняет, его можно вызывать свободно.
 
@@ -2299,12 +2309,17 @@ List the craft projects of the workspace with the number of materials planned in
           "notes": {
             "description": "free-text notes",
             "type": "string"
+          },
+          "shortage_count": {
+            "description": "number of materials that still have to be bought; 0 means nothing is missing",
+            "type": "integer"
           }
         },
         "required": [
           "id",
           "name",
           "material_count",
+          "shortage_count",
           "materials",
           "created_at"
         ],
@@ -2531,12 +2546,17 @@ Add a catalogue item to the project plan or change its planned quantity. Identif
     "notes": {
       "description": "free-text notes",
       "type": "string"
+    },
+    "shortage_count": {
+      "description": "number of materials that still have to be bought; 0 means nothing is missing",
+      "type": "integer"
     }
   },
   "required": [
     "id",
     "name",
     "material_count",
+    "shortage_count",
     "materials",
     "created_at"
   ],
@@ -3007,12 +3027,17 @@ Withdraw material from the stock for a project: decreases the stock and increase
     "notes": {
       "description": "free-text notes",
       "type": "string"
+    },
+    "shortage_count": {
+      "description": "number of materials that still have to be bought; 0 means nothing is missing",
+      "type": "integer"
     }
   },
   "required": [
     "id",
     "name",
     "material_count",
+    "shortage_count",
     "materials",
     "created_at"
   ],

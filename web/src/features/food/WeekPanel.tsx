@@ -1,4 +1,4 @@
-import { useContext, useEffect, useMemo, useState } from "react";
+import { useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 
 import type { FoodGenerationJob, FoodMeal, FoodPlanEntry, FoodPlanSummary } from "../../api/client";
 import { describeApiError } from "../../api/errors";
@@ -494,7 +494,7 @@ export function WeekPanel({
     const nutrition = nutritionLine(entry);
     const title = `${meal}${showDay ? `, ${dayMonthLabel(entry.day)}` : ""}: ${entry.title}`;
     const showAlts = hasSwapCards(entry);
-    const current = (
+    const current = (next?: ReactNode) => (
       <div className="food-tile">
         <span className="food-tile__thumb">
           {isPhotoPlaceholder(entry.photo) ? (
@@ -515,17 +515,23 @@ export function WeekPanel({
             <IconCheck size={20} />
           </span>
         )}
+        {next}
         <Menu label={`Действия: ${entry.title}`} items={menuItems(entry)} floating={showAlts} />
       </div>
     );
     if (!showAlts) {
-      return current;
+      return current();
     }
     // Keyed by the standing dish: after a swap the strip starts over.
     return (
-      <SwipeCards key={entry.recipe_id} label={`Блюдо и запасные варианты: ${entry.title}`}>
-        {current}
-        {entry.alternatives.map((alt) => (
+      <SwipeCards
+        key={entry.recipe_id}
+        label={`Блюдо и запасные варианты: ${entry.title}`}
+        count={entry.alternatives.length + 1}
+      >
+        {(nextButton) => [
+          current(nextButton(0)),
+          ...entry.alternatives.map((alt, index) => (
           <div key={alt.recipe_id} className="food-tile">
             <span className="food-tile__thumb">
               {isPhotoPlaceholder(alt.photo) ? (
@@ -554,8 +560,10 @@ export function WeekPanel({
             >
               Выбрать
             </Button>
+            {nextButton(index + 1)}
           </div>
-        ))}
+          )),
+        ]}
       </SwipeCards>
     );
   }

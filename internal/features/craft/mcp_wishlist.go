@@ -84,7 +84,7 @@ func (f *Feature) registerWishlistMCP(server *mcpserver.Server) {
 
 	mcpserver.AddTool(server, &mcp.Tool{
 		Name: toolProjectList, Title: "List projects",
-		Description: "List the craft projects of the workspace with the number of materials planned in each.",
+		Description: "List the craft projects of the workspace with the number of materials planned in each and how many of them still have to be bought (shortage_count).",
 		Annotations: readAnnotations("List projects"),
 	}, f.mcpProjectList)
 
@@ -256,13 +256,14 @@ type mcpProject struct {
 	Name          string               `json:"name" jsonschema:"project name"`
 	Notes         string               `json:"notes,omitempty" jsonschema:"free-text notes"`
 	MaterialCount int                  `json:"material_count" jsonschema:"number of materials planned"`
+	ShortageCount int                  `json:"shortage_count" jsonschema:"number of materials that still have to be bought; 0 means nothing is missing"`
 	Materials     []mcpProjectMaterial `json:"materials" jsonschema:"materials; empty when the project is fresh or listed"`
 	CreatedAt     string               `json:"created_at" jsonschema:"creation time in RFC 3339 UTC"`
 }
 
 func projectToMCP(p Project) mcpProject {
 	out := mcpProject{
-		ID: p.ID, Name: p.Name, Notes: p.Notes, MaterialCount: p.MaterialCount,
+		ID: p.ID, Name: p.Name, Notes: p.Notes, MaterialCount: p.MaterialCount, ShortageCount: p.ShortageCount,
 		Materials: make([]mcpProjectMaterial, 0, len(p.Materials)),
 		CreatedAt: p.CreatedAt.UTC().Format("2006-01-02T15:04:05Z"),
 	}

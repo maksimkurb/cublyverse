@@ -255,6 +255,7 @@ func (h *handlers) projectToAPI(project craft.Project) gen.Project {
 		Notes:         project.Notes,
 		CreatedAt:     project.CreatedAt,
 		MaterialCount: project.MaterialCount,
+		ShortageCount: project.ShortageCount,
 		Materials:     materials,
 	}
 }

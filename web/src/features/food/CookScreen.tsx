@@ -8,6 +8,7 @@
 // by the service worker (`web/public/food-sw.js`).
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 
 import { Kubi } from "../../ui/kubi/Kubi";
 import { useScrollLock } from "../../ui/scrollLock";
@@ -450,7 +451,8 @@ export function CookScreen({
   const canNext = step !== null && position < steps.length - 1;
   const progress = atEquipment ? "Посуда" : `Шаг ${position + 1} из ${steps.length}`;
 
-  return (
+  // Rendered next to the app: a layer of the screen below must never cover it.
+  return createPortal(
     <div className={`food-cook${flash ? " food-cook--flash" : ""}`} role="dialog" aria-modal="true" aria-label={data ? `Готовим: ${data.title}` : "Готовим"}>
       <header className="food-cook__head">
         <button type="button" className="food-cook__btn" aria-label="Выйти из готовки" onClick={onClose}>
@@ -709,6 +711,7 @@ export function CookScreen({
       {flow === "rate" && entry?.recipe_id && (
         <RatingDialog workspaceId={workspaceId} recipeId={entry.recipe_id} title={entry.title} onClose={() => setFlow("idle")} />
       )}
-    </div>
+    </div>,
+    document.body,
   );
 }

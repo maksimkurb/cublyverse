@@ -2977,19 +2977,36 @@ a.wish-link:focus-visible {
   background: var(--track);
 }
 
+/* Step photos keep their own proportions: a wide or tall one gets smaller
+   instead of being cropped to a strip. */
+.food-steps__photo {
+  width: fit-content;
+  max-width: 100%;
+}
+
 .food-steps__photo .food-zoomphoto {
-  height: 150px;
+  width: auto;
+  height: auto;
+  max-width: min(100%, 440px);
+  max-height: 560px;
   margin-top: 6px;
 }
 
 .food-extra {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 6px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.food-extra__item {
+  width: auto;
+  max-width: 100%;
 }
 
 .food-extra__item .food-zoomphoto {
-  aspect-ratio: 1 / 1;
+  width: auto;
+  max-width: 100%;
+  height: 140px;
 }
 
 /* Proposal confirmation card: padded block, collapsible transcript styled
@@ -4103,7 +4120,6 @@ a.wish-link:focus-visible {
 .food-swipe__track {
   position: relative;
   display: flex;
-  gap: 8px;
   overflow-x: auto;
   overscroll-behavior-x: contain;
   scroll-snap-type: x mandatory;
@@ -4114,16 +4130,11 @@ a.wish-link:focus-visible {
   display: none;
 }
 
-/* Each slide is a whole slot card; the next one peeks in from the side so
-   the horizontal swipe is obvious without any dots underneath. */
+/* Each slide is a whole flat row; its button names how many options follow. */
 .food-swipe__card {
-  flex: 0 0 calc(100% - 26px);
-  justify-content: center;
+  flex: 0 0 100%;
+  min-width: 0;
   scroll-snap-align: start;
-}
-
-.food-swipe__card:last-child {
-  scroll-snap-align: end;
 }
 
 .food-tile:active,

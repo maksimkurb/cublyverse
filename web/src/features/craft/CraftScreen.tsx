@@ -14,7 +14,7 @@ import { useCurrentWorkspace } from "../workspaces/selection";
 import { SpaceButton, SpaceState } from "../workspaces/SpaceBar";
 import { AddStockDialog } from "./AddStockDialog";
 import { CraftItemDialog, LinkCraftItemDialog, StockEditDialog } from "./CraftDialogs";
-import { useCraftCatalog, useCraftInventory, useCraftReference, useDeleteCraftItem } from "./data";
+import { useCraftCatalog, useCraftInventory, useCraftReference, useDeleteCraftItem, useProjects } from "./data";
 import { ColorTag } from "./ColorTag";
 import { LEVEL_FILL, LOW_STOCK_MAX, pickCraftHero, stockLevel } from "./hero";
 import { SearchBar, useCraftSearch } from "./SearchBar";
@@ -157,18 +157,15 @@ function StockRow({
 /** «Запасы»: what the workspace holds, with filters and quick changes. */
 function InventoryPanel({
   workspaceId,
-  lowOnly,
-  onLowOnly,
 }: {
   workspaceId: string;
-  lowOnly: boolean;
-  onLowOnly: (value: boolean) => void;
 }) {
   const host = useHost();
   const search = useCraftSearch();
   const { q, color } = search;
   const [category, setCategory] = useState("");
   const [manufacturer, setManufacturer] = useState("");
+  const [lowOnly, setLowOnly] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [editing, setEditing] = useState<CraftStockEntry | null>(null);
   const [addOpen, setAddOpen] = useState(false);
@@ -208,7 +205,7 @@ function InventoryPanel({
             checked={lowOnly}
             onCheckedChange={(checked) => {
               host.haptic("selection");
-              onLowOnly(checked);
+              setLowOnly(checked);
             }}
           />
         </label>
@@ -444,20 +441,22 @@ export default function CraftScreen() {
     current ? { workspaceId: current.id, screen: "craft", week: "", available: voiceAvailable } : null,
   );
 
-  const [lowFor, setLowFor] = useState("");
+  /** Project opened from the hero; `seq` reopens it from any panel state. */
+  const [opened, setOpened] = useState<{ workspaceId: string; id: string | null; seq: number }>({ workspaceId: "", id: null, seq: 0 });
   const sheetRef = useRef<HTMLDivElement>(null);
-  const shortage = useCraftInventory(current?.id ?? "", { maxQty: LOW_STOCK_MAX, limit: 200 });
-  const hero = pickCraftHero(shortage.data ?? []);
-  const loaded = current !== null && current !== undefined && shortage.isSuccess;
+  const projects = useProjects(current?.id ?? "");
+  const hero = pickCraftHero(projects.data ?? []);
+  const loaded = current !== null && current !== undefined && projects.isSuccess;
 
   function openTab(next: Tab) {
     setTab(next);
     setQueryParam("tab", next === "inventory" ? null : next, true);
   }
 
-  function showShortage() {
-    openTab("inventory");
-    setLowFor(current?.id ?? "");
+  function openHeroTarget() {
+    openTab("projects");
+    const id = hero.target?.kind === "project" ? hero.target.id : null;
+    setOpened((last) => ({ workspaceId: current?.id ?? "", id, seq: last.seq + 1 }));
     sheetRef.current?.scrollIntoView?.({ behavior: "smooth", block: "start" });
   }
 
@@ -475,7 +474,11 @@ export default function CraftScreen() {
           </>
         }
         visual={<Kubi app="craft" mood={hero.mood} fill={hero.fill} label={hero.kubiLabel} />}
-        actions={loaded && hero.count > 0 ? <HeroButton onClick={showShortage}>Показать позиции</HeroButton> : undefined}
+        actions={
+          loaded && hero.target ? (
+            <HeroButton onClick={openHeroTarget}>{hero.target.kind === "project" ? "Открыть проект" : "К проектам"}</HeroButton>
+          ) : undefined
+        }
         sheetClassName="craft-sheet"
       >
         <SpaceState app="warehouse" space={space} />
@@ -484,15 +487,16 @@ export default function CraftScreen() {
           <div ref={sheetRef} className="craft-sheet__body">
             <Segmented label="Раздел" value={tab} options={TABS} onChange={openTab} />
             {tab === "inventory" && (
-              <InventoryPanel
-                key={current.id}
-                workspaceId={current.id}
-                lowOnly={lowFor === current.id}
-                onLowOnly={(on) => setLowFor(on ? current.id : "")}
-              />
+              <InventoryPanel key={current.id} workspaceId={current.id} />
             )}
             {tab === "purchases" && <PurchasesPanel workspaceId={current.id} />}
-            {tab === "projects" && <ProjectsPanel key={current.id} workspaceId={current.id} />}
+            {tab === "projects" && (
+              <ProjectsPanel
+                key={`${current.id}:${opened.seq}`}
+                workspaceId={current.id}
+                initialProjectId={opened.workspaceId === current.id ? opened.id : null}
+              />
+            )}
             {tab === "catalog" && <CatalogPanel workspaceId={current.id} />}
           </div>
         )}

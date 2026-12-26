@@ -1,4 +1,4 @@
-import type { CraftStockEntry } from "../../api/client";
+import type { Project } from "../../api/client";
 import type { KubiMood } from "../../ui/kubi/Kubi";
 import { plural } from "../../ui/plural";
 
@@ -22,33 +22,60 @@ export interface CraftHero {
   fill: number;
   title: string;
   text: string;
-  /** Number of positions that are out or running low. */
-  count: number;
+  /** Where the hero button leads: one project, the project list or nowhere. */
+  target: { kind: "project"; id: string } | { kind: "projects" } | null;
   kubiLabel: string;
 }
 
-/** The one main thing of the warehouse: what is out or running low. */
-export function pickCraftHero(rows: CraftStockEntry[]): CraftHero {
-  const short = rows.filter((row) => stockLevel(row.qty) !== "have").sort((a, b) => a.qty - b.qty);
-  const count = short.length;
-  if (count === 0) {
+/** «Серьги»; a name with its own quotes is left as it is. */
+const quoted = (project: Project) => (/[«»]/.test(project.name) ? project.name : `«${project.name}»`);
+
+/**
+ * The one main thing of the warehouse: whether the projects have everything
+ * they need. The bare amount left says nothing without a plan.
+ */
+export function pickCraftHero(projects: Project[]): CraftHero {
+  const planned = projects.filter((project) => project.material_count > 0);
+  const short = planned.filter((project) => project.shortage_count > 0);
+  if (short.length > 0) {
+    const materials = short.reduce((sum, project) => sum + project.material_count, 0);
+    const missing = short.reduce((sum, project) => sum + project.shortage_count, 0);
+    const names = short.slice(0, 2).map(quoted);
+    const rest = short.length - names.length;
     return {
-      mood: "calm",
-      fill: 1,
-      title: "Докупать нечего",
-      text: `Нет позиций с остатком ${LOW_STOCK_MAX} и меньше`,
-      count,
-      kubiLabel: "Куби спокоен",
+      mood: "worry",
+      fill: (materials - missing) / materials,
+      title:
+        short.length === 1
+          ? `Докупить ${missing} ${plural(missing, "материал", "материала", "материалов")}`
+          : `Докупить для ${short.length} ${plural(short.length, "проекта", "проектов", "проектов")}`,
+      text: short.length === 1 ? `Для проекта ${names[0]}` : `${names.join(", ")}${rest > 0 ? ` и ещё ${rest}` : ""}`,
+      target: short.length === 1 ? { kind: "project", id: short[0].id } : { kind: "projects" },
+      kubiLabel: "Куби беспокоится: проектам не хватает материалов",
     };
   }
-  const names = short.slice(0, 2).map((row) => row.item.name);
-  const rest = count - names.length;
+  if (planned.length > 0) {
+    return {
+      mood: "glad",
+      fill: 1,
+      title: "Докупать нечего",
+      text:
+        planned.length === 1
+          ? `Проекту ${quoted(planned[0])} всего хватает`
+          : `${planned.length} ${plural(planned.length, "проекту", "проектам", "проектам")} всего хватает`,
+      target: null,
+      kubiLabel: "Куби доволен: проектам всего хватает",
+    };
+  }
   return {
-    mood: "worry",
-    fill: short[0].qty <= 0 ? LEVEL_FILL.none : LEVEL_FILL.low,
-    title: `Докупить ${count} ${plural(count, "материал", "материала", "материалов")}`,
-    text: rest > 0 ? `${names.join(", ")} и ещё ${rest}` : names.join(" и "),
-    count,
-    kubiLabel: "Куби беспокоится: материалы заканчиваются",
+    mood: "calm",
+    fill: 0.5,
+    title: projects.length === 0 ? "Что мастерим?" : "Материалы не выбраны",
+    text:
+      projects.length === 0
+        ? "Создайте проект, и Куби скажет, что докупить"
+        : "Добавьте их в проект, и Куби скажет, что докупить",
+    target: { kind: "projects" },
+    kubiLabel: "Куби спокоен",
   };
 }

@@ -221,6 +221,13 @@ afterEach(() => {
 const fontStore = new Map<string, string>();
 
 describe("cook steps and tap zones", () => {
+  it("is rendered next to the app, so no layer of the screen below covers it", () => {
+    const { container } = renderWithHost(<CookScreen workspaceId="s" recipeId="r-1" entry={entry()} onClose={() => undefined} />, makeFakeHost());
+    const cook = screen.getByRole("dialog", { name: /^Готовим/ });
+    expect(container).not.toContainElement(cook);
+    expect(cook.parentElement).toBe(document.body);
+  });
+
   it("shows the equipment before the first step, then flips steps at the edges", () => {
     renderWithHost(<CookScreen workspaceId="s" recipeId="r-1" entry={entry()} onClose={() => undefined} />, makeFakeHost());
 
@@ -267,7 +274,7 @@ describe("cook steps and tap zones", () => {
       { ...(withPhotoOnly.steps[1] as FoodRecipeCard["steps"][number]), pos: 2 },
     ];
     recipeMock.mockReturnValue(query(withPhotoOnly) as never);
-    const { container } = renderWithHost(<CookScreen workspaceId="s" recipeId="r-1" entry={entry()} onClose={() => undefined} />, makeFakeHost());
+    renderWithHost(<CookScreen workspaceId="s" recipeId="r-1" entry={entry()} onClose={() => undefined} />, makeFakeHost());
 
     const next = () => fireEvent.click(screen.getAllByRole("button", { name: "Вперёд" })[0] as HTMLElement);
     next(); // equipment → step 1 (the portions hint shows on a text step)
@@ -276,11 +283,11 @@ describe("cook steps and tap zones", () => {
 
     next(); // → the photo-only step
     expect(screen.getByText("Шаг 2 из 3")).toBeInTheDocument();
-    expect(container.querySelector("img.food-cook__photo")?.getAttribute("src")).toBe("/api/v1/images?u=photo-only");
+    expect(document.querySelector("img.food-cook__photo")?.getAttribute("src")).toBe("/api/v1/images?u=photo-only");
     // No empty text block and no portions hint on a step without text.
     expect(screen.queryByText(/\(×1,5\)/)).not.toBeInTheDocument();
     // Extra article photos are not shown in cook mode.
-    expect(container.querySelector('img[src="/api/v1/images?u=extra"]')).toBeNull();
+    expect(document.querySelector('img[src="/api/v1/images?u=extra"]')).toBeNull();
 
     next(); // → step 3 still works
     expect(screen.getByText("Шаг 3 из 3")).toBeInTheDocument();

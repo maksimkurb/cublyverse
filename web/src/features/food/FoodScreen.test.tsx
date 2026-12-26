@@ -460,7 +460,7 @@ describe("FoodScreen week", () => {
     swapMock.mockReturnValue(castMutation(swap));
     renderScreen();
 
-    expect(screen.queryByRole("button", { name: /^Карточка \d+ из/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Следующий вариант, сейчас 1 из 3" })).toHaveTextContent("ещё 2");
     expect(document.querySelector(".food-swipe__dots")).toBeNull();
     expect(document.querySelectorAll(".food-swipe__track .food-swipe__card")).toHaveLength(3);
     expect(screen.getByRole("button", { name: "Открыть вариант: Щи" })).toBeInTheDocument();

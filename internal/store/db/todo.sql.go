@@ -68,8 +68,8 @@ func (q *Queries) CountUsersByIDs(ctx context.Context, userIds []pgtype.UUID) (i
 }
 
 const createTodoItem = `-- name: CreateTodoItem :exec
-INSERT INTO todo_items (list_id, text, created_by)
-VALUES ($1, $2, $3)
+INSERT INTO todo_items (list_id, text, created_by, created_at)
+VALUES ($1, $2, $3, clock_timestamp())
 `
 
 type CreateTodoItemParams struct {
@@ -78,6 +78,7 @@ type CreateTodoItemParams struct {
 	CreatedBy pgtype.UUID `json:"created_by"`
 }
 
+// clock_timestamp() keeps the order of several items added in one transaction.
 func (q *Queries) CreateTodoItem(ctx context.Context, arg CreateTodoItemParams) error {
 	_, err := q.db.Exec(ctx, createTodoItem, arg.ListID, arg.Text, arg.CreatedBy)
 	return err

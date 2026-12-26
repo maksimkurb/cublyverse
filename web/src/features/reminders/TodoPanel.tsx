@@ -1,15 +1,16 @@
-import { useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 import type { TodoItem, TodoList } from "../../api/client";
 import { describeApiError } from "../../api/errors";
 import { useHost, useHostBackButton } from "../../host/HostContext";
 import { setQueryParam, useQueryParam } from "../../router/router";
 import { Button, Checkbox, EmptyState, Menu, Notice, type MenuItem } from "../../ui/controls";
-import { useFabAction } from "../../ui/fabs";
+import { AskField } from "../../ui/fabs";
 import { HeroButton, HeroHeader } from "../../ui/HeroHeader";
-import { IconBack, IconPlus, IconUsers } from "../../ui/icons";
+import { IconBack, IconUsers } from "../../ui/icons";
 import { FillCube, Kubi } from "../../ui/kubi/Kubi";
 import { kubiReact } from "../../ui/kubi/motion";
+import { useAfterAssistant } from "./afterAssistant";
 import { TodoShareDialog, TodoTextDialog } from "./TodoDialogs";
 import {
   useAddTodoItem,
@@ -40,6 +41,8 @@ export function TodoPanel({ tabs, currentUserId }: { tabs: ReactNode; currentUse
   const listId = useQueryParam("list");
   const [openShared, setOpenShared] = useState(false);
   const query = useTodoLists(openShared);
+  const refetch = query.refetch;
+  useAfterAssistant(() => void refetch());
   const lists = query.data ?? [];
   const current = listId ? lists.find((list) => list.id === listId) : undefined;
   const shared = (current?.members.length ?? 0) > 1;
@@ -89,9 +92,22 @@ function Overview({
   children: ReactNode;
 }) {
   const create = useCreateTodoList();
-  const [creating, setCreating] = useState(false);
+  const host = useHost();
+  const [title, setTitle] = useState("");
+  const inputRef = useRef<HTMLInputElement>(null);
   const hero = todoOverviewHero(lists);
-  useFabAction("Новый список", () => setCreating(true));
+
+  async function submit() {
+    try {
+      const list = await create.mutateAsync({ body: { title: title.trim() } });
+      host.haptic("success");
+      openList(list.id);
+    } catch (cause) {
+      host.haptic("error");
+      kubiReact("shake");
+      await host.showAlert(`Не удалось создать список: ${describeApiError(cause)}`);
+    }
+  }
 
   return (
     <>
@@ -102,13 +118,17 @@ function Overview({
         heroText={loaded ? hero.text : undefined}
         visual={<Kubi app="reminders" mood={hero.mood} fill={hero.fill} />}
         actions={
-          loaded && lists.length === 0 ? <HeroButton onClick={() => setCreating(true)}>Новый список</HeroButton> : undefined
+          loaded && lists.length === 0 ? (
+            <HeroButton onClick={() => inputRef.current?.focus()}>Новый список</HeroButton>
+          ) : undefined
         }
       >
         {tabs}
         {children}
         {loaded && lists.length === 0 && (
-          <EmptyState title="Нет списков">Например: дела на даче, сборы в отпуск или подарки к празднику</EmptyState>
+          <EmptyState title="Назовите первый список">
+            Впишите название в поле внизу. Например: дача, сборы в отпуск или подарки
+          </EmptyState>
         )}
         {lists.length > 0 && (
           <ul className="kb-rows todo-lists" aria-label="Списки дел">
@@ -132,17 +152,17 @@ function Overview({
           </ul>
         )}
       </HeroHeader>
-      {creating && (
-        <TodoTextDialog
-          title="Новый список"
-          label="Название"
-          placeholder="Например: Дача"
-          maxLength={TITLE_MAX}
-          submitLabel="Создать список"
-          onSubmit={async (title) => openList((await create.mutateAsync({ body: { title } })).id)}
-          onClose={() => setCreating(false)}
-        />
-      )}
+      <AskField
+        label="Название нового списка"
+        placeholder="Новый список…"
+        submitLabel="Создать список"
+        inputRef={inputRef}
+        value={title}
+        maxLength={TITLE_MAX}
+        busy={create.isPending}
+        onChange={setTitle}
+        onSubmit={() => void submit()}
+      />
     </>
   );
 }
@@ -166,7 +186,6 @@ function OpenList({ list, currentUserId }: { list: TodoList; currentUserId: stri
   const [dialog, setDialog] = useState<OpenDialog>(null);
   const [text, setText] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
-  useFabAction("Добавить дело", () => inputRef.current?.focus());
 
   const path = { id: list.id };
   const hero = todoListHero(list);
@@ -187,12 +206,8 @@ function OpenList({ list, currentUserId }: { list: TodoList; currentUserId: stri
     }
   }
 
-  async function submit(event: FormEvent) {
-    event.preventDefault();
+  async function submit() {
     const value = text.trim();
-    if (!value || add.isPending) {
-      return;
-    }
     if (await run("Не удалось добавить дело", () => add.mutateAsync({ params: { path }, body: { text: value } }))) {
       host.haptic("success");
       setText("");
@@ -280,23 +295,7 @@ function OpenList({ list, currentUserId }: { list: TodoList; currentUserId: stri
           ) : undefined
         }
       >
-        <form className="todo-add" onSubmit={submit}>
-          <input
-            ref={inputRef}
-            className="cv-input"
-            aria-label="Новое дело"
-            placeholder="Добавить дело…"
-            enterKeyHint="done"
-            maxLength={TEXT_MAX}
-            value={text}
-            onChange={(event) => setText(event.target.value)}
-          />
-          <Button type="submit" variant="primary" aria-label="Добавить" loading={add.isPending}>
-            {!add.isPending && <IconPlus aria-hidden="true" />}
-          </Button>
-        </form>
-
-        {list.items.length === 0 && <p className="page__state rem-note">Впишите первое дело в поле выше.</p>}
+        {list.items.length === 0 && <p className="page__state rem-note">Впишите первое дело в поле внизу.</p>}
         {open.length > 0 && (
           <ul className="kb-rows" aria-label="Дела">
             {open.map(row)}
@@ -320,6 +319,18 @@ function OpenList({ list, currentUserId }: { list: TodoList; currentUserId: stri
           </>
         )}
       </HeroHeader>
+
+      <AskField
+        label="Новое дело"
+        placeholder="Добавить дело…"
+        submitLabel="Добавить дело"
+        inputRef={inputRef}
+        value={text}
+        maxLength={TEXT_MAX}
+        busy={add.isPending}
+        onChange={setText}
+        onSubmit={() => void submit()}
+      />
 
       {dialog?.kind === "share" && (
         <TodoShareDialog list={list} currentUserId={currentUserId} onClose={() => setDialog(null)} />

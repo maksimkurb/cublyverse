@@ -252,7 +252,9 @@ SSO-пользователь, а не Telegram-аккаунт, поэтому н
 
 Вкладка «Списки дел» в разделе «Напоминания»; код — `internal/features/todo`
 (сервис), `internal/httpapi/todo.go`, `web/src/features/reminders/Todo*.tsx`.
-Бот-команд и инструментов MCP у списков нет.
+Бот-команд у списков нет. Инструменты MCP `todo_lists`, `todo_add`, `todo_update`
+(области `reminders:*`) доступны и Куби; какой список открыт, браузер сообщает
+в `forwardedProps.todo_list`.
 
 - Доступ выдаётся на отдельный список, а не через пространство. Владелец
   выбирает людей из тех, кто уже входил в Cublyverse (`PUT …/members` заменяет

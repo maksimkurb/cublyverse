@@ -108,7 +108,7 @@ func allowedTool(screen, name string) bool {
 		return screen == food.VoiceScreenProfile
 	}
 	return name == "whoami" || name == "spaces_list" || profileTool(name) ||
-		strings.HasPrefix(name, "reminders_") || strings.HasPrefix(name, "craft_")
+		strings.HasPrefix(name, "reminders_") || strings.HasPrefix(name, "todo_") || strings.HasPrefix(name, "craft_")
 }
 
 var customProfileTools = []agent.Tool{
@@ -177,7 +177,7 @@ func moduleOfTool(name string) string {
 	switch {
 	case profileTool(name):
 		return ModuleProfile
-	case strings.HasPrefix(name, "reminders_"):
+	case strings.HasPrefix(name, "reminders_"), strings.HasPrefix(name, "todo_"):
 		return ModuleReminders
 	case strings.HasPrefix(name, "craft_"):
 		return ModuleCraft

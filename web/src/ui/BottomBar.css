@@ -58,6 +58,75 @@
   cursor: pointer;
 }
 
+/* The screen's own field in the place of the text line (AskField). */
+.kb-ask__field {
+  flex: 1;
+  min-width: 0;
+}
+
+.kb-ask__form {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.kb-ask__input {
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+  padding: 0 4px;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--kb-ink);
+  font: inherit;
+  font-size: 16px;
+}
+
+/* Without a «+» the text starts where the pill's corner ends. */
+.kb-ask__field:first-child .kb-ask__input {
+  padding-left: 14px;
+}
+
+.kb-ask__input::placeholder {
+  color: var(--kb-muted);
+  opacity: 1;
+}
+
+.kb-ask:has(.kb-ask__input:focus-visible) {
+  box-shadow: 0 0 0 2px var(--kb-a);
+}
+
+.kb-ask__send {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--kb-a);
+  color: #fff;
+  cursor: pointer;
+}
+
+.kb-ask__send:disabled {
+  opacity: 0.5;
+}
+
+/* One button at the end: send while there is text, otherwise the microphone. */
+.kb-ask:has(.kb-ask__send) :is(.cv-voice-fab, .cv-fab--voice) {
+  display: none;
+}
+
+.kb-ask__above {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 100%;
+  background: var(--kb-bg);
+}
+
 .kb-ask__extra {
   display: flex;
   align-items: center;
@@ -118,7 +187,7 @@
 
 @media (min-width: 860px) {
   .kb-askbar {
-    left: 208px;
+    left: 232px;
     bottom: 0;
     border-top: 0;
     /* The width of the page column, so the pill ends with the rows above. */

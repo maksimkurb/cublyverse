@@ -170,9 +170,10 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 	foodHub.AttachService(foodService)
 	foodHub.Start(context.Background())
 
+	todoService := todo.New(st, delivery, webAppURL, logger)
 	registry := NewRegistry(craft.NewFeature(craftService, craftOpts...), food.NewFeature(foodService), reminders.NewFeature(reminderService, logger,
 		reminders.WithTickInterval(cfg.RemindersTickIntervalOr()),
-	))
+	), todo.NewFeature(todoService))
 	logger.Info("features registered", slog.Any("features", registry.Names()))
 
 	// The MCP endpoint is PAT only: the token resolves to the same principal the
@@ -243,7 +244,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 		Auth:         authService,
 		AuthPages:    authService.Handler(),
 		Reminders:    reminderService,
-		Todo:         todo.New(st, delivery, webAppURL, logger),
+		Todo:         todoService,
 		Workspaces:   workspaces,
 		Craft:        craftService,
 		Food:         foodService,

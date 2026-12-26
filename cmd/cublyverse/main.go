@@ -27,6 +27,7 @@ import (
 	"github.com/maksimkurb/cublyverse/internal/features/craft"
 	"github.com/maksimkurb/cublyverse/internal/features/food"
 	"github.com/maksimkurb/cublyverse/internal/features/reminders"
+	"github.com/maksimkurb/cublyverse/internal/features/todo"
 	"github.com/maksimkurb/cublyverse/internal/mcpserver"
 	"github.com/maksimkurb/cublyverse/internal/store"
 	"github.com/maksimkurb/cublyverse/internal/version"
@@ -219,6 +220,7 @@ func runDocs(_ context.Context, args []string, stdout, stderr io.Writer) error {
 	reminders.NewFeature(nil, logger).RegisterMCP(server)
 	craft.NewFeature(nil).RegisterMCP(server)
 	food.NewFeature(nil).RegisterMCP(server)
+	todo.NewFeature(nil).RegisterMCP(server)
 
 	ctx := context.Background()
 	docs, err := server.ToolDocs(ctx)

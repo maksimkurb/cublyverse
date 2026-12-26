@@ -94,8 +94,9 @@ SELECT count(*) FROM todo_items
 WHERE list_id = $1;
 
 -- name: CreateTodoItem :exec
-INSERT INTO todo_items (list_id, text, created_by)
-VALUES ($1, $2, $3);
+-- clock_timestamp() keeps the order of several items added in one transaction.
+INSERT INTO todo_items (list_id, text, created_by, created_at)
+VALUES ($1, $2, $3, clock_timestamp());
 
 -- name: UpdateTodoItem :execrows
 -- Changes only what is given. Marking a done item again keeps who did it first.

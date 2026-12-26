@@ -6,25 +6,29 @@ import { useAuth } from "../../auth/AuthProvider";
 import { useHost, useHostBackButton } from "../../host/HostContext";
 import { setQueryParam, usePageTitle, useQueryParam } from "../../router/router";
 import { Button, EmptyState, Notice, Segmented, Switch } from "../../ui/controls";
-import { useFabAction, useRegisterVoiceFab } from "../../ui/fabs";
+import { AskField, useFabAction, useRegisterVoiceFab } from "../../ui/fabs";
 import { HeroButton, HeroHeader } from "../../ui/HeroHeader";
 import { IconBack, IconCheck } from "../../ui/icons";
 import { Kubi } from "../../ui/kubi/Kubi";
 import { kubiReact } from "../../ui/kubi/motion";
+import { pushToast } from "../../ui/toasts";
 import { SpaceButton, SpaceState } from "../workspaces/SpaceBar";
 import { useAnyVoiceAvailable } from "../food/livekit";
 import { useCurrentWorkspace, type CurrentWorkspace } from "../workspaces/selection";
+import { useAfterAssistant } from "./afterAssistant";
 import { ReminderEditor } from "./ReminderEditor";
-import { useCompleteReminder, useRemindersQuery, useSetReminderEnabled } from "./data";
+import { useCompleteReminder, useCreateReminder, useRemindersQuery, useSetReminderEnabled } from "./data";
+import { MAX_MESSAGE_LENGTH, type ReminderFormValues } from "./form";
 import { reminderScheduleLine, reminderStatusLine } from "./format";
-import { archiveLine, groupReminders, isArchived, momentLabel, pickHero, shortSchedule, sortArchive } from "./hero";
+import { archiveLine, groupReminders, isArchived, momentLabel, pickHero, shortSchedule, sortArchive, whenLabel } from "./hero";
+import { parseQuickReminder, quickFormValues, quickMoments, quickPlan } from "./quick";
 import { TodoPanel } from "./TodoPanel";
 import { reminderLocalTime } from "./zone";
 
 import "../../ui/rows.css";
 import "./reminders.css";
 
-type EditorState = { mode: "create" } | { mode: "edit"; reminder: Reminder } | null;
+type EditorState = { mode: "create"; draft?: Partial<ReminderFormValues> } | { mode: "edit"; reminder: Reminder } | null;
 
 type Filter = "all" | "recurring" | "once";
 
@@ -145,7 +149,15 @@ function RemindersPanel({ tabs, space, currentUserId }: { tabs: ReactNode; space
     setQueryParam("view", null, true);
   }
 
-  const openCreate = () => setEditor({ mode: "create" });
+  const refetch = query.refetch;
+  useAfterAssistant(() => void refetch());
+
+  const [line, setLine] = useState("");
+  // What is typed in the bar goes on in the form.
+  const openCreate = () => {
+    const quick = parseQuickReminder(line);
+    setEditor({ mode: "create", draft: quick.at ? quickFormValues(quick.text, quick.at) : { text: quick.text } });
+  };
   useFabAction(spaceId ? "Новое напоминание" : null, openCreate);
 
   async function toggle(reminder: Reminder, enabled: boolean) {
@@ -330,17 +342,97 @@ function RemindersPanel({ tabs, space, currentUserId }: { tabs: ReactNode; space
         )}
       </HeroHeader>
 
+      {spaceId && !archiveOpen && <QuickReminderField spaceId={spaceId} line={line} onLine={setLine} onForm={openCreate} />}
+
       {editor && (
         <ReminderEditor
           mode={editor.mode}
+          draft={editor.mode === "create" ? editor.draft : undefined}
           reminder={editor.mode === "edit" ? editor.reminder : undefined}
           spaceId={spaceId}
           currentUserId={currentUserId}
           onClose={() => setEditor(null)}
-          onFinished={() => setEditor(null)}
+          onFinished={() => {
+            if (editor.mode === "create") {
+              setLine("");
+            }
+            setEditor(null);
+          }}
         />
       )}
     </>
+  );
+}
+
+/** The bottom bar as a field: a line becomes a reminder without the assistant. */
+function QuickReminderField({
+  spaceId,
+  line,
+  onLine,
+  onForm,
+}: {
+  spaceId: string;
+  line: string;
+  onLine: (line: string) => void;
+  onForm: () => void;
+}) {
+  const host = useHost();
+  const create = useCreateReminder();
+  const [picked, setPicked] = useState(0);
+  const quick = parseQuickReminder(line);
+  const moments = quick.at ? [{ label: whenLabel(quick.at), at: quick.at }] : quickMoments();
+  const choice = Math.min(picked, moments.length - 1);
+
+  async function submit() {
+    if (quick.repeats) {
+      onForm();
+      return;
+    }
+    const { at } = moments[choice];
+    const result = quickPlan(quick.text, at);
+    try {
+      if (!result.ok) {
+        throw new Error(result.message);
+      }
+      await create.mutateAsync({ body: { ...result.plan.primary, space_id: spaceId } });
+      host.haptic("success");
+      kubiReact("nod");
+      onLine("");
+      setPicked(0);
+      pushToast(`Напомню: ${whenLabel(at).toLowerCase()}`);
+    } catch (cause) {
+      host.haptic("error");
+      kubiReact("shake");
+      await host.showAlert(`Не удалось добавить напоминание: ${describeApiError(cause)}`);
+    }
+  }
+
+  return (
+    <AskField
+      label="О чём напомнить"
+      placeholder="Напомнить…"
+      submitLabel={quick.repeats ? "Настроить повтор" : "Добавить напоминание"}
+      value={line}
+      maxLength={MAX_MESSAGE_LENGTH}
+      busy={create.isPending}
+      onChange={onLine}
+      onSubmit={() => void submit()}
+      above={
+        line.trim() !== "" && (
+          <div className="rem-when" role="group" aria-label="Когда напомнить">
+            {!quick.repeats &&
+              moments.map((moment, index) => (
+                <button type="button" key={moment.label} aria-pressed={index === choice} onClick={() => setPicked(index)}>
+                  {moment.label}
+                </button>
+              ))}
+            <button type="button" onClick={onForm}>
+              {quick.repeats ? "Настроить повтор…" : "Другое время…"}
+            </button>
+          </div>
+        )
+      }
+    />
   );
 }
 

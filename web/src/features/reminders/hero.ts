@@ -38,6 +38,11 @@ export function momentLabel(iso: string, now: Date = new Date()): string {
   return dayKey(date) === dayKey(now) ? timeOfDay(date) : `${formatDay(date)}, ${timeOfDay(date)}`;
 }
 
+/** «Завтра в 09:00»: a moment as a chip and in the confirmation. */
+export function whenLabel(date: Date, now: Date = new Date()): string {
+  return `${dayLabel(date, now)} в ${timeOfDay(date)}`;
+}
+
 /** The hero of the reminders screen for a given list and moment. */
 export function pickHero(reminders: Reminder[], now: Date = new Date()): ReminderHero {
   const pending = reminders

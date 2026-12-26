@@ -28,7 +28,7 @@ var moduleNames = []string{ModuleReminders, ModuleCraft, ModuleProfile}
 
 var enableToolsTool = agent.Tool{
 	Name:        enableToolsName,
-	Description: "Load the tools of other modules when the request goes beyond the current one: reminders (reminders_*), craft (craft_*: stock, wishlist, projects, catalogue), profile (account, delivery, tokens). They become available in your next step.",
+	Description: "Load the tools of other modules when the request goes beyond the current one: reminders (reminders_* and to-do lists todo_*), craft (craft_*: stock, wishlist, projects, catalogue), profile (account, delivery, tokens). They become available in your next step.",
 	Parameters:  json.RawMessage(`{"type":"object","additionalProperties":false,"required":["modules"],"properties":{"modules":{"type":"array","items":{"type":"string","enum":["reminders","craft","profile"]}}}}`),
 }
 

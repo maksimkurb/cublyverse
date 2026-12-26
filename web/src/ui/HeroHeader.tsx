@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
+import { useCallback, useLayoutEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
 
 import "./HeroHeader.css";
 import "./kubi/tokens.css";
@@ -15,7 +15,8 @@ import "./kubi/tokens.css";
  *
  * `cover` is the same header for a photo: it fills the whole width (under the
  * strip when nothing stands above it), its lower edge follows the headline and
- * it shrinks up and to the right into the same 44px object.
+ * it shrinks up and to the right into the same 44px object. From 640px the
+ * photo is a rounded card between the margins, below the strip.
  */
 
 const STRIP_H = 56;
@@ -27,29 +28,29 @@ const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 /** From this width the hero sits in the coloured column under the navigation. */
 export const WIDE_QUERY = "(min-width: 1100px)";
 
-const wideQuery = () => (typeof window.matchMedia === "function" ? window.matchMedia(WIDE_QUERY) : null);
-
-function watchWide(onChange: () => void): () => void {
-  const query = wideQuery();
-  query?.addEventListener?.("change", onChange);
-  return () => query?.removeEventListener?.("change", onChange);
-}
-
-const isWide = () => wideQuery()?.matches ?? false;
-
 /** Small phones: the visual gives way so the headline does not break inside words. */
 const NARROW = "(max-width: 374px)";
 const NARROW_SCALE = 0.72;
 
-const narrowQuery = () => (typeof window.matchMedia === "function" ? window.matchMedia(NARROW) : null);
+/** From this width the photo is a rounded card between the page margins. */
+const CARD = "(min-width: 640px)";
+const CARD_RADIUS = 20;
 
-function watchNarrow(onChange: () => void): () => void {
-  const query = narrowQuery();
-  query?.addEventListener?.("change", onChange);
-  return () => query?.removeEventListener?.("change", onChange);
+/** Whether a media query matches, kept up to date. */
+function useMedia(query: string): boolean {
+  const list = () => (typeof window.matchMedia === "function" ? window.matchMedia(query) : null);
+  return useSyncExternalStore(
+    useCallback(
+      (onChange) => {
+        const media = typeof window.matchMedia === "function" ? window.matchMedia(query) : null;
+        media?.addEventListener?.("change", onChange);
+        return () => media?.removeEventListener?.("change", onChange);
+      },
+      [query],
+    ),
+    () => list()?.matches ?? false,
+  );
 }
-
-const isNarrow = () => narrowQuery()?.matches ?? false;
 
 export interface HeroHeaderProps {
   /** Strip title at scroll 0 (the section name). */
@@ -122,11 +123,12 @@ export function HeroHeader({
 
   const drawRef = useRef<() => void>(() => {});
   // The side column does not scroll away, so nothing travels there.
-  const wide = useSyncExternalStore(watchWide, isWide);
-  const narrow = useSyncExternalStore(watchNarrow, isNarrow);
+  const wide = useMedia(WIDE_QUERY);
+  const narrow = useMedia(NARROW);
+  const card = useMedia(CARD);
   const covered = cover !== undefined;
-  // Nothing stands above the photo: it starts at the top edge, under the strip.
-  const overlay = covered && (heroTop === undefined || heroTop === null);
+  // Nothing stands above the photo: on a phone it starts at the top edge, under the strip.
+  const overlay = covered && !card && (heroTop === undefined || heroTop === null);
   const slotSize = narrow && !stacked ? Math.round(visualSize * NARROW_SCALE) : visualSize;
 
   useLayoutEffect(() => {
@@ -191,8 +193,9 @@ export function HeroHeader({
         fly.style.width = `${W}px`;
         fly.style.height = `${H}px`;
         fly.style.transform = `translate3d(${centre - (W / 2) * k}px, ${top + h / 2 - (H / 2) * k}px, 0) scale(${k})`;
+        const radius = mix(card ? CARD_RADIUS : 0, w * 0.5, clamp01(q * 1.2));
         fly.style.clipPath =
-          q === 0 ? "none" : `inset(${Math.max(0, (H - h / k) / 2)}px ${(W - crop) / 2}px round ${(w * 0.5 * clamp01(q * 1.2)) / k}px)`;
+          q === 0 && !card ? "none" : `inset(${Math.max(0, (H - h / k) / 2)}px ${(W - crop) / 2}px round ${radius / k}px)`;
         wrap.style.setProperty("--kb-plate", overlay ? String(1 - clamp01(q / 0.3)) : "0");
         const textRect = textRef.current?.getBoundingClientRect();
         const passed = textRect ? clamp01((y1 + MINI + 8 - textRect.top) / Math.max(1, textRect.height * 0.7)) : 0;
@@ -242,7 +245,7 @@ export function HeroHeader({
         cancelAnimationFrame(frame);
       }
     };
-  }, [power, visualSize, slotSize, wide, covered, overlay]);
+  }, [power, visualSize, slotSize, wide, covered, overlay, card]);
 
   // New content moves the slot without resizing the wrapper.
   useLayoutEffect(() => {

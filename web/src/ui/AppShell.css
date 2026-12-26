@@ -52,10 +52,17 @@
 
 @media (min-width: 860px) {
   .cv-shell {
+    grid-template-rows: 62px 1fr;
     background: var(--kb-head);
   }
 
+  /* The navigation stays in place while the page scrolls. */
   .cv-shell__brand {
+    position: sticky;
+    top: 0;
+    grid-row: 1 / span 2;
+    align-self: start;
+    height: 62px;
     background: transparent;
     border-bottom: 0;
   }
@@ -64,6 +71,10 @@
     background: transparent;
     border-right: 0;
     border-top: 0;
+    position: sticky;
+    top: 62px;
+    bottom: auto;
+    align-self: start;
     height: auto;
     padding: 8px 16px 20px;
   }
@@ -72,11 +83,17 @@
     height: 50px;
     min-height: 50px;
     justify-content: flex-start;
-    padding: 0 14px;
-    gap: 14px;
+    padding: 0 10px;
+    gap: 8px;
     border-radius: 16px;
     font-size: 16px;
     color: var(--kb-ink);
+  }
+
+  /* The long «Напоминания» must not squeeze its icon out of the column. */
+  .cv-nav__icon {
+    flex: none;
+    width: 40px;
   }
 
   .cv-nav__item[aria-current="page"] {
@@ -91,6 +108,11 @@
 
   .cv-shell__main {
     padding-bottom: calc(var(--kb-ask-h) + 32px);
+  }
+
+  /* The sheet reaches the ask bar: no strip of the shell colour under it. */
+  .cv-shell__main:has(.kb-sheet) {
+    padding-bottom: var(--kb-ask-h);
   }
 }
 

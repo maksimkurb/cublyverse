@@ -43,7 +43,13 @@ type Config struct {
 	MenuButtonText string
 	// GuestMode serves calls of the bot in chats it is not a member of: it asks
 	// for guest_message updates and enables guest queries with setMySettings.
+	// Telegram allows it only to bots with a username bought on Fragment.
 	GuestMode bool
+	// InlineMode serves «@bot query» typed in the message field of any chat. It
+	// is enabled with setMySettings on start.
+	InlineMode bool
+	// InlinePlaceholder is shown in the message field after the bot name.
+	InlinePlaceholder string
 }
 
 type Adapter struct {
@@ -122,7 +128,22 @@ func (a *Adapter) Start(parent context.Context) error {
 func (a *Adapter) setup(ctx context.Context) {
 	if a.cfg.GuestMode {
 		if err := a.call(ctx, "setMySettings", map[string]any{"supports_guest_queries": true}, nil); err != nil {
-			a.logger.WarnContext(ctx, "telegram setMySettings failed: enable Guest Mode in BotFather", slog.String("error", err.Error()))
+			if strings.Contains(err.Error(), "FRAGMENT_USERNAME_REQUIRED") {
+				a.logger.InfoContext(ctx, "telegram guest mode is off: the bot has no username from Fragment")
+			} else {
+				a.logger.WarnContext(ctx, "telegram setMySettings failed: guest mode", slog.String("error", err.Error()))
+			}
+		}
+	}
+	if a.cfg.InlineMode {
+		payload := map[string]any{
+			"supports_inline_queries":  true,
+			"inline_query_placeholder": a.cfg.InlinePlaceholder,
+			// Every chosen result is reported: its message is edited later.
+			"inline_feedback_share_denominator": 1,
+		}
+		if err := a.call(ctx, "setMySettings", payload, nil); err != nil {
+			a.logger.WarnContext(ctx, "telegram setMySettings failed: enable Inline Mode and 100% Inline Feedback in BotFather", slog.String("error", err.Error()))
 		}
 	}
 	if len(a.cfg.Commands) > 0 {
@@ -193,6 +214,14 @@ func (a *Adapter) handleUpdate(ctx context.Context, update tgUpdate) {
 	}
 	if update.GuestMessage != nil {
 		a.handleGuestMessage(ctx, update.GuestMessage, now)
+		return
+	}
+	if update.InlineQuery != nil {
+		a.handleInlineQuery(ctx, update.InlineQuery, now)
+		return
+	}
+	if update.ChosenInlineResult != nil {
+		a.handleChosenInlineResult(ctx, update.ChosenInlineResult, now)
 		return
 	}
 	if update.Message != nil && update.Message.From != nil {
@@ -746,6 +775,9 @@ func (a *Adapter) getUpdates(ctx context.Context, offset int64) ([]tgUpdate, err
 	if a.cfg.GuestMode {
 		allowed = append(allowed, "guest_message")
 	}
+	if a.cfg.InlineMode {
+		allowed = append(allowed, "inline_query", "chosen_inline_result")
+	}
 	var result []tgUpdate
 	err := a.call(ctx, "getUpdates", map[string]any{
 		"offset":          offset,
@@ -898,6 +930,9 @@ type tgUpdate struct {
 	CallbackQuery *tgCallbackQuery `json:"callback_query"`
 	WidgetQuery   *tgWidgetQuery   `json:"widget_query"`
 	GuestMessage  *tgMessage       `json:"guest_message"`
+
+	InlineQuery        *tgInlineQuery        `json:"inline_query"`
+	ChosenInlineResult *tgChosenInlineResult `json:"chosen_inline_result"`
 }
 
 // tgWidgetQuery is an incoming query from a widget (Bot API 10.4). Chat and

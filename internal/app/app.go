@@ -406,6 +406,9 @@ func (a *App) transports(interactions unibot.InteractionStore, router *bot.Route
 			Commands:  telegramCommands(router.Commands()),
 			WebAppURL: menuURL,
 			GuestMode: a.instagram != nil,
+			// Mentions work in other chats without a Fragment username.
+			InlineMode:        a.instagram != nil,
+			InlinePlaceholder: "ссылка на рилс",
 		}, interactions)
 		if err != nil {
 			return nil, fmt.Errorf("configure telegram transport: %w", err)

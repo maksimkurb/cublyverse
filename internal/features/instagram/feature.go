@@ -18,9 +18,10 @@ func NewFeature(service *Service) *Feature { return &Feature{service: service} }
 // Name is the stable feature identifier.
 func (f *Feature) Name() string { return "instagram" }
 
-// RegisterBot handles mentions and private messages with a link.
+// RegisterBot handles mentions, inline queries and private messages with a link.
 func (f *Feature) RegisterBot(r *bot.Router) {
 	r.Mention(f.service.handleMention)
+	r.Inline(f.service.handleInlineQuery, f.service.handleInlineChosen)
 	r.Message(f.service.handleMessage)
 }
 

@@ -187,13 +187,18 @@ func (a *Adapter) AnswerMention(ctx context.Context, queryID string, message uni
 
 // AnswerMentionVideo implements unibot.MentionAnswerer with a stored video.
 func (a *Adapter) AnswerMentionVideo(ctx context.Context, queryID string, video unibot.Video) (unibot.SentMessage, error) {
-	result := map[string]any{"type": "video", "id": "1", "title": "Video", "video_file_id": video.File.ID}
+	sent, err := a.answerGuest(ctx, queryID, storedVideoResult("1", "Video", video))
+	return sent, videoError(err, video)
+}
+
+// storedVideoResult is the InlineQueryResultCached* object of a stored video.
+func storedVideoResult(id, title string, video unibot.Video) map[string]any {
+	result := map[string]any{"type": "video", "id": id, "title": title, "video_file_id": video.File.ID}
 	if video.File.Kind == unibot.VideoKindAnimation {
-		result = map[string]any{"type": "mpeg4_gif", "id": "1", "title": "Video", "mpeg4_file_id": video.File.ID}
+		result = map[string]any{"type": "mpeg4_gif", "id": id, "title": title, "mpeg4_file_id": video.File.ID}
 	}
 	addCaption(result, video.CaptionHTML)
-	sent, err := a.answerGuest(ctx, queryID, result)
-	return sent, videoError(err, video)
+	return result
 }
 
 func (a *Adapter) answerGuest(ctx context.Context, queryID string, result map[string]any) (unibot.SentMessage, error) {

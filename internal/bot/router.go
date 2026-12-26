@@ -47,6 +47,8 @@ type Router struct {
 	actions         []actionEntry
 	widget          Handler
 	mention         Handler
+	inlineQuery     Handler
+	inlineChosen    Handler
 	unlinked        Handler
 	fallback        Handler
 }
@@ -163,6 +165,13 @@ func (r *Router) Mention(handler Handler) {
 	}
 }
 
+// Inline registers the handlers of the inline mode: of a typed query and of a
+// sent result. Like Mention they are routed before the binding check, because
+// there is no chat to send the «Войти» button to.
+func (r *Router) Inline(query, chosen Handler) {
+	r.inlineQuery, r.inlineChosen = query, chosen
+}
+
 // Fallback replaces the handler of events that matched no command or action.
 func (r *Router) Fallback(handler Handler) {
 	if handler != nil {
@@ -207,6 +216,16 @@ func (r *Router) Handle(ctx context.Context, botctx *unibot.Context, event unibo
 	if event.Kind == unibot.EventMention {
 		if r.mention != nil {
 			return r.mention(ctx, botctx, event)
+		}
+		return nil
+	}
+	if event.Kind == unibot.EventInlineQuery || event.Kind == unibot.EventInlineChosen {
+		handler := r.inlineQuery
+		if event.Kind == unibot.EventInlineChosen {
+			handler = r.inlineChosen
+		}
+		if handler != nil {
+			return handler(ctx, botctx, event)
 		}
 		return nil
 	}

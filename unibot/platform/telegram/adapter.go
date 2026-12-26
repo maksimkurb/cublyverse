@@ -777,6 +777,26 @@ func (a *Adapter) call(ctx context.Context, method string, payload any, result a
 	return a.do(a.http, req, method, result)
 }
 
+// callLong is callRetrying without the client timeout, for requests during
+// which Telegram downloads a file itself: only ctx bounds them.
+func (a *Adapter) callLong(ctx context.Context, method string, payload any, result any) error {
+	body, err := json.Marshal(payload)
+	if err != nil {
+		return err
+	}
+	return retryFlood(ctx, func() error {
+		req, err := a.newRequest(ctx, method, "application/json", bytes.NewReader(body))
+		if err != nil {
+			return err
+		}
+		return a.do(a.untimedClient(), req, method, result)
+	})
+}
+
+// untimedClient shares the transport but not the timeout of the polling client,
+// which is too short for large transfers.
+func (a *Adapter) untimedClient() *http.Client { return &http.Client{Transport: a.http.Transport} }
+
 // callRetrying repeats a call once after a flood-control answer that asks for a
 // short wait.
 func (a *Adapter) callRetrying(ctx context.Context, method string, payload any, result any) error {

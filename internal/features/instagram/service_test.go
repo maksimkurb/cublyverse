@@ -48,6 +48,8 @@ func source(v unibot.Video) string {
 	switch {
 	case v.Path != "":
 		return "path"
+	case v.URL != "":
+		return "url:" + v.URL[strings.LastIndex(v.URL, "/")+1:]
 	default:
 		return "file:" + v.File.ID
 	}
@@ -76,6 +78,9 @@ func (f *fakeMessenger) SendVideo(_ context.Context, to unibot.Address, v unibot
 		return unibot.SentMessage{}, unibot.VideoFile{}, err
 	}
 	file := v.File
+	if v.URL != "" {
+		file = unibot.VideoFile{ID: "by-url", Kind: unibot.VideoKindVideo}
+	}
 	if file.ID == "" {
 		file = unibot.VideoFile{ID: "new", Kind: unibot.VideoKindVideo}
 	}
@@ -194,6 +199,8 @@ func newRig(t *testing.T) *rig {
 	r.s.tempRoot = t.TempDir()
 	r.s.pause = 0
 	r.s.now = func() time.Time { return r.now }
+	// The size is unknown unless a test says otherwise, so videos are uploaded.
+	r.s.size = func(context.Context, string) (int64, error) { return 0, errors.New("unknown") }
 	r.s.download = func(_ context.Context, url, path string) (int64, error) {
 		r.downloads = append(r.downloads, url)
 		return 3, os.WriteFile(path, []byte("mp4"), 0o600)

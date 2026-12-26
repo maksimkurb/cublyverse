@@ -21,6 +21,7 @@ const (
 	// maxVideoBytes leaves room under the 50 MB upload limit of the Bot API.
 	maxVideoBytes   = 49 << 20
 	downloadTimeout = 90 * time.Second
+	headTimeout     = 15 * time.Second
 	maxRedirects    = 3
 )
 
@@ -73,29 +74,55 @@ func newDownloaderWith(allowed func(*url.URL) bool, control func(string, string,
 	return d
 }
 
-// Download writes the video at raw into the new file path and returns its size.
-func (d *downloader) Download(ctx context.Context, raw, path string) (int64, error) {
+// Size asks the CDN for the size of the MP4 at raw, without downloading it.
+func (d *downloader) Size(ctx context.Context, raw string) (int64, error) {
+	ctx, cancel := context.WithTimeout(ctx, headTimeout)
+	defer cancel()
+	resp, err := d.request(ctx, http.MethodHead, raw)
+	if err != nil {
+		return 0, err
+	}
+	defer resp.Body.Close()
+	if resp.ContentLength <= 0 {
+		return 0, errors.New("download: the size is unknown")
+	}
+	return resp.ContentLength, nil
+}
+
+// request opens a successful MP4 answer of an allowed address.
+func (d *downloader) request(ctx context.Context, method, raw string) (*http.Response, error) {
 	target, err := url.Parse(raw)
 	if err != nil || !d.allowed(target) {
-		return 0, errors.New("download: address is not allowed")
+		return nil, errors.New("download: address is not allowed")
 	}
-	ctx, cancel := context.WithTimeout(ctx, d.timeout)
-	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, raw, nil)
+	req, err := http.NewRequestWithContext(ctx, method, raw, nil)
 	if err != nil {
-		return 0, errors.New("download: bad address")
+		return nil, errors.New("download: bad address")
 	}
 	resp, err := d.client.Do(req)
 	if err != nil {
-		return 0, fmt.Errorf("download: %w", withoutURL(err))
+		return nil, fmt.Errorf("download: %w", withoutURL(err))
 	}
-	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return 0, fmt.Errorf("download: status %d", resp.StatusCode)
+		resp.Body.Close()
+		return nil, fmt.Errorf("download: status %d", resp.StatusCode)
 	}
 	if mediaType, _, _ := mime.ParseMediaType(resp.Header.Get("Content-Type")); mediaType != "video/mp4" {
-		return 0, fmt.Errorf("download: unexpected type %q", mediaType)
+		resp.Body.Close()
+		return nil, fmt.Errorf("download: unexpected type %q", mediaType)
 	}
+	return resp, nil
+}
+
+// Download writes the video at raw into the new file path and returns its size.
+func (d *downloader) Download(ctx context.Context, raw, path string) (int64, error) {
+	ctx, cancel := context.WithTimeout(ctx, d.timeout)
+	defer cancel()
+	resp, err := d.request(ctx, http.MethodGet, raw)
+	if err != nil {
+		return 0, err
+	}
+	defer resp.Body.Close()
 	if resp.ContentLength > d.maxBytes {
 		return 0, errTooLarge
 	}

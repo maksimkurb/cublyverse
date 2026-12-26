@@ -2,6 +2,7 @@ package telegram
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
@@ -11,6 +12,7 @@ import (
 	"path"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -186,6 +188,58 @@ func TestMentionAnswersAndReplace(t *testing.T) {
 		media := edit["media"].(map[string]any)
 		if edit["inline_message_id"] != "in" || edit["chat_id"] != nil || media["type"] != string(tt.kind) || media["media"] != "f" {
 			t.Fatalf("edit = %v", edit)
+		}
+	}
+}
+
+func TestVideoByURL(t *testing.T) {
+	api := newFakeBotAPI(t)
+	adapter := newTestAdapter(t, api, nil)
+	ctx := context.Background()
+	const link = "https://v.example.com/a.mp4?sig=secret"
+	video := unibot.Video{URL: link, CaptionHTML: "c", Silent: true}
+
+	if err := adapter.ReplaceWithVideo(ctx, unibot.SentMessage{InlineMessageID: "in"}, video); err != nil {
+		t.Fatalf("ReplaceWithVideo: %v", err)
+	}
+	want := map[string]any{"inline_message_id": "in", "media": map[string]any{
+		"type": "video", "media": link, "caption": "c", "parse_mode": "HTML", "supports_streaming": true,
+	}}
+	if got := api.waitForCall(t, "editMessageMedia").body; !reflect.DeepEqual(got, want) {
+		t.Fatalf("edit = %v", got)
+	}
+
+	var sent map[string]any
+	upload := adapterFor(t, func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewDecoder(r.Body).Decode(&sent)
+		_, _ = io.WriteString(w, `{"ok":true,"result":{"message_id":3,"video":{"file_id":"f"}}}`)
+	})
+	_, file, err := upload.SendVideo(ctx, privateAddress(), video)
+	if err != nil || file.ID != "f" {
+		t.Fatalf("SendVideo = %+v, %v", file, err)
+	}
+	if sent["video"] != link || sent["disable_notification"] != true || sent["width"] != nil || sent["duration"] != nil {
+		t.Fatalf("payload = %v", sent)
+	}
+
+	for description, rejected := range map[string]bool{
+		"Bad Request: failed to get HTTP URL content":           true,
+		"Bad Request: wrong file identifier/HTTP URL specified": true,
+		"Bad Request: wrong type of the web page content":       true,
+		"Bad Request: WEBPAGE_CURL_FAILED " + link:              true,
+		"Bad Request: message to edit not found":                false,
+		"Forbidden: bot was blocked by the user":                false,
+		"Too Many Requests: retry later":                        false,
+	} {
+		failing := adapterFor(t, func(w http.ResponseWriter, r *http.Request) {
+			_, _ = io.WriteString(w, `{"ok":false,"error_code":400,"description":"`+description+`"}`)
+		})
+		err := failing.ReplaceWithVideo(ctx, unibot.SentMessage{InlineMessageID: "in"}, video)
+		if errors.Is(err, unibot.ErrURLRejected) != rejected || errors.Is(err, unibot.ErrStaleFile) {
+			t.Errorf("%q: err = %v, want rejected %v", description, err, rejected)
+		}
+		if strings.Contains(err.Error(), "secret") {
+			t.Errorf("the error carries the address: %v", err)
 		}
 	}
 }

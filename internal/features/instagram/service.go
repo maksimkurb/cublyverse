@@ -77,6 +77,7 @@ type Service struct {
 	bindings  Bindings
 	logger    *slog.Logger
 
+	size     func(ctx context.Context, url string) (int64, error)
 	download func(ctx context.Context, url, path string) (int64, error)
 	probe    func(ctx context.Context, path string) (videoInfo, error)
 	now      func() time.Time
@@ -89,6 +90,7 @@ type Service struct {
 	lastExtract time.Time // guarded by extracting
 
 	jobs chan task
+	urls urlCache
 
 	mu        sync.Mutex
 	messenger Messenger
@@ -104,9 +106,11 @@ func New(o Options) *Service {
 	if o.Logger == nil {
 		o.Logger = slog.Default()
 	}
+	cdn := newDownloader()
 	return &Service{
 		extractor: o.Extractor, cache: o.Cache, bindings: o.Bindings, logger: o.Logger,
-		download:   newDownloader().Download,
+		size:       cdn.Size,
+		download:   cdn.Download,
 		probe:      prober{Path: "ffprobe"}.Probe,
 		now:        time.Now,
 		pause:      extractPause,
@@ -208,7 +212,7 @@ func (s *Service) answerFromCache(ctx context.Context, m Messenger, r Request) (
 		s.logFailed(ctx, r, stats{cacheHit: true}, err)
 		return true, fmt.Errorf("instagram: send cached video: %w", err)
 	}
-	s.logDone(ctx, r, stats{cacheHit: true})
+	s.logDone(ctx, r, stats{cacheHit: true, route: "file_id"})
 	return true, nil
 }
 
@@ -252,6 +256,8 @@ func errorMessage(text string, link Link) unibot.Message {
 
 // stats are the fields of the one log event of a request.
 type stats struct {
+	// route is how the video got to the messenger: file_id, url or upload.
+	route                     string
 	cacheHit                  bool
 	bytes                     int64
 	extract, download, upload time.Duration
@@ -262,6 +268,7 @@ func (s *Service) attrs(r Request, st stats) []any {
 		slog.String("source", r.source()),
 		slog.String("extractor", s.extractor.Name()),
 		slog.Bool("cache_hit", st.cacheHit),
+		slog.String("route", st.route),
 		slog.Int64("bytes", st.bytes),
 		slog.Int64("extract_ms", st.extract.Milliseconds()),
 		slog.Int64("download_ms", st.download.Milliseconds()),

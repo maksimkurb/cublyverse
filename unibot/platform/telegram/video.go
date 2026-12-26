@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"mime/multipart"
-	"net/http"
 	"os"
 	"strconv"
 	"strings"
@@ -22,13 +21,23 @@ var (
 )
 
 // SendVideo implements unibot.VideoTransport: a local file is streamed with
-// multipart/form-data, a stored one is sent by its file id.
+// multipart/form-data, a stored one is sent by its file id and an address is
+// downloaded by Telegram.
 func (a *Adapter) SendVideo(ctx context.Context, address unibot.Address, video unibot.Video) (unibot.SentMessage, unibot.VideoFile, error) {
 	var result tgMessage
 	var err error
-	if video.Path != "" {
+	switch {
+	case video.Path != "":
 		err = retryFlood(ctx, func() error { return a.uploadVideo(ctx, address, video, &result) })
-	} else {
+	case video.URL != "":
+		payload := map[string]any{"chat_id": chatIDValue(address.ConversationID), "video": video.URL, "supports_streaming": true}
+		addCaption(payload, video.CaptionHTML)
+		addDimensions(payload, video)
+		if video.Silent {
+			payload["disable_notification"] = true
+		}
+		err = a.callLong(ctx, "sendVideo", payload, &result)
+	default:
 		method, field := "sendVideo", "video"
 		if video.File.Kind == unibot.VideoKindAnimation {
 			method, field = "sendAnimation", "animation"
@@ -80,10 +89,7 @@ func (a *Adapter) uploadVideo(ctx context.Context, address unibot.Address, video
 		defer close(written)
 		writer.CloseWithError(writeVideoForm(form, file, address, video))
 	}()
-	// The shared client has a timeout sized for long polling, too short for a
-	// large upload: here only ctx bounds the request.
-	client := &http.Client{Transport: a.http.Transport}
-	err = a.do(client, req, "sendVideo", result)
+	err = a.do(a.untimedClient(), req, "sendVideo", result)
 	// Unblock the writer when the request ended before reading the whole body.
 	_ = reader.CloseWithError(io.ErrClosedPipe)
 	<-written
@@ -125,22 +131,35 @@ func writeVideoForm(form *multipart.Writer, file io.Reader, address unibot.Addre
 }
 
 // ReplaceWithVideo implements unibot.VideoTransport with editMessageMedia.
-// Inline messages cannot receive an upload, so only stored files are accepted.
+// Inline messages cannot receive an upload, so only stored files and addresses
+// are accepted.
 func (a *Adapter) ReplaceWithVideo(ctx context.Context, sent unibot.SentMessage, video unibot.Video) error {
-	if video.File.ID == "" {
-		return errors.New("telegram editMessageMedia needs a stored file")
+	kind, source := video.File.Kind, video.File.ID
+	if video.URL != "" {
+		kind, source = unibot.VideoKindVideo, video.URL
+	}
+	if source == "" {
+		return errors.New("telegram editMessageMedia needs a stored file or a url")
 	}
 	payload, err := messageTarget(sent)
 	if err != nil {
 		return err
 	}
-	media := map[string]any{"type": string(video.File.Kind), "media": video.File.ID}
+	media := map[string]any{"type": string(kind), "media": source}
 	addCaption(media, video.CaptionHTML)
-	if video.File.Kind == unibot.VideoKindVideo {
+	if kind == unibot.VideoKindVideo {
 		media["supports_streaming"] = true
 	}
+	if video.URL != "" {
+		addDimensions(media, video)
+	}
 	payload["media"] = media
-	return videoError(a.callRetrying(ctx, "editMessageMedia", payload, nil), video)
+	if video.URL != "" {
+		err = a.callLong(ctx, "editMessageMedia", payload, nil)
+	} else {
+		err = a.callRetrying(ctx, "editMessageMedia", payload, nil)
+	}
+	return videoError(err, video)
 }
 
 // AnswerMention implements unibot.MentionAnswerer with a text answer to a
@@ -200,6 +219,15 @@ func addCaption(payload map[string]any, caption string) {
 	}
 }
 
+func addDimensions(payload map[string]any, video unibot.Video) {
+	if video.Width > 0 && video.Height > 0 {
+		payload["width"], payload["height"] = video.Width, video.Height
+	}
+	if seconds := int(video.Duration.Round(time.Second) / time.Second); seconds > 0 {
+		payload["duration"] = seconds
+	}
+}
+
 // staleFileMarkers and unavailableMarkers are fragments of Bot API error
 // descriptions, matched in lower case.
 var (
@@ -210,6 +238,10 @@ var (
 	unavailableMarkers = []string{
 		"bot was blocked", "user is deactivated", "can't initiate conversation", "chat not found",
 	}
+	rejectedURLMarkers = []string{
+		"failed to get http url content", "http url specified", "wrong type of the web page",
+		"webpage_", "media_empty", "file is too big", "url_invalid", "invalid file http url",
+	}
 )
 
 // videoError maps a Bot API answer to the errors of unibot.
@@ -217,6 +249,10 @@ func videoError(err error, video unibot.Video) error {
 	var apiErr *apiError
 	if !errors.As(err, &apiErr) {
 		return err
+	}
+	if video.URL != "" {
+		// Telegram may repeat the address, which must not reach the logs.
+		apiErr.description = strings.ReplaceAll(apiErr.description, video.URL, "<url>")
 	}
 	description := strings.ToLower(apiErr.description)
 	contains := func(markers []string) bool {
@@ -232,6 +268,8 @@ func videoError(err error, video unibot.Video) error {
 		return fmt.Errorf("%w: %w", unibot.ErrStaleFile, err)
 	case contains(unavailableMarkers):
 		return fmt.Errorf("%w: %w", unibot.ErrChatUnavailable, err)
+	case video.URL != "" && contains(rejectedURLMarkers):
+		return fmt.Errorf("%w: %w", unibot.ErrURLRejected, err)
 	}
 	return err
 }

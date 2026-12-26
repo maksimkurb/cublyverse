@@ -68,11 +68,15 @@ unibot.Message{
 Both are optional transport capabilities; the Telegram adapter implements them,
 Matrix does not, and the matching `Runtime` methods return an error there.
 
-- `VideoTransport`: `SendVideo` uploads a local MP4 (`Video.Path`, streamed, not
-  held in memory) or resends a stored `VideoFile`, and returns the stored file
-  with its kind (`video` or `animation`). `ReplaceWithVideo` turns a sent
-  message into a stored video. `ErrStaleFile` means the file id is no longer
-  accepted, `ErrChatUnavailable` that the user blocked or never started the bot.
+- `VideoTransport`: `SendVideo` takes one of three sources: a local MP4
+  (`Video.Path`, uploaded as a stream, not held in memory), an https address the
+  messenger downloads itself (`Video.URL`; Telegram accepts up to 20 MB) or a
+  stored `VideoFile`; it returns the stored file with its kind (`video` or
+  `animation`). `ReplaceWithVideo` turns a sent message into a video from an
+  address or a stored file. `ErrStaleFile` means the file id is no longer
+  accepted, `ErrURLRejected` that the address could not be used (an upload may
+  still work), `ErrChatUnavailable` that the user blocked or never started the
+  bot. The address never appears in errors.
 - `MentionAnswerer`: with `telegram.Config.GuestMode` a call of the bot in a chat
   it is not a member of becomes an `EventMention` (Telegram Guest Mode). The
   event has an empty `ConversationID` and `AckToken`, so nothing can be sent to

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 	"unicode/utf8"
 )
@@ -26,11 +27,14 @@ type VideoFile struct {
 // MaxVideoCaptionRunes bounds the visible text of a video caption.
 const MaxVideoCaptionRunes = 1024
 
-// Video is a video message: exactly one of File and Path is set.
+// Video is a video message: exactly one of File, Path and URL is set.
 type Video struct {
 	File VideoFile
 	// Path is a local MP4 file to upload.
-	Path          string
+	Path string
+	// URL is an https address the messenger downloads the video from itself.
+	// It may be secret or short-lived: transports keep it out of errors.
+	URL           string
 	Width, Height int
 	Duration      time.Duration
 	// CaptionHTML uses the subset of ValidateHTML.
@@ -41,8 +45,17 @@ type Video struct {
 
 // Validate checks the source and the caption.
 func (v Video) Validate() error {
-	if (v.File.ID == "") == (v.Path == "") {
-		return errors.New("video needs exactly one of a file id and a path")
+	sources := 0
+	for _, source := range []string{v.File.ID, v.Path, v.URL} {
+		if source != "" {
+			sources++
+		}
+	}
+	if sources != 1 {
+		return errors.New("video needs exactly one of a file id, a path and a url")
+	}
+	if v.URL != "" && !strings.HasPrefix(v.URL, "https://") {
+		return errors.New("video url must be https")
 	}
 	if v.File.ID != "" && v.File.Kind != VideoKindVideo && v.File.Kind != VideoKindAnimation {
 		return fmt.Errorf("unknown video kind %q", v.File.Kind)
@@ -61,14 +74,17 @@ var (
 	ErrStaleFile = errors.New("messenger file is no longer valid")
 	// ErrChatUnavailable: the user blocked the bot or never started the chat.
 	ErrChatUnavailable = errors.New("chat is unavailable")
+	// ErrURLRejected: the messenger could not use Video.URL, for example it
+	// failed to download it. Uploading the file may still work.
+	ErrURLRejected = errors.New("messenger could not use the video url")
 )
 
 // VideoTransport is an optional Transport capability: it sends videos.
 type VideoTransport interface {
 	// SendVideo returns the stored file, which later sends can reuse.
 	SendVideo(ctx context.Context, address Address, video Video) (SentMessage, VideoFile, error)
-	// ReplaceWithVideo turns a sent message into a video; only Video.File is
-	// accepted.
+	// ReplaceWithVideo turns a sent message into a video; Video.File and
+	// Video.URL are accepted.
 	ReplaceWithVideo(ctx context.Context, sent SentMessage, video Video) error
 }
 
@@ -96,8 +112,8 @@ func (r *Runtime) ReplaceWithVideo(ctx context.Context, sent SentMessage, video 
 	if err := video.Validate(); err != nil {
 		return err
 	}
-	if video.File.ID == "" {
-		return errors.New("a message can only be replaced with a stored video")
+	if video.Path != "" {
+		return errors.New("a message cannot be replaced with an upload")
 	}
 	sender, err := videoTransport(r, sent.Platform)
 	if err != nil {

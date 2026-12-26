@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
+	"net"
 	"os"
 	"path/filepath"
 	"runtime/debug"
@@ -22,8 +24,11 @@ const (
 	stopGrace = 5 * time.Second
 	// finishTimeout bounds the last messages of one task.
 	finishTimeout = 30 * time.Second
-	tempPrefix    = "cublyverse-instagram-"
-	maxAuthor     = 64
+	// urlSendTimeout bounds one request during which Telegram downloads the
+	// video itself.
+	urlSendTimeout = 60 * time.Second
+	tempPrefix     = "cublyverse-instagram-"
+	maxAuthor      = 64
 )
 
 var errNoVideo = errors.New("the post has no video")
@@ -164,10 +169,19 @@ func (s *Service) process(ctx context.Context, m Messenger, t task, st *stats) e
 	if cached, ok := s.cached(ctx, t.Link); ok {
 		err := s.deliverCached(ctx, m, t, cached)
 		if !errors.Is(err, unibot.ErrStaleFile) {
-			st.cacheHit = true
+			st.cacheHit, st.route = true, "file_id"
 			return err
 		}
 		s.forget(ctx, t.Link)
+	}
+	if entry, ok := s.urls.get(t.Link, s.now()); ok {
+		st.cacheHit = true
+		err := s.deliverURL(ctx, m, t, entry.url, entry.caption, st)
+		if !s.tryOtherRoute(ctx, t, err) {
+			return err
+		}
+		s.urls.drop(t.Link)
+		st.cacheHit = false
 	}
 
 	post, err := s.extractPost(ctx, t.Link.Code, st)
@@ -178,6 +192,23 @@ func (s *Service) process(ctx context.Context, m Messenger, t task, st *stats) e
 	if item == nil {
 		return errNoVideo
 	}
+	many := len(post.Items) > 1
+
+	// Telegram downloads a small video itself. Without a known size the file
+	// is downloaded and uploaded by us.
+	address := item.VideoURLs[0]
+	if size, err := s.size(ctx, address); err == nil && size <= maxURLBytes {
+		st.bytes = size
+		// Sizes and duration are left to Telegram: yt-dlp does not report them.
+		err := s.deliverURL(ctx, m, t, address, caption(post.Author, t.Link, number, total, many, item.NoAudio), st)
+		if !s.tryOtherRoute(ctx, t, err) {
+			return err
+		}
+		s.logger.InfoContext(ctx, "instagram: uploading after the address was not accepted", slog.String("error", err.Error()))
+	} else if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	st.route = "upload"
 
 	dir, err := os.MkdirTemp(s.tempRoot, tempPrefix+"*")
 	if err != nil {
@@ -195,7 +226,7 @@ func (s *Service) process(ctx context.Context, m Messenger, t task, st *stats) e
 	if err != nil {
 		return err
 	}
-	text := caption(post.Author, t.Link, number, total, len(post.Items) > 1, !info.HasAudio)
+	text := caption(post.Author, t.Link, number, total, many, !info.HasAudio)
 
 	started = time.Now()
 	uploaded, file, err := m.SendVideo(ctx, t.Private, unibot.Video{
@@ -227,6 +258,56 @@ func (s *Service) process(ctx context.Context, m Messenger, t task, st *stats) e
 	}
 	s.remove(ctx, m, uploaded)
 	return nil
+}
+
+// deliverURL hands the CDN address to the messenger. A guest message is
+// replaced directly; nothing goes through the private chat of the caller.
+func (s *Service) deliverURL(ctx context.Context, m Messenger, t task, address, text string, st *stats) error {
+	st.route = "url"
+	callCtx, cancel := context.WithTimeout(ctx, urlSendTimeout)
+	defer cancel()
+	video := unibot.Video{URL: address, CaptionHTML: text}
+	started := time.Now()
+	defer func() { st.upload = time.Since(started) }()
+
+	if t.QueryID != "" {
+		if err := m.ReplaceWithVideo(callCtx, t.loading, video); err != nil {
+			return err
+		}
+		// No file id comes back, so only the address can be remembered.
+		s.urls.put(t.Link, address, text, s.now())
+		return nil
+	}
+	sent, file, err := m.SendVideo(callCtx, t.Private, video)
+	if err != nil {
+		if sent.RemoteMessageID != "" {
+			s.remove(ctx, m, t.loading)
+		}
+		return err
+	}
+	if err := s.cache.Put(context.WithoutCancel(ctx), t.Link, CachedVideo{File: file, Caption: text}); err != nil {
+		s.logger.WarnContext(ctx, "instagram cache write failed", slog.String("error", err.Error()))
+	}
+	s.urls.drop(t.Link)
+	s.remove(ctx, m, t.loading)
+	return nil
+}
+
+// tryOtherRoute reports whether a failed delivery by address should go on with
+// another source. It must not when the upload would fail the same way, and in
+// the private chat it must not when the video may have arrived: a second
+// sendVideo would send it twice. A guest message can be replaced again safely.
+func (s *Service) tryOtherRoute(ctx context.Context, t task, err error) bool {
+	if err == nil || ctx.Err() != nil {
+		return false
+	}
+	if errors.Is(err, unibot.ErrURLRejected) {
+		return true
+	}
+	var netErr net.Error
+	unknown := errors.Is(err, context.DeadlineExceeded) || errors.As(err, &netErr) ||
+		errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF)
+	return t.QueryID != "" && unknown
 }
 
 func (s *Service) deliverCached(ctx context.Context, m Messenger, t task, cached CachedVideo) error {

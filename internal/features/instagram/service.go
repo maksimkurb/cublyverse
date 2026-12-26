@@ -23,6 +23,7 @@ const (
 // Messenger is the part of the messenger runtime the feature needs;
 // *unibot.Runtime implements it.
 type Messenger interface {
+	AnswerInline(ctx context.Context, p unibot.Platform, queryID string, a unibot.InlineAnswer) error
 	AnswerMention(ctx context.Context, p unibot.Platform, queryID string, m unibot.Message) (unibot.SentMessage, error)
 	AnswerMentionVideo(ctx context.Context, p unibot.Platform, queryID string, v unibot.Video) (unibot.SentMessage, error)
 	SendVideo(ctx context.Context, to unibot.Address, v unibot.Video) (unibot.SentMessage, unibot.VideoFile, error)
@@ -44,16 +45,25 @@ type Request struct {
 	Principal unibot.PrincipalID
 	// Private is the private chat of the caller: the video is uploaded there.
 	Private unibot.Address
-	// QueryID answers a mention; empty means the request came from Private.
+	// QueryID answers a mention.
 	QueryID string
-	Link    Link
+	// Inline is the message the caller sent through the inline mode; it already
+	// shows textLoading. Without QueryID and Inline the request came from Private.
+	Inline unibot.SentMessage
+	Link   Link
 }
 
+// elsewhere reports a request from a chat that the bot cannot write to.
+func (r Request) elsewhere() bool { return r.QueryID != "" || r.Inline.InlineMessageID != "" }
+
 func (r Request) source() string {
-	if r.QueryID == "" {
-		return "private"
+	switch {
+	case r.QueryID != "":
+		return "guest"
+	case r.elsewhere():
+		return "inline"
 	}
-	return "guest"
+	return "private"
 }
 
 // Options configure the service.
@@ -98,7 +108,6 @@ type Service struct {
 	stopped   bool
 	stopBy    time.Time // deadline of the goodbye messages at shutdown
 	history   map[string][]time.Time
-	strangers map[string]time.Time
 }
 
 // New returns the service. Without AttachMessenger every request fails.
@@ -117,7 +126,6 @@ func New(o Options) *Service {
 		extracting: make(chan struct{}, 1),
 		jobs:       make(chan task, queueSize),
 		history:    map[string][]time.Time{},
-		strangers:  map[string]time.Time{},
 	}
 }
 
@@ -171,7 +179,11 @@ func (s *Service) Submit(ctx context.Context, r Request) error {
 		return s.reply(ctx, m, r, textQueueFull)
 	}
 
-	loading, err := s.send(ctx, m, r, unibot.Message{Text: textLoading})
+	loading := r.Inline
+	var err error
+	if loading.InlineMessageID == "" {
+		loading, err = s.send(ctx, m, r, unibot.Message{Text: textLoading})
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err != nil {
@@ -199,9 +211,12 @@ func (s *Service) answerFromCache(ctx context.Context, m Messenger, r Request) (
 		return false, nil
 	}
 	video := unibot.Video{File: cached.File, CaptionHTML: cached.Caption}
-	if r.QueryID != "" {
+	switch {
+	case r.QueryID != "":
 		_, err = m.AnswerMentionVideo(ctx, r.Private.Platform, r.QueryID, video)
-	} else {
+	case r.elsewhere():
+		err = m.ReplaceWithVideo(ctx, r.Inline, video)
+	default:
 		_, _, err = m.SendVideo(ctx, r.Private, video)
 	}
 	switch {
@@ -236,6 +251,9 @@ func (s *Service) forget(ctx context.Context, link Link) {
 func (s *Service) send(ctx context.Context, m Messenger, r Request, message unibot.Message) (unibot.SentMessage, error) {
 	if r.QueryID != "" {
 		return m.AnswerMention(ctx, r.Private.Platform, r.QueryID, message)
+	}
+	if r.elsewhere() {
+		return r.Inline, m.Edit(ctx, r.Inline, message)
 	}
 	return m.SendToAddress(ctx, r.Private, message)
 }

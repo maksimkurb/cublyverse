@@ -14,8 +14,14 @@ const (
 	textUserLimit   = "Слишком много видео подряд. Попробуйте через %d мин."
 	textQueueFull   = "Сейчас много запросов. Попробуйте через пару минут."
 	textBlocked     = "Откройте личный чат со мной и нажмите «Старт», потом повторите."
-	textStranger    = "Скачиваю видео только для своих пользователей."
 	textInterrupted = "Загрузка прервалась. Отправьте ссылку ещё раз."
+
+	textInlineHint  = "Вставьте ссылку на рилс из Instagram"
+	textInlineShare = "Нужен адрес вида instagram.com/reel/…"
+	textInlineTitle = "Отправить видео"
+	textInlineAbout = "Нажмите: сообщение станет видео через несколько секунд"
+	textInlineReady = "Видео готово, придёт сразу"
+	textInlineOpen  = "Открыть в Instagram"
 
 	captionAuthor  = `🎬 @%s · <a href="%s">Instagram</a>`
 	captionUnknown = `🎬 <a href="%s">Видео из Instagram</a>`

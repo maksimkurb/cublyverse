@@ -98,8 +98,8 @@ Telegram/Matrix update
         │
         ▼
 адаптер (unibot/platform/*)
-  • только личные чаты (Telegram); исключение — гостевые вызовы `@бот`
-    (EventMention), если включены видео из Instagram
+  • только личные чаты (Telegram); исключение — inline-запросы
+    (EventInlineQuery, EventInlineChosen) и гостевые вызовы (EventMention), если включены видео из Instagram
   • разбор команд /start, /help, /cmd@bot args
   • голосовые/аудио сообщения скачиваются в IncomingMessage.Audio
     (Telegram voice/audio, Matrix m.audio/аудио m.file, с расшифровкой E2EE)

@@ -13,8 +13,9 @@ import (
 // logged.
 func (s *Service) handleMention(ctx context.Context, _ *unibot.Context, event unibot.ResolvedEvent) error {
 	mention := event.Mention
-	// A plain reply to a message of the bot also reaches it.
-	if mention == nil || !mention.Mentioned {
+	// Accounts without a binding are ignored. A plain reply to a message of the
+	// bot also reaches it.
+	if !event.Linked || mention == nil || !mention.Mentioned {
 		return nil
 	}
 	link, err := firstLink(mention.Links)
@@ -32,13 +33,6 @@ func (s *Service) handleMention(ctx context.Context, _ *unibot.Context, event un
 	answer := func(message unibot.Message) error {
 		_, sendErr := m.AnswerMention(ctx, event.Platform, mention.QueryID, message)
 		return sendErr
-	}
-	// Never a sign-in link here: everybody in the chat would see it.
-	if !event.Linked {
-		if !s.answerStranger(event.RemoteUserID) {
-			return nil
-		}
-		return answer(unibot.Message{Text: textStranger})
 	}
 	switch {
 	case errors.Is(err, ErrNotInstagram):

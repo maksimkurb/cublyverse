@@ -172,6 +172,12 @@ const (
 	// and an empty AckToken: nothing can be sent to that chat, it is only
 	// answered once with a MentionAnswerer.
 	EventMention EventKind = "mention"
+	// EventInlineQuery and EventInlineChosen come from the inline mode: a user
+	// asks the bot from the message field of any chat, then sends an offered
+	// result. They carry Event.InlineQuery and Event.InlineChosen, an empty
+	// ConversationID and an empty AckToken.
+	EventInlineQuery  EventKind = "inline_query"
+	EventInlineChosen EventKind = "inline_chosen"
 )
 
 // MentionEvent: the bot was called in a chat it is not a member of. The
@@ -288,6 +294,9 @@ type Event struct {
 	Choice      *ChoiceEvent
 	WidgetQuery *WidgetQueryEvent
 	Mention     *MentionEvent
+
+	InlineQuery  *InlineQueryEvent
+	InlineChosen *InlineChosenEvent
 }
 
 type ResolvedEvent struct {

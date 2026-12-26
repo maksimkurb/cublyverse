@@ -63,7 +63,7 @@ client secret) живут только в окружении и никогда �
 | `LIVEKIT_API_KEY` | при `LIVEKIT_URL` | — | API key LiveKit для подписи комнатных токенов; в журнал и ответы API не попадает |
 | `LIVEKIT_API_SECRET` | при `LIVEKIT_URL` | — | секрет LiveKit (HS256) для подписи комнатных токенов; в журнал, ответы API и репозиторий не попадает |
 | `LIVEKIT_AGENT_NAME` | нет | `voice` | имя агента LiveKit, которого сервер диспатчит в каждую новую комнату голосового листа |
-| `INSTAGRAM_YTDLP_PATH` | нет | в образе `/opt/yt-dlp/yt-dlp_linux` | путь к yt-dlp для [видео из Instagram](INSTAGRAM_VIDEO.md); пустое значение выключает фичу и гостевой режим Telegram |
+| `INSTAGRAM_YTDLP_PATH` | нет | в образе `/opt/yt-dlp/yt-dlp_linux` | путь к yt-dlp для [видео из Instagram](INSTAGRAM_VIDEO.md); пустое значение выключает фичу, inline- и гостевой режим Telegram |
 
 Правила валидации (`internal/config`):
 
@@ -358,8 +358,8 @@ Post logout redirect: не используется, logout локальный
    боту.
 4. Бот обслуживает личные чаты; сообщения из групп игнорируются. Исключение —
    [видео из Instagram](INSTAGRAM_VIDEO.md): при заданном
-   `INSTAGRAM_YTDLP_PATH` бот принимает гостевые вызовы `@бот` в чатах, где он
-   не состоит.
+   `INSTAGRAM_YTDLP_PATH` бот отвечает на inline-запросы `@бот ссылка` из любых
+   чатов.
 5. **Один токен — один поллер.** Нельзя одновременно запускать n8n-воркфлоу и
    этот сервис с тем же токеном: Telegram отдаёт `getUpdates` только одному
    получателю. Подробности — в чек-листе переключения.
@@ -370,9 +370,11 @@ Post logout redirect: не используется, logout локальный
 `deploy/Dockerfile`, только amd64) и включает фичу сам. Секретов и новых
 сервисов нет.
 
-- `@BotFather`: Guest Mode бот включает сам (`setMySettings`); если в логе
-  `telegram setMySettings failed`, включите вручную. Inline Mode не включайте,
-  в группы бота не добавляйте.
+- `@BotFather`: Inline Mode и Inline Feedback (100 %) бот включает сам
+  (`setMySettings`); если в логе `telegram setMySettings failed`, включите
+  вручную. Запись `telegram guest mode is off` — не ошибка: гостевой режим
+  Telegram даёт только ботам с именем, купленным на Fragment. В группы бота не
+  добавляйте.
 - Нужны исходящие соединения на 443 к `www.instagram.com`, `*.fbcdn.net`,
   `*.cdninstagram.com`.
 - Файлы до 49 МБ временно лежат в `/tmp`: при `readOnlyRootFilesystem` нужен

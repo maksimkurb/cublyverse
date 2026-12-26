@@ -457,3 +457,28 @@ func TestMentionRoutesBeforeBindingCheck(t *testing.T) {
 		t.Errorf("linker calls = %d, want 0", linker.calls)
 	}
 }
+
+func TestInlineRoutesBeforeBindingCheck(t *testing.T) {
+	linker := &links{err: errors.New("must not be called")}
+	router := bot.NewRouter(bot.WithLoginLinks(linker))
+	received := make(chan string, 2)
+	router.Inline(
+		func(context.Context, *unibot.Context, unibot.ResolvedEvent) error { received <- "query"; return nil },
+		func(context.Context, *unibot.Context, unibot.ResolvedEvent) error { received <- "chosen"; return nil },
+	)
+	h := newHarness(t, router, false)
+	for kind, want := range map[unibot.EventKind]string{unibot.EventInlineQuery: "query", unibot.EventInlineChosen: "chosen"} {
+		h.transport.events <- unibot.Event{Kind: kind, Platform: unibot.PlatformTelegram, RemoteUserID: "42", ReceivedAt: time.Now()}
+		select {
+		case got := <-received:
+			if got != want {
+				t.Errorf("%s went to the %s handler", kind, got)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatalf("no handler was called for %s", kind)
+		}
+	}
+	if linker.calls != 0 {
+		t.Errorf("linker calls = %d, want 0", linker.calls)
+	}
+}

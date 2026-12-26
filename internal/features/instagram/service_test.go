@@ -525,7 +525,7 @@ func TestBotRouting(t *testing.T) {
 		{"no link", mention(unibot.MentionEvent{Mentioned: true}), []string{hint}},
 		{"share link", mention(unibot.MentionEvent{Mentioned: true, Links: []string{"https://www.instagram.com/share/reel/x"}}), []string{"answer q " + textShareLink}},
 		{"story", mention(unibot.MentionEvent{Mentioned: true, Links: []string{"https://www.instagram.com/stories/a/1"}}), []string{"answer q " + textUnsupported}},
-		{"stranger", stranger, []string{"answer q " + textStranger}},
+		{"stranger", stranger, nil},
 		{"private link", message(unibot.PlatformTelegram, reel), []string{"send 42 " + textLoading}},
 		{"private share link", message(unibot.PlatformTelegram, "https://instagram.com/share/x"), []string{"send 42 " + textShareLink}},
 		{"private other link", message(unibot.PlatformTelegram, "https://example.com"), nil},
@@ -542,27 +542,5 @@ func TestBotRouting(t *testing.T) {
 			}
 			expect(t, r.messenger.log(), tt.want...)
 		})
-	}
-}
-
-// A stranger gets one refusal per ten minutes and no work is done for them.
-func TestStrangerIsAnsweredOnce(t *testing.T) {
-	r := newRig(t)
-	event := unibot.ResolvedEvent{Event: unibot.Event{
-		Kind: unibot.EventMention, Platform: unibot.PlatformTelegram, RemoteUserID: "7",
-		Mention: &unibot.MentionEvent{QueryID: "q", Mentioned: true, Links: []string{testURL}},
-	}}
-	send := func() []string {
-		if err := r.s.handleMention(context.Background(), nil, event); err != nil {
-			t.Fatalf("handleMention: %v", err)
-		}
-		return r.messenger.log()
-	}
-	expect(t, send(), "answer q "+textStranger)
-	expect(t, send())
-	r.now = r.now.Add(strangerWindow)
-	expect(t, send(), "answer q "+textStranger)
-	if r.extractor.calls != 0 {
-		t.Fatal("Instagram was asked for a stranger")
 	}
 }

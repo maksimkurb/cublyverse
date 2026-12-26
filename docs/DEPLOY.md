@@ -63,6 +63,7 @@ client secret) живут только в окружении и никогда �
 | `LIVEKIT_API_KEY` | при `LIVEKIT_URL` | — | API key LiveKit для подписи комнатных токенов; в журнал и ответы API не попадает |
 | `LIVEKIT_API_SECRET` | при `LIVEKIT_URL` | — | секрет LiveKit (HS256) для подписи комнатных токенов; в журнал, ответы API и репозиторий не попадает |
 | `LIVEKIT_AGENT_NAME` | нет | `voice` | имя агента LiveKit, которого сервер диспатчит в каждую новую комнату голосового листа |
+| `INSTAGRAM_YTDLP_PATH` | нет | в образе `/opt/yt-dlp/yt-dlp_linux` | путь к yt-dlp для [видео из Instagram](INSTAGRAM_VIDEO.md); пустое значение выключает фичу и гостевой режим Telegram |
 
 Правила валидации (`internal/config`):
 
@@ -355,10 +356,30 @@ Post logout redirect: не используется, logout локальный
    `/help`, `/reminders`, scope `all_private_chats`, язык `ru`) и
    `setChatMenuButton` на `/app/`. Ошибки этих вызовов логируются и не мешают
    боту.
-4. Бот обслуживает только личные чаты; сообщения из групп игнорируются.
+4. Бот обслуживает личные чаты; сообщения из групп игнорируются. Исключение —
+   [видео из Instagram](INSTAGRAM_VIDEO.md): при заданном
+   `INSTAGRAM_YTDLP_PATH` бот принимает гостевые вызовы `@бот` в чатах, где он
+   не состоит.
 5. **Один токен — один поллер.** Нельзя одновременно запускать n8n-воркфлоу и
    этот сервис с тем же токеном: Telegram отдаёт `getUpdates` только одному
    получателю. Подробности — в чек-листе переключения.
+
+## Видео из Instagram
+
+Образ уже содержит yt-dlp (`/opt/yt-dlp`, версия и SHA-256 закреплены в
+`deploy/Dockerfile`, только amd64) и включает фичу сам. Секретов и новых
+сервисов нет.
+
+- `@BotFather`: Guest Mode бот включает сам (`setMySettings`); если в логе
+  `telegram setMySettings failed`, включите вручную. Inline Mode не включайте,
+  в группы бота не добавляйте.
+- Нужны исходящие соединения на 443 к `www.instagram.com`, `*.fbcdn.net`,
+  `*.cdninstagram.com`.
+- Файлы до 49 МБ временно лежат в `/tmp`: при `readOnlyRootFilesystem` нужен
+  `emptyDir` на `/tmp` (лучше на диске, `sizeLimit: 512Mi`).
+- Обновление yt-dlp — правка `YTDLP_VERSION` и `YTDLP_SHA256` в Dockerfile.
+- Чек-лист первой проверки на живом боте —
+  [`INSTAGRAM_VIDEO.md`](INSTAGRAM_VIDEO.md), раздел 9.
 
 ## Обновление и политика миграций
 

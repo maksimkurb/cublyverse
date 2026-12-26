@@ -12,6 +12,7 @@
 | Напоминания (`reminders`) | `internal/features/reminders` | бот (`/reminders`, кнопка «✅ Выполнено»), API (`/reminders`), MCP (шесть инструментов), WebApp (экран) | ✅ |
 | Склад (`craft`) | `internal/features/craft` | API (`/workspaces/{id}/reference`, `/workspaces/{id}/catalog`, `/workspaces/{id}/inventory`), MCP (`craft_*` на `/mcp`), WebApp (экран «Склад») | ✅ |
 | Покушать (`food`) | `internal/features/food` | пространства (`app = food`), области `food:read`/`food:propose`, каркас сервиса, WebApp-экран «Неделя» (план, подбор, отметки); каталог, готовка и списки — следующие стори `docs/food/TECH_STORIES.md`; «Купить» с интерактивным Telegram-виджетом (список синхронизируется у семьи) | 🟡 |
+| Видео из Instagram (`instagram`) | `internal/features/instagram` | бот: `@бот` со ссылкой в любом чате Telegram и ссылка в личном чате; без API и MCP | 🟡 не проверено на живом боте |
 | Пространства (`workspaces`) | `internal/workspace` | API (`/workspaces`), MCP (`spaces_list`, аргумент `space`), WebApp (кнопка пространства в мини-аппе) | ✅ |
 | Доступ по токенам (`tokens`) | `internal/auth` + `web/src/features/tokens` | WebApp и API (`/tokens`); MCP только принимает PAT | ✅ |
 
@@ -463,6 +464,18 @@ cublyverse import-n8n --format json tg.json --database-url postgres://…
 ### Что ещё впереди
 
 - OAuth 2.1 для MCP вместо PAT — в бэклоге.
+
+---
+
+## Видео из Instagram
+
+Упоминание `@бот` со ссылкой на рилс или пост (или ответом на такое сообщение) в
+чате, где бота нет, превращается в видео; в личном чате хватает ссылки. Только
+привязанные пользователи, 10 видео за 10 минут и 60 за сутки. Адрес файла даёт
+yt-dlp без входа в Instagram; Telegram скачивает видео сам, а если не может —
+бот загружает его через личный чат. Повторы отвечаются из кэша
+`instagram_videos`. Фича включается переменной `INSTAGRAM_YTDLP_PATH`. Подробно:
+[`INSTAGRAM_VIDEO.md`](INSTAGRAM_VIDEO.md).
 
 ---
 

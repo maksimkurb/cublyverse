@@ -447,7 +447,7 @@ export function MoveDialog({
   const host = useHost();
   const move = useMoveFoodPlanSlot();
   const days = [...weekDays(week), ...weekDays(addDaysISO(week, 7))];
-  const [toDay, setToDay] = useState(days[0]);
+  const [toDay, setToDay] = useState(() => days.find((day) => day > entry.day) ?? days[0]);
   const [toSlot, setToSlot] = useState<FoodMeal>(entry.slot);
   const [confirmed, setConfirmed] = useState(entry.unsafe_for.length === 0);
   const [busy, setBusy] = useState(false);

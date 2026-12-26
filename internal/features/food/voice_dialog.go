@@ -10,7 +10,8 @@ package food
 // changes in a fenced ```proposal block over a snapshot prompt
 // (voice_dialog_text.go), or (openai) it calls the food_* tools of
 // voice_tools.go; tool results are compact and summarised into the history.
-// Nothing is written before the user accepts a proposal card.
+// Plan, list and rating changes are written only when the user accepts a
+// proposal card; «Дома» is written at once and can be undone.
 
 import (
 	"context"
@@ -20,6 +21,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -76,6 +78,9 @@ const (
 	VoiceDialogMaxRounds = 10
 	// VoiceDialogMaxContentRunes caps one history message.
 	VoiceDialogMaxContentRunes = 3000
+	// VoiceDialogMaxTextRunes caps one typed or dictated turn: reading out a
+	// whole fridge takes more than a one-shot command.
+	VoiceDialogMaxTextRunes = VoiceDialogMaxContentRunes
 )
 
 // AG-UI event type names (the subset the voice dialog speaks).
@@ -524,23 +529,37 @@ func (s *Service) presentVoiceProposal(ctx context.Context, conv *voiceConversat
 	}
 }
 
+// voicePantryRules tells the model how to write «Дома» (both protocols).
+const voicePantryRules = `- «Дома»: количество — сколько всего сейчас (change=set): «у нас два банана» → qty 2, даже если было четыре. «Купили ещё два» → add, «съели один» → subtract.
+- mode=merge меняет только названное. mode=replace удаляет всё неназванное — только когда ясно, что это всё («остального нет», «давай заново проговорим»). «В холодильнике …» → location=fridge (морозилка и шкаф не тронутся); без location replace касается всего дома.
+- Если непонятно, полный ли список, — merge, а потом один короткий вопрос с названиями из untouched («А кефир и сыр ещё остались?»). На ответ «нет» убери их через remove.
+- После записи не пересказывай список: карточка показывает изменения, хватит одной короткой фразы.`
+
+// screenWritesPantry reports whether the screen may write «Дома» directly.
+func screenWritesPantry(screen string) bool {
+	return slices.Contains(voiceScreenTools[screen], toolPantryUpdate)
+}
+
 // voiceDialogSystemPrompt is stable per screen/recipe (prefix caching).
 func voiceDialogSystemPrompt(screen, week, speaker string) string {
 	who := "пользователь"
 	if strings.TrimSpace(speaker) != "" {
 		who = speaker
 	}
+	writes := "- Ты ничего не записываешь сам: изменения — только через food_propose, и запишутся они лишь когда человек нажмёт «Принять». Не говори «готово», пока карточка не принята.\n- «кончилось» — pantry.level out и shop.add; «надо купить» — только shop.add."
+	if screenWritesPantry(screen) {
+		writes = "- План, «Купить» и оценки меняются только через food_propose и запишутся лишь когда человек нажмёт «Принять»; не говори «готово», пока карточка не принята. Что есть дома — food_pantry_update: записывается сразу, на карточке есть отмена. Названия сопоставляет сервер: food_pantry_list перед записью не нужен и повторно его не вызывай.\n" + voicePantryRules + "\n- «кончилось» — food_pantry_update level=out и shop.add через food_propose; «надо купить» — только shop.add."
+	}
 	base := `Ты — помощник семьи по еде «Покушать». Отвечай по-русски, коротко, обычным текстом. Говорит: ` + who + `. Неделя на экране: ` + week + ` (понедельник).
 Правила:
 - Сначала посмотри нужное инструментами (план, «Дома», «Купить», рецепты, настройки), потом отвечай или предлагай. Id бери только из результатов инструментов, ничего не выдумывай.
-- Ты ничего не записываешь сам: изменения — только через food_propose, и запишутся они лишь когда человек нажмёт «Принять». Не говори «готово», пока карточка не принята.
-- «кончилось» — pantry.level out и shop.add; «надо купить» — только shop.add. Причины «жирно», «долго», «остро», «не люблю продукт» — это memories, а не правки.
-- В shop.add и pantry.upsert name — только название продукта, без количества и веса («Картофель», не «Картофель 3шт»); количество — числом в qty (три → 3), единица — в unit (pcs для штук, g, kg, ml, l, tbsp, tsp, pack, bunch). «Добавь три картофелины» → pantry.upsert {name:"Картофель", qty:3, unit:"pcs"}; не пиши количество в name и не ставь qty:1, если количество названо.
+` + writes + ` Причины «жирно», «долго», «остро», «не люблю продукт» — это memories, а не правки.
+- В shop.add и pantry name — только название продукта, без количества и веса («Картофель», не «Картофель 3шт»); количество — числом в qty (три → 3), единица — в unit (pcs для штук, g, kg, ml, l, tbsp, tsp, pack, bunch). «Добавь три картофелины» → pantry.upsert {name:"Картофель", qty:3, unit:"pcs"}; не пиши количество в name и не ставь qty:1, если количество названо.
 - planner_instructions в настройках — пожелания семьи для подбора («ИИ-планировщик»). Учитывай их при выборе блюд и перестройке плана: они перевешивают разнообразие, но не аллергии, «не ем» и лимиты времени.
 - Если просьба непонятна или намерение неоднозначно — задай ONE короткий уточняющий вопрос текстом и ничего не предлагай: лучше переспросить, чем записать не то.`
 	switch screen {
 	case VoiceScreenHome:
-		return base + "\nЭкран «Дома»: «у нас есть X», «кончилось X» — по умолчанию pantry-операции; вопрос «что приготовить из этого?» — ответь текстом по pantry и рецептам, без предложения, пока человек явно не попросит поставить блюдо."
+		return base + "\nЭкран «Дома»: «у нас есть X», «кончилось X» — это food_pantry_update; вопрос «что приготовить из этого?» — ответь текстом по pantry и рецептам, без предложения, пока человек явно не попросит поставить блюдо."
 	case VoiceScreenShop:
 		return base + "\nЭкран «Купить»: «надо купить X» и количества — по умолчанию shop-операции."
 	case VoiceScreenWeek:
@@ -566,8 +585,8 @@ func (s *Service) VoiceDialogText(ctx context.Context, userID, conversationID, t
 	if text == "" {
 		return invalid("Нет текста просьбы.")
 	}
-	if n := len([]rune(text)); n > VoiceMaxTextRunes {
-		return invalid("Текст не длиннее %d символов.", VoiceMaxTextRunes)
+	if n := len([]rune(text)); n > VoiceDialogMaxTextRunes {
+		return invalid("Текст не длиннее %d символов.", VoiceDialogMaxTextRunes)
 	}
 	release, err := s.voiceGateMode(ctx, userID, conv.workspace, !conv.isModule)
 	if err != nil {

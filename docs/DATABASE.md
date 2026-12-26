@@ -84,6 +84,7 @@ cublyverse migrate status
 | 00054 | `00054_food_timers.sql` | «Покушать», кухонные таймеры на сервере: `food_timers` (подпись, длительность, `ends_at`, `fired_at`, `cancelled_at`; кто поставил — `user_id`), `food_timer_phones` (телефон участника: notify-сервис Home Assistant и платформа `android`/`ios`), `food_timer_speakers` (колонки пространства для объявления). Down удаляет все три таблицы. |
 | 00055 | `00055_food_timer_speaker_id.sql` | «Покушать»: `food_timers.speaker_timer_id` — id таймера в списке таймеров колонки (Home Assistant). Down удаляет колонку. |
 | 00056 | `00056_todo_lists.sql` | «Напоминания», списки дел: `todo_lists` (владелец `owner_id`, название), `todo_list_members` (все, у кого есть доступ, вместе с владельцем), `todo_items` (текст, кто добавил, `done_at` и `done_by`). Доступ выдаётся на список, а не на пространство. Down удаляет таблицы. |
+| 00057 | `00057_food_pantry_batches.sql` | «Покушать»: `food_pantry_batches` — одно изменение «Дома» ассистентом (`food_pantry_update`): строки до и после (`changes`, jsonb), кто просил, когда отменено (`undone_at`). По этой записи работает «Вернуть как было»; записи старше 30 дней удаляются при следующем изменении. Down удаляет таблицу. |
 
 Нумерация не переиспользуется: следующая миграция — `00052_<тема>.sql`.
 `make check` сверяет, что каждый файл из `internal/store/migrations/*.sql`

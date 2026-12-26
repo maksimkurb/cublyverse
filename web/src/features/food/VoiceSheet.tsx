@@ -49,6 +49,7 @@ const TOOL_STEP_LABELS: Record<string, string> = {
   food_recipe_search: "Ищу рецепты",
   food_plan_regenerate_day: "Перестраиваю день",
   food_pantry_list: "Смотрю дом",
+  food_pantry_update: "Обновляю продукты",
   food_shopping_list: "Смотрю покупки",
   reminders_list: "Смотрю напоминания",
   reminders_get: "Смотрю напоминание",

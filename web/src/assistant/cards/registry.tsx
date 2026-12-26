@@ -8,7 +8,7 @@ import type { ToolCallMessagePartComponent, ToolCallMessagePartProps } from "@as
 import { ProjectCard, ProjectList, StockChange, StockCheck, ItemList, WishAdded, WishList } from "./craftCards";
 import { isRec, toolResult, type Rec } from "./shapes";
 import { UnreadableResult, type ToolCardProps } from "./env";
-import { PantryList, PlanWeek, RecipeCard, RecipeList, ShoppingList } from "./foodCards";
+import { PantryList, PantryUpdate, PlanWeek, RecipeCard, RecipeList, ShoppingList } from "./foodCards";
 import { ProfileToken } from "./profileCards";
 import { ActionDone, ReminderCard, ReminderList } from "./reminderCards";
 
@@ -38,6 +38,7 @@ export const TOOL_CARDS: Readonly<Record<string, ComponentType<ToolCardProps>>> 
   food_plan_suggest: PlanWeek,
   food_shopping_list: ShoppingList,
   food_pantry_list: PantryList,
+  food_pantry_update: PantryUpdate,
   profile_token_create: ProfileToken,
 };
 

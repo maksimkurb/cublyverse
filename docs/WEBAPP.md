@@ -1217,6 +1217,7 @@ LiveKit — `livekit.ts`, лист и запись — `VoiceSheet.tsx`, под�
 | `food_plan_get`, `food_plan_suggest` | `PlanWeek`: полоса на день, «готово» / «замена» |
 | `food_shopping_list` | `ShoppingList`: «Нужно купить» / «Куплено», флажки |
 | `food_pantry_list` | `PantryList`: секции по месту, «мало» / «закончилось» |
+| `food_pantry_update` | `PantryUpdate` («Обновил продукты»): «Добавлено», «Изменено» («4 → 2 шт», уровень и место), зачёркнутое «Убрано», «Без изменений: N», «Вернуть как было» (`POST …/food/pantry/batches/{bid}/undo`); при показе перечитывает данные «Покушать» |
 | `profile_token_create` | `ProfileToken`: токен в блоке с копированием, «Показывается один раз» |
 | `food_proposal` | `ProposalCard` (как раньше) |
 

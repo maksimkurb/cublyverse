@@ -5,10 +5,11 @@ package food
 // switching the chat provider cannot lose them). Each tool is ONE registry
 // entry here. Read tools mirror the MCP read tools of mcp.go but answer
 // compact JSON (ids, names, quantities, capped rows) so a conversation
-// stays cheap; food_propose is the only store, and it strictly validates
-// exactly like the legacy submit_proposal answer (validateProposalOps via
-// CreateProposal) — nothing is written to plan/lists until a person
-// accepts the proposal.
+// stays cheap; food_propose strictly validates exactly like the legacy
+// submit_proposal answer (validateProposalOps via CreateProposal) — nothing
+// is written to plan/lists until a person accepts the proposal.
+// food_recipe_quick, the timers and food_pantry_update write immediately; the
+// latter is undone from its chat card (UndoPantryBatch).
 
 import (
 	"bytes"
@@ -32,6 +33,9 @@ type voiceToolCall struct {
 	week      string
 	userID    string
 	workspace string
+	// pantryApplied holds the food_pantry_update arguments applied in this
+	// turn, so an echoed call does not add or subtract twice.
+	pantryApplied map[string]bool
 }
 
 // voiceTool is one registry entry of the voice dialog.
@@ -84,6 +88,12 @@ var voiceToolRegistry = []voiceTool{
 		run:         voiceToolPantryList,
 	},
 	{
+		Name:        toolPantryUpdate,
+		Description: "Write what is at home (Дома) at once, without a confirmation card (the person can undo it). Use it for every «есть / осталось / кончилось / купили / съели / в холодильнике …». Names are matched on the server: do not call food_pantry_list first. qty is the total now (change=set, default: «два банана» means 2 even if there were 4); «купили ещё два» is change=add, «съели один» is change=subtract, «кончилось» is level=out. Send unit with every qty (pcs for pieces). location only if said. mode=merge changes only what is named; mode=replace also deletes everything not named — only when the person clearly says that is all («остального нет», «давай заново»), with the top-level location when they mean one place. remove deletes products (merge only). The result has the changes, and after merge the names not mentioned (untouched).",
+		Parameters:  voicePantryUpdateSchema,
+		run:         voiceToolPantryUpdate,
+	},
+	{
 		Name:        "food_shopping_list",
 		Description: "The one user-managed shopping list (Купить) of the space with product keys, quantities, bought marks, at-home marks and the plan week's needed-for dishes. Read-only.",
 		Parameters:  `{"type":"object","additionalProperties":false,"properties":{"week":{"type":"string"},"limit":{"type":"integer","minimum":1,"maximum":100}}}`,
@@ -121,7 +131,7 @@ var voiceToolRegistry = []voiceTool{
 	},
 	{
 		Name:        "food_propose",
-		Description: "Propose changes (plan.set/clear, shop.add/set_qty/hide, pantry.upsert/level, feedback.set) plus memories. Creates a PENDING proposal only: nothing is written until the person presses «Принять». Use ids only from tool results. Invalid ops are rejected with an error you can correct.",
+		Description: "Propose changes (plan.set/clear, shop.add/set_qty/hide, pantry.upsert/level, feedback.set) plus memories. For what is at home use food_pantry_update instead when you have it. Creates a PENDING proposal only: nothing is written until the person presses «Принять». Use ids only from tool results. Invalid ops are rejected with an error you can correct.",
 		Parameters:  voiceProposeSchema,
 		run:         voiceToolPropose,
 	},
@@ -131,16 +141,23 @@ var voiceToolRegistry = []voiceTool{
 // operation vocabulary as the legacy submit_proposal tool.
 const voiceProposeSchema = `{"type":"object","additionalProperties":false,"required":["explanation","ops"],"properties":{"explanation":{"type":"string","description":"Short Russian explanation shown above the confirmation card."},"ops":{"type":"array","maxItems":48,"items":{"type":"object","required":["op"],"additionalProperties":false,"properties":{"op":{"type":"string","enum":["plan.set","plan.clear","shop.add","shop.set_qty","shop.hide","pantry.upsert","pantry.level","feedback.set"]},"day":{"type":"string"},"slot":{"type":"string"},"recipe_id":{"type":"string"},"servings":{"type":"integer","minimum":1,"maximum":12},"expect_recipe_id":{"type":"string"},"week":{"type":"string"},"name":{"type":"string","description":"Product name only, without quantity or weight (e.g. «Картофель», never «Картофель 3шт»)."},"ingredient_id":{"type":"string"},"qty":{"type":"number","minimum":0,"description":"Quantity as a number (три → 3), separate from the name."},"unit":{"type":"string","description":"Unit code: pcs for pieces, g, kg, ml, l, tbsp, tsp, pack, bunch."},"product_key":{"type":"string"},"hidden":{"type":"boolean"},"pantry_id":{"type":"string"},"level":{"type":"string"},"location":{"type":"string"},"expires_on":{"type":"string"},"stars":{"type":"integer","minimum":1,"maximum":5},"never_suggest":{"type":"boolean"},"reason":{"type":"string"}}}},"memories":{"type":"array","items":{"type":"object","required":["text"],"additionalProperties":false,"properties":{"text":{"type":"string"},"tags":{"type":"array","items":{"type":"string"}}}}}}}`
 
+// toolPantryUpdate writes «Дома» from the dialog without a proposal card.
+const toolPantryUpdate = "food_pantry_update"
+
+// voicePantryUpdateSchema is the food_pantry_update parameters schema
+// (PantrySyncInput).
+const voicePantryUpdateSchema = `{"type":"object","additionalProperties":false,"required":["mode"],"properties":{"mode":{"type":"string","enum":["merge","replace"]},"location":{"type":"string","enum":["fridge","freezer","pantry"],"description":"The one place the message is about; omit for the whole home."},"items":{"type":"array","maxItems":200,"items":{"type":"object","additionalProperties":false,"required":["name"],"properties":{"name":{"type":"string","description":"Product name only, in Russian, without quantity."},"qty":{"type":"number","minimum":0},"unit":{"type":"string","description":"pcs, g, kg, ml, l, pack, box, can, bottle, bunch"},"change":{"type":"string","enum":["set","add","subtract"]},"level":{"type":"string","enum":["have","low","out"]},"location":{"type":"string","enum":["fridge","freezer","pantry"]},"expires_on":{"type":"string","description":"YYYY-MM-DD"},"pantry_id":{"type":"string"}}}},"remove":{"type":"array","maxItems":200,"items":{"type":"string"},"description":"Product names or row ids to delete."}}}`
+
 // voiceScreenTools maps a screen to its tool subset (names, registry order
 // preserved by voiceToolsForScreen).
 var voiceScreenTools = map[string][]string{
-	VoiceScreenHome:    {"food_pantry_list", "food_shopping_list", "food_recipe_search", "food_recipe_get", "food_prefs_get", "food_recipe_quick", "food_timer_start", "food_timer_list", "food_timer_cancel", "food_propose"},
-	VoiceScreenWeek:    {"food_plan_get", "food_plan_suggest", "food_plan_regenerate_day", "food_recipe_search", "food_recipe_get", "food_pantry_list", "food_shopping_list", "food_prefs_get", "food_recipe_quick", "food_timer_start", "food_timer_list", "food_timer_cancel", "food_propose"},
-	VoiceScreenShop:    {"food_shopping_list", "food_pantry_list", "food_recipe_search", "food_prefs_get", "food_timer_start", "food_timer_list", "food_timer_cancel", "food_propose"},
+	VoiceScreenHome:    {"food_pantry_list", toolPantryUpdate, "food_shopping_list", "food_recipe_search", "food_recipe_get", "food_prefs_get", "food_recipe_quick", "food_timer_start", "food_timer_list", "food_timer_cancel", "food_propose"},
+	VoiceScreenWeek:    {"food_plan_get", "food_plan_suggest", "food_plan_regenerate_day", "food_recipe_search", "food_recipe_get", "food_pantry_list", toolPantryUpdate, "food_shopping_list", "food_prefs_get", "food_recipe_quick", "food_timer_start", "food_timer_list", "food_timer_cancel", "food_propose"},
+	VoiceScreenShop:    {"food_shopping_list", "food_pantry_list", toolPantryUpdate, "food_recipe_search", "food_prefs_get", "food_timer_start", "food_timer_list", "food_timer_cancel", "food_propose"},
 	VoiceScreenCatalog: {"food_recipe_search", "food_recipe_get", "food_recipe_quick", "food_timer_start", "food_timer_list", "food_timer_cancel", "food_propose"},
-	VoiceScreenCook:    {"food_recipe_get", "food_plan_get", "food_timer_start", "food_timer_list", "food_timer_cancel", "food_propose"},
+	VoiceScreenCook:    {"food_recipe_get", "food_plan_get", toolPantryUpdate, "food_timer_start", "food_timer_list", "food_timer_cancel", "food_propose"},
 	// The bot has no screen: the full chat tool set is available.
-	VoiceScreenChat: {"food_plan_get", "food_plan_suggest", "food_plan_regenerate_day", "food_recipe_search", "food_recipe_get", "food_pantry_list", "food_shopping_list", "food_prefs_get", "food_recipe_quick", "food_timer_start", "food_timer_list", "food_timer_cancel", "food_propose"},
+	VoiceScreenChat: {"food_plan_get", "food_plan_suggest", "food_plan_regenerate_day", "food_recipe_search", "food_recipe_get", "food_pantry_list", toolPantryUpdate, "food_shopping_list", "food_prefs_get", "food_recipe_quick", "food_timer_start", "food_timer_list", "food_timer_cancel", "food_propose"},
 }
 
 // voiceToolsForScreen returns the stable tool list of one screen.
@@ -568,6 +585,36 @@ func voiceToolPantryList(ctx context.Context, call *voiceToolCall, args json.Raw
 		rows = append(rows, row)
 	}
 	return compactVoiceResult(map[string]any{"items": rows, "total": len(items), "truncated": truncated}), nil, nil
+}
+
+// voiceToolPantryUpdate applies a PantrySyncInput. The result is not bounded
+// like the read tools: the chat card draws every change, and the history
+// keeps its head (counts, notes and leftovers).
+func voiceToolPantryUpdate(ctx context.Context, call *voiceToolCall, args json.RawMessage) (string, *Proposal, error) {
+	var in PantrySyncInput
+	if err := decodeVoiceToolArgs(args, &in); err != nil {
+		return "", nil, err
+	}
+	key, err := json.Marshal(in)
+	if err != nil {
+		return "", nil, fmt.Errorf("encode pantry update: %w", err)
+	}
+	if call.pantryApplied[string(key)] {
+		return "", nil, errors.New("это изменение уже записано в этом ходе, повторять не нужно")
+	}
+	res, err := call.svc.SyncPantry(ctx, call.userID, call.workspace, in)
+	if err != nil {
+		return "", nil, err
+	}
+	if call.pantryApplied == nil {
+		call.pantryApplied = map[string]bool{}
+	}
+	call.pantryApplied[string(key)] = true
+	raw, err := json.Marshal(res)
+	if err != nil {
+		return "", nil, fmt.Errorf("encode pantry result: %w", err)
+	}
+	return string(raw), nil, nil
 }
 
 func voiceToolShoppingList(ctx context.Context, call *voiceToolCall, args json.RawMessage) (string, *Proposal, error) {

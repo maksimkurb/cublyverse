@@ -114,6 +114,10 @@ POST /oauth/revoke    (RFC 7009)
 | `food:read` | чтение «Покушать»: план, рецепты, продукты дома и список покупок (инструменты `food_recipe_search`, `food_recipe_get`, `food_plan_get`, `food_plan_suggest`, `food_pantry_list`, `food_shopping_list`, `food_prefs_get`) |
 | `food:propose` | предложения в «Покушать» (`food_propose`): изменения применяются после подтверждения человеком |
 
+Инструмента `food_pantry_update`, которым Куби сразу записывает «что дома»
+(см. [`FEATURES.md`](FEATURES.md#покушать-дома-со-слов)), в MCP нет: внешний
+клиент меняет «Покушать» только предложениями (`pantry.upsert`, `pantry.level`).
+
 Неизвестный, просроченный или отозванный токен → `401` (тот же ответ для всех
 трёх случаев, чтобы нельзя было перебором отличить причину). Недостаточная
 область → ошибка инструмента `insufficient scope: this tool requires …`, которую

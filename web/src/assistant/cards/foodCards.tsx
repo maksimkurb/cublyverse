@@ -3,13 +3,15 @@
 // dates, no photos in lists; the single-recipe card asks the app API for the
 // photo and the nutrition of the very same recipe.
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { describeApiError } from "../../api/errors";
 import {
   newOpId,
   useFoodRecipe,
+  useRefreshFood,
   useSetFoodShoppingBought,
+  useUndoFoodPantryBatch,
 } from "../../features/food/data";
 import { locationDisplayName } from "../../features/food/lists";
 import { formatQtyUnit, plural } from "../../features/food/units";
@@ -22,11 +24,14 @@ import { AssistantCard, CardBar, CardBody, CardPill, CardRow, CheckRow, type Car
 import { needList, UnreadableResult, useCardEnv, useCardNavigate, type ToolCardProps } from "./env";
 import {
   parsePantry,
+  parsePantryUpdate,
   parsePlan,
   parseRecipe,
   parseRecipeRows,
   parseShopping,
   parseSuggest,
+  type PantryChangeView,
+  type PantryRowView,
   type ShoppingLineView,
 } from "./shapes";
 
@@ -353,6 +358,142 @@ export function PantryList({ data }: ToolCardProps) {
       actions={[{ label: "Открыть", onClick: () => go(FOOD) }]}
     >
       {blocks.length > 0 && <CardBody blocks={blocks} />}
+    </AssistantCard>
+  );
+}
+
+const LEVEL_NAMES: Record<string, string> = { have: "есть", low: "мало", out: "закончилось" };
+
+function amount(row: PantryRowView): string {
+  return row.qty !== null ? formatQtyUnit(row.qty, row.unit) : "";
+}
+
+/** «4 → 2 шт»: the unit is written once when both sides share it. */
+function amountChange(before: PantryRowView, after: PantryRowView): string {
+  const was = amount(before);
+  const now = amount(after);
+  if (was === now) {
+    return was;
+  }
+  const unit = now.indexOf(" ");
+  const tail = unit < 0 ? "" : now.slice(unit);
+  const short = tail !== "" && was.endsWith(tail) ? was.slice(0, -tail.length) : was;
+  return `${short || "—"} → ${now || "—"}`;
+}
+
+/** Level and place changes, under the name. */
+function changeNotes({ before, after }: PantryChangeView): string {
+  const notes: string[] = [];
+  if (before.level !== after.level) {
+    notes.push(`${LEVEL_NAMES[before.level] ?? before.level} → ${LEVEL_NAMES[after.level] ?? after.level}`);
+  }
+  if (before.location !== after.location) {
+    notes.push(`${locationDisplayName(before.location)} → ${locationDisplayName(after.location)}`);
+  }
+  return notes.join(" · ");
+}
+
+type UndoState =
+  | { kind: "ready" }
+  | { kind: "busy" }
+  | { kind: "done"; skipped: string[] }
+  | { kind: "error"; message: string };
+
+/** `food_pantry_update`: what the assistant changed at home, with undo. */
+export function PantryUpdate({ data }: ToolCardProps) {
+  needList(data, "added");
+  const env = useCardEnv();
+  const host = useHost();
+  const refresh = useRefreshFood();
+  const undo = useUndoFoodPantryBatch();
+  const [state, setState] = useState<UndoState>({ kind: "ready" });
+  const { batchId, added, changed, removed, unchanged } = parsePantryUpdate(data);
+
+  // The rows were written by the chat, not by a mutation of this app.
+  useEffect(() => {
+    if (batchId) {
+      void refresh();
+    }
+  }, [batchId, refresh]);
+
+  async function revert() {
+    setState({ kind: "busy" });
+    try {
+      const result = await undo.mutateAsync({ params: { path: { id: env.workspaceId, bid: batchId } } });
+      setState({ kind: "done", skipped: result.skipped });
+      host.haptic("success");
+    } catch (cause) {
+      setState({ kind: "error", message: describeApiError(cause) });
+      host.haptic("error");
+    }
+  }
+
+  const section = (band: string, rows: CardBlock[]) =>
+    rows.length > 0 && <CardBody key={band} blocks={[{ band }, ...rows]} />;
+  const rowBlock = (row: PantryRowView, gone: boolean): CardBlock => ({
+    key: row.id || row.name,
+    row: (
+      <CardRow
+        title={row.name}
+        subtitle={locationDisplayName(row.location)}
+        qty={amount(row) || undefined}
+        done={gone}
+        pill={!gone && row.level !== "have" ? <CardPill tone="warn">{LEVEL_NAMES[row.level] ?? row.level}</CardPill> : undefined}
+      />
+    ),
+  });
+  const total = added.length + changed.length + removed.length;
+  const busy = state.kind === "busy";
+
+  return (
+    <AssistantCard
+      icon={IconBox}
+      title="Обновил продукты"
+      subtitle={
+        total === 0
+          ? "Ничего не поменялось"
+          : [
+              added.length > 0 ? `добавлено ${added.length}` : "",
+              changed.length > 0 ? `изменено ${changed.length}` : "",
+              removed.length > 0 ? `убрано ${removed.length}` : "",
+            ]
+              .filter(Boolean)
+              .join(" · ")
+      }
+      actions={
+        batchId && state.kind !== "done"
+          ? [{ label: "Вернуть как было", variant: "outline", loading: busy, disabled: busy, onClick: () => void revert() }]
+          : []
+      }
+    >
+      {section("Добавлено", added.map((r) => rowBlock(r, false)))}
+      {section(
+        "Изменено",
+        changed.map((change) => ({
+          key: change.after.id || change.after.name,
+          row: (
+            <CardRow
+              title={change.after.name}
+              subtitle={changeNotes(change) || undefined}
+              qty={amountChange(change.before, change.after) || undefined}
+            />
+          ),
+        })),
+      )}
+      {section("Убрано", removed.map((r) => rowBlock(r, true)))}
+      {unchanged > 0 && <p className="cv-card__note">Без изменений: {unchanged}</p>}
+      {state.kind === "done" && (
+        <p className="cv-card__note" role="status">
+          {state.skipped.length === 0
+            ? "Вернул как было"
+            : `Вернул не всё. Эти продукты уже меняли после: ${state.skipped.join(", ")}`}
+        </p>
+      )}
+      {state.kind === "error" && (
+        <p className="cv-card__note" role="alert">
+          Не получилось вернуть: {state.message}
+        </p>
+      )}
     </AssistantCard>
   );
 }

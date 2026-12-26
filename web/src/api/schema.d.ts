@@ -1823,6 +1823,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{id}/food/pantry/batches/{bid}/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+                /** @description Id of an assistant update of «Дома» (`batch_id` of the `food_pantry_update` result). */
+                bid: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Undo an assistant update of «Дома»
+         * @description Puts back what one `food_pantry_update` call of the assistant changed:
+         *     removed rows return with their ids, added rows are deleted and changed
+         *     rows get their old values. A row that was changed after the update is
+         *     left as it is and named in `skipped`. A second call changes nothing and
+         *     answers `already_undone = true`. Updates are kept for 30 days; an
+         *     unknown or older one is `404`. Session only: a personal access token
+         *     gets `403`.
+         */
+        post: operations["undoFoodPantryBatch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspaces/{id}/food/pantry/{pid}": {
         parameters: {
             query?: never;
@@ -4498,6 +4532,15 @@ export interface components {
              * @description Default today plus `default_shelf_days`.
              */
             expires_on?: string;
+        };
+        /** @description What undoing an assistant update of «Дома» did. */
+        FoodPantryUndoResult: {
+            /** @description An earlier call had undone the update; nothing changed now. */
+            already_undone: boolean;
+            /** @description Rows put back. */
+            undone: number;
+            /** @description Names of the rows changed since the update; they were left as they are. */
+            skipped: string[];
         };
         /** @description Raw payload of a receipt QR code. */
         FoodReceiptParseRequest: {
@@ -11049,6 +11092,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    undoFoodPantryBatch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+                /** @description Id of an assistant update of «Дома» (`batch_id` of the `food_pantry_update` result). */
+                bid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What was put back. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoodPantryUndoResult"];
                 };
             };
             401: components["responses"]["Unauthorized"];

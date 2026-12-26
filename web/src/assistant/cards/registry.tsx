@@ -1,9 +1,13 @@
 // Tool name → ready card. The chat registers one renderer per name; while the
 // call runs, when the call failed, when the result cannot be read, or when a
-// card cannot be built from it, the renderer shows the plain text step.
+// card cannot be built from it, the renderer shows the plain text step. A read
+// tool keeps the step in place; its card comes under the finished answer
+// (`OutcomeCards`, rules in ../cardRules).
 
 import { Component, type ComponentType, type ReactNode } from "react";
-import type { ToolCallMessagePartComponent, ToolCallMessagePartProps } from "@assistant-ui/react";
+import { useAuiState, type ToolCallMessagePartComponent, type ToolCallMessagePartProps } from "@assistant-ui/react";
+
+import { outcomeCards, READ_TOOL_AREAS } from "../cardRules";
 
 import { ProjectCard, ProjectList, StockChange, StockCheck, ItemList, WishAdded, WishList } from "./craftCards";
 import { isRec, toolResult, type Rec } from "./shapes";
@@ -86,5 +90,29 @@ export function makeCardRenderer(Card: ComponentType<ToolCardProps>, Fallback: T
 
 /** The `by_name` map of the tool renderers of the thread. */
 export function cardRenderers(Fallback: ToolCallMessagePartComponent): Record<string, ToolCallMessagePartComponent> {
-  return Object.fromEntries(Object.entries(TOOL_CARDS).map(([name, Card]) => [name, makeCardRenderer(Card, Fallback)]));
+  return Object.fromEntries(
+    Object.entries(TOOL_CARDS).map(([name, Card]) => [name, name in READ_TOOL_AREAS ? Fallback : makeCardRenderer(Card, Fallback)]),
+  );
+}
+
+/** The cards of the read tools of a finished answer, under its text so that nothing above moves. */
+export function OutcomeCards() {
+  const parts = useAuiState((s) => s.message.content);
+  const running = useAuiState((s) => s.message.status?.type === "running");
+  return outcomeCards(parts, running).map((id) => {
+    const part = parts.find((p) => p.type === "tool-call" && p.toolCallId === id);
+    if (part?.type !== "tool-call") {
+      return null;
+    }
+    const Card = TOOL_CARDS[part.toolName];
+    const data = toolResult(part.result);
+    if (!Card || !data) {
+      return null;
+    }
+    return (
+      <CardBoundary key={id} fallback={null}>
+        <Card toolName={part.toolName} args={argsOf(part.args)} data={data} />
+      </CardBoundary>
+    );
+  });
 }

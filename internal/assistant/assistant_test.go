@@ -143,3 +143,27 @@ func TestCompactSchemaKeepsPropertiesNamedTitle(t *testing.T) {
 		t.Errorf("the title property was damaged: %s", got)
 	}
 }
+
+func TestReadOnlyTool(t *testing.T) {
+	server := newTestMCPServer(t)
+	mcpserver.AddTool(server, &mcp.Tool{
+		Name:        "todo_peek",
+		Description: "Read.",
+		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true},
+	}, func(_ context.Context, _ *mcp.CallToolRequest, in echoIn) (*mcp.CallToolResult, echoOut, error) {
+		return nil, echoOut{Echo: in.Text}, nil
+	})
+	svc := New(server, nil, nil)
+	for name, want := range map[string]bool{
+		"todo_peek":            true,
+		"profile_get":          true,
+		"profile_tokens_list":  true,
+		"reminders_echo":       false, // no hint: counts as a write
+		"profile_token_create": false,
+		"unknown_tool":         false,
+	} {
+		if got := svc.ReadOnlyTool(context.Background(), name); got != want {
+			t.Errorf("ReadOnlyTool(%s) = %v, want %v", name, got, want)
+		}
+	}
+}

@@ -76,6 +76,10 @@ const (
 	VoiceDialogMaxRounds = 10
 	// VoiceDialogMaxContentRunes caps one history message.
 	VoiceDialogMaxContentRunes = 3000
+	// VoiceDialogMaxToolRunes caps one tool result in the history. It is
+	// above the size bound of the results themselves: a cut list reads as
+	// broken JSON and the model asks for it again.
+	VoiceDialogMaxToolRunes = 8100
 )
 
 // AG-UI event type names (the subset the voice dialog speaks).
@@ -425,7 +429,9 @@ func (s *Service) voiceDialogFor(userID, conversationID string) (*voiceConversat
 func (c *voiceConversation) touch(now time.Time) { c.lastUsed = now }
 
 func (c *voiceConversation) appendMessage(msg agent.Message) {
-	if len([]rune(msg.Content)) > VoiceDialogMaxContentRunes {
+	if msg.Role == "tool" {
+		msg.Content = cutToolResult(msg.Content)
+	} else if len([]rune(msg.Content)) > VoiceDialogMaxContentRunes {
 		msg.Content = truncRunes(msg.Content, VoiceDialogMaxContentRunes)
 	}
 	c.messages = append(c.messages, msg)
@@ -677,6 +683,7 @@ func (s *Service) runVoiceDialogTurn(ctx context.Context, conv *voiceConversatio
 		screen: conv.screen, week: conv.week,
 		userID: conv.userID, workspace: conv.workspace,
 	}
+	var reads readGuard
 	for round := 0; round < VoiceDialogMaxRounds; round++ {
 		if ctx.Err() != nil {
 			emitRunError(emit, ctx.Err())
@@ -712,18 +719,31 @@ func (s *Service) runVoiceDialogTurn(ctx context.Context, conv *voiceConversatio
 				proposal *Proposal
 				terr     error
 			)
-			if conv.isClientTool(tc.Name) {
+			clientResult := ""
+			switch {
+			case conv.isClientTool(tc.Name):
 				// A frontend tool (the generative-UI `present`): the browser
 				// renders its arguments, the model only needs the ack.
 				result = clientToolAck
-			} else {
+			case tc.Name == enableToolsName:
 				result, proposal, terr = s.runVoiceTool(ctx, call, tc.Name, tc.Arguments)
+			default:
+				readOnly := s.readOnlyTool(ctx, conv, tc.Name)
+				if readOnly && reads.repeated(tc.Name, tc.Arguments) {
+					result, clientResult = repeatedReadNote, repeatedReadClientResult
+					break
+				}
+				result, proposal, terr = s.runVoiceTool(ctx, call, tc.Name, tc.Arguments)
+				reads.ran(readOnly, tc.Name, tc.Arguments, terr)
 			}
 			if terr != nil {
 				result = compactVoiceResult(map[string]any{"error": terr.Error()})
 			}
+			if clientResult == "" {
+				clientResult = result
+			}
 			conv.appendMessage(agent.Message{Role: "tool", ToolCallID: tc.ID, Content: result})
-			emit(VoiceDialogEvent{Type: EventToolCallResult, ToolCallID: tc.ID, Result: result, RunID: runID})
+			emit(VoiceDialogEvent{Type: EventToolCallResult, ToolCallID: tc.ID, Result: clientResult, RunID: runID})
 			if proposal != nil {
 				s.presentVoiceProposal(ctx, conv, *proposal, emit)
 			}

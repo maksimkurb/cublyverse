@@ -131,10 +131,11 @@
 }
 
 .kb-fly {
-  position: fixed;
+  /* Relative to the sticky strip, so it follows the overscroll bounce. */
+  position: absolute;
   left: 0;
   top: 0;
-  z-index: 46;
+  z-index: 1;
   pointer-events: none;
   transform-origin: 0 0;
   will-change: transform;

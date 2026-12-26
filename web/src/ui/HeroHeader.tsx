@@ -12,6 +12,8 @@ import "./kubi/tokens.css";
  * of the sticky strip while the strip title swaps to the short one. One rAF
  * per frame; only `transform` and `opacity` are written; the listener is
  * passive. With `prefers-reduced-motion` there is no travel, only the switch.
+ * The visual is positioned inside the sticky strip, not fixed to the screen:
+ * the overscroll bounce moves the strip but is not reported to scripts.
  *
  * `cover` is the same header for a photo: it fills the whole width (under the
  * strip when nothing stands above it), its lower edge follows the headline and
@@ -171,7 +173,10 @@ export function HeroHeader({
       // Reduced motion: no travel, the object only switches places.
       const s = reduced ? (progress >= 1 ? 1 : 0) : progress;
       const right = rightRef.current;
-      const y1 = (stripRect ? stripRect.top : 0) + stripHeight - STRIP_H + 6;
+      // The visual is placed relative to the strip, the rects to the screen.
+      const originX = stripRect?.left ?? 0;
+      const originY = stripRect?.top ?? 0;
+      const y1 = originY + stripHeight - STRIP_H + 6;
       if (covered) {
         const W = slotRect.width;
         const H = Math.min(slotRect.height, W);
@@ -192,7 +197,7 @@ export function HeroHeader({
         const centre = mix(slotRect.right, wrapRect.right - 20, q) - w / 2;
         fly.style.width = `${W}px`;
         fly.style.height = `${H}px`;
-        fly.style.transform = `translate3d(${centre - (W / 2) * k}px, ${top + h / 2 - (H / 2) * k}px, 0) scale(${k})`;
+        fly.style.transform = `translate3d(${centre - (W / 2) * k - originX}px, ${top + h / 2 - (H / 2) * k - originY}px, 0) scale(${k})`;
         const radius = mix(card ? CARD_RADIUS : 0, w * 0.5, clamp01(q * 1.2));
         fly.style.clipPath =
           q === 0 && !card ? "none" : `inset(${Math.max(0, (H - h / k) / 2)}px ${(W - crop) / 2}px round ${radius / k}px)`;
@@ -215,7 +220,7 @@ export function HeroHeader({
       const x1 = wrapRect.right - 20 - MINI;
       const e = 1 - (1 - s) ** power;
       const scale = mix(slotSize, MINI, e) / visualSize;
-      fly.style.transform = `translate3d(${mix(x0, x1, e)}px, ${mix(y0, y1, e)}px, 0) scale(${scale})`;
+      fly.style.transform = `translate3d(${mix(x0, x1, e) - originX}px, ${mix(y0, y1, e) - originY}px, 0) scale(${scale})`;
       show(textRef.current, 1 - clamp01((s - 0.12) / 0.3));
       show(titleRef.current, 1 - clamp01((s - 0.5) / 0.12));
       show(shortRef.current, clamp01((s - 0.62) / 0.16));
@@ -261,11 +266,9 @@ export function HeroHeader({
   );
   return (
     <div ref={wrapRef} className={wrapClass.filter(Boolean).join(" ")}>
-      {!covered && fly}
-
       <div ref={stripRef} className={back ? "kb-strip kb-strip--back" : "kb-strip"}>
-        {/* Inside the strip the photo sits above its colour and below its buttons. */}
-        {covered && fly}
+        {/* The photo sits above the strip colour and below its buttons, Kubi above both. */}
+        {fly}
         {back}
         <h1 ref={titleRef} className="kb-strip__title">
           {title}

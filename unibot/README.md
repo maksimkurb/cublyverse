@@ -29,6 +29,7 @@ The same handler receives normalized `message`, `action`, and `choice` events re
 - Go core with pluggable `Transport` interface.
 - Canonical identity through OIDC; messenger IDs are only verified bindings.
 - Telegram Bot API adapter without a Telegram-specific dependency.
+- Video upload and Telegram Guest Mode (mentions in chats without the bot).
 - Telegram inline callbacks, URL buttons, Mini App buttons, button styles, editing and deletion.
 - Telegram HTML widgets (Bot API 10.4): sending, state edits and query answering through optional transport interfaces.
 - Matrix client adapter based on `mautrix-go` with E2EE via `cryptohelper`.
@@ -61,6 +62,24 @@ unibot.Message{
 - Matrix sends `format=org.matrix.custom.html` plus `formatted_body` and keeps
   `Text` as `body`. An HTML-only message gets `unibot.HTMLToText(HTML)` as the
   plain body.
+
+## Videos and mentions
+
+Both are optional transport capabilities; the Telegram adapter implements them,
+Matrix does not, and the matching `Runtime` methods return an error there.
+
+- `VideoTransport`: `SendVideo` uploads a local MP4 (`Video.Path`, streamed, not
+  held in memory) or resends a stored `VideoFile`, and returns the stored file
+  with its kind (`video` or `animation`). `ReplaceWithVideo` turns a sent
+  message into a stored video. `ErrStaleFile` means the file id is no longer
+  accepted, `ErrChatUnavailable` that the user blocked or never started the bot.
+- `MentionAnswerer`: with `telegram.Config.GuestMode` a call of the bot in a chat
+  it is not a member of becomes an `EventMention` (Telegram Guest Mode). The
+  event has an empty `ConversationID` and `AckToken`, so nothing can be sent to
+  that chat; it is answered once with `AnswerMention` or `AnswerMentionVideo`,
+  and the returned `SentMessage` (`InlineMessageID`) can be edited or replaced
+  with a video. A plain reply to a message of the bot is delivered too, with
+  `MentionEvent.Mentioned` false.
 
 ## Commands, acknowledgements, action data
 

@@ -913,6 +913,8 @@ type tgMessage struct {
 	CaptionEntities []tgEntity `json:"caption_entities"`
 	ReplyToMessage  *tgMessage `json:"reply_to_message"`
 	ViaBot          *tgUser    `json:"via_bot"`
+	Video           *tgFile    `json:"video"`
+	Animation       *tgFile    `json:"animation"`
 	// GuestQueryID is set on guest messages only.
 	GuestQueryID string `json:"guest_query_id"`
 }

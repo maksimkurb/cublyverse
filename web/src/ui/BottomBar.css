@@ -5,7 +5,7 @@
   position: fixed;
   left: 0;
   right: 0;
-  bottom: var(--kb-nav-h, calc(62px + env(safe-area-inset-bottom)));
+  bottom: var(--kb-nav-h, calc(62px + var(--safe-bottom)));
   z-index: 39;
   background: var(--kb-bg, #fff);
   border-top: 1px solid var(--kb-line, #e8e9f0);

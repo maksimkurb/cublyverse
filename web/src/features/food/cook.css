@@ -48,7 +48,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: calc(12px + env(safe-area-inset-top)) 12px 8px;
+  padding: calc(12px + var(--safe-top)) 12px 8px;
 }
 
 .food-cook__title {
@@ -315,7 +315,7 @@
   grid-template-columns: auto auto 1fr auto;
   gap: 8px;
   align-items: end;
-  padding: 10px 12px calc(16px + env(safe-area-inset-bottom));
+  padding: 10px 12px calc(16px + var(--safe-bottom));
   background: linear-gradient(transparent, var(--cook-bg) 25%);
 }
 

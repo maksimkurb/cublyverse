@@ -90,6 +90,50 @@ describe("Telegram bridge", () => {
     expect(selectionChanged).toBe(1);
   });
 
+  describe("full screen", () => {
+    function open(overrides: Partial<TelegramWebApp>) {
+      const dataset: Record<string, string | undefined> = {};
+      const handlers = new Map<string, () => void>();
+      let requests = 0;
+      const webApp = telegramApp({
+        platform: "ios",
+        isVersionAtLeast: () => true,
+        isFullscreen: false,
+        requestFullscreen: () => {
+          requests += 1;
+        },
+        onEvent: (event, handler) => handlers.set(event, handler),
+        ...overrides,
+      });
+      const win = windowWith({
+        Telegram: { WebApp: webApp },
+        document: { documentElement: { style: { setProperty: () => {} }, dataset } },
+      });
+      createHostBridge(win).init();
+      return { dataset, requests: () => requests, webApp, change: () => handlers.get("fullscreenChanged")?.() };
+    }
+
+    it.each([
+      ["a phone", {}, 1],
+      ["a computer", { platform: "tdesktop" }, 0],
+      ["an old client", { isVersionAtLeast: () => false }, 0],
+      ["an app that is already full screen", { isFullscreen: true }, 0],
+    ])("requests it as needed on %s", (_name, overrides, expected) => {
+      expect(open(overrides).requests()).toBe(expected);
+    });
+
+    it("marks the page only while Telegram shows it full screen", () => {
+      const app = open({});
+      expect("tgFullscreen" in app.dataset).toBe(false);
+      app.webApp.isFullscreen = true;
+      app.change();
+      expect("tgFullscreen" in app.dataset).toBe(true);
+      app.webApp.isFullscreen = false;
+      app.change();
+      expect("tgFullscreen" in app.dataset).toBe(false);
+    });
+  });
+
   it("opens external links through Telegram even for the same origin", () => {
     const opened: string[] = [];
     const webApp = telegramApp({

@@ -11,6 +11,10 @@
 :root {
   color-scheme: light;
 
+  /* Room for a notch or system bars; use these, not env() directly. */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+
   --z-cook: 60;
   --z-menu-backdrop: 64;
   --z-menu: 65;
@@ -58,6 +62,20 @@
   --accent-soft: var(--kb-soft);
   --accent-ink: var(--kb-at);
   --accent-text: #ffffff;
+}
+
+/* Full screen in Telegram: its own buttons (back, menu) float over the page
+   under the system bar. telegram-web-app.js keeps the --tg-* sizes up to date;
+   host/bridges.ts sets the attribute. */
+:root[data-tg-fullscreen] {
+  --safe-top: max(
+    env(safe-area-inset-top, 0px),
+    calc(var(--tg-safe-area-inset-top, 0px) + var(--tg-content-safe-area-inset-top, 0px))
+  );
+  --safe-bottom: max(
+    env(safe-area-inset-bottom, 0px),
+    calc(var(--tg-safe-area-inset-bottom, 0px) + var(--tg-content-safe-area-inset-bottom, 0px))
+  );
 }
 
 :root[data-theme="dark"] {
@@ -481,7 +499,7 @@ ul {
   left: 0;
   display: flex;
   flex-direction: column;
-  max-height: 92dvh;
+  max-height: min(92dvh, calc(100dvh - var(--safe-top) - 8px));
   border-top: var(--border);
   border-radius: 16px 16px 0 0;
   background: var(--bg);
@@ -530,7 +548,7 @@ ul {
 }
 
 .cv-sheet__body {
-  padding: 6px 12px calc(16px + env(safe-area-inset-bottom));
+  padding: 6px 12px calc(16px + var(--safe-bottom));
   overflow-y: auto;
 }
 
@@ -541,7 +559,7 @@ ul {
     bottom: auto;
     left: 50%;
     width: min(520px, calc(100vw - 32px));
-    max-height: calc(100dvh - 48px);
+    max-height: calc(100dvh - 48px - 2 * var(--safe-top));
     border: var(--border);
     border-radius: 16px;
     box-shadow: var(--shadow-float);
@@ -1662,8 +1680,10 @@ a.wish-link:focus-visible {
 /* Voice UX v3 (Gemini-Live style): full-height sheet, central orb, chat
    thread, big mic control. */
 .cv-sheet--voice {
+  box-sizing: border-box;
   height: 100dvh;
   max-height: 100dvh;
+  padding-top: var(--safe-top);
   border-top: none;
   border-radius: 0;
 }
@@ -1683,7 +1703,7 @@ a.wish-link:focus-visible {
   flex: 1;
   flex-direction: column;
   min-height: 0;
-  padding-bottom: calc(12px + env(safe-area-inset-bottom));
+  padding-bottom: calc(12px + var(--safe-bottom));
   overflow: hidden;
 }
 
@@ -3564,7 +3584,7 @@ a.wish-link:focus-visible {
 
 .cv-lightbox__close {
   position: absolute;
-  top: calc(12px + env(safe-area-inset-top));
+  top: calc(12px + var(--safe-top));
   right: 12px;
   display: grid;
   place-items: center;
@@ -4058,7 +4078,7 @@ button.cv-row:active {
   gap: 8px;
   /* The sticky nav box measures 63px + safe-area (6+8 padding, 48px item,
      border); the 76px token carries the FAB gap, hence the offset. */
-  bottom: calc(var(--food-tabbar-height) - 13px + env(safe-area-inset-bottom));
+  bottom: calc(var(--food-tabbar-height) - 13px + var(--safe-bottom));
 }
 
 .food-recipeview .food-dock > :not(.cv-btn--primary) {
@@ -4089,13 +4109,13 @@ body {
 }
 
 .cv-shell__main {
-  padding: 10px 12px calc(96px + env(safe-area-inset-bottom));
+  padding: calc(10px + var(--safe-top)) 12px calc(96px + var(--safe-bottom));
 }
 
 .cv-nav {
   border-top: 1px solid var(--line);
   background: var(--surface);
-  padding: 5px 6px calc(5px + env(safe-area-inset-bottom));
+  padding: 5px 6px calc(5px + var(--safe-bottom));
 }
 
 .cv-nav__item {
@@ -4172,7 +4192,7 @@ body {
   }
 
   .cv-shell__main {
-    padding: 20px clamp(16px, 3vw, 32px) 40px;
+    padding: calc(20px + var(--safe-top)) clamp(16px, 3vw, 32px) 40px;
   }
 }
 
@@ -4907,7 +4927,7 @@ body {
    raises them when the bar is shown). */
 .cv-toasts {
   right: 12px;
-  bottom: calc(var(--food-tabbar-height) + env(safe-area-inset-bottom));
+  bottom: calc(var(--food-tabbar-height) + var(--safe-bottom));
   left: 12px;
 }
 

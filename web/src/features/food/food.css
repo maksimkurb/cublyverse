@@ -611,3 +611,44 @@ html:root .kb-hero .food-day[aria-pressed="true"] {
   color: var(--kb-at);
   font-weight: 600;
 }
+
+/* The dishes of the day in the head of «Неделя» (DayCollage.tsx). */
+.food-collage {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.food-collage__piece {
+  position: absolute;
+  top: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: var(--kb-fill);
+  cursor: pointer;
+  /* The flying visual of HeroHeader lets touches through. */
+  pointer-events: auto;
+}
+
+.food-collage__piece img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.2s ease-out;
+}
+
+.food-collage__piece:active img {
+  transform: scale(1.04);
+}
+
+.food-collage__piece:focus-visible {
+  outline: none;
+  filter: brightness(0.75);
+}

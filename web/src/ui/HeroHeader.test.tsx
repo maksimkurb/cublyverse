@@ -44,4 +44,14 @@ describe("HeroHeader", () => {
     expect(container.querySelector(".kb-hero-wrap")).not.toHaveClass("kb-hero-wrap--overlay");
     expect(screen.getByText("Куби")).toBeInTheDocument();
   });
+
+  it("shows a folding photo without a headline row", () => {
+    const { container } = render(
+      <HeroHeader title="Неделя" cover={0.6} fold heroTop={<p>дни</p>} visual={<img src="/a.jpg" alt="Борщ" />}>
+        <p>строки</p>
+      </HeroHeader>,
+    );
+    expect(container.querySelector(".kb-hero-wrap")).toHaveClass("kb-hero-wrap--fold", "kb-hero-wrap--bare");
+    expect(container.querySelector(".kb-hero__row")).toBeNull();
+  });
 });

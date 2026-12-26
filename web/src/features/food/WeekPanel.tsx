@@ -9,10 +9,12 @@ import { HeroButton } from "../../ui/HeroHeader";
 import { DishArt } from "../../ui/kubi/Dish";
 import { FillPips, Kubi } from "../../ui/kubi/Kubi";
 import { kubiReact } from "../../ui/kubi/motion";
-import { CoverPhoto, isPhotoPlaceholder, Lightbox, Photo, useCoverPhoto } from "../../ui/photo";
+import { isPhotoPlaceholder, Lightbox, Photo } from "../../ui/photo";
 import { pushToast } from "../../ui/toasts";
 import { plural } from "./units";
 import { FoodChrome, FoodFrame } from "./chrome";
+import { dayDishes } from "./collage";
+import { DayCollage } from "./DayCollage";
 import { pickWeekHero } from "./hero";
 import {
   asFoodConflict,
@@ -62,6 +64,9 @@ function balanceItems(summary: FoodPlanSummary): Array<{ label: string; value: n
     { label: "Бобовые", value: summary.legume, share: false },
   ];
 }
+
+/** Height / width of the photos in the header. */
+const COLLAGE_RATIO = 0.62;
 
 interface SlotTarget {
   day: string;
@@ -620,9 +625,11 @@ export function WeekPanel({
   const chrome = useContext(FoodChrome);
   const weekIsCurrent = shownWeek === currentMonday(timeZone);
   const hero = pickWeekHero(entries, shownDay ?? today, today);
-  const heroEntry = hero.entry;
-  // The photo of the next dish fills the header; cut a little, the meals below matter more.
-  const photo = useCoverPhoto(heroEntry?.photo, 0.5, 0.58);
+  // The photos of the day fill the header; their names stand in the list below.
+  const dishes = dayDishes(entries, shownDay ?? today);
+  const weekday = weekdayShort(shownDay);
+  const shortDay = `${weekday.charAt(0).toUpperCase()}${weekday.slice(1)}, ${dayMonthLabel(shownDay)}`;
+  const collage = dishes.some((entry) => !isPhotoPlaceholder(entry.photo));
   const kubi = (size: number) => (
     <Kubi app="food" mood={hero.mood} fill={hero.fill} size={size} steam={hero.mood === "cook"} tumbling={generating} label={hero.kubiLabel} />
   );
@@ -719,8 +726,6 @@ export function WeekPanel({
         <IconDice size={18} aria-hidden="true" />
         Собрать неделю
       </HeroButton>
-    ) : heroEntry?.recipe_id && heroEntry.cook_mode !== "leftover" ? (
-      <HeroButton onClick={() => setCookMode(heroEntry)}>Готовить</HeroButton>
     ) : undefined;
 
   return (
@@ -743,16 +748,16 @@ export function WeekPanel({
       ) : (
         <FoodFrame
           title={weekRangeLabel(shownWeek)}
-          shortTitle={heroEntry ? hero.title : undefined}
+          shortTitle={collage ? shortDay : hero.entry ? hero.title : undefined}
           right={pager}
           heroTop={dayStrip}
-          heroTitle={plan.isSuccess ? hero.title : undefined}
-          heroText={plan.isSuccess ? hero.text : undefined}
+          heroTitle={plan.isSuccess && !collage ? hero.title : undefined}
+          heroText={plan.isSuccess && !collage ? hero.text : undefined}
           actions={actions}
           visualSize={110}
-          cover={photo.usable ? photo.ratio : undefined}
-          aside={kubi(76)}
-          visual={photo.usable ? <CoverPhoto photo={photo} alt={hero.title ?? ""} /> : kubi(110)}
+          cover={collage ? COLLAGE_RATIO : undefined}
+          fold={collage}
+          visual={collage ? <DayCollage entries={dishes} ratio={COLLAGE_RATIO} onOpen={openEntry} /> : kubi(110)}
         >
       {generating && (
         <div className="food-week__generation">

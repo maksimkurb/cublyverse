@@ -1,9 +1,12 @@
 import { useEffect, useRef, type RefObject } from "react";
 
+import { createSolid, turnAngle, type KubiLook } from "./solid";
+
 /**
  * One-shot Kubi reactions. A screen calls `kubiReact("jump")` after an action
  * succeeded; exactly one mounted Kubi plays it. Nothing here re-renders React:
- * the reaction is a `data-r` attribute on the SVG and `kubi.css` does the rest.
+ * the reaction is a `data-r` attribute on the SVG and `kubi.css` does the rest;
+ * only the 3D turn (`spin`) is drawn frame by frame in `solid.ts`.
  */
 
 /** Reaction name → length in ms (the CSS animations must fit in it). */
@@ -17,7 +20,7 @@ export const KUBI_REACTIONS = {
   shake: 900,
   land: 1100,
   giggle: 900,
-  spin: 950,
+  spin: 1150,
   boing: 1000,
   dizzy: 2400,
 } as const;
@@ -39,6 +42,9 @@ interface Member {
   until: number;
   timer: number;
   taps: number[];
+  look: RefObject<KubiLook>;
+  /** Stops the 3D turn. */
+  endTurn: (() => void) | null;
 }
 
 /** Mounted Kubis in mount order: the last one is the newest. */
@@ -64,7 +70,31 @@ function pick(): Member | undefined {
 function stop(member: Member): void {
   window.clearTimeout(member.timer);
   member.playing = null;
+  member.endTurn?.();
+  member.endTurn = null;
   member.element.removeAttribute("data-r");
+}
+
+/** Swaps the drawing for a cube that turns once around its vertical axis. */
+function turn(member: Member): void {
+  const home = member.element.querySelector(".kb-idle > g");
+  const look = member.look.current;
+  if (!home || !look || typeof requestAnimationFrame !== "function") {
+    return;
+  }
+  const solid = createSolid(home, look, home.querySelector(".kb-face"));
+  const start = performance.now();
+  let frame = 0;
+  const step = (now: number) => {
+    solid.draw(turnAngle(Math.min(1, Math.max(0, now - start) / KUBI_REACTIONS.spin)));
+    frame = requestAnimationFrame(step);
+  };
+  solid.draw(0);
+  frame = requestAnimationFrame(step);
+  member.endTurn = () => {
+    cancelAnimationFrame(frame);
+    solid.remove();
+  };
 }
 
 function play(member: Member, reaction: KubiReaction): void {
@@ -75,6 +105,9 @@ function play(member: Member, reaction: KubiReaction): void {
   member.playing = reaction;
   member.until = Date.now() + KUBI_REACTIONS[reaction];
   member.timer = window.setTimeout(() => stop(member), KUBI_REACTIONS[reaction]);
+  if (reaction === "spin") {
+    turn(member);
+  }
 }
 
 /** Plays a reaction on one Kubi; a no-op with reduced motion or a hidden page. */
@@ -135,14 +168,16 @@ function pauseAll(): void {
 }
 
 /** Registers a Kubi: it can react, and its loops pause off screen and in a hidden page. */
-export function useKubiMotion(): RefObject<SVGSVGElement> {
+export function useKubiMotion(current: KubiLook): RefObject<SVGSVGElement> {
   const ref = useRef<SVGSVGElement>(null);
+  const look = useRef(current);
+  look.current = current;
   useEffect(() => {
     const element = ref.current;
     if (!element) {
       return;
     }
-    const member: Member = { element, onScreen: true, playing: null, until: 0, timer: 0, taps: [] };
+    const member: Member = { element, onScreen: true, playing: null, until: 0, timer: 0, taps: [], look, endTurn: null };
     if (members.length === 0) {
       document.addEventListener("click", onClick, true);
       document.addEventListener("visibilitychange", pauseAll);

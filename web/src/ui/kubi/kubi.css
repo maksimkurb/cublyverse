@@ -492,18 +492,9 @@
   78% { transform: scale(1.03, 0.97); }
 }
 
-/* spin: a pirouette like a flat card. */
-.kb-kubi[data-r="spin"] .kb-turn { animation: kb-pirouette 0.95s ease-in-out; }
-.kb-kubi[data-r="spin"] .kb-act { animation: kb-hop 0.95s ease-in-out; }
-
-@keyframes kb-pirouette {
-  0%, 12% { transform: none; }
-  30% { transform: scaleX(0.08); }
-  46% { transform: scaleX(-1); }
-  62% { transform: scaleX(-0.08); }
-  80% { transform: scaleX(1.08); }
-  100% { transform: none; }
-}
+/* spin: the drawing gives way to a real cube turning in 3D (`solid.ts`). */
+.kb-kubi[data-r="spin"] .kb-act { animation: kb-hop 1.15s ease-in-out; }
+.kb-kubi[data-r="spin"] .kb-idle > g > :not(.kb-solid, .kb-steam) { opacity: 0; }
 
 /* boing: stretched up in surprise, wobbles back. */
 .kb-kubi[data-r="boing"] .kb-act { animation: kb-boing 1s ease-out; }

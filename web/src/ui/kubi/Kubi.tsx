@@ -306,7 +306,6 @@ export function Kubi({
   className,
   tumbling = false,
 }: KubiProps) {
-  const ref = useKubiMotion();
   const rawId = useId().replace(/[^a-zA-Z0-9]/g, "");
   const shadowClip = `kbsh${rawId}`;
   const faceClip = `kbfa${rawId}`;
@@ -316,6 +315,15 @@ export function Kubi({
   const full = f >= 0.99;
   const fc = f >= 0.6 ? "#fff" : INK;
   const vb = steam ? "0 -10 120 134" : "0 6 120 118";
+  const ref = useKubiMotion({
+    colour: pal.col,
+    top: pal.top,
+    side: pal.side,
+    emptyTop: pal.etop,
+    emptySide: pal.eside,
+    full,
+    level: y,
+  });
   const height = Math.round((size * Number(vb.split(" ")[3])) / 120);
 
   // The face blinks into a new mood instead of jumping; not on the first paint.

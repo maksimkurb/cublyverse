@@ -200,18 +200,37 @@ function Composer({
   const aui = useAui();
   const dictating = useAuiState((s) => s.composer.dictation !== undefined);
   useAutoSendDictation();
+  const running = useAuiState((s) => s.thread.isRunning);
+  // A long text takes the whole width, the buttons move under it. It stays so
+  // until the input is empty: going back by height would flip back and forth.
+  const [tall, setTall] = useState(false);
+  const noText = useAuiState((s) => s.composer.text === "");
+  if (tall && noText) {
+    setTall(false);
+  }
   useEffect(() => {
     if (autoDictate) {
       aui.composer().startDictation();
     }
   }, [aui, autoDictate]);
   return (
-    <ComposerPrimitive.Root className="cv-chat__composer">
+    <ComposerPrimitive.Root className={tall ? "cv-chat__composer cv-chat__composer--tall" : "cv-chat__composer"}>
       {dictating && <DictationGlow meter={meter} />}
+      {(dictating || running) && (
+        // The head scrolls away with the thread: the state stays in sight here.
+        <span className="cv-chat__state" role="status" aria-label={dictating ? "Куби слушает" : "Куби отвечает"}>
+          <Kubi app={kubiApp()} mood={dictating ? "listen" : "talk"} fill={0.7} size={32} />
+        </span>
+      )}
       <ComposerPrimitive.Input
         className="cv-chat__input"
         placeholder={dictating ? "Слушаю…" : "Напишите Куби…"}
         rows={1}
+        onHeightChange={(height) => {
+          if (height > 48) {
+            setTall(true);
+          }
+        }}
       />
       {canSpeak && <SpeakToggle player={player} />}
       {dictating ? (
@@ -237,7 +256,15 @@ function Composer({
   );
 }
 
-/** Kubi over the thread: it listens to dictation, talks while the answer streams. */
+function kubiApp(): KubiApp {
+  return (document.documentElement.dataset.app as KubiApp | undefined) ?? "reminders";
+}
+
+/**
+ * Kubi at the start of the thread, scrolling away with it: it listens to
+ * dictation, talks while the answer streams. One size for an empty and a
+ * filled thread, so the first message does not make it jump.
+ */
 function ChatHead() {
   const dictating = useAuiState((s) => s.composer.dictation !== undefined);
   const running = useAuiState((s) => s.thread.isRunning);
@@ -245,9 +272,9 @@ function ChatHead() {
   const mood = dictating ? "listen" : running ? "talk" : "calm";
   const title = dictating ? "Слушаю" : running ? "Отвечаю" : empty ? "Чем могу помочь?" : "Что ещё?";
   return (
-    <div className={empty ? "cv-chat__head cv-chat__head--empty" : "cv-chat__head"}>
+    <div className="cv-chat__head">
       <p className="cv-chat__greeting">{title}</p>
-      <Kubi app={(document.documentElement.dataset.app as KubiApp | undefined) ?? "reminders"} mood={mood} fill={0.7} size={empty ? 120 : 64} />
+      <Kubi app={kubiApp()} mood={mood} fill={0.7} size={80} />
     </div>
   );
 }
@@ -320,8 +347,8 @@ export function AssistantChat({ context, actions, threadId: given, autoDictate =
     <AssistantRuntimeProvider runtime={runtime} config={config}>
       <CardEnvContext.Provider value={cardEnv}>
       <ThreadPrimitive.Root className="cv-chat">
-        <ChatHead />
         <ThreadPrimitive.Viewport className="cv-chat__viewport">
+          <ChatHead />
           <AuiIf condition={(s) => s.thread.isEmpty}>
             <div className="cv-chat__empty">
               <p className="cv-chat__hint">Напоминания, склад, профиль — спросите или продиктуйте.</p>

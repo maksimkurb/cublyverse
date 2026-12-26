@@ -71,6 +71,7 @@ func TestGuestMessageBecomesMention(t *testing.T) {
 		Links:       []string{"https://www.instagram.com/reel/AAAAAAA/"},
 		ReplyLinks:  []string{"https://example.com/a"},
 		ReplyToSelf: true,
+		BotName:     "test_bot",
 	}
 	if !reflect.DeepEqual(*event.Mention, want) {
 		t.Fatalf("mention = %+v, want %+v", *event.Mention, want)

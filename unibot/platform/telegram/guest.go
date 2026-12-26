@@ -44,6 +44,7 @@ func (a *Adapter) handleGuestMessage(ctx context.Context, msg *tgMessage, now ti
 		QueryID:   msg.GuestQueryID,
 		Mentioned: mentions(msg, *self),
 		Links:     messageLinks(msg),
+		BotName:   self.Username,
 	}
 	if reply := msg.ReplyToMessage; reply != nil {
 		mention.ReplyLinks = messageLinks(reply)

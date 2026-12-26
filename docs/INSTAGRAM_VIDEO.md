@@ -280,6 +280,7 @@ type MentionEvent struct {
 	Links            []string // URL из текста, подписи и text_link
 	ReplyLinks       []string // то же из сообщения, на которое ответили
 	ReplyToSelf      bool     // ответили на сообщение этого бота
+	BotName          string   // имя бота без @, для подсказки
 }
 
 // Event получает поле:         Mention *MentionEvent

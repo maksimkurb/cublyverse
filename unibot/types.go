@@ -188,6 +188,8 @@ type MentionEvent struct {
 	ReplyLinks []string
 	// ReplyToSelf reports a reply to a message of this very bot.
 	ReplyToSelf bool
+	// BotName is the name the bot is mentioned by, without «@», for usage hints.
+	BotName string
 }
 
 // MaxIncomingAudioBytes bounds the audio bytes a transport downloads for one

@@ -1,14 +1,14 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 import type { Reminder } from "../../api/client";
 import { describeApiError } from "../../api/errors";
 import { useAuth } from "../../auth/AuthProvider";
-import { useHost } from "../../host/HostContext";
-import { usePageTitle } from "../../router/router";
+import { useHost, useHostBackButton } from "../../host/HostContext";
+import { setQueryParam, usePageTitle, useQueryParam } from "../../router/router";
 import { Button, EmptyState, Notice, Segmented, Switch } from "../../ui/controls";
 import { useFabAction, useRegisterVoiceFab } from "../../ui/fabs";
 import { HeroButton, HeroHeader } from "../../ui/HeroHeader";
-import { IconCheck } from "../../ui/icons";
+import { IconBack, IconCheck } from "../../ui/icons";
 import { Kubi } from "../../ui/kubi/Kubi";
 import { SpaceButton, SpaceState } from "../workspaces/SpaceBar";
 import { useAnyVoiceAvailable } from "../food/livekit";
@@ -16,7 +16,7 @@ import { useCurrentWorkspace } from "../workspaces/selection";
 import { ReminderEditor } from "./ReminderEditor";
 import { useCompleteReminder, useRemindersQuery, useSetReminderEnabled } from "./data";
 import { reminderScheduleLine, reminderStatusLine } from "./format";
-import { groupReminders, momentLabel, pickHero, shortSchedule } from "./hero";
+import { archiveLine, groupReminders, isArchived, momentLabel, pickHero, shortSchedule, sortArchive } from "./hero";
 import { reminderLocalTime } from "./zone";
 
 import "../../ui/rows.css";
@@ -77,15 +77,31 @@ export default function RemindersScreen() {
   const reminders = (query.data ?? []).map((reminder) =>
     optimistic[reminder.id] === undefined ? reminder : { ...reminder, enabled: optimistic[reminder.id] },
   );
+  // What can never fire again is out of the way: «Архив» at the bottom opens it.
+  const archivedIds = new Set((query.data ?? []).filter((reminder) => isArchived(reminder)).map((item) => item.id));
+  const current = reminders.filter((reminder) => !archivedIds.has(reminder.id));
+  const archive = sortArchive(reminders.filter((reminder) => archivedIds.has(reminder.id)));
+  const archiveOpen = useQueryParam("view") === "archive";
+  const sheetRef = useRef<HTMLDivElement>(null);
+  const wasOpen = useRef(archiveOpen);
+  useLayoutEffect(() => {
+    if (wasOpen.current !== archiveOpen) {
+      wasOpen.current = archiveOpen;
+      if (archiveOpen && (sheetRef.current?.getBoundingClientRect().top ?? 0) < 0) {
+        sheetRef.current?.scrollIntoView?.({ block: "start" });
+      }
+    }
+  }, [archiveOpen]);
+
   // The hero speaks about one reminder. A pending one is not repeated in the
   // list; an upcoming one stays there, where it can be edited and switched.
-  const hero = pickHero(reminders);
-  const heroPending = hero.pending ? (reminders.find((item) => item.id === hero.reminderId) ?? null) : null;
+  const hero = pickHero(current);
+  const heroPending = hero.pending ? (current.find((item) => item.id === hero.reminderId) ?? null) : null;
   const loaded = query.isSuccess;
   const visible =
     filter === "all"
-      ? reminders
-      : reminders.filter((reminder) =>
+      ? current
+      : current.filter((reminder) =>
           filter === "once" ? reminder.schedule_kind === "once" : reminder.schedule_kind !== "once",
         );
   const list = visible.filter((reminder) => reminder.id !== heroPending?.id);
@@ -93,6 +109,10 @@ export default function RemindersScreen() {
   const saved = new Set(list.map((reminder) => reminder.id));
   const groups = groupReminders((query.data ?? []).filter((reminder) => saved.has(reminder.id)));
   const byId = new Map(list.map((reminder) => [reminder.id, reminder]));
+
+  function closeArchive() {
+    setQueryParam("view", null, true);
+  }
 
   const openCreate = () => setEditor({ mode: "create" });
   useFabAction(spaceId ? "Новое напоминание" : null, openCreate);
@@ -139,6 +159,60 @@ export default function RemindersScreen() {
     }
   }
 
+  function renderRow(reminder: Reminder, archived = false) {
+    const occurrence = reminder.active_occurrence;
+    return (
+      <li
+        className={reminder.enabled && !archived ? "kb-row rem-row" : "kb-row rem-row rem-row--off"}
+        key={reminder.id}
+      >
+        <span className="rem-row__time" aria-hidden="true">
+          {reminderLocalTime(reminder)}
+        </span>
+        <div className="rem-row__body">
+          <button
+            type="button"
+            className="kb-row__main"
+            aria-label={`Изменить напоминание: ${reminder.message}`}
+            // Saving a past reminder means planning it again.
+          onClick={() => setEditor({ mode: "edit", reminder: archived ? { ...reminder, enabled: true } : reminder })}
+          >
+            <span className="kb-row__title">{reminder.message}</span>
+            <span className="kb-row__sub" aria-hidden="true">
+              {archived
+                ? archiveLine(reminder)
+                : occurrence
+                  ? `ждёт отметки с ${momentLabel(occurrence.scheduled_at)}`
+                  : shortSchedule(reminder)}
+            </span>
+            <span className="cv-sr-only">{reminderLocalTime(reminder)}</span>
+            <span className="cv-sr-only">{reminderScheduleLine(reminder)}</span>
+            <span className="cv-sr-only">{reminderStatusLine(reminder)}</span>
+          </button>
+          {occurrence && (
+            <button
+              type="button"
+              className="kb-link"
+              aria-label={`Выполнено: ${reminder.message}`}
+              disabled={completing === reminder.id}
+              onClick={() => void markDone(reminder)}
+            >
+              Выполнено
+            </button>
+          )}
+        </div>
+        {!archived && (
+          <Switch
+            aria-label={`Включить напоминание: ${reminder.message}`}
+            checked={reminder.enabled}
+            disabled={Boolean(toggling[reminder.id])}
+            onCheckedChange={(checked) => void toggle(reminder, checked)}
+          />
+        )}
+      </li>
+    );
+  }
+
   return (
     <div className="page page--reminders">
       <HeroHeader
@@ -157,6 +231,7 @@ export default function RemindersScreen() {
           ) : undefined
         }
       >
+        <div ref={sheetRef} className="rem-top" />
         <SpaceState app="reminders" space={space} />
 
         {spaceId && query.isPending && (
@@ -174,11 +249,21 @@ export default function RemindersScreen() {
           </Notice>
         )}
 
-        {loaded && reminders.length === 0 && (
+        {loaded && !archiveOpen && current.length === 0 && (
           <EmptyState title="Нет напоминаний">Добавьте первое напоминание — оно появится здесь как будильник</EmptyState>
         )}
 
-        {reminders.length > 0 && (
+        {loaded && archiveOpen && (
+          <ReminderArchive onBack={closeArchive}>
+            {archive.length === 0 ? (
+              <p className="page__state rem-note">Здесь появятся прошедшие напоминания.</p>
+            ) : (
+              <ul className="kb-rows">{archive.map((reminder) => renderRow(reminder, true))}</ul>
+            )}
+          </ReminderArchive>
+        )}
+
+        {!archiveOpen && current.length > 0 && (
           <section aria-label="Напоминания">
             <Segmented label="Фильтр по расписанию" value={filter} options={FILTERS} onChange={setFilter} />
 
@@ -196,61 +281,17 @@ export default function RemindersScreen() {
               <div key={group.key}>
                 <h3 className="kb-group">{group.label}</h3>
                 <ul className="kb-rows">
-                  {group.items.map((item) => {
-                    const reminder = byId.get(item.id) ?? item;
-                    const occurrence = reminder.active_occurrence;
-                    return (
-                      <li
-                        className={reminder.enabled ? "kb-row rem-row" : "kb-row rem-row rem-row--off"}
-                        key={reminder.id}
-                      >
-                        <span className="rem-row__time" aria-hidden="true">
-                          {reminderLocalTime(reminder)}
-                        </span>
-                        <div className="rem-row__body">
-                          <button
-                            type="button"
-                            className="kb-row__main"
-                            aria-label={`Изменить напоминание: ${reminder.message}`}
-                            onClick={() => setEditor({ mode: "edit", reminder })}
-                          >
-                            <span className="kb-row__title">{reminder.message}</span>
-                            <span className="kb-row__sub" aria-hidden="true">
-                              {reminder.finished
-                                ? "завершено"
-                                : occurrence
-                                  ? `ждёт отметки с ${momentLabel(occurrence.scheduled_at)}`
-                                  : shortSchedule(reminder)}
-                            </span>
-                            <span className="cv-sr-only">{reminderLocalTime(reminder)}</span>
-                            <span className="cv-sr-only">{reminderScheduleLine(reminder)}</span>
-                            <span className="cv-sr-only">{reminderStatusLine(reminder)}</span>
-                          </button>
-                          {occurrence && (
-                            <button
-                              type="button"
-                              className="kb-link"
-                              aria-label={`Выполнено: ${reminder.message}`}
-                              disabled={completing === reminder.id}
-                              onClick={() => void markDone(reminder)}
-                            >
-                              Выполнено
-                            </button>
-                          )}
-                        </div>
-                        <Switch
-                          aria-label={`Включить напоминание: ${reminder.message}`}
-                          checked={reminder.enabled}
-                          disabled={Boolean(toggling[reminder.id]) || reminder.finished}
-                          onCheckedChange={(checked) => void toggle(reminder, checked)}
-                        />
-                      </li>
-                    );
-                  })}
+                  {group.items.map((item) => renderRow(byId.get(item.id) ?? item))}
                 </ul>
               </div>
             ))}
           </section>
+        )}
+
+        {loaded && !archiveOpen && archive.length > 0 && (
+          <button type="button" className="kb-link rem-archive" onClick={() => setQueryParam("view", "archive")}>
+            Архив · {archive.length}
+          </button>
         )}
       </HeroHeader>
 
@@ -265,5 +306,22 @@ export default function RemindersScreen() {
         />
       )}
     </div>
+  );
+}
+
+/** The list of past reminders; the messenger back button leaves it. */
+function ReminderArchive({ onBack, children }: { onBack: () => void; children: ReactNode }) {
+  useHostBackButton(onBack);
+  return (
+    <section aria-label="Архив">
+      <div className="rem-archive__head">
+        <button type="button" className="cv-iconbtn" aria-label="К списку напоминаний" onClick={onBack}>
+          <IconBack aria-hidden="true" />
+        </button>
+        <h3>Архив</h3>
+      </div>
+      <p className="rem-archive__note">Прошедшие напоминания. Откройте любое и поставьте новую дату, чтобы вернуть его в список.</p>
+      {children}
+    </section>
   );
 }

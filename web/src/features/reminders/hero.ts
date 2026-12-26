@@ -199,3 +199,71 @@ export function shortSchedule(reminder: Reminder): string {
       return "";
   }
 }
+
+/** «YYYY-MM-DD HH:MM» of an instant on the clock of `zone`. */
+function wallClock(date: Date, zone: string): string {
+  const format = (timeZone?: string) =>
+    new Intl.DateTimeFormat("en-CA", {
+      timeZone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+    }).formatToParts(date);
+  let parts: Intl.DateTimeFormatPart[];
+  try {
+    parts = format(zone);
+  } catch {
+    parts = format();
+  }
+  const get = (type: string) => parts.find((part) => part.type === type)?.value ?? "";
+  return `${get("year")}-${get("month")}-${get("day")} ${get("hour")}:${get("minute")}`;
+}
+
+/** The last day of a finite reminder, `YYYY-MM-DD`; null when it has no end date. */
+function lastDay(reminder: Reminder): string | null {
+  if (reminder.schedule_kind === "once") {
+    return reminder.start_date;
+  }
+  return reminder.end_kind === "until" ? (reminder.end_date ?? null) : null;
+}
+
+/**
+ * Whether the reminder can never fire again: it is over, or its last date has
+ * passed while it was switched off. One that waits for a confirmation or still
+ * has a next firing is not archived.
+ */
+export function isArchived(reminder: Reminder, now: Date = new Date()): boolean {
+  if (reminder.active_occurrence) {
+    return false;
+  }
+  if (reminder.finished) {
+    return true;
+  }
+  if (reminder.enabled && reminder.next_due_at) {
+    return false;
+  }
+  const day = lastDay(reminder);
+  return day !== null && `${day} ${reminder.time}` <= wallClock(now, reminder.timezone);
+}
+
+/** The day an archived reminder ended, for its row and the order of the archive. */
+function archiveDay(reminder: Reminder): string {
+  return lastDay(reminder) ?? (reminder.finished_at ? dayKey(new Date(reminder.finished_at)) : reminder.start_date);
+}
+
+/** The archive, the most recent first. */
+export function sortArchive(reminders: Reminder[]): Reminder[] {
+  const key = (reminder: Reminder) => `${archiveDay(reminder)} ${reminder.time}`;
+  return [...reminders].sort((a, b) => key(b).localeCompare(key(a)));
+}
+
+/** «25 декабря 2026 г., один раз». */
+export function archiveLine(reminder: Reminder): string {
+  const day = new Intl.DateTimeFormat("ru-RU", { day: "numeric", month: "long", year: "numeric" }).format(
+    new Date(`${archiveDay(reminder)}T12:00:00`),
+  );
+  return `${day}, ${shortSchedule(reminder)}`;
+}

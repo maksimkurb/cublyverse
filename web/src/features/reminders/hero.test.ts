@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { makeReminder } from "../../test/fixtures";
-import { groupReminders, pickHero, shortSchedule } from "./hero";
+import { groupReminders, pickHero, shortSchedule, archiveLine, isArchived, sortArchive } from "./hero";
 
 const NOW = new Date("2026-01-11T10:00:00Z");
 
@@ -96,5 +96,38 @@ describe("shortSchedule", () => {
     ],
   ])("describes %o", (overrides, expected) => {
     expect(shortSchedule(makeReminder(overrides))).toBe(expected);
+  });
+});
+
+describe("isArchived", () => {
+  const once = { schedule_kind: "once" as const, schedule_days: [], time: "09:30", enabled: false, next_due_at: null };
+  // NOW is 2026-01-11; the zone of the fixture is Europe/Moscow.
+  it.each([
+    ["a past one-time reminder", { ...once, start_date: "2026-01-05" }, true],
+    ["a future one-time reminder that is switched off", { ...once, start_date: "2026-01-20" }, false],
+    ["a finished one", { finished: true }, true],
+    ["a series whose end date has passed", { enabled: false, next_due_at: null, end_kind: "until" as const, end_date: "2026-01-09" }, true],
+    ["an endless series that is switched off", { enabled: false, next_due_at: null }, false],
+    ["one that is about to fire", { ...once, start_date: "2026-01-05", enabled: true, next_due_at: "2026-01-05T06:30:00Z" }, false],
+  ])("%s", (_name, overrides, expected) => {
+    expect(isArchived(makeReminder(overrides), NOW)).toBe(expected);
+  });
+
+  it("keeps a past reminder in the list while it waits for a confirmation", () => {
+    const active_occurrence = { scheduled_at: "2026-01-05T06:30:00Z" } as never;
+    expect(isArchived(makeReminder({ ...once, start_date: "2026-01-05", active_occurrence }), NOW)).toBe(false);
+  });
+
+  it("uses the clock of the reminder zone", () => {
+    const reminder = makeReminder({ ...once, start_date: "2026-01-11", time: "12:00" });
+    expect(isArchived(reminder, new Date("2026-01-11T08:59:00Z"))).toBe(false);
+    expect(isArchived(reminder, new Date("2026-01-11T09:00:00Z"))).toBe(true);
+  });
+
+  it("puts the latest first and names the day", () => {
+    const a = makeReminder({ ...once, id: "a", start_date: "2025-12-01" });
+    const b = makeReminder({ ...once, id: "b", start_date: "2026-01-05" });
+    expect(sortArchive([a, b]).map((item) => item.id)).toEqual(["b", "a"]);
+    expect(archiveLine(b)).toBe("5 января 2026 г., один раз");
   });
 });

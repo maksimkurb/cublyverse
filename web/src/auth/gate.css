@@ -16,11 +16,11 @@
   align-items: center;
   justify-content: center;
   gap: 18px;
-  padding: calc(32px + env(safe-area-inset-top)) 20px 32px;
+  padding: calc(32px + var(--safe-top)) 20px 32px;
 }
 
 .cv-gate__sheet {
-  padding: 28px 20px calc(28px + env(safe-area-inset-bottom));
+  padding: 28px 20px calc(28px + var(--safe-bottom));
   border-radius: 28px 28px 0 0;
   background: var(--kb-bg);
 }

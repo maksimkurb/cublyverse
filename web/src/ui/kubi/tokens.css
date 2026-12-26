@@ -55,7 +55,7 @@ html:root {
   --kb-soft: #e9ebff;
 
   /* Mobile nav: 54px items_row + 8px padding (+ safe area folded in below). */
-  --kb-nav-h: calc(62px + env(safe-area-inset-bottom));
+  --kb-nav-h: calc(62px + var(--safe-bottom));
   /* Ask row: 52px pill, 8px + 6px padding, 1px hairline. */
   --kb-ask-h: 67px;
 }

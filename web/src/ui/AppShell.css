@@ -18,7 +18,7 @@
 .cv-nav {
   background: var(--kb-bg);
   border-top: 1px solid var(--kb-line);
-  padding: 4px 12px calc(4px + env(safe-area-inset-bottom));
+  padding: 4px 12px calc(4px + var(--safe-bottom));
   height: var(--kb-nav-h);
   box-sizing: border-box;
 }
@@ -52,7 +52,7 @@
 
 @media (min-width: 860px) {
   .cv-shell {
-    grid-template-rows: 62px 1fr;
+    grid-template-rows: calc(62px + var(--safe-top)) 1fr;
     background: var(--kb-head);
   }
 
@@ -62,7 +62,9 @@
     top: 0;
     grid-row: 1 / span 2;
     align-self: start;
-    height: 62px;
+    box-sizing: border-box;
+    height: calc(62px + var(--safe-top));
+    padding-top: calc(18px + var(--safe-top));
     background: transparent;
     border-bottom: 0;
   }
@@ -72,7 +74,7 @@
     border-right: 0;
     border-top: 0;
     position: sticky;
-    top: 62px;
+    top: calc(62px + var(--safe-top));
     bottom: auto;
     align-self: start;
     height: auto;

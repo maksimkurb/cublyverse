@@ -3,15 +3,16 @@
 
 .kb-hero-wrap {
   position: relative;
-  margin: -10px -12px 0;
+  /* Cancels the padding of .cv-shell__main; the strip adds the safe area. */
+  margin: calc(-10px - var(--safe-top)) -12px 0;
 }
 
 .kb-strip {
   position: sticky;
   top: 0;
   z-index: 45;
-  height: calc(56px + env(safe-area-inset-top));
-  padding: calc(4px + env(safe-area-inset-top)) 20px 0;
+  height: calc(56px + var(--safe-top));
+  padding: calc(4px + var(--safe-top)) 20px 0;
   background: var(--kb-head);
   color: var(--kb-ink);
   display: flex;
@@ -37,7 +38,7 @@
 .kb-strip__short {
   position: absolute;
   left: 20px;
-  top: calc(4px + env(safe-area-inset-top));
+  top: calc(4px + var(--safe-top));
   line-height: 52px;
   font-family: var(--font-display);
   font-size: 19px;
@@ -151,7 +152,7 @@
   position: relative;
   padding: 2px 0 12px;
   /* Tall enough for the header to collapse completely on a short page. */
-  min-height: calc(100dvh - 72px - env(safe-area-inset-top) - var(--kb-nav-h) - var(--kb-ask-h));
+  min-height: calc(100dvh - 72px - var(--safe-top) - var(--kb-nav-h) - var(--kb-ask-h));
 }
 
 /* Hero buttons. */
@@ -220,11 +221,11 @@ html:root[data-theme="dark"] .kb-btn--white {
 @media (min-width: 860px) {
   .kb-hero-wrap {
     /* Cancels the padding of .cv-shell__main. */
-    margin: -20px calc(-1 * clamp(16px, 3vw, 32px)) 0;
+    margin: calc(-20px - var(--safe-top)) calc(-1 * clamp(16px, 3vw, 32px)) 0;
   }
 
   .kb-sheet {
-    min-height: calc(100dvh - 56px - var(--kb-ask-h));
+    min-height: calc(100dvh - 56px - var(--safe-top) - var(--kb-ask-h));
     padding-bottom: 32px;
     padding-left: 12px;
     padding-right: 12px;
@@ -293,7 +294,7 @@ html:root[data-theme="dark"] .kb-btn--white {
 }
 
 .kb-hero-wrap--overlay .kb-hero__cover {
-  margin-top: calc(-58px - env(safe-area-inset-top));
+  margin-top: calc(-58px - var(--safe-top));
 }
 
 .kb-hero-wrap--cover .kb-hero__text {

@@ -1,7 +1,7 @@
 /* Warehouse: the sheet holds plain rows; older card lists lose their frames. */
 
 .craft-sheet__body {
-  scroll-margin-top: calc(56px + env(safe-area-inset-top));
+  scroll-margin-top: calc(56px + var(--safe-top));
 }
 
 .craft-sheet .page__section {
@@ -163,5 +163,5 @@
 }
 
 .project-detail {
-  scroll-margin-top: calc(56px + env(safe-area-inset-top));
+  scroll-margin-top: calc(56px + var(--safe-top));
 }

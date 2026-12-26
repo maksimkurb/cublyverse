@@ -41,7 +41,7 @@ export interface HostBridge {
   /** Telegram `initData`, or an empty string outside Telegram. */
   readonly initData: string;
 
-  /** Prepares the host: theme variables, `ready`/`expand` for Telegram. */
+  /** Prepares the host: theme variables, `ready`/`expand` and full screen for Telegram. */
   init(): void;
   /** Subscribes to theme changes; returns the unsubscribe function. */
   onThemeChange(listener: (theme: HostTheme) => void): () => void;

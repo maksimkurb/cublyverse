@@ -214,7 +214,7 @@ interface HostBridge {
   isTelegram: boolean;
   theme: "light" | "dark";
   initData: string;
-  init(): void;                 // тема, ready(), expand()
+  init(): void;                 // тема, ready(), expand(), полный экран
   onThemeChange(listener): () => void;
   haptic(kind): void;
   showAlert(message): Promise<void>;
@@ -252,6 +252,19 @@ woff2 (латиница и кириллица) лежат в `web/public/fonts/`
 офлайн. Серверные страницы входа берут те же файлы. Лицензия шрифтов — OFL-1.1,
 тексты рядом (`LICENSE-*.txt`). Чтобы обновить шрифт, замените файлы,
 сохранив имена.
+
+### Полный экран в Telegram
+
+- На телефоне (`platform` — `ios`, `android`, `android_x`; Bot API 8.0+) `init()`
+  вызывает `requestFullscreen()`: плашка Telegram сверху исчезает, а его кнопки
+  «назад» и «⋯» висят над страницей. На компьютере и в старых клиентах всё
+  остаётся как было.
+- Пока `isFullscreen` истинно, на `<html>` стоит `data-tg-fullscreen`. Только
+  тогда отступы `--safe-top` и `--safe-bottom` (`styles.css`) учитывают
+  `--tg-safe-area-inset-*` и `--tg-content-safe-area-inset-*`, которые ведёт
+  скрипт Telegram. В браузере это обычные `env(safe-area-inset-*)`.
+- В стилях берите `var(--safe-top)` и `var(--safe-bottom)`, а не `env()`
+  напрямую.
 
 ### Haptics, диалоги, кнопка «назад», закрытие
 

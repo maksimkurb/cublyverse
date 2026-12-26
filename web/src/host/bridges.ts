@@ -61,6 +61,34 @@ export function applyTelegramTheme(win: HostWindow, webApp: TelegramWebApp): Hos
   return theme;
 }
 
+/** Telegram apps on a phone or a tablet, where the header bar costs the most. */
+const mobilePlatforms = new Set(["android", "android_x", "ios"]);
+
+/**
+ * Opens the Mini App without Telegram's header bar on a phone. Telegram then
+ * draws its buttons over the page, so `<html data-tg-fullscreen>` makes the
+ * styles leave room for them (`--safe-top` in styles.css).
+ */
+function setUpFullscreen(win: HostWindow, webApp: TelegramWebApp) {
+  const mark = () => {
+    const root = win.document?.documentElement;
+    if (!root) {
+      return;
+    }
+    if (webApp.isFullscreen) {
+      root.dataset.tgFullscreen = "";
+    } else {
+      delete root.dataset.tgFullscreen;
+    }
+  };
+  webApp.onEvent("fullscreenChanged", mark);
+  mark();
+  // Older clients have no full screen; the SDK throws there.
+  if (!webApp.isFullscreen && mobilePlatforms.has(webApp.platform ?? "") && webApp.isVersionAtLeast?.("8.0")) {
+    webApp.requestFullscreen?.();
+  }
+}
+
 function setDocumentTheme(win: HostWindow, theme: HostTheme) {
   const root = win.document?.documentElement;
   if (root) {
@@ -171,6 +199,7 @@ export function createTelegramBridge(win: HostWindow, webApp: TelegramWebApp): H
       theme = applyTelegramTheme(win, webApp);
       webApp.ready();
       webApp.expand();
+      setUpFullscreen(win, webApp);
     },
     onThemeChange(listener) {
       listeners.add(listener);

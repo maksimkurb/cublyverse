@@ -18,6 +18,12 @@ export interface TelegramWebApp {
   };
   colorScheme: "light" | "dark";
   themeParams: TelegramThemeParams;
+  /** `android`, `ios`, `tdesktop`, `macos`, `weba`… */
+  platform?: string;
+  isVersionAtLeast?(version: string): boolean;
+  /** Bot API 8.0+. */
+  isFullscreen?: boolean;
+  requestFullscreen?(): void;
   ready(): void;
   expand(): void;
   close(): void;

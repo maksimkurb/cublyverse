@@ -268,7 +268,7 @@ export function ReceiptScanner({ workspaceId, onClose }: { workspaceId: string; 
   const busy = stage === "parsing" || stage === "applying";
 
   return (
-    <Sheet title="Скан чека" onClose={onClose}>
+    <Sheet title="Скан чека" onClose={onClose} swipeGuard="header">
       <div className="food-receipt">
         {error !== null && (
           <Notice tone="error">

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
-import { useHostBackButton } from "../host/HostContext";
+import { useHostBackButton, useVerticalSwipeLock } from "../host/HostContext";
 import { IconClose } from "./icons";
 
 /**
@@ -124,6 +124,7 @@ export function CoverPhoto({ photo, alt, zoom = false }: { photo: CoverPhotoStat
 /** Full-screen photo: tap or swipe anywhere, Escape, or the host back button closes it. */
 export function Lightbox({ url, alt, onClose }: { url: string; alt: string; onClose: () => void }) {
   useHostBackButton(onClose);
+  useVerticalSwipeLock();
   const closeRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     closeRef.current?.focus();

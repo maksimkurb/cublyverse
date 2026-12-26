@@ -13,7 +13,9 @@ import { Checkbox as BaseCheckbox } from "@base-ui/react/checkbox";
 import { Dialog } from "@base-ui/react/dialog";
 import { Switch as BaseSwitch } from "@base-ui/react/switch";
 
+import { useHostBackButton, useVerticalSwipeLock } from "../host/HostContext";
 import { IconCheck, IconClose } from "./icons";
+import { useSheetSwipe, type SheetSwipeGuard } from "./sheetSwipe";
 
 /**
  * The Cublyverse UI kit: Base UI primitives for behaviour (dialog, switch,
@@ -395,6 +397,7 @@ export function Menu({
       <span
         className="cv-menu__backdrop"
         aria-hidden="true"
+        data-no-sheet-swipe=""
         onPointerDown={() => setOpen(false)}
       />
     <ul
@@ -505,9 +508,28 @@ export function EmptyState({ title, children }: { title: string; children?: Reac
 
 /**
  * Modal sheet: slides from the bottom on a phone, sits in the centre on a wide
- * screen. Base UI owns focus trapping, Escape and the backdrop.
+ * screen. Base UI owns focus trapping, Escape and the backdrop. The host back
+ * button closes it, and on a phone it can be dragged down: by the title row,
+ * or by the content as far as `swipeGuard` allows.
  */
-export function Sheet({ title, onClose, className, children }: { title: string; onClose: () => void; className?: string; children: ReactNode }) {
+export function Sheet({
+  title,
+  onClose,
+  className,
+  swipeGuard = "auto",
+  children,
+}: {
+  title: string;
+  onClose: () => void;
+  className?: string;
+  swipeGuard?: SheetSwipeGuard;
+  children: ReactNode;
+}) {
+  const [popup, setPopup] = useState<HTMLDivElement | null>(null);
+  const backdrop = useRef<HTMLDivElement>(null);
+  useHostBackButton(onClose);
+  useVerticalSwipeLock();
+  useSheetSwipe(popup, backdrop, onClose, swipeGuard);
   return (
     <Dialog.Root
       open
@@ -518,8 +540,8 @@ export function Sheet({ title, onClose, className, children }: { title: string; 
       }}
     >
       <Dialog.Portal>
-        <Dialog.Backdrop className="cv-sheet__backdrop" />
-        <Dialog.Popup className={className ? `cv-sheet ${className}` : "cv-sheet"}>
+        <Dialog.Backdrop ref={backdrop} className="cv-sheet__backdrop" />
+        <Dialog.Popup ref={setPopup} className={className ? `cv-sheet ${className}` : "cv-sheet"}>
           <header className="cv-sheet__head">
             <Dialog.Title className="cv-sheet__title">{title}</Dialog.Title>
             <Dialog.Close className="cv-iconbtn" aria-label="Закрыть">

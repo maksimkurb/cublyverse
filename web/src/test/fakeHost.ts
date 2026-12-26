@@ -23,6 +23,7 @@ export function makeFakeHost(overrides: Partial<HostBridge> = {}): HostBridge {
     openLink: vi.fn(),
     openExternal: vi.fn(),
     close: vi.fn(),
+    holdVerticalSwipes: vi.fn(() => () => {}),
     backButton: {
       show: vi.fn(),
       hide: vi.fn(),

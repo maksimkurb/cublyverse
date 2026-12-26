@@ -19,7 +19,7 @@ export interface AssistantSheetProps {
 
 export function AssistantSheet({ context, threadId, onClose, autoDictate }: AssistantSheetProps) {
   return (
-    <Sheet title="Куби" onClose={onClose} className="cv-chat-sheet">
+    <Sheet title="Куби" onClose={onClose} className="cv-chat-sheet" swipeGuard="draft">
       <Suspense fallback={<p className="cv-chat__hint">Загрузка…</p>}>
         <AssistantChat context={context} threadId={threadId} autoDictate={autoDictate} onClose={onClose} />
       </Suspense>

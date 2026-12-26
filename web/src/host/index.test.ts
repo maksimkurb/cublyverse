@@ -150,3 +150,39 @@ describe("Telegram bridge", () => {
     expect(opened).toEqual(["https://example.com/app/food"]);
   });
 });
+
+describe("Telegram vertical swipes", () => {
+  function swipes(version: string, enabled = true) {
+    const calls: string[] = [];
+    const webApp = telegramApp({
+      isVersionAtLeast: (wanted) => Number(version) >= Number(wanted),
+      isVerticalSwipesEnabled: enabled,
+      disableVerticalSwipes: () => calls.push("off"),
+      enableVerticalSwipes: () => calls.push("on"),
+    });
+    return { calls, host: createHostBridge(windowWith({ Telegram: { WebApp: webApp } })) };
+  }
+
+  it("turns them off for the first hold and back on after the last", () => {
+    const { calls, host } = swipes("9.0");
+    const first = host.holdVerticalSwipes();
+    const second = host.holdVerticalSwipes();
+    first();
+    first(); // A repeated release does not count twice.
+    expect(calls).toEqual(["off"]);
+    second();
+    expect(calls).toEqual(["off", "on"]);
+  });
+
+  it("does not turn on swipes that were off before", () => {
+    const { calls, host } = swipes("9.0", false);
+    host.holdVerticalSwipes()();
+    expect(calls).toEqual(["off"]);
+  });
+
+  it("leaves old clients alone", () => {
+    const { calls, host } = swipes("7.6");
+    host.holdVerticalSwipes()();
+    expect(calls).toEqual([]);
+  });
+});

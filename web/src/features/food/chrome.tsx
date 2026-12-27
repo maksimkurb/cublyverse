@@ -20,6 +20,9 @@ export interface FoodChromeValue {
 
 export const FoodChrome = createContext<FoodChromeValue>({ title: "Покушать", tabs: null, tools: null, top: null });
 
+/** Kubi is small on every food tab: the room belongs to the dishes and lists. */
+export const FOOD_KUBI_SIZE = 64;
+
 type FoodFrameProps = Partial<Omit<HeroHeaderProps, "children">> & {
   /** States and offers of the tab, in one block with the running timers. */
   notices?: ReactNode;
@@ -27,7 +30,7 @@ type FoodFrameProps = Partial<Omit<HeroHeaderProps, "children">> & {
 };
 
 /** Hero of a food tab under the shared tabs: section, then its head, then the content. */
-export function FoodFrame({ children, notices, right, visual, title, ...hero }: FoodFrameProps) {
+export function FoodFrame({ children, notices, right, visual, visualSize = FOOD_KUBI_SIZE, title, ...hero }: FoodFrameProps) {
   return (
     <FoodChrome.Consumer>
       {(chrome) => (
@@ -41,7 +44,8 @@ export function FoodFrame({ children, notices, right, visual, title, ...hero }: 
               {chrome.tools}
             </>
           }
-          visual={visual !== undefined ? visual : <Kubi app="food" mood="calm" fill={0.5} />}
+          visualSize={visualSize}
+          visual={visual !== undefined ? visual : <Kubi app="food" mood="calm" fill={0.5} size={FOOD_KUBI_SIZE} />}
           sheetClassName="food-sheet"
         >
           <div className="kb-stack">

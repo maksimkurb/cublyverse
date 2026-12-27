@@ -34,7 +34,7 @@ import {
   type FoodShoppingBatchBody,
   type FoodShoppingBoughtBody,
 } from "./data";
-import { FoodChrome, FoodFrame } from "./chrome";
+import { FOOD_KUBI_SIZE, FoodChrome, FoodFrame } from "./chrome";
 import { pickShopHero } from "./hero";
 import { groupShopping, shoppingLineQty, storeLines } from "./lists";
 import { ListSearchField } from "./ListSearchField";
@@ -901,7 +901,7 @@ export function ShoppingPanel({
       shortTitle={hero?.title}
       heroTitle={hero?.title}
       heroText={hero?.text}
-      visual={<Kubi app="food" mood={hero?.mood ?? "calm"} fill={hero?.fill ?? 0.5} label={hero?.kubiLabel} />}
+      visual={<Kubi app="food" mood={hero?.mood ?? "calm"} fill={hero?.fill ?? 0.5} size={FOOD_KUBI_SIZE} label={hero?.kubiLabel} />}
       actions={
         hero && allLines.length > 0 ? (
           <HeroButton variant="white" onClick={() => setStoreMode((value) => !value)}>

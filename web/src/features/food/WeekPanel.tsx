@@ -12,7 +12,7 @@ import { kubiReact } from "../../ui/kubi/motion";
 import { isPhotoPlaceholder, Lightbox, Photo } from "../../ui/photo";
 import { pushToast } from "../../ui/toasts";
 import { plural } from "./units";
-import { FoodFrame } from "./chrome";
+import { FOOD_KUBI_SIZE, FoodFrame } from "./chrome";
 import { dayDishes } from "./collage";
 import { DayCollage } from "./DayCollage";
 import { pickWeekHero } from "./hero";
@@ -686,12 +686,12 @@ export function WeekPanel({
   // Beside the side menu the list with its thumbnails is in sight at once.
   const plain = useMedia(WIDE_QUERY) && dishes.length > 0;
   const collage = !plain && dishes.some((entry) => !isPhotoPlaceholder(entry.photo));
-  const kubi = (size: number) => (
-    <Kubi app="food" mood={hero.mood} fill={hero.fill} size={size} steam={hero.mood === "cook"} tumbling={generating} label={hero.kubiLabel} />
-  );
   const liveJob = jobQuery.data?.status === "running" ? jobQuery.data : trackedJob?.status === "running" ? trackedJob : null;
   const generatingMode = liveJob?.mode ?? generateMode ?? (generate.isPending ? entries.length > 0 ? "all" : "empty" : null);
   const generating = generatingMode !== null || liveJob !== null;
+  const kubi = (
+    <Kubi app="food" mood={hero.mood} fill={hero.fill} size={FOOD_KUBI_SIZE} steam={hero.mood === "cook"} tumbling={generating} label={hero.kubiLabel} />
+  );
   const generationLabel = liveJob?.stage
     ? liveJob.stage
     : generateMode === "day" || generatingMode === "day"
@@ -812,10 +812,9 @@ export function WeekPanel({
           heroTitle={plan.isSuccess && !collage && !plain ? hero.title : undefined}
           heroText={plan.isSuccess && !collage && !plain ? hero.text : undefined}
           actions={actions}
-          visualSize={110}
           cover={collage ? COLLAGE_RATIO : undefined}
           fold={collage}
-          visual={collage ? <DayCollage entries={dishes} ratio={COLLAGE_RATIO} onOpen={openEntry} /> : plain ? null : kubi(110)}
+          visual={collage ? <DayCollage entries={dishes} ratio={COLLAGE_RATIO} onOpen={openEntry} /> : plain ? null : kubi}
           notices={
             <>
             {generating && (

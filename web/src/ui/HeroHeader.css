@@ -175,11 +175,12 @@ html[data-theme="dark"] .kb-above .cv-section-tabs .cv-segmented {
   padding: 0 0 24px;
 }
 
-/* No visual: the text needs neither its height nor the gap beside it. */
+/* No visual or a small one: the text sets the height of the row. */
 .kb-hero--plain .kb-hero__row {
   gap: 0;
 }
 
+.kb-hero--compact .kb-hero__text,
 .kb-hero--plain .kb-hero__text {
   min-height: 0;
 }

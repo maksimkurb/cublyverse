@@ -170,7 +170,8 @@ export function HeroHeader({
   const plain = !isShown(visual);
   const empty = plain && heroTitle === undefined && heroText === undefined;
   // Without a visual the text takes the whole width; the slot only marks a place.
-  const slotSize = plain ? 0 : narrow && !stacked ? Math.round(visualSize * NARROW_SCALE) : visualSize;
+  const compact = !covered && visualSize < 96;
+  const slotSize = plain ? 0 : narrow && !stacked && !compact ? Math.round(visualSize * NARROW_SCALE) : visualSize;
 
   useLayoutEffect(() => {
     const wrap = wrapRef.current;
@@ -421,7 +422,7 @@ export function HeroHeader({
       </div>
 
       {pin}
-      <div ref={heroRef} className={["kb-hero", stacked && "kb-hero--stacked", empty && "kb-hero--empty", plain && "kb-hero--plain"].filter(Boolean).join(" ")}>
+      <div ref={heroRef} className={["kb-hero", stacked && "kb-hero--stacked", empty && "kb-hero--empty", plain && "kb-hero--plain", compact && "kb-hero--compact"].filter(Boolean).join(" ")}>
         {heroTop}
         {covered && (
           <div ref={slotRef} className="kb-hero__cover" style={{ aspectRatio: String(1 / cover) }}>

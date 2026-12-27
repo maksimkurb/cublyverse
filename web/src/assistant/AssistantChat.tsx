@@ -26,7 +26,7 @@ import { homeRouteFor } from "../features/registry";
 import { useRoute } from "../router/router";
 import { appOfRoute } from "../ui/apps";
 import { IconMic, IconSpeaker, IconSpeakerOff } from "../ui/icons";
-import { Kubi, type KubiApp } from "../ui/kubi/Kubi";
+import { Kubi, KUBI_SIZE, type KubiApp } from "../ui/kubi/Kubi";
 import { createDictationAdapter, LevelMeter } from "./dictation";
 import { createAssistantAgent, newThreadId, type AssistantContext } from "./agent";
 import { cardRenderers, OutcomeCards } from "./cards/registry";
@@ -275,7 +275,7 @@ function ChatHead() {
   return (
     <div className="cv-chat__head">
       <p className="cv-chat__greeting">{title}</p>
-      <Kubi app={app} mood={mood} fill={0.7} />
+      <Kubi app={app} mood={mood} fill={0.7} size={KUBI_SIZE} />
     </div>
   );
 }

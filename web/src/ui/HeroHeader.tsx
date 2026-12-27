@@ -1,7 +1,8 @@
-import { useCallback, useLayoutEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
 
 import { attachHeroSnap } from "./heroSnap";
-import { KUBI_SIZE } from "./kubi/Kubi";
+import { KUBI_SIZE_WIDE, useKubiSize } from "./kubi/Kubi";
+import { useMedia } from "./media";
 import "./HeroHeader.css";
 import "./kubi/tokens.css";
 
@@ -35,9 +36,6 @@ const MINI = 44;
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 
-/** From this width the navigation is a side menu (AppShell.css). */
-export const WIDE_QUERY = "(min-width: 860px)";
-
 /** Small phones: the visual gives way so the headline does not break inside words. */
 const NARROW = "(max-width: 374px)";
 const NARROW_SCALE = 0.72;
@@ -47,22 +45,6 @@ const CARD = "(min-width: 640px)";
 const CARD_RADIUS = 20;
 
 const isShown = (node: ReactNode) => node !== undefined && node !== null && node !== false;
-
-/** Whether a media query matches, kept up to date. */
-export function useMedia(query: string): boolean {
-  const list = () => (typeof window.matchMedia === "function" ? window.matchMedia(query) : null);
-  return useSyncExternalStore(
-    useCallback(
-      (onChange) => {
-        const media = typeof window.matchMedia === "function" ? window.matchMedia(query) : null;
-        media?.addEventListener?.("change", onChange);
-        return () => media?.removeEventListener?.("change", onChange);
-      },
-      [query],
-    ),
-    () => list()?.matches ?? false,
-  );
-}
 
 export interface HeroHeaderProps {
   /** Strip title at scroll 0 (the section name). */
@@ -114,7 +96,7 @@ export function HeroHeader({
   heroText,
   actions,
   visual,
-  visualSize = KUBI_SIZE,
+  visualSize: givenSize,
   power = 1.6,
   right,
   back,
@@ -143,6 +125,8 @@ export function HeroHeader({
   const capRef = useRef<HTMLDivElement | null>(null);
 
   const drawRef = useRef<() => void>(() => {});
+  const kubiSize = useKubiSize();
+  const visualSize = givenSize ?? kubiSize;
   const narrow = useMedia(NARROW);
   const card = useMedia(CARD);
   const covered = cover !== undefined;
@@ -155,7 +139,7 @@ export function HeroHeader({
   const plain = !isShown(visual);
   const empty = plain && heroTitle === undefined && heroText === undefined;
   // Without a visual the text takes the whole width; the slot only marks a place.
-  const compact = !covered && visualSize < 96;
+  const compact = !covered && visualSize <= KUBI_SIZE_WIDE;
   const slotSize = plain ? 0 : narrow && !stacked && !compact ? Math.round(visualSize * NARROW_SCALE) : visualSize;
 
   useLayoutEffect(() => {

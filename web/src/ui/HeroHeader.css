@@ -135,6 +135,9 @@ html[data-theme="dark"] .kb-above .cv-section-tabs .cv-segmented {
 }
 
 .kb-strip__right {
+  /* Over the ears, the hat and the steam of Kubi. */
+  position: relative;
+  z-index: 2;
   margin-left: auto;
   display: flex;
   align-items: center;
@@ -355,6 +358,11 @@ html:root[data-theme="dark"] .kb-btn--white {
   .kb-hero__actions .kb-btn {
     flex: 0 1 auto;
     min-width: 220px;
+  }
+
+  /* Kubi is larger here (KUBI_SIZE_WIDE). */
+  .kb-hero--compact .kb-hero__text {
+    min-height: 112px;
   }
 
   .kb-above {

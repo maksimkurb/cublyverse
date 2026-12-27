@@ -1,5 +1,6 @@
 import type { CSSProperties } from "react";
 
+import { useMedia, WIDE_QUERY } from "../media";
 import { useMascot } from "./mascot";
 import { useKubiMotion } from "./motion";
 import { BOX, CANVAS_H, CANVAS_W, FLOOR } from "./painter";
@@ -23,7 +24,7 @@ export interface KubiProps {
   app?: KubiApp;
   /** Shape; by default the one the user chose. */
   mascot?: Mascot;
-  /** Rendered width in px. */
+  /** Rendered width in px; by default the one of the head of a screen. */
   size?: number;
   /** Accessible label; without it the cube is decorative. */
   label?: string;
@@ -47,6 +48,11 @@ const MAX_PIXELS = 400;
  * are as tall, so Kubi takes no room of its own.
  */
 export const KUBI_SIZE = 72;
+/** Next to the side menu there is more room in the head. */
+export const KUBI_SIZE_WIDE = 112;
+
+/** The size of Kubi in the head of a screen. */
+export const useKubiSize = (): number => (useMedia(WIDE_QUERY) ? KUBI_SIZE_WIDE : KUBI_SIZE);
 
 /** The body stands on the lower edge of its box; ears and jumps reach over the upper one. */
 export function Kubi({
@@ -54,7 +60,7 @@ export function Kubi({
   fill,
   app = "reminders",
   mascot,
-  size = KUBI_SIZE,
+  size: givenSize,
   label,
   steam = false,
   shadow = true,
@@ -63,13 +69,15 @@ export function Kubi({
   still = false,
 }: KubiProps) {
   const chosen = useMascot();
+  const headSize = useKubiSize();
+  const size = givenSize ?? headSize;
   const unit = size / BOX;
   const ratio = Math.min(3, Math.max(1, window.devicePixelRatio || 1));
   const width = Math.min(MAX_PIXELS, Math.round(CANVAS_W * unit * ratio));
   const share = Math.min(1, Math.max(0, fill));
   // Neither «a little» nor «almost full» may look like nothing or everything.
   const layers = share === 0 || share >= 0.99 ? Math.round(share) * SIZE : Math.min(SIZE - 1, Math.max(1, Math.round(share * SIZE)));
-  const ref = useKubiMotion({ mascot: mascot ?? chosen, app, mood, layers, shadow, steam, tumbling, still, small: size <= 40, head: size === KUBI_SIZE && !still }, width);
+  const ref = useKubiMotion({ mascot: mascot ?? chosen, app, mood, layers, shadow, steam, tumbling, still, small: size <= 40, head: givenSize === undefined && !still }, width);
   const height = Math.round((size * 118) / 120);
   const floor = 4.2 * unit;
   return (

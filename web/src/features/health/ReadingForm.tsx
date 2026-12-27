@@ -4,7 +4,7 @@ import type { HealthKind, HealthReading, HealthReadingInput } from "../../api/cl
 import { describeApiError } from "../../api/errors";
 import { useHost } from "../../host/HostContext";
 import { Button, Notice, Sheet, TextField } from "../../ui/controls";
-import { useMedia, WIDE_QUERY } from "../../ui/HeroHeader";
+import { useMedia, WIDE_QUERY } from "../../ui/media";
 import { pushToast } from "../../ui/toasts";
 import { useHealthMutations } from "./data";
 import { emptyForm, formOf, isWholeValue, localInput, readingInput, type ReadingForm as Values } from "./form";

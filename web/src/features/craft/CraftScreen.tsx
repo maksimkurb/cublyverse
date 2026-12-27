@@ -6,8 +6,8 @@ import type { CraftItem, CraftStockEntry } from "../../api/client";
 import { describeApiError } from "../../api/errors";
 import { useHost } from "../../host/HostContext";
 import { usePageTitle } from "../../router/router";
-import { Button, EmptyState, Notice, SelectField, Switch } from "../../ui/controls";
-import { useFabAction, useRegisterVoiceFab } from "../../ui/fabs";
+import { AddButton, Button, EmptyState, Notice, SelectField, Switch } from "../../ui/controls";
+import { useRegisterVoiceFab } from "../../ui/fabs";
 import { HeroButton, HeroHeader } from "../../ui/HeroHeader";
 import { IconPlus, IconSliders } from "../../ui/icons";
 import { FillCube, Kubi } from "../../ui/kubi/Kubi";
@@ -160,8 +160,6 @@ function InventoryPanel({
   const [editing, setEditing] = useState<CraftStockEntry | null>(null);
   const [addOpen, setAddOpen] = useState(false);
 
-  useFabAction("Добавить в запасы", () => setAddOpen(true));
-
   const query = useCraftInventory(workspaceId, {
     q,
     color,
@@ -178,6 +176,7 @@ function InventoryPanel({
 
   return (
     <section className="page__section" aria-label="Запасы">
+      <AddButton onClick={() => setAddOpen(true)}>Добавить в запасы</AddButton>
       <div className="craft-filters">
         <SearchBar search={search}>
           <FilterToggle open={showFilters} disabled={narrowed} onToggle={() => setFiltersOpen((value) => !value)} />
@@ -218,7 +217,7 @@ function InventoryPanel({
         <EmptyState title={filtered ? "Ничего не найдено" : "Склад пуст"}>
           {filtered
             ? "Измените фильтры или строку поиска."
-            : "Нажмите «Добавить»: найдите позицию в каталоге или создайте свою."}
+            : "Нажмите «Добавить в запасы»: найдите позицию в каталоге или создайте свою."}
         </EmptyState>
       )}
 
@@ -313,8 +312,6 @@ function CatalogPanel({ workspaceId }: { workspaceId: string }) {
   const [linking, setLinking] = useState<CraftItem | null>(null);
   const [adding, setAdding] = useState<CraftItem | null>(null);
 
-  useFabAction("Новая позиция", () => setCreateOpen(true));
-
   const query = useCraftCatalog(workspaceId, {
     q,
     color,
@@ -344,6 +341,7 @@ function CatalogPanel({ workspaceId }: { workspaceId: string }) {
 
   return (
     <section className="page__section" aria-label="Каталог">
+      <AddButton onClick={() => setCreateOpen(true)}>Новая позиция</AddButton>
       <div className="craft-filters">
         <SearchBar search={search}>
           <FilterToggle open={showFilters} disabled={narrowed} onToggle={() => setFiltersOpen((value) => !value)} />
@@ -375,7 +373,7 @@ function CatalogPanel({ workspaceId }: { workspaceId: string }) {
       )}
       {query.isSuccess && items.length === 0 && (
         <EmptyState title={filtered ? "Ничего не найдено" : "Каталог пуст"}>
-          {filtered ? "Измените фильтры или строку поиска." : "Создайте частную позицию: она видна только участникам этого пространства."}
+          {filtered ? "Измените фильтры или строку поиска." : "Нажмите «Новая позиция»: она видна только участникам этого пространства."}
         </EmptyState>
       )}
 

@@ -2,8 +2,7 @@ import { useState } from "react";
 
 import type { Wish } from "../../api/client";
 import { describeApiError } from "../../api/errors";
-import { Button, EmptyState, Notice } from "../../ui/controls";
-import { useFabAction } from "../../ui/fabs";
+import { AddButton, Button, EmptyState, Notice } from "../../ui/controls";
 import { useWishes } from "./data";
 import { Swatch } from "./Swatch";
 import { itemMeta } from "./format";
@@ -71,12 +70,11 @@ export default function PurchasesPanel({ workspaceId }: { workspaceId: string })
   const [buying, setBuying] = useState<Wish | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
 
-  useFabAction("Добавить в закупки", () => setCreateOpen(true));
-
   const groups = groupWishes(query.data ?? []);
 
   return (
     <section className="page__section" aria-label="Закупки">
+      <AddButton onClick={() => setCreateOpen(true)}>Добавить в закупки</AddButton>
       {query.isPending && (
         <p className="page__state" role="status">
           Загрузка…

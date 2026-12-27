@@ -2,8 +2,7 @@ import { lazy, Suspense, useContext, useEffect, useState, type MutableRefObject 
 
 import type { FoodMeal, FoodPlanAlternative, FoodRecipeSummary } from "../../api/client";
 import { describeApiError } from "../../api/errors";
-import { Button, EmptyState, Notice, Skeleton, TextField } from "../../ui/controls";
-import { useFabAction } from "../../ui/fabs";
+import { AddButton, Button, EmptyState, Notice, Skeleton, TextField } from "../../ui/controls";
 import { IconClose, IconDice } from "../../ui/icons";
 import { DishArt, dishKindOf } from "../../ui/kubi/Dish";
 import { FillPips } from "../../ui/kubi/Kubi";
@@ -351,8 +350,6 @@ export function CatalogPanel({
     }
   }, [memory, workspaceId, q, filters, cursor, items, randomSeed]);
 
-  useFabAction(choose === null ? "Новый рецепт" : null, () => setCreating(true));
-
   // The list updates while typing; the request waits 300 ms after a keystroke.
   useEffect(() => {
     const timer = window.setTimeout(() => setDebouncedQ(q.trim()), 300);
@@ -471,6 +468,12 @@ export function CatalogPanel({
 
   const body = (
     <div className="food-catalog">
+      {choose === null && (
+        <div className="cv-adds">
+          <AddButton onClick={() => setCreating(true)}>Новый рецепт</AddButton>
+          <AddButton onClick={() => setImporting(true)}>Из ссылки</AddButton>
+        </div>
+      )}
       <form
         className="food-catalog__search"
         role="search"
@@ -614,14 +617,6 @@ export function CatalogPanel({
         <Button size="s" loading={search.isFetching} onClick={() => setCursor(search.data?.next_cursor ?? undefined)}>
           Показать ещё
         </Button>
-      )}
-
-      {choose === null && (
-        <div className="food-catalog__foot">
-          <Button size="s" onClick={() => setImporting(true)}>
-            Из ссылки
-          </Button>
-        </div>
       )}
 
       {creating && (

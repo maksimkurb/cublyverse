@@ -3,8 +3,7 @@ import { useEffect, useState } from "react";
 import type { APIToken, CreatedToken } from "../../api/client";
 import { describeApiError } from "../../api/errors";
 import { useHost } from "../../host/HostContext";
-import { Button, EmptyState, Notice } from "../../ui/controls";
-import { useFabAction } from "../../ui/fabs";
+import { AddButton, Button, EmptyState, Notice } from "../../ui/controls";
 import { IconCheck, IconCopy } from "../../ui/icons";
 import { ConnectionsSection } from "./ConnectionsSection";
 import { TokenCreateDialog } from "./TokenCreateDialog";
@@ -31,8 +30,6 @@ export default function TokensSection() {
   const [copied, setCopied] = useState(false);
 
   const mcpUrl = `${window.location.origin}/mcp`;
-
-  useFabAction("Новый токен", () => setCreateOpen(true));
 
   async function copyMcpUrl() {
     const ok = await copyToken(mcpUrl);
@@ -97,6 +94,8 @@ export default function TokensSection() {
           выбранными областями доступа. Клиент передаёт токен в заголовке Authorization.
         </p>
       </section>
+
+      <AddButton onClick={() => setCreateOpen(true)}>Новый токен</AddButton>
 
       {query.isPending && (
         <p className="page__state" role="status">

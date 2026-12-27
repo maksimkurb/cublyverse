@@ -1,10 +1,9 @@
-import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 
 import type { FoodIngredientRef, FoodPantryItem } from "../../api/client";
 import { describeApiError } from "../../api/errors";
 import { useHost } from "../../host/HostContext";
 import { Button, EmptyState, Menu, Notice, SelectField, Sheet, Skeleton, TextField } from "../../ui/controls";
-import { useFabAction } from "../../ui/fabs";
 import { HeroButton } from "../../ui/HeroHeader";
 import { FillCube, Kubi } from "../../ui/kubi/Kubi";
 import { kubiReact } from "../../ui/kubi/motion";
@@ -235,14 +234,12 @@ function AddPantryForm({
   workspaceId,
   online,
   onQueued,
-  focusSignal = 0,
   search,
   menu,
 }: {
   workspaceId: string;
   online: boolean;
   onQueued: (message: string) => void;
-  focusSignal?: number;
   /** Search box that shares the add row (the unfocused one shrinks to an icon). */
   search?: ReactNode;
   /** List actions at the end of the add row. */
@@ -256,13 +253,6 @@ function AddPantryForm({
   const [ingredientId, setIngredientId] = useState<string | null>(null);
   const [picked, setPicked] = useState<FoodIngredientRef | null>(null);
   const [pending, setPending] = useState<FoodPantryItem[]>([]);
-  const rootRef = useRef<HTMLElement>(null);
-
-  useEffect(() => {
-    if (focusSignal > 0) {
-      rootRef.current?.querySelector("input")?.focus();
-    }
-  }, [focusSignal]);
 
   function changeName(next: string) {
     setName(next);
@@ -354,7 +344,7 @@ function AddPantryForm({
   }
 
   return (
-    <section aria-label="Добавить в «Дома»" ref={rootRef}>
+    <section aria-label="Добавить в «Дома»">
       <form
         className="food-pantry__add"
         onSubmit={(event) => {
@@ -437,12 +427,10 @@ export function PantryPanel({ workspaceId }: { workspaceId: string }) {
   const timeZone = prefs.data?.timezone ?? browserTimeZone();
   const today = zonedToday(timeZone);
   const [editing, setEditing] = useState<FoodPantryItem | null>(null);
-  const [addFocus, setAddFocus] = useState(0);
   const [query, setQuery] = useState("");
   const [conflicts, setConflicts] = useState<FoodPantryItem[] | null>(null);
   const [conflictBusy, setConflictBusy] = useState<string | null>(null);
 
-  useFabAction("Добавить продукт", () => setAddFocus((count) => count + 1));
 
   async function runStored(op: StoredFoodOp): Promise<unknown> {
     if (op.kind === "pantry.adjust") {
@@ -728,7 +716,6 @@ export function PantryPanel({ workspaceId }: { workspaceId: string }) {
         workspaceId={workspaceId}
         online={online}
         onQueued={(text) => pushToast(text)}
-        focusSignal={addFocus}
         search={
           items.length > 0 ? (
             <ListSearchField label="Поиск в «Дома»" placeholder="Поиск в «Дома»…" value={query} onChange={setQuery} />

@@ -256,11 +256,14 @@ html:root .kb-pin .food-day[aria-pressed="true"] {
   color: var(--kb-at);
 }
 
-.food-sheet .food-snackrow {
-  margin: 12px 20px 4px;
-  width: auto;
-  min-height: 48px;
+.food-sheet .food-tile__pick {
+  color: var(--kb-at);
   font-size: 15px;
+  font-weight: 600;
+}
+
+.food-week .cv-adds {
+  margin: 12px 20px 4px;
 }
 
 .food-balance__head button:disabled {

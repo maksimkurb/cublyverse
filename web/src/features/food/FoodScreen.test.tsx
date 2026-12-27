@@ -536,12 +536,12 @@ describe("FoodScreen week", () => {
     expect(screen.getByRole("button", { name: "Выбрать: Щи" })).toBeInTheDocument();
   });
 
-  it("asks which meal of the shown day the «+» fills", async () => {
+  it("asks which meal of the shown day a new dish fills", async () => {
     planMock.mockReturnValue(castQuery(makePlan([makeEntry()])));
     suggestMock.mockReturnValue(castMutation(vi.fn().mockResolvedValue({ entry: null, items: [] })));
     renderScreen();
 
-    fireEvent.click(screen.getByRole("button", { name: "Добавить блюдо в план" }));
+    fireEvent.click(screen.getByRole("button", { name: "Добавить блюдо" }));
     // A filled meal says that its dish goes away.
     expect(await screen.findByRole("button", { name: /^Ужин/ })).toHaveTextContent("Заменит: Борщ");
     fireEvent.click(screen.getByRole("button", { name: /^Завтрак/ }));

@@ -82,7 +82,6 @@ export function ReadingForm({
           <TextField
             label="Верхнее"
             name="systolic"
-            placeholder="120"
             autoFocus={autoFocus}
             value={values.systolic}
             onChange={(event) => type("systolic", event.target.value, "diastolic")}
@@ -91,7 +90,6 @@ export function ReadingForm({
           <TextField
             label="Нижнее"
             name="diastolic"
-            placeholder="80"
             value={values.diastolic}
             onChange={(event) => type("diastolic", event.target.value, "pulse")}
             onKeyDown={(event) => goBack(event, "systolic")}
@@ -100,7 +98,6 @@ export function ReadingForm({
           <TextField
             label="Пульс"
             name="pulse"
-            placeholder="70"
             value={values.pulse}
             onChange={(event) => type("pulse", event.target.value)}
             onKeyDown={(event) => goBack(event, "diastolic")}
@@ -113,7 +110,6 @@ export function ReadingForm({
           <TextField
             label="Сахар, ммоль/л"
             name="glucose"
-            placeholder="5,6"
             autoFocus={autoFocus}
             value={values.glucose}
             onChange={(event) => change({ glucose: event.target.value })}
@@ -133,7 +129,6 @@ export function ReadingForm({
         <TextField
           label="Вес, кг"
           name="weight"
-          placeholder="70,5"
           autoFocus={autoFocus}
           value={values.weight}
           onChange={(event) => change({ weight: event.target.value })}

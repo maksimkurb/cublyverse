@@ -1,87 +1,42 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-import { FabProvider, useFabAction } from "./fabs";
+import { AskField, FabProvider, useRegisterVoiceFab } from "./fabs";
 
-function Screen({ label, onSelect }: { label: string | null; onSelect: () => void }) {
-  useFabAction(label, onSelect);
-  return <p>screen</p>;
+function Voice() {
+  useRegisterVoiceFab({ workspaceId: "space-1", screen: "craft", week: "", available: false });
+  return null;
 }
 
 describe("FabProvider", () => {
-  it("renders the registered primary action and runs it", () => {
-    const onSelect = vi.fn();
+  it("shows no bar on a screen with neither voice nor a field", () => {
+    const { container } = render(
+      <FabProvider>
+        <p>screen</p>
+      </FabProvider>,
+    );
+    expect(container.querySelector(".kb-askbar")).toBeNull();
+  });
+
+  it("holds only the text line and the microphone, no action of the screen", () => {
+    const { container } = render(
+      <FabProvider>
+        <Voice />
+      </FabProvider>,
+    );
+    const bar = within(container.querySelector<HTMLElement>(".kb-askbar")!);
+    expect(bar.getAllByRole("button").map((button) => button.getAttribute("aria-label"))).toEqual([
+      "Спросить Куби",
+      "Голосовой ассистент Куби",
+    ]);
+  });
+
+  it("lets a screen type into the bar", () => {
     render(
       <FabProvider>
-        <Screen label="Новое напоминание" onSelect={onSelect} />
+        <AskField label="Новое дело" placeholder="Добавить дело…" submitLabel="Добавить" value="" maxLength={10} onChange={vi.fn()} onSubmit={vi.fn()} />
       </FabProvider>,
     );
-
-    fireEvent.click(screen.getByRole("button", { name: "Новое напоминание" }));
-
-    expect(onSelect).toHaveBeenCalledTimes(1);
-  });
-
-  it("clears the action when the screen unmounts", () => {
-    const { rerender } = render(
-      <FabProvider>
-        <Screen label="Новое" onSelect={() => {}} />
-      </FabProvider>,
-    );
-    expect(screen.getByRole("button", { name: "Новое" })).toBeInTheDocument();
-
-    rerender(
-      <FabProvider>
-        <p>другой экран</p>
-      </FabProvider>,
-    );
-    expect(screen.queryByRole("button", { name: "Новое" })).not.toBeInTheDocument();
-  });
-
-  it("returns to the previous screen action when a nested one closes", () => {
-    function Nested({ open }: { open: boolean }) {
-      useFabAction(open ? "Внутри" : null, () => {});
-      return null;
-    }
-    const { rerender } = render(
-      <FabProvider>
-        <Screen label="Снаружи" onSelect={() => {}} />
-        <Nested open={false} />
-      </FabProvider>,
-    );
-    expect(screen.getByRole("button", { name: "Снаружи" })).toBeInTheDocument();
-
-    rerender(
-      <FabProvider>
-        <Screen label="Снаружи" onSelect={() => {}} />
-        <Nested open />
-      </FabProvider>,
-    );
-    expect(screen.getByRole("button", { name: "Внутри" })).toBeInTheDocument();
-
-    rerender(
-      <FabProvider>
-        <Screen label="Снаружи" onSelect={() => {}} />
-        <Nested open={false} />
-      </FabProvider>,
-    );
-    expect(screen.getByRole("button", { name: "Снаружи" })).toBeInTheDocument();
-  });
-
-  it("keeps the primary action in the ask bar on scroll (the dock never hides)", () => {
-    let scrollY = 0;
-    Object.defineProperty(window, "scrollY", { configurable: true, get: () => scrollY });
-    render(
-      <FabProvider>
-        <Screen label="Новое напоминание" onSelect={() => {}} />
-      </FabProvider>,
-    );
-    const fab = screen.getByRole("button", { name: "Новое напоминание" });
-    expect(fab).toBeInTheDocument();
-
-    scrollY = 200;
-    fireEvent.scroll(window);
-    expect(fab).toBeInTheDocument();
-    expect(fab).not.toHaveClass("cv-fab--hidden");
+    expect(screen.getByRole("textbox", { name: "Новое дело" })).toBeInTheDocument();
   });
 });

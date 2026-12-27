@@ -7,8 +7,8 @@ import { describeApiError } from "../../api/errors";
 import { useAuth } from "../../auth/AuthProvider";
 import { useHost, useHostBackButton } from "../../host/HostContext";
 import { setQueryParam, usePageTitle, useQueryParam } from "../../router/router";
-import { Button, EmptyState, Notice, Segmented, Switch } from "../../ui/controls";
-import { AskField, useFabAction, useRegisterVoiceFab } from "../../ui/fabs";
+import { AddButton, Button, EmptyState, Notice, Segmented, Switch } from "../../ui/controls";
+import { AskField, useRegisterVoiceFab } from "../../ui/fabs";
 import { HeroButton, HeroHeader } from "../../ui/HeroHeader";
 import { IconBack, IconCheck } from "../../ui/icons";
 import { Kubi } from "../../ui/kubi/Kubi";
@@ -147,7 +147,6 @@ function RemindersPanel({ tabs, space, currentUserId }: { tabs: ReactNode; space
     const quick = parseQuickReminder(line);
     setEditor({ mode: "create", draft: quick.at ? quickFormValues(quick.text, quick.at) : { text: quick.text } });
   };
-  useFabAction(spaceId ? "Новое напоминание" : null, openCreate);
 
   async function toggle(reminder: Reminder, enabled: boolean) {
     if (toggling[reminder.id]) {
@@ -269,6 +268,12 @@ function RemindersPanel({ tabs, space, currentUserId }: { tabs: ReactNode; space
       >
         <div ref={sheetRef} className="rem-top" />
         <SpaceState app="reminders" space={space} />
+
+        {spaceId && !archiveOpen && (
+          <AddButton className="cv-add--sheet" onClick={openCreate}>
+            Новое напоминание
+          </AddButton>
+        )}
 
         {spaceId && query.isPending && (
           <p className="page__state rem-note" role="status">

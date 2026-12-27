@@ -46,6 +46,10 @@ html:root {
   --kb-off: #c7c9d6;
   /* Outline of an empty control: 3:1 on both backgrounds. */
   --kb-edge: #868aa3;
+  /* A text field must be found at a glance, also when it is empty: its outline
+   * is 3:1 to the page and in the dark theme its fill is lighter than the page. */
+  --kb-field: #ffffff;
+  --kb-field-line: #868aa3;
   --kb-bg: #ffffff;
   --kb-bad: #b42318;
   --kb-warn: #9c4508;
@@ -73,6 +77,8 @@ html:root[data-theme="dark"] {
   --kb-line: #292c3d;
   --kb-fill: #212433;
   --kb-off: #50546b;
+  --kb-field: #2d3145;
+  --kb-field-line: #747995;
   --kb-bg: #13151f;
   --kb-bad: #ff9c8f;
   --kb-warn: #ffc07a;

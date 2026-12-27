@@ -14,7 +14,7 @@ import { Dialog } from "@base-ui/react/dialog";
 import { Switch as BaseSwitch } from "@base-ui/react/switch";
 
 import { useHostBackButton, useVerticalSwipeLock } from "../host/HostContext";
-import { IconCheck, IconClose } from "./icons";
+import { IconCheck, IconClose, IconPlus } from "./icons";
 import { useSheetSwipe, type SheetSwipeGuard } from "./sheetSwipe";
 
 /**
@@ -59,6 +59,19 @@ export function Button({
     >
       {loading && <span className="cv-btn__spinner" aria-hidden="true" />}
       {children}
+    </button>
+  );
+}
+
+/**
+ * «Add something» above the list it fills. It looks the same on every screen
+ * and always says what it adds; there is no bare «+» anywhere.
+ */
+export function AddButton({ className, children, ...rest }: ButtonHTMLAttributes<HTMLButtonElement>) {
+  return (
+    <button type="button" className={cx("cv-add", className)} {...rest}>
+      <IconPlus size={20} aria-hidden="true" />
+      <span>{children}</span>
     </button>
   );
 }

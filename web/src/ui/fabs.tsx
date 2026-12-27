@@ -21,14 +21,11 @@ import { Sheet } from "./controls";
 import { IconMic, IconSend } from "./icons";
 
 /*
- * Actions of the shell.
- *
- * Every screen shares one bottom bar: the primary action of the current
- * screen or tab («+»), a line that opens the Kubi chat and the microphone of
- * the shared voice assistant. Screens do not render the buttons themselves:
- * they register what the action is (`useFabAction`) and, for the voice sheet,
- * which food context it speaks for (`useRegisterVoiceFab`). That keeps one
- * button per action instead of a header button and a FAB doing the same thing.
+ * The shared bottom bar: a line that opens the Kubi chat (or a field of the
+ * screen, `AskField`) and the microphone of the voice assistant. A screen
+ * registers the context they speak for (`useRegisterVoiceFab`). Its own
+ * actions are labelled buttons on the screen (`AddButton`), never an icon in
+ * this bar: a «+» next to a text line reads as an attachment.
  */
 
 /** Prompt of the bar's text line on each screen. */
@@ -43,13 +40,6 @@ const ASK_LABELS: Record<VoiceScreen, string> = {
   cook: "Спросить Куби…",
 };
 
-/* ---------- Feature action ---------- */
-
-interface FabEntry {
-  label: string;
-  run: () => void;
-}
-
 interface VoiceFabValue {
   workspaceId: string;
   screen: VoiceScreen;
@@ -58,7 +48,6 @@ interface VoiceFabValue {
 }
 
 interface FabStore {
-  register: (entry: FabEntry) => () => void;
   registerVoice: (value: VoiceFabValue) => () => void;
   registerField: () => () => void;
 }
@@ -134,23 +123,13 @@ export function AskField({ label, placeholder, submitLabel, value, maxLength, bu
 }
 
 /**
- * Holds the registered actions and renders the bottom bar. Mounted once at
+ * Holds the registered contexts and renders the bottom bar. Mounted once at
  * the root, so every screen (and every test that renders a screen through
  * `renderWithHost`) has the same buttons.
  */
 export function FabProvider({ children }: { children: ReactNode }) {
-  const entries = useRef<FabEntry[]>([]);
   const voiceEntries = useRef<VoiceFabValue[]>([]);
   const [, force] = useReducer((tick: number) => tick + 1, 0);
-
-  const register = useCallback((entry: FabEntry) => {
-    entries.current = [...entries.current, entry];
-    force();
-    return () => {
-      entries.current = entries.current.filter((item) => item !== entry);
-      force();
-    };
-  }, []);
 
   const registerVoice = useCallback((value: VoiceFabValue) => {
     voiceEntries.current = [...voiceEntries.current, value];
@@ -168,8 +147,7 @@ export function FabProvider({ children }: { children: ReactNode }) {
   }, []);
   const [fieldSlot, setFieldSlot] = useState<HTMLDivElement | null>(null);
 
-  const store = useMemo(() => ({ register, registerVoice, registerField }), [register, registerVoice, registerField]);
-  const entry = entries.current[entries.current.length - 1] ?? null;
+  const store = useMemo(() => ({ registerVoice, registerField }), [registerVoice, registerField]);
   const voice = voiceEntries.current[voiceEntries.current.length - 1] ?? null;
   const [stack, setStack] = useState<HTMLSpanElement | null>(null);
   const [unavailableOpen, setUnavailableOpen] = useState(false);
@@ -179,10 +157,9 @@ export function FabProvider({ children }: { children: ReactNode }) {
       <VoiceFabContext.Provider value={voice}>
           <FabStackContext.Provider value={stack}>
             <FieldSlotContext.Provider value={fieldSlot}>{children}</FieldSlotContext.Provider>
-            {(entry || voice || fields > 0) && (
+            {(voice || fields > 0) && (
               <BottomBar
                 askLabel={voice ? ASK_LABELS[voice.screen] : undefined}
-                entry={entry}
                 extraRef={setStack}
                 fieldRef={fields > 0 ? setFieldSlot : undefined}
                 onAsk={
@@ -203,24 +180,6 @@ export function FabProvider({ children }: { children: ReactNode }) {
       </VoiceFabContext.Provider>
     </FabContext.Provider>
   );
-}
-
-/**
- * Registers the primary action of the screen (or of the open tab) for the
- * feature FAB. `null` clears it (for example while a subpage is open). The
- * latest handler is always used without re-registering on every render.
- */
-export function useFabAction(label: string | null, onSelect: () => void): void {
-  const store = useContext(FabContext);
-  const runRef = useRef(onSelect);
-  runRef.current = onSelect;
-
-  useEffect(() => {
-    if (!store || !label) {
-      return;
-    }
-    return store.register({ label, run: () => runRef.current() });
-  }, [store, label]);
 }
 
 /* ---------- Shared voice assistant ---------- */

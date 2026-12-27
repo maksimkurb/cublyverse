@@ -66,15 +66,17 @@ export function HistoryPanel({ diary, tabs, switcher }: HealthPanelProps) {
         />
       </div>
       {!diary.mine && <p className="health-readonly">Только просмотр</p>}
-      {history.isPending && <Skeleton rows={4} card />}
-      {history.isError && (
-        <Notice tone="error">
-          <span>Не удалось загрузить историю: {describeApiError(history.error)}</span>
-          <Button size="s" onClick={() => void history.refetch()}>
-            Повторить
-          </Button>
-        </Notice>
-      )}
+      <div className="kb-stack">
+        {history.isPending && <Skeleton rows={4} card />}
+        {history.isError && (
+          <Notice tone="error">
+            <span>Не удалось загрузить историю: {describeApiError(history.error)}</span>
+            <Button size="s" onClick={() => void history.refetch()}>
+              Повторить
+            </Button>
+          </Notice>
+        )}
+      </div>
       {none && (
         <EmptyState title={metric === "pulse" ? "Пульс ещё не записывали" : "Замеров пока нет"}>
           {diary.mine ? "Запишите первый замер, и здесь появится график." : "Когда появятся замеры, здесь будет график."}

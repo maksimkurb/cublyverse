@@ -83,12 +83,14 @@ export function TodayPanel({ diary, tabs, switcher }: HealthPanelProps) {
         <h2 className="kb-group">Замеры за сегодня</h2>
         {today.isPending && <Skeleton rows={2} />}
         {today.isError && (
-          <Notice tone="error">
-            <span>Не удалось загрузить замеры: {describeApiError(today.error)}</span>
-            <Button size="s" onClick={() => void today.refetch()}>
-              Повторить
-            </Button>
-          </Notice>
+          <div className="kb-stack">
+            <Notice tone="error">
+              <span>Не удалось загрузить замеры: {describeApiError(today.error)}</span>
+              <Button size="s" onClick={() => void today.refetch()}>
+                Повторить
+              </Button>
+            </Notice>
+          </div>
         )}
         {today.isSuccess && readings.length === 0 && <p className="health-note">Сегодня замеров ещё не было.</p>}
         <ReadingList readings={readings} editable={diary.mine} />

@@ -79,16 +79,22 @@ export function AboutPanel({ diary, tabs, switcher }: HealthPanelProps) {
 function Person() {
   const query = useHealthProfile();
   if (query.isPending) {
-    return <Skeleton rows={3} />;
+    return (
+      <div className="kb-stack">
+        <Skeleton rows={3} />
+      </div>
+    );
   }
   if (query.isError) {
     return (
-      <Notice tone="error">
-        <span>Не удалось загрузить данные: {describeApiError(query.error)}</span>
-        <Button size="s" onClick={() => void query.refetch()}>
-          Повторить
-        </Button>
-      </Notice>
+      <div className="kb-stack">
+        <Notice tone="error">
+          <span>Не удалось загрузить данные: {describeApiError(query.error)}</span>
+          <Button size="s" onClick={() => void query.refetch()}>
+            Повторить
+          </Button>
+        </Notice>
+      </div>
     );
   }
   return <PersonForm profile={query.data} />;

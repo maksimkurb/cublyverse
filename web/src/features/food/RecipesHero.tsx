@@ -2,7 +2,6 @@ import { useState, type ReactNode } from "react";
 
 import type { FoodRecipeSummary } from "../../api/client";
 import { HeroButton } from "../../ui/HeroHeader";
-import { Kubi } from "../../ui/kubi/Kubi";
 import { FoodFrame } from "./chrome";
 import { useFoodSearch } from "./data";
 import { openRecipe } from "./FoodScreen";
@@ -33,7 +32,7 @@ export function RecipesHero({
       shortTitle={hero.title ?? "Покушать"}
       heroTitle={hero.title}
       heroText={hero.text}
-      visual={<Kubi app="food" mood={hero.mood} fill={hero.fill} label={hero.kubiLabel} />}
+      visual={null}
       actions={
         recipeId !== null ? (
           <HeroButton ariaLabel={`Посмотреть рецепт: ${hero.title ?? ""}`} onClick={() => openRecipe(recipeId)}>

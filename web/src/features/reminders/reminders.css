@@ -19,12 +19,7 @@
   min-width: 0;
 }
 
-/* Cards of the sheet line up with the tabs above them. */
-.page--reminders .kb-sheet > :is(.cv-empty, .cv-notice) {
-  margin: 12px 12px 0;
-}
-
-.page--reminders .kb-sheet > .cv-empty {
+.page--reminders .kb-stack > .cv-empty {
   padding: 28px 20px;
   border: 0;
   border-radius: 20px;

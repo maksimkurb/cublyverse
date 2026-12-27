@@ -20,10 +20,14 @@ export interface FoodChromeValue {
 
 export const FoodChrome = createContext<FoodChromeValue>({ title: "Покушать", tabs: null, tools: null, top: null });
 
-type FoodFrameProps = Partial<Omit<HeroHeaderProps, "children">> & { children: ReactNode };
+type FoodFrameProps = Partial<Omit<HeroHeaderProps, "children">> & {
+  /** States and offers of the tab, in one block with the running timers. */
+  notices?: ReactNode;
+  children: ReactNode;
+};
 
 /** Hero of a food tab under the shared tabs: section, then its head, then the content. */
-export function FoodFrame({ children, right, visual, title, ...hero }: FoodFrameProps) {
+export function FoodFrame({ children, notices, right, visual, title, ...hero }: FoodFrameProps) {
   return (
     <FoodChrome.Consumer>
       {(chrome) => (
@@ -40,7 +44,10 @@ export function FoodFrame({ children, right, visual, title, ...hero }: FoodFrame
           visual={visual !== undefined ? visual : <Kubi app="food" mood="calm" fill={0.5} />}
           sheetClassName="food-sheet"
         >
-          {chrome.top}
+          <div className="kb-stack">
+            {chrome.top}
+            {notices}
+          </div>
           {children}
         </HeroHeader>
       )}

@@ -10,7 +10,12 @@
 .food-sheet > .food-catalog,
 .food-sheet > .food-shop,
 .food-sheet > .food-pantry {
-  padding: 4px 16px 0;
+  padding: var(--sheet-top) var(--sheet-side) 0;
+}
+
+/* The block above has already kept its distance. */
+.food-sheet > .kb-stack:not(:empty) + * {
+  padding-top: 4px;
 }
 
 /* ---------- Week ---------- */
@@ -143,10 +148,6 @@ html:root .kb-pin .food-day[aria-pressed="true"] {
   display: block;
   margin-bottom: 4px;
   font-weight: 700;
-}
-
-.food-sheet > :is(.food-week__generation, .cv-notice, .page__state) {
-  margin: 8px 20px 0;
 }
 
 .food-sheet .food-meals,
@@ -294,7 +295,7 @@ html:root .kb-pin .food-day[aria-pressed="true"] {
   display: flex;
   flex-direction: column;
   gap: 0;
-  margin: 0 -16px;
+  margin: 0 calc(-1 * var(--sheet-side));
 }
 
 .food-sheet > .food-catalog .card-list > li.food-recipe {
@@ -504,7 +505,7 @@ html:root .kb-pin .food-day[aria-pressed="true"] {
 .food-sheet > .food-shop .card-list,
 .food-sheet > .food-pantry .card-list {
   gap: 0;
-  margin: 0 -16px;
+  margin: 0 calc(-1 * var(--sheet-side));
 }
 
 .food-sheet > .food-shop .card-list > *,

@@ -167,8 +167,10 @@ export function HeroHeader({
   const held = under || (pins && covered);
   // There is no strip to travel to.
   const still = pins && !covered;
-  const empty = !isShown(visual) && heroTitle === undefined && heroText === undefined;
-  const slotSize = narrow && !stacked ? Math.round(visualSize * NARROW_SCALE) : visualSize;
+  const plain = !isShown(visual);
+  const empty = plain && heroTitle === undefined && heroText === undefined;
+  // Without a visual the text takes the whole width; the slot only marks a place.
+  const slotSize = plain ? 0 : narrow && !stacked ? Math.round(visualSize * NARROW_SCALE) : visualSize;
 
   useLayoutEffect(() => {
     const wrap = wrapRef.current;
@@ -301,8 +303,12 @@ export function HeroHeader({
       show(titleRef.current, 1 - clamp01((s - 0.5) / 0.12));
       show(shortRef.current, clamp01((s - 0.62) / 0.16));
       if (right) {
-        right.style.opacity = String(1 - clamp01((s - 0.35) / 0.2));
-        right.style.visibility = s > 0.54 ? "hidden" : "visible";
+        // Nothing lands in the corner without a visual: the buttons stay.
+        right.style.opacity = plain ? "1" : String(1 - clamp01((s - 0.35) / 0.2));
+        right.style.visibility = !plain && s > 0.54 ? "hidden" : "visible";
+      }
+      if (shortRef.current) {
+        shortRef.current.style.right = plain && right ? `${right.offsetWidth + 20}px` : "";
       }
     };
     drawRef.current = draw;
@@ -352,7 +358,7 @@ export function HeroHeader({
         cancelAnimationFrame(frame);
       }
     };
-  }, [power, visualSize, slotSize, covered, overlay, card, bare, fold, under, pins, held, still]);
+  }, [power, visualSize, slotSize, covered, overlay, card, bare, fold, under, pins, held, still, plain]);
 
   // New content moves the slot without resizing the wrapper.
   useLayoutEffect(() => {
@@ -415,7 +421,7 @@ export function HeroHeader({
       </div>
 
       {pin}
-      <div ref={heroRef} className={["kb-hero", stacked && "kb-hero--stacked", empty && "kb-hero--empty"].filter(Boolean).join(" ")}>
+      <div ref={heroRef} className={["kb-hero", stacked && "kb-hero--stacked", empty && "kb-hero--empty", plain && "kb-hero--plain"].filter(Boolean).join(" ")}>
         {heroTop}
         {covered && (
           <div ref={slotRef} className="kb-hero__cover" style={{ aspectRatio: String(1 / cover) }}>

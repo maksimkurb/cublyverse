@@ -58,7 +58,7 @@ export function TodoPanel({ tabs, currentUserId }: { tabs: ReactNode; currentUse
       </Button>
     </Notice>
   ) : query.isPending ? (
-    <p className="page__state rem-note" role="status">
+    <p className="page__state" role="status">
       Загрузка…
     </p>
   ) : null;
@@ -124,17 +124,19 @@ function Overview({
           ) : undefined
         }
       >
-        {children}
-        {loaded && lists.length === 0 && (
-          <EmptyState title="Назовите первый список">
-            Впишите название в поле внизу. Например: дача, сборы в отпуск или подарки
-          </EmptyState>
-        )}
-        {lists.length > 0 && (
-          <AddButton className="cv-add--sheet" onClick={() => inputRef.current?.focus()}>
-            Новый список
-          </AddButton>
-        )}
+        <div className="kb-stack">
+          {children}
+          {loaded && lists.length === 0 && (
+            <EmptyState title="Назовите первый список">
+              Впишите название в поле внизу. Например: дача, сборы в отпуск или подарки
+            </EmptyState>
+          )}
+          {lists.length > 0 && (
+            <AddButton onClick={() => inputRef.current?.focus()}>
+              Новый список
+            </AddButton>
+          )}
+        </div>
         {lists.length > 0 && (
           <ul className="kb-rows todo-lists" aria-label="Списки дел">
             {lists.map((list) => (
@@ -300,7 +302,9 @@ function OpenList({ list, currentUserId }: { list: TodoList; currentUserId: stri
           ) : undefined
         }
       >
-        {list.items.length === 0 && <p className="page__state rem-note">Впишите первое дело в поле внизу.</p>}
+        <div className="kb-stack">
+          {list.items.length === 0 && <p className="page__state">Впишите первое дело в поле внизу.</p>}
+        </div>
         {open.length > 0 && (
           <ul className="kb-rows" aria-label="Дела">
             {open.map(row)}

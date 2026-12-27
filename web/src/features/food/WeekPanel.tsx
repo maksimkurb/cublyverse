@@ -816,25 +816,28 @@ export function WeekPanel({
           cover={collage ? COLLAGE_RATIO : undefined}
           fold={collage}
           visual={collage ? <DayCollage entries={dishes} ratio={COLLAGE_RATIO} onOpen={openEntry} /> : plain ? null : kubi(110)}
+          notices={
+            <>
+            {generating && (
+              <div className="food-week__generation">
+                <GenerationProgress label={generationLabel} progress={generationProgress} />
+              </div>
+            )}
+
+            <ProposalsSection workspaceId={workspaceId} />
+
+            {plan.isPending && <Skeleton rows={3} />}
+            {plan.isError && (
+              <Notice tone="error">
+                <span>Не удалось загрузить неделю: {describeApiError(plan.error)}</span>
+                <Button size="s" onClick={() => void plan.refetch()}>
+                  Повторить
+                </Button>
+              </Notice>
+            )}
+            </>
+          }
         >
-      {generating && (
-        <div className="food-week__generation">
-          <GenerationProgress label={generationLabel} progress={generationProgress} />
-        </div>
-      )}
-
-      <ProposalsSection workspaceId={workspaceId} />
-
-      {plan.isPending && <Skeleton rows={3} />}
-      {plan.isError && (
-        <Notice tone="error">
-          <span>Не удалось загрузить неделю: {describeApiError(plan.error)}</span>
-          <Button size="s" onClick={() => void plan.refetch()}>
-            Повторить
-          </Button>
-        </Notice>
-      )}
-
       {plan.isSuccess && (
         <>
           <section aria-label={dayHeading(shownDay)}>

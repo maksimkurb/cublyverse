@@ -29,16 +29,18 @@ export default function HealthScreen() {
     return (
       <div className="page page--health">
         <HeroHeader title="Здоровье" above={tabs} heroTitle="Дневник" visual={<Kubi app="health" mood="calm" fill={0.5} />}>
-          {query.isError ? (
-            <Notice tone="error">
-              <span>Не удалось загрузить дневник: {describeApiError(query.error)}</span>
-              <Button size="s" onClick={() => void query.refetch()}>
-                Повторить
-              </Button>
-            </Notice>
-          ) : (
-            <Skeleton rows={4} />
-          )}
+          <div className="kb-stack">
+            {query.isError ? (
+              <Notice tone="error">
+                <span>Не удалось загрузить дневник: {describeApiError(query.error)}</span>
+                <Button size="s" onClick={() => void query.refetch()}>
+                  Повторить
+                </Button>
+              </Notice>
+            ) : (
+              <Skeleton rows={4} />
+            )}
+          </div>
         </HeroHeader>
       </div>
     );

@@ -248,12 +248,6 @@ ul {
   flex: 1 1 140px;
 }
 
-/* On a sheet whose rows run edge to edge. */
-.cv-add--sheet {
-  width: calc(100% - 40px);
-  margin: 12px 20px 4px;
-}
-
 @media (min-width: 640px) {
   .cv-add {
     align-self: flex-start;
@@ -499,11 +493,6 @@ ul {
   border-radius: var(--radius-card);
   background: var(--surface);
   font-size: 14px;
-}
-
-/* Straight on the sheet of a section, as wide as its other content. */
-.kb-sheet > .cv-notice {
-  margin: 16px 20px 0;
 }
 
 /* A message with a retry button keeps them apart. */
@@ -5857,7 +5846,7 @@ body {
   --cook-ink: var(--kb-ink);
   --cook-accent: var(--kb-a);
   --cook-on-accent: #fff;
-  margin: 16px 20px 8px;
+  margin: 0;
 }
 
 .food-timers .food-cook__tbtn {

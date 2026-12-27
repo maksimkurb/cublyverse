@@ -267,32 +267,34 @@ function RemindersPanel({ tabs, space, currentUserId }: { tabs: ReactNode; space
         }
       >
         <div ref={sheetRef} className="rem-top" />
-        <SpaceState app="reminders" space={space} />
+        <div className="kb-stack">
+          <SpaceState app="reminders" space={space} />
 
-        {spaceId && !archiveOpen && (
-          <AddButton className="cv-add--sheet" onClick={openCreate}>
-            Новое напоминание
-          </AddButton>
-        )}
+          {spaceId && !archiveOpen && (
+            <AddButton onClick={openCreate}>
+              Новое напоминание
+            </AddButton>
+          )}
 
-        {spaceId && query.isPending && (
-          <p className="page__state rem-note" role="status">
-            Загрузка…
-          </p>
-        )}
+          {spaceId && query.isPending && (
+            <p className="page__state" role="status">
+              Загрузка…
+            </p>
+          )}
 
-        {query.isError && (
-          <Notice tone="error">
-            <span>Не удалось загрузить напоминания: {describeApiError(query.error)}</span>
-            <Button size="s" onClick={() => void query.refetch()}>
-              Повторить
-            </Button>
-          </Notice>
-        )}
+          {query.isError && (
+            <Notice tone="error">
+              <span>Не удалось загрузить напоминания: {describeApiError(query.error)}</span>
+              <Button size="s" onClick={() => void query.refetch()}>
+                Повторить
+              </Button>
+            </Notice>
+          )}
 
-        {loaded && !archiveOpen && current.length === 0 && (
-          <EmptyState title="Нет напоминаний">Добавьте первое напоминание — оно появится здесь как будильник</EmptyState>
-        )}
+          {loaded && !archiveOpen && current.length === 0 && (
+            <EmptyState title="Нет напоминаний">Добавьте первое напоминание — оно появится здесь как будильник</EmptyState>
+          )}
+        </div>
 
         {loaded && archiveOpen && (
           <ReminderArchive onBack={closeArchive}>

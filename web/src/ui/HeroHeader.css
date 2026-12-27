@@ -175,6 +175,15 @@ html[data-theme="dark"] .kb-above .cv-section-tabs .cv-segmented {
   padding: 0 0 24px;
 }
 
+/* No visual: the text needs neither its height nor the gap beside it. */
+.kb-hero--plain .kb-hero__row {
+  gap: 0;
+}
+
+.kb-hero--plain .kb-hero__text {
+  min-height: 0;
+}
+
 .kb-hero__row {
   display: flex;
   align-items: center;
@@ -250,6 +259,34 @@ html[data-theme="dark"] .kb-above .cv-section-tabs .cv-segmented {
   padding: 2px 0 12px;
   /* Tall enough for the header to collapse completely on a short page. */
   min-height: calc(100dvh - 72px - var(--safe-top) - var(--kb-nav-h) - var(--kb-ask-h));
+}
+
+/* The top of a sheet: timers, offers, messages and the add button share one
+   block, so they are equally wide and as far from the top as from the sides.
+   Children set no outer margins of their own. */
+.kb-sheet {
+  --sheet-side: 20px;
+  --sheet-top: 18px; /* plus the 2px of the sheet */
+}
+
+.kb-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: var(--sheet-top) var(--sheet-side) 8px;
+}
+
+.kb-stack:empty {
+  display: none;
+}
+
+.kb-stack > * {
+  margin: 0;
+}
+
+.kb-stack > .cv-add {
+  align-self: stretch;
+  width: auto;
 }
 
 /* Hero buttons. */
@@ -341,6 +378,7 @@ html:root[data-theme="dark"] .kb-btn--white {
     padding-bottom: 32px;
     padding-left: 12px;
     padding-right: 12px;
+    --sheet-top: 30px; /* the sides are 12px wider too */
   }
 }
 

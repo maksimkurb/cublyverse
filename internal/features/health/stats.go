@@ -62,9 +62,11 @@ type SeriesQuery struct {
 
 // Series is a chart with everything needed to draw it.
 type Series struct {
-	Metric, Bucket  string
-	Points          []Point
-	Thresholds      []norms.Threshold
+	Metric, Bucket string
+	Points         []Point
+	Thresholds     []norms.Threshold
+	// Zones are set for the blood pressure.
+	Zones           []norms.Zone
 	Assessed        bool
 	FirstAt, LastAt *time.Time
 }
@@ -236,6 +238,9 @@ func (s *Service) Series(ctx context.Context, viewerID, ownerID string, q Series
 	if out.Assessed {
 		out.Thresholds = thresholds(person, q.Metric)
 	}
+	if q.Metric == MetricPressure {
+		out.Zones = norms.PressureZones(person, s.now())
+	}
 	bounds, err := s.st.Queries().GetHealthBounds(ctx, db.GetHealthBoundsParams{UserID: owner, Kind: kind, WithPulse: q.Metric == MetricPulse})
 	if err != nil {
 		return Series{}, fmt.Errorf("get diary bounds: %w", err)
@@ -252,7 +257,8 @@ func (s *Service) Series(ctx context.Context, viewerID, ownerID string, q Series
 	return out, nil
 }
 
-// points groups readings that come oldest first.
+// points groups readings that come oldest first. The pulse goes along with the
+// pressure: the chart draws it under the same dates.
 func points(person norms.Person, metric, bucket string, loc *time.Location, readings []Reading) []Point {
 	out := []Point{}
 	for i := range readings {
@@ -260,6 +266,10 @@ func points(person norms.Person, metric, bucket string, loc *time.Location, read
 		parts, above := values(person, metric, *reading)
 		if len(parts) == 0 {
 			continue
+		}
+		if metric == MetricPressure {
+			pulse, _ := values(person, MetricPulse, *reading)
+			parts = append(parts, pulse...)
 		}
 		at := reading.MeasuredAt.In(loc)
 		if bucket != BucketRaw {

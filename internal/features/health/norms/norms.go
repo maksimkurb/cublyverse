@@ -149,16 +149,37 @@ func Pressure(p Person, at time.Time, sys, dia int) Assessment {
 // pressure monitor. It judges no reading, so an unknown age counts as an
 // adult; before 18 the answer is LevelNone.
 func SystolicZone(p Person, at time.Time, from int) Level {
-	goal, _ := p.Goal()
-	switch age, ok := p.Age(at); {
-	case ok && age < AdultAge:
+	if age, ok := p.Age(at); ok && age < AdultAge {
 		return LevelNone
-	case from >= highSys:
-		return LevelHigh
-	case from >= goal:
-		return LevelRaised
 	}
-	return LevelOK
+	out := LevelOK
+	for _, zone := range PressureZones(p, at) {
+		if zone.Line == LineSystolic && from >= zone.From {
+			out = zone.Level
+		}
+	}
+	return out
+}
+
+// Zone is a part of a line from a value up to the next zone.
+type Zone struct {
+	Line  string
+	From  int
+	Level Level
+}
+
+// PressureZones tells where the lines of the blood pressure chart become
+// raised and high, lowest first for each line. Like SystolicZone it takes an
+// unknown age for an adult; before 18 there are no zones.
+func PressureZones(p Person, at time.Time) []Zone {
+	if age, ok := p.Age(at); ok && age < AdultAge {
+		return nil
+	}
+	sys, dia := p.Goal()
+	return []Zone{
+		{LineSystolic, sys, LevelRaised}, {LineSystolic, highSys, LevelHigh},
+		{LineDiastolic, dia, LevelRaised}, {LineDiastolic, highDia, LevelHigh},
+	}
 }
 
 // PressureAbove reports whether a reading is above the goal of the person.

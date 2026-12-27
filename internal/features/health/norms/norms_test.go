@@ -1,6 +1,7 @@
 package norms
 
 import (
+	"slices"
 	"testing"
 	"time"
 )
@@ -77,6 +78,31 @@ func TestSystolicZone(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			if got := SystolicZone(tt.person, now, tt.from); got != tt.want {
 				t.Errorf("got %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestPressureZones(t *testing.T) {
+	risky := born(1961, 4, 12)
+	risky.HighRisk = true
+	for _, tt := range []struct {
+		name   string
+		person Person
+		want   []int
+	}{
+		{"an adult", born(1961, 4, 12), []int{140, 160, 90, 100}},
+		{"the stricter goal", risky, []int{130, 160, 80, 100}},
+		{"no birth date", Person{}, []int{140, 160, 90, 100}},
+		{"a child", born(2015, 1, 1), nil},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			var got []int
+			for _, zone := range PressureZones(tt.person, now) {
+				got = append(got, zone.From)
+			}
+			if !slices.Equal(got, tt.want) {
+				t.Errorf("got %v, want %v", got, tt.want)
 			}
 		})
 	}

@@ -44,6 +44,10 @@ const series = (points: HealthPoint[]): HealthSeries => ({
   bucket: "month",
   points,
   thresholds: [{ line: "systolic", value: 135, label: "Верхнее" }],
+  zones: [
+    { line: "systolic", from: 140, zone: "yellow" },
+    { line: "systolic", from: 160, zone: "red" },
+  ],
   assessed: true,
   first_at: points[0]?.at,
 });
@@ -205,6 +209,42 @@ describe("«История»", () => {
     await waitFor(() => expect(chart.getAttribute("aria-label")).not.toBe(before));
     fireEvent.click(await screen.findByRole("button", { name: "К сегодня" }));
     await waitFor(() => expect(chart.getAttribute("aria-label")).toBe(before));
+  });
+
+  it("leads the cursor under a held finger and scrolls under a quick one", () => {
+    vi.useFakeTimers({ now: new Date("2026-12-27T12:00:00+03:00") });
+    try {
+      const reading = (day: string, systolic: number): HealthPoint => ({
+        ...point(`2026-12-${day}T08:00:00+03:00`, systolic),
+        reading: makeReading({ id: day, systolic, diastolic: 85, measured_at: `2026-12-${day}T08:00:00+03:00` }),
+      });
+      (data.useHealthSeries as Mock).mockImplementation((_owner, _metric, _bucket, chunks: unknown[]) =>
+        chunks.map((_, index) => ok(series(index === 0 ? [reading("05", 131), reading("20", 164)] : []))),
+      );
+      show("?tab=history");
+      const chart = screen.getByRole("group", { name: /^График/ });
+      const plot = chart.querySelector("svg") as SVGSVGElement;
+      const touch = { pointerId: 1, pointerType: "touch" };
+      const range = chart.getAttribute("aria-label");
+      expect(plot.querySelectorAll("circle.health-zone--red")).toHaveLength(1);
+
+      fireEvent.pointerDown(plot, { ...touch, clientX: 60 });
+      act(() => void vi.advanceTimersByTime(300));
+      expect(screen.getByText("131/85", { selector: "b" })).toBeInTheDocument();
+      fireEvent.pointerMove(plot, { ...touch, clientX: 280 });
+      expect(screen.getByText("164/85", { selector: "b" })).toBeInTheDocument();
+      fireEvent.pointerUp(plot, { ...touch, clientX: 280 });
+      act(() => void vi.advanceTimersByTime(300));
+      expect(screen.getByText("164/85", { selector: "b" })).toBeInTheDocument();
+      expect(chart.getAttribute("aria-label")).toBe(range);
+
+      fireEvent.pointerDown(plot, { ...touch, clientX: 60 });
+      fireEvent.pointerMove(plot, { ...touch, clientX: 120 });
+      act(() => void vi.advanceTimersByTime(300));
+      expect(screen.queryByText("164/85", { selector: "b" })).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("sends the period on the chart as a file", async () => {

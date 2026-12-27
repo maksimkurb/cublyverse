@@ -787,7 +787,8 @@ paths:
         Returns the readings of one metric, one point per reading or per calendar
         day, week (from Monday) or month in the given time zone. A bucket holds the
         average, the minimum and the maximum, so an average does not hide a high
-        reading. The thresholds to draw come with the points: a client keeps none.
+        reading. The thresholds and the coloured zones to draw come with the points:
+        a client keeps none.
 
         Ask for whole buckets: a period that cuts a bucket returns a part of it.
       security:
@@ -13486,8 +13487,9 @@ components:
         values:
           type: object
           description: |
-            Values by line: `systolic` and `diastolic`, `pulse`, `weight`, or
-            `fasting`, `after_meal` and `other` for the blood sugar.
+            Values by line: `systolic`, `diastolic` and, when it was measured,
+            `pulse` for the blood pressure; `pulse`; `weight`; `fasting`,
+            `after_meal` and `other` for the blood sugar.
           additionalProperties:
             $ref: "#/components/schemas/HealthStat"
         reading:
@@ -13513,11 +13515,39 @@ components:
           description: Caption in Russian.
           example: порог 135
 
+    HealthZone:
+      type: string
+      enum: [uncoloured, green, yellow, red]
+      description: |
+        Colour of a range of the blood pressure, like the scale of a blood
+        pressure monitor: below the goal of the owner (`green`), from the goal
+        (`yellow`) or from 160/100 (`red`). Before 18 it is `uncoloured`, because
+        the norms are for adults. An unknown age counts as an adult.
+      example: yellow
+
+    HealthLineZone:
+      type: object
+      additionalProperties: false
+      description: The colour of a line from a value up to the next zone.
+      required: [line, from, zone]
+      properties:
+        line:
+          type: string
+          description: Key of the line in `values` it belongs to.
+          example: systolic
+        from:
+          type: number
+          format: double
+          description: The lowest value of the zone.
+          example: 140
+        zone:
+          $ref: "#/components/schemas/HealthZone"
+
     HealthSeries:
       type: object
       additionalProperties: false
       description: Points of one metric over a period.
-      required: [metric, bucket, points, thresholds, assessed]
+      required: [metric, bucket, points, thresholds, zones, assessed]
       properties:
         metric:
           $ref: "#/components/schemas/HealthMetric"
@@ -13533,6 +13563,14 @@ components:
           description: Lines to draw; empty when readings are not assessed.
           items:
             $ref: "#/components/schemas/HealthThreshold"
+        zones:
+          type: array
+          description: |
+            Where the lines of the blood pressure turn yellow and red, lowest first
+            for each line. Below them a line keeps its own colour. Empty for other
+            metrics and before 18.
+          items:
+            $ref: "#/components/schemas/HealthLineZone"
         assessed:
           type: boolean
           description: Whether readings are compared with the norms.
@@ -13618,14 +13656,7 @@ components:
           description: Number of readings.
           example: 7
         zone:
-          type: string
-          enum: [uncoloured, green, yellow, red]
-          description: |
-            Colour of the range, like the scale of a blood pressure monitor: below
-            the goal of the owner (`green`), from the goal (`yellow`) or from
-            160 mmHg (`red`). Before 18 it is `uncoloured`,
-            because the norms are for adults. An unknown age counts as an adult.
-          example: yellow
+          $ref: "#/components/schemas/HealthZone"
 
     HealthSummary:
       type: object

@@ -121,7 +121,10 @@ func (h *handlers) GetHealthSeries(ctx context.Context, request gen.GetHealthSer
 	out := gen.GetHealthSeries200JSONResponse{
 		Metric: gen.HealthMetric(series.Metric), Bucket: gen.HealthBucket(series.Bucket), Assessed: series.Assessed,
 		Points: make([]gen.HealthPoint, len(series.Points)), Thresholds: make([]gen.HealthThreshold, len(series.Thresholds)),
-		FirstAt: series.FirstAt, LastAt: series.LastAt,
+		Zones: make([]gen.HealthLineZone, len(series.Zones)), FirstAt: series.FirstAt, LastAt: series.LastAt,
+	}
+	for i, zone := range series.Zones {
+		out.Zones[i] = gen.HealthLineZone{Line: zone.Line, From: float64(zone.From), Zone: healthZone(zone.Level)}
 	}
 	for i, threshold := range series.Thresholds {
 		out.Thresholds[i] = gen.HealthThreshold{Line: threshold.Line, Value: threshold.Value, Label: threshold.Label}
@@ -422,8 +425,8 @@ func healthProfileToAPI(p health.Profile) gen.HealthProfile {
 	return out
 }
 
-// healthZone names the colour of a range of the distribution.
-func healthZone(level norms.Level) gen.HealthHistogramBarZone {
+// healthZone names the colour of a range of the blood pressure.
+func healthZone(level norms.Level) gen.HealthZone {
 	switch level {
 	case norms.LevelOK:
 		return gen.Green

@@ -7,6 +7,7 @@ html:root {
   --health-green: #2f9e5b;
   --health-yellow: #e0a100;
   --health-red: #d92d20;
+  --health-pulse: #c93a86;
 }
 
 html:root[data-theme="dark"] {
@@ -16,6 +17,7 @@ html:root[data-theme="dark"] {
   --health-green: #3fb573;
   --health-yellow: #f2b824;
   --health-red: #f2564a;
+  --health-pulse: #e868ab;
 }
 
 .health-note,
@@ -260,9 +262,12 @@ html:root[data-theme="dark"] {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  justify-content: space-between;
   gap: 4px 16px;
   padding: 0 8px;
+}
+
+.health-chart__head strong {
+  flex: 1 1 200px;
 }
 
 .health-legend {
@@ -285,20 +290,34 @@ html:root[data-theme="dark"] {
   background: var(--health-line);
 }
 
-.health-line--systolic,
-.health-line--pulse,
+.health-line--systolic {
+  --health-line: var(--health-green);
+}
+
+.health-line--pulse {
+  --health-line: var(--health-pulse);
+}
+
+.health-line--diastolic,
 .health-line--weight,
 .health-line--fasting {
   --health-line: var(--health-1);
 }
 
-.health-line--diastolic,
 .health-line--after_meal {
   --health-line: var(--health-2);
 }
 
 .health-line--other {
   --health-line: var(--health-other);
+}
+
+.health-zone--yellow {
+  --health-line: var(--health-yellow);
+}
+
+.health-zone--red {
+  --health-line: var(--health-red);
 }
 
 .health-chart__box {
@@ -317,6 +336,8 @@ html:root[data-theme="dark"] {
   touch-action: pan-y;
   user-select: none;
   -webkit-user-select: none;
+  /* A held finger moves the cursor and opens no menu. */
+  -webkit-touch-callout: none;
   cursor: grab;
 }
 
@@ -328,6 +349,12 @@ html:root[data-theme="dark"] {
   font-size: 12px;
   fill: var(--kb-muted);
   font-variant-numeric: tabular-nums;
+}
+
+.health-chart .health-strip {
+  font-size: 13px;
+  font-weight: 600;
+  fill: var(--kb-ink);
 }
 
 .health-grid {
@@ -361,6 +388,12 @@ html:root[data-theme="dark"] {
   fill: var(--health-line);
   stroke: var(--kb-bg);
   stroke-width: 2;
+}
+
+/* The outline is thinner and lies under the fill, or it would eat the heart. */
+path.health-dot {
+  stroke-width: 1.5;
+  paint-order: stroke;
 }
 
 .health-cursor {

@@ -5220,6 +5220,34 @@ body {
   margin: 0 0 6px;
 }
 
+.cv-chat__reasoning summary {
+  width: fit-content;
+  cursor: pointer;
+}
+
+/* A light runs over the words while Kubi thinks. */
+.cv-chat__shimmer {
+  background: linear-gradient(90deg, var(--muted) 35%, var(--line) 50%, var(--muted) 65%) 100% 0 / 300% 100%;
+  background-clip: text;
+  -webkit-background-clip: text;
+  color: transparent;
+  animation: cv-chat-shimmer 1.8s linear infinite;
+}
+
+@keyframes cv-chat-shimmer {
+  to {
+    background-position: 0 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cv-chat__shimmer {
+    background: none;
+    color: inherit;
+    animation: none;
+  }
+}
+
 .cv-chat__reasoning p {
   margin: 4px 0 0;
   white-space: pre-wrap;

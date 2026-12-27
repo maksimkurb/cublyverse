@@ -1,8 +1,9 @@
 // What one answer of the assistant shows. A card is an outcome, not a trace of
 // the thinking: a read tool shows only its text step while the answer is being
 // made, and at the end one card per tool and arguments, the latest; reads that
-// brought the same data in spite of different arguments are one card too. A read is
-// not shown at all when the same answer changed its area. Cards of writes,
+// brought the same data in spite of different arguments are one card too. A read
+// the model made for itself (`show: false`) has no card, and neither has one whose
+// area the same answer changed. Cards of writes,
 // proposals and new tokens are not decided here: they show at once.
 
 import { isRec, toolResult } from "./cards/shapes";
@@ -81,6 +82,15 @@ function canonical(value: unknown): string {
   return JSON.stringify(value) ?? "";
 }
 
+/** Splits `show`, the model's word on whether the person should see the read, from the arguments. */
+function showOf(args: unknown): { show: boolean; rest: unknown } {
+  if (!isRec(args)) {
+    return { show: true, rest: args ?? {} };
+  }
+  const { show, ...rest } = args;
+  return { show: show !== false, rest };
+}
+
 /** The ids of the read calls that get a card under the answer, in call order. */
 export function outcomeCards(parts: readonly AnswerPart[], running: boolean): string[] {
   if (running) {
@@ -98,7 +108,11 @@ export function outcomeCards(parts: readonly AnswerPart[], running: boolean): st
     if (area === undefined || written.has(area) || !succeeded(part)) {
       continue;
     }
-    const key = `${part.toolName} ${canonical(part.args ?? {})}`;
+    const { show, rest } = showOf(part.args);
+    if (!show) {
+      continue;
+    }
+    const key = `${part.toolName} ${canonical(rest)}`;
     const shows = `${part.toolName} ${canonical(toolResult(part.result))}`;
     for (const [other, card] of latest) {
       if (other === key || card.shows === shows) {

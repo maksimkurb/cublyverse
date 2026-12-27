@@ -696,6 +696,9 @@ func (s *Service) runVoiceDialogTurn(ctx context.Context, conv *voiceConversatio
 	} else {
 		tools = voiceToolsForScreen(conv.screen)
 	}
+	if conv.isClientTool(PresentToolName) {
+		tools = withShowArg(tools)
+	}
 	tools = withClientTools(tools, conv.clientToolList())
 	call := &voiceToolCall{
 		svc: s, conv: conv, userText: userText,
@@ -747,13 +750,18 @@ func (s *Service) runVoiceDialogTurn(ctx context.Context, conv *voiceConversatio
 			case tc.Name == enableToolsName:
 				result, proposal, terr = s.runVoiceTool(ctx, call, tc.Name, tc.Arguments)
 			default:
+				args, show := cutShowArg(tc.Name, tc.Arguments)
 				readOnly := s.readOnlyTool(ctx, conv, tc.Name)
-				if readOnly && reads.repeated(tc.Name, tc.Arguments) {
+				if readOnly && reads.repeated(tc.Name, args) {
 					result, clientResult = repeatedReadNote, repeatedReadClientResult
+					if show {
+						// Read for itself first, now for the person: the chat needs the data for the card.
+						clientResult = reads.result(tc.Name, args)
+					}
 					break
 				}
-				result, proposal, terr = s.runVoiceTool(ctx, call, tc.Name, tc.Arguments)
-				reads.ran(readOnly, tc.Name, tc.Arguments, terr)
+				result, proposal, terr = s.runVoiceTool(ctx, call, tc.Name, args)
+				reads.ran(readOnly, tc.Name, args, result, terr)
 			}
 			if terr != nil {
 				result = compactVoiceResult(map[string]any{"error": terr.Error()})

@@ -206,3 +206,34 @@ func TestVoiceDialogModuleRepeatedReads(t *testing.T) {
 		})
 	}
 }
+
+// The model reads for itself first and shows the same data afterwards: the
+// tool runs once, and the chat still gets the data for the card.
+func TestAssistantChatShowsAnEarlierRead(t *testing.T) {
+	chat := &dialogFakeChat{rounds: [][]agent.StreamDelta{
+		toolDelta("c1", "food_pantry_list", `{"show":false}`),
+		toolDelta("c2", "food_pantry_list", `{"show":true}`),
+		{{Content: "Вот что дома."}},
+	}}
+	f := dialogFixture(t, chat)
+	var events []food.VoiceDialogEvent
+	err := f.food.AssistantChatTurn(context.Background(), f.owner, food.AssistantChatInput{
+		ThreadID: "thread-show-0001", Screen: "home", WorkspaceID: f.space, Week: f.monday,
+		Text: "что дома?", ClientTools: []agent.Tool{{Name: food.PresentToolName}},
+	}, func(e food.VoiceDialogEvent) { events = append(events, e) })
+	if err != nil {
+		t.Fatalf("turn: %v", err)
+	}
+	got := clientResults(events)
+	if !strings.Contains(got["c1"], `"items"`) || got["c2"] != got["c1"] {
+		t.Errorf("client results = %v, want the same data twice", got)
+	}
+	if results := toolMessages(chat.request(2)); len(results) != 2 || !strings.Contains(results[1], `"repeated":true`) {
+		t.Errorf("model results = %v, want a note instead of a second run", results)
+	}
+	for _, tool := range chat.request(0).Tools {
+		if tool.Name == "food_pantry_list" && !strings.Contains(string(tool.Parameters), `"show"`) {
+			t.Error("the web chat does not offer the show argument")
+		}
+	}
+}

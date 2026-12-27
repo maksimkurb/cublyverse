@@ -351,7 +351,7 @@ func TestVoiceModulePromptCardsOnlyForClientsThatDrawThem(t *testing.T) {
 	system := chat.request(1).Messages[0].Content
 	for _, want := range []string{
 		"Cards in chat", "do NOT retell", "InfoCard", "Checklist",
-		"craft_stock_check", "reminders_create", "food_recipe_get", "profile_token_create",
+		"show=true", "craft_stock_set", "reminders_create", "profile_token_create",
 	} {
 		if !strings.Contains(system, want) {
 			t.Errorf("chat system prompt lacks %q", want)

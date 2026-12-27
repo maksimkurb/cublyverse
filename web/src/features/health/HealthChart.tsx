@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 
 import type { HealthBucket, HealthMetric, HealthPoint, HealthSeries } from "../../api/client";
 import { Button, Segmented } from "../../ui/controls";
@@ -17,8 +17,10 @@ import {
   scaleOf,
   ticksOf,
   timeTicks,
+  zoneAt,
   zoomView,
   type Limits,
+  type LineZone,
   type View,
 } from "./chart";
 import { useHealthSeries } from "./data";
@@ -29,13 +31,25 @@ const TOP = 10;
 const AXIS = 24;
 /** A finger moved this far is dragging, not pointing. */
 const TAP = 6;
+/** A finger resting this long, in milliseconds, takes the cursor instead of the time. */
+const HOLD = 220;
+/** A drag that starts this close to the cursor moves it at once. */
+const GRAB = 22;
+
+/** The pulse under the pressure: its line, the space for its title and its height. */
+const PULSE = LINES.pulse[0];
+const PULSE_TOP = 40;
+const PULSE_HEIGHT = 48;
+/** Two round numbers are enough for the axis of so low a strip. */
+const PULSE_TICKS = [60, 100];
 
 const prefersStill = () => typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /**
  * The chart of a diary, moved like a stock chart: one finger or the mouse
- * scrolls the time, two fingers change the period, and pieces of the history
- * are loaded as they come into sight. Everything is also done by buttons and
+ * scrolls the time, a finger held first moves the cursor over the readings, two
+ * fingers change the period, and pieces of the history are loaded as they come
+ * into sight. Everything is also done by buttons and
  * keys. `request` is a period to show; `onSettle` tells the period the chart
  * has stopped at.
  */
@@ -60,9 +74,14 @@ export function HealthChart({
   const box = useRef<HTMLDivElement>(null);
   const plot = useRef<SVGSVGElement>(null);
   const [width, setWidth] = useState(326);
-  const height = wide ? 300 : 240;
-  const right = width - (history.thresholds.length > 0 ? 34 : 12);
-  const bottom = height - AXIS;
+  const zonesOf = (key: string) => history.zones.filter((zone) => zone.line === key);
+  // Where the zones begin is where the dashes go: the colour changes at them.
+  const dashes = history.zones.length > 0 ? history.zones.filter((zone) => zone.zone === "yellow").map(({ line, from }) => ({ line, value: from })) : history.thresholds;
+  const right = width - (dashes.length > 0 ? 34 : 12);
+  const bottom = (wide ? 300 : 240) - AXIS;
+  const withPulse = metric === "pressure" && history.points.some((point) => point.values.pulse);
+  const floor = withPulse ? bottom + PULSE_TOP + PULSE_HEIGHT : bottom;
+  const height = floor + AXIS;
 
   // The position lives in a ref and is drawn once per frame.
   const live = useRef(clampView(request, limits));
@@ -133,14 +152,28 @@ export function HealthChart({
   const scale = useMemo(() => scaleOf(metric, history.points), [metric, history.points]);
   const x = (at: number) => LEFT + ((at - view.start) / (view.end - view.start)) * (right - LEFT);
   const y = (value: number) => bottom - ((value - scale.min) / (scale.max - scale.min)) * (bottom - TOP);
+  const pulseScale = useMemo(() => scaleOf("pulse", history.points), [history.points]);
+  const pulseY = (value: number) => floor - ((value - pulseScale.min) / (pulseScale.max - pulseScale.min)) * PULSE_HEIGHT;
   const now = Date.now();
   const lines = LINES[metric];
   const present = lines.filter((line) => history.points.some((point) => point.values[line.key]));
 
-  /* Pointers. Two of them pinch, one drags; a short touch points at a reading. */
+  /*
+   * Pointers. Two of them pinch, one drags; a short touch points at a reading,
+   * and a held one leads the cursor from reading to reading.
+   */
   const pointers = useRef(new Map<number, number>());
   const travelled = useRef(0);
   const speed = useRef<{ at: number; x: number }[]>([]);
+  const holding = useRef(0);
+  const leading = useRef(false);
+  const grabbed = useRef(false);
+  const release = () => {
+    window.clearTimeout(holding.current);
+    leading.current = false;
+    grabbed.current = false;
+  };
+  useEffect(() => () => window.clearTimeout(holding.current), []);
 
   const shareAt = (clientX: number) => {
     const rect = plot.current?.getBoundingClientRect();
@@ -153,6 +186,16 @@ export function HealthChart({
     setPicked(nearestPoint(points, bucket, at, Math.max(width, span * 0.06), Date.now()));
   };
 
+  /** Moves the cursor to the reading in sight nearest to the finger, however far. */
+  const lead = (clientX: number) => {
+    leading.current = true;
+    const { start, end } = live.current;
+    const time = start + Math.min(1, Math.max(0, shareAt(clientX))) * (end - start);
+    const now = Date.now();
+    const seen = points.filter((item) => pointTime(item, bucket, now) >= start && pointTime(item, bucket, now) <= end);
+    setPicked(nearestPoint(seen, bucket, time, Infinity, now));
+  };
+
   function onPointerDown(event: PointerEvent<SVGSVGElement>) {
     if (event.button > 0) {
       return;
@@ -162,6 +205,18 @@ export function HealthChart({
     pointers.current.set(event.pointerId, event.clientX);
     travelled.current = pointers.current.size > 1 ? Infinity : 0;
     speed.current = [];
+    release();
+    if (event.pointerType === "mouse" || pointers.current.size > 1) {
+      return;
+    }
+    const { clientX } = event;
+    const left = plot.current?.getBoundingClientRect().left ?? 0;
+    if (picked && Math.abs(clientX - left - at(picked)) < GRAB) {
+      // Not yet: a finger going up or down here still scrolls the page.
+      grabbed.current = true;
+    } else {
+      holding.current = window.setTimeout(() => lead(clientX), HOLD);
+    }
   }
 
   function onPointerMove(event: PointerEvent<SVGSVGElement>) {
@@ -169,6 +224,11 @@ export function HealthChart({
       if (event.pointerType === "mouse") {
         point(event.clientX);
       }
+      return;
+    }
+    if (leading.current) {
+      pointers.current.set(event.pointerId, event.clientX);
+      lead(event.clientX);
       return;
     }
     const before = [...pointers.current.values()].map(shareAt);
@@ -179,6 +239,11 @@ export function HealthChart({
     if (after.length === 1) {
       travelled.current += Math.abs(event.clientX - last);
       if (travelled.current < TAP) {
+        return;
+      }
+      window.clearTimeout(holding.current);
+      if (grabbed.current) {
+        lead(event.clientX);
         return;
       }
       setPicked(null);
@@ -194,6 +259,14 @@ export function HealthChart({
 
   function onPointerUp(event: PointerEvent<SVGSVGElement>) {
     if (!pointers.current.delete(event.pointerId)) {
+      return;
+    }
+    const led = leading.current;
+    release();
+    if (led) {
+      // The cursor stays where the finger left it.
+      lead(event.clientX);
+      leading.current = false;
       return;
     }
     if (travelled.current < TAP) {
@@ -237,7 +310,8 @@ export function HealthChart({
     }
     const onWheel = (event: WheelEvent) => wheel.current(event);
     const onTouch = (event: TouchEvent) => {
-      if (event.touches.length > 1 && event.cancelable) {
+      // A held finger must not scroll the page when it strays up or down.
+      if ((event.touches.length > 1 || leading.current) && event.cancelable) {
         event.preventDefault();
       }
     };
@@ -281,6 +355,43 @@ export function HealthChart({
     return out.filter((run) => run.length > 0);
   };
   const at = (item: HealthPoint) => x(pointTime(item, bucket, now));
+  const trace = (line: { key: string }, y: (value: number) => number) => {
+    const zones = zonesOf(line.key);
+    const paint = zones.length > 0 ? `url(#${clip}-${line.key})` : undefined;
+    return (
+      <g key={line.key} className={`health-line--${line.key}`}>
+        {zones.length > 0 && <ZonePaint id={`${clip}-${line.key}`} zones={zones} y={y} top={TOP} bottom={bottom} />}
+        {runs(line.key).map((run, index) => (
+          <g key={index}>
+            {(bucket === "week" || bucket === "month") && line.key !== "other" && (
+              <polygon
+                className="health-band"
+                style={{ fill: paint }}
+                points={[
+                  ...run.map((item) => `${at(item)},${y(item.values[line.key].max)}`),
+                  ...[...run].reverse().map((item) => `${at(item)},${y(item.values[line.key].min)}`),
+                ].join(" ")}
+              />
+            )}
+            {line.key !== "other" && (
+              <polyline className="health-stroke" style={{ stroke: paint }} points={run.map((item) => `${at(item)},${y(item.values[line.key].avg)}`).join(" ")} />
+            )}
+            {(dots || line.key === "other" || run.length === 1) &&
+              run.map((item) => {
+                const value = item.values[line.key].avg;
+                const key = item.reading?.id ?? item.at;
+                const zone = zoneAt(zones, value);
+                return line.key === PULSE.key ? (
+                  <path key={key} className="health-dot" d={HEART} transform={`translate(${at(item)} ${y(value)}) scale(${item === picked ? 1.25 : 0.85})`} />
+                ) : (
+                  <circle key={key} className={`health-dot${zone ? ` health-zone--${zone}` : ""}`} cx={at(item)} cy={y(value)} r={item === picked ? 6 : 4} />
+                );
+              })}
+          </g>
+        ))}
+      </g>
+    );
+  };
   const dots = bucket === "raw" || points.length <= 40;
   const empty = loaded.every((query) => query.isSuccess) && !points.some((item) => at(item) >= LEFT - 1 && at(item) <= right + 1);
   const period = PERIODS.find((item) => isPeriod(view, item.days, limits));
@@ -297,6 +408,18 @@ export function HealthChart({
             </li>
           ))}
         </ul>
+        {history.zones.length > 0 && (
+          <ul className="health-legend" aria-label="Цвета выше порога">
+            <li>
+              <i className="health-zone--yellow" aria-hidden="true" />
+              Повышенное
+            </li>
+            <li>
+              <i className="health-zone--red" aria-hidden="true" />
+              Высокое
+            </li>
+          </ul>
+        )}
       </div>
       <div
         ref={box}
@@ -315,7 +438,10 @@ export function HealthChart({
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}
-          onPointerCancel={(event) => pointers.current.delete(event.pointerId)}
+          onPointerCancel={(event) => {
+            pointers.current.delete(event.pointerId);
+            release();
+          }}
           onPointerLeave={(event) => event.pointerType === "mouse" && setPicked(null)}
         >
           <clipPath id={clip}>
@@ -339,7 +465,7 @@ export function HealthChart({
               return (
                 to > from && (
                   <g key={chunk.from ?? "all"}>
-                    <rect className="health-gap" x={from} y={TOP} width={to - from} height={bottom - TOP} />
+                    <rect className="health-gap" x={from} y={TOP} width={to - from} height={floor - TOP} />
                     {to - from > 90 && (
                       <text x={(from + to) / 2} y={(TOP + bottom) / 2} textAnchor="middle">
                         {loaded[index]?.isError ? "Не загрузилось" : "Загружаю…"}
@@ -357,8 +483,24 @@ export function HealthChart({
                 </text>
               ))}
           </g>
-          {history.thresholds.map((limit) => (
-            <g key={`${limit.line}-${limit.value}`} className={`health-line--${limit.line}`}>
+          {withPulse && (
+            <g>
+              <line className="health-grid" x1={0} x2={width} y1={bottom + 11} y2={bottom + 11} />
+              <text className="health-strip" x={0} y={bottom + 29}>
+                Пульс
+              </text>
+              {PULSE_TICKS.map((tick) => (
+                <g key={tick}>
+                  <line className="health-grid" x1={LEFT} x2={right} y1={pulseY(tick)} y2={pulseY(tick)} />
+                  <text x={LEFT - 6} y={pulseY(tick) + 4} textAnchor="end">
+                    {tick}
+                  </text>
+                </g>
+              ))}
+            </g>
+          )}
+          {dashes.map((limit) => (
+            <g key={`${limit.line}-${limit.value}`} className={history.zones.length > 0 ? "health-zone--yellow" : `health-line--${limit.line}`}>
               <line className="health-limit" x1={LEFT} x2={right} y1={y(limit.value)} y2={y(limit.value)} />
               <text x={right + 5} y={y(limit.value) + 4}>
                 {number(limit.value, Number.isInteger(limit.value) ? 0 : 1)}
@@ -366,37 +508,9 @@ export function HealthChart({
             </g>
           ))}
           <g clipPath={`url(#${clip})`}>
-            {picked && <line className="health-cursor" x1={at(picked)} x2={at(picked)} y1={TOP} y2={bottom} />}
-            {lines.map((line) => (
-              <g key={line.key} className={`health-line--${line.key}`}>
-                {runs(line.key).map((run, index) => (
-                  <g key={index}>
-                    {(bucket === "week" || bucket === "month") && line.key !== "other" && (
-                      <polygon
-                        className="health-band"
-                        points={[
-                          ...run.map((item) => `${at(item)},${y(item.values[line.key].max)}`),
-                          ...[...run].reverse().map((item) => `${at(item)},${y(item.values[line.key].min)}`),
-                        ].join(" ")}
-                      />
-                    )}
-                    {line.key !== "other" && (
-                      <polyline className="health-stroke" points={run.map((item) => `${at(item)},${y(item.values[line.key].avg)}`).join(" ")} />
-                    )}
-                    {(dots || line.key === "other" || run.length === 1) &&
-                      run.map((item) => (
-                        <circle
-                          key={item.reading?.id ?? item.at}
-                          className="health-dot"
-                          cx={at(item)}
-                          cy={y(item.values[line.key].avg)}
-                          r={item === picked ? 6 : 4}
-                        />
-                      ))}
-                  </g>
-                ))}
-              </g>
-            ))}
+            {picked && <line className="health-cursor" x1={at(picked)} x2={at(picked)} y1={TOP} y2={floor} />}
+            {lines.map((line) => trace(line, y))}
+            {withPulse && trace(PULSE, pulseY)}
           </g>
           {empty && (
             <text className="health-empty" x={(LEFT + right) / 2} y={(TOP + bottom) / 2} textAnchor="middle">
@@ -454,16 +568,37 @@ export function HealthChart({
   );
 }
 
+/** A heart around the origin, about as large as a dot. */
+const HEART = "M0 6C-9 0-7-7-3-6-1.2-5.6-.3-4.4 0-3.4.3-4.4 1.2-5.6 3-6 7-7 9 0 0 6Z";
+
+/** The paint of a line that changes its colour at the exact height of a zone. */
+function ZonePaint({ id, zones, y, top, bottom }: { id: string; zones: LineZone[]; y: (value: number) => number; top: number; bottom: number }) {
+  // Half a unit lower, so a value equal to the border has the colour of its dot.
+  const starts = zones.map((zone) => Math.min(1, Math.max(0, (bottom - y(zone.from - 0.5)) / (bottom - top))));
+  const colours = ["var(--health-line)", ...zones.map((zone) => `var(--health-${zone.zone})`)];
+  return (
+    <linearGradient id={id} gradientUnits="userSpaceOnUse" x1={0} x2={0} y1={bottom} y2={top}>
+      {colours.map((stopColor, index) => (
+        <Fragment key={index}>
+          <stop offset={starts[index - 1] ?? 0} style={{ stopColor }} />
+          <stop offset={starts[index] ?? 1} style={{ stopColor }} />
+        </Fragment>
+      ))}
+    </linearGradient>
+  );
+}
+
 /** What is drawn, while nothing is pointed at. */
-function hint({ thresholds }: HealthSeries, bucket: HealthBucket, wide: boolean): string {
-  const limits = thresholds.length > 0 ? ", пунктир — порог для неё" : "";
+function hint({ thresholds, zones }: HealthSeries, bucket: HealthBucket, wide: boolean): string {
+  const coloured = zones.length > 0;
+  const limits = coloured ? ", выше пунктира — повышенное" : thresholds.length > 0 ? ", пунктир — порог для неё" : "";
   const what = {
-    raw: `Точка — один замер${thresholds.length > 0 ? ", пунктир — порог для линии того же цвета" : ""}.`,
+    raw: `Точка — один замер${coloured ? limits : thresholds.length > 0 ? ", пунктир — порог для линии того же цвета" : ""}.`,
     day: `Линия — среднее за день${limits}.`,
     week: "Линия — среднее за неделю, полоса — от минимума до максимума.",
     month: "Линия — среднее за месяц, полоса — от минимума до максимума.",
   }[bucket];
-  return `${what} ${wide ? "Тяните график мышью." : "Листайте пальцем, масштаб — двумя."}`;
+  return `${what} ${wide ? "Тяните график мышью." : "Задержите палец и ведите — покажу замеры."}`;
 }
 
 /** The value under the finger in words. */
@@ -487,9 +622,10 @@ function Picked({ metric, point, bucket }: { metric: HealthMetric; point: Health
     );
   }
   const names = { raw: "", day: dateLabel(date), week: `Неделя с ${dateLabel(date)}`, month: date.toLocaleDateString("ru-RU", { month: "long", year: "numeric" }).replace(" г.", "") };
+  const shown = metric === "pressure" ? [...LINES.pressure, PULSE] : LINES[metric];
   return (
     <>
-      {LINES[metric]
+      {shown
         .filter((line) => point.values[line.key])
         .map((line) => {
           const { avg, min, max, count } = point.values[line.key];

@@ -1,4 +1,4 @@
-import type { HealthBucket, HealthMetric, HealthPoint } from "../../api/client";
+import type { HealthBucket, HealthMetric, HealthPoint, HealthSeries } from "../../api/client";
 import { LINES, startOfDay } from "./format";
 
 /** Geometry and loading of the chart: pure functions of the visible period. */
@@ -147,7 +147,8 @@ const BASE: Record<Exclude<HealthMetric, "weight">, Scale> = {
  * and grows only when a reading does not fit.
  */
 export function scaleOf(metric: HealthMetric, points: HealthPoint[]): Scale {
-  const stats = points.flatMap((point) => Object.values(point.values));
+  // The points of the pressure carry the pulse too: it has an axis of its own.
+  const stats = points.flatMap((point) => LINES[metric].flatMap(({ key }) => point.values[key] ?? []));
   const low = Math.min(...stats.map((stat) => stat.min));
   const high = Math.max(...stats.map((stat) => stat.max));
   if (metric === "weight") {
@@ -177,6 +178,11 @@ export function scaleOf(metric: HealthMetric, points: HealthPoint[]): Scale {
 export function ticksOf(scale: Scale): number[] {
   return Array.from({ length: Math.floor((scale.max - scale.min) / scale.step + 1e-9) + 1 }, (_, index) => scale.min + index * scale.step);
 }
+
+export type LineZone = HealthSeries["zones"][number];
+
+/** The zone of a value as it is shown, rounded; undefined below all of them. */
+export const zoneAt = (zones: LineZone[], value: number) => zones.filter((zone) => Math.round(value) >= zone.from).pop()?.zone;
 
 /** The point nearest to a moment, no farther than `reach`. */
 export function nearestPoint(points: HealthPoint[], bucket: HealthBucket, at: number, reach: number, now: number): HealthPoint | null {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { HealthPoint } from "../../api/client";
-import { bucketOf, chunksOf, clampView, DAY, isPeriod, limitsOf, MIN_SPAN, monthRows, nearestPoint, panView, scaleOf, ticksOf, zoomView } from "./chart";
+import { bucketOf, chunksOf, clampView, DAY, isPeriod, limitsOf, MIN_SPAN, monthRows, nearestPoint, panView, scaleOf, ticksOf, zoneAt, zoomView } from "./chart";
 
 const now = new Date("2026-12-27T14:00:00+03:00");
 const limits = limitsOf("2024-01-10T09:00:00+03:00", now);
@@ -77,6 +77,7 @@ describe("the value axis", () => {
   it("is constant and grows only for a value that does not fit", () => {
     expect(scaleOf("pressure", [point("2026-12-01", { systolic: [140, 9] })])).toEqual({ min: 60, max: 160, step: 20 });
     expect(scaleOf("pressure", [point("2026-12-01", { systolic: [205, 9] })])).toEqual({ min: 60, max: 220, step: 40 });
+    expect(scaleOf("pressure", [point("2026-12-01", { systolic: [140, 9], pulse: [45, 9] })])).toEqual({ min: 60, max: 160, step: 20 });
     expect(scaleOf("glucose", [])).toEqual({ min: 3, max: 11, step: 2 });
     const weight = scaleOf("weight", [point("2026-12-01", { weight: [78.4, 1] })]);
     expect(weight.min).toBeLessThan(78.4);
@@ -124,4 +125,12 @@ describe("months", () => {
     expect(rows[0].changes).toEqual([-0.2, undefined]);
     expect(rows[0].averages).toEqual([5.8, 7.4]);
   });
+});
+
+it("colours a value as it is shown", () => {
+  const zones = [
+    { line: "systolic", from: 140, zone: "yellow" as const },
+    { line: "systolic", from: 160, zone: "red" as const },
+  ];
+  expect([139.4, 139.5, 159, 160].map((value) => zoneAt(zones, value))).toEqual([undefined, "yellow", "yellow", "red"]);
 });

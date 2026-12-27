@@ -244,6 +244,12 @@ func TestSeriesAndSummary(t *testing.T) {
 	if len(months.Thresholds) != 2 || months.Thresholds[0].Value != 135 {
 		t.Errorf("thresholds: %+v", months.Thresholds)
 	}
+	if pulse := december.Values["pulse"]; pulse == nil || pulse.Count != 3 || pulse.Avg != 70 {
+		t.Errorf("the pulse goes along with the pressure: %+v", pulse)
+	}
+	if len(months.Zones) != 4 || months.Zones[0].From != 140 {
+		t.Errorf("zones: %+v", months.Zones)
+	}
 	weeks := must[health.Series](t)(e.Series(ctx, e.owner, e.owner, health.SeriesQuery{Metric: health.MetricPulse, Bucket: health.BucketWeek, Timezone: zone}))
 	if got := weeks.Points[len(weeks.Points)-1]; got.At.Format(time.DateOnly) != "2026-12-21" || got.Count != 2 {
 		t.Errorf("last week: %+v", got)

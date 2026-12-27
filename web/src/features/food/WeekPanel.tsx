@@ -72,7 +72,7 @@ function balanceItems(summary: FoodPlanSummary): Array<{ label: string; value: n
 }
 
 /** Height / width of the photos in the header. */
-const COLLAGE_RATIO = 0.62;
+const COLLAGE_RATIO = 0.51;
 
 type RebuildBalance = "" | "fiber" | "protein" | "light";
 
@@ -684,8 +684,8 @@ export function WeekPanel({
   // The photos of the day fill the header; their names stand in the list below.
   const dishes = dayDishes(entries, shownDay ?? today);
   // Beside the side menu the list with its thumbnails is in sight at once.
-  const plain = useMedia(WIDE_QUERY) && dishes.length > 0;
-  const collage = !plain && dishes.some((entry) => !isPhotoPlaceholder(entry.photo));
+  const wide = useMedia(WIDE_QUERY);
+  const collage = !wide && dishes.some((entry) => !isPhotoPlaceholder(entry.photo));
   const liveJob = jobQuery.data?.status === "running" ? jobQuery.data : trackedJob?.status === "running" ? trackedJob : null;
   const generatingMode = liveJob?.mode ?? generateMode ?? (generate.isPending ? entries.length > 0 ? "all" : "empty" : null);
   const generating = generatingMode !== null || liveJob !== null;
@@ -807,14 +807,15 @@ export function WeekPanel({
         <div className="food-week__main" hidden={swapped !== undefined}>
         <FoodFrame
           title={weekRangeLabel(shownWeek)}
+          shortTitle={weekRangeLabel(shownWeek)}
           right={pager}
-          pinned={dayStrip}
-          heroTitle={plan.isSuccess && !collage && !plain ? hero.title : undefined}
-          heroText={plan.isSuccess && !collage && !plain ? hero.text : undefined}
+          lead={dayStrip}
+          heroTitle={plan.isSuccess && !collage ? hero.title : undefined}
+          heroText={plan.isSuccess && !collage ? hero.text : undefined}
           actions={actions}
           cover={collage ? COLLAGE_RATIO : undefined}
           fold={collage}
-          visual={collage ? <DayCollage entries={dishes} ratio={COLLAGE_RATIO} onOpen={openEntry} /> : plain ? null : kubi}
+          visual={collage ? <DayCollage entries={dishes} ratio={COLLAGE_RATIO} onOpen={openEntry} /> : kubi}
           notices={
             <>
             {generating && (

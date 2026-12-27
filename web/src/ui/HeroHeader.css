@@ -93,25 +93,6 @@ html[data-theme="dark"] .kb-above .cv-section-tabs .cv-segmented {
   top: 4px;
 }
 
-.kb-hero-wrap--pinned > .kb-strip {
-  position: relative;
-  top: 0;
-  height: 50px;
-}
-
-.kb-hero-wrap > .kb-pin {
-  position: sticky;
-  top: var(--safe-top);
-  z-index: 45;
-  padding: 8px 20px;
-  background: var(--kb-head);
-  color: var(--kb-ink);
-}
-
-.kb-hero-wrap--pinned.kb-hero-wrap--cover .kb-hero {
-  padding-top: 0;
-}
-
 .kb-strip__title {
   flex: 1;
   min-width: 0;

@@ -465,10 +465,12 @@ export interface FillPipsProps {
   total: number;
   /** Accessible stem, e.g. «Продуктов дома» — rendered as «N из M». */
   label: string;
+  /** Says on the screen what is counted. */
+  prefix?: string;
 }
 
 /** «N из M» as small filled squares, with the accessible text beside it. */
-export function FillPips({ have, total, label }: FillPipsProps) {
+export function FillPips({ have, total, label, prefix }: FillPipsProps) {
   const safeTotal = Math.max(0, total);
   const safeHave = Math.min(safeTotal, Math.max(0, have));
   const count = `${numberFormat.format(safeHave)} из ${numberFormat.format(safeTotal)}`;
@@ -476,7 +478,7 @@ export function FillPips({ have, total, label }: FillPipsProps) {
   const squares = safeTotal <= MAX_PIPS ? safeTotal : 0;
   return (
     <span className="kb-pips" role="img" aria-label={`${label}: ${count}`}>
-      <span aria-hidden="true">{count}</span>
+      <span aria-hidden="true">{prefix ? `${prefix} ${count}` : count}</span>
       <span className="kb-pips__row" aria-hidden="true">
         {Array.from({ length: squares }, (_, i) => (
           <i key={i} className={i < safeHave ? "kb-pips__pip kb-pips__pip--on" : "kb-pips__pip"} />

@@ -1,10 +1,12 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { openSectionTab, SectionTabs, useSectionTab } from "../../ui/SectionTabs";
+import { CRAFT_TABS, type CraftTab } from "./tabs";
+import { useId, useRef, useState } from "react";
 
 import type { CraftItem, CraftStockEntry } from "../../api/client";
 import { describeApiError } from "../../api/errors";
 import { useHost } from "../../host/HostContext";
-import { setQueryParam, usePageTitle, useQueryParam } from "../../router/router";
-import { Button, EmptyState, Notice, Segmented, SelectField, Switch } from "../../ui/controls";
+import { usePageTitle } from "../../router/router";
+import { Button, EmptyState, Notice, SelectField, Switch } from "../../ui/controls";
 import { useFabAction, useRegisterVoiceFab } from "../../ui/fabs";
 import { HeroButton, HeroHeader } from "../../ui/HeroHeader";
 import { IconPlus, IconSliders } from "../../ui/icons";
@@ -27,18 +29,6 @@ import { WarehouseSettings } from "./WarehouseSettings";
 import "../../ui/rows.css";
 import "./craft.css";
 
-type Tab = "inventory" | "purchases" | "projects" | "catalog";
-
-function tabOf(value: string | null): Tab | null {
-  return value === "inventory" || value === "purchases" || value === "projects" || value === "catalog" ? value : null;
-}
-
-const TABS: ReadonlyArray<{ value: Tab; label: string }> = [
-  { value: "inventory", label: "Запасы" },
-  { value: "purchases", label: "Закупки" },
-  { value: "projects", label: "Проекты" },
-  { value: "catalog", label: "Каталог" },
-];
 
 /** Shows the filters; while one is applied they stay open. */
 function FilterToggle({ open, disabled, onToggle }: { open: boolean; disabled: boolean; onToggle: () => void }) {
@@ -422,17 +412,9 @@ function CatalogPanel({ workspaceId }: { workspaceId: string }) {
  * space.
  */
 export default function CraftScreen() {
-  const hinted = useQueryParam("tab");
-  const [tab, setTab] = useState<Tab>(() => tabOf(hinted) ?? "inventory");
-  usePageTitle("Склад");
-
   // The assistant cards open a tab through `/craft?tab=…`.
-  useEffect(() => {
-    const next = tabOf(hinted);
-    if (next) {
-      setTab(next);
-    }
-  }, [hinted]);
+  const tab = useSectionTab(CRAFT_TABS);
+  usePageTitle("Склад");
 
   const space = useCurrentWorkspace("warehouse");
   const current = space.current;
@@ -448,9 +430,8 @@ export default function CraftScreen() {
   const hero = pickCraftHero(projects.data ?? []);
   const loaded = current !== null && current !== undefined && projects.isSuccess;
 
-  function openTab(next: Tab) {
-    setTab(next);
-    setQueryParam("tab", next === "inventory" ? null : next, true);
+  function openTab(next: CraftTab) {
+    openSectionTab(CRAFT_TABS, next);
   }
 
   function openHeroTarget() {
@@ -463,6 +444,7 @@ export default function CraftScreen() {
   return (
     <div className="page page--craft">
       <HeroHeader
+        above={<SectionTabs tabs={CRAFT_TABS} value={tab} onChange={openTab} />}
         title="Склад"
         shortTitle={loaded ? hero.title : "Склад"}
         heroTitle={loaded ? hero.title : undefined}
@@ -485,7 +467,6 @@ export default function CraftScreen() {
 
         {current && (
           <div ref={sheetRef} className="craft-sheet__body">
-            <Segmented label="Раздел" value={tab} options={TABS} onChange={openTab} />
             {tab === "inventory" && (
               <InventoryPanel key={current.id} workspaceId={current.id} />
             )}

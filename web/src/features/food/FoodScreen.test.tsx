@@ -1,9 +1,10 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { FoodMemberPrefs, FoodPlan, FoodPlanAlternative, FoodPlanEntry, FoodPrefs, FoodWriteoffPreview } from "../../api/client";
 import { makeFakeHost } from "../../test/fakeHost";
 import { renderWithHost } from "../../test/render";
+import { resetToastsForTests, ToastHost } from "../../ui/toasts";
 import {
   useClearFoodPlanSlot,
   useCookFoodPlanSlot,
@@ -288,6 +289,7 @@ function renderScreen() {
 beforeEach(() => {
   window.history.replaceState(null, "", "/app/food");
   vi.clearAllMocks();
+  resetToastsForTests();
   voiceHoisted.available = false;
   entrySeq = 0;
   prefsMock.mockReturnValue(castQuery(makePrefs()));
@@ -449,6 +451,9 @@ describe("FoodScreen week", () => {
         body: { recipe_id: "recipe-2", leftover_days: 2, version: 3 },
       }),
     );
+    // The answer to «did it change?».
+    render(<ToastHost />);
+    expect(await screen.findByText(/^Ужин, .*: «Щи»\.$/)).toBeInTheDocument();
   });
 
   it("shows ready-made alternatives as swipeable cards and swaps in one tap", async () => {
@@ -505,6 +510,42 @@ describe("FoodScreen week", () => {
     fireEvent.click(screen.getByRole("button", { name: "Назад" }));
     await waitFor(() => expect(screen.getByRole("button", { name: "Открыть рецепт: Ужин: Борщ" })).toBeInTheDocument());
     expect(screen.queryByRole("heading", { name: "Заменить: ужин" })).not.toBeInTheDocument();
+  });
+
+  it("opens a recipe of the replace list as its own screen and returns to the list", async () => {
+    planMock.mockReturnValue(castQuery(makePlan([makeEntry()])));
+    suggestMock.mockReturnValue(castMutation(vi.fn().mockResolvedValue({ entry: makeEntry(), items: [makeAlternative()] })));
+    renderScreen();
+
+    fireEvent.click(screen.getByRole("button", { name: "Действия: Борщ" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Заменить" }));
+    expect(screen.getByText("Сейчас: Борщ")).toBeInTheDocument();
+    // Neither tabs nor days: nothing here leads away from the replacement.
+    expect(screen.queryByRole("group", { name: "Раздел" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "Дни недели" })).not.toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("Поиск"), { target: { value: "щ" } });
+    fireEvent.change(screen.getByLabelText("Поиск"), { target: { value: "" } });
+    fireEvent.click(await screen.findByRole("button", { name: "Открыть рецепт: Щи" }));
+    expect(screen.queryByRole("heading", { name: "Заменить: ужин" })).not.toBeInTheDocument();
+    expect(window.location.search).toBe(`?replace=${TODAY}.dinner&view=recipe-2`);
+
+    fireEvent.click(screen.getByRole("button", { name: "Назад" }));
+    expect(await screen.findByRole("heading", { name: "Заменить: ужин" })).toBeInTheDocument();
+    expect(window.location.search).toBe(`?replace=${TODAY}.dinner`);
+    expect(screen.getByRole("button", { name: "Выбрать: Щи" })).toBeInTheDocument();
+  });
+
+  it("asks which meal of the shown day the «+» fills", async () => {
+    planMock.mockReturnValue(castQuery(makePlan([makeEntry()])));
+    suggestMock.mockReturnValue(castMutation(vi.fn().mockResolvedValue({ entry: null, items: [] })));
+    renderScreen();
+
+    fireEvent.click(screen.getByRole("button", { name: "Добавить блюдо в план" }));
+    // A filled meal says that its dish goes away.
+    expect(await screen.findByRole("button", { name: /^Ужин/ })).toHaveTextContent("Заменит: Борщ");
+    fireEvent.click(screen.getByRole("button", { name: /^Завтрак/ }));
+    expect(await screen.findByRole("heading", { name: "Добавить: завтрак" })).toBeInTheDocument();
   });
 
   it("places a snack on demand from the day's snack button", async () => {

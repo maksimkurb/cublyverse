@@ -112,6 +112,7 @@ function Overview({
   return (
     <>
       <HeroHeader
+        above={tabs}
         title="Списки дел"
         shortTitle={loaded ? hero.title : "Списки дел"}
         heroTitle={loaded ? hero.title : undefined}
@@ -123,7 +124,6 @@ function Overview({
           ) : undefined
         }
       >
-        {tabs}
         {children}
         {loaded && lists.length === 0 && (
           <EmptyState title="Назовите первый список">

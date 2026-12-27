@@ -40,17 +40,57 @@
   place-items: center;
 }
 
-.cv-nav__item[aria-current="page"] {
+.cv-nav__item[aria-current] {
   color: var(--kb-at);
   font-weight: 700;
 }
 
-.cv-nav__item[aria-current="page"] .cv-nav__icon {
+.cv-nav__item[aria-current] .cv-nav__icon {
   background: var(--kb-head);
   color: var(--kb-ink);
 }
 
+/* The tabs of the open section: in the page on a phone, in the side menu on a wide screen. */
+.cv-nav__tabs {
+  display: none;
+}
+
 @media (min-width: 860px) {
+  /* On a big screen the page and the ask bar stand in the middle of the main column. */
+  .cv-shell__main > .page {
+    width: 100%;
+    margin-inline: auto;
+  }
+
+  .cv-nav__tabs {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin: 0 0 8px;
+    padding-left: 48px;
+  }
+
+  .cv-nav__tab {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 0 12px;
+    border-radius: 12px;
+    color: var(--kb-ink);
+    font-size: 15px;
+    font-weight: 500;
+    text-decoration: none;
+  }
+
+  .cv-nav__tab:hover {
+    background: color-mix(in srgb, var(--kb-bg) 35%, transparent);
+  }
+
+  .cv-nav__tab[aria-current="page"] {
+    background: color-mix(in srgb, var(--kb-bg) 60%, transparent);
+    font-weight: 700;
+  }
+
   .cv-shell {
     grid-template-rows: calc(62px + var(--safe-top)) 1fr;
     background: var(--kb-head);
@@ -98,13 +138,13 @@
     width: 40px;
   }
 
-  .cv-nav__item[aria-current="page"] {
+  .cv-nav__item[aria-current] {
     background: var(--kb-bg);
     color: var(--kb-at);
     font-weight: 700;
   }
 
-  .cv-nav__item[aria-current="page"] .cv-nav__icon {
+  .cv-nav__item[aria-current] .cv-nav__icon {
     background: transparent;
   }
 
@@ -115,16 +155,5 @@
   /* The sheet reaches the ask bar: no strip of the shell colour under it. */
   .cv-shell__main:has(.kb-sheet) {
     padding-bottom: var(--kb-ask-h);
-  }
-}
-
-@media (min-width: 1100px) {
-  .cv-shell {
-    --kb-side: 340px;
-    grid-template-columns: var(--kb-side) minmax(0, 1fr);
-  }
-
-  .cv-shell__main {
-    background: var(--kb-bg);
   }
 }

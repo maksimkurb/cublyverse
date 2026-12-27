@@ -8,7 +8,9 @@ import type {
 import { describeApiError } from "../../api/errors";
 import { useHost } from "../../host/HostContext";
 import { Button, Checkbox, Notice, Sheet, Skeleton, TextField } from "../../ui/controls";
+import { navigate } from "../../router/router";
 import { pushToast } from "../../ui/toasts";
+import { slotParam } from "./slotParam";
 import {
   allergenLabel,
   cuisineLabel,
@@ -36,7 +38,7 @@ import {
   useSetFoodFeedback,
   useSetFoodPlanSlot,
 } from "./data";
-import { browserTimeZone, currentMonday, dayHeading, formatNum, leftoverLabel, mealLabel, mealsForDay, unsafeLabel, weekDays, zonedToday } from "./week";
+import { browserTimeZone, currentMonday, dayHeading, dayMonthLabel, formatNum, leftoverLabel, mealLabel, mealsForDay, unsafeLabel, weekDays, zonedToday } from "./week";
 import { CookScreen } from "./CookScreen";
 import { cookStepMarks, splitAnnotated } from "./cook";
 import { OwnRecipeForm } from "./OwnRecipeForm";
@@ -233,6 +235,7 @@ function PlanDialog({
       };
       await setSlot.mutateAsync({ params: { path: { id: workspaceId, day, slot: meal } }, body });
       host.haptic("success");
+      pushToast(`${mealLabel(meal)}, ${dayMonthLabel(day)}: «${recipeTitle}».`);
       onClose();
     } catch (cause) {
       const conflict = asFoodConflict(cause);
@@ -538,6 +541,7 @@ export function RecipeCardContent({
   onClose,
   primaryCook = false,
   chooseLabel = null,
+  chooseBusy = false,
   onChoose = null,
   onTitle = null,
   frame = null,
@@ -551,10 +555,11 @@ export function RecipeCardContent({
   primaryCook?: boolean;
   /** Replacement flow: the primary button applies the dish instead of «В план». */
   chooseLabel?: string | null;
+  chooseBusy?: boolean;
   onChoose?: ((leftoverDays: number) => void) | null;
   onTitle?: ((title: string) => void) | null;
-  /** Full-screen route: the dish gets the coloured header with this «Назад». */
-  frame?: { back: ReactNode } | null;
+  /** Full screen: the dish gets the coloured header with this «Назад» and note. */
+  frame?: { back: ReactNode; note?: string | null } | null;
 }) {
   const host = useHost();
   const prefs = useFoodPrefs(workspaceId);
@@ -563,6 +568,9 @@ export function RecipeCardContent({
   const plan = useFoodPlan(workspaceId, week);
   const [currentId, setCurrentId] = useState(recipeId);
   const card = useFoodRecipe(workspaceId, currentId);
+  // Opened from a planned meal: the dish already has its place in the plan.
+  const replaceable =
+    planEntryFull?.status === "planned" ? { day: planEntryFull.day, slot: planEntryFull.slot as FoodMeal } : null;
   const [servings, setServings] = useState<number | null>(null);
   const [planning, setPlanning] = useState(false);
   const [cooking, setCooking] = useState(false);
@@ -942,7 +950,7 @@ export function RecipeCardContent({
             <div className={onChoose && chooseLabel ? "food-dock food-dock--choose" : "food-dock"}>
               {onChoose && chooseLabel ? (
                 <>
-                  <Button variant="primary" loading={setSlot.isPending} onClick={() => onChoose(0)}>
+                  <Button variant="primary" loading={chooseBusy} onClick={() => onChoose(0)}>
                     {chooseLabel}
                   </Button>
                   {[1, 2, 3].map((days) => (
@@ -950,12 +958,12 @@ export function RecipeCardContent({
                       key={days}
                       size="s"
                       className="food-dock__ahead"
-                      disabled={setSlot.isPending}
+                      disabled={chooseBusy}
                       aria-label={leftoverLabel(days)}
                       title={leftoverLabel(days)}
                       onClick={() => onChoose(days)}
                     >
-                      +{days}
+                      +{days} дн.
                     </Button>
                   ))}
                 </>
@@ -964,9 +972,15 @@ export function RecipeCardContent({
                   <Button variant="primary" block onClick={() => setCooking(true)}>
                     Готовить
                   </Button>
-                  <Button block onClick={() => setPlanning(true)}>
-                    В план
-                  </Button>
+                  {replaceable ? (
+                    <Button block onClick={() => navigate(`/food?replace=${slotParam(replaceable)}`)}>
+                      Заменить блюдо
+                    </Button>
+                  ) : (
+                    <Button block onClick={() => setPlanning(true)}>
+                      В план
+                    </Button>
+                  )}
                 </>
               ) : (
                 <>
@@ -1057,6 +1071,7 @@ export function RecipeCardContent({
       heroTitle={data.title}
       heroText={
         <>
+          {frame.note && <span className="food-recipeview__note">{frame.note}</span>}
           {time !== null && `${time} · `}
           {ratingLine(data)}
         </>

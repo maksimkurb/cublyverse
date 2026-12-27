@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { navigate } from "./router";
+import { navigate, navigateBack } from "./router";
 
 describe("navigate", () => {
   afterEach(() => {
@@ -25,6 +25,31 @@ describe("navigate", () => {
     navigate("/food");
 
     expect(scroll).not.toHaveBeenCalled();
+  });
+});
+
+describe("navigateBack", () => {
+  afterEach(() => {
+    window.history.replaceState(null, "", "/");
+    vi.restoreAllMocks();
+  });
+
+  it("goes back in the history when the screen was opened from that route", () => {
+    vi.spyOn(window, "scrollTo").mockImplementation(() => undefined);
+    const back = vi.spyOn(window.history, "back").mockImplementation(() => undefined);
+    window.history.replaceState(null, "", "/app/food");
+    navigate("/food/recipe/1");
+    navigateBack("/food");
+    expect(back).toHaveBeenCalledTimes(1);
+  });
+
+  it("navigates when the screen was opened by a link", () => {
+    vi.spyOn(window, "scrollTo").mockImplementation(() => undefined);
+    const back = vi.spyOn(window.history, "back").mockImplementation(() => undefined);
+    window.history.replaceState(null, "", "/app/food/recipe/1");
+    navigateBack("/food");
+    expect(back).not.toHaveBeenCalled();
+    expect(window.location.pathname).toBe("/app/food");
   });
 });
 

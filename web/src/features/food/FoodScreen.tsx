@@ -1,14 +1,15 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
+import type { FoodMeal } from "../../api/client";
 import { useOptionalUser } from "../../auth/AuthProvider";
 import { useHost } from "../../host/HostContext";
-import { navigate, setQueryParam, usePageTitle, useRoute } from "../../router/router";
-import { Segmented } from "../../ui/controls";
-import { useFabAction, useRegisterVoiceFab } from "../../ui/fabs";
+import { navigate, navigateBack, useQueryParam, usePageTitle, useRoute } from "../../router/router";
+import { openSectionTab, SectionTabs, useSectionTab } from "../../ui/SectionTabs";
+import { useRegisterVoiceFab } from "../../ui/fabs";
 import { IconSettings } from "../../ui/icons";
 import { useCurrentWorkspace } from "../workspaces/selection";
 import { SpaceState } from "../workspaces/SpaceBar";
-import { CatalogPanel } from "./CatalogPanel";
+import { CatalogPanel, type CatalogMemory } from "./CatalogPanel";
 import { FoodChrome, type FoodChromeValue } from "./chrome";
 import { useFoodPlan, useFoodPrefs, useMyFoodPrefs, useUpdateFoodPrefs } from "./data";
 import { useAnyVoiceAvailable } from "./livekit";
@@ -21,21 +22,11 @@ import { type FoodSettingsSection, SECTION_TITLES, SettingsPanel } from "./Setti
 import { ShoppingPanel } from "./ShoppingPanel";
 import { useFoodPresence, useFoodStream } from "./stream";
 import type { FoodPresenceMember } from "./stream";
-import { browserTimeZone, currentMonday, mondayOfISO } from "./week";
+import { browserTimeZone, currentMonday, dayMonthLabel, mealLabel, mondayOfISO } from "./week";
 import type { FoodVoiceScreen } from "./voice";
+import { FOOD_TABS, type FoodTab } from "./tabs";
 import { ActiveTimers } from "./timers";
 import { WeekPanel } from "./WeekPanel";
-
-export type FoodTab = "week" | "recipes" | "shopping" | "pantry";
-
-const TABS: ReadonlyArray<{ value: FoodTab; label: string }> = [
-  { value: "week", label: "Неделя" },
-  { value: "recipes", label: "Рецепты" },
-  { value: "shopping", label: "Купить" },
-  { value: "pantry", label: "Дома" },
-];
-
-const TAB_VALUES: readonly FoodTab[] = TABS.map((tab) => tab.value);
 
 /**
  * Week from a `?week=YYYY-MM-DD` deep link: any valid calendar day is
@@ -101,13 +92,19 @@ const TAB_VOICE_SCREEN: Record<FoodTab, FoodVoiceScreen> = {
  */
 export default function FoodScreen() {
   const query = new URLSearchParams(typeof window === "undefined" ? "" : window.location.search);
-  const initialTab = TAB_VALUES.find((value) => value === query.get("tab")) ?? "week";
   const initialShoppingWeek = shoppingWeekFromQuery(query.get("week"));
-  const [tab, setTab] = useState<FoodTab>(initialTab);
+  const tab = useSectionTab(FOOD_TABS);
+  // Choosing a dish for a slot: the ask bar has a second text field and speaks
+  // for the week, not for the slot, so it leaves.
+  const choosing = [useQueryParam("replace"), useQueryParam("swap")].some((value) => value !== null);
   // Week the user selected in the week panel (or from a deep link): the week
   // panel, the voice FAB and the shopping recipe actions all follow it; the
   // list itself stays one per workspace.
   const [panelWeek, setPanelWeek] = useState<string | null>(initialShoppingWeek);
+  // A recipe opens as its own route and unmounts the panels: what the user
+  // had chosen there waits here for the way back.
+  const [panelDay, setPanelDay] = useState<string | null>(null);
+  const catalogMemory = useRef<CatalogMemory | null>(null);
   const route = useRoute();
   usePageTitle("Покушать");
 
@@ -156,7 +153,8 @@ export default function FoodScreen() {
 
   const recipeDay = query.get("day");
   const recipeSlot = query.get("slot");
-  const plan = useFoodPlan(current?.id ?? "", current && recipeMatch ? week : null);
+  const recipeWeek = shoppingWeekFromQuery(recipeDay);
+  const plan = useFoodPlan(current?.id ?? "", current && recipeMatch ? (recipeWeek ?? week) : null);
   const recipeEntry =
     recipeMatch && recipeDay && recipeSlot
       ? (plan.data?.entries ?? []).find((entry) => entry.day === recipeDay && entry.slot === recipeSlot) ?? null
@@ -164,12 +162,11 @@ export default function FoodScreen() {
 
   function closeSubpage() {
     host.haptic("selection");
-    navigate("/food");
+    navigateBack("/food");
   }
 
   function changeTab(next: FoodTab) {
-    setTab(next);
-    setQueryParam("tab", next === "week" ? null : next, true);
+    openSectionTab(FOOD_TABS, next);
     window.scrollTo(0, 0);
   }
 
@@ -182,7 +179,7 @@ export default function FoodScreen() {
     recipeMatch !== null ? (recipeDay && recipeSlot ? "week" : "catalog") : TAB_VOICE_SCREEN[tab];
   const voiceWeek =
     recipeMatch !== null
-      ? (recipeDay ? mondayOfISO(recipeDay) : week)
+      ? (recipeWeek ?? week)
       : tab === "shopping"
         ? (panelWeek ?? initialShoppingWeek ?? week)
         : (panelWeek ?? week);
@@ -190,26 +187,14 @@ export default function FoodScreen() {
   // Every module registers its voice context; settings registers none, so
   // the shared voice button is hidden there.
   useRegisterVoiceFab(
-    current && settingsMatch === null
+    current && settingsMatch === null && !choosing
       ? { workspaceId: current.id, screen: voiceScreen, week: voiceWeek, available: voiceAvailable }
       : null,
   );
 
-  // The week tab has no inline add control: the FAB sends to the recipe
-  // catalogue, where a dish can be opened and put into the plan.
-  useFabAction(
-    !showOnboarding && recipeMatch === null && settingsMatch === null && tab === "week"
-      ? "Добавить блюдо в план"
-      : null,
-    () => changeTab("recipes"),
-  );
-
   const chrome: FoodChromeValue = {
-    tabs: (
-      <div className="food-tabs">
-        <Segmented label="Раздел" value={tab} options={TABS} onChange={changeTab} />
-      </div>
-    ),
+    title: FOOD_TABS.find((item) => item.value === tab)?.label ?? "Покушать",
+    tabs: <SectionTabs tabs={FOOD_TABS} value={tab} onChange={changeTab} />,
     tools: (
       <>
         <PresenceBar members={presence} selfId={self?.id ?? null} />
@@ -226,16 +211,16 @@ export default function FoodScreen() {
       <SpaceState app="food" space={space} />
 
       {current && showOnboarding && prefs.data && (
-        <Onboarding workspaceId={current.id} prefs={prefs.data} myPrefs={myPrefs.data ?? null} onDone={() => setTab("week")} />
+        <Onboarding workspaceId={current.id} prefs={prefs.data} myPrefs={myPrefs.data ?? null} onDone={() => changeTab("week")} />
       )}
 
       {current && !showOnboarding && recipeMatch !== null && (
         <RecipeView
-          framed
           key={recipeMatch}
           workspaceId={current.id}
           recipeId={recipeMatch}
           entry={recipeEntry}
+          note={recipeWeek && recipeDay && recipeSlot ? `${mealLabel(recipeSlot as FoodMeal)}, ${dayMonthLabel(recipeDay)}` : null}
           onClose={closeSubpage}
         />
       )}
@@ -247,9 +232,16 @@ export default function FoodScreen() {
       {current && !showOnboarding && recipeMatch === null && settingsMatch === null && (
         <FoodChrome.Provider value={chrome}>
           {tab === "week" && (
-            <WeekPanel key={current.id} workspaceId={current.id} initialWeek={panelWeek} onShownWeekChange={setPanelWeek} />
+            <WeekPanel
+              key={current.id}
+              workspaceId={current.id}
+              initialWeek={panelWeek}
+              onShownWeekChange={setPanelWeek}
+              initialDay={panelDay}
+              onDayChange={setPanelDay}
+            />
           )}
-          {tab === "recipes" && <CatalogPanel key={current.id} workspaceId={current.id} />}
+          {tab === "recipes" && <CatalogPanel key={current.id} workspaceId={current.id} memory={catalogMemory} />}
           {tab === "shopping" && (
             <ShoppingPanel key={current.id} workspaceId={current.id} initialWeek={panelWeek ?? undefined} week={panelWeek} />
           )}
@@ -257,7 +249,7 @@ export default function FoodScreen() {
         </FoodChrome.Provider>
       )}
 
-      {current && !showOnboarding && settingsMatch === null && <ReceiptFab workspaceId={current.id} />}
+      {current && !showOnboarding && settingsMatch === null && !choosing && <ReceiptFab workspaceId={current.id} />}
     </div>
   );
 }

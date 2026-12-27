@@ -430,7 +430,7 @@ async function openRecipeView(card: FoodRecipeCard) {
   panel.unmount();
   const host = makeFakeHost();
   renderWithHost(<RecipeView workspaceId="space-1" recipeId="recipe-1" onClose={() => {}} />, host);
-  await screen.findByText("Борщ");
+  await screen.findByRole("heading", { name: "Борщ" });
   return host;
 }
 

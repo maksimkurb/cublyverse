@@ -24,8 +24,12 @@ import {
 } from "./data";
 import { kubiReact } from "../../ui/kubi/motion";
 import { $api } from "../../api/query";
+import { closeNested, openNested, useQueryParam } from "../../router/router";
 import { CatalogPanel } from "./CatalogPanel";
-import { addDaysISO, dayHeading, formatNeed, mealLabel, MEAL_ORDER, unsafeLabel, weekDays } from "./week";
+import { NestedScreen } from "./NestedScreen";
+import { RecipeView } from "./RecipeView";
+import type { SlotTarget } from "./slotParam";
+import { addDaysISO, dayHeading, dayMonthLabel, formatNeed, mealLabel, MEAL_ORDER, unsafeLabel, weekDays } from "./week";
 
 /** How many planner candidates the replacement list starts from. */
 const REPLACE_CANDIDATES_LIMIT = 20;
@@ -37,6 +41,18 @@ function entryName(entry: FoodPlanEntry): string {
 
 interface CloseProps {
   onClose: () => void;
+}
+
+/** «Ужин, 27 дек.: «Щи»» — what the plan has now. */
+export function placedText(day: string, slot: FoodMeal, title: string | undefined): string {
+  const place = `${mealLabel(slot)}, ${dayMonthLabel(day)}`;
+  return title ? `${place}: «${title}».` : `${place}: блюдо поставлено.`;
+}
+
+/** Note of a recipe being chosen for a slot: what it replaces, or where it goes. */
+export function slotNote({ day, slot }: SlotTarget, instead?: string): string {
+  const place = `${mealLabel(slot).toLowerCase()}, ${dayMonthLabel(day)}`;
+  return instead ? `Вместо «${instead}» · ${place}` : `Добавить: ${place}`;
 }
 
 /* ---------- Replace ---------- */
@@ -54,16 +70,18 @@ export function ReplaceSearch({
   slot,
   entry,
   onClose,
-  onOpenRecipe,
-}: CloseProps & {
+}: {
   workspaceId: string;
   day: string;
   slot: FoodMeal;
   entry: FoodPlanEntry | undefined;
-  onOpenRecipe: (recipeId: string, choose: (recipeId: string, leftoverDays?: number) => void) => void;
+  /** `done`: the dish is in the plan. */
+  onClose: (done: boolean) => void;
 }) {
   const host = useHost();
-  useHostBackButton(onClose);
+  // The recipe opened from the list lies over it; the list keeps its state.
+  const viewing = useQueryParam("view");
+  useHostBackButton(() => onClose(false));
   const alternatives = useSuggestFoodAlternatives();
   const setSlot = useSetFoodPlanSlot();
   const [candidates, setCandidates] = useState<FoodPlanAlternative[] | null>(null);
@@ -96,7 +114,7 @@ export function ReplaceSearch({
     setBusyId(recipeId);
     setUnsafe(null);
     try {
-      await setSlot.mutateAsync({
+      const saved = await setSlot.mutateAsync({
         params: { path: { id: workspaceId, day, slot } },
         body: {
           recipe_id: recipeId,
@@ -107,16 +125,20 @@ export function ReplaceSearch({
         },
       });
       host.haptic("success");
-      onClose();
+      pushToast(placedText(day, slot, saved?.title));
+      onClose(true);
     } catch (cause) {
       const conflict = asFoodConflict(cause);
       if (conflict?.code === "unsafe_recipe") {
         host.haptic("warning");
+        if (viewing !== null) {
+          closeNested(["view"]); // The question stands over the list.
+        }
         setUnsafe({ recipeId, message: conflict.message ?? "Блюдо небезопасно для участника." });
       } else if (conflict?.code === "plan_changed") {
         host.haptic("error");
         await host.showAlert("План изменился: подгрузите неделю заново.");
-        onClose();
+        onClose(true);
       } else {
         host.haptic("error");
         await host.showAlert(`Не удалось ${entry ? "заменить" : "добавить"} блюдо: ${describeApiError(cause)}`);
@@ -127,18 +149,24 @@ export function ReplaceSearch({
   }
 
   return (
-    <div className="food-replace">
-      <header className="food-recipeview__head">
+    <>
+    <div className="kb-hero-wrap food-replace" hidden={viewing !== null}>
+      <header className={host.isTelegram ? "kb-strip" : "kb-strip kb-strip--back"}>
         {!host.isTelegram && (
-          <button type="button" className="cv-iconbtn" aria-label="Назад" onClick={onClose}>
+          <button type="button" className="cv-iconbtn kb-back" aria-label="Назад" onClick={() => onClose(false)}>
             <IconBack />
           </button>
         )}
-        <h2 className="food-recipeview__title">
+        <h2 className="kb-strip__title">
           {`${entry ? "Заменить" : "Добавить"}: ${mealLabel(slot).toLowerCase()}`}
         </h2>
       </header>
-      {unsafe ? (
+      <p className="food-replace__now">
+        <span>{dayHeading(day)}</span>
+        {entry && <span>Сейчас: {entry.title}</span>}
+      </p>
+      <div className="kb-sheet">
+      {unsafe && (
         <Notice tone="error" title="Блюдо небезопасно">
           <span>{unsafe.message} Всё равно поставить?</span>
           <span className="food-dialog__actions">
@@ -150,7 +178,8 @@ export function ReplaceSearch({
             </Button>
           </span>
         </Notice>
-      ) : (
+      )}
+      <div className="food-sheet" hidden={unsafe !== null}>
         <CatalogPanel
           workspaceId={workspaceId}
           choose={{
@@ -160,11 +189,26 @@ export function ReplaceSearch({
             busy: busyId !== null,
             onChoose: (recipeId) => void apply(recipeId, false, 0),
             onChooseAhead: (recipeId, days) => void apply(recipeId, false, days),
-            onOpen: (recipeId) => onOpenRecipe(recipeId, (chosen, days) => void apply(chosen, false, days ?? 0)),
+            onOpen: (recipeId) => openNested({ view: recipeId }),
           }}
         />
-      )}
+      </div>
+      </div>
     </div>
+    {viewing !== null && (
+      <NestedScreen key={viewing}>
+        <RecipeView
+          workspaceId={workspaceId}
+          recipeId={viewing}
+          note={slotNote({ day, slot }, entry?.title)}
+          chooseLabel={`Поставить на ${mealLabel(slot).toLowerCase()}`}
+          chooseBusy={busyId !== null}
+          onChoose={(chosen, days) => void apply(chosen, false, days)}
+          onClose={() => closeNested(["view"])}
+        />
+      </NestedScreen>
+    )}
+    </>
   );
 }
 

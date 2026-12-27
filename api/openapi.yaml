@@ -156,8 +156,8 @@ paths:
       summary: Update the current user's settings
       description: |
         Updates the settings a user may change themselves: the delivery mode of
-        reminders and the sections hidden from the menu. A missing field keeps
-        its value.
+        reminders, the sections hidden from the menu and the shape of the mascot.
+        A missing field keeps its value.
 
         A request authenticated with the browser cookie must send
         `Content-Type: application/json`. Together with `SameSite=Lax` this
@@ -7551,6 +7551,7 @@ components:
         - id
         - delivery_mode
         - disabled_modules
+        - mascot
         - created_at
         - bindings
       properties:
@@ -7578,6 +7579,14 @@ components:
             data, reminders and direct links keep working.
           items:
             $ref: "#/components/schemas/Module"
+        mascot:
+          type: string
+          nullable: true
+          enum: [cat, cube, bunny, bear, frog, chick, null]
+          description: |
+            The shape of the mascot Kubi the user chose. `null` for a new user
+            who has not chosen yet: the WebApp asks once before it opens.
+          example: cat
         created_at:
           type: string
           format: date-time
@@ -7677,6 +7686,20 @@ components:
           description: The full new list of hidden sections; an empty one shows all of them.
           items:
             $ref: "#/components/schemas/Module"
+        mascot:
+          $ref: "#/components/schemas/Mascot"
+
+    Mascot:
+      type: string
+      enum:
+        - cat
+        - cube
+        - bunny
+        - bear
+        - frog
+        - chick
+      description: The shape of the mascot Kubi.
+      example: cat
 
     Module:
       type: string

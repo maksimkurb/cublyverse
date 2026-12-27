@@ -88,8 +88,9 @@ cublyverse migrate status
 | 00058 | `00058_instagram_videos.sql` | Видео из Instagram: `instagram_videos` — уже загруженные в Telegram ролики (код поста и слайд, `file_id`, вид файла, готовая подпись), чтобы повторная ссылка отвечала без обращения к Instagram. Таблица общая для всех пользователей: только публичные посты, без сведений о том, кто просил. Down удаляет таблицу. |
 | 00059 | `00059_health.sql` | «Здоровье»: `health_profiles` (дата рождения, рост, отметка о болезнях), `health_readings` (замеры давления с пульсом, сахара и веса; обязательные поля каждого вида проверяет `CHECK`, `UNIQUE (user_id, client_id)` защищает от повтора запроса), `health_shares` (кому дневник открыт для чтения). Down удаляет таблицы. |
 | 00060 | `00060_user_disabled_modules.sql` | `users.disabled_modules text[] NOT NULL DEFAULT '{}'`: разделы, которые пользователь убрал из меню. Down удаляет колонку. |
+| 00061 | `00061_user_mascot.sql` | `users.mascot`: облик Куби; `NULL` — ещё не выбран, WebApp спросит при первом входе. Уже существующие пользователи получают `cat`. Down удаляет колонку. |
 
-Нумерация не переиспользуется: следующая миграция — `00061_<тема>.sql`.
+Нумерация не переиспользуется: следующая миграция — `00062_<тема>.sql`.
 `make check` сверяет, что каждый файл из `internal/store/migrations/*.sql`
 упомянут в этом документе.
 
@@ -155,6 +156,7 @@ cublyverse migrate status
 | `email`, `display_name` | `text` | последние полученные claims (могут быть `NULL`) |
 | `delivery_mode` | `text` | куда идут напоминания: `telegram`, `matrix`, `telegram_then_matrix` (по умолчанию) или `all` |
 | `disabled_modules` | `text[]` | разделы, скрытые из меню: `reminders`, `craft`, `food`, `health`; по умолчанию пусто |
+| `mascot` | `text` | облик Куби: `cat`, `cube`, `bunny`, `bear`, `frog`, `chick`; `NULL` — ещё не выбран |
 | `created_at`, `updated_at` | `timestamptz` | |
 
 Ограничение `UNIQUE (oidc_issuer, oidc_subject)` — ключ пользователя. Второй

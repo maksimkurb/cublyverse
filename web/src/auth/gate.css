@@ -66,3 +66,23 @@
     padding-top: 40px;
   }
 }
+
+/* The choice of a mascot has more to show than the other pages. */
+.cv-gate--choice .cv-gate__head {
+  flex: 1 0 auto;
+  padding-top: calc(48px + var(--safe-top));
+  padding-bottom: 24px;
+}
+
+.cv-gate--choice .cv-gate__sheet {
+  flex: none;
+}
+
+.cv-gate__choice {
+  margin-top: 18px;
+}
+
+.cv-gate__error {
+  margin-top: 14px;
+  color: var(--kb-bad);
+}

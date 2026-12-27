@@ -50,8 +50,8 @@ export interface paths {
         /**
          * Update the current user's settings
          * @description Updates the settings a user may change themselves: the delivery mode of
-         *     reminders and the sections hidden from the menu. A missing field keeps
-         *     its value.
+         *     reminders, the sections hidden from the menu and the shape of the mascot.
+         *     A missing field keeps its value.
          *
          *     A request authenticated with the browser cookie must send
          *     `Content-Type: application/json`. Together with `SameSite=Lax` this
@@ -4401,6 +4401,13 @@ export interface components {
              */
             disabled_modules: components["schemas"]["Module"][];
             /**
+             * @description The shape of the mascot Kubi the user chose. `null` for a new user
+             *     who has not chosen yet: the WebApp asks once before it opens.
+             * @example cat
+             * @enum {string|null}
+             */
+            mascot: "cat" | "cube" | "bunny" | "bear" | "frog" | "chick" | null;
+            /**
              * Format: date-time
              * @description When the user row was created.
              * @example 2026-01-15T09:30:00Z
@@ -4472,7 +4479,14 @@ export interface components {
             delivery_mode?: components["schemas"]["DeliveryMode"];
             /** @description The full new list of hidden sections; an empty one shows all of them. */
             disabled_modules?: components["schemas"]["Module"][];
+            mascot?: components["schemas"]["Mascot"];
         };
+        /**
+         * @description The shape of the mascot Kubi.
+         * @example cat
+         * @enum {string}
+         */
+        Mascot: "cat" | "cube" | "bunny" | "bear" | "frog" | "chick";
         /**
          * @description A section of the WebApp a user can hide from the menu.
          * @example craft

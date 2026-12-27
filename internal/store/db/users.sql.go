@@ -20,7 +20,7 @@ INSERT INTO users (
 ) VALUES (
     $1, $2, $3, $4
 )
-RETURNING id, oidc_issuer, oidc_subject, email, display_name, created_at, updated_at, delivery_mode, disabled_modules
+RETURNING id, oidc_issuer, oidc_subject, email, display_name, created_at, updated_at, delivery_mode, disabled_modules, mascot
 `
 
 type CreateUserParams struct {
@@ -48,12 +48,13 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, e
 		&i.UpdatedAt,
 		&i.DeliveryMode,
 		&i.DisabledModules,
+		&i.Mascot,
 	)
 	return i, err
 }
 
 const getUserByID = `-- name: GetUserByID :one
-SELECT id, oidc_issuer, oidc_subject, email, display_name, created_at, updated_at, delivery_mode, disabled_modules FROM users
+SELECT id, oidc_issuer, oidc_subject, email, display_name, created_at, updated_at, delivery_mode, disabled_modules, mascot FROM users
 WHERE id = $1
 `
 
@@ -70,12 +71,13 @@ func (q *Queries) GetUserByID(ctx context.Context, id pgtype.UUID) (User, error)
 		&i.UpdatedAt,
 		&i.DeliveryMode,
 		&i.DisabledModules,
+		&i.Mascot,
 	)
 	return i, err
 }
 
 const getUserByOIDC = `-- name: GetUserByOIDC :one
-SELECT id, oidc_issuer, oidc_subject, email, display_name, created_at, updated_at, delivery_mode, disabled_modules FROM users
+SELECT id, oidc_issuer, oidc_subject, email, display_name, created_at, updated_at, delivery_mode, disabled_modules, mascot FROM users
 WHERE oidc_issuer = $1 AND oidc_subject = $2
 `
 
@@ -97,6 +99,7 @@ func (q *Queries) GetUserByOIDC(ctx context.Context, arg GetUserByOIDCParams) (U
 		&i.UpdatedAt,
 		&i.DeliveryMode,
 		&i.DisabledModules,
+		&i.Mascot,
 	)
 	return i, err
 }
@@ -105,20 +108,27 @@ const updateUserSettings = `-- name: UpdateUserSettings :one
 UPDATE users
 SET delivery_mode    = COALESCE($1::text, delivery_mode),
     disabled_modules = COALESCE($2::text[], disabled_modules),
+    mascot           = COALESCE($3::text, mascot),
     updated_at       = now()
-WHERE id = $3
-RETURNING id, oidc_issuer, oidc_subject, email, display_name, created_at, updated_at, delivery_mode, disabled_modules
+WHERE id = $4
+RETURNING id, oidc_issuer, oidc_subject, email, display_name, created_at, updated_at, delivery_mode, disabled_modules, mascot
 `
 
 type UpdateUserSettingsParams struct {
 	DeliveryMode    *string     `json:"delivery_mode"`
 	DisabledModules []string    `json:"disabled_modules"`
+	Mascot          *string     `json:"mascot"`
 	ID              pgtype.UUID `json:"id"`
 }
 
 // A null argument keeps the setting.
 func (q *Queries) UpdateUserSettings(ctx context.Context, arg UpdateUserSettingsParams) (User, error) {
-	row := q.db.QueryRow(ctx, updateUserSettings, arg.DeliveryMode, arg.DisabledModules, arg.ID)
+	row := q.db.QueryRow(ctx, updateUserSettings,
+		arg.DeliveryMode,
+		arg.DisabledModules,
+		arg.Mascot,
+		arg.ID,
+	)
 	var i User
 	err := row.Scan(
 		&i.ID,
@@ -130,6 +140,7 @@ func (q *Queries) UpdateUserSettings(ctx context.Context, arg UpdateUserSettings
 		&i.UpdatedAt,
 		&i.DeliveryMode,
 		&i.DisabledModules,
+		&i.Mascot,
 	)
 	return i, err
 }
@@ -147,7 +158,7 @@ ON CONFLICT (oidc_issuer, oidc_subject) DO UPDATE
 SET email        = COALESCE(EXCLUDED.email, users.email),
     display_name = COALESCE(EXCLUDED.display_name, users.display_name),
     updated_at   = now()
-RETURNING id, oidc_issuer, oidc_subject, email, display_name, created_at, updated_at, delivery_mode, disabled_modules
+RETURNING id, oidc_issuer, oidc_subject, email, display_name, created_at, updated_at, delivery_mode, disabled_modules, mascot
 `
 
 type UpsertUserFromOIDCParams struct {
@@ -178,6 +189,7 @@ func (q *Queries) UpsertUserFromOIDC(ctx context.Context, arg UpsertUserFromOIDC
 		&i.UpdatedAt,
 		&i.DeliveryMode,
 		&i.DisabledModules,
+		&i.Mascot,
 	)
 	return i, err
 }

@@ -824,6 +824,7 @@ type User struct {
 	UpdatedAt       time.Time   `json:"updated_at"`
 	DeliveryMode    string      `json:"delivery_mode"`
 	DisabledModules []string    `json:"disabled_modules"`
+	Mascot          *string     `json:"mascot"`
 }
 
 type Workspace struct {

@@ -1,7 +1,11 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 
 import { HeroButton } from "../ui/HeroHeader";
 import { Kubi, type KubiMood } from "../ui/kubi/Kubi";
+import { MascotPicker } from "../ui/kubi/MascotPicker";
+import { DEFAULT_MASCOT } from "../ui/kubi/mascot";
+import { kubiReact } from "../ui/kubi/motion";
+import type { Mascot } from "../ui/kubi/voxels";
 import "./gate.css";
 
 /** The full-screen frame of every page shown before the app opens. */
@@ -28,6 +32,56 @@ function Gate({
         {title && <h1 className="cv-gate__title">{title}</h1>}
         <div className="cv-gate__text">{children}</div>
         {action && <div className="cv-gate__actions">{action}</div>}
+      </div>
+    </main>
+  );
+}
+
+/** Asked once, before the app opens for a new user: `Me.mascot` is still null. */
+export function MascotScreen({ onChoose }: { onChoose: (mascot: Mascot) => Promise<string | null> }) {
+  const [mascot, setChosen] = useState<Mascot>(DEFAULT_MASCOT);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function save() {
+    setSaving(true);
+    setError(null);
+    const problem = await onChoose(mascot);
+    // Without a problem the app replaces this screen.
+    if (problem !== null) {
+      setError(problem);
+      setSaving(false);
+    }
+  }
+
+  return (
+    <main className="cv-gate cv-gate--choice">
+      <div className="cv-gate__head">
+        <Kubi mascot={mascot} mood="glad" fill={1} size={150} />
+      </div>
+      <div className="cv-gate__sheet">
+        <h1 className="cv-gate__title">Как будет выглядеть ваш Куби?</h1>
+        <p className="cv-gate__text">Он живёт во всех разделах. Сменить облик можно в профиле.</p>
+        <div className="cv-gate__choice">
+          <MascotPicker
+            value={mascot}
+            disabled={saving}
+            onChange={(next) => {
+              setChosen(next);
+              kubiReact("spin");
+            }}
+          />
+        </div>
+        {error && (
+          <p className="cv-gate__error" role="alert">
+            {error}
+          </p>
+        )}
+        <div className="cv-gate__actions">
+          <HeroButton loading={saving} onClick={() => void save()}>
+            Готово
+          </HeroButton>
+        </div>
       </div>
     </main>
   );

@@ -12,6 +12,7 @@ const user: Me = {
   display_name: null,
   delivery_mode: "telegram_then_matrix",
   disabled_modules: [],
+  mascot: "cat",
   created_at: "2026-01-15T09:30:00Z",
   bindings: [],
 };
@@ -56,5 +57,17 @@ describe("ProfileScreen", () => {
 
     await waitFor(() => expect(updateUser).toHaveBeenCalledWith(updated));
     expect(patch).toHaveBeenCalledWith("/me", { body: { disabled_modules: ["craft"] } });
+  });
+
+  it("changes the shape of Kubi", async () => {
+    const updated = { ...user, mascot: "bear" as const };
+    const patch = vi.spyOn(api, "PATCH").mockResolvedValue({ data: updated, error: undefined, response: new Response() } as never);
+    renderWithHost(<ProfileScreen />);
+
+    expect(screen.getByRole("radio", { name: "Котик" })).toBeChecked();
+    fireEvent.click(screen.getByRole("radio", { name: "Мишка" }));
+
+    await waitFor(() => expect(updateUser).toHaveBeenCalledWith(updated));
+    expect(patch).toHaveBeenCalledWith("/me", { body: { mascot: "bear" } });
   });
 });

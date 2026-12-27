@@ -72,12 +72,18 @@ func (h *handlers) UpdateMe(ctx context.Context, request gen.UpdateMeRequestObje
 		}
 		settings.DisabledModules = &modules
 	}
+	if mascot := request.Body.Mascot; mascot != nil {
+		value := string(*mascot)
+		settings.Mascot = &value
+	}
 	profile, err := h.deps.Auth.UpdateSettings(ctx, session.PrincipalID, settings)
 	switch {
 	case errors.Is(err, auth.ErrUnknownDeliveryMode):
 		return gen.UpdateMe400JSONResponse(errorPayload(codeBadRequest, "Неизвестный способ доставки")), nil
 	case errors.Is(err, auth.ErrUnknownModule):
 		return gen.UpdateMe400JSONResponse(errorPayload(codeBadRequest, "Неизвестный раздел")), nil
+	case errors.Is(err, auth.ErrUnknownMascot):
+		return gen.UpdateMe400JSONResponse(errorPayload(codeBadRequest, "Неизвестный облик Куби")), nil
 	}
 	if err != nil {
 		return nil, err
@@ -176,6 +182,10 @@ func (h *handlers) meFromProfile(profile auth.Profile) gen.Me {
 			FoodVoice    bool `json:"food_voice"`
 			LivekitVoice bool `json:"livekit_voice"`
 		}{AssistantTts: h.deps.AssistantTTS, FoodVoice: h.deps.FoodVoice, LivekitVoice: h.deps.LiveKitVoice},
+	}
+	if mascot := profile.User.Mascot; mascot != nil {
+		value := gen.MeMascot(*mascot)
+		me.Mascot = &value
 	}
 	for _, module := range profile.User.DisabledModules {
 		me.DisabledModules = append(me.DisabledModules, gen.Module(module))

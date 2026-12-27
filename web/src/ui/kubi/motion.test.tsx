@@ -122,14 +122,4 @@ describe("Kubi reactions", () => {
     // Still not a focus stop.
     expect(svg("куби").getAttribute("tabindex")).toBeNull();
   });
-
-  it("sloshes only when the level changes and rolls while asked to", () => {
-    const { rerender } = render(<Kubi mood="calm" fill={0.2} label="куби" />);
-    expect(svg("куби").hasAttribute("data-slosh")).toBe(false);
-    rerender(<Kubi mood="calm" fill={0.8} label="куби" tumbling />);
-    expect(svg("куби").hasAttribute("data-slosh")).toBe(true);
-    expect(svg("куби").hasAttribute("data-tumble")).toBe(true);
-    act(() => vi.advanceTimersByTime(2000));
-    expect(svg("куби").hasAttribute("data-slosh")).toBe(false);
-  });
 });

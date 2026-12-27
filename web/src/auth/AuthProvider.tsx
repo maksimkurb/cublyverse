@@ -6,7 +6,9 @@ import { useHost } from "../host/HostContext";
 import type { HostBridge } from "../host/types";
 import { setSessionRefresher, setSessionToken, setUnauthorizedHandler } from "./session";
 import { signInWithTelegram } from "./telegram";
-import { LoginRequiredScreen, LinkRequiredScreen, SessionErrorScreen, SignInProgress } from "./screens";
+import { LoginRequiredScreen, LinkRequiredScreen, MascotScreen, SessionErrorScreen, SignInProgress } from "./screens";
+import { setMascot } from "../ui/kubi/mascot";
+import type { Mascot } from "../ui/kubi/voxels";
 
 /** Result of loading the browser profile. */
 export type MeResult =
@@ -18,6 +20,8 @@ export type MeResult =
 export interface AuthDeps {
   loadMe: () => Promise<MeResult>;
   signInTelegram: (initData: string) => Promise<Awaited<ReturnType<typeof signInWithTelegram>>>;
+  /** Stores the shape of Kubi; returns the new profile. */
+  chooseMascot: (mascot: Mascot) => Promise<MeResult>;
   logout: () => Promise<void>;
 }
 
@@ -35,6 +39,10 @@ export const defaultAuthDeps: AuthDeps = {
   },
   signInTelegram(initData) {
     return signInWithTelegram({ initData });
+  },
+  async chooseMascot(mascot) {
+    const { data, error, response } = await api.PATCH("/me", { body: { mascot } });
+    return data ? { kind: "ok", user: data } : { kind: "error", message: error?.message ?? `Сервер ответил ошибкой ${response.status}` };
   },
   async logout() {
     await api.POST("/auth/logout", { headers: { "Content-Type": "application/json" } });
@@ -205,6 +213,27 @@ export function AuthProvider({ children, deps = defaultAuthDeps }: AuthProviderP
     };
   }, [host, applyTelegramAuth]);
 
+  const mascot = state.kind === "ready" ? state.user.mascot : null;
+  useEffect(() => {
+    if (mascot) {
+      setMascot(mascot);
+    }
+  }, [mascot]);
+
+  const chooseMascot = useCallback(async (next: Mascot): Promise<string | null> => {
+    try {
+      const me = await depsRef.current.chooseMascot(next);
+      if (me.kind === "ok") {
+        setMascot(next);
+        setState((current) => (current.kind === "ready" ? { kind: "ready", user: me.user } : current));
+        return null;
+      }
+      return me.kind === "error" ? me.message : "Сессия закончилась. Откройте приложение заново.";
+    } catch (cause) {
+      return describeApiError(cause);
+    }
+  }, []);
+
   const updateUser = useCallback((user: Me) => {
     setState((current) => (current.kind === "ready" ? { kind: "ready", user } : current));
   }, []);
@@ -234,6 +263,9 @@ export function AuthProvider({ children, deps = defaultAuthDeps }: AuthProviderP
     case "error":
       return <SessionErrorScreen message={state.message} onRetry={() => window.location.reload()} />;
     case "ready":
+      if (state.user.mascot === null) {
+        return <MascotScreen onChoose={chooseMascot} />;
+      }
       return (
         <AuthContext.Provider
           value={{ user: state.user, host, updateUser, signOut }}

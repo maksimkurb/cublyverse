@@ -134,6 +134,20 @@ func TestOIDCLoginAndSessions(t *testing.T) {
 		t.Fatalf("after showing everything: %s", body)
 	}
 
+	// A new user has no mascot yet, which makes the WebApp ask for one.
+	if me.Mascot != nil {
+		t.Errorf("mascot of a new user = %q, want null", *me.Mascot)
+	}
+	resp, body = client.patchJSON("/api/v1/me", `{"mascot":"frog"}`, "")
+	requireStatus(t, resp, http.StatusOK, body)
+	resp, body = client.patchJSON("/api/v1/me", `{"mascot":"dragon"}`, "")
+	requireStatus(t, resp, http.StatusBadRequest, body)
+	resp, body = client.patchJSON("/api/v1/me", `{"delivery_mode":"all"}`, "")
+	requireStatus(t, resp, http.StatusOK, body)
+	if got := decodeJSON[meResponse](t, body).Mascot; got == nil || *got != "frog" {
+		t.Fatalf("mascot after other settings: %s", body)
+	}
+
 	// CSRF: a cookie session cannot send a form-encoded mutating request.
 	resp, body = client.do(http.MethodPost, app.baseURL+"/api/v1/tokens",
 		"name=csrf", "application/x-www-form-urlencoded", "")

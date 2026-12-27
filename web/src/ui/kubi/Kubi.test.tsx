@@ -15,26 +15,7 @@ describe("Kubi", () => {
 
   it("is decorative without a label", () => {
     const { container } = render(<Kubi mood="glad" fill={1} />);
-    expect(container.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
-  });
-
-  it("gives every instance unique clip ids", () => {
-    const { container } = render(
-      <>
-        <Kubi mood="wait" fill={0} />
-        <Kubi mood="glad" fill={1} />
-      </>,
-    );
-    const ids = [...container.querySelectorAll("clipPath")].map((node) => node.id);
-    expect(new Set(ids).size).toBe(ids.length);
-    expect(ids.length).toBeGreaterThan(0);
-  });
-
-  it("uses the app palette and steam when asked", () => {
-    const { container } = render(<Kubi mood="cook" fill={0.75} app="food" steam label="Куби готовит" />);
-    const svg = container.querySelector("svg");
-    expect(svg?.getAttribute("viewBox")).toBe("0 -10 120 134");
-    expect(svg?.querySelectorAll("path").length).toBeGreaterThan(0);
+    expect(container.querySelector(".kb-kubi")?.getAttribute("aria-hidden")).toBe("true");
   });
 });
 

@@ -41,6 +41,7 @@ RETURNING *;
 UPDATE users
 SET delivery_mode    = COALESCE(sqlc.narg(delivery_mode)::text, delivery_mode),
     disabled_modules = COALESCE(sqlc.narg(disabled_modules)::text[], disabled_modules),
+    mascot           = COALESCE(sqlc.narg(mascot)::text, mascot),
     updated_at       = now()
 WHERE id = sqlc.arg(id)
 RETURNING *;

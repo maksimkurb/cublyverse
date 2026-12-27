@@ -63,7 +63,13 @@ func newEnv(t *testing.T) env {
 	t.Helper()
 	ctx := context.Background()
 	log := &bytes.Buffer{}
-	logger := slog.New(slog.NewTextHandler(log, nil))
+	// No timestamps: tests look for readings in the log, and 19:35:06.325 holds «6.3».
+	logger := slog.New(slog.NewTextHandler(log, &slog.HandlerOptions{ReplaceAttr: func(_ []string, a slog.Attr) slog.Attr {
+		if a.Key == slog.TimeKey {
+			return slog.Attr{}
+		}
+		return a
+	}}))
 	databaseURL := testdb.StartMigrated(t)
 	if err := store.Migrate(ctx, databaseURL, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
 		t.Fatalf("migrate: %v", err)

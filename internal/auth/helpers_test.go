@@ -332,6 +332,7 @@ type meResponse struct {
 	DisplayName     string   `json:"display_name"`
 	DeliveryMode    string   `json:"delivery_mode"`
 	DisabledModules []string `json:"disabled_modules"`
+	Mascot          *string  `json:"mascot"`
 	CreatedAt       string   `json:"created_at"`
 	Bindings        []struct {
 		Platform       string `json:"platform"`

@@ -5,7 +5,10 @@
 // and the WebApp's own fonts, so a strict CSP needs just FontSource.
 package brandpage
 
-import "html/template"
+import (
+	_ "embed" // the picture of Kubi
+	"html/template"
+)
 
 // FontSource is the CSP font-src of the page: the fonts come from /app/fonts/.
 const FontSource = "'self'"
@@ -40,8 +43,11 @@ code{padding:.1rem .4rem;border-radius:6px;background:var(--fill);font:500 .9em 
 @media (min-width:640px){.head{flex:0 0 38vh}main{flex:1;padding-top:40px}}
 `
 
-// kubi is the winking mascot of web/src/ui/kubi/Kubi.tsx, fully filled.
-const kubi = `<svg aria-hidden="true" viewBox="0 6 120 118"><ellipse cx="60" cy="117" rx="52" ry="5" opacity=".12"/><clipPath id="s"><rect x="8" y="28.0" width="84" height="84" rx="20"/><rect x="9" y="27.2" width="84" height="84" rx="20"/><rect x="10" y="26.4" width="84" height="84" rx="20"/><rect x="11" y="25.6" width="84" height="84" rx="20"/><rect x="12" y="24.8" width="84" height="84" rx="20"/><rect x="13" y="24.0" width="84" height="84" rx="20"/><rect x="14" y="23.2" width="84" height="84" rx="20"/><rect x="15" y="22.4" width="84" height="84" rx="20"/><rect x="16" y="21.6" width="84" height="84" rx="20"/><rect x="17" y="20.8" width="84" height="84" rx="20"/><rect x="18" y="20.0" width="84" height="84" rx="20"/><rect x="19" y="19.2" width="84" height="84" rx="20"/><rect x="20" y="18.4" width="84" height="84" rx="20"/><rect x="21" y="17.6" width="84" height="84" rx="20"/><rect x="22" y="16.8" width="84" height="84" rx="20"/><rect x="23" y="16.0" width="84" height="84" rx="20"/><rect x="24" y="15.2" width="84" height="84" rx="20"/><rect x="25" y="14.4" width="84" height="84" rx="20"/><rect x="26" y="13.6" width="84" height="84" rx="20"/><rect x="27" y="12.8" width="84" height="84" rx="20"/><rect x="28" y="12.0" width="84" height="84" rx="20"/></clipPath><g clip-path="url(#s)"><path fill="#2a37b0" d="M0 0h124v124H0z"/><path fill="#8c99f5" d="M0-10h130V0L86 35H0z"/></g><rect x="8" y="28" width="84" height="84" rx="20" fill="#3f51e0"/><g fill="none" stroke="#fff" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"><path d="M58 65q8-9 16 0M36 82q14 13 28 0"/></g><ellipse cx="34" cy="63" rx="5.4" ry="7.2" fill="#fff"/><circle cx="36" cy="60" r="1.9" fill="#14163a"/></svg>`
+// kubi is the mascot of the WebApp (web/src/ui/kubi) in its default shape, the
+// cat, drawn once as SVG.
+//
+//go:embed kubi.svg
+var kubi string
 
 // Must parses a page. Body is trusted template source of the calling package;
 // the page data needs a Title field.

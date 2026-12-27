@@ -12,6 +12,10 @@ import { useRegisterVoiceFab } from "../ui/fabs";
 import { Button, Notice, SelectField, Switch } from "../ui/controls";
 import { HeroHeader } from "../ui/HeroHeader";
 import { Kubi } from "../ui/kubi/Kubi";
+import { MascotPicker } from "../ui/kubi/MascotPicker";
+import { DEFAULT_MASCOT } from "../ui/kubi/mascot";
+import { kubiReact } from "../ui/kubi/motion";
+import type { Mascot } from "../ui/kubi/voxels";
 
 import "../ui/rows.css";
 import "./profile.css";
@@ -112,6 +116,12 @@ export default function ProfileScreen() {
     void saveSettings({ disabled_modules: visible ? others : [...others, id as Module] });
   }
 
+  async function changeMascot(mascot: Mascot) {
+    host.haptic("selection");
+    await saveSettings({ mascot });
+    kubiReact("spin");
+  }
+
   async function logout() {
     setBusy(true);
     setError(null);
@@ -159,6 +169,13 @@ export default function ProfileScreen() {
             ))}
           </ul>
           <p className="profile-note">Выключенный раздел пропадёт из меню. Данные сохранятся, напоминания продолжат приходить.</p>
+        </section>
+
+        <section aria-label="Облик Куби">
+          <h2 className="kb-group">Как выглядит Куби</h2>
+          <div className="profile-field">
+            <MascotPicker app="profile" value={user.mascot ?? DEFAULT_MASCOT} disabled={busy} onChange={(mascot) => void changeMascot(mascot)} />
+          </div>
         </section>
 
         <section aria-label="Доставка напоминаний">

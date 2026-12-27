@@ -47,7 +47,7 @@ api/openapi.yaml ──┬─ oapi-codegen ───────→ internal/htt
 | Тег | Операции | Назначение |
 |---|---|---|
 | `system` | `GET /health` | версия и живость HTTP-процесса; без аутентификации. |
-| `identity` | `GET /me`, `PATCH /me` | профиль, привязки, способ доставки напоминаний (`delivery_mode`), скрытые из меню разделы (`disabled_modules`) и возможности сервера (`features.food_voice` — прежний HTTP-голос STT+агент, `features.livekit_voice` — LiveKit-голос, включая настроенный агент; адреса и ключи не отдаются). |
+| `identity` | `GET /me`, `PATCH /me` | профиль, привязки, способ доставки напоминаний (`delivery_mode`), скрытые из меню разделы (`disabled_modules`), облик Куби (`mascot`, `null` — ещё не выбран) и возможности сервера (`features.food_voice` — прежний HTTP-голос STT+агент, `features.livekit_voice` — LiveKit-голос, включая настроенный агент; адреса и ключи не отдаются). |
 | `auth` | `POST /auth/logout`, `POST /auth/telegram` | сессия браузера/Mini App; HTML-страницы входа живут вне спецификации. |
 | `reminders` | `GET/POST /reminders`, `GET/PUT/DELETE /reminders/{id}`, `POST /reminders/{id}/complete` | правила напоминаний и подтверждение активного срабатывания. |
 | `todo` | `GET/POST /todo-lists`, `GET /todo-lists/people`, `PATCH/DELETE /todo-lists/{id}`, `PUT /todo-lists/{id}/members`, `POST /todo-lists/{id}/leave`, `POST /todo-lists/{id}/clear-done`, `POST /todo-lists/{id}/items`, `PATCH/DELETE /todo-lists/{id}/items/{item_id}` | списки дел и люди, которым они открыты; только сессия. Управляет доступом и удаляет список только владелец. |

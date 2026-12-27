@@ -227,7 +227,9 @@ type User struct {
 	DeliveryMode string
 	// DisabledModules are the sections hidden from the menu.
 	DisabledModules []string
-	CreatedAt       time.Time
+	// Mascot is the shape of Kubi, nil until the user chose one.
+	Mascot    *string
+	CreatedAt time.Time
 }
 
 // Delivery modes of a user.
@@ -247,11 +249,18 @@ var Modules = []string{"reminders", "craft", "food", "health"}
 // ErrUnknownModule rejects a value outside Modules.
 var ErrUnknownModule = errors.New("unknown module")
 
+// Mascots are the shapes of Kubi a user can choose from.
+var Mascots = []string{"cat", "cube", "bunny", "bear", "frog", "chick"}
+
+// ErrUnknownMascot rejects a value outside Mascots.
+var ErrUnknownMascot = errors.New("unknown mascot")
+
 // Settings are the changes of a user's own settings; a nil field keeps its
 // value.
 type Settings struct {
 	DeliveryMode    *string
 	DisabledModules *[]string
+	Mascot          *string
 }
 
 // UpdateDeliveryMode stores where the user's reminders go.
@@ -261,7 +270,10 @@ func (s *Service) UpdateDeliveryMode(ctx context.Context, principalID, mode stri
 
 // UpdateSettings stores the given settings of the user.
 func (s *Service) UpdateSettings(ctx context.Context, principalID string, settings Settings) (Profile, error) {
-	params := db.UpdateUserSettingsParams{DeliveryMode: settings.DeliveryMode}
+	params := db.UpdateUserSettingsParams{DeliveryMode: settings.DeliveryMode, Mascot: settings.Mascot}
+	if settings.Mascot != nil && !slices.Contains(Mascots, *settings.Mascot) {
+		return Profile{}, ErrUnknownMascot
+	}
 	if mode := settings.DeliveryMode; mode != nil {
 		switch *mode {
 		case DeliveryTelegram, DeliveryMatrix, DeliveryTelegramThenMatrix, DeliveryAll:
@@ -496,6 +508,7 @@ func userFromRow(row db.User) User {
 		DisplayName:     row.DisplayName,
 		DeliveryMode:    row.DeliveryMode,
 		DisabledModules: row.DisabledModules,
+		Mascot:          row.Mascot,
 		CreatedAt:       row.CreatedAt,
 	}
 }

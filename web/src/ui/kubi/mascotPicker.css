@@ -1,0 +1,33 @@
+.kb-mascots {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  max-width: 440px;
+}
+
+.kb-mascot {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  /* Room for the ears of the bunny. */
+  padding: 22px 4px 10px;
+  border-radius: 18px;
+  background: var(--kb-fill);
+  color: var(--kb-ink);
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.kb-mascot:has(:checked) {
+  background: var(--kb-soft);
+  box-shadow: inset 0 0 0 3px var(--kb-a);
+}
+
+.kb-mascot:has(:focus-visible) {
+  outline: 3px solid var(--kb-a);
+  outline-offset: 2px;
+}

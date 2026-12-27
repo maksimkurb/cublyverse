@@ -501,6 +501,19 @@ ul {
   font-size: 14px;
 }
 
+/* Straight on the sheet of a section, as wide as its other content. */
+.kb-sheet > .cv-notice {
+  margin: 16px 20px 0;
+}
+
+/* A message with a retry button keeps them apart. */
+.cv-notice > span:has(> span + button) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: center;
+}
+
 .cv-notice--error {
   border-style: solid;
   border-color: var(--danger);
@@ -5837,9 +5850,22 @@ body {
 }
 
 /* Cooking timers outside cook mode and the alarm settings. */
-.food-timers {
-  border-radius: 12px;
-  margin-bottom: 12px;
+/* The timers above every tab of «Покушать»: cards on the white sheet. */
+.food-cook__active.food-timers {
+  --cook-line: var(--kb-line);
+  --cook-surface: var(--kb-fill);
+  --cook-ink: var(--kb-ink);
+  --cook-accent: var(--kb-a);
+  --cook-on-accent: #fff;
+  margin: 16px 20px 8px;
+}
+
+.food-timers .food-cook__tbtn {
+  --cook-surface: var(--kb-bg);
+}
+
+.food-timers .food-cook__fire {
+  background: var(--kb-soft);
 }
 
 .food-timers__settings,

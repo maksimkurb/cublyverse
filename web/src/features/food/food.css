@@ -145,9 +145,7 @@ html:root .kb-pin .food-day[aria-pressed="true"] {
   font-weight: 700;
 }
 
-.food-sheet .food-week > .food-week__generation,
-.food-sheet .food-week > .cv-notice,
-.food-sheet .food-week > .page__state {
+.food-sheet > :is(.food-week__generation, .cv-notice, .page__state) {
   margin: 8px 20px 0;
 }
 

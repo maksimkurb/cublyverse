@@ -26,6 +26,7 @@ import {
   createCookAudio,
   describeCookTimer,
   formatCountdown,
+  rungLabel,
   loadCookFont,
   parseCookTimers,
   remainingSeconds,
@@ -627,14 +628,14 @@ export function CookScreen({
                 return (
                   <li key={timer.id} className={timer.fired ? "food-cook__fire" : undefined}>
                     <span className="food-cook__tlabel">{timer.label}</span>
-                    <b className="food-cook__tleft">{timer.fired ? "Готов!" : formatCountdown(left)}</b>
+                    <b className="food-cook__tleft">{timer.fired ? rungLabel(timer.endsAt, now) : formatCountdown(left)}</b>
                     <button
                       type="button"
                       className="food-cook__tbtn"
-                      aria-label={timer.fired ? `Убрать таймер: ${timer.label}` : `Остановить таймер: ${timer.label}`}
+                      aria-label={timer.fired ? `Отключить таймер: ${timer.label}` : `Остановить таймер: ${timer.label}`}
                       onClick={() => stopTimer(timer)}
                     >
-                      {timer.fired ? "Убрать" : "Стоп"}
+                      {timer.fired ? "Отключить" : "Стоп"}
                     </button>
                   </li>
                 );

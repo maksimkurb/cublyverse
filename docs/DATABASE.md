@@ -89,6 +89,7 @@ cublyverse migrate status
 | 00059 | `00059_health.sql` | «Здоровье»: `health_profiles` (дата рождения, рост, отметка о болезнях), `health_readings` (замеры давления с пульсом, сахара и веса; обязательные поля каждого вида проверяет `CHECK`, `UNIQUE (user_id, client_id)` защищает от повтора запроса), `health_shares` (кому дневник открыт для чтения). Down удаляет таблицы. |
 | 00060 | `00060_user_disabled_modules.sql` | `users.disabled_modules text[] NOT NULL DEFAULT '{}'`: разделы, которые пользователь убрал из меню. Down удаляет колонку. |
 | 00061 | `00061_user_mascot.sql` | `users.mascot`: облик Куби; `NULL` — ещё не выбран, WebApp спросит при первом входе. Уже существующие пользователи получают `cat`. Down удаляет колонку. |
+| 00062 | `00062_food_timer_messages.sql` | «Покушать»: `food_timers.messages` — сообщения бота о таймере (JSON), чтобы после остановки убрать из них кнопку. Down удаляет колонку. |
 
 Нумерация не переиспользуется: следующая миграция — `00062_<тема>.sql`.
 `make check` сверяет, что каждый файл из `internal/store/migrations/*.sql`

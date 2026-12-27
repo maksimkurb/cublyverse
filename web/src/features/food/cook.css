@@ -267,37 +267,57 @@
 
 .food-cook__active {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
   margin: 0 12px;
   padding: 0;
   list-style: none;
 }
 
+/* One timer: its name over the time left, the button beside both. */
 .food-cook__active li {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 12px;
   align-items: center;
-  gap: 8px;
-  padding: 8px 8px 8px 12px;
+  padding: 10px 10px 10px 16px;
   border: 1.5px solid var(--cook-line);
-  border-radius: 16px;
+  border-radius: 18px;
   background: var(--cook-surface);
 }
 
-.food-cook__fire {
+.food-cook__active .food-cook__fire {
   border-color: var(--cook-accent);
 }
 
 .food-cook__tlabel {
-  flex: 1;
+  display: -webkit-box;
   overflow: hidden;
   font-size: 14px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
 .food-cook__tleft {
   font-size: 20px;
+  line-height: 1.2;
   font-variant-numeric: tabular-nums;
+}
+
+.food-cook__fire .food-cook__tleft {
+  font-size: 16px;
+}
+
+.food-cook__active .food-cook__tbtn {
+  grid-area: 1 / 2 / span 2;
+}
+
+.food-cook__fire .food-cook__tbtn {
+  border-color: var(--cook-accent);
+  background: var(--cook-accent);
+  color: var(--cook-on-accent, #14163a);
 }
 
 .food-cook__tbtn {

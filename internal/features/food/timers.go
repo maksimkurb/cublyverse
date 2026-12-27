@@ -20,7 +20,6 @@ import (
 	"github.com/maksimkurb/cublyverse/internal/homeassistant"
 	"github.com/maksimkurb/cublyverse/internal/store/db"
 	"github.com/maksimkurb/cublyverse/internal/workspace"
-	unibot "github.com/maksimkurb/cublyverse/unibot"
 )
 
 const (
@@ -28,8 +27,6 @@ const (
 	MaxTimerSeconds = 24 * 3600
 	timerMaxLabel   = 120
 	timerMaxRunning = 20
-	// timerRungVisible is how long a rung timer stays in the list.
-	timerRungVisible = 15 * time.Minute
 	// timerStale bounds a late ring (after a downtime): older ones stay quiet.
 	timerStale = time.Hour
 	// timerKeep is how long finished timers are kept.
@@ -39,6 +36,9 @@ const (
 	// timerTick is how often the scheduler looks for due timers.
 	timerTick        = 2 * time.Second
 	timerRingTimeout = 30 * time.Second
+	// timerRingLimit is when a speaker is surely quiet by itself: a later
+	// dismissal must not stop what it plays by then.
+	timerRingLimit = 10 * time.Minute
 )
 
 // TimerPhones is the part of Home Assistant the timers use.
@@ -49,6 +49,8 @@ type TimerPhones interface {
 	Announce(ctx context.Context, entityIDs []string, message string) error
 	StartTimer(ctx context.Context, list, name string, duration time.Duration) (string, error)
 	StopTimer(ctx context.Context, list, timerID string) error
+	StopPlayer(ctx context.Context, entityID string) error
+	ClearAlarm(ctx context.Context, service, tag string) error
 	CancelledTimers(ctx context.Context, list string) ([]string, error)
 }
 
@@ -148,14 +150,12 @@ func (s *Service) announceStart(ctx context.Context, userID, workspaceID string,
 	text := fmt.Sprintf("%s — %s, с %s до %s", row.Label, describeTimer(int(row.Seconds)),
 		start.In(loc).Format("15:04"), row.EndsAt.In(loc).Format("15:04"))
 	s.inBackground(func(ctx context.Context) {
-		message := unibot.Message{Text: "⏳ Таймер запущен: " + text, HTML: "⏳ <b>Таймер запущен:</b> " + unibot.EscapeHTML(text)}
-		if _, err := s.delivery.Send(ctx, userID, message); err != nil {
-			slog.WarnContext(ctx, "send timer start message failed", slog.String("error", err.Error()))
-		}
+		s.sendTimerMessage(ctx, row, "⏳", "Таймер запущен", text, "Остановить")
 	})
 }
 
-// Timers lists the running and the freshly rung timers of the space.
+// Timers lists the running timers of the space and the rung ones until somebody
+// dismisses them.
 func (s *Service) Timers(ctx context.Context, userID, workspaceID string) ([]Timer, error) {
 	if _, err := s.Space(ctx, userID, workspaceID); err != nil {
 		return nil, err
@@ -164,7 +164,7 @@ func (s *Service) Timers(ctx context.Context, userID, workspaceID string) ([]Tim
 	if err != nil {
 		return nil, workspace.ErrNotFound
 	}
-	rows, err := s.st.Queries().ListFoodTimers(ctx, db.ListFoodTimersParams{WorkspaceID: ws, FiredSince: s.now().Add(-timerRungVisible)})
+	rows, err := s.st.Queries().ListFoodTimers(ctx, ws)
 	if err != nil {
 		return nil, fmt.Errorf("list timers: %w", err)
 	}
@@ -178,24 +178,63 @@ func (s *Service) Timers(ctx context.Context, userID, workspaceID string) ([]Tim
 // CancelTimer stops a running timer or dismisses a rung one. Cancelling twice
 // is not an error.
 func (s *Service) CancelTimer(ctx context.Context, userID, workspaceID, timerID string) error {
+	_, err := s.stopTimer(ctx, userID, workspaceID, timerID)
+	return err
+}
+
+// stopTimer reports whether this call stopped the timer.
+func (s *Service) stopTimer(ctx context.Context, userID, workspaceID, timerID string) (bool, error) {
 	if _, err := s.Space(ctx, userID, workspaceID); err != nil {
-		return err
+		return false, err
 	}
 	ws, err := workspace.ParseID(workspaceID)
 	if err != nil {
-		return workspace.ErrNotFound
+		return false, workspace.ErrNotFound
 	}
 	id, err := workspace.ParseID(timerID)
 	if err != nil {
-		return invalid("Такого таймера нет.")
+		return false, invalid("Такого таймера нет.")
 	}
-	speakerIDs, err := s.st.Queries().CancelFoodTimer(ctx, db.CancelFoodTimerParams{ID: id, WorkspaceID: ws})
+	rows, err := s.st.Queries().CancelFoodTimer(ctx, db.CancelFoodTimerParams{ID: id, WorkspaceID: ws})
 	if err != nil {
-		return fmt.Errorf("cancel timer: %w", err)
+		return false, fmt.Errorf("cancel timer: %w", err)
 	}
-	s.stopSpeakerTimer(workspaceID, cancelledSpeakerID(speakerIDs))
-	return nil
+	for _, row := range rows {
+		s.afterStop(row)
+	}
+	return len(rows) > 0, nil
 }
+
+// afterStop silences what still rings and closes the chat messages, in the
+// background.
+func (s *Service) afterStop(row db.FoodTimer) {
+	workspaceID := workspace.FormatID(row.WorkspaceID)
+	s.stopSpeakerTimer(workspaceID, row.SpeakerTimerID)
+	if row.FiredAt.Valid && s.phonesAllowed(workspaceID) {
+		s.inBackground(func(ctx context.Context) { s.silence(ctx, row) })
+	}
+	s.inBackground(func(ctx context.Context) { s.closeTimerMessages(ctx, row) })
+}
+
+// silence stops the ring of a due timer on the speaker and takes the alarm off
+// the phone.
+func (s *Service) silence(ctx context.Context, row db.FoodTimer) {
+	if s.timerPlayer != "" && row.SpeakerTimerID != "" && s.now().Sub(row.FiredAt.Time) < timerRingLimit {
+		if err := s.timerPhones.StopPlayer(ctx, s.timerPlayer); err != nil {
+			slog.WarnContext(ctx, "silence the speaker failed", slog.String("error", err.Error()))
+		}
+	}
+	phone, err := s.timerPhone(ctx, workspace.FormatID(row.UserID), workspace.FormatID(row.WorkspaceID))
+	if err == nil && phone != nil {
+		err = s.timerPhones.ClearAlarm(ctx, phone.Service, timerTag(row))
+	}
+	if err != nil {
+		slog.WarnContext(ctx, "clear the phone alarm failed", slog.String("error", err.Error()))
+	}
+}
+
+// timerTag ties the phone notification to its timer.
+func timerTag(row db.FoodTimer) string { return "cubly-timer-" + workspace.FormatID(row.ID) }
 
 // noPhoneHint is what the assistant passes on after starting a timer for a
 // member who has not picked a phone yet; empty when nothing is missing.
@@ -433,17 +472,12 @@ func (s *Service) ringTimer(ctx context.Context, row db.FoodTimer) {
 			slog.WarnContext(ctx, "announce timer failed", slog.String("error", err.Error()))
 		}
 		if err := s.alert(ctx, phone, speakers, homeassistant.Alarm{
-			Title: "Таймер готов", Text: text, Tag: "cubly-timer-" + workspace.FormatID(row.ID),
+			Title: "Таймер готов", Text: text, Tag: timerTag(row),
 		}); err != nil {
 			slog.WarnContext(ctx, "timer alert failed", slog.String("error", err.Error()))
 		}
 	}
-	if s.delivery != nil {
-		message := unibot.Message{Text: "⏰ Таймер готов: " + text, HTML: "⏰ <b>Таймер готов:</b> " + unibot.EscapeHTML(text)}
-		if _, err := s.delivery.Send(ctx, userID, message); err != nil {
-			slog.WarnContext(ctx, "send timer message failed", slog.String("error", err.Error()))
-		}
-	}
+	s.sendTimerMessage(ctx, row, "⏰", "Таймер готов", text, "Отключить")
 }
 
 // describeTimer renders a duration as «1 ч 5 мин» or «30 с».

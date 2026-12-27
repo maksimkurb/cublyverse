@@ -66,6 +66,14 @@ func TestPhonesAndRing(t *testing.T) {
 		t.Fatalf("StopTimer() sent %+v, %v", sent, err)
 	}
 
+	sent = nil
+	if err := c.StopPlayer(ctx, "media_player.kitchen"); err != nil || sent[0]["path"] != "/api/services/media_player/media_stop" {
+		t.Fatalf("StopPlayer() sent %+v, %v", sent, err)
+	}
+	if err := c.ClearAlarm(ctx, "mobile_app_pixel", "t-1"); err != nil || sent[1]["message"] != "clear_notification" {
+		t.Fatalf("ClearAlarm() sent %+v, %v", sent, err)
+	}
+
 	if ids, err := c.CancelledTimers(ctx, "timer_list.kitchen"); err != nil || len(ids) != 1 || ids[0] != "T1" {
 		t.Fatalf("CancelledTimers() = %v, %v", ids, err)
 	}

@@ -591,6 +591,7 @@ type FoodTimer struct {
 	CancelledAt    pgtype.Timestamptz `json:"cancelled_at"`
 	CreatedAt      time.Time          `json:"created_at"`
 	SpeakerTimerID string             `json:"speaker_timer_id"`
+	Messages       []byte             `json:"messages"`
 }
 
 type FoodTimerPhone struct {

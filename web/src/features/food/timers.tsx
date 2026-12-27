@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { describeApiError } from "../../api/errors";
 import { Button, Checkbox, Notice } from "../../ui/controls";
 import { kubiReact } from "../../ui/kubi/motion";
-import { formatCountdown, remainingSeconds } from "./cook";
+import { formatCountdown, remainingSeconds, rungLabel } from "./cook";
 import {
   useCancelFoodTimer,
   useFoodTimerPhone,
@@ -56,14 +56,14 @@ function TimerList({ workspaceId, timers, serverTime, receivedAt }: { workspaceI
         return (
           <li key={timer.id} className={done ? "food-cook__fire" : undefined}>
             <span className="food-cook__tlabel">{timer.label}</span>
-            <b className="food-cook__tleft">{done ? "Готов!" : formatCountdown(left)}</b>
+            <b className="food-cook__tleft">{done ? rungLabel(localEndsAt(timer.ends_at, serverTime, receivedAt), now) : formatCountdown(left)}</b>
             <button
               type="button"
               className="food-cook__tbtn"
-              aria-label={done ? `Убрать таймер: ${timer.label}` : `Остановить таймер: ${timer.label}`}
+              aria-label={done ? `Отключить таймер: ${timer.label}` : `Остановить таймер: ${timer.label}`}
               onClick={() => void cancel.mutateAsync({ params: { path: { id: workspaceId, timer_id: timer.id } } })}
             >
-              {done ? "Убрать" : "Стоп"}
+              {done ? "Отключить" : "Стоп"}
             </button>
           </li>
         );

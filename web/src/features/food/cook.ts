@@ -114,6 +114,21 @@ export function remainingSeconds(endsAtMs: number, nowMs: number): number {
 }
 
 /** «MM:SS» below an hour, «H:MM:SS» above. */
+const AGO = new Intl.RelativeTimeFormat("ru", { numeric: "always" });
+
+/** What a rung timer shows: «Готов!» at first, then «Звонил 12 минут назад». */
+export function rungLabel(endsAt: number, now: number): string {
+  const minutes = Math.floor((now - endsAt) / 60_000);
+  if (minutes < 1) {
+    return "Готов!";
+  }
+  if (minutes < 60) {
+    return `Звонил ${AGO.format(-minutes, "minute")}`;
+  }
+  const hours = Math.floor(minutes / 60);
+  return `Звонил ${hours < 24 ? AGO.format(-hours, "hour") : AGO.format(-Math.floor(hours / 24), "day")}`;
+}
+
 export function formatCountdown(totalSeconds: number): string {
   const total = Math.max(0, Math.floor(totalSeconds));
   const hours = Math.floor(total / 3600);

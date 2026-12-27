@@ -6,13 +6,11 @@ VALUES ($1, $2, $3, $4, $5)
 RETURNING *;
 
 -- name: ListFoodTimers :many
--- Running timers plus the ones that rang since the given moment and were not
--- dismissed.
+-- Running timers and the ones that rang and were not dismissed.
 SELECT *
 FROM food_timers
 WHERE workspace_id = $1
   AND cancelled_at IS NULL
-  AND (fired_at IS NULL OR fired_at >= sqlc.arg(fired_since)::timestamptz)
 ORDER BY ends_at, id;
 
 -- name: CountRunningFoodTimers :one
@@ -25,7 +23,19 @@ WHERE workspace_id = $1 AND fired_at IS NULL AND cancelled_at IS NULL;
 UPDATE food_timers
 SET cancelled_at = now()
 WHERE id = $1 AND workspace_id = $2 AND cancelled_at IS NULL
-RETURNING speaker_timer_id;
+RETURNING *;
+
+-- name: GetFoodTimer :one
+SELECT *
+FROM food_timers
+WHERE id = $1;
+
+-- name: AddFoodTimerMessages :one
+-- Remembers the chat messages about the timer.
+UPDATE food_timers
+SET messages = messages || sqlc.arg(messages)::jsonb
+WHERE id = $1
+RETURNING *;
 
 -- name: SetFoodTimerSpeakerID :one
 UPDATE food_timers

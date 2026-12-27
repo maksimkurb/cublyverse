@@ -144,6 +144,23 @@ func Pressure(p Person, at time.Time, sys, dia int) Assessment {
 	return Assessment{LevelOK, "В норме", "", sourceWHO}
 }
 
+// SystolicZone tells where a range of the upper blood pressure that starts at
+// from stands: LevelOK, LevelRaised or LevelHigh, like the scale of a blood
+// pressure monitor. It judges no reading, so an unknown age counts as an
+// adult; before 18 the answer is LevelNone.
+func SystolicZone(p Person, at time.Time, from int) Level {
+	goal, _ := p.Goal()
+	switch age, ok := p.Age(at); {
+	case ok && age < AdultAge:
+		return LevelNone
+	case from >= highSys:
+		return LevelHigh
+	case from >= goal:
+		return LevelRaised
+	}
+	return LevelOK
+}
+
 // PressureAbove reports whether a reading is above the goal of the person.
 func PressureAbove(p Person, at time.Time, sys, dia int) bool {
 	goalSys, goalDia := p.Goal()

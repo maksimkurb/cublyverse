@@ -36,7 +36,7 @@ type exportData struct {
 	from, last time.Time
 	zone       string
 	person     norms.Person
-	assessed   bool
+	now        time.Time
 	// readings by kind, oldest first, in the zone of the export.
 	readings map[string][]Reading
 }
@@ -69,7 +69,7 @@ func (s *Service) Export(ctx context.Context, userID string, req ExportRequest) 
 	if data.person, err = s.person(ctx, user); err != nil {
 		return err
 	}
-	data.assessed = data.person.Assessed(s.now())
+	data.now = s.now()
 	total := 0
 	for _, kind := range []string{KindPressure, KindGlucose, KindWeight} {
 		readings, err := s.period(ctx, user, data.person, kind, &data.from, &end)
@@ -149,13 +149,13 @@ func (d exportData) sheets(loc *time.Location) []xlsx.Sheet {
 					continue
 				}
 				var above any
-				if d.assessed && metric != MetricWeight {
+				if d.person.Assessed(d.now) && metric != MetricWeight {
 					above = stat.Above
 				}
 				months.Rows = append(months.Rows, []any{xlsx.Month(point.At), lineNames[line], tenth(stat.Avg), stat.Min, stat.Max, stat.Count, above})
 			}
 		}
-		result := summarize(d.person, metric, d.readings[kind], d.assessed, loc)
+		result := summarize(d.person, metric, d.readings[kind], d.now, loc)
 		for _, line := range result.Lines {
 			var trimmed any
 			if line.Trimmed != nil {

@@ -128,6 +128,9 @@ function headline(metric: HealthMetric, summary: HealthSummary | undefined): str
   return `${name} в среднем ${number(line.average, digits)}`;
 }
 
+/** The colours of the distribution, like the scale of a blood pressure monitor. */
+const ZONES: Record<HealthSummary["histogram"][number]["zone"], string> = { uncoloured: "", green: "ниже порога", yellow: "повышенное", red: "высокое" };
+
 const Summary = memo(function Summary({ metric, summary }: { metric: HealthMetric; summary: HealthSummary }) {
   const digits = digitsOf(metric);
   const [reading, setReading] = useState(false);
@@ -192,15 +195,25 @@ const Summary = memo(function Summary({ metric, summary }: { metric: HealthMetri
           <h2 className="kb-group">Распределение верхнего давления</h2>
           <dl className="health-bars">
             {summary.histogram.map((bar) => (
-              <div key={bar.label}>
+              <div key={bar.label} className={`health-bars__row health-bars__row--${bar.zone}`}>
                 <dt>{bar.label}</dt>
                 <dd>
                   <i style={{ width: `${(bar.count / most) * 100}%` }} aria-hidden="true" />
                   <span>{bar.count}</span>
+                  {ZONES[bar.zone] && <span className="cv-sr-only">{ZONES[bar.zone]}</span>}
                 </dd>
               </div>
             ))}
           </dl>
+          {summary.histogram.some((bar) => bar.zone !== "uncoloured") && (
+            <ul className="health-zones" aria-label="Цвета полос">
+              {(["green", "yellow", "red"] as const).map((zone) => (
+                <li key={zone} className={`health-bars__row--${zone}`}>
+                  {ZONES[zone]}
+                </li>
+              ))}
+            </ul>
+          )}
           <div className="health-note">
             <button type="button" className="kb-link" aria-expanded={reading} onClick={() => setReading(!reading)}>
               Как читать распределение
@@ -208,7 +221,8 @@ const Summary = memo(function Summary({ metric, summary }: { metric: HealthMetri
             {reading && (
               <p>
                 Полоса показывает, сколько раз верхнее давление попало в эти границы. Если длинные полосы стоят рядом, давление ровное. Если они
-                разбросаны, оно скачет. Полосы ниже 140 — замеры ниже порога ВОЗ. Чем больше замеров внизу списка, тем важнее показать записи врачу.
+                разбросаны, оно скачет. Цвета как на тонометре: зелёный — ниже порога, жёлтый — повышенное, красный — высокое. Чем больше жёлтых и
+                красных полос, тем важнее показать записи врачу.
               </p>
             )}
           </div>

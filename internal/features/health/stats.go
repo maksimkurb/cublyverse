@@ -84,13 +84,20 @@ type Counter struct {
 	Count int
 }
 
+// Bar is a range of the distribution with its zone (norms.SystolicZone).
+type Bar struct {
+	Label string
+	Count int
+	Zone  norms.Level
+}
+
 // Summary is the statistics of a period.
 type Summary struct {
 	Metric    string
 	Count     int
 	Lines     []LineSummary
 	Counters  []Counter
-	Histogram []Counter
+	Histogram []Bar
 	DayParts  []DayPart
 }
 
@@ -327,11 +334,11 @@ func (s *Service) Summary(ctx context.Context, viewerID, ownerID, metric, timezo
 	if err != nil {
 		return Summary{}, err
 	}
-	return summarize(person, metric, readings, person.Assessed(s.now()), loc), nil
+	return summarize(person, metric, readings, s.now(), loc), nil
 }
 
-func summarize(person norms.Person, metric string, readings []Reading, assessed bool, loc *time.Location) Summary {
-	out := Summary{Metric: metric, Lines: []LineSummary{}, Counters: []Counter{}, Histogram: []Counter{}, DayParts: dayParts(person, metric, readings, loc)}
+func summarize(person norms.Person, metric string, readings []Reading, now time.Time, loc *time.Location) Summary {
+	out := Summary{Metric: metric, Lines: []LineSummary{}, Counters: []Counter{}, Histogram: []Bar{}, DayParts: dayParts(person, metric, readings, loc)}
 	byLine := map[string][]float64{}
 	aboveCount := 0
 	for _, reading := range readings {
@@ -356,9 +363,9 @@ func summarize(person norms.Person, metric string, readings []Reading, assessed 
 		return out
 	}
 	if metric == MetricPressure {
-		out.Histogram = histogram(byLine[norms.LineSystolic])
+		out.Histogram = histogram(person, now, byLine[norms.LineSystolic])
 	}
-	if !assessed {
+	if !person.Assessed(now) {
 		return out
 	}
 	switch metric {
@@ -452,13 +459,13 @@ func mean(list []float64) float64 {
 
 // histogram counts the upper blood pressure by tens: below 110, 110–119, …,
 // 150–159, 160 and above.
-func histogram(list []float64) []Counter {
+func histogram(person norms.Person, now time.Time, list []float64) []Bar {
 	const low, high = 110, 160
-	out := []Counter{{Label: "до 110"}}
+	out := []Bar{{Label: "до 110", Zone: norms.SystolicZone(person, now, 0)}}
 	for from := low; from < high; from += 10 {
-		out = append(out, Counter{Label: fmt.Sprintf("%d–%d", from, from+9)})
+		out = append(out, Bar{Label: fmt.Sprintf("%d–%d", from, from+9), Zone: norms.SystolicZone(person, now, from)})
 	}
-	out = append(out, Counter{Label: "160 и выше"})
+	out = append(out, Bar{Label: "160 и выше", Zone: norms.SystolicZone(person, now, high)})
 	for _, v := range list {
 		index := int(math.Floor((v-low)/10)) + 1
 		out[min(max(index, 0), len(out)-1)].Count++

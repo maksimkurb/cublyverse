@@ -54,6 +54,34 @@ func TestPressure(t *testing.T) {
 	}
 }
 
+func TestSystolicZone(t *testing.T) {
+	adult := born(1961, 4, 12)
+	risky := adult
+	risky.HighRisk = true
+	for _, tt := range []struct {
+		name   string
+		person Person
+		from   int
+		want   Level
+	}{
+		{"below the goal", adult, 130, LevelOK},
+		{"from the goal", adult, 140, LevelRaised},
+		{"below high", adult, 150, LevelRaised},
+		{"high", adult, 160, LevelHigh},
+		{"below the stricter goal", risky, 120, LevelOK},
+		{"from the stricter goal", risky, 130, LevelRaised},
+		{"high at risk", risky, 160, LevelHigh},
+		{"no birth date", Person{}, 140, LevelRaised},
+		{"a child", born(2015, 1, 1), 160, LevelNone},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := SystolicZone(tt.person, now, tt.from); got != tt.want {
+				t.Errorf("got %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestGlucose(t *testing.T) {
 	adult := born(1961, 4, 12)
 	for _, tt := range []struct {

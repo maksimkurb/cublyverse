@@ -272,8 +272,11 @@ func TestSeriesAndSummary(t *testing.T) {
 		t.Errorf("summary: %+v", summary)
 	}
 	counts := []int{}
-	for _, counter := range append(summary.Counters, summary.Histogram...) {
+	for _, counter := range summary.Counters {
 		counts = append(counts, counter.Count)
+	}
+	for _, bar := range summary.Histogram {
+		counts = append(counts, bar.Count)
 	}
 	// ≥135/85: 150/90, 141/85, 135/95; ≥140/90 the same; ≥160/100 none.
 	if want := []int{3, 3, 0, 0, 0, 1, 2, 1, 1, 0}; !equal(counts, want) {

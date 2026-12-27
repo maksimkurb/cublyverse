@@ -4,12 +4,18 @@ html:root {
   --health-1: #257de0;
   --health-2: #f47230;
   --health-other: #868aa3;
+  --health-green: #2f9e5b;
+  --health-yellow: #e0a100;
+  --health-red: #d92d20;
 }
 
 html:root[data-theme="dark"] {
   --health-1: #338ced;
   --health-2: #e76624;
   --health-other: #8d91a8;
+  --health-green: #3fb573;
+  --health-yellow: #f2b824;
+  --health-red: #f2564a;
 }
 
 .health-note,
@@ -475,7 +481,45 @@ html:root[data-theme="dark"] {
   flex: none;
   height: 18px;
   border-radius: 0 5px 5px 0;
-  background: var(--health-1);
+  background: var(--health-zone, var(--health-1));
+}
+
+/* Green, yellow and red like the scale of a blood pressure monitor. */
+.health-bars__row--green {
+  --health-zone: var(--health-green);
+}
+
+.health-bars__row--yellow {
+  --health-zone: var(--health-yellow);
+}
+
+.health-bars__row--red {
+  --health-zone: var(--health-red);
+}
+
+.health-zones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 0;
+  padding: 4px 20px 8px;
+  list-style: none;
+  font-size: 14px;
+  color: var(--kb-muted);
+}
+
+.health-zones li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.health-zones li::before {
+  content: "";
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  background: var(--health-zone);
 }
 
 /* Dialogs and the person */

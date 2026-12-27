@@ -5,7 +5,13 @@ import type { BackButton, HapticKind, HostBridge, HostTheme } from "./types";
 const darkQuery = "(prefers-color-scheme: dark)";
 
 /** The browser window surface the bridge touches; tests pass a fake. */
+interface HostCloseWatcher {
+  onclose: (() => void) | null;
+  destroy(): void;
+}
+
 export interface HostWindow {
+  CloseWatcher?: new () => HostCloseWatcher;
   Telegram?: { WebApp?: TelegramWebApp };
   matchMedia?: (query: string) => {
     matches: boolean;
@@ -140,11 +146,43 @@ function createSwipeHold(webApp: TelegramWebApp): () => () => void {
   };
 }
 
-function noopBackButton(): BackButton {
+/**
+ * The system «back» of a phone. Without it, back over an open dialog would
+ * leave the screen below, or the installed app. `CloseWatcher` (Chrome on
+ * Android) hears it first; browsers without it keep to the history alone. On a
+ * computer it would only duplicate Escape, so it is off there.
+ */
+function systemBackButton(win: HostWindow): BackButton {
+  const Watcher = win.matchMedia?.("(pointer: coarse)").matches ? win.CloseWatcher : undefined;
+  const listeners = new Set<() => void>();
+  let watcher: HostCloseWatcher | null = null;
+  function watch() {
+    if (!Watcher || watcher) {
+      return;
+    }
+    const current = new Watcher();
+    watcher = current;
+    current.onclose = () => {
+      // Hidden meanwhile, or spent: a watcher hears one «back» only.
+      if (watcher !== current) {
+        return;
+      }
+      watcher = null;
+      watch();
+      [...listeners].forEach((listener) => listener());
+    };
+  }
   return {
-    show: () => {},
-    hide: () => {},
-    onClick: () => () => {},
+    show: watch,
+    hide() {
+      const current = watcher;
+      watcher = null;
+      current?.destroy();
+    },
+    onClick(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
   };
 }
 
@@ -206,7 +244,7 @@ export function createBrowserBridge(win: HostWindow, kind: "browser" | "matrix" 
       win.close?.();
     },
     holdVerticalSwipes: () => () => {},
-    backButton: noopBackButton(),
+    backButton: systemBackButton(win),
   };
 }
 

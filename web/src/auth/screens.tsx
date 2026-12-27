@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
 import { HeroButton } from "../ui/HeroHeader";
 import { Kubi, type KubiMood } from "../ui/kubi/Kubi";
@@ -6,6 +6,7 @@ import { MascotPicker } from "../ui/kubi/MascotPicker";
 import { DEFAULT_MASCOT } from "../ui/kubi/mascot";
 import { kubiReact } from "../ui/kubi/motion";
 import type { Mascot } from "../ui/kubi/voxels";
+import { rememberLoginEntry } from "./loginHistory";
 import "./gate.css";
 
 /** The full-screen frame of every page shown before the app opens. */
@@ -101,13 +102,23 @@ export function SignInProgress() {
  * `/auth/login`, which returns to the WebApp with a cookie session.
  */
 export function LoginRequiredScreen() {
+  // After the sign-in the browser may bring this very page back from memory.
+  useEffect(() => {
+    const onShow = (event: PageTransitionEvent) => {
+      if (event.persisted) {
+        window.location.reload();
+      }
+    };
+    window.addEventListener("pageshow", onShow);
+    return () => window.removeEventListener("pageshow", onShow);
+  }, []);
   return (
     <Gate
       mood="wink"
       fill={1}
       title="Нужно войти"
       action={
-        <a className="kb-btn kb-btn--primary" href="/auth/login?return_to=/app/">
+        <a className="kb-btn kb-btn--primary" href="/auth/login?return_to=/app/" onClick={rememberLoginEntry}>
           Войти
         </a>
       }

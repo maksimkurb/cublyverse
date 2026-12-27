@@ -90,6 +90,12 @@ html:root[data-theme="dark"] {
   text-align: center;
 }
 
+/* The zero of an empty number is paler and thinner than a typed one. */
+.health-form .cv-input:is([name="systolic"], [name="diastolic"], [name="pulse"], [name="glucose"], [name="weight"])::placeholder {
+  font-weight: 400;
+  opacity: 0.55;
+}
+
 .health-now {
   display: flex;
   align-items: center;

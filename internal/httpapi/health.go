@@ -360,13 +360,19 @@ func (h *handlers) ExportHealthDiary(ctx context.Context, request gen.ExportHeal
 	if request.Body == nil {
 		return gen.ExportHealthDiary400JSONResponse(errorPayload(codeBadRequest, msgBadRequest)), nil
 	}
-	err := h.deps.Health.Export(ctx, principal, health.ExportRequest{
+	export := health.ExportRequest{
 		Format: string(request.Body.Format), From: request.Body.From.Time, To: request.Body.To.Time, Timezone: request.Body.Timezone,
-	})
+	}
+	if request.Body.OwnerId != nil {
+		export.OwnerID = *request.Body.OwnerId
+	}
+	err := h.deps.Health.Export(ctx, principal, export)
 	if payload, bad := healthInvalid(err); bad {
 		return gen.ExportHealthDiary400JSONResponse(payload), nil
 	}
 	switch {
+	case errors.Is(err, health.ErrNotFound):
+		return gen.ExportHealthDiary404JSONResponse{NotFoundJSONResponse: healthNotFound()}, nil
 	case errors.Is(err, health.ErrNoReadings):
 		return gen.ExportHealthDiary409JSONResponse(errorPayload(codeConflict, msgHealthNoReadings)), nil
 	case errors.Is(err, health.ErrNoMessenger):

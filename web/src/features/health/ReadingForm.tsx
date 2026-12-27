@@ -73,8 +73,9 @@ export function ReadingForm({
     }
   }
 
-  const number = { inputMode: "numeric", autoComplete: "off", maxLength: 3 } as const;
-  const decimal = { inputMode: "decimal", autoComplete: "off", maxLength: 6 } as const;
+  // A zero cannot be taken for a value that is already typed, unlike a sample one.
+  const number = { inputMode: "numeric", autoComplete: "off", maxLength: 3, placeholder: "0" } as const;
+  const decimal = { inputMode: "decimal", autoComplete: "off", maxLength: 6, placeholder: "0" } as const;
   return (
     <form ref={form} className="health-form" onSubmit={submit} noValidate>
       {values.kind === "pressure" && (

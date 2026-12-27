@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	unibot "github.com/maksimkurb/cublyverse/unibot"
@@ -39,6 +40,8 @@ type Adapter struct {
 	cancel       context.CancelFunc
 	closeOnce    sync.Once
 	syncWG       sync.WaitGroup
+	// ready is set while the client is signed in and can encrypt.
+	ready atomic.Bool
 }
 
 func New(cfg Config, interactions unibot.InteractionStore) (*Adapter, error) {
@@ -132,6 +135,7 @@ func (a *Adapter) Start(parent context.Context) error {
 
 	ctx, cancel := context.WithCancel(parent)
 	a.cancel = cancel
+	a.ready.Store(true)
 	a.syncWG.Add(1)
 	go func() {
 		defer a.syncWG.Done()
@@ -187,9 +191,14 @@ func (a *Adapter) ensureCrossSigning(ctx context.Context) error {
 	return nil
 }
 
+// Ready reports whether messages can be sent: not before Start signed in and not
+// after Close.
+func (a *Adapter) Ready() bool { return a.ready.Load() }
+
 func (a *Adapter) Close() error {
 	var out error
 	a.closeOnce.Do(func() {
+		a.ready.Store(false)
 		if a.cancel != nil {
 			a.cancel()
 		}

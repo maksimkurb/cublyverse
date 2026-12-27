@@ -815,6 +815,9 @@ func (r *Runtime) transport(platform Platform) (Transport, error) {
 	if transport == nil {
 		return nil, fmt.Errorf("no transport for %s", platform)
 	}
+	if t, ok := transport.(interface{ Ready() bool }); ok && !t.Ready() {
+		return nil, fmt.Errorf("transport %s is not running", platform)
+	}
 	return transport, nil
 }
 

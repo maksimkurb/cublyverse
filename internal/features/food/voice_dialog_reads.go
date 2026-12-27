@@ -36,24 +36,30 @@ func (s *Service) readOnlyTool(ctx context.Context, conv *voiceConversation, nam
 }
 
 // readGuard remembers the successful reads of one user turn.
-type readGuard struct{ seen map[string]bool }
+type readGuard struct{ seen map[string]string }
 
 // repeated reports whether this read already ran and nothing was written since.
 func (g *readGuard) repeated(name string, args json.RawMessage) bool {
+	_, ok := g.seen[readKey(name, args)]
+	return ok
+}
+
+// result is what the read brought the first time.
+func (g *readGuard) result(name string, args json.RawMessage) string {
 	return g.seen[readKey(name, args)]
 }
 
 // ran records an executed tool: a successful read is remembered, a write (even
 // a failed one, which may have changed something) forgets all reads.
-func (g *readGuard) ran(readOnly bool, name string, args json.RawMessage, err error) {
+func (g *readGuard) ran(readOnly bool, name string, args json.RawMessage, result string, err error) {
 	switch {
 	case !readOnly:
 		g.seen = nil
 	case err == nil:
 		if g.seen == nil {
-			g.seen = map[string]bool{}
+			g.seen = map[string]string{}
 		}
-		g.seen[readKey(name, args)] = true
+		g.seen[readKey(name, args)] = result
 	}
 }
 

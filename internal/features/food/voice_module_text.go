@@ -211,7 +211,7 @@ func (s *Service) executeModuleToolBlocks(ctx context.Context, conv *voiceConver
 		emit(VoiceDialogEvent{Type: EventToolCallStart, ToolCallID: id, ToolName: tc.Name, RunID: runID})
 		result, _, runErr := s.runVoiceTool(ctx, call, tc.Name, tc.Arguments)
 		emit(VoiceDialogEvent{Type: EventToolCallEnd, ToolCallID: id, ToolName: tc.Name, RunID: runID})
-		reads.ran(readOnly, tc.Name, tc.Arguments, runErr)
+		reads.ran(readOnly, tc.Name, tc.Arguments, result, runErr)
 		if runErr != nil {
 			result = compactVoiceResult(map[string]any{"error": runErr.Error()})
 		}

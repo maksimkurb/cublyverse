@@ -14,7 +14,6 @@ import {
   Tools,
   useAui,
   useAuiState,
-  type ReasoningMessagePartComponent,
   type ToolCallMessagePartComponent,
 } from "@assistant-ui/react";
 import { useAgUiRuntime } from "@assistant-ui/react-ag-ui";
@@ -31,16 +30,10 @@ import { cardRenderers, OutcomeCards } from "./cards/registry";
 import { CardEnvContext } from "./cards/env";
 import { createGenerativeToolkit, type AssistantActions } from "./generative";
 import { SentenceSplitter, setSpeakEnabled, SpeechPlayer, useSpeakEnabled } from "./speech";
+import { Thinking } from "./Thinking";
 import { ToolStep } from "./ToolStep";
 
 import "./chat.css";
-
-const Reasoning: ReasoningMessagePartComponent = ({ text, status }) => (
-  <details className="cv-chat__reasoning" open={status.type === "running"}>
-    <summary>{status.type === "running" ? "Думаю…" : "Рассуждения"}</summary>
-    <p>{text}</p>
-  </details>
-);
 
 
 /** Name of the synthetic tool call the server uses to carry a pending food proposal. */
@@ -283,6 +276,9 @@ function Text({ text }: { text: string }) {
   return <p className="cv-chat__text">{text}</p>;
 }
 
+/** The thoughts live in one line above the answer, see `Thinking`. */
+const NoReasoning = () => null;
+
 function UserMessage() {
   return (
     <MessagePrimitive.Root className="cv-chat__msg cv-chat__msg--user">
@@ -299,7 +295,8 @@ function makeAssistantMessage(workspaceId: string) {
   return function AssistantMessage() {
     return (
       <MessagePrimitive.Root className="cv-chat__msg cv-chat__msg--assistant">
-        <MessagePrimitive.Parts components={{ Text, Reasoning, tools }} />
+        <Thinking />
+        <MessagePrimitive.Parts components={{ Text, Reasoning: NoReasoning, tools }} />
         <OutcomeCards />
         <MessagePrimitive.Error>
           <p className="cv-chat__error">Не получилось ответить. Попробуйте ещё раз.</p>

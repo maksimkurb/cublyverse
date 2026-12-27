@@ -382,7 +382,7 @@ func (s *Service) executeTextToolBlocks(ctx context.Context, call *voiceToolCall
 				}
 				result := toolEvent("food_recipe_search", func() (string, *Proposal) {
 					out, err := s.execRecipeSearch(ctx, call, q, 6, 10)
-					reads.ran(true, "food_recipe_search", key, err)
+					reads.ran(true, "food_recipe_search", key, out, err)
 					if err != nil {
 						return compactVoiceResult(map[string]any{"error": err.Error()}), nil
 					}
@@ -393,7 +393,7 @@ func (s *Service) executeTextToolBlocks(ctx context.Context, call *voiceToolCall
 		case textBlockRegenerate:
 			result := toolEvent("food_plan_regenerate_day", func() (string, *Proposal) {
 				out, proposal, err := s.runVoiceTool(ctx, call, "food_plan_regenerate_day", json.RawMessage(b.Payload))
-				reads.ran(false, "food_plan_regenerate_day", nil, err)
+				reads.ran(false, "food_plan_regenerate_day", nil, "", err)
 				if err != nil {
 					return compactVoiceResult(map[string]any{"error": err.Error()}), nil
 				}

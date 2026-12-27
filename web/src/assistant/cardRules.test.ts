@@ -53,6 +53,19 @@ describe("outcomeCards", () => {
       ["a"],
     ],
     ["a proposal is not a write", [call("a", "food_pantry_list"), call("p", "food_proposal", { result: undefined })], ["a"]],
+    [
+      "reads the model made for itself have no card",
+      [
+        call("a", "food_plan_get", { args: { week: "2026-12-21", show: false }, result: { week: "2026-12-21" } }),
+        call("b", "food_plan_get", { args: { week: "2026-12-28", show: false }, result: { week: "2026-12-28" } }),
+      ],
+      [],
+    ],
+    [
+      "a read shown the second time has one card",
+      [call("a", "food_pantry_list", { args: { show: false } }), call("b", "food_pantry_list", { args: { show: true } })],
+      ["b"],
+    ],
     ["no result yet, no card", [call("a", "food_pantry_list", { result: undefined })], []],
   ];
   it.each(cases)("%s", (_name, parts, want) => {

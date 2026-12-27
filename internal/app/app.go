@@ -46,8 +46,8 @@ import (
 
 const (
 	// shutdownTimeout is how long in-flight requests get to finish after a
-	// termination signal.
-	shutdownTimeout   = 10 * time.Second
+	// termination signal: an answer of the assistant takes a while.
+	shutdownTimeout   = 30 * time.Second
 	readHeaderTimeout = 5 * time.Second
 	idleTimeout       = 2 * time.Minute
 )
@@ -281,6 +281,8 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 		ReadHeaderTimeout: readHeaderTimeout,
 		IdleTimeout:       idleTimeout,
 	}
+	// The plan streams never end by themselves; their clients reconnect.
+	application.server.RegisterOnShutdown(foodHub.Close)
 	application.handler = handler
 
 	if err := application.startBot(ctx, interactions); err != nil {
@@ -486,25 +488,13 @@ func (a *App) MCP() *mcpserver.Server { return a.mcp }
 // configured.
 func (a *App) Router() *bot.Router { return a.router }
 
-// Run starts the background jobs, the messenger transports and the HTTP server,
-// then blocks until ctx is cancelled or the server fails. Shutdown waits up to
-// shutdownTimeout for in-flight requests.
+// Run serves HTTP and, once no other process does, runs the messenger
+// transports and the background jobs; it blocks until ctx is cancelled or a part
+// fails. On shutdown the messengers and the jobs stop first and free their lock
+// for the next process, while in-flight requests get up to shutdownTimeout.
 func (a *App) Run(ctx context.Context) error {
 	runCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
-
-	if a.runtime != nil {
-		if err := a.runtime.Start(runCtx); err != nil {
-			a.logger.Error("messenger runtime failed to start", slog.String("error", err.Error()))
-			cancel()
-			a.store.Close()
-			return fmt.Errorf("start messenger runtime: %w", err)
-		}
-		a.logger.Info("messenger runtime started")
-	}
-
-	jobs := append(append([]Job{}, a.registry.Jobs()...), a.extraJobs...)
-	a.jobs.Start(runCtx, jobs)
 
 	serveErr := make(chan error, 1)
 	go func() {
@@ -514,6 +504,13 @@ func (a *App) Run(ctx context.Context) error {
 		}
 	}()
 
+	background := make(chan struct{})
+	var backgroundErr error
+	go func() {
+		defer close(background)
+		backgroundErr = newLeader(a.store, a.logger).run(runCtx, a.runBackground)
+	}()
+
 	var runErr error
 	select {
 	case <-ctx.Done():
@@ -521,7 +518,9 @@ func (a *App) Run(ctx context.Context) error {
 	case err := <-serveErr:
 		runErr = err
 		a.logger.Error("http server failed", slog.String("error", err.Error()))
+	case <-background:
 	}
+	cancel()
 
 	shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), shutdownTimeout)
 	defer shutdownCancel()
@@ -531,15 +530,37 @@ func (a *App) Run(ctx context.Context) error {
 			runErr = fmt.Errorf("shutdown http server: %w", err)
 		}
 	}
+	<-background
+	if backgroundErr != nil {
+		runErr = backgroundErr
+	}
+	return runErr
+}
 
-	cancel()
+// runBackground runs the messenger transports and the jobs until ctx ends.
+func (a *App) runBackground(ctx context.Context) error {
+	if a.runtime != nil {
+		if err := a.runtime.Start(ctx); err != nil {
+			_ = a.runtime.Close()
+			if ctx.Err() != nil {
+				return nil
+			}
+			a.logger.Error("messenger runtime failed to start", slog.String("error", err.Error()))
+			return fmt.Errorf("start messenger runtime: %w", err)
+		}
+		a.logger.Info("messenger runtime started")
+	}
+	a.jobs.Start(ctx, append(append([]Job{}, a.registry.Jobs()...), a.extraJobs...))
+
+	<-ctx.Done()
 	if a.runtime != nil {
 		if err := a.runtime.Close(); err != nil {
 			a.logger.Warn("messenger runtime close failed", slog.String("error", err.Error()))
 		}
 	}
 	a.jobs.Wait()
-	return runErr
+	a.logger.Info("messengers and jobs stopped")
+	return nil
 }
 
 // Close releases the database pool. It is safe to call more than once.

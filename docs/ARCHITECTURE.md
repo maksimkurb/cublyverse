@@ -57,9 +57,12 @@
    `auth.OnLinked` / `auth.OnLegacyImported`;
 8. `extraJobs` — `auth.cleanup` (сессии, `auth_pending`, отозванные PAT) и
    очистка просроченных `interactions`;
-9. `App.Run` — `runtime.Start`, `jobs.Start(registry.Jobs() + extraJobs)`,
-   `http.Server.ListenAndServe`, затем graceful shutdown: HTTP-сервер (10 с),
-   отмена контекста, `runtime.Close`, ожидание задач, закрытие пула.
+9. `App.Run` — `http.Server.ListenAndServe`; после получения advisory lock
+   (`internal/app/leader.go`) — `runtime.Start` и
+   `jobs.Start(registry.Jobs() + extraJobs)`. Поэтому при обновлении два
+   процесса обслуживают HTTP, а мессенджеры и задачи работают в одном. Остановка:
+   `runtime.Close`, ожидание задач и отпускание блокировки, параллельно
+   HTTP-сервер дорабатывает начатые запросы (30 с), затем закрытие пула.
 
 Сервис создаётся один раз. Бот, HTTP API и MCP получают один и тот же
 `*reminders.Service`, поэтому поведение не может разойтись. Тестам доступны

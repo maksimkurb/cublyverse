@@ -69,7 +69,7 @@ export function Kubi({
   const share = Math.min(1, Math.max(0, fill));
   // Neither «a little» nor «almost full» may look like nothing or everything.
   const layers = share === 0 || share >= 0.99 ? Math.round(share) * SIZE : Math.min(SIZE - 1, Math.max(1, Math.round(share * SIZE)));
-  const ref = useKubiMotion({ mascot: mascot ?? chosen, app, mood, layers, shadow, steam, tumbling, still, small: size <= 40 }, width);
+  const ref = useKubiMotion({ mascot: mascot ?? chosen, app, mood, layers, shadow, steam, tumbling, still, small: size <= 40, head: size === KUBI_SIZE && !still }, width);
   const height = Math.round((size * 118) / 120);
   const floor = 4.2 * unit;
   return (

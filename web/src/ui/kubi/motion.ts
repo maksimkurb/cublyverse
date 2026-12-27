@@ -51,6 +51,8 @@ export interface KubiState extends Look {
   still: boolean;
   /** Too small for idle movements. */
   small: boolean;
+  /** The one in the head of a screen: it is repainted when the section changes. */
+  head: boolean;
 }
 
 interface Member {
@@ -81,7 +83,7 @@ interface Member {
 /** Mounted Kubis in mount order: the last one is the newest. */
 const members: Member[] = [];
 /**
- * What the last Kubi of a screen looked like. The next screen mounts its own, in
+ * What the last Kubi in the head of a screen looked like. The next screen mounts its own, in
  * the same place, and it takes over that colour and repaints itself.
  */
 let last: Pick<Look, "app" | "layers"> | null = null;
@@ -363,7 +365,7 @@ export function useKubiMotion(state: KubiState, pixels: number): RefObject<HTMLS
       painted: "",
     };
     memberRef.current = member;
-    const heir = !member.state.still && !member.state.small;
+    const heir = member.state.head;
     if (heir && last && last.app !== member.state.app) {
       member.wash = { app: last.app, rows: WASH_ROWS.from };
       member.layers = last.layers;
@@ -416,7 +418,7 @@ export function useKubiMotion(state: KubiState, pixels: number): RefObject<HTMLS
     }
     const before = member.state;
     member.state = latest.current;
-    if (before.app !== app) {
+    if (before.app !== app && member.state.head) {
       member.wash = { app: before.app, rows: WASH_ROWS.from };
     }
     if (!allowed(member)) {

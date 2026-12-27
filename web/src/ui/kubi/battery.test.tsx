@@ -134,6 +134,15 @@ describe("Kubi at rest", () => {
       expect(wash()).toBeUndefined();
     });
 
+    it("does not take the colour of the start screen", () => {
+      const before = render(<Kubi mood="calm" fill={0.5} app="craft" />);
+      before.unmount();
+      const start = render(<Kubi mood="calm" fill={0.5} size={168} />);
+      start.unmount();
+      render(<Kubi mood="calm" fill={0.5} app="craft" />);
+      expect(wash()).toBeUndefined();
+    });
+
     it("does not repaint pictures among others", () => {
       const first = render(<Kubi mood="calm" fill={0.5} app="reminders" />);
       first.unmount();

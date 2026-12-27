@@ -51,7 +51,7 @@ func TestTelegramSignInAndLinking(t *testing.T) {
 	requestsBefore := idp.requestCount()
 	resp, body = client.fetch(linkURL)
 	requireStatus(t, resp, http.StatusOK, body)
-	if !strings.Contains(body, "telegram-web-app.js") {
+	if !strings.Contains(body, `src="/app/vendor/telegram-web-app.js"`) {
 		t.Error("login page does not load the Telegram Mini App script")
 	}
 	if got := idp.requestCount(); got != requestsBefore {

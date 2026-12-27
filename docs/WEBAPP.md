@@ -258,9 +258,14 @@ interface HostBridge {
   айдентика, цвета клиента Telegram оно не перенимает, только светлую или
   тёмную схему.
 
-Внешний ресурс один: скрипт `https://telegram.org/js/telegram-web-app.js` в
-`index.html`, как требует документация Telegram (вне Telegram он просто не
-создаёт `window.Telegram`). Шрифты бренда встроены в бандл: переменные
+Внешних ресурсов при запуске нет. Скрипт Telegram лежит в
+`web/public/vendor/telegram-web-app.js` и отдаётся по `/app/vendor/…` (кэш
+сутки); его же берёт страница входа `/auth/login`. Это копия
+`https://telegram.org/js/telegram-web-app.js` без изменений: скрипт блокирует
+страницу, и пока telegram.org не отвечает, вместо приложения был бы пустой
+серый экран. Обновить копию, когда нужны новые возможности Mini App:
+`curl -f https://telegram.org/js/telegram-web-app.js -o web/public/vendor/telegram-web-app.js`.
+Шрифты бренда встроены в бандл: переменные
 woff2 (латиница и кириллица) лежат в `web/public/fonts/`, подключены через
 `@font-face` в `styles.css`, отдаются по `/app/fonts/…` (кэш 7 дней) и работают
 офлайн. Серверные страницы входа берут те же файлы. Лицензия шрифтов — OFL-1.1,

@@ -83,8 +83,17 @@ describe("index.html head", () => {
   });
 
   it("keeps the Telegram bootstrap and font preloads", () => {
-    expect(html).toContain("telegram.org/js/telegram-web-app.js");
+    expect(html).toContain('<script src="/vendor/telegram-web-app.js">');
     expect(html).toContain('rel="preload" href="/fonts/golos-text-cyrillic-wght-normal.woff2"');
+  });
+});
+
+describe("scripts of the page", () => {
+  it("come from our own origin, so another site cannot hold the page blank", () => {
+    const html = readFileSync(resolve(webRoot, "index.html"), "utf8");
+    const sources = [...html.matchAll(/<script[^>]*\ssrc="([^"]+)"/g)].map((match) => match[1]);
+    expect(sources).toEqual(["/vendor/telegram-web-app.js", "/src/main.tsx"]);
+    expect(readText("vendor/telegram-web-app.js")).toContain("window.Telegram.WebApp");
   });
 });
 

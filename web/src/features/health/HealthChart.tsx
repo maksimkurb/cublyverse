@@ -2,7 +2,7 @@ import { Fragment, useEffect, useMemo, useRef, useState, type KeyboardEvent, typ
 
 import type { HealthBucket, HealthMetric, HealthPoint, HealthSeries } from "../../api/client";
 import { Button, Segmented } from "../../ui/controls";
-import { useMedia, WIDE_QUERY } from "../../ui/HeroHeader";
+import { useMedia, WIDE_QUERY } from "../../ui/media";
 import {
   bucketOf,
   chunksOf,

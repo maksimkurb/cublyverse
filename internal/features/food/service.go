@@ -53,7 +53,8 @@ type Service struct {
 	timerPhones      TimerPhones
 	timerPhonesSpace string
 	// timerList is the speaker that counts timers down (timers_device.go).
-	timerList string
+	timerList   string
+	timerPlayer string
 
 	// webAppURL is the absolute WebApp root ("https://host/app/") used by the
 	// «Открыть» button of proposal bot messages. Empty means no link button:

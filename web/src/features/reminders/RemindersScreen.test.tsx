@@ -136,6 +136,15 @@ describe("RemindersScreen: archive", () => {
     expect(await screen.findByRole("switch", { name: "Включено" })).toBeChecked();
   });
 
+  it("keeps the tabs in the archive and leaves it through them", () => {
+    window.history.replaceState(null, "", "/app/reminders?view=archive");
+    queryMock.mockReturnValue(queryResult({ data: [makeReminder(), past] }));
+    renderScreen();
+    fireEvent.click(screen.getByRole("button", { name: "Напоминания", pressed: true }));
+    expect(screen.queryByRole("region", { name: "Архив" })).toBeNull();
+    expect(screen.getByRole("region", { name: "Напоминания" })).toBeInTheDocument();
+  });
+
   it("has no link when nothing is archived", () => {
     queryMock.mockReturnValue(queryResult({ data: [makeReminder()] }));
     renderScreen();

@@ -698,7 +698,7 @@ describe("FoodScreen week", () => {
     planMock.mockReturnValue(castQuery(makePlan([makeEntry()])));
     renderScreen();
 
-    expect(screen.getByText(weekRangeLabel(MONDAY))).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: weekRangeLabel(MONDAY) })).toBeInTheDocument();
     const pager = screen.getByRole("group", { name: `Неделя: ${weekRangeLabel(MONDAY)}` });
     expect(within(pager).getByRole("button", { name: "Предыдущая неделя" })).toBeInTheDocument();
     expect(within(pager).getByRole("button", { name: "Следующая неделя" })).toBeInTheDocument();

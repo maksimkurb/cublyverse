@@ -139,6 +139,11 @@ export default function ProfileScreen() {
   return (
     <div className="page page--profile">
       <HeroHeader
+        above={
+          <div className="cv-section-tabs cv-section-tabs--brand" aria-hidden="true">
+            <span className="cv-wordmark">cublyverse</span>
+          </div>
+        }
         title="Профиль"
         shortTitle={name}
         heroTitle={name}

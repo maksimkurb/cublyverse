@@ -2471,7 +2471,7 @@ export interface paths {
         };
         /**
          * List cooking timers
-         * @description Running timers of the space and the ones that rang in the last 15 minutes and were not dismissed.
+         * @description Running timers of the space and the ones that rang, until somebody dismisses them.
          */
         get: operations["listFoodTimers"];
         put?: never;
@@ -5139,7 +5139,7 @@ export interface components {
         };
         /** @description The timers of a space. */
         FoodTimerList: {
-            /** @description Running and freshly rung timers. */
+            /** @description Running timers and rung ones that nobody dismissed. */
             timers: components["schemas"]["FoodTimer"][];
             /**
              * Format: date-time

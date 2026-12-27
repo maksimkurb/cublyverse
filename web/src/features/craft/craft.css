@@ -15,7 +15,7 @@
 }
 
 .craft-sheet .cv-add {
-  margin-top: 8px;
+  margin-top: calc(var(--sheet-top) - 4px); /* less the margin of the section */
   margin-bottom: 10px;
 }
 

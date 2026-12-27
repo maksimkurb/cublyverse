@@ -5,7 +5,8 @@ import { describeApiError } from "../../api/errors";
 import { useHost } from "../../host/HostContext";
 import { AddButton, Button, Menu, Notice, Segmented, Sheet, Skeleton, type MenuItem } from "../../ui/controls";
 import { IconBack, IconCalendar, IconCheck, IconClose, IconDice, IconPlus, IconSwap, IconTrash, IconUtensils } from "../../ui/icons";
-import { HeroButton, useMedia, WIDE_QUERY } from "../../ui/HeroHeader";
+import { HeroButton } from "../../ui/HeroHeader";
+import { useMedia, WIDE_QUERY } from "../../ui/media";
 import { DishArt } from "../../ui/kubi/Dish";
 import { FillPips, Kubi } from "../../ui/kubi/Kubi";
 import { kubiReact } from "../../ui/kubi/motion";
@@ -72,7 +73,7 @@ function balanceItems(summary: FoodPlanSummary): Array<{ label: string; value: n
 }
 
 /** Height / width of the photos in the header. */
-const COLLAGE_RATIO = 0.62;
+const COLLAGE_RATIO = 0.51;
 
 type RebuildBalance = "" | "fiber" | "protein" | "light";
 
@@ -684,14 +685,14 @@ export function WeekPanel({
   // The photos of the day fill the header; their names stand in the list below.
   const dishes = dayDishes(entries, shownDay ?? today);
   // Beside the side menu the list with its thumbnails is in sight at once.
-  const plain = useMedia(WIDE_QUERY) && dishes.length > 0;
-  const collage = !plain && dishes.some((entry) => !isPhotoPlaceholder(entry.photo));
-  const kubi = (size: number) => (
-    <Kubi app="food" mood={hero.mood} fill={hero.fill} size={size} steam={hero.mood === "cook"} tumbling={generating} label={hero.kubiLabel} />
-  );
+  const wide = useMedia(WIDE_QUERY);
+  const collage = !wide && dishes.some((entry) => !isPhotoPlaceholder(entry.photo));
   const liveJob = jobQuery.data?.status === "running" ? jobQuery.data : trackedJob?.status === "running" ? trackedJob : null;
   const generatingMode = liveJob?.mode ?? generateMode ?? (generate.isPending ? entries.length > 0 ? "all" : "empty" : null);
   const generating = generatingMode !== null || liveJob !== null;
+  const kubi = (
+    <Kubi app="food" mood={hero.mood} fill={hero.fill} steam={hero.mood === "cook"} tumbling={generating} label={hero.kubiLabel} />
+  );
   const generationLabel = liveJob?.stage
     ? liveJob.stage
     : generateMode === "day" || generatingMode === "day"
@@ -807,34 +808,37 @@ export function WeekPanel({
         <div className="food-week__main" hidden={swapped !== undefined}>
         <FoodFrame
           title={weekRangeLabel(shownWeek)}
+          shortTitle={weekRangeLabel(shownWeek)}
           right={pager}
-          pinned={dayStrip}
-          heroTitle={plan.isSuccess && !collage && !plain ? hero.title : undefined}
-          heroText={plan.isSuccess && !collage && !plain ? hero.text : undefined}
+          lead={dayStrip}
+          heroTitle={plan.isSuccess && !collage ? hero.title : undefined}
+          heroText={plan.isSuccess && !collage ? hero.text : undefined}
           actions={actions}
-          visualSize={110}
           cover={collage ? COLLAGE_RATIO : undefined}
           fold={collage}
-          visual={collage ? <DayCollage entries={dishes} ratio={COLLAGE_RATIO} onOpen={openEntry} /> : plain ? null : kubi(110)}
+          visual={collage ? <DayCollage entries={dishes} ratio={COLLAGE_RATIO} onOpen={openEntry} /> : kubi}
+          notices={
+            <>
+            {generating && (
+              <div className="food-week__generation">
+                <GenerationProgress label={generationLabel} progress={generationProgress} />
+              </div>
+            )}
+
+            <ProposalsSection workspaceId={workspaceId} />
+
+            {plan.isPending && <Skeleton rows={3} />}
+            {plan.isError && (
+              <Notice tone="error">
+                <span>Не удалось загрузить неделю: {describeApiError(plan.error)}</span>
+                <Button size="s" onClick={() => void plan.refetch()}>
+                  Повторить
+                </Button>
+              </Notice>
+            )}
+            </>
+          }
         >
-      {generating && (
-        <div className="food-week__generation">
-          <GenerationProgress label={generationLabel} progress={generationProgress} />
-        </div>
-      )}
-
-      <ProposalsSection workspaceId={workspaceId} />
-
-      {plan.isPending && <Skeleton rows={3} />}
-      {plan.isError && (
-        <Notice tone="error">
-          <span>Не удалось загрузить неделю: {describeApiError(plan.error)}</span>
-          <Button size="s" onClick={() => void plan.refetch()}>
-            Повторить
-          </Button>
-        </Notice>
-      )}
-
       {plan.isSuccess && (
         <>
           <section aria-label={dayHeading(shownDay)}>

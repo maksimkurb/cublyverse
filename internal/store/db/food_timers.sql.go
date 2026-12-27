@@ -12,6 +12,38 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const addFoodTimerMessages = `-- name: AddFoodTimerMessages :one
+UPDATE food_timers
+SET messages = messages || $2::jsonb
+WHERE id = $1
+RETURNING id, workspace_id, user_id, label, seconds, ends_at, fired_at, cancelled_at, created_at, speaker_timer_id, messages
+`
+
+type AddFoodTimerMessagesParams struct {
+	ID       pgtype.UUID `json:"id"`
+	Messages []byte      `json:"messages"`
+}
+
+// Remembers the chat messages about the timer.
+func (q *Queries) AddFoodTimerMessages(ctx context.Context, arg AddFoodTimerMessagesParams) (FoodTimer, error) {
+	row := q.db.QueryRow(ctx, addFoodTimerMessages, arg.ID, arg.Messages)
+	var i FoodTimer
+	err := row.Scan(
+		&i.ID,
+		&i.WorkspaceID,
+		&i.UserID,
+		&i.Label,
+		&i.Seconds,
+		&i.EndsAt,
+		&i.FiredAt,
+		&i.CancelledAt,
+		&i.CreatedAt,
+		&i.SpeakerTimerID,
+		&i.Messages,
+	)
+	return i, err
+}
+
 const addFoodTimerSpeaker = `-- name: AddFoodTimerSpeaker :exec
 INSERT INTO food_timer_speakers (workspace_id, entity_id)
 VALUES ($1, $2)
@@ -32,7 +64,7 @@ const cancelFoodTimer = `-- name: CancelFoodTimer :many
 UPDATE food_timers
 SET cancelled_at = now()
 WHERE id = $1 AND workspace_id = $2 AND cancelled_at IS NULL
-RETURNING speaker_timer_id
+RETURNING id, workspace_id, user_id, label, seconds, ends_at, fired_at, cancelled_at, created_at, speaker_timer_id, messages
 `
 
 type CancelFoodTimerParams struct {
@@ -41,19 +73,31 @@ type CancelFoodTimerParams struct {
 }
 
 // Stops a running timer and dismisses a rung one.
-func (q *Queries) CancelFoodTimer(ctx context.Context, arg CancelFoodTimerParams) ([]string, error) {
+func (q *Queries) CancelFoodTimer(ctx context.Context, arg CancelFoodTimerParams) ([]FoodTimer, error) {
 	rows, err := q.db.Query(ctx, cancelFoodTimer, arg.ID, arg.WorkspaceID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []string{}
+	items := []FoodTimer{}
 	for rows.Next() {
-		var speaker_timer_id string
-		if err := rows.Scan(&speaker_timer_id); err != nil {
+		var i FoodTimer
+		if err := rows.Scan(
+			&i.ID,
+			&i.WorkspaceID,
+			&i.UserID,
+			&i.Label,
+			&i.Seconds,
+			&i.EndsAt,
+			&i.FiredAt,
+			&i.CancelledAt,
+			&i.CreatedAt,
+			&i.SpeakerTimerID,
+			&i.Messages,
+		); err != nil {
 			return nil, err
 		}
-		items = append(items, speaker_timer_id)
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -65,7 +109,7 @@ const claimDueFoodTimers = `-- name: ClaimDueFoodTimers :many
 UPDATE food_timers
 SET fired_at = $1::timestamptz
 WHERE fired_at IS NULL AND cancelled_at IS NULL AND ends_at <= $1::timestamptz
-RETURNING id, workspace_id, user_id, label, seconds, ends_at, fired_at, cancelled_at, created_at, speaker_timer_id
+RETURNING id, workspace_id, user_id, label, seconds, ends_at, fired_at, cancelled_at, created_at, speaker_timer_id, messages
 `
 
 // Marks the due timers as rung; one statement, so two replicas never ring the
@@ -90,6 +134,7 @@ func (q *Queries) ClaimDueFoodTimers(ctx context.Context, now time.Time) ([]Food
 			&i.CancelledAt,
 			&i.CreatedAt,
 			&i.SpeakerTimerID,
+			&i.Messages,
 		); err != nil {
 			return nil, err
 		}
@@ -118,7 +163,7 @@ const createFoodTimer = `-- name: CreateFoodTimer :one
 
 INSERT INTO food_timers (workspace_id, user_id, label, seconds, ends_at)
 VALUES ($1, $2, $3, $4, $5)
-RETURNING id, workspace_id, user_id, label, seconds, ends_at, fired_at, cancelled_at, created_at, speaker_timer_id
+RETURNING id, workspace_id, user_id, label, seconds, ends_at, fired_at, cancelled_at, created_at, speaker_timer_id, messages
 `
 
 type CreateFoodTimerParams struct {
@@ -150,6 +195,7 @@ func (q *Queries) CreateFoodTimer(ctx context.Context, arg CreateFoodTimerParams
 		&i.CancelledAt,
 		&i.CreatedAt,
 		&i.SpeakerTimerID,
+		&i.Messages,
 	)
 	return i, err
 }
@@ -190,6 +236,31 @@ func (q *Queries) DeleteOldFoodTimers(ctx context.Context, endsAt time.Time) (in
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const getFoodTimer = `-- name: GetFoodTimer :one
+SELECT id, workspace_id, user_id, label, seconds, ends_at, fired_at, cancelled_at, created_at, speaker_timer_id, messages
+FROM food_timers
+WHERE id = $1
+`
+
+func (q *Queries) GetFoodTimer(ctx context.Context, id pgtype.UUID) (FoodTimer, error) {
+	row := q.db.QueryRow(ctx, getFoodTimer, id)
+	var i FoodTimer
+	err := row.Scan(
+		&i.ID,
+		&i.WorkspaceID,
+		&i.UserID,
+		&i.Label,
+		&i.Seconds,
+		&i.EndsAt,
+		&i.FiredAt,
+		&i.CancelledAt,
+		&i.CreatedAt,
+		&i.SpeakerTimerID,
+		&i.Messages,
+	)
+	return i, err
 }
 
 const getFoodTimerPhone = `-- name: GetFoodTimerPhone :one
@@ -243,23 +314,16 @@ func (q *Queries) ListFoodTimerSpeakers(ctx context.Context, workspaceID pgtype.
 }
 
 const listFoodTimers = `-- name: ListFoodTimers :many
-SELECT id, workspace_id, user_id, label, seconds, ends_at, fired_at, cancelled_at, created_at, speaker_timer_id
+SELECT id, workspace_id, user_id, label, seconds, ends_at, fired_at, cancelled_at, created_at, speaker_timer_id, messages
 FROM food_timers
 WHERE workspace_id = $1
   AND cancelled_at IS NULL
-  AND (fired_at IS NULL OR fired_at >= $2::timestamptz)
 ORDER BY ends_at, id
 `
 
-type ListFoodTimersParams struct {
-	WorkspaceID pgtype.UUID `json:"workspace_id"`
-	FiredSince  time.Time   `json:"fired_since"`
-}
-
-// Running timers plus the ones that rang since the given moment and were not
-// dismissed.
-func (q *Queries) ListFoodTimers(ctx context.Context, arg ListFoodTimersParams) ([]FoodTimer, error) {
-	rows, err := q.db.Query(ctx, listFoodTimers, arg.WorkspaceID, arg.FiredSince)
+// Running timers and the ones that rang and were not dismissed.
+func (q *Queries) ListFoodTimers(ctx context.Context, workspaceID pgtype.UUID) ([]FoodTimer, error) {
+	rows, err := q.db.Query(ctx, listFoodTimers, workspaceID)
 	if err != nil {
 		return nil, err
 	}
@@ -278,6 +342,7 @@ func (q *Queries) ListFoodTimers(ctx context.Context, arg ListFoodTimersParams) 
 			&i.CancelledAt,
 			&i.CreatedAt,
 			&i.SpeakerTimerID,
+			&i.Messages,
 		); err != nil {
 			return nil, err
 		}
@@ -290,7 +355,7 @@ func (q *Queries) ListFoodTimers(ctx context.Context, arg ListFoodTimersParams) 
 }
 
 const listRunningSpeakerTimers = `-- name: ListRunningSpeakerTimers :many
-SELECT id, workspace_id, user_id, label, seconds, ends_at, fired_at, cancelled_at, created_at, speaker_timer_id
+SELECT id, workspace_id, user_id, label, seconds, ends_at, fired_at, cancelled_at, created_at, speaker_timer_id, messages
 FROM food_timers
 WHERE workspace_id = $1 AND fired_at IS NULL AND cancelled_at IS NULL AND speaker_timer_id <> ''
 `
@@ -316,6 +381,7 @@ func (q *Queries) ListRunningSpeakerTimers(ctx context.Context, workspaceID pgty
 			&i.CancelledAt,
 			&i.CreatedAt,
 			&i.SpeakerTimerID,
+			&i.Messages,
 		); err != nil {
 			return nil, err
 		}

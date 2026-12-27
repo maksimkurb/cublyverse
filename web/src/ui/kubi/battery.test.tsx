@@ -59,6 +59,23 @@ describe("Kubi at rest", () => {
     expect(frames).not.toHaveBeenCalled();
   });
 
+  it("goes on from where it was after a stall instead of jumping over it", () => {
+    render(<Kubi mood="calm" fill={0.5} />);
+    const frames: FrameRequestCallback[] = [];
+    vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => frames.push(callback));
+    act(() => kubiReact("spin"));
+    const next = (now: number) => act(() => frames.pop()?.(now));
+    const yaw = () => painted.mock.lastCall?.[1].pose.yaw ?? 0;
+    // The first frame comes late: the movement starts with it.
+    next(900);
+    expect(yaw()).toBe(0);
+    next(916);
+    const before = yaw();
+    next(1700);
+    expect(yaw()).toBeGreaterThan(before);
+    expect(yaw()).toBeLessThan(10);
+  });
+
   it("does nothing in a hidden page and with reduced motion", () => {
     const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
     const { unmount } = render(<Kubi mood="cook" fill={0.5} steam tumbling />);
@@ -90,5 +107,47 @@ describe("Kubi at rest", () => {
     act(() => kubiReact("jump"));
     pass(20_000);
     expect(painted).toHaveBeenCalledTimes(1);
+  });
+
+  describe("a change of the section", () => {
+    const wash = () => painted.mock.lastCall?.[1].look.wash;
+
+    it("repaints Kubi of the next screen from the old colour to the new one", () => {
+      const first = render(<Kubi mood="calm" fill={0.5} app="reminders" />);
+      first.unmount();
+      render(<Kubi mood="calm" fill={0.5} app="craft" />);
+      expect(painted.mock.lastCall?.[1].look.app).toBe("craft");
+      expect(wash()?.app).toBe("reminders");
+      const from = wash()?.rows ?? 0;
+      pass(300);
+      expect(wash()?.rows).toBeGreaterThan(from);
+      pass(900);
+      expect(wash()).toBeUndefined();
+      expect(painted.mock.lastCall?.[1].look.app).toBe("craft");
+    });
+
+    it("takes the new colour at once with reduced motion", () => {
+      const first = render(<Kubi mood="calm" fill={0.5} app="reminders" />);
+      first.unmount();
+      vi.stubGlobal("matchMedia", (query: string) => ({ matches: query.includes("reduce"), addEventListener() {}, removeEventListener() {} }));
+      render(<Kubi mood="calm" fill={0.5} app="craft" />);
+      expect(wash()).toBeUndefined();
+    });
+
+    it("does not take the colour of the start screen", () => {
+      const before = render(<Kubi mood="calm" fill={0.5} app="craft" />);
+      before.unmount();
+      const start = render(<Kubi mood="calm" fill={0.5} size={168} />);
+      start.unmount();
+      render(<Kubi mood="calm" fill={0.5} app="craft" />);
+      expect(wash()).toBeUndefined();
+    });
+
+    it("does not repaint pictures among others", () => {
+      const first = render(<Kubi mood="calm" fill={0.5} app="reminders" />);
+      first.unmount();
+      render(<Kubi mood="calm" fill={0.5} app="craft" still />);
+      expect(wash()).toBeUndefined();
+    });
   });
 });

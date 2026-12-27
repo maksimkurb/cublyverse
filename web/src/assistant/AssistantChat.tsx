@@ -22,8 +22,11 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useOptionalUser } from "../auth/AuthProvider";
 import type { FoodProposal } from "../api/client";
 import { ProposalCard } from "../features/food/Proposals";
+import { homeRouteFor } from "../features/registry";
+import { useRoute } from "../router/router";
+import { appOfRoute } from "../ui/apps";
 import { IconMic, IconSpeaker, IconSpeakerOff } from "../ui/icons";
-import { Kubi, type KubiApp } from "../ui/kubi/Kubi";
+import { Kubi, KUBI_SIZE, type KubiApp } from "../ui/kubi/Kubi";
 import { createDictationAdapter, LevelMeter } from "./dictation";
 import { createAssistantAgent, newThreadId, type AssistantContext } from "./agent";
 import { cardRenderers, OutcomeCards } from "./cards/registry";
@@ -188,6 +191,7 @@ function Composer({
   player: SpeechPlayer;
   canSpeak: boolean;
 }) {
+  const app = useKubiApp();
   const speakOn = useSpeakEnabled() && canSpeak;
   useSpeakAnswers(player, speakOn);
   const aui = useAui();
@@ -212,7 +216,7 @@ function Composer({
       {(dictating || running) && (
         // The head scrolls away with the thread: the state stays in sight here.
         <span className="cv-chat__state" role="status" aria-label={dictating ? "Куби слушает" : "Куби отвечает"}>
-          <Kubi app={kubiApp()} mood={dictating ? "listen" : "talk"} fill={0.7} size={32} />
+          <Kubi app={app} mood={dictating ? "listen" : "talk"} fill={0.7} size={32} />
         </span>
       )}
       <ComposerPrimitive.Input
@@ -249,8 +253,11 @@ function Composer({
   );
 }
 
-function kubiApp(): KubiApp {
-  return (document.documentElement.dataset.app as KubiApp | undefined) ?? "reminders";
+/** From the address, not from the document: its attribute changes only after the first drawing. */
+function useKubiApp(): KubiApp {
+  const route = useRoute();
+  const user = useOptionalUser();
+  return appOfRoute(route === "/" ? homeRouteFor(user) : route);
 }
 
 /**
@@ -259,6 +266,7 @@ function kubiApp(): KubiApp {
  * filled thread, so the first message does not make it jump.
  */
 function ChatHead() {
+  const app = useKubiApp();
   const dictating = useAuiState((s) => s.composer.dictation !== undefined);
   const running = useAuiState((s) => s.thread.isRunning);
   const empty = useAuiState((s) => s.thread.messages.length === 0);
@@ -267,7 +275,7 @@ function ChatHead() {
   return (
     <div className="cv-chat__head">
       <p className="cv-chat__greeting">{title}</p>
-      <Kubi app={kubiApp()} mood={mood} fill={0.7} size={80} />
+      <Kubi app={app} mood={mood} fill={0.7} size={KUBI_SIZE} />
     </div>
   );
 }

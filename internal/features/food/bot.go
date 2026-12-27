@@ -18,6 +18,10 @@ const (
 	ackProposalForeign  = "Это предложение не для вас"
 	ackProposalStale    = "Предложение уже недоступно"
 	ackProposalFailed   = "Не удалось применить предложение. Откройте его в приложении."
+
+	ackTimerStopped = "Таймер остановлен ✅"
+	ackTimerStale   = "Таймер уже остановлен"
+	ackTimerFailed  = "Не удалось остановить таймер. Откройте «Покушать» в приложении."
 )
 
 // registerProposalBot adds the food.* action prefix to the router. The prefix
@@ -27,7 +31,7 @@ func (f *Feature) registerProposalBot(router *bot.Router) {
 	router.Action("food.", f.handleProposalAction)
 }
 
-// handleProposalAction answers a pressed proposal button. Only the author's
+// handleProposalAction answers a pressed proposal or timer button. Only the author's
 // press applies or rejects: a foreign press is answered and changes nothing,
 // and so does a press on a proposal that no longer waits. A failed apply
 // (for example a changed plan slot) keeps the proposal pending and points the
@@ -48,6 +52,16 @@ func (f *Feature) handleProposalAction(ctx context.Context, botctx *unibot.Conte
 			return ackProposalError(ctx, botctx, err)
 		}
 		return ackProposal(ctx, botctx, ackProposalRejected, false)
+	case ActionFoodTimerStop:
+		stopped, err := f.service.BotStopTimer(ctx, presser, event.Action.Payload)
+		switch {
+		case err != nil:
+			slog.WarnContext(ctx, "food timer bot press failed", slog.String("error", err.Error()))
+			return ackProposal(ctx, botctx, ackTimerFailed, true)
+		case !stopped:
+			return ackProposal(ctx, botctx, ackTimerStale, false)
+		}
+		return ackProposal(ctx, botctx, ackTimerStopped, false)
 	default:
 		return ackProposal(ctx, botctx, ackProposalStale, false)
 	}

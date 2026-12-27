@@ -154,6 +154,27 @@ func (c *Client) StopTimer(ctx context.Context, list, timerID string) error {
 	return nil
 }
 
+// StopPlayer stops a media player.
+func (c *Client) StopPlayer(ctx context.Context, entityID string) error {
+	return c.do(ctx, http.MethodPost, "/api/services/media_player/media_stop", map[string]any{"entity_id": entityID}, nil)
+}
+
+// ClearAlarm removes the notification with the tag from the phone.
+func (c *Client) ClearAlarm(ctx context.Context, service, tag string) error {
+	if err := checkPhoneService(service); err != nil {
+		return err
+	}
+	return c.do(ctx, http.MethodPost, "/api/services/notify/"+service,
+		map[string]any{"message": "clear_notification", "data": map[string]any{"tag": tag}}, nil)
+}
+
+func checkPhoneService(service string) error {
+	if !strings.HasPrefix(service, servicePrefix) || strings.ContainsAny(service, "/?#.") {
+		return fmt.Errorf("homeassistant: %q is not a phone notify service", service)
+	}
+	return nil
+}
+
 // CancelledTimers returns the ids of the cancelled timers of a timer list.
 func (c *Client) CancelledTimers(ctx context.Context, list string) ([]string, error) {
 	var out struct {
@@ -189,8 +210,8 @@ type Alarm struct {
 // Ring pushes a loud notification that sounds even when the phone is silent:
 // the alarm stream and spoken text on Android, a critical alert on iOS.
 func (c *Client) Ring(ctx context.Context, service, platform string, a Alarm) error {
-	if !strings.HasPrefix(service, servicePrefix) || strings.ContainsAny(service, "/?#.") {
-		return fmt.Errorf("homeassistant: %q is not a phone notify service", service)
+	if err := checkPhoneService(service); err != nil {
+		return err
 	}
 	for _, payload := range alarmPayloads(platform, a) {
 		if err := c.do(ctx, http.MethodPost, "/api/services/notify/"+service, payload, nil); err != nil {

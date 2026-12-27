@@ -32,7 +32,8 @@ function openList(id: string) {
   setQueryParam("list", id);
 }
 
-function closeList() {
+/** Closes the open list; does nothing without one. */
+export function closeList() {
   setQueryParam("list", null, true);
 }
 
@@ -58,13 +59,13 @@ export function TodoPanel({ tabs, currentUserId }: { tabs: ReactNode; currentUse
       </Button>
     </Notice>
   ) : query.isPending ? (
-    <p className="page__state rem-note" role="status">
+    <p className="page__state" role="status">
       Загрузка…
     </p>
   ) : null;
 
   if (current) {
-    return <OpenList key={current.id} list={current} currentUserId={currentUserId} />;
+    return <OpenList key={current.id} tabs={tabs} list={current} currentUserId={currentUserId} />;
   }
   return (
     <Overview tabs={tabs} lists={lists} loaded={query.isSuccess} currentUserId={currentUserId}>
@@ -124,17 +125,19 @@ function Overview({
           ) : undefined
         }
       >
-        {children}
-        {loaded && lists.length === 0 && (
-          <EmptyState title="Назовите первый список">
-            Впишите название в поле внизу. Например: дача, сборы в отпуск или подарки
-          </EmptyState>
-        )}
-        {lists.length > 0 && (
-          <AddButton className="cv-add--sheet" onClick={() => inputRef.current?.focus()}>
-            Новый список
-          </AddButton>
-        )}
+        <div className="kb-stack">
+          {children}
+          {loaded && lists.length === 0 && (
+            <EmptyState title="Назовите первый список">
+              Впишите название в поле внизу. Например: дача, сборы в отпуск или подарки
+            </EmptyState>
+          )}
+          {lists.length > 0 && (
+            <AddButton onClick={() => inputRef.current?.focus()}>
+              Новый список
+            </AddButton>
+          )}
+        </div>
         {lists.length > 0 && (
           <ul className="kb-rows todo-lists" aria-label="Списки дел">
             {lists.map((list) => (
@@ -174,7 +177,7 @@ function Overview({
 
 type OpenDialog = { kind: "share" } | { kind: "rename" } | { kind: "item"; item: TodoItem } | null;
 
-function OpenList({ list, currentUserId }: { list: TodoList; currentUserId: string }) {
+function OpenList({ tabs, list, currentUserId }: { tabs: ReactNode; list: TodoList; currentUserId: string }) {
   const host = useHost();
   useHostBackButton(closeList);
   // The list opens from its top, wherever the overview was scrolled to.
@@ -278,6 +281,7 @@ function OpenList({ list, currentUserId }: { list: TodoList; currentUserId: stri
   return (
     <>
       <HeroHeader
+        above={tabs}
         title="Список дел"
         shortTitle={list.title}
         heroTitle={hero.title}
@@ -300,7 +304,9 @@ function OpenList({ list, currentUserId }: { list: TodoList; currentUserId: stri
           ) : undefined
         }
       >
-        {list.items.length === 0 && <p className="page__state rem-note">Впишите первое дело в поле внизу.</p>}
+        <div className="kb-stack">
+          {list.items.length === 0 && <p className="page__state">Впишите первое дело в поле внизу.</p>}
+        </div>
         {open.length > 0 && (
           <ul className="kb-rows" aria-label="Дела">
             {open.map(row)}

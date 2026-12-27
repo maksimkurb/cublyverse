@@ -2,7 +2,10 @@ package food_test
 
 import (
 	"context"
+	"slices"
+	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -42,6 +45,16 @@ func (f fakePhones) StartTimer(_ context.Context, list, name string, d time.Dura
 
 func (f fakePhones) StopTimer(_ context.Context, list, id string) error {
 	f.published <- "stop " + list + " " + id
+	return nil
+}
+
+func (f fakePhones) StopPlayer(_ context.Context, entityID string) error {
+	f.published <- "player " + entityID
+	return nil
+}
+
+func (f fakePhones) ClearAlarm(_ context.Context, service, tag string) error {
+	f.published <- "clear " + service + " " + tag
 	return nil
 }
 
@@ -96,7 +109,7 @@ func TestTimersRingThePickedPhone(t *testing.T) {
 	f := newOwnFixture(t)
 	ctx := context.Background()
 	now := time.Now()
-	phones := fakePhones{rung: make(chan homeassistant.Alarm, 4), announced: make(chan string, 4)}
+	phones := fakePhones{rung: make(chan homeassistant.Alarm, 4), announced: make(chan string, 4), published: make(chan string, 8)}
 	svc := food.New(f.st, f.workspaces, food.WithClock(func() time.Time { return now }), food.WithTimerPhones(phones, f.space))
 
 	settings, err := svc.TimerPhoneSettings(ctx, f.owner, f.space)
@@ -162,6 +175,11 @@ func TestTimersRingThePickedPhone(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	svc.WaitWidgetSync()
+	// Only the rung timer had something to take off the phone.
+	if got := <-phones.published; got != "clear mobile_app_pixel cubly-timer-"+short.ID || len(phones.published) != 0 {
+		t.Errorf("cleared %q and %d more", got, len(phones.published))
+	}
 	if timers, err = svc.Timers(ctx, f.owner, f.space); err != nil || len(timers) != 0 {
 		t.Fatalf("after cancel: %+v, %v", timers, err)
 	}
@@ -174,6 +192,111 @@ func TestTimersRingThePickedPhone(t *testing.T) {
 	}
 	if err := other.TestTimerPhone(ctx, f.owner, f.space); err == nil {
 		t.Error("foreign space rang a phone")
+	}
+}
+
+// A ring stays listed until it is dismissed, however late, and dismissing it
+// silences the speaker, which Home Assistant itself does not do.
+func TestRungTimerRingsUntilDismissed(t *testing.T) {
+	f := newOwnFixture(t)
+	ctx := context.Background()
+	now := time.Now()
+	ha := fakePhones{rung: make(chan homeassistant.Alarm, 1), announced: make(chan string, 1), published: make(chan string, 8)}
+	svc := food.New(f.st, f.workspaces, food.WithClock(func() time.Time { return now }), food.WithTimerPhones(ha, f.space),
+		food.WithTimerList("timer_list.kitchen"), food.WithTimerPlayer("media_player.kitchen"))
+	timer, err := svc.StartTimer(ctx, f.owner, f.space, "Каша", 60)
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc.WaitWidgetSync()
+	now = now.Add(61 * time.Second)
+	if err := svc.RingDueTimers(ctx); err != nil {
+		t.Fatal(err)
+	}
+	rung := now
+	now = now.Add(9 * time.Hour)
+	if timers, err := svc.Timers(ctx, f.owner, f.space); err != nil || len(timers) != 1 || !timers[0].Rung {
+		t.Fatalf("timers: %+v, %v", timers, err)
+	}
+	now = rung.Add(time.Minute)
+	if err := svc.CancelTimer(ctx, f.owner, f.space, timer.ID); err != nil {
+		t.Fatal(err)
+	}
+	svc.WaitWidgetSync()
+	close(ha.published)
+	var got []string
+	for one := range ha.published {
+		got = append(got, one)
+	}
+	if !slices.Contains(got, "player media_player.kitchen") {
+		t.Errorf("the speaker was not silenced: %v", got)
+	}
+}
+
+// buttonChat keeps the messages of the timers and their rewrites.
+type buttonChat struct {
+	food.Delivery
+	mu     sync.Mutex
+	sent   []unibot.Message
+	edited map[string]unibot.Message
+}
+
+func (c *buttonChat) Send(_ context.Context, _ string, m unibot.Message) ([]unibot.SentMessage, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.sent = append(c.sent, m)
+	return []unibot.SentMessage{{Platform: unibot.PlatformTelegram, RemoteMessageID: strconv.Itoa(len(c.sent))}}, nil
+}
+
+func (c *buttonChat) Edit(_ context.Context, sent []unibot.SentMessage, m unibot.Message) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for _, one := range sent {
+		c.edited[one.RemoteMessageID] = m
+	}
+	return nil
+}
+
+func TestTimerIsStoppedFromTheChat(t *testing.T) {
+	f := newOwnFixture(t)
+	ctx := context.Background()
+	now := time.Now()
+	chat := &buttonChat{edited: map[string]unibot.Message{}}
+	svc := food.New(f.st, f.workspaces, food.WithClock(func() time.Time { return now }), food.WithDelivery(chat))
+	h := newProposalBotHarness(t, svc, map[string]string{f.owner: "42", f.user(t, "stranger"): "43"})
+	timer, err := svc.StartTimer(ctx, f.owner, f.space, "Паста", 60)
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc.WaitWidgetSync()
+	now = now.Add(61 * time.Second)
+	if err := svc.RingDueTimers(ctx); err != nil {
+		t.Fatal(err)
+	}
+	svc.WaitWidgetSync()
+	if len(chat.sent) != 2 {
+		t.Fatalf("sent %+v", chat.sent)
+	}
+	for i, label := range []string{"Остановить", "Отключить"} {
+		action := chat.sent[i].Actions[0][0]
+		if action.ID != food.ActionFoodTimerStop || action.Label != label || action.Payload != timer.ID {
+			t.Errorf("message %d: button %+v", i, action)
+		}
+	}
+
+	if ack := h.press(t, "43", food.ActionFoodTimerStop, timer.ID); ack.text == "Таймер остановлен ✅" {
+		t.Error("a stranger stopped the timer")
+	}
+	for _, want := range []string{"Таймер остановлен ✅", "Таймер уже остановлен"} {
+		if ack := h.press(t, "42", food.ActionFoodTimerStop, timer.ID); ack.text != want {
+			t.Errorf("answer %q, want %q", ack.text, want)
+		}
+	}
+	svc.WaitWidgetSync()
+	for _, id := range []string{"1", "2"} {
+		if m := chat.edited[id]; m.Text != "✅ Сигнал таймера отключён: Паста — 1 мин" || len(m.Actions) != 0 {
+			t.Errorf("message %s became %+v", id, m)
+		}
 	}
 }
 

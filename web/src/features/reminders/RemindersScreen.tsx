@@ -24,7 +24,7 @@ import { MAX_MESSAGE_LENGTH, type ReminderFormValues } from "./form";
 import { reminderScheduleLine, reminderStatusLine } from "./format";
 import { archiveLine, groupReminders, isArchived, momentLabel, pickHero, shortSchedule, sortArchive, whenLabel } from "./hero";
 import { parseQuickReminder, quickFormValues, quickMoments, quickPlan } from "./quick";
-import { TodoPanel } from "./TodoPanel";
+import { closeList, TodoPanel } from "./TodoPanel";
 import { reminderLocalTime } from "./zone";
 
 import "../../ui/rows.css";
@@ -52,7 +52,13 @@ export default function RemindersScreen() {
     spaceId ? { workspaceId: spaceId, screen: "reminders", week: "", available: voiceAvailable } : null,
   );
   const tab = useSectionTab(REMINDERS_TABS);
-  const tabs = <SectionTabs tabs={REMINDERS_TABS} value={tab} onChange={(next) => openSectionTab(REMINDERS_TABS, next)} />;
+  // A tab opens at its top level: out of a list and out of the archive.
+  function openTab(next: typeof tab) {
+    closeList();
+    setQueryParam("view", null, true);
+    openSectionTab(REMINDERS_TABS, next);
+  }
+  const tabs = <SectionTabs tabs={REMINDERS_TABS} value={tab} onChange={openTab} />;
   return (
     <div className="page page--reminders">
       {tab === "lists" ? (
@@ -250,7 +256,7 @@ function RemindersPanel({ tabs, space, currentUserId }: { tabs: ReactNode; space
   return (
     <>
       <HeroHeader
-        above={archiveOpen ? undefined : tabs}
+        above={tabs}
         title="Напоминания"
         shortTitle={loaded && hero.reminderId ? hero.title : "Напоминания"}
         heroTitle={loaded ? hero.title : undefined}
@@ -267,32 +273,34 @@ function RemindersPanel({ tabs, space, currentUserId }: { tabs: ReactNode; space
         }
       >
         <div ref={sheetRef} className="rem-top" />
-        <SpaceState app="reminders" space={space} />
+        <div className="kb-stack">
+          <SpaceState app="reminders" space={space} />
 
-        {spaceId && !archiveOpen && (
-          <AddButton className="cv-add--sheet" onClick={openCreate}>
-            Новое напоминание
-          </AddButton>
-        )}
+          {spaceId && !archiveOpen && (
+            <AddButton onClick={openCreate}>
+              Новое напоминание
+            </AddButton>
+          )}
 
-        {spaceId && query.isPending && (
-          <p className="page__state rem-note" role="status">
-            Загрузка…
-          </p>
-        )}
+          {spaceId && query.isPending && (
+            <p className="page__state" role="status">
+              Загрузка…
+            </p>
+          )}
 
-        {query.isError && (
-          <Notice tone="error">
-            <span>Не удалось загрузить напоминания: {describeApiError(query.error)}</span>
-            <Button size="s" onClick={() => void query.refetch()}>
-              Повторить
-            </Button>
-          </Notice>
-        )}
+          {query.isError && (
+            <Notice tone="error">
+              <span>Не удалось загрузить напоминания: {describeApiError(query.error)}</span>
+              <Button size="s" onClick={() => void query.refetch()}>
+                Повторить
+              </Button>
+            </Notice>
+          )}
 
-        {loaded && !archiveOpen && current.length === 0 && (
-          <EmptyState title="Нет напоминаний">Добавьте первое напоминание — оно появится здесь как будильник</EmptyState>
-        )}
+          {loaded && !archiveOpen && current.length === 0 && (
+            <EmptyState title="Нет напоминаний">Добавьте первое напоминание — оно появится здесь как будильник</EmptyState>
+          )}
+        </div>
 
         {loaded && archiveOpen && (
           <ReminderArchive onBack={closeArchive}>

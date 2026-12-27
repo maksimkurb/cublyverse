@@ -22,6 +22,13 @@ func WithTimerList(entityID string) Option {
 	return func(s *Service) { s.timerList = strings.TrimSpace(entityID) }
 }
 
+// WithTimerPlayer sets the media player ("media_player.…") of that speaker. A
+// finished timer cannot be cancelled in Home Assistant, so its ring is silenced
+// with a stop of the player.
+func WithTimerPlayer(entityID string) Option {
+	return func(s *Service) { s.timerPlayer = strings.TrimSpace(entityID) }
+}
+
 func (s *Service) speakerCounts(workspaceID string) bool {
 	return s.timerList != "" && s.phonesAllowed(workspaceID)
 }
@@ -101,18 +108,13 @@ func (s *Service) SyncSpeakerCancels(ctx context.Context) error {
 		if !slices.Contains(cancelled, row.SpeakerTimerID) {
 			continue
 		}
-		if _, err := s.st.Queries().CancelFoodTimer(ctx, db.CancelFoodTimerParams{ID: row.ID, WorkspaceID: ws}); err != nil {
+		stopped, err := s.st.Queries().CancelFoodTimer(ctx, db.CancelFoodTimerParams{ID: row.ID, WorkspaceID: ws})
+		if err != nil {
 			return fmt.Errorf("cancel timer: %w", err)
 		}
-		s.stopSpeakerTimer(s.timerPhonesSpace, row.SpeakerTimerID)
+		for _, one := range stopped {
+			s.afterStop(one)
+		}
 	}
 	return nil
-}
-
-// cancelledSpeakerID is the speaker timer of the rows a cancel touched.
-func cancelledSpeakerID(ids []string) string {
-	if len(ids) == 0 {
-		return ""
-	}
-	return ids[0]
 }

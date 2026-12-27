@@ -25,7 +25,7 @@ func TestLeaderHandsOver(t *testing.T) {
 	}
 	start := func() process {
 		l := newLeader(st, slog.New(slog.DiscardHandler))
-		l.retry, l.check = 20*time.Millisecond, 20*time.Millisecond
+		l.retry = 20 * time.Millisecond
 		runCtx, cancel := context.WithCancel(ctx)
 		p := process{started: make(chan struct{}), finish: make(chan struct{}), stop: cancel, done: make(chan error, 1)}
 		go func() {
@@ -59,21 +59,6 @@ func TestLeaderHandsOver(t *testing.T) {
 	defer old.stop()
 	wait("the first process starts", old.started)
 
-	// A lost connection must not leave the running process without its lock.
-	pid := func() (pid int) {
-		_ = st.Pool().QueryRow(ctx, "SELECT pid FROM pg_locks WHERE locktype = 'advisory' AND classid = $1 AND granted", leaderLockClass).Scan(&pid)
-		return pid
-	}
-	first := pid()
-	if _, err := st.Pool().Exec(ctx, "SELECT pg_terminate_backend($1)", first); err != nil {
-		t.Fatal(err)
-	}
-	for deadline := time.Now().Add(10 * time.Second); pid() == 0 || pid() == first; time.Sleep(10 * time.Millisecond) {
-		if time.Now().After(deadline) {
-			t.Fatal("the lock was not taken again")
-		}
-	}
-
 	next := start()
 	defer next.stop()
 	waits("the first one runs", next.started)
@@ -95,4 +80,51 @@ func TestLeaderHandsOver(t *testing.T) {
 	}
 	next.stop()
 	close(next.finish)
+}
+
+// A lost connection must not leave the running process without its lock.
+func TestLeaderTakesLostLockAgain(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	st, err := store.Open(ctx, testdb.Start(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	l := newLeader(st, slog.New(slog.DiscardHandler))
+	l.retry, l.check = 20*time.Millisecond, 20*time.Millisecond
+	done := make(chan error, 1)
+	go func() {
+		done <- l.run(ctx, func(ctx context.Context) error {
+			<-ctx.Done()
+			return nil
+		})
+	}()
+
+	// The test databases share a server, so only locks of this one count.
+	pid := func() (pid int) {
+		_ = st.Pool().QueryRow(ctx, `SELECT pid FROM pg_locks WHERE locktype = 'advisory' AND classid = $1 AND granted
+			AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`, leaderLockClass).Scan(&pid)
+		return pid
+	}
+	waitPid := func(what string, ok func(int) bool) int {
+		t.Helper()
+		for deadline := time.Now().Add(20 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+			if p := pid(); ok(p) {
+				return p
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("timeout: %s", what)
+			}
+		}
+	}
+	first := waitPid("the lock is taken", func(p int) bool { return p != 0 })
+	if _, err := st.Pool().Exec(ctx, "SELECT pg_terminate_backend($1)", first); err != nil {
+		t.Fatal(err)
+	}
+	waitPid("the lock is taken again", func(p int) bool { return p != 0 && p != first })
+	cancel()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
 }

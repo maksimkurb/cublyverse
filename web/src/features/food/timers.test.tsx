@@ -25,6 +25,20 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+describe("ActiveTimers: a rung timer", () => {
+  it("stays until dismissed and says how long ago it rang", () => {
+    list.data = { server_time: NOW.toISOString(), timers: [timer("late", -3600)] };
+    const { getByRole, getByText } = render(<ActiveTimers workspaceId="s" />);
+    getByText("Звонил 1 час назад");
+    getByRole("button", { name: "Отключить таймер: Суп" });
+  });
+
+  it("is «Готов!» right after the ring", () => {
+    list.data = { server_time: NOW.toISOString(), timers: [timer("now", -5)] };
+    render(<ActiveTimers workspaceId="s" />).getByText("Готов!");
+  });
+});
+
 describe("ActiveTimers: Kubi", () => {
   it("is alarmed when a running timer rings, not by one already done", () => {
     list.data = { server_time: NOW.toISOString(), timers: [timer("done", -5), timer("running", 2)] };

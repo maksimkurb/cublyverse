@@ -51,6 +51,12 @@ html:has(.kb-strip) {
   padding: 0;
 }
 
+/* A section without tabs fills their place, so its head starts at the same height. */
+.kb-above .cv-section-tabs--brand {
+  align-items: center;
+  min-height: 50px;
+}
+
 .kb-above .cv-section-tabs .cv-segmented {
   flex: 1;
   width: auto;
@@ -93,25 +99,6 @@ html[data-theme="dark"] .kb-above .cv-section-tabs .cv-segmented {
   top: 4px;
 }
 
-.kb-hero-wrap--pinned > .kb-strip {
-  position: relative;
-  top: 0;
-  height: 50px;
-}
-
-.kb-hero-wrap > .kb-pin {
-  position: sticky;
-  top: var(--safe-top);
-  z-index: 45;
-  padding: 8px 20px;
-  background: var(--kb-head);
-  color: var(--kb-ink);
-}
-
-.kb-hero-wrap--pinned.kb-hero-wrap--cover .kb-hero {
-  padding-top: 0;
-}
-
 .kb-strip__title {
   flex: 1;
   min-width: 0;
@@ -148,6 +135,9 @@ html[data-theme="dark"] .kb-above .cv-section-tabs .cv-segmented {
 }
 
 .kb-strip__right {
+  /* Over the ears, the hat and the steam of Kubi. */
+  position: relative;
+  z-index: 2;
   margin-left: auto;
   display: flex;
   align-items: center;
@@ -175,9 +165,24 @@ html[data-theme="dark"] .kb-above .cv-section-tabs .cv-segmented {
   padding: 0 0 24px;
 }
 
+/* No visual or a small one: the text sets the height of the row. */
+.kb-hero--plain .kb-hero__row {
+  gap: 0;
+}
+
+.kb-hero--compact .kb-hero__text {
+  min-height: 72px;
+}
+
+.kb-hero--plain .kb-hero__text {
+  min-height: 0;
+}
+
+/* Kubi hangs from the top of the row: a longer text grows down and leaves it
+   where it is on every other screen. */
 .kb-hero__row {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 16px;
 }
 
@@ -250,6 +255,34 @@ html[data-theme="dark"] .kb-above .cv-section-tabs .cv-segmented {
   padding: 2px 0 12px;
   /* Tall enough for the header to collapse completely on a short page. */
   min-height: calc(100dvh - 72px - var(--safe-top) - var(--kb-nav-h) - var(--kb-ask-h));
+}
+
+/* The top of a sheet: timers, offers, messages and the add button share one
+   block, so they are equally wide and as far from the top as from the sides.
+   Children set no outer margins of their own. */
+.kb-sheet {
+  --sheet-side: 20px;
+  --sheet-top: 18px; /* plus the 2px of the sheet */
+}
+
+.kb-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: var(--sheet-top) var(--sheet-side) 8px;
+}
+
+.kb-stack:empty {
+  display: none;
+}
+
+.kb-stack > * {
+  margin: 0;
+}
+
+.kb-stack > .cv-add {
+  align-self: stretch;
+  width: auto;
 }
 
 /* Hero buttons. */
@@ -327,6 +360,11 @@ html:root[data-theme="dark"] .kb-btn--white {
     min-width: 220px;
   }
 
+  /* Kubi is larger here (KUBI_SIZE_WIDE). */
+  .kb-hero--compact .kb-hero__text {
+    min-height: 112px;
+  }
+
   .kb-above {
     padding-top: var(--safe-top);
   }
@@ -341,6 +379,7 @@ html:root[data-theme="dark"] .kb-btn--white {
     padding-bottom: 32px;
     padding-left: 12px;
     padding-right: 12px;
+    --sheet-top: 30px; /* the sides are 12px wider too */
   }
 }
 

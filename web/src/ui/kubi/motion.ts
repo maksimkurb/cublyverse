@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 
 import { canDraw, paintKubi, type Scene } from "./painter";
 import { idleMove, REACTIONS, steam, TUMBLE, type Moment, type Move } from "./poses";
-import { frameKey, type Look } from "./voxels";
+import { frameKey, WASH_ROWS, type Look, type Wash } from "./voxels";
 
 /**
  * When Kubi is drawn. The battery comes first: a picture is painted only when
@@ -34,6 +34,10 @@ const TALK_GAP_MS = 500;
 const TUMBLE_GAP_MS = 700;
 /** One layer of the level. */
 const LAYER_MS = 55;
+/** One row of the new colour after a change of the section. */
+const WASH_MS = 35;
+/** A movement waits out a longer stall of the page instead of jumping over it. */
+const MAX_STEP_MS = 50;
 /** Fast screens do not need more than about 60 pictures a second. */
 const FRAME_MS = 14;
 
@@ -47,6 +51,8 @@ export interface KubiState extends Look {
   still: boolean;
   /** Too small for idle movements. */
   small: boolean;
+  /** The one in the head of a screen: it is repainted when the section changes. */
+  head: boolean;
 }
 
 interface Member {
@@ -59,19 +65,28 @@ interface Member {
   timer: number;
   taps: number[];
   move: Move | null;
-  moveStart: number;
+  /** How much of the movement has been shown, in ms. */
+  shown: number;
   /** Next idle movement. */
   idle: number;
   turn: number;
   /** Shown level; it follows `state.layers` one layer at a time. */
   layers: number;
   layerAt: number;
+  /** The colour it still wears from the previous section. */
+  wash: Wash | null;
+  washAt: number;
   asleep: boolean;
   painted: string;
 }
 
 /** Mounted Kubis in mount order: the last one is the newest. */
 const members: Member[] = [];
+/**
+ * What the last Kubi in the head of a screen looked like. The next screen mounts its own, in
+ * the same place, and it takes over that colour and repaints itself.
+ */
+let last: Pick<Look, "app" | "layers"> | null = null;
 let frame = 0;
 let lastTouch = 0;
 
@@ -94,15 +109,15 @@ function pick(): Member | undefined {
 
 // --- drawing ----------------------------------------------------------------
 
-function paint(member: Member, now: number): void {
+function paint(member: Member): void {
   const { context, state, move } = member;
   if (!context) {
     return;
   }
-  const t = move ? Math.min(1, Math.max(0, now - member.moveStart) / move.ms) : 1;
+  const t = move ? Math.min(1, member.shown / move.ms) : 1;
   const moment: Moment = move ? move.at(t) : member.asleep ? { frame: { eyes: "shut" } } : {};
   const bits = [...(state.steam ? steam(move ? t : 0) : []), ...(moment.bits ?? [])];
-  const look: Look = { mascot: state.mascot, app: state.app, mood: state.mood, layers: member.layers };
+  const look: Look = { mascot: state.mascot, app: state.app, mood: state.mood, layers: member.layers, ...(member.wash ? { wash: member.wash } : {}) };
   const scene: Scene = { look, frame: moment.frame ?? {}, pose: moment.pose ?? {}, bits, shadow: state.shadow };
   const { width, height } = context.canvas;
   const key = `${width}x${height}|${frameKey(look, scene.frame)}|${JSON.stringify([scene.pose, bits, scene.shadow])}`;
@@ -112,7 +127,7 @@ function paint(member: Member, now: number): void {
   }
 }
 
-const moving = (member: Member) => member.move !== null || member.layers !== member.state.layers;
+const moving = (member: Member) => member.move !== null || member.wash !== null || member.layers !== member.state.layers;
 const allowed = (member: Member) => member.onScreen && !document.hidden && !prefersReducedMotion();
 
 let lastFrame = 0;
@@ -120,6 +135,8 @@ let lastFrame = 0;
 function tick(now: number): void {
   frame = 0;
   if (now - lastFrame >= FRAME_MS) {
+    // Zero: nothing moved before this frame, so the movement starts with it.
+    const passed = lastFrame ? Math.min(MAX_STEP_MS, now - lastFrame) : 0;
     lastFrame = now;
     for (const member of members) {
       if (!moving(member) || !allowed(member)) {
@@ -129,11 +146,19 @@ function tick(now: number): void {
         member.layerAt = now;
         member.layers += Math.sign(member.state.layers - member.layers);
       }
-      if (member.move && now - member.moveStart >= member.move.ms) {
-        member.move = null;
-        scheduleIdle(member);
+      if (member.wash && now - member.washAt >= WASH_MS) {
+        member.washAt = now;
+        const rows = member.wash.rows + 1;
+        member.wash = rows > WASH_ROWS.to ? null : { ...member.wash, rows };
       }
-      paint(member, now);
+      if (member.move) {
+        member.shown += passed;
+        if (member.shown >= member.move.ms) {
+          member.move = null;
+          scheduleIdle(member);
+        }
+      }
+      paint(member);
     }
   }
   requestFrames();
@@ -143,6 +168,8 @@ function tick(now: number): void {
 function requestFrames(): void {
   if (!frame && members.some((member) => moving(member) && member.context && allowed(member))) {
     frame = requestAnimationFrame(tick);
+  } else if (!frame) {
+    lastFrame = 0;
   }
 }
 
@@ -151,7 +178,7 @@ function startMove(member: Member, move: Move): void {
   member.idle = 0;
   member.asleep = false;
   member.move = move;
-  member.moveStart = performance.now();
+  member.shown = 0;
   requestFrames();
 }
 
@@ -174,7 +201,7 @@ function scheduleIdle(member: Member): void {
       // Only a calm Kubi shuts its eyes; the other faces keep saying their thing.
       member.asleep = true;
       if (member.state.mood === "calm") {
-        paint(member, performance.now());
+        paint(member);
       }
     }
   }, gap);
@@ -185,7 +212,7 @@ function onTouch(): void {
   for (const member of members) {
     if (member.asleep) {
       member.asleep = false;
-      paint(member, performance.now());
+      paint(member);
       scheduleIdle(member);
     }
   }
@@ -200,8 +227,9 @@ function refresh(): void {
       window.clearTimeout(member.idle);
       member.idle = 0;
       member.move = null;
+      member.wash = null;
       member.layers = member.state.layers;
-      paint(member, performance.now());
+      paint(member);
     } else if (!member.idle && !member.move && !member.asleep) {
       scheduleIdle(member);
     }
@@ -326,15 +354,25 @@ export function useKubiMotion(state: KubiState, pixels: number): RefObject<HTMLS
       timer: 0,
       taps: [],
       move: null,
-      moveStart: 0,
+      shown: 0,
       idle: 0,
       turn: 0,
       layers: latest.current.layers,
       layerAt: 0,
+      wash: null,
+      washAt: 0,
       asleep: false,
       painted: "",
     };
     memberRef.current = member;
+    const heir = member.state.head;
+    if (heir && last && last.app !== member.state.app) {
+      member.wash = { app: last.app, rows: WASH_ROWS.from };
+      member.layers = last.layers;
+    }
+    if (heir) {
+      last = { app: member.state.app, layers: member.state.layers };
+    }
     if (members.length === 0) {
       listen();
     }
@@ -350,6 +388,9 @@ export function useKubiMotion(state: KubiState, pixels: number): RefObject<HTMLS
     refresh();
     return () => {
       observer?.disconnect();
+      if (heir) {
+        last = { app: member.wash?.app ?? member.state.app, layers: member.layers };
+      }
       const interrupted = member.playing;
       const left = member.until - Date.now();
       stop(member);
@@ -377,11 +418,15 @@ export function useKubiMotion(state: KubiState, pixels: number): RefObject<HTMLS
     }
     const before = member.state;
     member.state = latest.current;
+    if (before.app !== app && member.state.head) {
+      member.wash = { app: before.app, rows: WASH_ROWS.from };
+    }
     if (!allowed(member)) {
       member.layers = layers;
+      member.wash = null;
     }
     // A new `width` attribute also empties the canvas.
-    paint(member, performance.now());
+    paint(member);
     if (before.mood !== mood || before.tumbling !== tumbling) {
       member.asleep = false;
       member.turn = 0;

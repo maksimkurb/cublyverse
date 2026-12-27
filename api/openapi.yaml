@@ -4258,7 +4258,7 @@ paths:
       tags:
         - food
       summary: List cooking timers
-      description: Running timers of the space and the ones that rang in the last 15 minutes and were not dismissed.
+      description: Running timers of the space and the ones that rang, until somebody dismisses them.
       security:
         - bearerAuth: []
         - cookieAuth: []
@@ -8846,7 +8846,7 @@ components:
       required: [timers, server_time]
       properties:
         timers:
-          description: 'Running and freshly rung timers.'
+          description: 'Running timers and rung ones that nobody dismissed.'
           type: array
           items:
             $ref: '#/components/schemas/FoodTimer'

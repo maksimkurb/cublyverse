@@ -388,7 +388,7 @@ describe("cook timers", () => {
       expect(screen.getByText("05:00")).toBeInTheDocument();
 
       act(() => {
-        vi.advanceTimersByTime(6 * 60 * 1000);
+        vi.advanceTimersByTime(5 * 60 * 1000 + 5000);
       });
       expect(screen.getByText("Готов!")).toBeInTheDocument();
       expect(screen.getByRole("alert")).toHaveTextContent("Таймер готов:");

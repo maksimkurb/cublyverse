@@ -10,7 +10,12 @@
 .food-sheet > .food-catalog,
 .food-sheet > .food-shop,
 .food-sheet > .food-pantry {
-  padding: 4px 16px 0;
+  padding: var(--sheet-top) var(--sheet-side) 0;
+}
+
+/* The block above has already kept its distance. */
+.food-sheet > .kb-stack:not(:empty) + * {
+  padding-top: 4px;
 }
 
 /* ---------- Week ---------- */
@@ -36,49 +41,56 @@
   box-shadow: none;
 }
 
-.kb-pin .food-days {
+.food-sheet .food-days {
   gap: 4px;
   margin: 0;
 }
 
-.kb-pin .food-day {
+.food-sheet .food-day {
   min-height: 52px;
   border: 0;
   border-radius: 14px;
-  background: rgb(255 255 255 / 0.55);
+  background: var(--kb-fill);
   color: var(--kb-ink);
 }
 
-html[data-theme="dark"] .kb-pin .food-day {
-  background: rgb(255 255 255 / 0.08);
-}
-
-.kb-pin .food-day__weekday,
-.kb-pin .food-day__num {
+.food-sheet .food-day__weekday,
+.food-sheet .food-day__num {
   color: inherit;
   font-family: var(--font-text);
 }
 
-.kb-pin .food-day__weekday {
+.food-sheet .food-day__weekday {
   font-size: 12px;
 }
 
-html:root .kb-pin .food-day .food-day__weekday {
+html:root .food-sheet .food-day .food-day__weekday {
   color: inherit;
 }
 
-.kb-pin .food-day__dot {
+.food-sheet .food-day__dot {
   background: currentcolor;
 }
 
-html:root .kb-pin .food-day[data-today="true"] {
+html:root .food-sheet .food-day[data-today="true"] {
   background: var(--kb-bg);
   box-shadow: inset 0 0 0 2px var(--kb-a);
 }
 
-html:root .kb-pin .food-day[aria-pressed="true"] {
+html:root .food-sheet .food-day[aria-pressed="true"] {
   background: var(--kb-ink);
   color: var(--kb-bg);
+}
+
+/* With photos the head is as tall as on the other tabs, also on a wide screen. */
+.food-week__main .kb-hero__cover {
+  max-height: 200px;
+}
+
+@media (min-width: 640px) {
+  .food-week__main .kb-hero__cover {
+    max-height: 120px;
+  }
 }
 
 .food-week__main {
@@ -143,12 +155,6 @@ html:root .kb-pin .food-day[aria-pressed="true"] {
   display: block;
   margin-bottom: 4px;
   font-weight: 700;
-}
-
-.food-sheet .food-week > .food-week__generation,
-.food-sheet .food-week > .cv-notice,
-.food-sheet .food-week > .page__state {
-  margin: 8px 20px 0;
 }
 
 .food-sheet .food-meals,
@@ -296,7 +302,7 @@ html:root .kb-pin .food-day[aria-pressed="true"] {
   display: flex;
   flex-direction: column;
   gap: 0;
-  margin: 0 -16px;
+  margin: 0 calc(-1 * var(--sheet-side));
 }
 
 .food-sheet > .food-catalog .card-list > li.food-recipe {
@@ -506,7 +512,7 @@ html:root .kb-pin .food-day[aria-pressed="true"] {
 .food-sheet > .food-shop .card-list,
 .food-sheet > .food-pantry .card-list {
   gap: 0;
-  margin: 0 -16px;
+  margin: 0 calc(-1 * var(--sheet-side));
 }
 
 .food-sheet > .food-shop .card-list > *,

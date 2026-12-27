@@ -8,7 +8,9 @@ import "./food.css";
 
 /** What the food shell puts around the main thing of every tab. */
 export interface FoodChromeValue {
-  /** The tab bar at the top of the sheet. */
+  /** Name of the open tab: the title of a tab without its own. */
+  title: string;
+  /** The tabs of the section: the top row of the screen, scrolls away. */
   tabs: ReactNode;
   /** Presence and settings, at the right of the strip. */
   tools: ReactNode;
@@ -16,28 +18,28 @@ export interface FoodChromeValue {
   top: ReactNode;
 }
 
-export const FoodChrome = createContext<FoodChromeValue>({ tabs: null, tools: null, top: null });
+export const FoodChrome = createContext<FoodChromeValue>({ title: "Покушать", tabs: null, tools: null, top: null });
 
 type FoodFrameProps = Partial<Omit<HeroHeaderProps, "children">> & { children: ReactNode };
 
-/** Hero of a food tab with the shared tabs in the sheet below it. */
-export function FoodFrame({ children, right, visual, title = "Покушать", ...hero }: FoodFrameProps) {
+/** Hero of a food tab under the shared tabs: section, then its head, then the content. */
+export function FoodFrame({ children, right, visual, title, ...hero }: FoodFrameProps) {
   return (
     <FoodChrome.Consumer>
       {(chrome) => (
         <HeroHeader
           {...hero}
-          title={title}
+          above={chrome.tabs}
+          title={title ?? chrome.title}
           right={
             <>
               {right}
               {chrome.tools}
             </>
           }
-          visual={visual ?? <Kubi app="food" mood="calm" fill={0.5} />}
+          visual={visual !== undefined ? visual : <Kubi app="food" mood="calm" fill={0.5} />}
           sheetClassName="food-sheet"
         >
-          {chrome.tabs}
           {chrome.top}
           {children}
         </HeroHeader>

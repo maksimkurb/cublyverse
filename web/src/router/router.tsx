@@ -25,8 +25,12 @@ function readRoute(): string {
   return HOME_ROUTE;
 }
 
-/** Scroll offsets by route, restored on back/forward navigation. */
+/** Scroll offsets by route and query, restored on back/forward navigation. */
 const scrollByRoute = new Map<string, number>();
+
+function scrollKey(): string {
+  return readRoute() + window.location.search;
+}
 
 function scrollToY(y: number): void {
   window.scrollTo(0, y);
@@ -35,7 +39,7 @@ function scrollToY(y: number): void {
 function subscribe(listener: () => void): () => void {
   function onPopState() {
     listener();
-    const y = scrollByRoute.get(readRoute()) ?? 0;
+    const y = scrollByRoute.get(scrollKey()) ?? 0;
     // After the new screen paints, its height can take the restored offset.
     requestAnimationFrame(() => scrollToY(y));
   }
@@ -76,10 +80,55 @@ export function setQueryParam(name: string, value: string | null, replace = fals
   const query = params.toString();
   const url = `${window.location.pathname}${query === "" ? "" : `?${query}`}${window.location.hash}`;
   if (replace) {
-    window.history.replaceState(null, "", url);
+    window.history.replaceState(window.history.state, "", url);
   } else {
     window.history.pushState(null, "", url);
   }
+  window.dispatchEvent(new Event(NAVIGATE_EVENT));
+}
+
+interface EntryState {
+  /** The route this entry was opened from. */
+  from?: string;
+  /** How many nested screens of the same route are open. */
+  nested?: number;
+}
+
+function entryState(): EntryState {
+  return (window.history.state as EntryState | null) ?? {};
+}
+
+function queryUrl(change: (params: URLSearchParams) => void): string {
+  const params = new URLSearchParams(window.location.search);
+  change(params);
+  const query = params.toString();
+  return `${window.location.pathname}${query === "" ? "" : `?${query}`}${window.location.hash}`;
+}
+
+/** Opens a screen nested in the current route, kept in the query: «back» closes it. */
+export function openNested(params: Record<string, string>): void {
+  scrollByRoute.set(scrollKey(), window.scrollY);
+  const url = queryUrl((query) => Object.entries(params).forEach(([name, value]) => query.set(name, value)));
+  window.history.pushState({ nested: (entryState().nested ?? 0) + 1 } satisfies EntryState, "", url);
+  window.dispatchEvent(new Event(NAVIGATE_EVENT));
+}
+
+/**
+ * Closes `steps` nested screens and their query parameters. A screen opened by
+ * a link has nothing to go back to: its parameters are dropped. `done`: the
+ * work is finished, so it does not return to the route it was started from.
+ */
+export function closeNested(names: string[], { steps = 1, done = false } = {}): void {
+  const { nested = 0, from } = entryState();
+  if (nested >= steps) {
+    window.history.go(-steps);
+    return;
+  }
+  if (from !== undefined && !done) {
+    window.history.back();
+    return;
+  }
+  window.history.replaceState(null, "", queryUrl((query) => names.forEach((name) => query.delete(name))));
   window.dispatchEvent(new Event(NAVIGATE_EVENT));
 }
 
@@ -90,12 +139,24 @@ export function navigate(route: string): void {
   if (current + window.location.search === target) {
     return;
   }
-  scrollByRoute.set(current, window.scrollY);
-  window.history.pushState(null, "", `${BASE}${target === "/" ? "/" : target}`);
+  scrollByRoute.set(scrollKey(), window.scrollY);
+  window.history.pushState({ from: current }, "", `${BASE}${target === "/" ? "/" : target}`);
   // pushState does not fire popstate, so tell the router that it changed.
   window.dispatchEvent(new Event(NAVIGATE_EVENT));
   // Forward navigation starts at the top; only back/forward restores.
   scrollToY(0);
+}
+
+/**
+ * Closes a nested screen. Opened from `route`, it goes back in the history, so
+ * the scroll offset returns too; opened by a link, it navigates there.
+ */
+export function navigateBack(route: string): void {
+  if (entryState().from === route) {
+    window.history.back();
+    return;
+  }
+  navigate(route);
 }
 
 /** Props of an in-app link. */

@@ -30,9 +30,10 @@ export function RecipeView({
   recipeId,
   entry,
   chooseLabel = null,
+  chooseBusy = false,
   onChoose = null,
+  note = null,
   onClose,
-  framed = false,
 }: {
   workspaceId: string;
   recipeId: string;
@@ -40,10 +41,12 @@ export function RecipeView({
   entry?: FoodPlanEntry | null;
   /** Replacement flow: the primary button applies the dish to the slot. */
   chooseLabel?: string | null;
+  /** The choice is being saved. */
+  chooseBusy?: boolean;
   onChoose?: ((recipeId: string, leftoverDays: number) => void) | null;
+  /** What this recipe is for: its place in the plan, or what it replaces. */
+  note?: string | null;
   onClose: () => void;
-  /** The route itself (not a view opened inside the week). */
-  framed?: boolean;
 }) {
   useHostBackButton(onClose);
   const host = useHost();
@@ -69,25 +72,16 @@ export function RecipeView({
       onClose={onClose}
       primaryCook
       chooseLabel={chooseLabel}
+      chooseBusy={chooseBusy}
       onChoose={onChoose ? (days) => onChoose(recipeId, days) : null}
       onTitle={setTitle}
-      frame={framed ? { back } : null}
+      frame={{ back, note }}
     />
   );
 
   return (
     <div className="page food-recipeview">
-      {framed ? (
-        content
-      ) : (
-        <>
-          <header className="food-recipeview__head">
-            {back}
-            <h2 className="food-recipeview__title">{title}</h2>
-          </header>
-          <div className="food-recipeview__hero">{content}</div>
-        </>
-      )}
+      {content}
     </div>
   );
 }

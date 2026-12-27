@@ -1,4 +1,4 @@
-import { lazy, Suspense, useContext, useEffect, useState } from "react";
+import { lazy, Suspense, useContext, useEffect, useState, type MutableRefObject } from "react";
 
 import type { FoodMeal, FoodPlanAlternative, FoodRecipeSummary } from "../../api/client";
 import { describeApiError } from "../../api/errors";
@@ -126,7 +126,17 @@ export interface CatalogChoose {
   busy?: boolean;
 }
 
-/** «Выбрать» and the quick «впрок» +1/+2/+3 options right of it. */
+/** What «Рецепты» shows, kept by the shell while the panel is unmounted. */
+export interface CatalogMemory {
+  workspaceId: string;
+  q: string;
+  filters: Filters;
+  cursor: string | undefined;
+  items: FoodRecipeSummary[];
+  randomSeed: number | null;
+}
+
+/** «Выбрать» and the quick «впрок» +1/+2/+3 options, on their own row under the dish. */
 function ChooseActions({
   title,
   busy,
@@ -145,6 +155,9 @@ function ChooseActions({
       </Button>
       {onChooseAhead && (
         <span className="food-choose-ahead" role="group" aria-label={`Впрок: ${title}`}>
+          <span className="food-choose-ahead__label" aria-hidden="true">
+            Впрок
+          </span>
           {[1, 2, 3].map((days) => (
             <Button
               key={days}
@@ -154,7 +167,7 @@ function ChooseActions({
               title={leftoverLabel(days)}
               onClick={() => onChooseAhead(days)}
             >
-              +{days}
+              +{days} дн.
             </Button>
           ))}
         </span>
@@ -203,7 +216,7 @@ function RecipeRow({
             </span>
           )}
         </span>
-        {item.have_total > 0 && <FillPips have={item.have_have} total={item.have_total} label="Продуктов дома" />}
+        {item.have_total > 0 && <FillPips have={item.have_have} total={item.have_total} label="Продуктов дома" prefix="дома" />}
       </button>
       {onChoose && (
         <ChooseActions title={item.title} busy={busy} onChoose={onChoose} onChooseAhead={onChooseAhead} />
@@ -307,18 +320,36 @@ function ToggleChip({
  * «показать все» for other equipment, and the own-recipe form. In choose
  * mode (`choose` prop) the same screen picks a dish for a plan slot.
  */
-export function CatalogPanel({ workspaceId, choose = null }: { workspaceId: string; choose?: CatalogChoose | null }) {
-  const [q, setQ] = useState("");
-  const [debouncedQ, setDebouncedQ] = useState("");
+export function CatalogPanel({
+  workspaceId,
+  choose = null,
+  memory,
+}: {
+  workspaceId: string;
+  choose?: CatalogChoose | null;
+  /** Keeps the search and the loaded list while a recipe is open. */
+  memory?: MutableRefObject<CatalogMemory | null>;
+}) {
+  const [saved] = useState(() => (memory?.current?.workspaceId === workspaceId ? memory.current : null));
+  const [q, setQ] = useState(saved?.q ?? "");
+  const [debouncedQ, setDebouncedQ] = useState((saved?.q ?? "").trim());
   // Choose mode presets the meal filter for the slot (the backend maps it to
   // the dish types of that meal, sandwiches only at breakfast).
-  const [filters, setFilters] = useState<Filters>(() => (choose ? { ...EMPTY_FILTERS, meal: choose.slot } : EMPTY_FILTERS));
-  const [cursor, setCursor] = useState<string | undefined>(undefined);
-  const [items, setItems] = useState<FoodRecipeSummary[]>([]);
+  const [filters, setFilters] = useState<Filters>(
+    () => saved?.filters ?? (choose ? { ...EMPTY_FILTERS, meal: choose.slot } : EMPTY_FILTERS),
+  );
+  const [cursor, setCursor] = useState<string | undefined>(saved?.cursor);
+  const [items, setItems] = useState<FoodRecipeSummary[]>(saved?.items ?? []);
   const [creating, setCreating] = useState(false);
-  const [randomSeed, setRandomSeed] = useState<number | null>(null);
+  const [randomSeed, setRandomSeed] = useState<number | null>(saved?.randomSeed ?? null);
   const [importing, setImporting] = useState(false);
   const [reviewingId, setReviewingId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (memory) {
+      memory.current = { workspaceId, q, filters, cursor, items, randomSeed };
+    }
+  }, [memory, workspaceId, q, filters, cursor, items, randomSeed]);
 
   useFabAction(choose === null ? "Новый рецепт" : null, () => setCreating(true));
 

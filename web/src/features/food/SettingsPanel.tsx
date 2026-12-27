@@ -3,7 +3,7 @@ import { useState, type ReactNode } from "react";
 import type { FoodIngredientRef, FoodMeal, FoodMemberPrefs, FoodPlannedMeal, FoodPrefs } from "../../api/client";
 import { describeApiError } from "../../api/errors";
 import { useHost, useHostBackButton } from "../../host/HostContext";
-import { navigate } from "../../router/router";
+import { navigate, navigateBack } from "../../router/router";
 import { Button, Checkbox, Notice, SelectField, Skeleton, Switch, TextAreaField, TextField } from "../../ui/controls";
 import { pushToast } from "../../ui/toasts";
 import {
@@ -897,7 +897,7 @@ export function SettingsPanel({
   const myPrefs = useMyFoodPrefs(workspaceId);
   // The root goes back to the week; a subpage's SectionPage registers its own
   // handler afterwards, so it wins while it is mounted.
-  const goHome = () => navigate("/food");
+  const goHome = () => navigateBack("/food");
   useHostBackButton(goHome);
   const host = useHost();
 
@@ -925,7 +925,7 @@ export function SettingsPanel({
   const mine = myPrefs.data;
 
   if (section !== null) {
-    const back = () => navigate("/food/settings");
+    const back = () => navigateBack("/food/settings");
     const body = (() => {
       switch (section) {
         case "members":

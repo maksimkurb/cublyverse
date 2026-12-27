@@ -7,6 +7,12 @@
   margin: calc(-10px - var(--safe-top)) -12px 0;
 }
 
+/* What gets the focus must not end up under the sticky row or the bars. */
+html:has(.kb-strip) {
+  scroll-padding-top: calc(80px + var(--safe-top));
+  scroll-padding-bottom: calc(var(--kb-nav-h) + 76px);
+}
+
 .kb-strip {
   position: sticky;
   top: 0;
@@ -17,6 +23,93 @@
   color: var(--kb-ink);
   display: flex;
   align-items: center;
+}
+
+/* A row above the strip scrolls away; what sticks stops under the safe area. */
+.kb-cap {
+  position: sticky;
+  top: 0;
+  z-index: 46;
+  height: 0;
+}
+
+.kb-cap > div {
+  height: var(--safe-top);
+  background: var(--kb-head);
+}
+
+.kb-above {
+  padding: calc(6px + var(--safe-top)) 20px 0;
+  background: var(--kb-head);
+  color: var(--kb-ink);
+}
+
+.kb-above .cv-section-tabs {
+  display: flex;
+  min-width: 0;
+  max-width: 560px;
+  padding: 0;
+}
+
+.kb-above .cv-section-tabs .cv-segmented {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+  height: auto;
+  border-color: transparent;
+  background: rgb(255 255 255 / 0.4);
+}
+
+html[data-theme="dark"] .kb-above .cv-section-tabs .cv-segmented {
+  background: rgb(255 255 255 / 0.08);
+}
+
+.kb-above .cv-section-tabs .cv-segmented__item {
+  color: var(--kb-ink);
+  height: auto;
+  min-height: 44px;
+  font-size: 15px;
+}
+
+.kb-above .cv-section-tabs .cv-segmented__item[aria-pressed="true"] {
+  background: var(--kb-bg);
+  color: var(--kb-ink);
+}
+
+@media (max-width: 374px) {
+  .kb-above .cv-section-tabs .cv-segmented__item {
+    padding: 0 2px;
+    font-size: 13px;
+  }
+}
+
+.kb-hero-wrap--above .kb-strip {
+  top: var(--safe-top);
+  height: 56px;
+  padding-top: 4px;
+}
+
+.kb-hero-wrap--above .kb-strip__short {
+  top: 4px;
+}
+
+.kb-hero-wrap--pinned > .kb-strip {
+  position: relative;
+  top: 0;
+  height: 50px;
+}
+
+.kb-hero-wrap > .kb-pin {
+  position: sticky;
+  top: var(--safe-top);
+  z-index: 45;
+  padding: 6px 20px 12px;
+  background: var(--kb-head);
+  color: var(--kb-ink);
+}
+
+.kb-hero-wrap--pinned.kb-hero-wrap--cover .kb-hero {
+  padding-top: 0;
 }
 
 .kb-strip__title {
@@ -75,6 +168,11 @@
   background: var(--kb-head);
   color: var(--kb-ink);
   padding: 2px 20px 34px;
+}
+
+/* Nothing but the pinned row: only the colour under the corners of the sheet. */
+.kb-hero--empty {
+  padding: 0 0 24px;
 }
 
 .kb-hero__row {
@@ -218,6 +316,21 @@ html:root[data-theme="dark"] .kb-btn--white {
 }
 
 @media (min-width: 860px) {
+  /* The side menu shows the tabs. */
+  .kb-above .cv-section-tabs {
+    display: none;
+  }
+
+  /* A button as wide as the page reads as a banner. */
+  .kb-hero__actions .kb-btn {
+    flex: 0 1 auto;
+    min-width: 220px;
+  }
+
+  .kb-above {
+    padding-top: var(--safe-top);
+  }
+
   .kb-hero-wrap {
     /* Cancels the padding of .cv-shell__main. */
     margin: calc(-20px - var(--safe-top)) calc(-1 * clamp(16px, 3vw, 32px)) 0;
@@ -315,7 +428,7 @@ html:root[data-theme="dark"] .kb-btn--white {
   height: 0;
 }
 
-.kb-hero-wrap--under .kb-under .kb-fly {
+.kb-hero-wrap .kb-under .kb-fly {
   z-index: 0;
 }
 
@@ -376,70 +489,6 @@ html:root[data-theme="dark"] .kb-btn--white {
   width: 100%;
   height: 100%;
   object-fit: cover;
-}
-
-/* Wide screen: the hero moves into the coloured column under the navigation
- * (AppShell widens it), the sheet fills the main column. */
-@media (min-width: 1100px) {
-  .kb-hero {
-    position: fixed;
-    left: 0;
-    bottom: 0;
-    z-index: 30;
-    box-sizing: border-box;
-    width: var(--kb-side);
-    max-height: calc(100dvh - 320px);
-    overflow-y: auto;
-    padding: 12px 16px 24px;
-    background: transparent;
-  }
-
-  .kb-hero__row {
-    flex-direction: column-reverse;
-    align-items: stretch;
-    gap: 8px;
-  }
-
-  .kb-hero__text {
-    min-height: 0;
-  }
-
-  .kb-hero__slot {
-    align-self: flex-start;
-  }
-
-  .kb-hero--stacked .kb-hero__slot {
-    align-self: center;
-  }
-
-  .kb-hero__cover,
-  .kb-hero-wrap--overlay .kb-hero__cover {
-    flex: none;
-    width: 100%;
-    max-height: calc(100dvh - 590px);
-    min-height: 120px;
-    margin: 0 0 12px;
-    border-radius: 18px;
-    overflow: hidden;
-  }
-
-  .kb-hero-wrap--overlay .kb-strip .cv-iconbtn::before {
-    display: none;
-  }
-
-  div.kb-hero .food-days {
-    gap: 1px;
-  }
-
-  .kb-strip,
-  .kb-strip__right {
-    background: var(--kb-bg);
-  }
-
-  .kb-sheet {
-    margin-top: 0;
-    border-radius: 0;
-  }
 }
 
 @media (max-width: 374px) {

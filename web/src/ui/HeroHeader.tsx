@@ -1,6 +1,6 @@
 import { useCallback, useLayoutEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
 
-import { attachHeroSnap } from "./heroSnap";
+import { attachHeroSnap, heroRest, type HeroPosition } from "./heroSnap";
 import "./HeroHeader.css";
 import "./kubi/tokens.css";
 
@@ -24,6 +24,10 @@ import "./kubi/tokens.css";
  * photo is a rounded card between the margins, below the strip. With `fold` it
  * goes nowhere: it closes to its own middle and the strip keeps its actions. On
  * a phone the white sheet lies over the lower edge of that photo.
+ *
+ * `above` is a row over the strip that scrolls away (the tabs of a section).
+ * With `pinned` that row sticks to the top instead of the strip: the strip
+ * scrolls away too, and a visual that is not a photo just stays in the hero.
  */
 
 const STRIP_H = 56;
@@ -32,8 +36,8 @@ const MINI = 44;
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 
-/** From this width the hero sits in the coloured column under the navigation. */
-export const WIDE_QUERY = "(min-width: 1100px)";
+/** From this width the navigation is a side menu (AppShell.css). */
+export const WIDE_QUERY = "(min-width: 860px)";
 
 /** Small phones: the visual gives way so the headline does not break inside words. */
 const NARROW = "(max-width: 374px)";
@@ -43,8 +47,10 @@ const NARROW_SCALE = 0.72;
 const CARD = "(min-width: 640px)";
 const CARD_RADIUS = 20;
 
+const isShown = (node: ReactNode) => node !== undefined && node !== null && node !== false;
+
 /** Whether a media query matches, kept up to date. */
-function useMedia(query: string): boolean {
+export function useMedia(query: string): boolean {
   const list = () => (typeof window.matchMedia === "function" ? window.matchMedia(query) : null);
   return useSyncExternalStore(
     useCallback(
@@ -70,7 +76,7 @@ export interface HeroHeaderProps {
   heroText?: ReactNode;
   /** At most one or two full-width actions under the headline row. */
   actions?: ReactNode;
-  /** Big visual in the hero (Kubi or a circular dish photo), rendered at `visualSize`. */
+  /** Big visual in the hero (Kubi or a circular dish photo; null: none), rendered at `visualSize`. */
   visual: ReactNode;
   /** Width of the big visual in px (it shrinks to 44px in the strip). */
   visualSize?: number;
@@ -93,8 +99,16 @@ export interface HeroHeaderProps {
   stacked?: boolean;
   /** Extra hero content below the headline and actions. */
   heroBottom?: ReactNode;
-  /** Extra hero content above the headline (e.g. the week day strip). */
+  /** Extra hero content above the headline. */
   heroTop?: ReactNode;
+  /** A row above the strip that scrolls away with the page (section tabs). */
+  above?: ReactNode;
+  /**
+   * The row that sticks to the top instead of the strip (the days of a week).
+   * Choosing something in it while the head is collapsed starts its content
+   * from the top.
+   */
+  pinned?: ReactNode;
   className?: string;
   sheetClassName?: string;
   children: ReactNode;
@@ -112,6 +126,8 @@ export function HeroHeader({
   right,
   back,
   heroTop,
+  above,
+  pinned,
   heroBottom,
   stacked = false,
   cover,
@@ -132,26 +148,35 @@ export function HeroHeader({
   const shortRef = useRef<HTMLSpanElement | null>(null);
   const rightRef = useRef<HTMLSpanElement | null>(null);
 
+  const capRef = useRef<HTMLDivElement | null>(null);
+  const pinRef = useRef<HTMLDivElement | null>(null);
+
   const drawRef = useRef<() => void>(() => {});
-  // The side column does not scroll away, so nothing travels there.
-  const wide = useMedia(WIDE_QUERY);
+  const measureRef = useRef<() => HeroPosition | null>(() => null);
   const narrow = useMedia(NARROW);
   const card = useMedia(CARD);
   const covered = cover !== undefined;
   // Nothing stands above the photo: on a phone it starts at the top edge, under the strip.
-  const overlay = covered && !card && (heroTop === undefined || heroTop === null);
+  const pins = isShown(pinned);
+  const overlay = covered && !card && !isShown(heroTop) && !isShown(above) && !isShown(pinned);
   // The photo says it all: no headline row under it.
   const bare = covered && heroTitle === undefined && heroText === undefined;
   // The last thing in the head is a folding photo: it goes under the sheet.
-  const under = fold && bare && !wide && !card && !actions && !heroBottom;
+  const under = fold && bare && !card && !actions && !heroBottom;
+  // The strip scrolls away: the photo is held by an element that does not.
+  const held = under || (pins && covered);
+  // There is no strip to travel to.
+  const still = pins && !covered;
+  const empty = !isShown(visual) && heroTitle === undefined && heroText === undefined;
   const slotSize = narrow && !stacked ? Math.round(visualSize * NARROW_SCALE) : visualSize;
 
   useLayoutEffect(() => {
     const wrap = wrapRef.current;
     const fly = flyRef.current;
     const slot = slotRef.current;
-    if (!wrap || !fly || !slot) {
+    if (!wrap || !slot) {
       drawRef.current = () => {};
+      measureRef.current = () => null;
       // Opacities written while the header was narrow must not stick.
       for (const element of [textRef.current, titleRef.current, shortRef.current, rightRef.current]) {
         element?.removeAttribute("style");
@@ -169,30 +194,38 @@ export function HeroHeader({
       }
     };
 
-    // The scroll that brings the white sheet under the strip.
-    const travelOf = (heroHeight: number, stripHeight: number) => Math.max(120, heroHeight - 24 - stripHeight);
+    // The screen height taken by the row that sticks, with the safe area.
+    const barHeight = () =>
+      (capRef.current?.offsetHeight ?? 0) + ((pins ? pinRef.current : stripRef.current)?.offsetHeight || STRIP_H);
+    // The scroll that brings the white sheet under that row.
+    const travelOf = (heroHeight: number) => Math.max(120, heroHeight - (under ? 28 : 24) - barHeight());
 
     // Geometry is read on every frame: the hero moves when data arrives or the
     // text wraps, and reading rects before writing transforms costs no reflow.
     const draw = () => {
       frame = 0;
+      if (!fly) {
+        return;
+      }
       const wrapRect = wrap.getBoundingClientRect();
       const stripRect = stripRef.current?.getBoundingClientRect();
       const heroRect = heroRef.current?.getBoundingClientRect();
       const slotRect = slot.getBoundingClientRect();
       const stripHeight = stripRect && stripRect.height > 0 ? stripRect.height : STRIP_H;
+      const stripTop = stripRect?.top ?? 0;
       const heroHeight = heroRect ? heroRect.bottom - wrapRect.top : 0;
-      const travel = travelOf(heroHeight, stripHeight);
+      const travel = travelOf(heroHeight);
       // Measured from the wrapper, so a header lower on the page works too.
       const progress = clamp01(-wrapRect.top / travel);
       const reduced = reducedQuery?.matches ?? false;
       // Reduced motion: no travel, the object only switches places.
       const s = reduced ? (progress >= 1 ? 1 : 0) : progress;
       const right = rightRef.current;
-      // The visual is placed relative to the strip, the rects to the screen.
-      const originX = stripRect?.left ?? 0;
-      const originY = stripRect?.top ?? 0;
-      const y1 = originY + stripHeight - STRIP_H + 6;
+      // The visual is placed relative to its sticky parent, the rects to the screen.
+      const origin = fly.parentElement?.getBoundingClientRect();
+      const originX = origin?.left ?? 0;
+      const originY = origin?.top ?? 0;
+      const y1 = stripTop + stripHeight - STRIP_H + 6;
       if (covered) {
         const W = slotRect.width;
         const H = Math.min(slotRect.height, W);
@@ -203,10 +236,15 @@ export function HeroHeader({
         if (fold) {
           // The lower edge follows the finger, the upper one comes down to it
           // and both meet under the strip; the middle of the photo stays put.
-          const stripBottom = originY + stripHeight;
+          const pinRect = pins ? pinRef.current?.getBoundingClientRect() : undefined;
+          const stripBottom = pinRect?.bottom ?? stripTop + stripHeight;
           const covers = under && sheetRef.current ? Math.max(0, slotRect.bottom - sheetRef.current.getBoundingClientRect().top) : 0;
           const seen = H - covers;
-          const q = clamp01(scrolled / Math.max(1, slotRect.top + seen + scrolled - stripBottom));
+          // The pinned row stands right on the photo, so what is left between
+          // that row and the sheet is what the photo fills.
+          const q = pinRect
+            ? clamp01(1 - (slotRect.top + seen - Math.max(slotRect.top, stripBottom)) / Math.max(1, seen))
+            : clamp01(scrolled / Math.max(1, slotRect.top + seen + scrolled - stripBottom));
           // Reduced motion: the photo scrolls away under the strip like the rest.
           const cutTop = reduced ? Math.max(0, stripBottom - slotRect.top) : (seen * q) / 2;
           const cutBottom = reduced ? 0 : cutTop;
@@ -216,8 +254,10 @@ export function HeroHeader({
           fly.style.transform = `translate3d(${slotRect.left - originX}px, ${y - originY}px, 0)`;
           fly.style.clipPath = `inset(${Math.min(cutTop, H)}px 0 ${cutBottom}px round ${card ? CARD_RADIUS : 0}px)`;
           fly.style.visibility = q === 1 ? "hidden" : "visible";
-          show(titleRef.current, 1 - clamp01((q - 0.7) / 0.12));
-          show(shortRef.current, clamp01((q - 0.84) / 0.16));
+          if (!pins) {
+            show(titleRef.current, 1 - clamp01((q - 0.7) / 0.12));
+            show(shortRef.current, clamp01((q - 0.84) / 0.16));
+          }
           return;
         }
         // The photo loses height at the speed of the finger, so its lower edge
@@ -273,6 +313,13 @@ export function HeroHeader({
       }
     };
 
+    // Opacities written before the row was pinned must not stick.
+    if (pins) {
+      for (const element of [textRef.current, titleRef.current, rightRef.current]) {
+        element?.removeAttribute("style");
+      }
+    }
+
     const measure = () => {
       const heroRect = heroRef.current?.getBoundingClientRect();
       if (!heroRect || heroRect.height === 0) {
@@ -282,11 +329,13 @@ export function HeroHeader({
       const heroHeight = heroRect.bottom - top;
       return {
         scrolled: -top,
-        travel: travelOf(heroHeight, stripRef.current?.offsetHeight || STRIP_H),
+        travel: travelOf(heroHeight),
         reach: document.documentElement.scrollHeight - window.innerHeight - window.scrollY - top,
         fits: heroHeight <= window.innerHeight,
       };
     };
+
+    measureRef.current = measure;
 
     draw();
     const detachSnap = attachHeroSnap(measure, () => reducedQuery?.matches ?? false);
@@ -303,27 +352,54 @@ export function HeroHeader({
         cancelAnimationFrame(frame);
       }
     };
-  }, [power, visualSize, slotSize, wide, covered, overlay, card, bare, fold, under]);
+  }, [power, visualSize, slotSize, covered, overlay, card, bare, fold, under, pins, held, still]);
 
   // New content moves the slot without resizing the wrapper.
   useLayoutEffect(() => {
     drawRef.current();
   });
 
-  const wrapClass = ["kb-hero-wrap", covered && "kb-hero-wrap--cover", bare && "kb-hero-wrap--bare", fold && "kb-hero-wrap--fold", under && "kb-hero-wrap--under", overlay && "kb-hero-wrap--overlay", className];
-  const fly = !wide && (
+  // The head of the chosen day is taller or shorter: after it is drawn the
+  // page goes to where its content starts.
+  const onPinnedClick = () => {
+    const before = measureRef.current();
+    if (!before || heroRest(before) !== "collapsed") {
+      return;
+    }
+    requestAnimationFrame(() => {
+      const at = measureRef.current();
+      if (at) {
+        window.scrollTo(0, window.scrollY - at.scrolled + at.travel);
+      }
+    });
+  };
+
+  const wrapClass = ["kb-hero-wrap", covered && "kb-hero-wrap--cover", bare && "kb-hero-wrap--bare", fold && "kb-hero-wrap--fold", under && "kb-hero-wrap--under", overlay && "kb-hero-wrap--overlay", isShown(above) && "kb-hero-wrap--above", pins && "kb-hero-wrap--pinned", className];
+  const fly = !still && (
     // The key resets the inline geometry when the photo arrives or goes away.
     <div key={covered ? "cover" : "fly"} ref={flyRef} className="kb-fly" style={covered ? undefined : { width: visualSize }}>
       {visual}
     </div>
   );
+  const pin = isShown(pinned) && (
+    <div ref={pinRef} className="kb-pin" onClick={onPinnedClick}>
+      {pinned}
+    </div>
+  );
   return (
     <div ref={wrapRef} className={wrapClass.filter(Boolean).join(" ")}>
       {/* Sticks like the strip, but the sheet is drawn over it. */}
-      {under && <div className="kb-under">{fly}</div>}
+      {held && <div className="kb-under">{fly}</div>}
+      {/* Keeps the safe area coloured while rows scroll under it. */}
+      {(isShown(above) || pins) && (
+        <div className="kb-cap">
+          <div ref={capRef} />
+        </div>
+      )}
+      {isShown(above) && <div className="kb-above">{above}</div>}
       <div ref={stripRef} className={back ? "kb-strip kb-strip--back" : "kb-strip"}>
         {/* The photo sits above the strip colour and below its buttons, Kubi above both. */}
-        {!under && fly}
+        {!held && fly}
         {back}
         <h1 ref={titleRef} className="kb-strip__title">
           {title}
@@ -338,23 +414,23 @@ export function HeroHeader({
         </span>
       </div>
 
-      <div ref={heroRef} className={stacked ? "kb-hero kb-hero--stacked" : "kb-hero"}>
+      {pin}
+      <div ref={heroRef} className={["kb-hero", stacked && "kb-hero--stacked", empty && "kb-hero--empty"].filter(Boolean).join(" ")}>
         {heroTop}
         {covered && (
           <div ref={slotRef} className="kb-hero__cover" style={{ aspectRatio: String(1 / cover) }}>
-            {wide && visual}
           </div>
         )}
-        {!bare && <div className="kb-hero__row">
+        {!bare && !empty && <div className="kb-hero__row">
           <div ref={textRef} className="kb-hero__text">
             {heroTitle !== undefined && <h2 className="kb-hero__title">{heroTitle}</h2>}
             {heroText !== undefined && <p className="kb-hero__line">{heroText}</p>}
           </div>
           {covered ? (
-            !wide && aside
+            aside
           ) : (
             <div ref={slotRef} className="kb-hero__slot" style={{ width: slotSize, height: slotSize }}>
-              {wide && visual}
+              {still && visual}
             </div>
           )}
         </div>}

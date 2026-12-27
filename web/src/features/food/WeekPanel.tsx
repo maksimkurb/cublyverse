@@ -1,18 +1,19 @@
-import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import type { FoodGenerationJob, FoodMeal, FoodPlanEntry, FoodPlanSummary } from "../../api/client";
 import { describeApiError } from "../../api/errors";
 import { useHost } from "../../host/HostContext";
 import { Button, Menu, Notice, Segmented, Sheet, Skeleton, type MenuItem } from "../../ui/controls";
 import { IconBack, IconCalendar, IconCheck, IconClose, IconDice, IconPlus, IconSwap, IconTrash, IconUtensils } from "../../ui/icons";
-import { HeroButton } from "../../ui/HeroHeader";
+import { useFabAction } from "../../ui/fabs";
+import { HeroButton, useMedia, WIDE_QUERY } from "../../ui/HeroHeader";
 import { DishArt } from "../../ui/kubi/Dish";
 import { FillPips, Kubi } from "../../ui/kubi/Kubi";
 import { kubiReact } from "../../ui/kubi/motion";
 import { isPhotoPlaceholder, Lightbox, Photo } from "../../ui/photo";
 import { pushToast } from "../../ui/toasts";
 import { plural } from "./units";
-import { FoodChrome, FoodFrame } from "./chrome";
+import { FoodFrame } from "./chrome";
 import { dayDishes } from "./collage";
 import { DayCollage } from "./DayCollage";
 import { pickWeekHero } from "./hero";
@@ -33,10 +34,13 @@ import {
 import { isFoodStreamConnected, useFoodStream } from "./stream";
 import { openRecipe } from "./FoodScreen";
 import { GenerationProgress } from "./GenerationProgress";
+import { closeNested, openNested, useQueryParam } from "../../router/router";
+import { NestedScreen } from "./NestedScreen";
 import { ProposalsSection } from "./Proposals";
 import { RecipeView } from "./RecipeView";
+import { parseSlotParam, slotParam, type SlotTarget } from "./slotParam";
 import { SwipeCards } from "./SwipeCards";
-import { CookedDialog, MoveDialog, RatingDialog, ReplaceSearch } from "./WeekDialogs";
+import { CookedDialog, MoveDialog, placedText, RatingDialog, ReplaceSearch, slotNote } from "./WeekDialogs";
 import { CookScreen } from "./CookScreen";
 import { useOnline } from "./online";
 import {
@@ -54,6 +58,7 @@ import {
   weekDays,
   weekRangeLabel,
   zonedToday,
+  mondayOfISO,
 } from "./week";
 
 /** The four balance counts of a week, each out of the planned dishes. */
@@ -69,11 +74,6 @@ function balanceItems(summary: FoodPlanSummary): Array<{ label: string; value: n
 
 /** Height / width of the photos in the header. */
 const COLLAGE_RATIO = 0.62;
-
-interface SlotTarget {
-  day: string;
-  slot: FoodMeal;
-}
 
 type RebuildBalance = "" | "fiber" | "protein" | "light";
 
@@ -160,19 +160,32 @@ export function WeekPanel({
   workspaceId,
   initialWeek = null,
   onShownWeekChange,
+  initialDay = null,
+  onDayChange,
 }: {
   workspaceId: string;
   /** Week selected by another tab or a deep link; null opens the current week. */
   initialWeek?: string | null;
   /** Reports the paged week to the shell, whose voice FAB speaks for it. */
   onShownWeekChange?: (week: string) => void;
+  /** Day chosen before the panel was closed by another screen. */
+  initialDay?: string | null;
+  onDayChange?: (day: string | null) => void;
 }) {
   const host = useHost();
   const online = useOnline();
   const prefs = useFoodPrefs(workspaceId);
   const timeZone = prefs.data?.timezone ?? browserTimeZone();
 
-  const [week, setWeek] = useState<string | null>(initialWeek);
+  // The screens nested in the week live in the address: the browser «back»
+  // closes them one by one.
+  const replacing = parseSlotParam(useQueryParam("replace"));
+  const swapping = parseSlotParam(useQueryParam("swap"));
+  const viewId = useQueryParam("view");
+  const setReplacing = (target: SlotTarget) => openNested({ replace: slotParam(target) });
+
+  const target = replacing ?? swapping;
+  const [week, setWeek] = useState<string | null>(target ? mondayOfISO(target.day) : initialWeek);
   const shownWeek = week ?? currentMonday(timeZone);
 
   useEffect(() => {
@@ -180,7 +193,10 @@ export function WeekPanel({
   }, [shownWeek, onShownWeekChange]);
   const days = useMemo(() => weekDays(shownWeek), [shownWeek]);
   const today = zonedToday(timeZone);
-  const [selectedDay, setSelectedDay] = useState<string | null>(null);
+  const [selectedDay, setSelectedDay] = useState<string | null>(target?.day ?? initialDay);
+  useEffect(() => {
+    onDayChange?.(selectedDay);
+  }, [selectedDay, onDayChange]);
 
   const plan = useFoodPlan(workspaceId, shownWeek);
   const comments = useFoodComments(workspaceId, shownWeek);
@@ -284,13 +300,12 @@ export function WeekPanel({
   const swapSlot = useSwapFoodPlanSlot();
   const [swappingKey, setSwappingKey] = useState<string | null>(null);
 
-  const [replacing, setReplacing] = useState<SlotTarget | null>(null);
   const [cooking, setCooking] = useState<FoodPlanEntry | null>(null);
   const [cookMode, setCookMode] = useState<FoodPlanEntry | null>(null);
   const [rating, setRating] = useState<FoodPlanEntry | null>(null);
   const [moving, setMoving] = useState<FoodPlanEntry | null>(null);
   const [zoom, setZoom] = useState<{ url: string; title: string } | null>(null);
-  const [viewing, setViewing] = useState<{ recipeId: string; choose: ((recipeId: string, leftoverDays: number) => void) | null } | null>(null);
+  const [adding, setAdding] = useState(false);
 
   // Live updates replace the focus refresh while the stream of the shown
   // week is connected; when it is down, focus refetches as before.
@@ -308,12 +323,10 @@ export function WeekPanel({
   });
 
   function closeDialogs() {
-    setReplacing(null);
     setCooking(null);
     setCookMode(null);
     setRating(null);
     setMoving(null);
-    setViewing(null);
     void plan.refetch();
     void comments.refetch();
   }
@@ -441,24 +454,25 @@ export function WeekPanel({
   // (the alternative became unsafe since generation) asks before retrying
   // with allow_allergen; plan_changed refreshes the week — the same flow
   // as the manual replace.
-  async function handleSwap(entry: FoodPlanEntry, recipeId: string, allowUnsafe = false) {
+  async function handleSwap(entry: FoodPlanEntry, recipeId: string, allowUnsafe = false): Promise<boolean> {
     const key = `${entry.day}|${entry.slot}`;
     setSwappingKey(key);
     try {
-      await swapSlot.mutateAsync({
+      const saved = await swapSlot.mutateAsync({
         params: { path: { id: workspaceId, day: entry.day, slot: entry.slot } },
         body: { recipe_id: recipeId, version: entry.version, ...(allowUnsafe ? { allow_allergen: true } : {}) },
       });
       host.haptic("success");
+      pushToast(placedText(entry.day, entry.slot, saved?.title));
       void plan.refetch();
+      return true;
     } catch (cause) {
       host.haptic("error");
       const conflict = asFoodConflict(cause);
       if (conflict?.code === "unsafe_recipe") {
         const message = conflict.message ?? "Блюдо небезопасно для участника.";
         if (await host.showConfirm(`${message} Всё равно поставить?`)) {
-          await handleSwap(entry, recipeId, true);
-          return;
+          return await handleSwap(entry, recipeId, true);
         }
       } else if (conflict?.code === "plan_changed") {
         await host.showAlert(conflictMessage(cause) ?? "План изменился: неделя обновлена.");
@@ -469,6 +483,7 @@ export function WeekPanel({
     } finally {
       setSwappingKey(null);
     }
+    return false;
   }
 
   function statusBadge(entry: FoodPlanEntry): string | null {
@@ -508,13 +523,12 @@ export function WeekPanel({
       items.push({ label: "Убрать", icon: <IconTrash size={16} />, danger: true, onSelect: () => void handleClear(entry) });
       return items;
     }
-    const items: MenuItem[] = [
-      { label: "Приготовили", icon: <IconCheck size={16} />, disabled: markDisabled, onSelect: () => setCooking(entry) },
-    ];
+    const items: MenuItem[] = [];
     if (entry.recipe_id) {
       items.push({ label: "Готовить", icon: <IconUtensils size={16} />, onSelect: () => setCookMode(entry) });
     }
     items.push(
+      { label: "Приготовили", icon: <IconCheck size={16} />, disabled: markDisabled, onSelect: () => setCooking(entry) },
       ...nextLunchItems(entry),
       { label: "Заменить", icon: <IconSwap size={16} />, onSelect: () => setReplacing({ day: entry.day, slot: entry.slot }) },
       { label: "Пропустили", icon: <IconClose size={16} />, disabled: markDisabled, onSelect: () => void handleMark(entry, "skip") },
@@ -600,7 +614,7 @@ export function WeekPanel({
               type="button"
               className="food-tile__body"
               aria-label={`Открыть вариант: ${alt.title}`}
-              onClick={() => setViewing({ recipeId: alt.recipe_id, choose: (id) => void handleSwap(entry, id) })}
+              onClick={() => openNested({ swap: slotParam({ day: entry.day, slot: entry.slot }), view: alt.recipe_id })}
             >
               <span className="food-tile__title">{alt.title}</span>
               <span className="food-tile__sub">
@@ -661,14 +675,18 @@ export function WeekPanel({
     );
   }
 
-  const chrome = useContext(FoodChrome);
   const weekIsCurrent = shownWeek === currentMonday(timeZone);
-  const hero = pickWeekHero(entries, shownDay ?? today, today);
+  const picked = pickWeekHero(entries, shownDay ?? today, today);
+  // Meals are due that day, they are just not chosen yet.
+  const hero =
+    !picked.empty && !dayHasEntries && meals.length > 0
+      ? { ...picked, title: "Пока пусто", text: "Выберите блюда на этот день" }
+      : picked;
   // The photos of the day fill the header; their names stand in the list below.
   const dishes = dayDishes(entries, shownDay ?? today);
-  const weekday = weekdayShort(shownDay);
-  const shortDay = `${weekday.charAt(0).toUpperCase()}${weekday.slice(1)}, ${dayMonthLabel(shownDay)}`;
-  const collage = dishes.some((entry) => !isPhotoPlaceholder(entry.photo));
+  // Beside the side menu the list with its thumbnails is in sight at once.
+  const plain = useMedia(WIDE_QUERY) && dishes.length > 0;
+  const collage = !plain && dishes.some((entry) => !isPhotoPlaceholder(entry.photo));
   const kubi = (size: number) => (
     <Kubi app="food" mood={hero.mood} fill={hero.fill} size={size} steam={hero.mood === "cook"} tumbling={generating} label={hero.kubiLabel} />
   );
@@ -712,7 +730,7 @@ export function WeekPanel({
           aria-label="Предыдущая неделя"
           onClick={() => {
             setWeek(addWeeksISO(shownWeek, -1));
-            setSelectedDay(null);
+            setSelectedDay(addDaysISO(shownDay, -7));
           }}
         >
           <span aria-hidden="true">‹</span>
@@ -723,7 +741,7 @@ export function WeekPanel({
           aria-label="Следующая неделя"
           onClick={() => {
             setWeek(addWeeksISO(shownWeek, 1));
-            setSelectedDay(null);
+            setSelectedDay(addDaysISO(shownDay, 7));
           }}
         >
           <span aria-hidden="true">›</span>
@@ -732,7 +750,7 @@ export function WeekPanel({
     </div>
   );
 
-  const dayStrip = plan.isSuccess ? (
+  const dayStrip = (
           <div className="food-days" role="group" aria-label="Дни недели">
             {shownDays.map((day) => {
               const count = entries.filter((entry) => entry.day === day).length;
@@ -742,6 +760,7 @@ export function WeekPanel({
                   type="button"
                   className="food-day"
                   data-today={day === today ? "true" : undefined}
+                  aria-current={day === today ? "date" : undefined}
                   aria-pressed={day === shownDay}
                   aria-label={`${dayHeading(day)}${count > 0 ? `, блюд: ${count}` : ""}`}
                   onClick={() => setSelectedDay(day)}
@@ -757,7 +776,13 @@ export function WeekPanel({
               );
             })}
           </div>
-  ) : undefined;
+  );
+
+  // A ready-made variant opened from the strip of a dish.
+  const swapped = swapping && viewId !== null ? entryBySlot.get(`${swapping.day}|${swapping.slot}`) : undefined;
+
+  // «+» puts a dish on the shown day; while a dish is being chosen it is gone.
+  useFabAction(plan.isSuccess && !target ? "Добавить блюдо в план" : null, () => setAdding(true));
 
   const actions =
     plan.isSuccess && hero.empty ? (
@@ -770,33 +795,31 @@ export function WeekPanel({
   return (
     <div className="food-week">
       {replacing ? (
-        <>
-          <div className="food-week__replacebar">
-            {chrome.tabs}
-            {chrome.tools}
-          </div>
+        <NestedScreen>
           <ReplaceSearch
             workspaceId={workspaceId}
             day={replacing.day}
             slot={replacing.slot}
             entry={entryBySlot.get(`${replacing.day}|${replacing.slot}`)}
-            onClose={closeDialogs}
-            onOpenRecipe={(recipeId, choose) => setViewing({ recipeId, choose })}
+            onClose={(done) => {
+              closeNested(["replace", "view"], { steps: done && viewId !== null ? 2 : 1, done });
+              closeDialogs();
+            }}
           />
-        </>
+        </NestedScreen>
       ) : (
+        <div className="food-week__main" hidden={swapped !== undefined}>
         <FoodFrame
           title={weekRangeLabel(shownWeek)}
-          shortTitle={collage ? shortDay : hero.entry ? hero.title : undefined}
           right={pager}
-          heroTop={dayStrip}
-          heroTitle={plan.isSuccess && !collage ? hero.title : undefined}
-          heroText={plan.isSuccess && !collage ? hero.text : undefined}
+          pinned={dayStrip}
+          heroTitle={plan.isSuccess && !collage && !plain ? hero.title : undefined}
+          heroText={plan.isSuccess && !collage && !plain ? hero.text : undefined}
           actions={actions}
           visualSize={110}
           cover={collage ? COLLAGE_RATIO : undefined}
           fold={collage}
-          visual={collage ? <DayCollage entries={dishes} ratio={COLLAGE_RATIO} onOpen={openEntry} /> : kubi(110)}
+          visual={collage ? <DayCollage entries={dishes} ratio={COLLAGE_RATIO} onOpen={openEntry} /> : plain ? null : kubi(110)}
         >
       {generating && (
         <div className="food-week__generation">
@@ -899,6 +922,31 @@ export function WeekPanel({
         </>
       )}
         </FoodFrame>
+        </div>
+      )}
+      {adding && (
+        <Sheet title={`Куда добавить: ${dayMonthLabel(shownDay)}`} onClose={() => setAdding(false)}>
+          <ul className="kb-rows food-addto">
+            {[...new Set<FoodMeal>([...meals, "snack"])]
+              .filter((slot) => (entryBySlot.get(`${shownDay}|${slot}`)?.status ?? "planned") === "planned")
+              .map((slot) => (
+              <li key={slot}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAdding(false);
+                    setReplacing({ day: shownDay, slot });
+                  }}
+                >
+                  <b>{mealLabel(slot)}</b>
+                  <span>
+                    {entryBySlot.has(`${shownDay}|${slot}`) ? `Заменит: ${entryBySlot.get(`${shownDay}|${slot}`)?.title}` : "Свободно"}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </Sheet>
       )}
       {cooking && <CookedDialog workspaceId={workspaceId} entry={cooking} onClose={closeDialogs} onCooked={(done) => {
         setCooking(null);
@@ -914,20 +962,24 @@ export function WeekPanel({
       {cookMode?.recipe_id && (
         <CookScreen workspaceId={workspaceId} recipeId={cookMode.recipe_id} entry={cookMode} onClose={() => setCookMode(null)} />
       )}
-      {viewing && (
-        <RecipeView
-          workspaceId={workspaceId}
-          recipeId={viewing.recipeId}
-          chooseLabel="Выбрать"
-          onChoose={(chosen, leftoverDays) => {
-            const choose = viewing.choose;
-            setViewing(null);
-            if (choose) {
-              choose(chosen, leftoverDays);
+      {swapped && viewId !== null && (
+        <NestedScreen key={viewId}>
+          <RecipeView
+            workspaceId={workspaceId}
+            recipeId={viewId}
+            note={slotNote(swapped, swapped.title)}
+            chooseLabel={`Поставить на ${mealLabel(swapped.slot).toLowerCase()}`}
+            chooseBusy={swappingKey !== null}
+            onChoose={(chosen) =>
+              void handleSwap(swapped, chosen).then((done) => {
+                if (done) {
+                  closeNested(["swap", "view"], { done });
+                }
+              })
             }
-          }}
-          onClose={() => setViewing(null)}
-        />
+            onClose={() => closeNested(["swap", "view"])}
+          />
+        </NestedScreen>
       )}
       {zoom && <Lightbox url={zoom.url} alt={zoom.title} onClose={() => setZoom(null)} />}
     </div>

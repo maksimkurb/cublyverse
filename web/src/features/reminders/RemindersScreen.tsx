@@ -1,3 +1,5 @@
+import { openSectionTab, SectionTabs, useSectionTab } from "../../ui/SectionTabs";
+import { REMINDERS_TABS } from "./tabs";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 import type { Reminder } from "../../api/client";
@@ -38,12 +40,6 @@ const FILTERS: ReadonlyArray<{ value: Filter; label: string }> = [
   { value: "once", label: "Один раз" },
 ];
 
-type Tab = "reminders" | "lists";
-
-const TABS: ReadonlyArray<{ value: Tab; label: string }> = [
-  { value: "reminders", label: "Напоминания" },
-  { value: "lists", label: "Списки дел" },
-];
 
 /** The section has two tabs: reminders of a space and personal to-do lists. */
 export default function RemindersScreen() {
@@ -55,15 +51,8 @@ export default function RemindersScreen() {
   useRegisterVoiceFab(
     spaceId ? { workspaceId: spaceId, screen: "reminders", week: "", available: voiceAvailable } : null,
   );
-  const tab: Tab = useQueryParam("tab") === "lists" ? "lists" : "reminders";
-  const tabs = (
-    <Segmented
-      label="Раздел"
-      value={tab}
-      options={TABS}
-      onChange={(next) => setQueryParam("tab", next === "lists" ? next : null, true)}
-    />
-  );
+  const tab = useSectionTab(REMINDERS_TABS);
+  const tabs = <SectionTabs tabs={REMINDERS_TABS} value={tab} onChange={(next) => openSectionTab(REMINDERS_TABS, next)} />;
   return (
     <div className="page page--reminders">
       {tab === "lists" ? (
@@ -262,6 +251,7 @@ function RemindersPanel({ tabs, space, currentUserId }: { tabs: ReactNode; space
   return (
     <>
       <HeroHeader
+        above={archiveOpen ? undefined : tabs}
         title="Напоминания"
         shortTitle={loaded && hero.reminderId ? hero.title : "Напоминания"}
         heroTitle={loaded ? hero.title : undefined}
@@ -278,7 +268,6 @@ function RemindersPanel({ tabs, space, currentUserId }: { tabs: ReactNode; space
         }
       >
         <div ref={sheetRef} className="rem-top" />
-        {!archiveOpen && tabs}
         <SpaceState app="reminders" space={space} />
 
         {spaceId && query.isPending && (

@@ -55,6 +55,29 @@ describe("HeroHeader", () => {
     expect(container.querySelector(".kb-hero__row")).toBeNull();
   });
 
+  it("pins the row below the strip and lets the strip and the row above it go", () => {
+    const { container } = render(
+      <HeroHeader title="Неделя" cover={0.6} fold above={<p>вкладки</p>} pinned={<p>дни</p>} visual={<img src="/a.jpg" alt="Борщ" />}>
+        <p>строки</p>
+      </HeroHeader>,
+    );
+    const wrap = container.querySelector(".kb-hero-wrap");
+    expect(wrap).toHaveClass("kb-hero-wrap--above", "kb-hero-wrap--pinned");
+    expect(wrap).not.toHaveClass("kb-hero-wrap--overlay");
+    const order = [...(wrap?.children ?? [])].map((element) => element.className.split(" ")[0]);
+    expect(order).toEqual(["kb-under", "kb-cap", "kb-above", "kb-strip", "kb-pin", "kb-hero", "kb-sheet"]);
+  });
+
+  it("leaves Kubi in the hero when there is no strip to travel to", () => {
+    const { container } = render(
+      <HeroHeader title="Неделя" heroTitle="Пусто" pinned={<p>дни</p>} visual={<Kubi mood="calm" fill={0} app="food" label="Куби" />}>
+        <p>строки</p>
+      </HeroHeader>,
+    );
+    expect(container.querySelector(".kb-fly")).toBeNull();
+    expect(container.querySelector(".kb-hero__slot")).toContainElement(screen.getByRole("img", { name: "Куби" }));
+  });
+
   it("puts a folding photo under the sheet unless something stands below it", () => {
     const head = (actions?: string) => (
       <HeroHeader title="Неделя" cover={0.6} fold actions={actions} visual={<img src="/a.jpg" alt="Борщ" />}>

@@ -2,6 +2,7 @@ import { lazy } from "react";
 
 import type { FeatureScreen } from "../types";
 import { IconUtensils } from "../../ui/icons";
+import { FOOD_TABS } from "./tabs";
 
 /**
  * «Покушать»: meal plan, recipes, pantry and shopping list of a food space.
@@ -15,4 +16,5 @@ export const foodFeature: FeatureScreen = {
   icon: IconUtensils,
   route: "/food",
   component: FoodScreen,
+  tabs: FOOD_TABS,
 };

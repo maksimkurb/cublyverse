@@ -687,7 +687,7 @@ html:has(.cv-sheet) body,
   justify-content: center;
 }
 
-.cv-nav__item[aria-current="page"]:active .cv-nav__icon {
+.cv-nav__item[aria-current]:active .cv-nav__icon {
   background: var(--accent);
   filter: brightness(0.94);
 }
@@ -4154,12 +4154,12 @@ body {
   border-radius: 10px;
 }
 
-.cv-nav__item[aria-current="page"] {
+.cv-nav__item[aria-current] {
   color: var(--accent-ink);
   font-weight: 700;
 }
 
-.cv-nav__item[aria-current="page"] .cv-nav__icon {
+.cv-nav__item[aria-current] .cv-nav__icon {
   border: 0;
   background: var(--accent-soft);
   color: var(--accent-ink);
@@ -4200,13 +4200,13 @@ body {
     background: transparent;
   }
 
-  .cv-nav__item[aria-current="page"] {
+  .cv-nav__item[aria-current] {
     background: var(--accent-soft);
     color: var(--accent-ink);
     font-weight: 600;
   }
 
-  .cv-nav__item[aria-current="page"] .cv-nav__icon {
+  .cv-nav__item[aria-current] .cv-nav__icon {
     background: transparent;
   }
 
@@ -4519,15 +4519,6 @@ body {
   border-radius: var(--radius);
 }
 
-.food-tabs {
-  flex: 1;
-  min-width: 180px;
-}
-
-.food-tabs .cv-segmented__item {
-  font-size: 12px;
-}
-
 .food-week {
   gap: 8px;
 }
@@ -4774,17 +4765,6 @@ body {
   font-size: 12px;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
-}
-
-/* Food tabs use the same 36px control height as the settings button. */
-.food-tabs .cv-segmented {
-  box-sizing: border-box;
-  height: 36px;
-}
-
-.food-tabs .cv-segmented__item {
-  height: 30px;
-  min-height: 0;
 }
 
 /* Catalogue filters: the cuisine select matches the compact chips. */

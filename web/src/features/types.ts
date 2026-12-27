@@ -1,5 +1,11 @@
 import type { ComponentType, LazyExoticComponent } from "react";
 
+/** One tab inside a section. */
+export interface FeatureTab<T extends string = string> {
+  value: T;
+  label: string;
+}
+
 /**
  * One feature screen. Adding a feature means adding
  * `web/src/features/<name>/index.ts` that exports such an object and one line in
@@ -20,4 +26,6 @@ export interface FeatureScreen {
   route: string;
   /** Screen component, eager or `React.lazy` for a separate chunk. */
   component: ComponentType | LazyExoticComponent<ComponentType>;
+  /** Tabs of the section (`?tab=<value>`, the first one is the default): nested items of the side menu. */
+  tabs?: ReadonlyArray<FeatureTab>;
 }

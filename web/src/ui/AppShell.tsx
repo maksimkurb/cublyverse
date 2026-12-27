@@ -1,7 +1,8 @@
-import { useEffect, type ComponentType, type ReactNode } from "react";
+import { Fragment, useEffect, type ComponentType, type ReactNode } from "react";
 
 import { features } from "../features/registry";
-import { Link } from "../router/router";
+import type { FeatureTab } from "../features/types";
+import { Link, useQueryParam } from "../router/router";
 import { IconUser } from "./icons";
 import { Kubi, type KubiApp } from "./kubi/Kubi";
 
@@ -12,11 +13,12 @@ interface NavItem {
   route: string;
   title: string;
   icon: ComponentType<{ size?: number }>;
+  tabs?: ReadonlyArray<FeatureTab>;
 }
 
 /** Sections of the app: every registered feature, then the profile. */
 export const navItems: NavItem[] = [
-  ...features.map((feature) => ({ route: feature.route, title: feature.title, icon: feature.icon })),
+  ...features.map((feature) => ({ route: feature.route, title: feature.title, icon: feature.icon, tabs: feature.tabs })),
   { route: "/profile", title: "Профиль", icon: IconUser },
 ];
 
@@ -39,13 +41,14 @@ export function appOfRoute(route: string): KubiApp {
 
 /**
  * Frame of every signed-in screen: the brand, the section navigation (a bottom
- * bar on a phone, a sidebar on a wide screen) and the screen itself. The shell
+ * bar on a phone, a sidebar with the tabs of the open section on a wide screen) and the screen itself. The shell
  * carries the accent of the open mini-app; the shared bottom bar (ui/fabs.tsx)
  * sits above the navigation.
  */
 export function AppShell({ route, children }: { route: string; children: ReactNode }) {
   const current = route === "/" ? homeRoute : route;
   const app = appOfRoute(current);
+  const queryTab = useQueryParam("tab");
 
   // Portals (sheets, menus) render next to #root, so the accent lives on the
   // document element as well to tint them too.
@@ -67,18 +70,31 @@ export function AppShell({ route, children }: { route: string; children: ReactNo
         {navItems.map((item) => {
           const Icon = item.icon;
           const active = item.route === current || current.startsWith(`${item.route}/`);
+          // A nested screen (a recipe, settings) belongs to the section, not to a tab.
+          const openTab = item.route === current ? (item.tabs?.find((tab) => tab.value === queryTab) ?? item.tabs?.[0]) : null;
           return (
-            <Link
-              key={item.route}
-              to={item.route}
-              className="cv-nav__item"
-              aria-current={active ? "page" : undefined}
-            >
-              <span className="cv-nav__icon">
-                <Icon size={16} />
-              </span>
-              {item.title}
-            </Link>
+            <Fragment key={item.route}>
+              <Link to={item.route} className="cv-nav__item" aria-current={active ? (openTab ? "true" : "page") : undefined}>
+                <span className="cv-nav__icon">
+                  <Icon size={16} />
+                </span>
+                {item.title}
+              </Link>
+              {active && item.tabs && (
+                <div className="cv-nav__tabs" role="group" aria-label={`${item.title}: вкладки`}>
+                  {item.tabs.map((tab, index) => (
+                    <Link
+                      key={tab.value}
+                      to={index === 0 ? item.route : `${item.route}?tab=${tab.value}`}
+                      className="cv-nav__tab"
+                      aria-current={tab === openTab ? "page" : undefined}
+                    >
+                      {tab.label}
+                    </Link>
+                  ))}
+                </div>
+              )}
+            </Fragment>
           );
         })}
       </nav>

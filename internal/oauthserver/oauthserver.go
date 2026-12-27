@@ -177,7 +177,7 @@ func (s *Service) handleResourceMetadata(w http.ResponseWriter, r *http.Request)
 		"authorization_servers":    []string{s.cfg.Issuer},
 		"scopes_supported":         auth.ScopeNames(),
 		"bearer_methods_supported": []string{"header"},
-		"resource_name":            "Cublyverse MCP",
+		"resource_name":            "Verse",
 	})
 }
 

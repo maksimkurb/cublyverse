@@ -11,7 +11,6 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/maksimkurb/cublyverse/internal/auth"
 	"github.com/maksimkurb/cublyverse/internal/brandpage"
 	"github.com/maksimkurb/cublyverse/internal/store/db"
 	"github.com/maksimkurb/cublyverse/internal/workspace"
@@ -119,7 +118,7 @@ type consentView struct {
 	Title, Message string
 	Client         string
 	RedirectHost   string
-	Scopes         []auth.Scope
+	Sections       []consentSection
 	CSRF           string
 	// Hidden are the original request parameters, replayed by the form.
 	Hidden   map[string]string
@@ -137,18 +136,9 @@ func (s *Service) renderConsent(w http.ResponseWriter, r *http.Request, req auth
 		Name: csrfCookie, Value: csrf, Path: PathAuthorize, HttpOnly: true,
 		Secure: strings.HasPrefix(s.cfg.Issuer, "https://"), SameSite: http.SameSiteLaxMode, MaxAge: 600,
 	})
-	granted := grantedScopes(req.Scope)
-	var scopes []auth.Scope
-	for _, name := range granted {
-		for _, sc := range auth.Scopes {
-			if sc.Name == name {
-				scopes = append(scopes, sc)
-			}
-		}
-	}
 	view := consentView{
 		Title: "Доступ приложению", Message: message, Client: req.Client.Name, ClientID: req.Client.ID,
-		CIMD: req.Client.CIMD, RedirectHost: redirectHost(req.RedirectURI), Scopes: scopes,
+		CIMD: req.Client.CIMD, RedirectHost: redirectHost(req.RedirectURI), Sections: consentSections(offeredScopes(req.Scope)),
 		CSRF: csrf,
 		Hidden: map[string]string{
 			"client_id": req.Client.ID, "redirect_uri": req.RedirectURI, "state": req.State,
@@ -156,7 +146,11 @@ func (s *Service) renderConsent(w http.ResponseWriter, r *http.Request, req auth
 			"response_type": "code", "resource": req.Resource,
 		},
 	}
-	s.renderPage(w, http.StatusOK, consentPage, view)
+	status := http.StatusOK
+	if message != "" {
+		status = http.StatusBadRequest
+	}
+	s.renderPage(w, status, consentPage, view)
 }
 
 func (s *Service) handleAuthorizeDecision(w http.ResponseWriter, r *http.Request) {
@@ -184,7 +178,11 @@ func (s *Service) handleAuthorizeDecision(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	scopes := grantedScopes(req.Scope)
+	scopes, ok := chosenScopes(offeredScopes(req.Scope), r.PostForm)
+	if !ok {
+		s.renderConsent(w, r, req, "Выберите доступ хотя бы к одному разделу или нажмите «Отказать».")
+		return
+	}
 
 	code, err := randomToken("")
 	if err != nil {
@@ -257,17 +255,28 @@ func pkceMatches(challenge, verifier string) bool {
 var errorPage = brandpage.Must("oauth-error", `<h1>{{.Title}}</h1>
 <p>{{.Message}}</p>`)
 
-var consentPage = brandpage.Must("oauth-consent", `<h1>Приложение «{{.Client}}» просит доступ</h1>
-<p class="muted">После подтверждения оно вернёт вас на <code>{{.RedirectHost}}</code>.
-{{if .CIMD}}Адрес приложения: <code>{{.ClientID}}</code>.{{end}}</p>
-{{if .Message}}<p class="warn">{{.Message}}</p>{{end}}
-<p>Что оно сможет делать от вашего имени:</p>
-<ul>{{range .Scopes}}<li>{{.Description}}</li>{{end}}</ul>
-<p class="muted">Приложение получит доступ ко всем вашим пространствам в пределах перечисленных прав. Доступ можно отозвать в настройках Cublyverse.</p>
+var consentPage = brandpage.Must("oauth-consent", `<style>
+fieldset{margin-top:0;margin-bottom:1.1rem;padding:0;border:0;min-width:0}
+legend{padding:0;font-weight:600}
+fieldset p{margin:.1rem 0 0}
+.levels{display:flex;gap:4px;margin-top:.5rem;padding:4px;border-radius:14px;background:var(--fill)}
+.levels label{position:relative;flex:1;display:flex;align-items:center;justify-content:center;min-height:44px;padding:4px 6px;border-radius:11px;font-size:14px;line-height:1.2;text-align:center;cursor:pointer}
+.levels input{position:absolute;inset:0;margin:0;opacity:0;cursor:pointer}
+.levels label:has(:checked){background:var(--accent);color:#fff;font-weight:600}
+.levels label:has(:focus-visible){outline:3px solid var(--link);outline-offset:2px}
+@media(max-width:359px){.levels{flex-direction:column}}
+</style>
+<h1>Что можно приложению «{{.Client}}»?</h1>
+{{if .Message}}<p class="warn" role="alert">{{.Message}}</p>{{end}}
 <form method="post" action="/oauth/authorize">
+{{range .Sections}}{{$field := .Field}}<fieldset><legend>{{.Title}}</legend>{{if .Note}}<p class="muted">{{.Note}}</p>{{end}}
+<div class="levels">{{range $i, $o := .Options}}<label><input type="radio" name="{{$field}}" value="{{$o.Value}}"{{if eq $i 0}} checked{{end}}>{{$o.Label}}</label>{{end}}</div></fieldset>
+{{end}}<p class="muted">Доступ действует во всех ваших пространствах. Приложение также увидит ваше имя и e-mail. Отключить его можно в профиле Cublyverse, в «Подключённых приложениях».</p>
+<p class="muted">После выбора вы вернётесь на <code>{{.RedirectHost}}</code>.
+{{if .CIMD}}Адрес приложения: <code>{{.ClientID}}</code>.{{end}}</p>
 {{range $k, $v := .Hidden}}<input type="hidden" name="{{$k}}" value="{{$v}}">{{end}}
 <input type="hidden" name="csrf" value="{{.CSRF}}">
-<button type="submit" name="decision" value="allow">Разрешить</button>
+<button type="submit" name="decision" value="allow">Подключить</button>
 <button type="submit" name="decision" value="deny" class="secondary">Отказать</button>
 </form>`)
 

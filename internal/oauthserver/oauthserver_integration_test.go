@@ -5,7 +5,6 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
-	"html"
 	"io"
 	"log/slog"
 	"net/http"
@@ -148,6 +147,7 @@ func (e *env) authorize(clientID, redirect, challenge, resource string) string {
 	}
 	form.Set("csrf", csrf.Value)
 	form.Set("decision", "allow")
+	form.Set("access_craft", "craft:read craft:write")
 	resp := e.do("POST", "/oauth/authorize", form, csrf)
 	if resp.StatusCode != http.StatusFound {
 		b, _ := io.ReadAll(resp.Body)
@@ -342,29 +342,51 @@ func TestMetadataDocuments(t *testing.T) {
 	}
 }
 
-// TestConsentListsFoodScopes checks that the food scopes reach the consent page
-// with their Russian descriptions.
-func TestConsentListsFoodScopes(t *testing.T) {
+// TestConsentGrantsOnlyTheChoice: the client asks for everything, the person
+// gives reminders to read, and the token carries just that.
+func TestConsentGrantsOnlyTheChoice(t *testing.T) {
 	e := newEnv(t, nil)
 	redirect := "http://127.0.0.1:9999/cb"
 	clientID := e.register(redirect)
-	_, challenge := pkce()
+	verifier, challenge := pkce()
 	q := url.Values{
 		"response_type": {"code"}, "client_id": {clientID}, "redirect_uri": {redirect}, "state": {"st"},
-		"scope": {"food:read food:propose"}, "code_challenge": {challenge}, "code_challenge_method": {"S256"},
+		"scope": {strings.Join(auth.ScopeNames(), " ")}, "code_challenge": {challenge}, "code_challenge_method": {"S256"},
 		"resource": {issuer + "/mcp"},
 	}
 	page := e.do("GET", "/oauth/authorize?"+q.Encode(), nil)
 	body, _ := io.ReadAll(page.Body)
-	if page.StatusCode != http.StatusOK {
-		t.Fatalf("consent page status %d: %s", page.StatusCode, body)
+	// Nothing is chosen for the person.
+	if n := strings.Count(string(body), `value="" checked`); n != 4 {
+		t.Errorf("sections without access by default = %d, want 4: %s", n, body)
 	}
-	for _, sc := range auth.Scopes {
-		if sc.Name != auth.ScopeFoodRead && sc.Name != auth.ScopeFoodPropose {
-			continue
+	cookie := page.Cookies()[0]
+	post := func(choice url.Values) *http.Response {
+		form := url.Values{"csrf": {cookie.Value}, "decision": {"allow"}}
+		for _, values := range []url.Values{q, choice} {
+			for k, v := range values {
+				form[k] = v
+			}
 		}
-		if !strings.Contains(string(body), html.EscapeString(sc.Description)) {
-			t.Errorf("consent page lacks the description of %s", sc.Name)
-		}
+		return e.do("POST", "/oauth/authorize", form, cookie)
+	}
+
+	resp := post(url.Values{"access_craft": {""}})
+	body, _ = io.ReadAll(resp.Body)
+	if resp.StatusCode != http.StatusBadRequest || !strings.Contains(string(body), `role="alert"`) {
+		t.Fatalf("nothing chosen = %d, want the page again: %s", resp.StatusCode, body)
+	}
+	cookie = resp.Cookies()[0]
+
+	resp = post(url.Values{"access_reminders": {"reminders:read"}, "access_health": {"health:read craft:write"}})
+	loc, _ := url.Parse(resp.Header.Get("Location"))
+	status, out := e.token(url.Values{"grant_type": {"authorization_code"}, "client_id": {clientID}, "code": {loc.Query().Get("code")},
+		"redirect_uri": {redirect}, "code_verifier": {verifier}})
+	if status != http.StatusOK || out.Scope != "profile:read reminders:read" {
+		t.Fatalf("token = %d %+v, want only the chosen scopes", status, out)
+	}
+	_, out = e.token(url.Values{"grant_type": {"refresh_token"}, "client_id": {clientID}, "refresh_token": {out.RefreshToken}})
+	if out.Scope != "profile:read reminders:read" {
+		t.Errorf("scope after a refresh = %q", out.Scope)
 	}
 }

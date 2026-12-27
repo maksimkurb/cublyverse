@@ -81,6 +81,9 @@ func (h *spaHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			switch {
 			case name == indexFile:
 				w.Header().Set("Cache-Control", "no-cache")
+			case strings.HasPrefix(name, "vendor/"):
+				// The Telegram script keeps its name across updates.
+				w.Header().Set("Cache-Control", "public, max-age=86400")
 			case strings.HasPrefix(name, "fonts/"):
 				// Copied from public/ as is, so the names are not fingerprinted.
 				w.Header().Set("Cache-Control", "public, max-age=604800")

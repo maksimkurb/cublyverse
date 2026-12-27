@@ -36,7 +36,7 @@ var (
     <p id="fallback" class="muted" hidden>
       Если страница не перенаправилась, <a id="continue" href="#">продолжите вручную</a>.
     </p>
-    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <script src="`+appPath+`vendor/telegram-web-app.js"></script>
     <script>
       (function () {
         var state = "{{.State}}";

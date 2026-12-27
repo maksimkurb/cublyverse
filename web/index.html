@@ -3,9 +3,10 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <!-- Official Telegram Mini App bootstrap. Outside Telegram the script is
-         ignored and the WebApp runs as a plain browser session. -->
-    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <!-- Official Telegram Mini App bootstrap, served from our own origin: the
+         script blocks the page, so a slow or blocked telegram.org would leave
+         it blank. Outside Telegram the WebApp runs as a plain browser session. -->
+    <script src="/vendor/telegram-web-app.js"></script>
     <link rel="preload" href="/fonts/golos-text-cyrillic-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="/fonts/rubik-cyrillic-wght.woff2" as="font" type="font/woff2" crossorigin />
     <!-- Installable PWA: the manifest and icons live in public/, the offline

@@ -92,7 +92,8 @@ func New(deps Deps) *Server {
 	}
 	s := &Server{
 		deps: deps,
-		sdk:  mcp.NewServer(&mcp.Implementation{Name: ImplementationName, Title: ImplementationTitle, Version: deps.Version}, nil),
+		sdk: mcp.NewServer(&mcp.Implementation{Name: ImplementationName, Title: ImplementationTitle, Version: deps.Version},
+			&mcp.ServerOptions{Instructions: Instructions}),
 	}
 	s.registerCore()
 	return s

@@ -5,8 +5,9 @@ import { useOptionalUser } from "../auth/AuthProvider";
 import { homeRouteFor, visibleFeatures } from "../features/registry";
 import type { FeatureTab } from "../features/types";
 import { Link, useQueryParam } from "../router/router";
+import { appOfRoute } from "./apps";
 import { IconUser } from "./icons";
-import { Kubi, type KubiApp } from "./kubi/Kubi";
+import { Kubi } from "./kubi/Kubi";
 
 import "./AppShell.css";
 import "./kubi/tokens.css";
@@ -24,23 +25,6 @@ function navItemsFor(user: Me | null): NavItem[] {
     ...visibleFeatures(user).map((feature) => ({ route: feature.route, title: feature.title, icon: feature.icon, tabs: feature.tabs })),
     { route: "/profile", title: "Профиль", icon: IconUser },
   ];
-}
-
-/** The mini-app a route belongs to, used for the per-app accent tint. */
-export function appOfRoute(route: string): KubiApp {
-  if (route.startsWith("/food")) {
-    return "food";
-  }
-  if (route.startsWith("/craft")) {
-    return "craft";
-  }
-  if (route.startsWith("/health")) {
-    return "health";
-  }
-  if (route.startsWith("/profile") || route.startsWith("/tokens")) {
-    return "profile";
-  }
-  return "reminders";
 }
 
 /**

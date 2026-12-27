@@ -36,8 +36,17 @@ export interface KubiProps {
   still?: boolean;
 }
 
-/** More pixels than this are not seen on a phone but cost memory. */
-const MAX_PIXELS = 640;
+/**
+ * More pixels than this are hardly seen on a phone. Firefox copies the picture
+ * out of WebGL through memory, so its frames get dearer with every pixel.
+ */
+const MAX_PIXELS = 400;
+
+/**
+ * One size in the head of every screen and in the chat: two lines of a headline
+ * are as tall, so Kubi takes no room of its own.
+ */
+export const KUBI_SIZE = 72;
 
 /** The body stands on the lower edge of its box; ears and jumps reach over the upper one. */
 export function Kubi({
@@ -45,7 +54,7 @@ export function Kubi({
   fill,
   app = "reminders",
   mascot,
-  size = 140,
+  size = KUBI_SIZE,
   label,
   steam = false,
   shadow = true,

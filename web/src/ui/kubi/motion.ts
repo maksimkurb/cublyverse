@@ -34,6 +34,8 @@ const TALK_GAP_MS = 500;
 const TUMBLE_GAP_MS = 700;
 /** One layer of the level. */
 const LAYER_MS = 55;
+/** A movement waits out a longer stall of the page instead of jumping over it. */
+const MAX_STEP_MS = 50;
 /** Fast screens do not need more than about 60 pictures a second. */
 const FRAME_MS = 14;
 
@@ -59,7 +61,8 @@ interface Member {
   timer: number;
   taps: number[];
   move: Move | null;
-  moveStart: number;
+  /** How much of the movement has been shown, in ms. */
+  shown: number;
   /** Next idle movement. */
   idle: number;
   turn: number;
@@ -94,12 +97,12 @@ function pick(): Member | undefined {
 
 // --- drawing ----------------------------------------------------------------
 
-function paint(member: Member, now: number): void {
+function paint(member: Member): void {
   const { context, state, move } = member;
   if (!context) {
     return;
   }
-  const t = move ? Math.min(1, Math.max(0, now - member.moveStart) / move.ms) : 1;
+  const t = move ? Math.min(1, member.shown / move.ms) : 1;
   const moment: Moment = move ? move.at(t) : member.asleep ? { frame: { eyes: "shut" } } : {};
   const bits = [...(state.steam ? steam(move ? t : 0) : []), ...(moment.bits ?? [])];
   const look: Look = { mascot: state.mascot, app: state.app, mood: state.mood, layers: member.layers };
@@ -120,6 +123,8 @@ let lastFrame = 0;
 function tick(now: number): void {
   frame = 0;
   if (now - lastFrame >= FRAME_MS) {
+    // Zero: nothing moved before this frame, so the movement starts with it.
+    const passed = lastFrame ? Math.min(MAX_STEP_MS, now - lastFrame) : 0;
     lastFrame = now;
     for (const member of members) {
       if (!moving(member) || !allowed(member)) {
@@ -129,11 +134,14 @@ function tick(now: number): void {
         member.layerAt = now;
         member.layers += Math.sign(member.state.layers - member.layers);
       }
-      if (member.move && now - member.moveStart >= member.move.ms) {
-        member.move = null;
-        scheduleIdle(member);
+      if (member.move) {
+        member.shown += passed;
+        if (member.shown >= member.move.ms) {
+          member.move = null;
+          scheduleIdle(member);
+        }
       }
-      paint(member, now);
+      paint(member);
     }
   }
   requestFrames();
@@ -143,6 +151,8 @@ function tick(now: number): void {
 function requestFrames(): void {
   if (!frame && members.some((member) => moving(member) && member.context && allowed(member))) {
     frame = requestAnimationFrame(tick);
+  } else if (!frame) {
+    lastFrame = 0;
   }
 }
 
@@ -151,7 +161,7 @@ function startMove(member: Member, move: Move): void {
   member.idle = 0;
   member.asleep = false;
   member.move = move;
-  member.moveStart = performance.now();
+  member.shown = 0;
   requestFrames();
 }
 
@@ -174,7 +184,7 @@ function scheduleIdle(member: Member): void {
       // Only a calm Kubi shuts its eyes; the other faces keep saying their thing.
       member.asleep = true;
       if (member.state.mood === "calm") {
-        paint(member, performance.now());
+        paint(member);
       }
     }
   }, gap);
@@ -185,7 +195,7 @@ function onTouch(): void {
   for (const member of members) {
     if (member.asleep) {
       member.asleep = false;
-      paint(member, performance.now());
+      paint(member);
       scheduleIdle(member);
     }
   }
@@ -201,7 +211,7 @@ function refresh(): void {
       member.idle = 0;
       member.move = null;
       member.layers = member.state.layers;
-      paint(member, performance.now());
+      paint(member);
     } else if (!member.idle && !member.move && !member.asleep) {
       scheduleIdle(member);
     }
@@ -326,7 +336,7 @@ export function useKubiMotion(state: KubiState, pixels: number): RefObject<HTMLS
       timer: 0,
       taps: [],
       move: null,
-      moveStart: 0,
+      shown: 0,
       idle: 0,
       turn: 0,
       layers: latest.current.layers,
@@ -381,7 +391,7 @@ export function useKubiMotion(state: KubiState, pixels: number): RefObject<HTMLS
       member.layers = layers;
     }
     // A new `width` attribute also empties the canvas.
-    paint(member, performance.now());
+    paint(member);
     if (before.mood !== mood || before.tumbling !== tumbling) {
       member.asleep = false;
       member.turn = 0;

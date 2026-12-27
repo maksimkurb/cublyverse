@@ -24,7 +24,7 @@ import {
   type FoodPantryCreateBody,
   type FoodPantryPatchBody,
 } from "./data";
-import { FOOD_KUBI_SIZE, FoodChrome, FoodFrame } from "./chrome";
+import { FoodChrome, FoodFrame } from "./chrome";
 import { HAVE_FILL, pickPantryHero } from "./hero";
 import { IngredientNameField, parseQtyInput, QtyChips, UnitField } from "./IngredientField";
 import { ListSearchField } from "./ListSearchField";
@@ -860,7 +860,7 @@ export function PantryPanel({ workspaceId }: { workspaceId: string }) {
       shortTitle={hero?.title}
       heroTitle={hero?.title}
       heroText={hero?.text}
-      visual={<Kubi app="food" mood={hero?.mood ?? "calm"} fill={hero?.fill ?? 0.5} size={FOOD_KUBI_SIZE} label={hero?.kubiLabel} />}
+      visual={<Kubi app="food" mood={hero?.mood ?? "calm"} fill={hero?.fill ?? 0.5} label={hero?.kubiLabel} />}
       actions={
         main ? (
           <>

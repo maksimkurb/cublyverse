@@ -1,6 +1,7 @@
 import { useCallback, useLayoutEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
 
 import { attachHeroSnap, heroRest, type HeroPosition } from "./heroSnap";
+import { KUBI_SIZE } from "./kubi/Kubi";
 import "./HeroHeader.css";
 import "./kubi/tokens.css";
 
@@ -121,7 +122,7 @@ export function HeroHeader({
   heroText,
   actions,
   visual,
-  visualSize = 140,
+  visualSize = KUBI_SIZE,
   power = 1.6,
   right,
   back,

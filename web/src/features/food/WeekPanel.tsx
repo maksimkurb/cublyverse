@@ -12,7 +12,7 @@ import { kubiReact } from "../../ui/kubi/motion";
 import { isPhotoPlaceholder, Lightbox, Photo } from "../../ui/photo";
 import { pushToast } from "../../ui/toasts";
 import { plural } from "./units";
-import { FOOD_KUBI_SIZE, FoodFrame } from "./chrome";
+import { FoodFrame } from "./chrome";
 import { dayDishes } from "./collage";
 import { DayCollage } from "./DayCollage";
 import { pickWeekHero } from "./hero";
@@ -690,7 +690,7 @@ export function WeekPanel({
   const generatingMode = liveJob?.mode ?? generateMode ?? (generate.isPending ? entries.length > 0 ? "all" : "empty" : null);
   const generating = generatingMode !== null || liveJob !== null;
   const kubi = (
-    <Kubi app="food" mood={hero.mood} fill={hero.fill} size={FOOD_KUBI_SIZE} steam={hero.mood === "cook"} tumbling={generating} label={hero.kubiLabel} />
+    <Kubi app="food" mood={hero.mood} fill={hero.fill} steam={hero.mood === "cook"} tumbling={generating} label={hero.kubiLabel} />
   );
   const generationLabel = liveJob?.stage
     ? liveJob.stage

@@ -59,6 +59,23 @@ describe("Kubi at rest", () => {
     expect(frames).not.toHaveBeenCalled();
   });
 
+  it("goes on from where it was after a stall instead of jumping over it", () => {
+    render(<Kubi mood="calm" fill={0.5} />);
+    const frames: FrameRequestCallback[] = [];
+    vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => frames.push(callback));
+    act(() => kubiReact("spin"));
+    const next = (now: number) => act(() => frames.pop()?.(now));
+    const yaw = () => painted.mock.lastCall?.[1].pose.yaw ?? 0;
+    // The first frame comes late: the movement starts with it.
+    next(900);
+    expect(yaw()).toBe(0);
+    next(916);
+    const before = yaw();
+    next(1700);
+    expect(yaw()).toBeGreaterThan(before);
+    expect(yaw()).toBeLessThan(10);
+  });
+
   it("does nothing in a hidden page and with reduced motion", () => {
     const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
     const { unmount } = render(<Kubi mood="cook" fill={0.5} steam tumbling />);

@@ -94,17 +94,15 @@ export function HistoryPanel({ diary, tabs, switcher }: HealthPanelProps) {
           {summary.data && <Summary metric={metric} summary={summary.data} />}
           {summary.isError && <p className="health-note">Не удалось посчитать средние: {describeApiError(summary.error)}</p>}
           <Months key={`${metric}-months`} metric={metric} history={history.data} onOpen={openMonth} />
-          {diary.mine && (
-            <div className="health-actions">
-              <Button block onClick={() => setExporting(true)}>
-                Отправить файл в чат
-              </Button>
-            </div>
-          )}
+          <div className="health-actions">
+            <Button block onClick={() => setExporting(true)}>
+              {diary.mine ? "Отправить файл в чат" : "Прислать файл мне в чат"}
+            </Button>
+          </div>
           <Readings ownerId={diary.owner_id} metric={metric} from={bounds.from} to={bounds.to} editable={diary.mine} />
         </>
       )}
-      {exporting && <ExportDialog from={new Date(from)} to={new Date(to - 1)} onClose={() => setExporting(false)} />}
+      {exporting && <ExportDialog diary={diary} from={new Date(from)} to={new Date(to - 1)} onClose={() => setExporting(false)} />}
     </HeroHeader>
   );
 }

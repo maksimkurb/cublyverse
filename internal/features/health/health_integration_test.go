@@ -337,6 +337,11 @@ func TestAccess(t *testing.T) {
 			_, err := e.Summary(ctx, user, e.owner, health.MetricPressure, zone, nil, nil)
 			return err
 		},
+		"export": func(user string) error {
+			request := export(t, health.FormatJSON)
+			request.OwnerID = e.owner
+			return e.Export(ctx, user, request)
+		},
 	}
 	checkReads := func(user string, want error) {
 		t.Helper()
@@ -354,6 +359,13 @@ func TestAccess(t *testing.T) {
 	}
 	checkReads(e.viewer, nil)
 	checkReads(e.stranger, health.ErrNotFound)
+	// The file goes to the reader, never to the owner, and says whose it is.
+	if files := e.delivery.documents[e.viewer]; len(files) != 1 || !strings.Contains(string(files[0].Data), "132") || !strings.Contains(files[0].Caption, "Иван") {
+		t.Errorf("files of the reader: %+v", files)
+	}
+	if len(e.delivery.documents[e.owner]) != 0 || len(e.delivery.documents[e.stranger]) != 0 {
+		t.Error("the file reached somebody else")
+	}
 	message := e.delivery.messages[e.viewer]
 	if len(message) != 1 || !strings.Contains(message[0].HTML, "&lt;Иван&gt;") || strings.Contains(message[0].Text, "132") {
 		t.Errorf("message to the reader: %+v", message)
@@ -374,7 +386,7 @@ func TestAccess(t *testing.T) {
 		t.Errorf("delete: %v", err)
 	}
 	if err := e.Export(ctx, e.viewer, export(t, health.FormatJSON)); !errors.Is(err, health.ErrNoReadings) {
-		t.Errorf("export takes only the own diary: %v", err)
+		t.Errorf("without an owner the export takes the own diary: %v", err)
 	}
 	if profile := must[health.Profile](t)(e.Profile(ctx, e.viewer)); profile.BirthDate != nil || profile.HighRisk {
 		t.Errorf("the reader sees the parameters of the owner: %+v", profile)
@@ -613,6 +625,8 @@ func TestHTTP(t *testing.T) {
 	call(e.viewer, "GET", own+"/series?bucket=month&"+period, "", 404)
 	call(e.viewer, "GET", own+"/summary?"+period, "", 404)
 	call(e.viewer, "DELETE", own+"/access", "", 404)
+	shared := `{"format":"xlsx","from":"2026-12-01","to":"2026-12-27","timezone":"Europe/Moscow","owner_id":"` + e.owner + `"}`
+	call(e.viewer, "POST", "/export", shared, 404)
 	call(e.viewer, "PUT", "/readings/"+reading.ID, `{"kind":"pressure","systolic":130,"diastolic":80}`, 404)
 	call(e.viewer, "DELETE", "/readings/"+reading.ID, "", 404)
 	if got := call(e.owner, "PUT", "/profile", `{"birth_date":"1961-04-12","height_cm":172,"high_risk":true}`, 200); !strings.Contains(got, `"birth_date":"1961-04-12"`) || !strings.Contains(got, `"systolic":130`) {
@@ -624,6 +638,7 @@ func TestHTTP(t *testing.T) {
 	call(e.owner, "PUT", "/shares", `{"user_ids":["`+e.viewer+`"]}`, 200)
 	call(e.owner, "GET", "/shares", "", 200)
 	call(e.viewer, "GET", own+"/readings", "", 200)
+	call(e.viewer, "POST", "/export", shared, 204)
 	call(e.viewer, "DELETE", own+"/access", "", 204)
 	call(e.owner, "GET", "/norms", "", 200)
 	call(e.owner, "POST", "/export", `{"format":"xlsx","from":"2026-12-01","to":"2026-12-27","timezone":"Europe/Moscow"}`, 204)

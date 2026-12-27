@@ -647,10 +647,12 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Send the own readings to the chat as a file
-         * @description Builds an XLSX or JSON file with the readings of the caller and sends it to
-         *     their private chat with the bot, following the delivery mode. The file has no
-         *     birth date, height or risk mark, and its caption names only the period.
+         * Send the readings of a diary to the chat as a file
+         * @description Builds an XLSX or JSON file with the readings and sends it to the private
+         *     chat of the caller with the bot, following the delivery mode. `owner_id`
+         *     takes a diary the caller can read; the file still comes to the caller. It has
+         *     no birth date, height or risk mark. The caption names the period and, for the
+         *     diary of another person, its owner.
          *     Nothing is stored on the server.
          */
         post: operations["exportHealthDiary"];
@@ -8609,6 +8611,11 @@ export interface components {
              * @example Europe/Moscow
              */
             timezone: string;
+            /**
+             * @description Owner of the diary (user UUID); the caller by default.
+             * @example 6f1c0a3e-5b9d-4a1f-9c2b-7e8d0f1a2b3c
+             */
+            owner_id?: string;
         };
     };
     responses: {
@@ -9765,6 +9772,7 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
             /** @description There are no readings in the period or no messenger is linked. */
             409: {
                 headers: {

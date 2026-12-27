@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 
+import type { HealthDiary } from "../../api/client";
 import { describeApiError } from "../../api/errors";
 import { useHost } from "../../host/HostContext";
 import { Button, Notice, Segmented, Sheet, TextField } from "../../ui/controls";
@@ -10,8 +11,8 @@ import { browserTimezone } from "./format";
 
 const day = (date: Date) => localInput(date).slice(0, 10);
 
-/** Sends the readings of a period to the user's own chat as a file. */
-export function ExportDialog({ from, to, onClose }: { from: Date; to: Date; onClose: () => void }) {
+/** Sends the readings of a period to the user's own chat as a file, also from a diary they only read. */
+export function ExportDialog({ diary, from, to, onClose }: { diary: HealthDiary; from: Date; to: Date; onClose: () => void }) {
   const host = useHost();
   const { send } = useHealthMutations();
   const [period, setPeriod] = useState({ from: day(from), to: day(to) });
@@ -26,7 +27,7 @@ export function ExportDialog({ from, to, onClose }: { from: Date; to: Date; onCl
     }
     setError(null);
     try {
-      await send.mutateAsync({ body: { format, ...period, timezone: browserTimezone() } });
+      await send.mutateAsync({ body: { format, ...period, timezone: browserTimezone(), owner_id: diary.owner_id } });
       host.haptic("success");
       pushToast("Файл отправлен в чат");
       onClose();
@@ -52,7 +53,9 @@ export function ExportDialog({ from, to, onClose }: { from: Date; to: Date; onCl
           ]}
           onChange={setFormat}
         />
-        <p className="health-hint">Файл пришлёт бот в ваш личный чат. Он останется в переписке, пока вы его не удалите.</p>
+        <p className="health-hint">
+          {!diary.mine && `Дневник: ${diary.display_name}. `}Файл пришлёт бот в ваш личный чат. Он останется в переписке, пока вы его не удалите.
+        </p>
         {error && <Notice tone="error">{error}</Notice>}
         <Button type="submit" variant="primary" block loading={send.isPending}>
           Отправить

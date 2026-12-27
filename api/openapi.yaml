@@ -1157,11 +1157,13 @@ paths:
       operationId: exportHealthDiary
       tags:
         - health
-      summary: Send the own readings to the chat as a file
+      summary: Send the readings of a diary to the chat as a file
       description: |
-        Builds an XLSX or JSON file with the readings of the caller and sends it to
-        their private chat with the bot, following the delivery mode. The file has no
-        birth date, height or risk mark, and its caption names only the period.
+        Builds an XLSX or JSON file with the readings and sends it to the private
+        chat of the caller with the bot, following the delivery mode. `owner_id`
+        takes a diary the caller can read; the file still comes to the caller. It has
+        no birth date, height or risk mark. The caption names the period and, for the
+        diary of another person, its owner.
         Nothing is stored on the server.
       security:
         - bearerAuth: []
@@ -1185,6 +1187,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
         "409":
           description: There are no readings in the period or no messenger is linked.
           content:
@@ -13825,6 +13829,10 @@ components:
           type: string
           description: IANA time zone of the days and of the times in the file.
           example: Europe/Moscow
+        owner_id:
+          type: string
+          description: Owner of the diary (user UUID); the caller by default.
+          example: 6f1c0a3e-5b9d-4a1f-9c2b-7e8d0f1a2b3c
 
   responses:
     Error:

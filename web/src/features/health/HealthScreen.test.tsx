@@ -156,7 +156,20 @@ describe("a diary of another person", () => {
     expect(screen.getByRole("button", { name: "Анна. Переключить дневник" })).toBeInTheDocument();
     expect(window.location.search).toBe("?tab=history");
     expect(screen.queryByRole("button", { name: /Действия с замером/ })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Отправить файл в чат" })).not.toBeInTheDocument();
+  });
+
+  it("sends the file of a shared diary to the reader", async () => {
+    show("?tab=history&diary=anna", { diaries: [makeDiary(), anna], readings: [makeReading()] });
+    press("Прислать файл мне в чат");
+    expect(screen.getByText(/Дневник: Анна/)).toBeInTheDocument();
+    press("Отправить");
+    await waitFor(() => expect(mutations.send).toHaveBeenCalledWith({ body: expect.objectContaining({ format: "xlsx", owner_id: "anna" }) }));
+  });
+
+  it("shows an empty number as a zero", () => {
+    show("");
+    expect(screen.getByLabelText("Верхнее")).toHaveAttribute("placeholder", "0");
+    expect(screen.getByLabelText("Верхнее")).toHaveValue("");
   });
 
   it("has no entry, and the access can be given up", async () => {

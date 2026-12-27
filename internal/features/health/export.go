@@ -30,6 +30,8 @@ type ExportRequest struct {
 	Format   string
 	From, To time.Time
 	Timezone string
+	// OwnerID names the diary; empty means the caller's own.
+	OwnerID string
 }
 
 type exportData struct {
@@ -45,11 +47,15 @@ var whenNames = map[string]string{
 	norms.Fasting: "натощак", norms.AfterMeal: "через 2 часа после еды", norms.Other: "в другое время",
 }
 
-// Export sends the caller's readings of a period to their own chat.
+// Export sends the readings of a period to the caller's own chat. The diary
+// is the caller's or one they can read.
 func (s *Service) Export(ctx context.Context, userID string, req ExportRequest) error {
-	user, err := workspace.ParseID(userID)
+	if req.OwnerID == "" {
+		req.OwnerID = userID
+	}
+	owner, err := s.requireRead(ctx, userID, req.OwnerID)
 	if err != nil {
-		return ErrNotFound
+		return err
 	}
 	loc, err := location(req.Timezone)
 	if err != nil {
@@ -66,13 +72,13 @@ func (s *Service) Export(ctx context.Context, userID string, req ExportRequest) 
 	if req.Format != FormatXLSX && req.Format != FormatJSON {
 		return invalid("Неизвестный формат файла.")
 	}
-	if data.person, err = s.person(ctx, user); err != nil {
+	if data.person, err = s.person(ctx, owner); err != nil {
 		return err
 	}
 	data.now = s.now()
 	total := 0
 	for _, kind := range []string{KindPressure, KindGlucose, KindWeight} {
-		readings, err := s.period(ctx, user, data.person, kind, &data.from, &end)
+		readings, err := s.period(ctx, owner, data.person, kind, &data.from, &end)
 		if err != nil {
 			return err
 		}
@@ -86,10 +92,19 @@ func (s *Service) Export(ctx context.Context, userID string, req ExportRequest) 
 		return ErrNoReadings
 	}
 
+	title := "Дневник здоровья"
+	if workspace.FormatID(owner) != userID {
+		// The reader may follow several people: the chat must tell the files apart.
+		row, err := s.st.Queries().GetUserByID(ctx, owner)
+		if err != nil {
+			return fmt.Errorf("get the owner of the diary: %w", err)
+		}
+		title += ", " + personName(row.DisplayName, row.Email)
+	}
 	document := unibot.Document{
 		FileName: fmt.Sprintf("health-%s_%s.%s", data.from.Format(time.DateOnly), data.last.Format(time.DateOnly), req.Format),
 		// Shown in the notification, so there are no values in it.
-		Caption: fmt.Sprintf("Дневник здоровья: %s–%s", data.from.Format("02.01.2006"), data.last.Format("02.01.2006")),
+		Caption: fmt.Sprintf("%s: %s–%s", title, data.from.Format("02.01.2006"), data.last.Format("02.01.2006")),
 	}
 	if req.Format == FormatXLSX {
 		document.MIMEType = xlsx.MIMEType

@@ -247,12 +247,11 @@ describe("photo cache of the shared service worker", () => {
   it("caches the image proxy path first and serves it offline", () => {
     expect(source).toContain("/api/v1/images");
     expect(source).toContain("caches.open");
-    expect(source).toContain("cache.match");
     expect(source).toContain("skipWaiting");
     expect(source).toContain("clients.claim");
     // Only GET requests are handled at all.
     expect(source).toContain('request.method !== "GET"');
-    // A failed fetch still serves the saved photo when there is one.
-    expect(source).toMatch(/catch[\s\S]*cache\.match/);
+    // Cache-first; the behaviour is covered in `src/foodSw.test.ts`.
+    expect(source).toContain("cacheFirst(event, IMAGE_CACHE)");
   });
 });

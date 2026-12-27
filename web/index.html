@@ -3,6 +3,229 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <!-- Crash screen. Plain inline script on purpose: it must work when the app
+         bundle fails to load, which otherwise leaves a blank window. React
+         render errors come here too (src/ui/CrashBoundary.tsx). -->
+    <script>
+      (function () {
+        var STARTUP_MS = 20000;
+        var RETRY_KEY = "cv:boot-retry";
+        var started = false;
+        var shown = null;
+        var log = [];
+
+        // The URL fragment of a Mini App holds the signed login data: it must
+        // never get into a report that people paste into a chat.
+        function clean(text) {
+          return String(text)
+            .replace(/#[^\s)]*/g, "")
+            .replace(/tgWebApp\w+=[^\s)]*/g, "")
+            .replace(/(Bearer\s+|token=|hash=|signature=)[^\s&)"']+/gi, "$1***");
+        }
+        function describe(error) {
+          if (!error || typeof error !== "object") {
+            return String(error);
+          }
+          var head = (error.name || "Error") + ": " + (error.message || "");
+          var stack = String(error.stack || "");
+          // Chromium starts the stack with the message, WebKit and Firefox do not.
+          return stack.indexOf(head) === 0 ? stack : head + (stack ? "\n" + stack : "");
+        }
+        function note(text) {
+          log.push(new Date().toISOString().slice(11, 23) + " " + text);
+          log = log.slice(-10);
+        }
+        function report(title, details) {
+          var app = (window.Telegram && window.Telegram.WebApp) || {};
+          var bundle = document.querySelector('script[type="module"][src]');
+          var worker = navigator.serviceWorker && navigator.serviceWorker.controller;
+          return clean(
+            [
+              title,
+              "",
+              details,
+              "",
+              "Страница: " + location.origin + location.pathname,
+              "Сборка: " + (bundle ? bundle.getAttribute("src") : "?"),
+              "Telegram: " + (app.initData ? app.platform + " " + app.version : "нет"),
+              "Браузер: " + navigator.userAgent,
+              "Окно: " + innerWidth + "x" + innerHeight + (window.parent !== window ? ", во фрейме" : ""),
+              "Сеть: " + (navigator.onLine ? "есть" : "нет") + ", service worker: " + (worker ? "да" : "нет"),
+              "Время: " + new Date().toISOString(),
+            ]
+              .concat(log.length ? ["", "Журнал:"].concat(log) : [])
+              .join("\n"),
+          );
+        }
+        // Reloads past the service worker; the app registers it again. Offline
+        // it stays: without it there would be nothing to open.
+        function reload() {
+          var go = function () {
+            location.reload();
+          };
+          if (!navigator.serviceWorker || !navigator.onLine) {
+            go();
+            return;
+          }
+          setTimeout(go, 2000);
+          navigator.serviceWorker
+            .getRegistrations()
+            .then(function (list) {
+              return Promise.all(
+                list.map(function (item) {
+                  return item.unregister();
+                }),
+              );
+            })
+            .then(go, go);
+        }
+        function copy(text, area, button) {
+          var done = function () {
+            button.textContent = "Скопировано";
+          };
+          var fallback = function () {
+            area.focus();
+            area.select();
+            var ok = false;
+            try {
+              ok = document.execCommand("copy");
+            } catch (error) {
+              ok = false;
+            }
+            if (ok) {
+              done();
+            } else {
+              button.textContent = "Текст выделен, нажмите Ctrl+C";
+            }
+          };
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(text).then(done, fallback);
+          } else {
+            fallback();
+          }
+        }
+        function show(title, details, temporary) {
+          // The first error is the cause, later ones are its consequences.
+          if (shown && !shown.temporary) {
+            return;
+          }
+          hide();
+          var text = report(title, details);
+          var box = document.createElement("div");
+          box.id = "cv-crash";
+          box.setAttribute("role", "alertdialog");
+          box.setAttribute("aria-labelledby", "cv-crash-title");
+          box.innerHTML =
+            "<style>#cv-crash{position:fixed;inset:0;z-index:2147483647;display:flex;flex-direction:column;gap:12px;" +
+            "box-sizing:border-box;padding:max(20px,env(safe-area-inset-top)) max(16px,calc(50vw - 360px)) max(16px,env(safe-area-inset-bottom));" +
+            "background:#fff;color:#1d1f2b;font:16px/1.45 system-ui,sans-serif;text-align:left}" +
+            "[data-tg-fullscreen] #cv-crash{padding-top:96px}" +
+            "#cv-crash h1{margin:0;font-size:22px;line-height:1.25}#cv-crash p{margin:0}" +
+            "#cv-crash textarea{flex:1;min-height:120px;box-sizing:border-box;width:100%;resize:none;padding:12px;border:1px solid #c9ccd8;" +
+            "border-radius:12px;background:#f4f5f9;color:inherit;font:12px/1.5 ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere}" +
+            "#cv-crash div{display:flex;flex-wrap:wrap;gap:8px}" +
+            "#cv-crash button{flex:1 1 160px;min-height:48px;padding:8px 16px;border:0;border-radius:12px;background:#e4e6ef;color:#1d1f2b;font:600 16px/1.2 system-ui,sans-serif;cursor:pointer}" +
+            "#cv-crash button:first-child{background:#4453c9;color:#fff}" +
+            "#cv-crash :focus-visible{outline:3px solid #8d9bff;outline-offset:2px}" +
+            '[data-theme="dark"] #cv-crash{background:#17181f;color:#f1f2f7}' +
+            '[data-theme="dark"] #cv-crash textarea{background:#22242e;border-color:#434657}' +
+            '[data-theme="dark"] #cv-crash button:last-child{background:#343746;color:#f1f2f7}</style>' +
+            '<h1 id="cv-crash-title">Приложение сломалось</h1>' +
+            "<p>Скопируйте отчёт и отправьте разработчику. Данных для входа в нём нет.</p>" +
+            '<textarea readonly spellcheck="false" aria-label="Отчёт об ошибке"></textarea>' +
+            '<div><button type="button">Скопировать</button><button type="button">Перезагрузить</button></div>';
+          var area = box.querySelector("textarea");
+          var buttons = box.querySelectorAll("button");
+          area.value = text;
+          buttons[0].addEventListener("click", function () {
+            copy(text, area, buttons[0]);
+          });
+          buttons[1].addEventListener("click", reload);
+          var root = document.documentElement;
+          if (!root.dataset.theme) {
+            var app = window.Telegram && window.Telegram.WebApp;
+            var dark = app && app.initData ? app.colorScheme === "dark" : Boolean(window.matchMedia) && matchMedia("(prefers-color-scheme: dark)").matches;
+            root.dataset.theme = dark ? "dark" : "light";
+          }
+          (document.body || root).appendChild(box);
+          shown = { box: box, temporary: Boolean(temporary) };
+          buttons[0].focus();
+        }
+        function hide() {
+          if (shown) {
+            shown.box.remove();
+            shown = null;
+          }
+        }
+        // A service worker that cannot serve the bundle blocks every opening,
+        // so the first failure retries without it, once per window.
+        function retryWithoutWorker() {
+          try {
+            if (!navigator.onLine || !navigator.serviceWorker.controller || sessionStorage.getItem(RETRY_KEY)) {
+              return false;
+            }
+            sessionStorage.setItem(RETRY_KEY, "1");
+          } catch (error) {
+            return false;
+          }
+          reload();
+          return true;
+        }
+
+        window.addEventListener(
+          "error",
+          function (event) {
+            var target = event.target;
+            var url = target && target !== window && (target.src || target.href);
+            if (url) {
+              note("не загрузился файл " + url);
+              // Fonts and pictures are optional; the app is its script and styles.
+              var needed = target.tagName === "SCRIPT" || (target.tagName === "LINK" && target.rel === "stylesheet");
+              if (!started && needed && !retryWithoutWorker()) {
+                show("Не загрузился файл приложения", url);
+              }
+              return;
+            }
+            var details = event.error ? describe(event.error) : event.message + "\n" + event.filename + ":" + event.lineno + ":" + event.colno;
+            note(details);
+            if (!started) {
+              show("Ошибка при запуске", details);
+            }
+          },
+          true,
+        );
+        window.addEventListener("unhandledrejection", function (event) {
+          note("promise: " + describe(event.reason));
+          if (!started) {
+            show("Ошибка при запуске", describe(event.reason), true);
+          }
+        });
+        setTimeout(function () {
+          if (!started) {
+            show("Приложение не запустилось за " + STARTUP_MS / 1000 + " секунд", "Файлы приложения ещё загружаются или скрипт завис.", true);
+          }
+        }, STARTUP_MS);
+
+        window.cvCrash = {
+          show: function (error, details) {
+            show("Ошибка на экране", describe(error) + (details ? "\n\nКомпоненты:" + details : ""));
+          },
+          // The app is on the screen: from now on only a render error, which
+          // would leave the page empty, opens the crash screen.
+          started: function () {
+            started = true;
+            if (shown && shown.temporary) {
+              hide();
+            }
+            try {
+              sessionStorage.removeItem(RETRY_KEY);
+            } catch (error) {
+              // Storage is off: the retry above was not possible either.
+            }
+          },
+        };
+      })();
+    </script>
     <!-- Official Telegram Mini App bootstrap, served from our own origin: the
          script blocks the page, so a slow or blocked telegram.org would leave
          it blank. Outside Telegram the WebApp runs as a plain browser session. -->
@@ -23,7 +246,8 @@
     <title>Cublyverse</title>
   </head>
   <body>
-    <div id="root"></div>
+    <!-- Replaced by React; without it a page that never started looks like a broken window. -->
+    <div id="root"><p style="margin: 40vh 16px 0; text-align: center; color: #7c8096; font: 16px system-ui, sans-serif">Загружаем…</p></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

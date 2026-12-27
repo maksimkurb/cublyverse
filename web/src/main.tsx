@@ -8,6 +8,7 @@ import "./ui/touch.css";
 import "./ui/kubi/tokens.css";
 import App from "./App";
 import { host } from "./host";
+import { CrashBoundary } from "./ui/CrashBoundary";
 import { followThemeColor, registerAppShell } from "./pwa";
 
 // The colour scheme (`data-theme`) must be on <html> before the first paint; the auth
@@ -22,7 +23,9 @@ if (!container) {
 
 createRoot(container).render(
   <StrictMode>
-    <App />
+    <CrashBoundary>
+      <App />
+    </CrashBoundary>
   </StrictMode>,
 );
 

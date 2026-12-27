@@ -108,8 +108,8 @@ describe("app shell service worker", () => {
 
   it("serves navigations network-first with the cached shell as fallback", () => {
     expect(source).toContain('request.mode === "navigate"');
-    expect(source).toContain("cache.match(APP_SHELL)");
-    expect(source).toContain("await cache.put(APP_SHELL, response.clone())");
+    expect(source).toContain("cached(SHELL_CACHE, APP_SHELL)");
+    expect(source).toContain("save(SHELL_CACHE, APP_SHELL, response.clone())");
   });
 
   it("runtime-caches only static app files and never API responses", () => {

@@ -1,8 +1,5 @@
 // Unit tests of the cook-mode pure helpers (story F8-3): timer text rules,
-// end-time countdowns, annotated badges, font size and the photo worker.
-
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+// end-time countdowns, annotated badges, font size.
 
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 
@@ -10,13 +7,9 @@ import {
   clampCookFont,
   cookStepMarks,
   describeCookTimer,
-  FOOD_IMAGE_API_PATH,
-  foodSwUrl,
   formatCountdown,
-  isFoodImageRequest,
   loadCookFont,
   parseCookTimers,
-  registerFoodSW,
   remainingSeconds,
   saveCookFont,
   scaleStepRef,
@@ -218,40 +211,5 @@ describe("platform fallbacks", () => {
     expect(supportsWakeLock()).toBe(false);
     expect(supportsVibration()).toBe(false);
     expect(vibrateCookTimer()).toBe(false);
-  });
-
-  it("matches only image proxy requests for the offline photo cache", () => {
-    expect(FOOD_IMAGE_API_PATH).toBe("/api/v1/images");
-    expect(isFoodImageRequest("https://example.com/api/v1/images?u=abc&s=def")).toBe(true);
-    expect(isFoodImageRequest("https://example.com/api/v1/food/recipes")).toBe(false);
-    expect(isFoodImageRequest("https://example.com/api/v1/images/extra")).toBe(false);
-  });
-
-  it("resolves the worker file under the app base and fails soft", async () => {
-    expect(foodSwUrl().endsWith("/food-sw.js")).toBe(true);
-    await expect(registerFoodSW()).resolves.toBe(false);
-  });
-});
-
-describe("photo cache of the shared service worker", () => {
-  // Vitest runs with the `web/` root as the working directory. The worker is
-  // shared with the PWA app shell (`src/pwa.test.ts`); these assertions cover
-  // the cook photo contract only.
-  const source = readFileSync(resolve(process.cwd(), "public/food-sw.js"), "utf8");
-
-  it("has no bundler imports", () => {
-    expect(source).not.toMatch(/^\s*(import|export)\s/m);
-    expect(source).not.toContain("import.meta");
-  });
-
-  it("caches the image proxy path first and serves it offline", () => {
-    expect(source).toContain("/api/v1/images");
-    expect(source).toContain("caches.open");
-    expect(source).toContain("skipWaiting");
-    expect(source).toContain("clients.claim");
-    // Only GET requests are handled at all.
-    expect(source).toContain('request.method !== "GET"');
-    // Cache-first; the behaviour is covered in `src/foodSw.test.ts`.
-    expect(source).toContain("cacheFirst(event, IMAGE_CACHE)");
   });
 });

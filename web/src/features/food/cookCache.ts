@@ -1,7 +1,7 @@
 // Saved recipe of the cook mode (NFR-OFF-2): after the first opening the
 // full card (text, ingredients, steps) lives in IndexedDB (`idb`) and opens
-// without a network. Step photos are covered by the service worker instead
-// (`web/public/food-sw.js`). In tests `fake-indexeddb` backs the store.
+// without a network. Step photos stay in the HTTP cache of the browser.
+// In tests `fake-indexeddb` backs the store.
 
 import { openDB, type DBSchema, type IDBPDatabase } from "idb";
 

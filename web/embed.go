@@ -95,10 +95,9 @@ func (h *spaHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				// PWA icons and the touch icon: stable names, changed rarely.
 				w.Header().Set("Cache-Control", "public, max-age=604800")
 			case name == "food-sw.js":
-				// The root-scope worker of the PWA shell and the cook photo
-				// cache registers with scope "/"; the wider scope needs this
-				// allowance. Never cached: an updated worker must reach
-				// clients at once.
+				// Removes the root-scope worker of earlier releases. The scope
+				// "/" is wider than the file's directory and needs this
+				// allowance. Never cached: it must reach clients at once.
 				w.Header().Set("Service-Worker-Allowed", "/")
 				w.Header().Set("Cache-Control", "no-store")
 			default:

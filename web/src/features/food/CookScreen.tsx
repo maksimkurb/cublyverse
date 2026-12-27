@@ -4,8 +4,8 @@
 // banner fallback, dark screen, targets of at least 52 px. «Приготовили»
 // reuses the F8-1 write-off and rating dialogs for a plan entry; a recipe
 // outside the plan only asks for a rating (F3-3). The recipe is cached in
-// IndexedDB after the first opening and opens offline; step photos are cached
-// by the service worker (`web/public/food-sw.js`).
+// IndexedDB after the first opening and opens offline; step photos come
+// from the HTTP cache of the browser.
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -28,7 +28,6 @@ import {
   formatCountdown,
   loadCookFont,
   parseCookTimers,
-  registerFoodSW,
   remainingSeconds,
   saveCookFont,
   splitAnnotated,
@@ -220,12 +219,6 @@ export function CookScreen({
     });
   }, [serverList, serverAt]);
   useHostBackButton(onClose);
-
-  // The photo worker registers when cook mode opens; photos stay online-only
-  // where registration fails.
-  useEffect(() => {
-    void registerFoodSW();
-  }, []);
 
   // The opened recipe stays on the device for the offline mode (NFR-OFF-2).
   useEffect(() => {

@@ -57,13 +57,12 @@
               .join("\n"),
           );
         }
-        // Reloads past the service worker; the app registers it again. Offline
-        // it stays: without it there would be nothing to open.
+        // Reloads past the service worker of an earlier release, if there is one.
         function reload() {
           var go = function () {
             location.reload();
           };
-          if (!navigator.serviceWorker || !navigator.onLine) {
+          if (!navigator.serviceWorker) {
             go();
             return;
           }
@@ -157,7 +156,7 @@
             shown = null;
           }
         }
-        // A service worker that cannot serve the bundle blocks every opening,
+        // The service worker of earlier releases could fail to serve the bundle,
         // so the first failure retries without it, once per window.
         function retryWithoutWorker() {
           try {
@@ -232,8 +231,7 @@
     <script src="/vendor/telegram-web-app.js"></script>
     <link rel="preload" href="/fonts/golos-text-cyrillic-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="/fonts/rubik-cyrillic-wght.woff2" as="font" type="font/woff2" crossorigin />
-    <!-- Installable PWA: the manifest and icons live in public/, the offline
-         app shell is cached by public/food-sw.js (registered from src/pwa.ts). -->
+    <!-- Installable PWA: the manifest and icons live in public/. -->
     <link rel="manifest" href="/manifest.webmanifest" />
     <meta name="theme-color" content="#bcc6ff" />
     <meta name="application-name" content="Cublyverse" />

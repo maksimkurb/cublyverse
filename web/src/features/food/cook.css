@@ -349,8 +349,8 @@
 }
 
 .food-cook__rate .cv-input {
-  border-color: var(--cook-line);
-  background: var(--cook-surface);
+  border-color: #937567;
+  background: #3b2a24;
   color: var(--cook-ink);
 }
 

@@ -316,9 +316,9 @@ ul {
   width: 100%;
   min-height: 44px;
   padding: 0 12px;
-  border: var(--border);
+  border: 1px solid var(--kb-field-line);
   border-radius: var(--radius);
-  background: var(--surface);
+  background: var(--kb-field);
   /* 16px keeps iOS from zooming the page on focus. */
   font-size: 16px;
 }
@@ -5209,6 +5209,11 @@ body {
   border-radius: var(--radius);
 }
 
+.cv-chat__input::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+
 .cv-chat__send {
   min-width: 40px;
   height: 40px;
@@ -5251,9 +5256,9 @@ body {
   gap: 4px;
   margin-top: 8px;
   padding: 4px 6px 4px 14px;
-  border: 1px solid var(--line-soft);
+  border: 1px solid var(--kb-field-line);
   border-radius: 26px;
-  background: var(--surface);
+  background: var(--kb-field);
   box-shadow: 0 2px 12px rgb(0 0 0 / 6%);
 }
 
@@ -5780,8 +5785,8 @@ body {
   min-height: 44px;
   font: inherit;
   color: inherit;
-  background: transparent;
-  border: 1px solid var(--line);
+  background: var(--kb-field);
+  border: 1px solid var(--kb-field-line);
   border-radius: 10px;
   padding: 0 10px;
 }

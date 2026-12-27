@@ -152,9 +152,7 @@
 }
 
 .rem-form__head textarea.cv-input {
-  border: 0;
   border-radius: 14px;
-  background: var(--kb-bg);
   font-size: 18px;
   font-weight: 500;
 }

@@ -28,6 +28,10 @@ body:not(:has(.kb-askbar)) {
   gap: 2px;
 }
 
+html[data-theme="dark"] .kb-ask {
+  background: var(--kb-field);
+}
+
 .kb-ask__plus {
   width: 44px;
   height: 44px;

@@ -108,4 +108,37 @@ describe("Kubi at rest", () => {
     pass(20_000);
     expect(painted).toHaveBeenCalledTimes(1);
   });
+
+  describe("a change of the section", () => {
+    const wash = () => painted.mock.lastCall?.[1].look.wash;
+
+    it("repaints Kubi of the next screen from the old colour to the new one", () => {
+      const first = render(<Kubi mood="calm" fill={0.5} app="reminders" />);
+      first.unmount();
+      render(<Kubi mood="calm" fill={0.5} app="craft" />);
+      expect(painted.mock.lastCall?.[1].look.app).toBe("craft");
+      expect(wash()?.app).toBe("reminders");
+      const from = wash()?.rows ?? 0;
+      pass(300);
+      expect(wash()?.rows).toBeGreaterThan(from);
+      pass(900);
+      expect(wash()).toBeUndefined();
+      expect(painted.mock.lastCall?.[1].look.app).toBe("craft");
+    });
+
+    it("takes the new colour at once with reduced motion", () => {
+      const first = render(<Kubi mood="calm" fill={0.5} app="reminders" />);
+      first.unmount();
+      vi.stubGlobal("matchMedia", (query: string) => ({ matches: query.includes("reduce"), addEventListener() {}, removeEventListener() {} }));
+      render(<Kubi mood="calm" fill={0.5} app="craft" />);
+      expect(wash()).toBeUndefined();
+    });
+
+    it("does not repaint pictures among others", () => {
+      const first = render(<Kubi mood="calm" fill={0.5} app="reminders" />);
+      first.unmount();
+      render(<Kubi mood="calm" fill={0.5} app="craft" still />);
+      expect(wash()).toBeUndefined();
+    });
+  });
 });

@@ -32,7 +32,8 @@ function openList(id: string) {
   setQueryParam("list", id);
 }
 
-function closeList() {
+/** Closes the open list; does nothing without one. */
+export function closeList() {
   setQueryParam("list", null, true);
 }
 
@@ -64,7 +65,7 @@ export function TodoPanel({ tabs, currentUserId }: { tabs: ReactNode; currentUse
   ) : null;
 
   if (current) {
-    return <OpenList key={current.id} list={current} currentUserId={currentUserId} />;
+    return <OpenList key={current.id} tabs={tabs} list={current} currentUserId={currentUserId} />;
   }
   return (
     <Overview tabs={tabs} lists={lists} loaded={query.isSuccess} currentUserId={currentUserId}>
@@ -176,7 +177,7 @@ function Overview({
 
 type OpenDialog = { kind: "share" } | { kind: "rename" } | { kind: "item"; item: TodoItem } | null;
 
-function OpenList({ list, currentUserId }: { list: TodoList; currentUserId: string }) {
+function OpenList({ tabs, list, currentUserId }: { tabs: ReactNode; list: TodoList; currentUserId: string }) {
   const host = useHost();
   useHostBackButton(closeList);
   // The list opens from its top, wherever the overview was scrolled to.
@@ -280,6 +281,7 @@ function OpenList({ list, currentUserId }: { list: TodoList; currentUserId: stri
   return (
     <>
       <HeroHeader
+        above={tabs}
         title="Список дел"
         shortTitle={list.title}
         heroTitle={hero.title}

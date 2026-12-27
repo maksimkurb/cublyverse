@@ -37,7 +37,17 @@ export interface Look {
   mood: KubiMood;
   /** Filled layers, 0…12. */
   layers: number;
+  /** On the way from another section: from row `rows` up it still has that colour. */
+  wash?: Wash;
 }
+
+export interface Wash {
+  app: KubiApp;
+  rows: number;
+}
+
+/** The rows a new colour climbs through: from the feet to the tips of the longest ears. */
+export const WASH_ROWS = { from: -1, to: 18 };
 
 /** [x, y, z, colour as 0xrrggbb] */
 export type Voxel = [number, number, number, number];
@@ -125,7 +135,20 @@ const BROWS: Partial<Record<KubiMood, Dot[]>> = {
 
 export const voxelKey = (x: number, y: number, z: number): number => (x + 20) * 10000 + (y + 20) * 100 + z + 20;
 
-export function buildVoxels({ mascot, app, mood, layers }: Look, frame: Frame = {}): Map<number, Voxel> {
+export function buildVoxels(look: Look, frame: Frame = {}): Map<number, Voxel> {
+  const { wash, ...rest } = look;
+  const map = buildBody(rest, frame);
+  if (wash) {
+    for (const [key, voxel] of buildBody({ ...rest, app: wash.app }, frame)) {
+      if (voxel[1] >= wash.rows) {
+        map.set(key, voxel);
+      }
+    }
+  }
+  return map;
+}
+
+function buildBody({ mascot, app, mood, layers }: Look, frame: Frame): Map<number, Voxel> {
   const { body, pale } = KUBI_COLOURS[app];
   const map = new Map<number, Voxel>();
   const set = (x: number, y: number, z: number, colour: number) => {
@@ -323,7 +346,7 @@ export function buildVoxels({ mascot, app, mood, layers }: Look, frame: Frame = 
 /** Everything that tells one frame of one Kubi from another. */
 export function frameKey(look: Look, frame: Frame): string {
   return [
-    look.mascot, look.app, look.mood, look.layers,
+    look.mascot, look.app, look.mood, look.layers, look.wash?.app ?? "", look.wash?.rows ?? "",
     frame.eyes ?? "", frame.mouth ?? "", Number(frame.blink ?? false), Number(frame.wink ?? false),
     Number(frame.ear ?? false), frame.tail ?? 0, frame.look ?? 0, Number(frame.up ?? false),
   ].join();

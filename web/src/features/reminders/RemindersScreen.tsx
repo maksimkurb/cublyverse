@@ -24,7 +24,7 @@ import { MAX_MESSAGE_LENGTH, type ReminderFormValues } from "./form";
 import { reminderScheduleLine, reminderStatusLine } from "./format";
 import { archiveLine, groupReminders, isArchived, momentLabel, pickHero, shortSchedule, sortArchive, whenLabel } from "./hero";
 import { parseQuickReminder, quickFormValues, quickMoments, quickPlan } from "./quick";
-import { TodoPanel } from "./TodoPanel";
+import { closeList, TodoPanel } from "./TodoPanel";
 import { reminderLocalTime } from "./zone";
 
 import "../../ui/rows.css";
@@ -52,7 +52,13 @@ export default function RemindersScreen() {
     spaceId ? { workspaceId: spaceId, screen: "reminders", week: "", available: voiceAvailable } : null,
   );
   const tab = useSectionTab(REMINDERS_TABS);
-  const tabs = <SectionTabs tabs={REMINDERS_TABS} value={tab} onChange={(next) => openSectionTab(REMINDERS_TABS, next)} />;
+  // A tab opens at its top level: out of a list and out of the archive.
+  function openTab(next: typeof tab) {
+    closeList();
+    setQueryParam("view", null, true);
+    openSectionTab(REMINDERS_TABS, next);
+  }
+  const tabs = <SectionTabs tabs={REMINDERS_TABS} value={tab} onChange={openTab} />;
   return (
     <div className="page page--reminders">
       {tab === "lists" ? (
@@ -250,7 +256,7 @@ function RemindersPanel({ tabs, space, currentUserId }: { tabs: ReactNode; space
   return (
     <>
       <HeroHeader
-        above={archiveOpen ? undefined : tabs}
+        above={tabs}
         title="Напоминания"
         shortTitle={loaded && hero.reminderId ? hero.title : "Напоминания"}
         heroTitle={loaded ? hero.title : undefined}

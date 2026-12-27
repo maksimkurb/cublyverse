@@ -51,6 +51,12 @@ html:has(.kb-strip) {
   padding: 0;
 }
 
+/* A section without tabs fills their place, so its head starts at the same height. */
+.kb-above .cv-section-tabs--brand {
+  align-items: center;
+  min-height: 50px;
+}
+
 .kb-above .cv-section-tabs .cv-segmented {
   flex: 1;
   width: auto;
@@ -161,14 +167,19 @@ html[data-theme="dark"] .kb-above .cv-section-tabs .cv-segmented {
   gap: 0;
 }
 
-.kb-hero--compact .kb-hero__text,
+.kb-hero--compact .kb-hero__text {
+  min-height: 72px;
+}
+
 .kb-hero--plain .kb-hero__text {
   min-height: 0;
 }
 
+/* Kubi hangs from the top of the row: a longer text grows down and leaves it
+   where it is on every other screen. */
 .kb-hero__row {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 16px;
 }
 

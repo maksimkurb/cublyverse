@@ -758,7 +758,7 @@ id — `404`. Тело — JSON: либо `audio_base64` с `mime` (запись
 | `GET /diaries` | мой дневник и открытые мне: последний замер, цель, подсказка за 7 дней |
 | `GET /diaries/{owner_id}/readings` | замеры, новые сверху, по 50: `kind`, `from`, `to`, `cursor` |
 | `GET /diaries/{owner_id}/series` | точки графика: `metric`, `bucket` (`raw`, `day`, `week`, `month`), `timezone`, `from`, `to`; для `raw` период обязателен и не длиннее 100 дней |
-| `GET /diaries/{owner_id}/summary` | средние, счётчики, распределение верхнего давления и средние по времени суток за период |
+| `GET /diaries/{owner_id}/summary` | средние, счётчики, распределение верхнего давления (у полосы `zone`: `green`, `yellow`, `red`, `uncoloured`) и средние по времени суток за период |
 | `DELETE /diaries/{owner_id}/access` | отказаться от чужого дневника |
 | `POST /readings`, `PUT`/`DELETE /readings/{id}` | свой замер; `PUT` заменяет его целиком, повтор `client_id` не создаёт второй |
 | `GET`/`PUT /profile` | дата рождения, рост, отметка о болезнях; в ответе возраст, цель и ИМТ |

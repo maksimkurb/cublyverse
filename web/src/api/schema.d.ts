@@ -8416,6 +8416,28 @@ export interface components {
              */
             count: number;
         };
+        /** @description How many readings have the upper blood pressure within a range. */
+        HealthHistogramBar: {
+            /**
+             * @description The range in Russian.
+             * @example 140–149
+             */
+            label: string;
+            /**
+             * @description Number of readings.
+             * @example 7
+             */
+            count: number;
+            /**
+             * @description Colour of the range, like the scale of a blood pressure monitor: below
+             *     the goal of the owner (`green`), from the goal (`yellow`) or from
+             *     160 mmHg (`red`). Before 18 it is `uncoloured`,
+             *     because the norms are for adults. An unknown age counts as an adult.
+             * @example yellow
+             * @enum {string}
+             */
+            zone: "uncoloured" | "green" | "yellow" | "red";
+        };
         /** @description Summary of one metric over a period. */
         HealthSummary: {
             metric: components["schemas"]["HealthMetric"];
@@ -8429,7 +8451,7 @@ export interface components {
             /** @description Counters of high readings; empty when readings are not assessed. */
             counters: components["schemas"]["HealthCounter"][];
             /** @description Distribution of the upper blood pressure; empty for other metrics. */
-            histogram: components["schemas"]["HealthCounter"][];
+            histogram: components["schemas"]["HealthHistogramBar"][];
             /**
              * @description Averages of the blood pressure or the pulse in the morning, by day
              *     and in the evening; parts without readings are left out.

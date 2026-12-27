@@ -84,7 +84,11 @@ beforeEach(() => {
         { line: "diastolic", count: 12, average: 84, median: 84, min: 70, max: 98 },
       ],
       counters: [{ label: "140/90 и выше", count: 3 }],
-      histogram: [{ label: "130–139", count: 7 }],
+      histogram: [
+        { label: "130–139", count: 7, zone: "green" },
+        { label: "140–149", count: 2, zone: "yellow" },
+        { label: "160 и выше", count: 1, zone: "red" },
+      ],
       day_parts: [{ label: "Утро, до 12", count: 8, averages: { systolic: 138, diastolic: 86 } }],
     }),
   );
@@ -171,7 +175,7 @@ describe("«История»", () => {
     show("?tab=history");
     expect(screen.getByRole("heading", { name: "В среднем 134/84" })).toBeInTheDocument();
     expect(screen.getByRole("region", { name: "По времени суток" })).toHaveTextContent("Утро, до 128 замеров138/86");
-    expect(screen.getByRole("region", { name: "Распределение верхнего давления" })).toHaveTextContent("130–1397");
+    expect(screen.getByRole("region", { name: "Распределение верхнего давления" })).toHaveTextContent("130–1397ниже порога140–1492повышенное160 и выше1высокое");
     press("Как читать распределение");
     expect(screen.getByText(/Полоса показывает/)).toBeInTheDocument();
     const months = screen.getByRole("region", { name: "По месяцам" });

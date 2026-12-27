@@ -13599,6 +13599,30 @@ components:
           description: Number of readings.
           example: 7
 
+    HealthHistogramBar:
+      type: object
+      additionalProperties: false
+      description: How many readings have the upper blood pressure within a range.
+      required: [label, count, zone]
+      properties:
+        label:
+          type: string
+          description: The range in Russian.
+          example: 140–149
+        count:
+          type: integer
+          description: Number of readings.
+          example: 7
+        zone:
+          type: string
+          enum: [uncoloured, green, yellow, red]
+          description: |
+            Colour of the range, like the scale of a blood pressure monitor: below
+            the goal of the owner (`green`), from the goal (`yellow`) or from
+            160 mmHg (`red`). Before 18 it is `uncoloured`,
+            because the norms are for adults. An unknown age counts as an adult.
+          example: yellow
+
     HealthSummary:
       type: object
       additionalProperties: false
@@ -13625,7 +13649,7 @@ components:
           type: array
           description: Distribution of the upper blood pressure; empty for other metrics.
           items:
-            $ref: "#/components/schemas/HealthCounter"
+            $ref: "#/components/schemas/HealthHistogramBar"
         day_parts:
           type: array
           description: |

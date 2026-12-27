@@ -158,7 +158,10 @@ func (h *handlers) GetHealthSummary(ctx context.Context, request gen.GetHealthSu
 	}
 	out := gen.GetHealthSummary200JSONResponse{
 		Metric: gen.HealthMetric(summary.Metric), Count: summary.Count, Lines: make([]gen.HealthLineSummary, len(summary.Lines)),
-		Counters: healthCounters(summary.Counters), Histogram: healthCounters(summary.Histogram), DayParts: make([]gen.HealthDayPart, len(summary.DayParts)),
+		Counters: healthCounters(summary.Counters), Histogram: make([]gen.HealthHistogramBar, len(summary.Histogram)), DayParts: make([]gen.HealthDayPart, len(summary.DayParts)),
+	}
+	for i, bar := range summary.Histogram {
+		out.Histogram[i] = gen.HealthHistogramBar{Label: bar.Label, Count: bar.Count, Zone: healthZone(bar.Zone)}
 	}
 	for i, part := range summary.DayParts {
 		out.DayParts[i] = gen.HealthDayPart{Label: part.Label, Count: part.Count, Averages: part.Averages}
@@ -411,6 +414,19 @@ func healthProfileToAPI(p health.Profile) gen.HealthProfile {
 		out.BirthDate = &openapi_types.Date{Time: *p.BirthDate}
 	}
 	return out
+}
+
+// healthZone names the colour of a range of the distribution.
+func healthZone(level norms.Level) gen.HealthHistogramBarZone {
+	switch level {
+	case norms.LevelOK:
+		return gen.Green
+	case norms.LevelRaised:
+		return gen.Yellow
+	case norms.LevelHigh:
+		return gen.Red
+	}
+	return gen.Uncoloured
 }
 
 func healthCounters(list []health.Counter) []gen.HealthCounter {

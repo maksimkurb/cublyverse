@@ -186,6 +186,31 @@ func (h *handlers) ReopenFoodPlanSlot(ctx context.Context, request gen.ReopenFoo
 	return gen.ReopenFoodPlanSlot200JSONResponse(planEntryToAPI(entry)), nil
 }
 
+// PutFoodDinnerOnLunch implements POST /api/v1/workspaces/{id}/food/plan/{day}/dinner/next-lunch.
+func (h *handlers) PutFoodDinnerOnLunch(ctx context.Context, request gen.PutFoodDinnerOnLunchRequestObject) (gen.PutFoodDinnerOnLunchResponseObject, error) {
+	principal, ok := h.principalID(ctx)
+	if !ok {
+		return gen.PutFoodDinnerOnLunch401JSONResponse{UnauthorizedJSONResponse: unauthorizedFood()}, nil
+	}
+	var version, lunchVersion *int
+	if request.Body != nil {
+		version, lunchVersion = request.Body.Version, request.Body.LunchVersion
+	}
+	entry, err := h.deps.Food.PutDinnerOnLunch(ctx, principal, request.Id, request.Day.Format("2006-01-02"), version, lunchVersion)
+	if err != nil {
+		switch status, code, message, current := marksFailure(err); status {
+		case http.StatusBadRequest:
+			return gen.PutFoodDinnerOnLunch400JSONResponse(errorPayload(code, message)), nil
+		case http.StatusNotFound:
+			return gen.PutFoodDinnerOnLunch404JSONResponse{NotFoundJSONResponse: notFoundFoodCode(code, message)}, nil
+		case http.StatusConflict:
+			return gen.PutFoodDinnerOnLunch409JSONResponse{ConflictJSONResponse: planConflict(code, message, current)}, nil
+		}
+		return nil, err
+	}
+	return gen.PutFoodDinnerOnLunch200JSONResponse(planEntryToAPI(entry)), nil
+}
+
 // MoveFoodPlanSlot implements POST /api/v1/workspaces/{id}/food/plan/{day}/{slot}/move.
 func (h *handlers) MoveFoodPlanSlot(ctx context.Context, request gen.MoveFoodPlanSlotRequestObject) (gen.MoveFoodPlanSlotResponseObject, error) {
 	principal, ok := h.principalID(ctx)

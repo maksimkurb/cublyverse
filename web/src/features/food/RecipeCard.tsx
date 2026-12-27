@@ -161,7 +161,7 @@ function NutritionGrid({ card }: { card: FoodRecipeCardData }) {
 interface PlanTarget {
   recipe_id: string;
   servings: number;
-  leftover_days: number;
+  leftover_days?: number;
   version?: number;
   allow_allergen?: boolean;
 }
@@ -226,7 +226,8 @@ function PlanDialog({
       const body: PlanTarget = {
         recipe_id: recipeId,
         servings,
-        leftover_days: leftoverDays,
+        // An explicit 0 would cancel «Ужин доедаем на обед» of the settings.
+        ...(leftoverDays > 0 ? { leftover_days: leftoverDays } : {}),
         ...(occupied ? { version: occupied.version } : {}),
         ...(allowUnsafe ? { allow_allergen: true } : {}),
       };

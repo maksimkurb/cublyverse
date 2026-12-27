@@ -5274,6 +5274,62 @@ paths:
         "409":
           $ref: "#/components/responses/Conflict"
 
+  /workspaces/{id}/food/plan/{day}/dinner/next-lunch:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+      - name: day
+        in: path
+        required: true
+        description: Calendar day of the dinner (`YYYY-MM-DD`).
+        schema:
+          type: string
+          format: date
+    post:
+      operationId: putFoodDinnerOnLunch
+      tags:
+        - food
+      summary: Leave a portion of the dinner for the next day's lunch
+      description: |
+        "Доесть завтра на обед": the lunch of the next day becomes a leftover
+        of the dinner, and a planned dinner grows by the portions of one day.
+        The next day may be in the next week. An occupied lunch is
+        `409 plan_changed` with that lunch in `current`; passing its version as
+        `lunch_version` replaces it. A stale `version` is `409` with the dinner
+        in `current`. A dinner that already goes to that lunch answers
+        unchanged. `400` for a dinner that is itself a leftover or was skipped,
+        and for a lunch that is already cooked. Session only: a personal access
+        token gets `403`.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FoodNextLunch"
+      responses:
+        "200":
+          description: The dinner after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FoodPlanEntry"
+        "400":
+          description: The day is invalid or the dinner cannot be left for lunch.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
   /workspaces/{id}/food/plan/{day}/{slot}/move:
     parameters:
       - $ref: "#/components/parameters/WorkspaceID"
@@ -9767,6 +9823,20 @@ components:
           type: integer
           minimum: 1
           description: Version the client read; when present it must match the stored entry.
+
+    FoodNextLunch:
+      type: object
+      additionalProperties: false
+      description: Version guards of "доесть завтра на обед".
+      properties:
+        version:
+          type: integer
+          minimum: 1
+          description: Version of the dinner the client read; when present it must match.
+        lunch_version:
+          type: integer
+          minimum: 1
+          description: Version of the lunch to replace; without it an occupied lunch is `409`.
 
     FoodPlanMove:
       type: object

@@ -100,7 +100,8 @@ export function ReplaceSearch({
         params: { path: { id: workspaceId, day, slot } },
         body: {
           recipe_id: recipeId,
-          leftover_days: leftoverDays,
+          // An explicit 0 would cancel «Ужин доедаем на обед» of the settings.
+          ...(leftoverDays > 0 ? { leftover_days: leftoverDays } : {}),
           ...(entry ? { version: entry.version } : {}),
           ...(allowUnsafe ? { allow_allergen: true } : {}),
         },

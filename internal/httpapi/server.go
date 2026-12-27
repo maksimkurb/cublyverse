@@ -159,6 +159,7 @@ type FoodService interface {
 	CookPlanSlot(ctx context.Context, userID, workspaceID, day, slot string, in food.CookInput) (food.PlanEntry, error)
 	SkipPlanSlot(ctx context.Context, userID, workspaceID, day, slot string, version *int) (food.PlanEntry, error)
 	ReopenPlanSlot(ctx context.Context, userID, workspaceID, day, slot string, version *int) (food.PlanEntry, error)
+	PutDinnerOnLunch(ctx context.Context, userID, workspaceID, day string, version, lunchVersion *int) (food.PlanEntry, error)
 	MovePlanSlot(ctx context.Context, userID, workspaceID, day, slot, toDay, toSlot string, version *int, confirmUnsafe bool) (food.PlanEntry, error)
 	// Ratings, reasons and favourites (F3-3). SetFeedback replaces the
 	// caller's whole feedback row; favorites are shared by the space.

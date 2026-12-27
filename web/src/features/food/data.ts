@@ -468,6 +468,14 @@ export function useReopenFoodPlanSlot() {
   });
 }
 
+/** Leaves a portion of a dinner for the next day's lunch. */
+export function usePutFoodDinnerOnLunch() {
+  const queryClient = useQueryClient();
+  return $api.useMutation("post", "/workspaces/{id}/food/plan/{day}/dinner/next-lunch", {
+    onSuccess: () => invalidateFood(queryClient),
+  });
+}
+
 /** Moves a skipped entry to an empty slot of its week or of the next one. */
 export function useMoveFoodPlanSlot() {
   const queryClient = useQueryClient();

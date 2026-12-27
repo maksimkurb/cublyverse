@@ -103,7 +103,7 @@ html[data-theme="dark"] .kb-above .cv-section-tabs .cv-segmented {
   position: sticky;
   top: var(--safe-top);
   z-index: 45;
-  padding: 6px 20px 12px;
+  padding: 8px 20px;
   background: var(--kb-head);
   color: var(--kb-ink);
 }

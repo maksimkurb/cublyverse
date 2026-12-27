@@ -47,10 +47,11 @@ api/openapi.yaml ──┬─ oapi-codegen ───────→ internal/htt
 | Тег | Операции | Назначение |
 |---|---|---|
 | `system` | `GET /health` | версия и живость HTTP-процесса; без аутентификации. |
-| `identity` | `GET /me`, `PATCH /me` | профиль, привязки, способ доставки напоминаний (`delivery_mode`) и возможности сервера (`features.food_voice` — прежний HTTP-голос STT+агент, `features.livekit_voice` — LiveKit-голос, включая настроенный агент; адреса и ключи не отдаются). |
+| `identity` | `GET /me`, `PATCH /me` | профиль, привязки, способ доставки напоминаний (`delivery_mode`), скрытые из меню разделы (`disabled_modules`) и возможности сервера (`features.food_voice` — прежний HTTP-голос STT+агент, `features.livekit_voice` — LiveKit-голос, включая настроенный агент; адреса и ключи не отдаются). |
 | `auth` | `POST /auth/logout`, `POST /auth/telegram` | сессия браузера/Mini App; HTML-страницы входа живут вне спецификации. |
 | `reminders` | `GET/POST /reminders`, `GET/PUT/DELETE /reminders/{id}`, `POST /reminders/{id}/complete` | правила напоминаний и подтверждение активного срабатывания. |
 | `todo` | `GET/POST /todo-lists`, `GET /todo-lists/people`, `PATCH/DELETE /todo-lists/{id}`, `PUT /todo-lists/{id}/members`, `POST /todo-lists/{id}/leave`, `POST /todo-lists/{id}/clear-done`, `POST /todo-lists/{id}/items`, `PATCH/DELETE /todo-lists/{id}/items/{item_id}` | списки дел и люди, которым они открыты; только сессия. Управляет доступом и удаляет список только владелец. |
+| `health` | `/health-diary/*`: дневники, замеры, график, сводка, профиль, доступ, нормы и экспорт | личный дневник здоровья; только сессия. См. «Дневник здоровья». |
 | `tokens` | `GET/POST /tokens`, `DELETE /tokens/{id}` | персональные токены для MCP и скриптов; только сессия. |
 | `connections` | `GET /connections`, `DELETE /connections/{id}` | приложения, подключённые через OAuth (MCP-клиенты); только сессия. Протокольные адреса `/oauth/*` и `/.well-known/*` в OpenAPI не входят: они описаны в `docs/MCP.md`. |
 | `workspaces` | `GET/POST /workspaces`, `PATCH/DELETE /workspaces/{id}`, `GET/POST /workspaces/{id}/members`, `DELETE /workspaces/{id}/members/{user_id}`, `GET /workspaces/{id}/member-candidates` | общие пространства и их участники; только сессия. |
@@ -154,7 +155,8 @@ Authorization: Bearer cv_pat_…
 MCP-доступ к складу идёт через `/mcp` с областями `craft:read`/`craft:write`
 (`docs/MCP.md`). Области `food:read` и `food:propose` («Покушать») тоже только
 для MCP: в `patPermission` нет записи для `/food`, поэтому HTTP-маршруты
-модуля с токеном дают `403`.
+модуля с токеном дают `403`. Так же устроены `health:read` и `health:write`:
+дневник с токеном доступен через MCP, а `/health-diary/*` отвечает `403`.
 
 Пространства принадлежат мини-аппу (`app`: `warehouse`, `reminders` или `food`).
 `GET /workspaces?app=…` фильтрует список, `POST /workspaces` требует `app`.
@@ -745,6 +747,26 @@ id — `404`. Тело — JSON: либо `audio_base64` с `mime` (запись
 операции `plan.cooked`). Записи `food_applied_ops` старше 8 дней удаляет
 задача `food.ops_cleanup` (раз в час, под рекомендательной блокировкой
 `store.TryAdvisoryLock`). Маршруты «Дома» и «Купить» описаны выше.
+
+## Дневник здоровья
+
+Все пути начинаются с `/health-diary`; только сессия. Чтение идёт по владельцу
+дневника, запись — всегда в дневник вошедшего.
+
+| Операция | Что делает |
+|---|---|
+| `GET /diaries` | мой дневник и открытые мне: последний замер, цель, подсказка за 7 дней |
+| `GET /diaries/{owner_id}/readings` | замеры, новые сверху, по 50: `kind`, `from`, `to`, `cursor` |
+| `GET /diaries/{owner_id}/series` | точки графика: `metric`, `bucket` (`raw`, `day`, `week`, `month`), `timezone`, `from`, `to`; для `raw` период обязателен и не длиннее 100 дней |
+| `GET /diaries/{owner_id}/summary` | средние, счётчики, распределение верхнего давления и средние по времени суток за период |
+| `DELETE /diaries/{owner_id}/access` | отказаться от чужого дневника |
+| `POST /readings`, `PUT`/`DELETE /readings/{id}` | свой замер; `PUT` заменяет его целиком, повтор `client_id` не создаёт второй |
+| `GET`/`PUT /profile` | дата рождения, рост, отметка о болезнях; в ответе возраст, цель и ИМТ |
+| `GET`/`PUT /shares`, `GET /people` | кто видит мой дневник и кому его можно открыть |
+| `GET /norms` | таблицы норм с источниками |
+| `POST /export` | файл XLSX или JSON в мой чат; `409`, если мессенджер не привязан или замеров нет, `503`, если отправить не удалось |
+
+Закрытый и несуществующий дневник отвечают одинаково: `404`.
 
 ## Прокси картинок
 

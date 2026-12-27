@@ -8,6 +8,7 @@ import (
 	"sync"
 
 	"github.com/maksimkurb/cublyverse/internal/auth"
+	"github.com/maksimkurb/cublyverse/internal/features/health"
 	unibot "github.com/maksimkurb/cublyverse/unibot"
 )
 
@@ -127,6 +128,23 @@ func (d *messengerDelivery) EditWidgetData(ctx context.Context, sent unibot.Sent
 		return errNoMessenger
 	}
 	return runtime.EditWidgetData(ctx, sent, chatData)
+}
+
+// SendDocument delivers a file to one private chat of the user, following their
+// delivery mode. It never fans out: a file with personal data goes to a single
+// place.
+func (d *messengerDelivery) SendDocument(ctx context.Context, principalID string, document unibot.Document) error {
+	runtime := d.attached()
+	if runtime == nil {
+		return health.ErrNoMessenger
+	}
+	opts := d.options(ctx, principalID)
+	opts.Fanout = false
+	_, err := runtime.SendDocumentToPrincipal(ctx, unibot.PrincipalID(principalID), document, opts)
+	if errors.Is(err, unibot.ErrNoBindings) {
+		return health.ErrNoMessenger
+	}
+	return err
 }
 
 // attached returns the runtime, or nil when no transport is configured.

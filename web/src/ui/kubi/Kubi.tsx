@@ -12,7 +12,7 @@ import "./tokens.css";
  * partial = low, empty = none); the face says what to do about it.
  */
 
-export type KubiApp = "reminders" | "craft" | "food" | "profile";
+export type KubiApp = "reminders" | "craft" | "food" | "health" | "profile";
 
 export type KubiMood =
   | "wait"
@@ -43,6 +43,7 @@ export const KUBI_PALETTES: Record<KubiApp, KubiPalette> = {
   reminders: { col: "#3f51e0", top: "#8c99f5", side: "#2a37b0", etop: "#e9ebff", eside: "#8a97ee" },
   craft: { col: "#0b7a5f", top: "#4fbf9c", side: "#075540", etop: "#e6fbf2", eside: "#5cbc9c" },
   food: { col: "#cf3a1c", top: "#ff8a63", side: "#96240c", etop: "#fff6dc", eside: "#e09a14" },
+  health: { col: "#0e6f9c", top: "#6cbfe0", side: "#074a69", etop: "#e4f5fc", eside: "#66aecb" },
   profile: { col: "#7446d6", top: "#a98bf0", side: "#4b2796", etop: "#f3edff", eside: "#9d80e6" },
 };
 

@@ -17,6 +17,7 @@ import (
 	"github.com/maksimkurb/cublyverse/internal/auth"
 	"github.com/maksimkurb/cublyverse/internal/features/craft"
 	"github.com/maksimkurb/cublyverse/internal/features/food"
+	"github.com/maksimkurb/cublyverse/internal/features/health"
 	"github.com/maksimkurb/cublyverse/internal/features/reminders"
 	"github.com/maksimkurb/cublyverse/internal/features/todo"
 	"github.com/maksimkurb/cublyverse/internal/httpapi/gen"
@@ -53,8 +54,8 @@ type AuthService interface {
 	ResolveSession(ctx context.Context, r *http.Request) (auth.Session, bool)
 	// Profile returns the user and their messenger bindings.
 	Profile(ctx context.Context, principalID string) (auth.Profile, error)
-	// UpdateDeliveryMode stores where the user's reminders go.
-	UpdateDeliveryMode(ctx context.Context, principalID, mode string) (auth.Profile, error)
+	// UpdateSettings stores the delivery mode and the hidden sections.
+	UpdateSettings(ctx context.Context, principalID string, settings auth.Settings) (auth.Profile, error)
 	// RevokeSession invalidates the session of the current request.
 	RevokeSession(ctx context.Context, sessionID string) error
 	// AuthenticateTelegram exchanges Mini App initData for a session.
@@ -343,6 +344,8 @@ type Deps struct {
 	Reminders reminders.API
 	// Todo serves the to-do lists. It is always wired by internal/app.
 	Todo *todo.Service
+	// Health serves the health diary. It is always wired by internal/app.
+	Health *health.Service
 	// MCP serves the Model Context Protocol endpoint at /mcp. It performs its
 	// own personal access token authentication, so it is mounted outside the
 	// session middleware.

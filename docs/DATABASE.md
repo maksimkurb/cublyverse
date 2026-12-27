@@ -86,8 +86,10 @@ cublyverse migrate status
 | 00056 | `00056_todo_lists.sql` | «Напоминания», списки дел: `todo_lists` (владелец `owner_id`, название), `todo_list_members` (все, у кого есть доступ, вместе с владельцем), `todo_items` (текст, кто добавил, `done_at` и `done_by`). Доступ выдаётся на список, а не на пространство. Down удаляет таблицы. |
 | 00057 | `00057_food_pantry_batches.sql` | «Покушать»: `food_pantry_batches` — одно изменение «Дома» ассистентом (`food_pantry_update`): строки до и после (`changes`, jsonb), кто просил, когда отменено (`undone_at`). По этой записи работает «Вернуть как было»; записи старше 30 дней удаляются при следующем изменении. Down удаляет таблицу. |
 | 00058 | `00058_instagram_videos.sql` | Видео из Instagram: `instagram_videos` — уже загруженные в Telegram ролики (код поста и слайд, `file_id`, вид файла, готовая подпись), чтобы повторная ссылка отвечала без обращения к Instagram. Таблица общая для всех пользователей: только публичные посты, без сведений о том, кто просил. Down удаляет таблицу. |
+| 00059 | `00059_health.sql` | «Здоровье»: `health_profiles` (дата рождения, рост, отметка о болезнях), `health_readings` (замеры давления с пульсом, сахара и веса; обязательные поля каждого вида проверяет `CHECK`, `UNIQUE (user_id, client_id)` защищает от повтора запроса), `health_shares` (кому дневник открыт для чтения). Down удаляет таблицы. |
+| 00060 | `00060_user_disabled_modules.sql` | `users.disabled_modules text[] NOT NULL DEFAULT '{}'`: разделы, которые пользователь убрал из меню. Down удаляет колонку. |
 
-Нумерация не переиспользуется: следующая миграция — `00059_<тема>.sql`.
+Нумерация не переиспользуется: следующая миграция — `00061_<тема>.sql`.
 `make check` сверяет, что каждый файл из `internal/store/migrations/*.sql`
 упомянут в этом документе.
 
@@ -152,6 +154,7 @@ cublyverse migrate status
 | `oidc_subject` | `text` | subject провайдера |
 | `email`, `display_name` | `text` | последние полученные claims (могут быть `NULL`) |
 | `delivery_mode` | `text` | куда идут напоминания: `telegram`, `matrix`, `telegram_then_matrix` (по умолчанию) или `all` |
+| `disabled_modules` | `text[]` | разделы, скрытые из меню: `reminders`, `craft`, `food`, `health`; по умолчанию пусто |
 | `created_at`, `updated_at` | `timestamptz` | |
 
 Ограничение `UNIQUE (oidc_issuer, oidc_subject)` — ключ пользователя. Второй
@@ -476,6 +479,9 @@ users (PrincipalID)
   ├── 1─* auth_pending            user_id, ON DELETE CASCADE, NULL пока вход не дошёл до OIDC
   ├── 1─* interactions            principal_id, ON DELETE CASCADE, NULL — действие без ограничения
   ├── 1─* reminders               user_id, ON DELETE CASCADE
+  ├── 1─1 health_profiles         user_id, ON DELETE CASCADE
+  ├── 1─* health_readings         user_id, ON DELETE CASCADE
+  ├── *─* health_shares           owner_id и viewer_id, ON DELETE CASCADE
   └── 1─* legacy_reminders_import claimed_by, ON DELETE SET NULL (строка снова ждёт привязки)
 
 reminders

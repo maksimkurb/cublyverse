@@ -605,6 +605,36 @@ type FoodTimerSpeaker struct {
 	EntityID    string      `json:"entity_id"`
 }
 
+type HealthProfile struct {
+	UserID    pgtype.UUID `json:"user_id"`
+	BirthDate pgtype.Date `json:"birth_date"`
+	HeightCm  *float64    `json:"height_cm"`
+	HighRisk  bool        `json:"high_risk"`
+	UpdatedAt time.Time   `json:"updated_at"`
+}
+
+type HealthReading struct {
+	ID          pgtype.UUID `json:"id"`
+	UserID      pgtype.UUID `json:"user_id"`
+	ClientID    pgtype.UUID `json:"client_id"`
+	Kind        string      `json:"kind"`
+	MeasuredAt  time.Time   `json:"measured_at"`
+	Systolic    *int16      `json:"systolic"`
+	Diastolic   *int16      `json:"diastolic"`
+	Pulse       *int16      `json:"pulse"`
+	Glucose     *float64    `json:"glucose"`
+	GlucoseWhen *string     `json:"glucose_when"`
+	WeightKg    *float64    `json:"weight_kg"`
+	Note        string      `json:"note"`
+	CreatedAt   time.Time   `json:"created_at"`
+}
+
+type HealthShare struct {
+	OwnerID   pgtype.UUID `json:"owner_id"`
+	ViewerID  pgtype.UUID `json:"viewer_id"`
+	CreatedAt time.Time   `json:"created_at"`
+}
+
 type InstagramVideo struct {
 	Shortcode string    `json:"shortcode"`
 	Slide     int32     `json:"slide"`
@@ -785,14 +815,15 @@ type TodoListMember struct {
 }
 
 type User struct {
-	ID           pgtype.UUID `json:"id"`
-	OidcIssuer   string      `json:"oidc_issuer"`
-	OidcSubject  string      `json:"oidc_subject"`
-	Email        *string     `json:"email"`
-	DisplayName  *string     `json:"display_name"`
-	CreatedAt    time.Time   `json:"created_at"`
-	UpdatedAt    time.Time   `json:"updated_at"`
-	DeliveryMode string      `json:"delivery_mode"`
+	ID              pgtype.UUID `json:"id"`
+	OidcIssuer      string      `json:"oidc_issuer"`
+	OidcSubject     string      `json:"oidc_subject"`
+	Email           *string     `json:"email"`
+	DisplayName     *string     `json:"display_name"`
+	CreatedAt       time.Time   `json:"created_at"`
+	UpdatedAt       time.Time   `json:"updated_at"`
+	DeliveryMode    string      `json:"delivery_mode"`
+	DisabledModules []string    `json:"disabled_modules"`
 }
 
 type Workspace struct {

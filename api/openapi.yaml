@@ -64,6 +64,12 @@ tags:
       user confirms it. Every operation is scoped by the session owner.
   - name: todo
     description: To-do lists of the reminders section and who sees them.
+  - name: health
+    description: |
+      Diary of blood pressure, blood sugar and weight. Everybody has exactly one
+      diary and may open it to other people for reading only. Medical data:
+      personal access tokens get `403` here and use MCP with the `health:*`
+      scopes instead.
   - name: tokens
     description: |
       Personal access tokens (PAT). A token authenticates non-browser clients —
@@ -149,8 +155,9 @@ paths:
         - identity
       summary: Update the current user's settings
       description: |
-        Updates the settings a user may change themselves. Only the delivery
-        mode of reminders is editable so far.
+        Updates the settings a user may change themselves: the delivery mode of
+        reminders and the sections hidden from the menu. A missing field keeps
+        its value.
 
         A request authenticated with the browser cookie must send
         `Content-Type: application/json`. Together with `SameSite=Lax` this
@@ -173,7 +180,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Me"
         "400":
-          description: The payload is invalid, for example an unknown delivery mode.
+          description: The payload is invalid, for example an unknown delivery mode or section.
           content:
             application/json:
               schema:
@@ -693,6 +700,503 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+
+  /health-diary/diaries:
+    get:
+      operationId: listHealthDiaries
+      tags:
+        - health
+      summary: List the diaries the user can read
+      description: |
+        Returns the user's own diary first, then the diaries opened to them, each
+        with its goal and the hint about the last seven days. A diary of somebody
+        else never carries the birth date, the height or the risk mark.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      parameters:
+        - $ref: "#/components/parameters/HealthTimezone"
+      responses:
+        "200":
+          description: The diaries.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/HealthDiary"
+        "400":
+          description: The time zone is unknown.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /health-diary/diaries/{owner_id}/readings:
+    parameters:
+      - $ref: "#/components/parameters/HealthOwnerID"
+    get:
+      operationId: listHealthReadings
+      tags:
+        - health
+      summary: List readings of a diary
+      description: |
+        Returns readings newest first, each with its assessment. `from` is inclusive,
+        `to` is exclusive. `next_cursor` continues the list with the same filters.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      parameters:
+        - $ref: "#/components/parameters/HealthReadingKindFilter"
+        - $ref: "#/components/parameters/HealthFrom"
+        - $ref: "#/components/parameters/HealthTo"
+        - $ref: "#/components/parameters/HealthCursor"
+      responses:
+        "200":
+          description: A page of readings.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthReadingPage"
+        "400":
+          description: The cursor or the period is invalid.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /health-diary/diaries/{owner_id}/series:
+    parameters:
+      - $ref: "#/components/parameters/HealthOwnerID"
+    get:
+      operationId: getHealthSeries
+      tags:
+        - health
+      summary: Points of a chart
+      description: |
+        Returns the readings of one metric, one point per reading or per calendar
+        day, week (from Monday) or month in the given time zone. A bucket holds the
+        average, the minimum and the maximum, so an average does not hide a high
+        reading. The thresholds to draw come with the points: a client keeps none.
+
+        Ask for whole buckets: a period that cuts a bucket returns a part of it.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      parameters:
+        - $ref: "#/components/parameters/HealthMetricParam"
+        - $ref: "#/components/parameters/HealthBucketParam"
+        - $ref: "#/components/parameters/HealthFrom"
+        - $ref: "#/components/parameters/HealthTo"
+        - $ref: "#/components/parameters/HealthTimezone"
+      responses:
+        "200":
+          description: The points, oldest first.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthSeries"
+        "400":
+          description: The period or the time zone is invalid.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /health-diary/diaries/{owner_id}/summary:
+    parameters:
+      - $ref: "#/components/parameters/HealthOwnerID"
+    get:
+      operationId: getHealthSummary
+      tags:
+        - health
+      summary: Summary of a period
+      description: |
+        Average, median, minimum and maximum of one metric with counters of high
+        readings. The blood pressure also gets the distribution of the upper value
+        and, like the pulse, averages by the time of day in the given time zone.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      parameters:
+        - $ref: "#/components/parameters/HealthMetricParam"
+        - $ref: "#/components/parameters/HealthFrom"
+        - $ref: "#/components/parameters/HealthTo"
+        - $ref: "#/components/parameters/HealthTimezone"
+      responses:
+        "200":
+          description: The summary.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthSummary"
+        "400":
+          description: The period is invalid.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /health-diary/diaries/{owner_id}/access:
+    parameters:
+      - $ref: "#/components/parameters/HealthOwnerID"
+    delete:
+      operationId: leaveHealthDiary
+      tags:
+        - health
+      summary: Give up access to a diary
+      description: |
+        The reader removes a diary of somebody else from their list. Only its owner
+        can open it again.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      responses:
+        "204":
+          description: The access is removed.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /health-diary/readings:
+    post:
+      operationId: createHealthReading
+      tags:
+        - health
+      summary: Add a reading to the own diary
+      description: |
+        Writes to the diary of the caller: there is no way to name another one.
+        Without `measured_at` the reading gets the current time; a time more than
+        five minutes ahead is rejected. Repeating a request with the same `client_id`
+        returns the reading that is already stored.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/HealthReadingInput"
+      responses:
+        "201":
+          description: The stored reading with its assessment.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthReading"
+        "400":
+          description: The reading is incomplete or out of range.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /health-diary/readings/{id}:
+    parameters:
+      - $ref: "#/components/parameters/HealthReadingID"
+    put:
+      operationId: replaceHealthReading
+      tags:
+        - health
+      summary: Correct a reading of the own diary
+      description: |
+        Replaces the values of a reading. Its kind stays; without `measured_at` its
+        time stays too. A reading of another diary answers `404` even to its reader.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/HealthReadingInput"
+      responses:
+        "200":
+          description: The corrected reading.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthReading"
+        "400":
+          description: The reading is incomplete or out of range.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    delete:
+      operationId: deleteHealthReading
+      tags:
+        - health
+      summary: Delete a reading of the own diary
+      description: |
+        A reading of another diary answers `404` even to its reader.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      responses:
+        "204":
+          description: The reading is deleted.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /health-diary/profile:
+    get:
+      operationId: getHealthProfile
+      tags:
+        - health
+      summary: Own parameters that affect the norms
+      description: |
+        The parameters of the caller. Only the owner sees them.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      responses:
+        "200":
+          description: The parameters.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthProfile"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+    put:
+      operationId: updateHealthProfile
+      tags:
+        - health
+      summary: Save the own parameters
+      description: |
+        Replaces the birth date, the height and the risk mark; a missing field clears
+        the value. The weight is a reading, not a parameter.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/HealthProfileInput"
+      responses:
+        "200":
+          description: The saved parameters.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthProfile"
+        "400":
+          description: The birth date or the height is out of range.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /health-diary/shares:
+    get:
+      operationId: listHealthViewers
+      tags:
+        - health
+      summary: Who can read the own diary
+      description: |
+        People the caller opened their diary to.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      responses:
+        "200":
+          description: The readers.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/WorkspaceCandidate"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+    put:
+      operationId: shareHealthDiary
+      tags:
+        - health
+      summary: Choose who can read the own diary
+      description: |
+        Replaces the list of readers. A reader sees the readings, charts,
+        assessments and the goal, and can change nothing. The bot tells new readers
+        that a diary was opened to them, without any values.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/HealthShareInput"
+      responses:
+        "200":
+          description: The readers after the change.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/WorkspaceCandidate"
+        "400":
+          description: A user is unknown or there are too many of them.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /health-diary/people:
+    get:
+      operationId: listHealthPeople
+      tags:
+        - health
+      summary: People a diary can be opened to
+      description: |
+        Users who have signed in at least once, except the caller, filtered by name
+        or e-mail. The list is capped at 50 rows.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      parameters:
+        - $ref: "#/components/parameters/HealthPeopleQuery"
+      responses:
+        "200":
+          description: Users to choose from.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/WorkspaceCandidate"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /health-diary/norms:
+    get:
+      operationId: getHealthNorms
+      tags:
+        - health
+      summary: Norms the assessments use
+      description: |
+        Reference tables for the «О нормах» page with their sources and limits.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      responses:
+        "200":
+          description: The tables.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/HealthNorm"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /health-diary/export:
+    post:
+      operationId: exportHealthDiary
+      tags:
+        - health
+      summary: Send the own readings to the chat as a file
+      description: |
+        Builds an XLSX or JSON file with the readings of the caller and sends it to
+        their private chat with the bot, following the delivery mode. The file has no
+        birth date, height or risk mark, and its caption names only the period.
+        Nothing is stored on the server.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/HealthExportInput"
+      responses:
+        "204":
+          description: The file is sent.
+        "400":
+          description: The period or the time zone is invalid.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          description: There are no readings in the period or no messenger is linked.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          description: The messenger did not accept the file.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
 
   /todo-lists:
     get:
@@ -6609,6 +7113,105 @@ components:
         type: string
         example: 6f1c0a3e-5b9d-4a1f-9c2b-7e8d0f1a2b3c
 
+    HealthOwnerID:
+      name: owner_id
+      in: path
+      required: true
+      description: |
+        Owner of the diary (user UUID). An unknown and a closed diary both answer `404`.
+      schema:
+        type: string
+        example: 6f1c0a3e-5b9d-4a1f-9c2b-7e8d0f1a2b3c
+
+    HealthReadingID:
+      name: id
+      in: path
+      required: true
+      description: |
+        Reading id (UUID). A malformed id is reported as `404`.
+      schema:
+        type: string
+        example: 9c3e2c50-7dbf-4c31-9e4d-90af213c4d5e
+
+    HealthTimezone:
+      name: timezone
+      in: query
+      required: true
+      description: |
+        IANA time zone that sets the borders of days, weeks and months.
+      schema:
+        type: string
+        example: Europe/Moscow
+
+    HealthFrom:
+      name: from
+      in: query
+      required: false
+      description: |
+        Start of the period, inclusive. Without it the period starts at the first reading.
+      schema:
+        type: string
+        format: date-time
+        example: "2026-12-01T00:00:00+03:00"
+
+    HealthTo:
+      name: to
+      in: query
+      required: false
+      description: |
+        End of the period, exclusive. Without it the period ends at the last reading.
+      schema:
+        type: string
+        format: date-time
+        example: "2027-01-01T00:00:00+03:00"
+
+    HealthCursor:
+      name: cursor
+      in: query
+      required: false
+      description: |
+        `next_cursor` of the page before.
+      schema:
+        type: string
+        example: eyJhdCI6
+
+    HealthPeopleQuery:
+      name: query
+      in: query
+      required: false
+      description: |
+        Case-insensitive substring of the display name or e-mail.
+      schema:
+        type: string
+        example: Иван
+
+    HealthReadingKindFilter:
+      name: kind
+      in: query
+      required: false
+      description: |
+        Only readings of this kind.
+      schema:
+        $ref: "#/components/schemas/HealthKind"
+
+    HealthMetricParam:
+      name: metric
+      in: query
+      required: true
+      description: |
+        What to show.
+      schema:
+        $ref: "#/components/schemas/HealthMetric"
+
+    HealthBucketParam:
+      name: bucket
+      in: query
+      required: true
+      description: |
+        How readings are grouped into points.
+      schema:
+        $ref: "#/components/schemas/HealthBucket"
+
     TodoListID:
       name: id
       in: path
@@ -6732,6 +7335,9 @@ components:
           the user's food spaces through the MCP endpoint `/mcp`.
         * `food:propose` — propose changes to them; a person confirms each
           proposal in the WebApp.
+        * `health:read` — read the user's own health diary (medical data)
+          through the MCP endpoint `/mcp`.
+        * `health:write` — add, change and delete readings in it.
 
         The registry is extensible: new operations document the scope they
         require.
@@ -6743,6 +7349,8 @@ components:
         - craft:write
         - food:read
         - food:propose
+        - health:read
+        - health:write
       example: reminders:write
 
     Connection:
@@ -6937,6 +7545,7 @@ components:
       required:
         - id
         - delivery_mode
+        - disabled_modules
         - created_at
         - bindings
       properties:
@@ -6956,6 +7565,14 @@ components:
           example: Иван Петров
         delivery_mode:
           $ref: "#/components/schemas/DeliveryMode"
+        disabled_modules:
+          type: array
+          description: |
+            Sections the user hid from their menu. Everything else is visible,
+            so a new section appears for everybody. Hiding deletes nothing: the
+            data, reminders and direct links keep working.
+          items:
+            $ref: "#/components/schemas/Module"
         created_at:
           type: string
           format: date-time
@@ -7046,12 +7663,25 @@ components:
     UpdateMeRequest:
       type: object
       additionalProperties: false
-      description: Settings a user may change themselves.
-      required:
-        - delivery_mode
+      description: Settings a user may change themselves. A missing field keeps its value.
       properties:
         delivery_mode:
           $ref: "#/components/schemas/DeliveryMode"
+        disabled_modules:
+          type: array
+          description: The full new list of hidden sections; an empty one shows all of them.
+          items:
+            $ref: "#/components/schemas/Module"
+
+    Module:
+      type: string
+      enum:
+        - reminders
+        - craft
+        - food
+        - health
+      description: A section of the WebApp a user can hide from the menu.
+      example: craft
 
     TelegramInitData:
       type: object
@@ -12576,6 +13206,601 @@ components:
             Quantity to withdraw; must be positive. A withdrawal larger than the
             stock is a conflict.
           example: 5
+
+    HealthKind:
+      type: string
+      enum: [pressure, glucose, weight]
+      description: Kind of a reading. The pulse is a part of a blood pressure reading.
+      example: pressure
+
+    HealthMetric:
+      type: string
+      enum: [pressure, pulse, glucose, weight]
+      description: What a chart or a summary shows.
+      example: pressure
+
+    HealthBucket:
+      type: string
+      enum: [raw, day, week, month]
+      description: One point per reading, calendar day, week from Monday or month.
+      example: day
+
+    HealthGlucoseWhen:
+      type: string
+      enum: [fasting, after_meal, other]
+      description: |
+        When the blood sugar was measured: after 8 hours without food, 2 hours
+        after a meal, or at another time. The norm depends on it.
+      example: fasting
+
+    HealthAssessment:
+      type: object
+      additionalProperties: false
+      description: |
+        How a reading relates to the norms. It is computed on reading, never
+        stored, and is not a diagnosis.
+      required: [level, title, text, source]
+      properties:
+        level:
+          type: string
+          enum: [none, ok, low, elevated, raised, high, urgent]
+          x-enum-varnames: [HealthLevelNone, HealthLevelOK, HealthLevelLow, HealthLevelElevated, HealthLevelRaised, HealthLevelHigh, HealthLevelUrgent]
+          description: |
+            `none` means not assessed: no birth date, an age under 18, or blood
+            sugar measured at another time. `elevated` is above the home
+            threshold or the personal goal but below 140/90.
+          example: raised
+        title:
+          type: string
+          description: Short name of the assessment in Russian; empty when there is none.
+          example: Повышено
+        text:
+          type: string
+          description: What it means and what to do, in Russian.
+          example: Выше нормы ВОЗ 140/90.
+        source:
+          type: string
+          description: Who set the threshold; empty when nothing was compared.
+          example: ВОЗ
+
+    HealthReading:
+      type: object
+      additionalProperties: false
+      description: One reading. Only the fields of its kind are present.
+      required: [id, kind, measured_at, note, assessment]
+      properties:
+        id:
+          type: string
+          description: Reading id (UUID).
+          example: 9c3e2c50-7dbf-4c31-9e4d-90af213c4d5e
+        kind:
+          $ref: "#/components/schemas/HealthKind"
+        measured_at:
+          type: string
+          format: date-time
+          description: When it was measured.
+          example: "2026-12-27T14:32:00+03:00"
+        systolic:
+          type: integer
+          description: Upper blood pressure, mmHg.
+          example: 134
+        diastolic:
+          type: integer
+          description: Lower blood pressure, mmHg.
+          example: 84
+        pulse:
+          type: integer
+          description: Pulse, beats per minute.
+          example: 72
+        pulse_note:
+          type: string
+          description: A calm remark in Russian when the pulse is outside 60–100.
+          example: Пульс ниже 60. У тренированных людей так бывает в норме.
+        glucose:
+          type: number
+          format: double
+          description: Blood sugar, mmol/l.
+          example: 5.6
+        glucose_when:
+          $ref: "#/components/schemas/HealthGlucoseWhen"
+        weight_kg:
+          type: number
+          format: double
+          description: Weight, kg.
+          example: 78.4
+        note:
+          type: string
+          description: Free text of the owner.
+          example: После прогулки
+        assessment:
+          $ref: "#/components/schemas/HealthAssessment"
+
+    HealthReadingInput:
+      type: object
+      additionalProperties: false
+      description: |
+        A reading to store. Blood pressure needs `systolic` and `diastolic`,
+        blood sugar needs `glucose` and `glucose_when`, weight needs
+        `weight_kg`; fields of another kind are rejected.
+      required: [kind]
+      properties:
+        client_id:
+          type: string
+          description: UUID chosen by the client; a repeat returns the stored reading. Ignored when correcting.
+          example: 1d0e6b9a-3c55-4d3e-8a57-0f6a1b2c3d4e
+        kind:
+          $ref: "#/components/schemas/HealthKind"
+        measured_at:
+          type: string
+          format: date-time
+          description: When it was measured; the current time by default.
+          example: "2026-12-27T14:32:00+03:00"
+        systolic:
+          type: integer
+          description: Upper blood pressure, 50–300 mmHg.
+          example: 134
+        diastolic:
+          type: integer
+          description: Lower blood pressure, 30–200 mmHg, below the upper one.
+          example: 84
+        pulse:
+          type: integer
+          description: Pulse, 30–250 beats per minute; optional.
+          example: 72
+        glucose:
+          type: number
+          format: double
+          description: Blood sugar, 1–40 mmol/l.
+          example: 5.6
+        glucose_when:
+          $ref: "#/components/schemas/HealthGlucoseWhen"
+        weight_kg:
+          type: number
+          format: double
+          description: Weight, 20–400 kg.
+          example: 78.4
+        note:
+          type: string
+          description: Free text, up to 200 characters.
+          example: После прогулки
+
+    HealthReadingPage:
+      type: object
+      additionalProperties: false
+      description: A page of readings, newest first.
+      required: [items]
+      properties:
+        items:
+          type: array
+          description: The readings.
+          items:
+            $ref: "#/components/schemas/HealthReading"
+        next_cursor:
+          type: string
+          description: Pass it as `cursor` to get the next page; missing on the last one.
+          example: eyJhdCI6
+
+    HealthGoal:
+      type: object
+      additionalProperties: false
+      description: The blood pressure to stay below.
+      required: [systolic, diastolic]
+      properties:
+        systolic:
+          type: integer
+          description: Upper blood pressure, mmHg.
+          example: 140
+        diastolic:
+          type: integer
+          description: Lower blood pressure, mmHg.
+          example: 90
+
+    HealthDiary:
+      type: object
+      additionalProperties: false
+      description: A diary the caller can read.
+      required: [owner_id, display_name, avatar_url, mine, assessed]
+      properties:
+        owner_id:
+          type: string
+          description: Owner of the diary (user UUID).
+          example: 6f1c0a3e-5b9d-4a1f-9c2b-7e8d0f1a2b3c
+        display_name:
+          type: string
+          description: Name of the owner.
+          example: Иван Петров
+        avatar_url:
+          type: string
+          description: Picture of the owner.
+          example: https://www.gravatar.com/avatar/abc?s=96&d=identicon
+        mine:
+          type: boolean
+          description: Whether it is the caller's own diary, the only one they can change.
+          example: true
+        assessed:
+          type: boolean
+          description: Whether today's readings are compared with the norms (the owner is an adult with a birth date).
+          example: true
+        goal:
+          $ref: "#/components/schemas/HealthGoal"
+        hint:
+          type: string
+          description: Advice in Russian drawn from the last seven days; missing when there is none.
+          example: "За последние 7 дней давление было 140/90 или выше в 2 разных дня. Покажите записи врачу."
+        latest:
+          $ref: "#/components/schemas/HealthReading"
+
+    HealthStat:
+      type: object
+      additionalProperties: false
+      description: Values of one line of a chart.
+      required: [avg, min, max, count, above]
+      properties:
+        avg:
+          type: number
+          format: double
+          description: Average.
+          example: 134.2
+        min:
+          type: number
+          format: double
+          description: Minimum.
+          example: 121
+        max:
+          type: number
+          format: double
+          description: Maximum.
+          example: 152
+        count:
+          type: integer
+          description: Number of readings.
+          example: 14
+        above:
+          type: integer
+          description: How many of them are above the norm; 0 when readings are not assessed.
+          example: 3
+
+    HealthPoint:
+      type: object
+      additionalProperties: false
+      description: One reading or one bucket.
+      required: [at, count, above, values]
+      properties:
+        at:
+          type: string
+          format: date-time
+          description: Time of the reading or the start of the bucket.
+          example: "2026-12-01T00:00:00+03:00"
+        count:
+          type: integer
+          description: Number of readings in the point.
+          example: 14
+        above:
+          type: integer
+          description: How many of them are above the norm.
+          example: 3
+        values:
+          type: object
+          description: |
+            Values by line: `systolic` and `diastolic`, `pulse`, `weight`, or
+            `fasting`, `after_meal` and `other` for the blood sugar.
+          additionalProperties:
+            $ref: "#/components/schemas/HealthStat"
+        reading:
+          $ref: "#/components/schemas/HealthReading"
+
+    HealthThreshold:
+      type: object
+      additionalProperties: false
+      description: A dashed line of a chart.
+      required: [line, value, label]
+      properties:
+        line:
+          type: string
+          description: Key of the line in `values` it belongs to.
+          example: systolic
+        value:
+          type: number
+          format: double
+          description: Where to draw it.
+          example: 135
+        label:
+          type: string
+          description: Caption in Russian.
+          example: порог 135
+
+    HealthSeries:
+      type: object
+      additionalProperties: false
+      description: Points of one metric over a period.
+      required: [metric, bucket, points, thresholds, assessed]
+      properties:
+        metric:
+          $ref: "#/components/schemas/HealthMetric"
+        bucket:
+          $ref: "#/components/schemas/HealthBucket"
+        points:
+          type: array
+          description: Points, oldest first; empty buckets are left out.
+          items:
+            $ref: "#/components/schemas/HealthPoint"
+        thresholds:
+          type: array
+          description: Lines to draw; empty when readings are not assessed.
+          items:
+            $ref: "#/components/schemas/HealthThreshold"
+        assessed:
+          type: boolean
+          description: Whether readings are compared with the norms.
+          example: true
+        first_at:
+          type: string
+          format: date-time
+          description: First reading of the whole diary; missing when there are none.
+          example: "2025-02-03T08:10:00+03:00"
+        last_at:
+          type: string
+          format: date-time
+          description: Last reading of the whole diary; missing when there are none.
+          example: "2026-12-27T14:32:00+03:00"
+
+    HealthLineSummary:
+      type: object
+      additionalProperties: false
+      description: Statistics of one line.
+      required: [line, count, average, median, min, max]
+      properties:
+        line:
+          type: string
+          description: Key of the line, as in `HealthPoint.values`.
+          example: systolic
+        count:
+          type: integer
+          description: Number of readings.
+          example: 42
+        average:
+          type: number
+          format: double
+          description: Arithmetic mean.
+          example: 134.2
+        median:
+          type: number
+          format: double
+          description: Median.
+          example: 133
+        min:
+          type: number
+          format: double
+          description: Minimum.
+          example: 112
+        max:
+          type: number
+          format: double
+          description: Maximum.
+          example: 168
+        trimmed:
+          type: number
+          format: double
+          description: Mean without the 5% highest and lowest readings; present from 20 readings.
+          example: 133.6
+
+    HealthCounter:
+      type: object
+      additionalProperties: false
+      description: How many readings fall under a condition.
+      required: [label, count]
+      properties:
+        label:
+          type: string
+          description: The condition in Russian.
+          example: 140/90 и выше
+        count:
+          type: integer
+          description: Number of readings.
+          example: 7
+
+    HealthSummary:
+      type: object
+      additionalProperties: false
+      description: Summary of one metric over a period.
+      required: [metric, count, lines, counters, histogram, day_parts]
+      properties:
+        metric:
+          $ref: "#/components/schemas/HealthMetric"
+        count:
+          type: integer
+          description: Number of readings.
+          example: 42
+        lines:
+          type: array
+          description: Statistics by line; a line without readings is left out.
+          items:
+            $ref: "#/components/schemas/HealthLineSummary"
+        counters:
+          type: array
+          description: Counters of high readings; empty when readings are not assessed.
+          items:
+            $ref: "#/components/schemas/HealthCounter"
+        histogram:
+          type: array
+          description: Distribution of the upper blood pressure; empty for other metrics.
+          items:
+            $ref: "#/components/schemas/HealthCounter"
+        day_parts:
+          type: array
+          description: |
+            Averages of the blood pressure or the pulse in the morning, by day
+            and in the evening; parts without readings are left out.
+          items:
+            $ref: "#/components/schemas/HealthDayPart"
+
+    HealthDayPart:
+      type: object
+      additionalProperties: false
+      description: Averages of a part of the day.
+      required: [label, count, averages]
+      properties:
+        label:
+          type: string
+          description: Name with its hours in Russian.
+          example: Утро, до 12
+        count:
+          type: integer
+          description: Number of readings.
+          example: 21
+        averages:
+          type: object
+          description: Average by line, as in `HealthPoint.values`.
+          additionalProperties:
+            type: number
+            format: double
+            example: 134.2
+
+    HealthProfile:
+      type: object
+      additionalProperties: false
+      description: Parameters of the owner; nobody else sees them.
+      required: [high_risk, assessed, goal]
+      properties:
+        birth_date:
+          type: string
+          format: date
+          description: Birth date; missing until it is given.
+          example: "1961-04-12"
+        age:
+          type: integer
+          description: Full years today.
+          example: 65
+        height_cm:
+          type: number
+          format: double
+          description: Height, cm.
+          example: 172
+        high_risk:
+          type: boolean
+          description: A doctor named a heart, vessel or kidney disease, diabetes or a high risk; lowers the goal to 130/80.
+          example: false
+        assessed:
+          type: boolean
+          description: Whether readings are compared with the norms.
+          example: true
+        goal:
+          $ref: "#/components/schemas/HealthGoal"
+        weight_kg:
+          type: number
+          format: double
+          description: The last weight reading.
+          example: 78.4
+        bmi:
+          type: number
+          format: double
+          description: Body mass index; needs the height and a weight reading.
+          example: 26.5
+        bmi_text:
+          type: string
+          description: What the index means, in Russian; only for adults.
+          example: Избыточный вес
+
+    HealthProfileInput:
+      type: object
+      additionalProperties: false
+      description: Parameters to save. A missing birth date or height clears it.
+      required: [high_risk]
+      properties:
+        birth_date:
+          type: string
+          format: date
+          description: Birth date.
+          example: "1961-04-12"
+        height_cm:
+          type: number
+          format: double
+          description: Height, 50–250 cm.
+          example: 172
+        high_risk:
+          type: boolean
+          description: See `HealthProfile.high_risk`.
+          example: false
+
+    HealthShareInput:
+      type: object
+      additionalProperties: false
+      description: The new full list of readers.
+      required: [user_ids]
+      properties:
+        user_ids:
+          type: array
+          description: User UUIDs; an empty list closes the diary for everybody.
+          items:
+            type: string
+            description: User UUID.
+            example: 77777777-7777-4777-8777-777777777777
+
+    HealthNorm:
+      type: object
+      additionalProperties: false
+      description: One reference table.
+      required: [title, rows, note, source, source_url]
+      properties:
+        title:
+          type: string
+          description: What is measured, in Russian.
+          example: Давление, мм рт. ст.
+        rows:
+          type: array
+          description: Ranges with their names.
+          items:
+            type: object
+            description: One range.
+            additionalProperties: false
+            required: [range, title]
+            properties:
+              range:
+                type: string
+                description: The range.
+                example: 140/90 и выше
+              title:
+                type: string
+                description: Its name in Russian.
+                example: Повышено
+        note:
+          type: string
+          description: Limits of the table in Russian.
+          example: Норма не меняется с возрастом и весом.
+        source:
+          type: string
+          description: Who set the thresholds.
+          example: ВОЗ
+        source_url:
+          type: string
+          description: Where to read about them.
+          example: https://www.who.int/news-room/fact-sheets/detail/hypertension
+
+    HealthExportInput:
+      type: object
+      additionalProperties: false
+      description: What to send.
+      required: [format, from, to, timezone]
+      properties:
+        format:
+          type: string
+          enum: [xlsx, json]
+          description: Type of the file.
+          example: xlsx
+        from:
+          type: string
+          format: date
+          description: First day of the period.
+          example: "2026-12-01"
+        to:
+          type: string
+          format: date
+          description: Last day of the period, inclusive.
+          example: "2026-12-31"
+        timezone:
+          type: string
+          description: IANA time zone of the days and of the times in the file.
+          example: Europe/Moscow
 
   responses:
     Error:

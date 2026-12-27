@@ -14,3 +14,15 @@ sql:
         overrides:
           - db_type: timestamptz
             go_type: time.Time
+          - column: health_readings.glucose
+            go_type:
+              type: float64
+              pointer: true
+          - column: health_readings.weight_kg
+            go_type:
+              type: float64
+              pointer: true
+          - column: health_profiles.height_cm
+            go_type:
+              type: float64
+              pointer: true

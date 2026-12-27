@@ -1,14 +1,15 @@
 import { useState } from "react";
 
-import { api, type DeliveryMode, type Me } from "../api/client";
+import { api, type DeliveryMode, type Me, type Module, type UpdateMeRequest } from "../api/client";
 import { describeApiError } from "../api/errors";
 import { useAuth } from "../auth/AuthProvider";
+import { features } from "../features/registry";
 import TokensSection from "../features/tokens/TokensSection";
 import { useWorkspacesQuery } from "../features/workspaces/data";
 import { usePageTitle } from "../router/router";
 import { useAnyVoiceAvailable } from "../features/food/livekit";
 import { useRegisterVoiceFab } from "../ui/fabs";
-import { Button, Notice, SelectField } from "../ui/controls";
+import { Button, Notice, SelectField, Switch } from "../ui/controls";
 import { HeroHeader } from "../ui/HeroHeader";
 import { Kubi } from "../ui/kubi/Kubi";
 
@@ -23,10 +24,18 @@ const DELIVERY_OPTIONS: ReadonlyArray<{ value: DeliveryMode; label: string }> = 
   { value: "all", label: "И в Telegram, и в Matrix" },
 ];
 
-const SPACE_SECTIONS: ReadonlyArray<{ app: "reminders" | "food" | "warehouse"; title: string }> = [
-  { app: "reminders", title: "Напоминания" },
-  { app: "food", title: "Покушать" },
-  { app: "warehouse", title: "Склад" },
+/** What a section is for: shown under its switch. */
+const MODULE_HINTS: Record<Module, string> = {
+  reminders: "напоминания и списки дел",
+  craft: "запасы, покупки и проекты",
+  food: "меню, рецепты и продукты",
+  health: "давление, сахар и вес",
+};
+
+const SPACE_SECTIONS: ReadonlyArray<{ app: "reminders" | "food" | "warehouse"; module: Module; title: string }> = [
+  { app: "reminders", module: "reminders", title: "Напоминания" },
+  { app: "food", module: "food", title: "Покушать" },
+  { app: "warehouse", module: "craft", title: "Склад" },
 ];
 
 /** The spaces of one mini-app as rows, or a quiet placeholder. */
@@ -74,14 +83,11 @@ export default function ProfileScreen() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  async function changeDelivery(mode: DeliveryMode) {
-    if (mode === user.delivery_mode) {
-      return;
-    }
+  async function saveSettings(body: UpdateMeRequest) {
     setBusy(true);
     setError(null);
     try {
-      const { data, error: apiError, response } = await api.PATCH("/me", { body: { delivery_mode: mode } });
+      const { data, error: apiError, response } = await api.PATCH("/me", { body });
       if (data) {
         updateUser(data);
       } else {
@@ -92,6 +98,18 @@ export default function ProfileScreen() {
     } finally {
       setBusy(false);
     }
+  }
+
+  function changeDelivery(mode: DeliveryMode) {
+    if (mode !== user.delivery_mode) {
+      void saveSettings({ delivery_mode: mode });
+    }
+  }
+
+  function showModule(id: string, visible: boolean) {
+    host.haptic("selection");
+    const others = user.disabled_modules.filter((module) => module !== id);
+    void saveSettings({ disabled_modules: visible ? others : [...others, id as Module] });
   }
 
   async function logout() {
@@ -107,6 +125,7 @@ export default function ProfileScreen() {
 
   const name = user.display_name?.trim() || "Профиль";
   const email = user.email?.trim();
+  const spaceSections = SPACE_SECTIONS.filter((section) => !user.disabled_modules.includes(section.module));
   return (
     <div className="page page--profile">
       <HeroHeader
@@ -118,6 +137,30 @@ export default function ProfileScreen() {
         right={<span className="profile-host">{host.isTelegram ? "Telegram" : "Браузер"}</span>}
         sheetClassName="profile-sheet"
       >
+        <section aria-label="Разделы в меню">
+          <h2 className="kb-group">Разделы в меню</h2>
+          <ul className="kb-rows">
+            {features.map(({ id, title, icon: Icon }) => (
+              <li className="kb-row" key={id}>
+                <span className="kb-row__lead" aria-hidden="true">
+                  <Icon size={22} />
+                </span>
+                <span className="kb-row__main">
+                  <span className="kb-row__title">{title}</span>
+                  <span className="kb-row__sub">{MODULE_HINTS[id as Module]}</span>
+                </span>
+                <Switch
+                  aria-label={`Показывать в меню: ${title}`}
+                  checked={!user.disabled_modules.includes(id as Module)}
+                  disabled={busy}
+                  onCheckedChange={(checked) => showModule(id, checked)}
+                />
+              </li>
+            ))}
+          </ul>
+          <p className="profile-note">Выключенный раздел пропадёт из меню. Данные сохранятся, напоминания продолжат приходить.</p>
+        </section>
+
         <section aria-label="Доставка напоминаний">
           <h2 className="kb-group">Напоминания приходят</h2>
           <div className="profile-field">
@@ -126,7 +169,7 @@ export default function ProfileScreen() {
               hint="Если выбранный мессенджер не привязан, напоминание придёт в привязанные."
               value={user.delivery_mode}
               disabled={busy}
-              onChange={(event) => void changeDelivery(event.target.value as DeliveryMode)}
+              onChange={(event) => changeDelivery(event.target.value as DeliveryMode)}
             >
               {DELIVERY_OPTIONS.map((option) => (
                 <option value={option.value} key={option.value}>
@@ -156,12 +199,14 @@ export default function ProfileScreen() {
           </ul>
         </section>
 
-        <section aria-label="Пространства">
-          <h2 className="kb-group">Пространства</h2>
-          {SPACE_SECTIONS.map((section) => (
-            <SpaceGroup key={section.app} app={section.app} title={section.title} />
-          ))}
-        </section>
+        {spaceSections.length > 0 && (
+          <section aria-label="Пространства">
+            <h2 className="kb-group">Пространства</h2>
+            {spaceSections.map((section) => (
+              <SpaceGroup key={section.app} app={section.app} title={section.title} />
+            ))}
+          </section>
+        )}
 
         <div className="profile-tokens-wrap">
           <TokensSection />

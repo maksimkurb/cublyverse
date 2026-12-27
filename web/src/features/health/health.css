@@ -1,0 +1,593 @@
+/* The health diary. Line colours keep 3:1 with the sheet in both themes. */
+
+html:root {
+  --health-1: #257de0;
+  --health-2: #f47230;
+  --health-other: #868aa3;
+}
+
+html:root[data-theme="dark"] {
+  --health-1: #338ced;
+  --health-2: #e76624;
+  --health-other: #8d91a8;
+}
+
+.health-note,
+.health-readonly {
+  margin: 0;
+  padding: 4px 20px 8px;
+  font-size: 15px;
+  color: var(--kb-muted);
+}
+
+.health-note p {
+  margin: 0 0 4px;
+  line-height: 1.45;
+}
+
+.health-readonly {
+  padding-top: 14px;
+  font-weight: 600;
+}
+
+.health-hint {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--kb-muted);
+}
+
+.cv-sheet .health-hint + .cv-field {
+  margin-top: 12px;
+}
+
+.health-actions {
+  padding: 8px 20px 12px;
+}
+
+.page--health .cv-empty {
+  margin: 14px 20px 4px;
+}
+
+/* Entry */
+
+.health-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 14px 20px 8px;
+}
+
+.cv-sheet .health-form {
+  padding: 0;
+}
+
+.health-form__row,
+.health-dates {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+
+.health-form__row .cv-input,
+.health-form .cv-input[name="glucose"],
+.health-form .cv-input[name="weight"] {
+  height: 60px;
+  font-family: var(--font-display);
+  font-size: 26px;
+  font-weight: 600;
+}
+
+.health-form__row .cv-input {
+  text-align: center;
+}
+
+.health-now {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: -6px 0;
+  color: var(--kb-muted);
+}
+
+.health-when {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.health-when legend {
+  margin-bottom: 6px;
+  padding: 0;
+  font-size: 14px;
+  color: var(--kb-muted);
+}
+
+.health-when button {
+  flex: 1 0 auto;
+  min-height: 48px;
+  padding: 0 14px;
+  border: 1.5px solid var(--kb-edge);
+  border-radius: 14px;
+  background: none;
+  font: inherit;
+  font-weight: 500;
+  color: var(--kb-ink);
+  cursor: pointer;
+}
+
+.health-when button[aria-pressed="true"] {
+  border-color: var(--kb-ink);
+  background: var(--kb-ink);
+  color: var(--kb-bg);
+}
+
+.health-answer {
+  margin: 6px 20px 8px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: var(--kb-soft);
+}
+
+.health-answer strong {
+  display: block;
+  font-size: 17px;
+}
+
+.health-answer p {
+  margin: 4px 0 0;
+  line-height: 1.45;
+}
+
+.health-answer small {
+  display: block;
+  margin-top: 6px;
+  font-size: 13px;
+  color: var(--kb-muted);
+}
+
+.health-answer--raised strong,
+.health-answer--elevated strong,
+.health-answer--low strong {
+  color: var(--kb-warn);
+}
+
+.health-answer--high strong,
+.health-answer--urgent strong {
+  color: var(--kb-bad);
+}
+
+.health-answer--urgent {
+  box-shadow: inset 0 0 0 2px var(--kb-bad);
+}
+
+/* Lists */
+
+.health-readings__time {
+  font-size: 15px;
+  color: var(--kb-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.health-readings .cv-menu__trigger {
+  width: 44px;
+  height: 44px;
+  border: 0;
+  background: none;
+}
+
+.health-level {
+  margin-left: 8px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--kb-muted);
+}
+
+.health-level--raised,
+.health-level--elevated,
+.health-level--low {
+  color: var(--kb-warn);
+}
+
+.health-level--high,
+.health-level--urgent {
+  color: var(--kb-bad);
+}
+
+.health-readings .kb-row__main,
+.health-facts .kb-row__main {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.kb-rows.health-facts .kb-row {
+  grid-template-columns: minmax(0, 1fr) auto;
+  min-height: 52px;
+}
+
+
+.kb-rows.health-facts .kb-row + .kb-row::before {
+  left: 20px;
+}
+
+.health-facts .kb-row__value {
+  font-size: 17px;
+  font-variant-numeric: tabular-nums;
+}
+
+.kb-row__value.health-month {
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+
+.health-month small {
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--kb-muted);
+}
+
+/* Chart */
+
+.health-metrics {
+  scroll-margin-top: 64px;
+}
+
+.health-chart {
+  padding: 12px 12px 4px;
+}
+
+.health-chart__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 16px;
+  padding: 0 8px;
+}
+
+.health-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 14px;
+  color: var(--kb-muted);
+}
+
+.health-legend i {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  margin-right: 6px;
+  border-radius: 4px;
+  background: var(--health-line);
+}
+
+.health-line--systolic,
+.health-line--pulse,
+.health-line--weight,
+.health-line--fasting {
+  --health-line: var(--health-1);
+}
+
+.health-line--diastolic,
+.health-line--after_meal {
+  --health-line: var(--health-2);
+}
+
+.health-line--other {
+  --health-line: var(--health-other);
+}
+
+.health-chart__box {
+  margin-top: 6px;
+  border-radius: 12px;
+}
+
+.health-chart__box:focus-visible {
+  outline: 2px solid var(--kb-at);
+  outline-offset: 2px;
+}
+
+.health-chart svg {
+  display: block;
+  /* The page still scrolls up and down through the chart. */
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: grab;
+}
+
+.health-chart svg:active {
+  cursor: grabbing;
+}
+
+.health-chart text {
+  font-size: 12px;
+  fill: var(--kb-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.health-grid {
+  stroke: var(--kb-line);
+}
+
+.health-gap {
+  fill: var(--kb-fill);
+}
+
+.health-limit {
+  stroke: var(--health-line);
+  stroke-width: 1.5;
+  stroke-dasharray: 4 4;
+  opacity: 0.8;
+}
+
+.health-stroke {
+  fill: none;
+  stroke: var(--health-line);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+.health-band {
+  fill: var(--health-line);
+  opacity: 0.18;
+}
+
+.health-dot {
+  fill: var(--health-line);
+  stroke: var(--kb-bg);
+  stroke-width: 2;
+}
+
+.health-cursor {
+  stroke: var(--kb-muted);
+}
+
+/* The height is constant, so the page does not jump under the finger. */
+.health-chart__tip {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 60px;
+  margin: 4px 0 0;
+  padding: 0 8px;
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--kb-muted);
+}
+
+.health-chart__tip b {
+  color: var(--kb-ink);
+}
+
+.health-chart__error {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+  padding: 0 8px;
+  color: var(--kb-bad);
+}
+
+.health-chart__tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.kb-sheet .health-chart__tools .cv-segmented.cv-segmented {
+  flex: 1 1 280px;
+  margin: 0;
+}
+
+.health-chart__buttons {
+  display: flex;
+  gap: 6px;
+}
+
+.health-chart__buttons .cv-btn {
+  min-width: 44px;
+  min-height: 44px;
+  font-size: 18px;
+}
+
+.health-chart__tip p {
+  margin: 0;
+}
+
+.health-chart__tip .cv-btn {
+  flex: none;
+  min-height: 44px;
+}
+
+.health-chart .health-overview {
+  margin-top: 6px;
+  touch-action: none;
+}
+
+.health-overview__back {
+  fill: var(--kb-fill);
+}
+
+.health-overview polyline {
+  fill: none;
+  stroke: var(--kb-muted);
+  stroke-width: 1.5;
+}
+
+.health-overview__window {
+  fill: var(--kb-at);
+  fill-opacity: 0.16;
+  stroke: var(--kb-at);
+  stroke-width: 1.5;
+}
+
+.health-overview__edge {
+  fill: var(--kb-at);
+  cursor: ew-resize;
+}
+
+/* Distribution */
+
+.health-bars {
+  margin: 0;
+  padding: 6px 20px;
+}
+
+.health-bars > div {
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr);
+  align-items: center;
+  min-height: 30px;
+}
+
+.health-bars dt {
+  font-size: 15px;
+  color: var(--kb-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.health-bars dd {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding-right: 32px;
+  font-variant-numeric: tabular-nums;
+}
+
+.health-bars i {
+  flex: none;
+  height: 18px;
+  border-radius: 0 5px 5px 0;
+  background: var(--health-1);
+}
+
+/* Dialogs and the person */
+
+.health-people {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.health-people li + li {
+  border-top: 1px solid var(--kb-line);
+}
+
+.health-person {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 60px;
+  padding: 8px 10px 8px 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: left;
+  color: inherit;
+  cursor: pointer;
+}
+
+.health-person__text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.health-person small {
+  font-size: 14px;
+  color: var(--kb-muted);
+}
+
+/* The button stays in reach under a long list of people. */
+.health-foot {
+  position: sticky;
+  bottom: calc(-16px - var(--safe-bottom));
+  margin: 0 -12px calc(-16px - var(--safe-bottom));
+  padding: 10px 12px calc(16px + var(--safe-bottom));
+  background: var(--kb-bg);
+}
+
+.health-risk {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.health-risk strong {
+  display: block;
+  font-weight: 500;
+}
+
+.health-risk small {
+  display: block;
+  margin-top: 2px;
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--kb-muted);
+}
+
+.health-risk .cv-switch {
+  flex: none;
+}
+
+.health-norm {
+  padding: 4px 0 14px;
+}
+
+.health-norm h3 {
+  margin: 0 0 6px;
+  font-size: 17px;
+}
+
+.health-norm dl {
+  margin: 0;
+}
+
+.health-norm dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 8px 0;
+  border-top: 1px solid var(--kb-line);
+}
+
+.health-norm dt {
+  flex: none;
+}
+
+.health-norm a {
+  color: var(--kb-at);
+}
+
+.health-norm dd {
+  margin: 0;
+  text-align: right;
+}
+
+.health-norm p {
+  margin: 6px 0 0;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--kb-muted);
+}

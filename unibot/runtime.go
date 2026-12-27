@@ -862,6 +862,9 @@ func (r *Runtime) SendToPrincipal(ctx context.Context, principal PrincipalID, me
 	return nil, errs
 }
 
+// ErrNoBindings means the principal has not linked any messenger.
+var ErrNoBindings = errors.New("principal has no bindings")
+
 // orderedBindings resolves the bindings of a principal and applies the
 // platform filter and the preferred order of the delivery options.
 func (r *Runtime) orderedBindings(ctx context.Context, principal PrincipalID, opts DeliveryOptions) ([]Binding, error) {
@@ -870,7 +873,7 @@ func (r *Runtime) orderedBindings(ctx context.Context, principal PrincipalID, op
 		return nil, err
 	}
 	if len(bindings) == 0 {
-		return nil, errors.New("principal has no bindings")
+		return nil, ErrNoBindings
 	}
 	if len(opts.Platforms) > 0 {
 		bindings = filterBindings(bindings, opts.Platforms)

@@ -260,8 +260,8 @@ web/src/features/registry.ts               одна строка на фичу
 7. `startBot`: `bot.NewRouter` → `registry.RegisterBot(router)` → транспорты →
    `unibot.Runtime` → `delivery.attach(runtime)` → `OnLinked`/`OnLegacyImported`;
 8. `extraJobs` — `auth.cleanup` и очистка `interactions`;
-9. `Run`: `runtime.Start` → `jobs.Start(registry.Jobs() + extraJobs)` →
-   `ListenAndServe` → graceful shutdown.
+9. `Run`: `ListenAndServe`; после advisory lock — `runtime.Start` →
+   `jobs.Start(registry.Jobs() + extraJobs)`; graceful shutdown.
 
 Добавляя фичу, расширьте этот список, а не создавайте второй экземпляр
 сервиса: бот, API и MCP должны получить **тот же** сервис. Тесты сборки —

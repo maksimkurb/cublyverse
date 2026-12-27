@@ -11158,9 +11158,12 @@ JSON-RPC-ошибка: модель должна их видеть и испра
 ### Claude Code
 
 ```bash
-claude mcp add --transport http cublyverse https://cublyverse.example.com/mcp \
+claude mcp add --transport http verse https://cublyverse.example.com/mcp \
   --header "Authorization: Bearer cv_pat_…"
 ```
+
+Сервер называет себя «Verse» (`serverInfo` и `resource_name`), но в списке
+клиента видно то имя, которое указано при подключении.
 
 Проверить: `claude mcp list`; токен должен иметь хотя бы `profile:read` и нужные
 `reminders:*` области.
@@ -11172,7 +11175,7 @@ claude mcp add --transport http cublyverse https://cublyverse.example.com/mcp \
 ```json
 {
   "mcpServers": {
-    "cublyverse": {
+    "verse": {
       "type": "http",
       "url": "https://cublyverse.example.com/mcp",
       "headers": {

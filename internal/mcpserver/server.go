@@ -33,8 +33,11 @@ import (
 	"github.com/maksimkurb/cublyverse/internal/oauthserver"
 )
 
-// ImplementationName is the server name reported during initialization.
-const ImplementationName = "cublyverse"
+// ImplementationName and ImplementationTitle name the server in MCP clients.
+const (
+	ImplementationName  = "verse"
+	ImplementationTitle = "Verse"
+)
 
 // Deps are the collaborators the MCP server needs.
 type Deps struct {
@@ -89,7 +92,7 @@ func New(deps Deps) *Server {
 	}
 	s := &Server{
 		deps: deps,
-		sdk:  mcp.NewServer(&mcp.Implementation{Name: ImplementationName, Version: deps.Version}, nil),
+		sdk:  mcp.NewServer(&mcp.Implementation{Name: ImplementationName, Title: ImplementationTitle, Version: deps.Version}, nil),
 	}
 	s.registerCore()
 	return s

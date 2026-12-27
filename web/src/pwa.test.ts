@@ -1,13 +1,12 @@
 // PWA wiring: the manifest and its icons, the index.html head tags and the
-// app-shell part of the shared service worker (photos are covered in
-// `features/food/cook.test.ts`).
+// removal of the service worker of earlier releases.
 
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { appBase, followThemeColor, registerAppShell, serviceWorkerUrl } from "./pwa";
+import { followThemeColor, removeServiceWorker } from "./pwa";
 
 // Vitest runs with the `web/` root as the working directory.
 const webRoot = process.cwd();
@@ -97,69 +96,51 @@ describe("scripts of the page", () => {
   });
 });
 
-describe("app shell service worker", () => {
-  const source = readText("food-sw.js");
-
-  it("keeps the app shell and the photo cache as separate caches", () => {
-    expect(source).toContain('const SHELL_CACHE = "app-shell-v2"');
-    expect(source).toContain('const IMAGE_CACHE = "food-images-v1"');
-    expect(source).toContain('const APP_SHELL = "/app/"');
-  });
-
-  it("serves navigations network-first with the cached shell as fallback", () => {
-    expect(source).toContain('request.mode === "navigate"');
-    expect(source).toContain("cache.match(APP_SHELL)");
-    expect(source).toContain("await cache.put(APP_SHELL, response.clone())");
-  });
-
-  it("runtime-caches only static app files and never API responses", () => {
-    expect(source).toContain("/app/assets/");
-    expect(source).toContain("/app/fonts/");
-    expect(source).toContain("/app/icons/");
-    expect(source).toContain("/app/manifest.webmanifest");
-    // The API guard sits after the photo path: live data is never cached.
-    expect(source).toMatch(/url\.pathname === IMAGE_PATH[\s\S]*url\.pathname\.startsWith\("\/api\/"\)/);
-  });
-
-  it("claims clients at once and drops unknown caches on activation", () => {
-    expect(source).toContain("self.skipWaiting()");
-    expect(source).toContain("self.clients.claim()");
-    expect(source).toContain("caches.keys()");
-    expect(source).toContain("caches.delete");
-  });
-});
-
-describe("service worker registration", () => {
+describe("removal of the old service worker", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
   });
 
-  it("resolves the worker file under the app base", () => {
-    expect(appBase().endsWith("/")).toBe(true);
-    expect(serviceWorkerUrl().endsWith("/food-sw.js")).toBe(true);
+  function stubCaches() {
+    const store = { keys: vi.fn().mockResolvedValue(["app-shell-v2", "food-images-v1"]), delete: vi.fn().mockResolvedValue(true) };
+    vi.stubGlobal("caches", store);
+    return store;
+  }
+
+  it("unregisters every worker and deletes its caches at startup", async () => {
+    const unregister = vi.fn().mockResolvedValue(true);
+    vi.stubGlobal("navigator", { serviceWorker: { getRegistrations: async () => [{ unregister }] } });
+    const store = stubCaches();
+    await removeServiceWorker();
+    expect(unregister).toHaveBeenCalledTimes(1);
+    expect(store.delete.mock.calls.flat()).toEqual(["app-shell-v2", "food-images-v1"]);
   });
 
-  it("registers the root scope and reports success", async () => {
-    const register = vi.fn().mockResolvedValue({});
-    vi.stubGlobal("navigator", { serviceWorker: { register } });
-
-    await expect(registerAppShell()).resolves.toBe(true);
-    expect(register).toHaveBeenCalledTimes(1);
-    const [url, options] = register.mock.calls[0] as [string, { scope: string }];
-    expect(url.endsWith("/food-sw.js")).toBe(true);
-    expect(options).toEqual({ scope: "/" });
-  });
-
-  it("fails soft without service worker support", async () => {
+  it("does nothing without support or access", async () => {
     vi.stubGlobal("navigator", {});
-    await expect(registerAppShell()).resolves.toBe(false);
+    await expect(removeServiceWorker()).resolves.toBeUndefined();
+    vi.stubGlobal("navigator", { serviceWorker: { getRegistrations: () => Promise.reject(new Error("denied")) } });
+    await expect(removeServiceWorker()).resolves.toBeUndefined();
   });
 
-  it("fails soft when registration rejects", async () => {
-    vi.stubGlobal("navigator", {
-      serviceWorker: { register: vi.fn().mockRejectedValue(new Error("insecure scope")) },
-    });
-    await expect(registerAppShell()).resolves.toBe(false);
+  it("replaces the old worker with one that removes itself and serves nothing", async () => {
+    const handlers = new Map<string, (event: unknown) => void>();
+    const self = {
+      addEventListener: (type: string, handler: (event: unknown) => void) => handlers.set(type, handler),
+      skipWaiting: vi.fn(),
+      registration: { unregister: vi.fn().mockResolvedValue(true) },
+    };
+    const store = stubCaches();
+    new Function("self", "caches", readText("food-sw.js"))(self, store);
+    expect([...handlers.keys()]).toEqual(["install", "activate"]);
+
+    handlers.get("install")?.({});
+    expect(self.skipWaiting).toHaveBeenCalled();
+    let work: Promise<unknown> | undefined;
+    handlers.get("activate")?.({ waitUntil: (promise: Promise<unknown>) => (work = promise) });
+    await work;
+    expect(self.registration.unregister).toHaveBeenCalled();
+    expect(store.delete).toHaveBeenCalledTimes(2);
   });
 });
 

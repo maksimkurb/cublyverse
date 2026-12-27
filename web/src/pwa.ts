@@ -1,40 +1,21 @@
-// PWA startup: registers the single root-scope service worker
-// (`web/public/food-sw.js`) that keeps the app shell offline and caches cook
-// photos. Tiny on purpose: it runs on the first paint of every screen.
-
-/** Base the WebApp is served from; the Go binary mounts the build at /app/. */
-export function appBase(): string {
-  return import.meta.env.BASE_URL || "/app/";
-}
-
-/** URL of the service worker file, under the Vite base. */
-export function serviceWorkerUrl(): string {
-  return `${appBase()}food-sw.js`;
-}
-
-interface ServiceWorkerContainer {
-  register: (url: string, options?: { scope?: string }) => Promise<unknown>;
-}
+// PWA glue that runs on the first paint of every screen.
 
 /**
- * Registers the worker with scope "/" so it covers both the `/app/` pages and
- * the `/api/v1/images` proxy. The backend allows the wider scope with
- * `Service-Worker-Allowed: /` (`web/embed.go`). Browsers without service
- * worker support (and tests) skip it; a failure never blocks the app.
+ * Removes the service worker and the caches of earlier releases: files and
+ * photos live in the HTTP cache of the browser. The old worker could fill the
+ * storage and then block the app from loading. `public/food-sw.js` does the
+ * same for a page that does not get this far.
  */
-export async function registerAppShell(): Promise<boolean> {
+export async function removeServiceWorker(): Promise<void> {
   try {
-    if (typeof navigator === "undefined") {
-      return false;
+    const registrations = (await navigator.serviceWorker?.getRegistrations()) ?? [];
+    await Promise.all(registrations.map((item) => item.unregister()));
+    if (typeof caches !== "undefined") {
+      const names = await caches.keys();
+      await Promise.all(names.map((name) => caches.delete(name)));
     }
-    const container = (navigator as Navigator & { serviceWorker?: ServiceWorkerContainer }).serviceWorker;
-    if (!container) {
-      return false;
-    }
-    await container.register(serviceWorkerUrl(), { scope: "/" });
-    return true;
   } catch {
-    return false;
+    // No access to the storage (a private window): nothing to remove either.
   }
 }
 

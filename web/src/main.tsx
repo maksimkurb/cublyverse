@@ -8,7 +8,8 @@ import "./ui/touch.css";
 import "./ui/kubi/tokens.css";
 import App from "./App";
 import { host } from "./host";
-import { followThemeColor, registerAppShell } from "./pwa";
+import { CrashBoundary } from "./ui/CrashBoundary";
+import { followThemeColor, removeServiceWorker } from "./pwa";
 
 // The colour scheme (`data-theme`) must be on <html> before the first paint; the auth
 // layer repeats the call after React mounts (Telegram's ready/expand).
@@ -22,10 +23,10 @@ if (!container) {
 
 createRoot(container).render(
   <StrictMode>
-    <App />
+    <CrashBoundary>
+      <App />
+    </CrashBoundary>
   </StrictMode>,
 );
 
-// Installable PWA and offline shell; failures (no support, dev scope) are
-// silent and never block the app.
-void registerAppShell();
+void removeServiceWorker();

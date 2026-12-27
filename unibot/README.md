@@ -63,10 +63,11 @@ unibot.Message{
   `Text` as `body`. An HTML-only message gets `unibot.HTMLToText(HTML)` as the
   plain body.
 
-## Videos and mentions
+## Videos, documents and mentions
 
-Both are optional transport capabilities; the Telegram adapter implements them,
-Matrix does not, and the matching `Runtime` methods return an error there.
+These are optional transport capabilities. The Telegram adapter implements all of
+them; Matrix implements only `DocumentTransport` (the file is encrypted in an
+encrypted room), and the other `Runtime` methods return an error there.
 
 - `VideoTransport`: `SendVideo` takes one of three sources: a local MP4
   (`Video.Path`, uploaded as a stream, not held in memory), an https address the
@@ -77,6 +78,10 @@ Matrix does not, and the matching `Runtime` methods return an error there.
   accepted, `ErrURLRejected` that the address could not be used (an upload may
   still work), `ErrChatUnavailable` that the user blocked or never started the
   bot. The address never appears in errors.
+- `DocumentTransport`: `SendDocument` sends a file held in memory
+  (`FileName`, `MIMEType`, `Data`, `Caption`). `Runtime.SendDocumentToPrincipal`
+  sends it to the user's linked chats by their delivery mode; `ErrNoBindings`
+  means there is none.
 - `MentionAnswerer`: with `telegram.Config.GuestMode` a call of the bot in a chat
   it is not a member of becomes an `EventMention` (Telegram Guest Mode). The
   event has an empty `ConversationID` and `AckToken`, so nothing can be sent to

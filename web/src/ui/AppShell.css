@@ -50,6 +50,19 @@
   color: var(--kb-ink);
 }
 
+/* Five sections fit a small phone only with a smaller label. */
+@media (max-width: 374px) {
+  .cv-nav {
+    padding-inline: 4px;
+  }
+
+  .cv-nav__item {
+    flex: 1 1 auto;
+    padding-inline: 0;
+    font-size: 11px;
+  }
+}
+
 /* The tabs of the open section: in the page on a phone, in the side menu on a wide screen. */
 .cv-nav__tabs {
   display: none;

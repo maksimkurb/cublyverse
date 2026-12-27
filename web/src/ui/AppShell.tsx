@@ -1,6 +1,8 @@
 import { Fragment, useEffect, type ComponentType, type ReactNode } from "react";
 
-import { features } from "../features/registry";
+import type { Me } from "../api/client";
+import { useOptionalUser } from "../auth/AuthProvider";
+import { homeRouteFor, visibleFeatures } from "../features/registry";
 import type { FeatureTab } from "../features/types";
 import { Link, useQueryParam } from "../router/router";
 import { IconUser } from "./icons";
@@ -16,14 +18,13 @@ interface NavItem {
   tabs?: ReadonlyArray<FeatureTab>;
 }
 
-/** Sections of the app: every registered feature, then the profile. */
-export const navItems: NavItem[] = [
-  ...features.map((feature) => ({ route: feature.route, title: feature.title, icon: feature.icon, tabs: feature.tabs })),
-  { route: "/profile", title: "Профиль", icon: IconUser },
-];
-
-/** The route a bare `/app/` opens: the first feature. */
-export const homeRoute = navItems[0].route;
+/** Sections of the app: the features the user has not hidden, then the profile. */
+function navItemsFor(user: Me | null): NavItem[] {
+  return [
+    ...visibleFeatures(user).map((feature) => ({ route: feature.route, title: feature.title, icon: feature.icon, tabs: feature.tabs })),
+    { route: "/profile", title: "Профиль", icon: IconUser },
+  ];
+}
 
 /** The mini-app a route belongs to, used for the per-app accent tint. */
 export function appOfRoute(route: string): KubiApp {
@@ -32,6 +33,9 @@ export function appOfRoute(route: string): KubiApp {
   }
   if (route.startsWith("/craft")) {
     return "craft";
+  }
+  if (route.startsWith("/health")) {
+    return "health";
   }
   if (route.startsWith("/profile") || route.startsWith("/tokens")) {
     return "profile";
@@ -46,7 +50,9 @@ export function appOfRoute(route: string): KubiApp {
  * sits above the navigation.
  */
 export function AppShell({ route, children }: { route: string; children: ReactNode }) {
-  const current = route === "/" ? homeRoute : route;
+  const user = useOptionalUser();
+  const navItems = navItemsFor(user);
+  const current = route === "/" ? homeRouteFor(user) : route;
   const app = appOfRoute(current);
   const queryTab = useQueryParam("tab");
 

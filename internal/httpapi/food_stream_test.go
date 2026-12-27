@@ -44,7 +44,7 @@ func (a streamAuth) Profile(context.Context, string) (auth.Profile, error) {
 	return auth.Profile{}, nil
 }
 
-func (a streamAuth) UpdateDeliveryMode(context.Context, string, string) (auth.Profile, error) {
+func (a streamAuth) UpdateSettings(context.Context, string, auth.Settings) (auth.Profile, error) {
 	return auth.Profile{}, nil
 }
 

@@ -67,6 +67,11 @@ const (
 	// ScopeFoodPropose grants proposing changes to a food space; a person
 	// confirms every proposal in the WebApp.
 	ScopeFoodPropose = "food:propose"
+	// ScopeHealthRead grants reading the user's own health diary. It is for MCP
+	// only: the health HTTP routes reject tokens.
+	ScopeHealthRead = "health:read"
+	// ScopeHealthWrite grants adding, changing and deleting readings in it.
+	ScopeHealthWrite = "health:write"
 )
 
 // Scope describes one grantable permission.
@@ -87,6 +92,8 @@ var Scopes = []Scope{
 	{Name: ScopeCraftWrite, Description: "Изменение складов: запасы, каталог, справочники, закупки и проекты"},
 	{Name: ScopeFoodRead, Description: "Чтение «Покушать»: план, рецепты, продукты дома и список покупок"},
 	{Name: ScopeFoodPropose, Description: "Предложения в «Покушать»: изменения применяются после подтверждения в приложении"},
+	{Name: ScopeHealthRead, Description: "Медицинские данные: чтение вашего дневника давления, сахара и веса"},
+	{Name: ScopeHealthWrite, Description: "Медицинские данные: запись, правка и удаление замеров в вашем дневнике"},
 }
 
 // ErrAPITokenNotFound means the token does not exist or belongs to another

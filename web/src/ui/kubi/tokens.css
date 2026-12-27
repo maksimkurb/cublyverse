@@ -101,6 +101,12 @@ html:root[data-app="food"] {
   --kb-at: #b02c10;
   --kb-soft: #fff0c2;
 }
+html:root[data-app="health"] {
+  --kb-head: #a9dcf0;
+  --kb-a: #0b5f85;
+  --kb-at: #0b5f85;
+  --kb-soft: #dff2fa;
+}
 html:root[data-app="profile"] {
   --kb-head: #d8c8ff;
   --kb-a: #5a2fb4;
@@ -126,6 +132,12 @@ html:root[data-theme="dark"][data-app="food"] {
   --kb-a: #c93f1e;
   --kb-at: #ff9d80;
   --kb-soft: #43300f;
+}
+html:root[data-theme="dark"][data-app="health"] {
+  --kb-head: #0e465f;
+  --kb-a: #1279a6;
+  --kb-at: #8ad3f2;
+  --kb-soft: #143646;
 }
 html:root[data-theme="dark"][data-app="profile"] {
   --kb-head: #40277a;

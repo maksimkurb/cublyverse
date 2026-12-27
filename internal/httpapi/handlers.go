@@ -60,9 +60,24 @@ func (h *handlers) UpdateMe(ctx context.Context, request gen.UpdateMeRequestObje
 	if request.Body == nil {
 		return gen.UpdateMe400JSONResponse(errorPayload(codeBadRequest, "Некорректный запрос")), nil
 	}
-	profile, err := h.deps.Auth.UpdateDeliveryMode(ctx, session.PrincipalID, string(request.Body.DeliveryMode))
-	if errors.Is(err, auth.ErrUnknownDeliveryMode) {
+	var settings auth.Settings
+	if mode := request.Body.DeliveryMode; mode != nil {
+		value := string(*mode)
+		settings.DeliveryMode = &value
+	}
+	if list := request.Body.DisabledModules; list != nil {
+		modules := make([]string, len(*list))
+		for i, module := range *list {
+			modules[i] = string(module)
+		}
+		settings.DisabledModules = &modules
+	}
+	profile, err := h.deps.Auth.UpdateSettings(ctx, session.PrincipalID, settings)
+	switch {
+	case errors.Is(err, auth.ErrUnknownDeliveryMode):
 		return gen.UpdateMe400JSONResponse(errorPayload(codeBadRequest, "Неизвестный способ доставки")), nil
+	case errors.Is(err, auth.ErrUnknownModule):
+		return gen.UpdateMe400JSONResponse(errorPayload(codeBadRequest, "Неизвестный раздел")), nil
 	}
 	if err != nil {
 		return nil, err
@@ -148,18 +163,22 @@ func (h *handlers) currentProfile(ctx context.Context) (auth.Profile, error) {
 // meFromProfile maps the service profile to the API schema.
 func (h *handlers) meFromProfile(profile auth.Profile) gen.Me {
 	me := gen.Me{
-		Id:           profile.User.ID,
-		Email:        profile.User.Email,
-		DisplayName:  profile.User.DisplayName,
-		DeliveryMode: gen.DeliveryMode(profile.User.DeliveryMode),
-		CreatedAt:    profile.User.CreatedAt,
-		Bindings:     make([]gen.Binding, 0, len(profile.Bindings)),
+		Id:              profile.User.ID,
+		Email:           profile.User.Email,
+		DisplayName:     profile.User.DisplayName,
+		DeliveryMode:    gen.DeliveryMode(profile.User.DeliveryMode),
+		DisabledModules: make([]gen.Module, 0, len(profile.User.DisabledModules)),
+		CreatedAt:       profile.User.CreatedAt,
+		Bindings:        make([]gen.Binding, 0, len(profile.Bindings)),
 		// Only the flags are exposed, never the endpoint addresses or keys.
 		Features: &struct {
 			AssistantTts bool `json:"assistant_tts"`
 			FoodVoice    bool `json:"food_voice"`
 			LivekitVoice bool `json:"livekit_voice"`
 		}{AssistantTts: h.deps.AssistantTTS, FoodVoice: h.deps.FoodVoice, LivekitVoice: h.deps.LiveKitVoice},
+	}
+	for _, module := range profile.User.DisabledModules {
+		me.DisabledModules = append(me.DisabledModules, gen.Module(module))
 	}
 	for _, binding := range profile.Bindings {
 		me.Bindings = append(me.Bindings, gen.Binding{

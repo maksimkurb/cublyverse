@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 	"time"
 
@@ -224,7 +225,9 @@ type User struct {
 	// DeliveryMode is where reminders go when several messengers are bound:
 	// one of the DeliveryMode* constants.
 	DeliveryMode string
-	CreatedAt    time.Time
+	// DisabledModules are the sections hidden from the menu.
+	DisabledModules []string
+	CreatedAt       time.Time
 }
 
 // Delivery modes of a user.
@@ -238,22 +241,55 @@ const (
 // ErrUnknownDeliveryMode rejects a value outside the DeliveryMode* constants.
 var ErrUnknownDeliveryMode = errors.New("unknown delivery mode")
 
+// Modules are the sections of the WebApp a user can hide from the menu.
+var Modules = []string{"reminders", "craft", "food", "health"}
+
+// ErrUnknownModule rejects a value outside Modules.
+var ErrUnknownModule = errors.New("unknown module")
+
+// Settings are the changes of a user's own settings; a nil field keeps its
+// value.
+type Settings struct {
+	DeliveryMode    *string
+	DisabledModules *[]string
+}
+
 // UpdateDeliveryMode stores where the user's reminders go.
 func (s *Service) UpdateDeliveryMode(ctx context.Context, principalID, mode string) (Profile, error) {
-	switch mode {
-	case DeliveryTelegram, DeliveryMatrix, DeliveryTelegramThenMatrix, DeliveryAll:
-	default:
-		return Profile{}, ErrUnknownDeliveryMode
+	return s.UpdateSettings(ctx, principalID, Settings{DeliveryMode: &mode})
+}
+
+// UpdateSettings stores the given settings of the user.
+func (s *Service) UpdateSettings(ctx context.Context, principalID string, settings Settings) (Profile, error) {
+	params := db.UpdateUserSettingsParams{DeliveryMode: settings.DeliveryMode}
+	if mode := settings.DeliveryMode; mode != nil {
+		switch *mode {
+		case DeliveryTelegram, DeliveryMatrix, DeliveryTelegramThenMatrix, DeliveryAll:
+		default:
+			return Profile{}, ErrUnknownDeliveryMode
+		}
+	}
+	if settings.DisabledModules != nil {
+		for _, module := range *settings.DisabledModules {
+			if !slices.Contains(Modules, module) {
+				return Profile{}, ErrUnknownModule
+			}
+		}
+		// The order of the registry, without repeats.
+		params.DisabledModules = []string{}
+		for _, module := range Modules {
+			if slices.Contains(*settings.DisabledModules, module) {
+				params.DisabledModules = append(params.DisabledModules, module)
+			}
+		}
 	}
 	userID, err := parseUUID(principalID)
 	if err != nil {
 		return Profile{}, err
 	}
-	if _, err := s.st.Queries().UpdateUserDeliveryMode(ctx, db.UpdateUserDeliveryModeParams{
-		ID:           userID,
-		DeliveryMode: mode,
-	}); err != nil {
-		return Profile{}, fmt.Errorf("update delivery mode: %w", err)
+	params.ID = userID
+	if _, err := s.st.Queries().UpdateUserSettings(ctx, params); err != nil {
+		return Profile{}, fmt.Errorf("update user settings: %w", err)
 	}
 	return s.Profile(ctx, principalID)
 }
@@ -455,11 +491,12 @@ func (s *Service) MessengerBindings(ctx context.Context, principalID string) ([]
 
 func userFromRow(row db.User) User {
 	return User{
-		ID:           formatUUID(row.ID),
-		Email:        row.Email,
-		DisplayName:  row.DisplayName,
-		DeliveryMode: row.DeliveryMode,
-		CreatedAt:    row.CreatedAt,
+		ID:              formatUUID(row.ID),
+		Email:           row.Email,
+		DisplayName:     row.DisplayName,
+		DeliveryMode:    row.DeliveryMode,
+		DisabledModules: row.DisabledModules,
+		CreatedAt:       row.CreatedAt,
 	}
 }
 

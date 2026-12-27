@@ -12,6 +12,7 @@
 | Напоминания (`reminders`) | `internal/features/reminders` | бот (`/reminders`, кнопка «✅ Выполнено»), API (`/reminders`), MCP (шесть инструментов), WebApp (экран) | ✅ |
 | Склад (`craft`) | `internal/features/craft` | API (`/workspaces/{id}/reference`, `/workspaces/{id}/catalog`, `/workspaces/{id}/inventory`), MCP (`craft_*` на `/mcp`), WebApp (экран «Склад») | ✅ |
 | Покушать (`food`) | `internal/features/food` | пространства (`app = food`), области `food:read`/`food:propose`, каркас сервиса, WebApp-экран «Неделя» (план, подбор, отметки); каталог, готовка и списки — следующие стори `docs/food/TECH_STORIES.md`; «Купить» с интерактивным Telegram-виджетом (список синхронизируется у семьи) | 🟡 |
+| Здоровье (`health`) | `internal/features/health` | API (`/health-diary/*`), MCP (`health_*`, только свой дневник), WebApp (экран «Здоровье»), файл с замерами в чат | ✅ |
 | Видео из Instagram (`instagram`) | `internal/features/instagram` | бот: inline-запрос `@бот ссылка` в любом чате Telegram и ссылка в личном чате; без API и MCP | 🟡 не проверено на живом боте |
 | Пространства (`workspaces`) | `internal/workspace` | API (`/workspaces`), MCP (`spaces_list`, аргумент `space`), WebApp (кнопка пространства в мини-аппе) | ✅ |
 | Доступ по токенам (`tokens`) | `internal/auth` + `web/src/features/tokens` | WebApp и API (`/tokens`); MCP только принимает PAT | ✅ |
@@ -466,6 +467,28 @@ cublyverse import-n8n --format json tg.json --database-url postgres://…
 - OAuth 2.1 для MCP вместо PAT — в бэклоге.
 
 ---
+
+## Здоровье
+
+Дневник давления, пульса, сахара и веса; код — `internal/features/health`
+(сервис), `…/health/norms` (все пороги), `internal/xlsx` (запись файла),
+`internal/httpapi/health.go`, `web/src/features/health`. Нормы с источниками,
+устройство и границы — в [`health/README.md`](health/README.md).
+
+- Дневник у пользователя один и принадлежит ему, а не пространству. Другим он
+  открывается только для чтения (`health_shares`). Изменяющие методы не
+  принимают владельца, поэтому пишут всегда в свой дневник.
+- Оценка считается при чтении и в базе не хранится: новый порог действует на всю
+  историю.
+- Новому читателю бот пишет, что дневник открыт, без показаний.
+- Значения замеров не попадают в логи. Чат Куби дневник не видит.
+
+## Разделы в меню
+
+Пользователь сам выбирает, какие разделы видеть: переключатели в профиле пишут
+`users.disabled_modules` через `PATCH /me`. Скрытие касается только меню и
+стартовой страницы. Данные остаются, напоминания приходят, прямая ссылка на
+скрытый раздел работает. Новый раздел виден всем, пока его не выключат.
 
 ## Видео из Instagram
 

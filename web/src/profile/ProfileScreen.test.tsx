@@ -11,6 +11,7 @@ const user: Me = {
   email: null,
   display_name: null,
   delivery_mode: "telegram_then_matrix",
+  disabled_modules: [],
   created_at: "2026-01-15T09:30:00Z",
   bindings: [],
 };
@@ -42,5 +43,18 @@ describe("ProfileScreen", () => {
 
     await waitFor(() => expect(updateUser).toHaveBeenCalledWith(updated));
     expect(patch).toHaveBeenCalledWith("/me", { body: { delivery_mode: "all" } });
+  });
+
+  it("hides a section from the menu", async () => {
+    const updated = { ...user, disabled_modules: ["craft" as const] };
+    const patch = vi.spyOn(api, "PATCH").mockResolvedValue({ data: updated, error: undefined, response: new Response() } as never);
+    renderWithHost(<ProfileScreen />);
+
+    const shown = screen.getByRole("switch", { name: "Показывать в меню: Склад" });
+    expect(shown).toBeChecked();
+    fireEvent.click(shown);
+
+    await waitFor(() => expect(updateUser).toHaveBeenCalledWith(updated));
+    expect(patch).toHaveBeenCalledWith("/me", { body: { disabled_modules: ["craft"] } });
   });
 });

@@ -23,6 +23,7 @@ import (
 	"github.com/maksimkurb/cublyverse/internal/features/food/agent"
 	"github.com/maksimkurb/cublyverse/internal/features/food/receipt"
 	"github.com/maksimkurb/cublyverse/internal/features/food/urlimport"
+	"github.com/maksimkurb/cublyverse/internal/features/health"
 	"github.com/maksimkurb/cublyverse/internal/features/instagram"
 	"github.com/maksimkurb/cublyverse/internal/features/instagram/extract"
 	"github.com/maksimkurb/cublyverse/internal/features/reminders"
@@ -176,9 +177,10 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 	foodHub.Start(context.Background())
 
 	todoService := todo.New(st, delivery, webAppURL, logger)
+	healthService := health.New(st, delivery, webAppURL, logger)
 	registry := NewRegistry(craft.NewFeature(craftService, craftOpts...), food.NewFeature(foodService), reminders.NewFeature(reminderService, logger,
 		reminders.WithTickInterval(cfg.RemindersTickIntervalOr()),
-	), todo.NewFeature(todoService))
+	), todo.NewFeature(todoService), health.NewFeature(healthService))
 	var instagramService *instagram.Service
 	if path := cfg.Instagram.YTDLPPath; path != "" {
 		instagramService = instagram.New(instagram.Options{
@@ -262,6 +264,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 		AuthPages:    authService.Handler(),
 		Reminders:    reminderService,
 		Todo:         todoService,
+		Health:       healthService,
 		Workspaces:   workspaces,
 		Craft:        craftService,
 		Food:         foodService,

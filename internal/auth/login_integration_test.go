@@ -116,6 +116,24 @@ func TestOIDCLoginAndSessions(t *testing.T) {
 	resp, body = client.patchJSON("/api/v1/me", `{"delivery_mode":"pigeon"}`, "")
 	requireStatus(t, resp, http.StatusBadRequest, body)
 
+	// Every section is visible until the user hides it; one setting does not
+	// touch the other.
+	if me.DisabledModules == nil {
+		t.Errorf("disabled_modules must be an empty array")
+	}
+	resp, body = client.patchJSON("/api/v1/me", `{"disabled_modules":["health","craft","health"]}`, "")
+	requireStatus(t, resp, http.StatusOK, body)
+	if got := decodeJSON[meResponse](t, body); strings.Join(got.DisabledModules, " ") != "craft health" || got.DeliveryMode != "all" {
+		t.Fatalf("after hiding sections: %+v", got)
+	}
+	resp, body = client.patchJSON("/api/v1/me", `{"disabled_modules":["profile"]}`, "")
+	requireStatus(t, resp, http.StatusBadRequest, body)
+	resp, body = client.patchJSON("/api/v1/me", `{"disabled_modules":[]}`, "")
+	requireStatus(t, resp, http.StatusOK, body)
+	if !strings.Contains(body, `"disabled_modules":[]`) {
+		t.Fatalf("after showing everything: %s", body)
+	}
+
 	// CSRF: a cookie session cannot send a form-encoded mutating request.
 	resp, body = client.do(http.MethodPost, app.baseURL+"/api/v1/tokens",
 		"name=csrf", "application/x-www-form-urlencoded", "")

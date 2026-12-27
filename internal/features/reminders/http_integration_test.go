@@ -43,7 +43,7 @@ func (fakeAuth) Profile(context.Context, string) (auth.Profile, error) {
 	return auth.Profile{}, errNotUsed
 }
 
-func (fakeAuth) UpdateDeliveryMode(context.Context, string, string) (auth.Profile, error) {
+func (fakeAuth) UpdateSettings(context.Context, string, auth.Settings) (auth.Profile, error) {
 	return auth.Profile{}, errNotUsed
 }
 

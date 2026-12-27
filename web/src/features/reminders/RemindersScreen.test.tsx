@@ -37,6 +37,7 @@ const user: Me = {
   email: null,
   display_name: null,
   delivery_mode: "telegram_then_matrix",
+  disabled_modules: [],
   created_at: "2026-01-15T09:30:00Z",
   bindings: [],
 };

@@ -229,7 +229,8 @@ TTL попадает в `interactions.expires_at`; просроченная кн
   `PUBLIC_BASE_URL`. Ошибки этих вызовов логируются и не мешают работе бота.
   Голосовые (`voice`) и аудио-файлы (`audio`) скачиваются через `getFile` в
   `IncomingMessage.Audio` с лимитом 2 МБ (`unibot.MaxIncomingAudioBytes`).
-  Необязательные возможности — отправка видео (`VideoTransport`) и ответ на
+  Необязательные возможности — отправка видео (`VideoTransport`), файлов
+  (`DocumentTransport`, есть и в Matrix) и ответ на
   гостевой вызов (`MentionAnswerer`, Guest Mode): у такого события нет
   `ConversationID`, ответить в чужой чат можно только один раз.
   Статус «пишет…» — `sendChatAction` с `action: typing` (действие живёт около

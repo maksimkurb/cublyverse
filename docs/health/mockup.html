@@ -1,0 +1,130 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Макет «Здоровье»</title><meta name="claude:search" content="Кликабельный макет дневника давления, пульса и сахара: ввод замера с оценкой, графики с прокруткой и масштабом, отправка файла в чат. Экраны телефона и компьютера, данные показательные.">
+<style>
+:root{--h-page:#fff;--h-ink:#14163a;--h-mut:#585b72;--h-line:#e2e4ec;--h-fill:#f1f2f7;--h-bg:#fff;--h-head:#a9dcf0;--h-a:#0b5f85;--h-at:#0b5f85;--h-soft:#dff2fa;--ok:#006c10;--warn:#9c4508;--bad:#b42318;--s1:#257de0;--s2:#f47230}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--h-page:#0b0c12;--h-ink:#f2f2f7;--h-mut:#a8abc0;--h-line:#333749;--h-fill:#212433;--h-bg:#13151f;--h-head:#0e465f;--h-a:#1279a6;--h-at:#8ad3f2;--h-soft:#143646;--ok:#53c556;--warn:#ffc07a;--bad:#ff9c8f;--s1:#338ced;--s2:#e76624}}
+:root[data-theme=dark]{--h-page:#0b0c12;--h-ink:#f2f2f7;--h-mut:#a8abc0;--h-line:#333749;--h-fill:#212433;--h-bg:#13151f;--h-head:#0e465f;--h-a:#1279a6;--h-at:#8ad3f2;--h-soft:#143646;--ok:#53c556;--warn:#ffc07a;--bad:#ff9c8f;--s1:#338ced;--s2:#e76624}
+*{box-sizing:border-box}body{margin:0;padding:16px;background:var(--h-page);color:var(--h-ink);font:15px/1.4 "Golos Text",var(--font-sans,system-ui),sans-serif}
+.wrap{display:flex;flex-wrap:wrap;gap:20px;justify-content:center}
+.ph{flex:1 1 320px;max-width:350px;min-width:0;background:var(--h-head);color:var(--h-ink);border-radius:26px;overflow:hidden;border:1px solid var(--h-line);display:flex;flex-direction:column}
+.tabs{display:flex;gap:6px;padding:12px 12px 0}.tabs span{padding:6px 11px;border-radius:99px;font-size:14px}.tabs .on{background:var(--h-bg);font-weight:600}
+.hero{padding:14px 18px 18px;min-height:92px}.hero h2{font:600 21px/1.2 Rubik,var(--font-sans,system-ui),sans-serif;margin:0 0 4px}.hero p{margin:0}
+.sheet{background:var(--h-bg);border-radius:26px 26px 0 0;padding:18px 16px 22px;flex:1}
+.seg{display:flex;background:var(--h-fill);border-radius:14px;padding:3px;margin-bottom:14px}
+.seg button{flex:1;border:0;background:none;color:inherit;font:inherit;min-height:44px;border-radius:11px;padding:0 4px;cursor:pointer}.seg [aria-pressed=true]{background:var(--h-bg);font-weight:600}
+button:focus-visible,input:focus-visible{outline:3px solid var(--h-at);outline-offset:1px}
+.f{display:flex;gap:8px}.f label{flex:1;min-width:0;font-size:13px;color:var(--h-mut)}
+input[type=text]{display:block;width:100%;margin-top:4px;border:1px solid #868aa3;border-radius:14px;background:var(--h-bg);color:var(--h-ink);font:600 28px/1 Rubik,system-ui,sans-serif;text-align:center;padding:14px 4px}
+.now{display:flex;justify-content:space-between;margin:14px 0;color:var(--h-mut)}.now b{color:var(--h-at);font-weight:600}
+.save{width:100%;min-height:48px;border:0;border-radius:14px;background:var(--h-a);color:#fff;font-family:inherit;font-size:16px;font-weight:600;cursor:pointer}
+.res{margin-top:12px;padding:12px 14px;border-radius:14px;background:var(--h-fill);min-height:86px}.res b{display:block}
+.ok b{color:var(--ok)}.warn b{color:var(--warn)}.bad b{color:var(--bad)}
+h3{font:600 16px/1.2 Rubik,system-ui,sans-serif;margin:20px 0 4px}
+.row{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--h-line)}.row:last-child{border:0}.row small{display:block;color:var(--h-mut);font-size:13px}.row>:last-child{text-align:right;font-variant-numeric:tabular-nums}
+.lg{display:flex;gap:14px;font-size:13px;color:var(--h-mut)}.lg i{display:inline-block;width:14px;height:3px;border-radius:2px;margin-right:5px;vertical-align:middle}
+.dt{font-size:17px!important}.per button,.kinds button{font-size:13px}.rng{display:flex;justify-content:space-between;align-items:center;font-size:14px}.rng a{color:var(--h-at);font-weight:600}.mo .row>:last-child{white-space:nowrap}.mo button{width:100%;border:0;border-bottom:1px solid var(--h-line);background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}.mo .more{color:var(--h-at);font-weight:600;min-height:44px;border:0;padding:0}
+.cap{font:600 18px/1.2 Rubik,system-ui,sans-serif;margin:0 0 14px}.desk{display:none;border:1px solid var(--h-line);border-radius:18px;overflow:hidden;background:var(--h-bg);max-width:1100px;margin:36px auto 0}
+.only-wide{display:none}@media(min-width:860px){.desk{display:flex}.only-wide{display:block;max-width:1100px;margin:36px auto -22px}.only-narrow{display:none}}
+.desk nav{flex:0 0 200px;padding:18px 12px;border-right:1px solid var(--h-line)}.desk nav div{padding:9px 12px;border-radius:12px}.desk nav .sub{padding-left:28px;color:var(--h-mut);font-size:14px}.desk nav .on{background:var(--h-soft);color:var(--h-at);font-weight:600}
+.desk main{flex:1;min-width:0;background:var(--h-head)}.desk .hero{padding:20px 28px}.desk .sheet{padding:20px 28px 26px}.desk .kinds{max-width:360px}
+.tools{display:flex;gap:8px;align-items:center}.tools .per{flex:1;max-width:380px;margin:0 auto 0 0}.ib{min-width:44px;height:44px;border:1px solid var(--h-line);border-radius:12px;background:var(--h-bg);color:inherit;font:600 16px/1 inherit;font-family:inherit;cursor:pointer;padding:0 12px}
+.ov{display:block;width:100%;height:52px;margin:4px 0 14px;touch-action:none;cursor:pointer}
+.plot{touch-action:pan-y;cursor:grab;user-select:none;-webkit-user-select:none;display:block;margin:0 -4px;width:calc(100% + 8px)}.plot:focus-visible{outline:3px solid var(--h-at);border-radius:8px}.tip{font-size:13px;color:var(--h-mut);min-height:38px}
+svg text{fill:var(--h-mut);font-size:12px}[hidden]{display:none!important}.note{color:var(--h-mut);font-size:13px;margin:8px 0 0}
+</style></head><body><h2 class="cap">Телефон</h2><div class="wrap">
+<section class="ph" aria-label="Сегодня"><div class="tabs"><span class="on">Сегодня</span><span>История</span><span>Обо мне</span></div>
+<div class="hero"><h2>Как сегодня давление?</h2><p>Утром было 128/82, в норме</p></div>
+<div class="sheet"><div class="seg" id="kind"><button aria-pressed="true" data-k="p">Давление</button><button aria-pressed="false" data-k="g">Сахар</button></div>
+<div id="p" class="f"><label>Верхнее<input type="text" inputmode="numeric" id="s" value="146" maxlength="3"></label><label>Нижнее<input type="text" inputmode="numeric" id="d" value="88" maxlength="3"></label><label>Пульс<input type="text" inputmode="numeric" id="u" value="72" maxlength="3"></label></div>
+<div id="g" hidden><div class="f"><label>Сахар, ммоль/л<input type="text" inputmode="decimal" id="v" value="6,4" maxlength="4"></label></div><div class="seg" id="when" style="margin:10px 0 0"><button aria-pressed="false" data-w="f">Натощак</button><button aria-pressed="false" data-w="a">2 ч после еды</button><button aria-pressed="false" data-w="o">Другое</button></div></div>
+<div class="now"><span>Сейчас, 14:32</span><b>Изменить</b></div><button class="save" id="save">Сохранить</button><div class="res" id="res" role="status"></div>
+<h3>Сегодня</h3><div class="row"><div>Давление<small>08:10 · пульс 68</small></div><div>128/82<small>в норме</small></div></div><div class="row"><div>Сахар<small>08:05 · натощак</small></div><div>5,4<small>в норме</small></div></div></div></section>
+<section class="ph" aria-label="История: давление"><div class="tabs"><span>Сегодня</span><span class="on">История</span><span>Обо мне</span></div>
+<div class="hero"><h2></h2><p></p></div><div class="sheet chart" data-kind="p"></div></section>
+<section class="ph" aria-label="История: сахар"><div class="tabs"><span>Сегодня</span><span class="on">История</span><span>Обо мне</span></div>
+<div class="hero"><h2></h2><p></p></div><div class="sheet chart" data-kind="g"></div></section>
+<section class="ph" aria-label="Обо мне"><div class="tabs"><span>Сегодня</span><span>История</span><span class="on">Обо мне</span></div>
+<div class="hero"><h2 id="goal"></h2><p>Цель по давлению</p></div>
+<div class="sheet"><div class="row"><div>Дата рождения<small>50 лет</small></div><div>01.03.1976</div></div><div class="row"><div>Рост</div><div>172 см</div></div><div class="row"><div>Вес<small>ИМТ 26,4, выше нормы 25</small></div><div>78 кг</div></div>
+<label class="row" style="cursor:pointer"><span>Болезни сердца, диабет или болезнь почек<small>По словам врача. Цель станет строже</small></span><span><input type="checkbox" id="risk" style="width:24px;height:24px"></span></label>
+<h3>Кто видит мой дневник</h3><div class="row"><div>Анна<small>только просмотр</small></div><div style="color:var(--h-at)">Закрыть</div></div><div class="row"><div style="color:var(--h-at);font-weight:600">Поделиться дневником</div><div></div></div><h3>О нормах</h3><p class="note" style="margin:0">Откуда взяты пороги и почему дневник не заменяет врача</p></div></section>
+<section class="ph" aria-label="Экспорт"><div class="tabs"><span>Сегодня</span><span class="on">История</span><span>Обо мне</span></div>
+<div class="hero"><h2>Отправить в чат</h2><p>Файл придёт от бота в личные сообщения</p></div><div class="sheet">
+<h3 style="margin-top:0">Период</h3><div class="seg" data-one><button aria-pressed="true">Как на графике</button><button aria-pressed="false">3 мес</button><button aria-pressed="false">Свой</button></div>
+<div class="f"><label>С<input class="dt" type="text" value="28.11.2026"></label><label>По<input class="dt" type="text" value="27.12.2026"></label></div>
+<h3>Формат</h3><div class="seg" data-one><button aria-pressed="true">Таблица XLSX</button><button aria-pressed="false">JSON</button></div>
+<p class="note" style="margin:0 0 14px">Листы: давление, сахар, вес и сводка. Файл останется в переписке, пока вы его не удалите.</p>
+<button class="save" id="send">Отправить в Telegram</button><div class="res" id="sent" role="status" style="min-height:0" hidden><b>Отправлено</b>health_2026-11-28_2026-12-27</div></div></section>
+</div>
+<p class="note only-narrow">Экран для компьютера виден в окне шире 860 px.</p>
+<h2 class="cap only-wide">Компьютер</h2>
+<section class="desk" aria-label="История на компьютере"><nav aria-label="Меню"><div>Напоминания</div><div>Склад</div><div>Покушать</div><div>Здоровье</div><div class="sub">Сегодня</div><div class="sub on">История</div><div class="sub">Обо мне</div><div>Профиль</div></nav>
+<main><div class="hero"><h2></h2><p></p></div><div class="sheet chart" data-kind="g" data-wide="1"></div></main></section>
+<script>
+const $=i=>document.getElementById(i),n=i=>parseFloat($(i).value.replace(',','.'));let k='p',w='',saved=true;
+function bp(s,d,r){if(!(s>=50&&s<=300&&d>=30&&d<=200&&s>d))return['','Проверьте цифры','Верхнее должно быть больше нижнего.'];
+if(s>=180||d>=120)return['bad','Очень высокое','Посидите 5 минут и измерьте ещё раз. Болит грудь, трудно дышать, нарушилась речь или зрение — звоните 112.'];
+if(s>=160||d>=100)return['bad','Высокое','Повторите замер. Если так повторяется, запишитесь к врачу.'];
+if(s>=140||d>=90)return['warn','Выше нормы 140/90','Один замер ещё ни о чём не говорит. Измерьте ещё раз завтра.'];
+if(s>=135||d>=85)return['warn','Чуть выше домашнего порога','Дома ориентир ниже 135/85.'];
+if(r&&(s>=130||d>=80))return['warn','Выше вашей цели 130/80','Норма для вас строже обычной.'];
+if(s<90||d<60)return['warn','Ниже обычного','Если кружится голова, сядьте и сообщите врачу.'];return['ok','В норме','Так держать.']}
+function gl(v,w){if(!(v>=1&&v<=40))return['','Проверьте цифры','Сахар указывают в ммоль/л.'];if(!w)return['','Когда измеряли?','От этого зависит норма.'];
+if(v<3)return['bad','Очень низкий','Съешьте или выпейте сладкое, повторите замер через 15 минут. Путается сознание — звоните 112.'];if(v<3.9)return['warn','Низкий','Съешьте или выпейте сладкое, повторите замер через 15 минут.'];
+const[a,b]=w=='f'?[6.1,7]:w=='a'?[7.8,11.1]:[99,11.1],t=x=>String(x).replace('.',',');if(v>=b)return['bad','Высокий','Выше ориентира '+t(b)+'. Если повторится, сдайте анализ и покажите врачу.'];if(v>=a)return['warn','Повышен','Выше ориентира '+t(a)+'. Проверьте ещё раз в другой день.'];
+return w=='o'?['','Записано','В это время суток норма не определена.']:['ok','В норме','Ниже ориентира '+t(a)+'.']}
+function show(){const r=k=='p'?bp(n('s'),n('d'),$('risk').checked):gl(n('v'),w);$('res').className='res '+r[0];$('res').innerHTML='<b>'+r[1]+'</b>'+r[2];$('goal').textContent='Ниже '+($('risk').checked?'130/80':'140/90')}
+function clear(){$('res').className='res';$('res').textContent='Нажмите «Сохранить», чтобы увидеть оценку.'}
+const press=(box,b)=>box.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x==b));
+$('kind').onclick=e=>{const b=e.target.closest('button');if(!b)return;k=b.dataset.k;press($('kind'),b);$('p').hidden=k!='p';$('g').hidden=k!='g';clear()};
+$('when').onclick=e=>{const b=e.target.closest('button');if(!b)return;w=b.dataset.w;press($('when'),b);clear()};
+['s','d','u','v'].forEach(i=>$(i).oninput=clear);$('save').onclick=show;$('risk').onchange=show;show();
+
+document.querySelectorAll('[data-one]').forEach(x=>x.onclick=e=>{const b=e.target.closest('button');if(b)press(x,b)});$('send').onclick=()=>$('sent').hidden=false;
+// История: показательные данные за 3 года, день 0 = 27.12.2026
+const DAY=864e5,T0=Date.UTC(2026,11,27),FIRST=-1095,fmt=(d,o)=>new Intl.DateTimeFormat('ru-RU',{timeZone:'UTC',...o}).format(T0+d*DAY),ru=v=>String(v).replace('.',',');
+let seed=7;const rnd=()=>(seed=seed*16807%2147483647)/2147483647,N=()=>rnd()+rnd()+rnd()-1.5,db={p:[],u:[],g:[]};
+for(let d=FIRST;d<=0;d++){const s=134+5*Math.sin(d/90)+N()*9;if(rnd()<.8){db.p.push({d,a:Math.round(s),b:Math.round(84+3*Math.sin(d/90)+N()*6)});db.u.push({d,a:Math.round(71+N()*9)})}
+if(rnd()<.45)db.g.push({d,a:+(5.8+.3*Math.sin(d/70)+N()*.7).toFixed(1)});if(rnd()<.35)db.g.push({d:d+.4>0?d:d+.4,b:+(7.2+.4*Math.sin(d/70)+N()*1.3).toFixed(1)})}
+const K={p:{n:'Давление',s:['Верхнее','Нижнее'],y:[60,160,20],th:[[135,0,'135'],[85,1,'85']],cap:'пунктир: домашний порог 135/85'},u:{n:'Пульс',s:['Пульс'],y:[50,110,10],th:[[60,0,'60'],[100,0,'100']],cap:'пунктир: обычные границы 60–100'},g:{n:'Сахар',s:['Натощак','Через 2 ч после еды'],y:[3,11,2],th:[[6.1,0,'6,1'],[7.8,1,'7,8']],cap:'пунктир: свой порог для каждой линии'}};
+const P=[['7 д',7],['1 мес',30],['3 мес',91],['1 год',365],['Всё',1096]],L=26,TOP=12;
+document.querySelectorAll('.chart').forEach(box=>{const wide=box.dataset.wide,BOT=wide?270:200;let W=326,R=296,kind=box.dataset.kind,span=wide?91:30,end=.5,sel=null;const cache=new Set(),hero=box.parentNode.querySelector('.hero');
+box.innerHTML=`<div class="seg kinds">${Object.entries(K).map(([i,x])=>`<button data-k="${i}">${x.n}</button>`).join('')}</div><div class="rng"><b class="r"></b><a>В чат</a></div><div class="lg" style="margin:8px 0 2px"></div><svg class="plot" tabindex="0" role="img" style="height:${BOT+22}px"></svg>${wide?'<svg class="ov" role="img" aria-label="Вся история, окно показывает выбранный период"></svg>':''}<div class="tip"></div><div class="tools"><div class="seg per">${P.map(p=>`<button data-p="${p[1]}">${p[0]}</button>`).join('')}</div>${wide?'<button class="ib" data-z="-1" aria-label="Раньше">‹</button><button class="ib" data-z="1" aria-label="Позже">›</button><button class="ib" data-z="out" aria-label="Мельче">−</button><button class="ib" data-z="in" aria-label="Крупнее">+</button><button class="ib" data-z="now">Сегодня</button>':''}</div><div class="st"></div><h3>По месяцам</h3><p class="note" style="margin:0">Среднее, под ним разница с прошлым месяцем</p><div class="mo"></div><p class="note">${wide?'Числа показательные. Тяните график мышью или двигайте окно на полосе под ним, края окна меняют период.':'Числа показательные. Тяните график в сторону, меняйте масштаб двумя пальцами.'}</p>`;
+const q=s=>box.querySelector(s),svg=q('.plot'),bucket=()=>span<=31?0:span<=120?1:span<=730?7:30,X=d=>L+(d-(end-span))/span*(R-L);
+function agg(){const w=bucket(),rows=db[kind].filter(r=>r.d>=end-span-w*2&&r.d<=end+w);return['a','b'].slice(0,K[kind].s.length).map(j=>{const m=new Map;for(const r of rows)if(r[j]!=null){const key=w?Math.floor(r.d/w):r.d;(m.get(key)||m.set(key,[]).get(key)).push(r[j])}return[...m].map(([key,v])=>({d:w?Math.min(0,(key+.5)*w):key,lo:Math.min(...v),hi:Math.max(...v),v:v.reduce((x,y)=>x+y)/v.length,n:v.length}))})}
+function need(){const w=bucket(),size=[30,90,365,1200][[0,1,7,30].indexOf(w)],miss=[];for(let c=Math.floor(Math.max(FIRST,end-span)/size);c<=Math.floor(Math.min(0,end)/size);c++){const id=[kind,w,c].join();if(!cache.has(id)){miss.push([c*size,(c+1)*size]);if(!cache.has('?'+id)){cache.add('?'+id);setTimeout(()=>{cache.add(id);draw()},450)}}}return miss}
+function draw(){W=svg.clientWidth||326;R=W-30;svg.setAttribute("viewBox",`0 0 ${W} ${BOT+22}`);const k=K[kind],[y0,y1,st]=k.y,Y=v=>BOT-(Math.max(y0,Math.min(y1,v))-y0)/(y1-y0)*(BOT-TOP),miss=need(),hid=d=>miss.some(m=>d>=m[0]&&d<m[1]),A=agg(),w=bucket(),clip='c'+box.dataset.kind+(wide?'w':'');let h=`<clipPath id="${clip}"><rect x="${L}" y="0" width="${R-L}" height="${BOT+4}"/></clipPath>`;
+for(let v=y0;v<=y1;v+=st)h+=`<line x1="${L}" x2="${R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--h-line)"/><text x="${L-5}" y="${Y(v)+4}" text-anchor="end">${v}</text>`;
+for(const[v,j,l]of k.th)h+=`<line x1="${L}" x2="${R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--s${j+1})" stroke-width="1.5" stroke-dasharray="4 4"/><text x="${R+4}" y="${Y(v)+4}">${l}</text>`;
+h+=`<g clip-path="url(#${clip})">`;A.forEach((s,j)=>{const c=`var(--s${j+1})`,runs=[[]];s.sort((x,y)=>x.d-y.d).forEach(p=>hid(p.d)?runs.push([]):runs.at(-1).push(p));for(const u of runs)if(u.length){if(w>1)h+=`<polygon fill="${c}" opacity=".18" points="${u.map(p=>X(p.d)+','+Y(p.hi)).join(' ')} ${[...u].reverse().map(p=>X(p.d)+','+Y(p.lo)).join(' ')}"/>`;h+=`<polyline fill="none" stroke="${c}" stroke-width="2" stroke-linejoin="round" points="${u.map(p=>X(p.d)+','+Y(p.v)).join(' ')}"/>`;if(span<=31)h+=u.map(p=>`<circle cx="${X(p.d)}" cy="${Y(p.v)}" r="4" fill="${c}" stroke="var(--h-bg)" stroke-width="2"/>`).join('')}});
+for(const m of miss){const x=Math.max(L,X(m[0])),z=Math.min(R,X(m[1]));if(z>x)h+=`<rect x="${x}" y="${TOP}" width="${z-x}" height="${BOT-TOP}" fill="var(--h-fill)"/>`+(z-x>70?`<text x="${(x+z)/2}" y="110" text-anchor="middle">Загружаю…</text>`:'')}
+if(sel!=null&&X(sel)>=L&&X(sel)<=R)h+=`<line x1="${X(sel)}" x2="${X(sel)}" y1="${TOP}" y2="${BOT}" stroke="var(--h-mut)"/>`;h+='</g>';
+const o=span>400?{month:'short',year:'numeric'}:{day:'numeric',month:'short'};[0,.5,1].forEach(z=>h+=`<text x="${L+(R-L)*z}" y="${BOT+18}" text-anchor="${['start','middle','end'][z*2]}">${fmt(Math.min(0,end-span*(1-z)+(z?0:.5)),o)}</text>`);svg.innerHTML=h;svg.setAttribute('aria-label',`${k.n}, график за период`);
+box.querySelectorAll('.kinds button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.k==kind));box.querySelectorAll('.per button').forEach(b=>b.setAttribute('aria-pressed',Math.abs(b.dataset.p-span)<1));
+q('.r').textContent=fmt(Math.max(FIRST,end-span+.5),{day:'numeric',month:'short',year:'numeric'})+' – '+fmt(Math.min(0,end),{day:'numeric',month:'short',year:'numeric'});q('.lg').innerHTML=k.s.map((s,j)=>`<span><i style="background:var(--s${j+1})"></i>${s}</span>`).join('');
+let tip=k.cap+(w>1?`. Линия — среднее за ${w==7?'неделю':'месяц'}, полоса — от минимума до максимума`:'');if(sel!=null){const near=A.map((s,j)=>[k.s[j],s.reduce((x,p)=>!x||Math.abs(p.d-sel)<Math.abs(x.d-sel)?p:x,null)]).filter(x=>x[1]&&Math.abs(x[1].d-sel)<=Math.max(w,1,span*.04));if(near.length)tip=near.map(([s,p])=>`${s}: ${ru(+p.v.toFixed(kind=='g'?1:0))} (${fmt(p.d,{day:'numeric',month:'short'})})`).join(' · ')}q('.tip').textContent=tip;
+const rows=db[kind].filter(r=>r.d>=end-span&&r.d<=end),col=j=>rows.map(r=>r[j]).filter(v=>v!=null).sort((x,y)=>x-y),av=v=>v.length?v.reduce((x,y)=>x+y)/v.length:NaN,F=v=>isNaN(v)?'—':ru(+v.toFixed(kind=='g'?1:0)),a=col('a'),b=col('b'),row=(n,v)=>`<div class="row"><div>${n}</div><div>${v}</div></div>`;
+over();hero.children[0].textContent=kind=='p'?`В среднем ${F(av(a))}/${F(av(b))}`:kind=='g'?`Натощак в среднем ${F(av(a))}`:`Пульс в среднем ${F(av(a))}`;hero.children[1].textContent=k.n+' за период на графике';
+q('.st').innerHTML=kind=='p'?row('Мин. и макс. верхнее',F(a[0])+' и '+F(a.at(-1)))+row('140/90 и выше',rows.filter(r=>r.a>=140||r.b>=90).length+' из '+rows.length):kind=='g'?row('Натощак 6,1 и выше',a.filter(v=>v>=6.1).length+' из '+a.length)+row('После еды в среднем',F(av(b)))+row('После еды 7,8 и выше',b.filter(v=>v>=7.8).length+' из '+b.length):row('Мин. и макс.',F(a[0])+' и '+F(a.at(-1)))}
+const ov=q('.ov'),OX=d=>(d-FIRST)/-FIRST*(ov.clientWidth-16)+8;
+function over(){if(!ov||!ov.clientWidth)return;const w=ov.clientWidth,[y0,y1]=K[kind].y,m=new Map;for(const x of db[kind])if(x.a!=null){const c=Math.floor(x.d/15);(m.get(c)||m.set(c,[]).get(c)).push(x.a)}const a=OX(Math.max(FIRST,end-span)),b=OX(Math.min(0,end));ov.setAttribute('viewBox',`0 0 ${w} 52`);
+ov.innerHTML=`<rect x="8" y="2" width="${w-16}" height="48" rx="8" fill="var(--h-fill)"/><polyline fill="none" stroke="var(--h-mut)" stroke-width="1.5" points="${[...m].map(([c,v])=>OX(Math.min(0,Math.max(FIRST,c*15+7)))+','+(46-(v.reduce((x,y)=>x+y)/v.length-y0)/(y1-y0)*40)).join(' ')}"/><rect x="${a}" y="2" width="${Math.max(4,b-a)}" height="48" rx="6" fill="var(--h-at)" fill-opacity=".16" stroke="var(--h-at)" stroke-width="1.5"/>`+[a,b].map(x=>`<rect x="${x-4}" y="15" width="8" height="22" rx="4" fill="var(--h-at)" style="cursor:ew-resize"/>`).join('')}
+if(ov){let g=null;const at=e=>FIRST+(e.clientX-ov.getBoundingClientRect().left-8)/(ov.clientWidth-16)*-FIRST;ov.onpointerdown=e=>{ov.setPointerCapture(e.pointerId);const d=at(e),t=12/(ov.clientWidth-16)*-FIRST,s=end-span;g=Math.abs(d-s)<t&&d<s+span/2?'l':Math.abs(d-end)<t?'r':'m';if(g=='m'&&(d<s||d>end)){end=d+span/2;fix()}g={g,d,s:end-span,e:end}};
+ov.onpointermove=e=>{if(!g)return;const k=at(e)-g.d;if(g.g=='l')span=Math.min(1096,Math.max(3,g.e-g.s-k));else if(g.g=='r'){end=Math.min(.5,Math.max(g.s+3,g.e+k));span=end-g.s}else end=g.e+k;sel=null;fix()};ov.onpointerup=ov.onpointercancel=()=>g=null;
+box.querySelectorAll('[data-z]').forEach(b=>b.onclick=()=>{const z=b.dataset.z;if(z=='in')zoom(.6,.5);else if(z=='out')zoom(1/.6,.5);else if(z=='now')end=.5;else end+=z*span*.8;sel=null;fix()});svg.onpointerleave=()=>{sel=null;paint()}}
+new ResizeObserver(()=>paint()).observe(svg);
+let shown=wide?6:4;
+function months(){const g=new Map,big=x=>kind=='p'?x.a>=140||x.b>=90:kind=='g'?x.a>=6.1||x.b>=7.8:false;for(const x of db[kind]){const D=new Date(T0+Math.floor(x.d)*DAY),i=D.getUTCFullYear()*12+D.getUTCMonth();(g.get(i)||g.set(i,{i,a:[],b:[],n:0,o:0}).get(i));const m=g.get(i);m.n++;if(big(x))m.o++;if(x.a!=null)m.a.push(x.a);if(x.b!=null)m.b.push(x.b)}
+const L=[...g.values()].sort((x,y)=>y.i-x.i),k=kind=='g'?1:0,av=v=>v.length?+(v.reduce((x,y)=>x+y)/v.length).toFixed(k):null,few=v=>v.length<5?null:av(v),sg=(x,y)=>x==null||y==null?'—':x==y?'0':(x>y?'+':'−')+ru(+Math.abs(x-y).toFixed(k)),two=K[kind].s.length>1;
+q('.mo').innerHTML=L.slice(0,shown).map((m,z)=>{const p=L[z+1],a=av(m.a),b=av(m.b),n=new Intl.DateTimeFormat('ru-RU',{timeZone:'UTC',month:'long',year:'numeric'}).format(Date.UTC(Math.floor(m.i/12),m.i%12,1)).replace(' г.','');const sep=kind=='g'?' · ':'/',v=x=>x==null?'—':ru(x);
+return`<button class="row" data-m="${m.i}"><span>${n[0].toUpperCase()+n.slice(1)}${z?'':', идёт'}<small>замеров ${m.n}${kind=='u'?'':', выше нормы '+m.o}</small></span><span>${v(a)}${two?sep+v(b):''}<small>${p?sg(few(m.a),few(p.a))+(two?sep+sg(few(m.b),few(p.b)):''):'первый месяц'}</small></span></button>`}).join('')+(L.length>shown?'<button class="more">Показать ещё</button>':'')+(kind=='g'?'<p class="note">Первое число — натощак, второе — через 2 часа после еды.</p>':'')}
+q('.mo').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(!b.dataset.m){shown+=12;return months()}const i=+b.dataset.m,y=Math.floor(i/12),a=(Date.UTC(y,i%12,1)-T0)/DAY,z=Math.min(1,(Date.UTC(y,i%12+1,1)-T0)/DAY);span=z-a;end=z-.5;sel=null;fix();q('.kinds').scrollIntoView({block:'nearest'})};
+let raf;const paint=()=>{cancelAnimationFrame(raf);raf=requestAnimationFrame(draw)},fix=()=>{span=Math.max(3,Math.min(1096,span));end=Math.min(.5,Math.max(FIRST+span-.5,end));paint()},zoom=(z,x)=>{const at=end-span*(1-x),s=Math.max(3,Math.min(1096,span*z));end=at+s*(1-x);span=s;fix()};
+const pt=new Map,pos=x=>{const b=svg.getBoundingClientRect();return((x-b.left)/b.width*W-L)/(R-L)};let moved=0;
+svg.onpointerdown=e=>{svg.setPointerCapture(e.pointerId);pt.set(e.pointerId,e.clientX);moved=pt.size>1?99:0};
+svg.onpointermove=e=>{if(!pt.has(e.pointerId)){if(e.pointerType=='mouse'){sel=end-span*(1-pos(e.clientX));paint()}return}const old=[...pt.values()];pt.set(e.pointerId,e.clientX);const now=[...pt.values()];if(now.length==1){moved+=Math.abs(now[0]-old[0]);end-=(pos(now[0])-pos(old[0]))*span;if(moved>5)sel=null;fix()}else{const d0=Math.abs(pos(old[0])-pos(old[1])),d1=Math.abs(pos(now[0])-pos(now[1]));const m0=(pos(old[0])+pos(old[1]))/2,m1=(pos(now[0])+pos(now[1]))/2;end-=(m1-m0)*span;zoom(Math.max(d0,.03)/Math.max(d1,.03),m1)}};
+svg.onpointerup=e=>{if(pt.delete(e.pointerId)&&moved<5){sel=end-span*(1-pos(e.clientX));paint()}};svg.onpointercancel=e=>pt.delete(e.pointerId);
+svg.addEventListener('wheel',e=>{if(e.ctrlKey){e.preventDefault();zoom(Math.exp(e.deltaY*.004),pos(e.clientX))}else if(e.shiftKey||Math.abs(e.deltaX)>Math.abs(e.deltaY)){e.preventDefault();end+=(e.deltaX||e.deltaY)/(R-L)*span;fix()}},{passive:false});
+svg.onkeydown=e=>{const z={ArrowLeft:()=>end-=span/4,ArrowRight:()=>end+=span/4,'+':()=>zoom(.7,1),'=':()=>zoom(.7,1),'-':()=>zoom(1.4,1)}[e.key];if(z){e.preventDefault();z();fix()}};
+q('.per').onclick=e=>{const p=e.target.dataset.p;if(p){span=+p;end=Math.min(.5,end);sel=null;fix()}};q('.kinds').onclick=e=>{const v=e.target.dataset.k;if(v){kind=v;sel=null;draw();months()}};
+box.view=()=>({span,end,loaded:[...cache].filter(x=>x[0]!='?').length});draw();months()});
+</script></body></html>

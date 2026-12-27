@@ -48,3 +48,10 @@
   text-transform: none;
   color: var(--kb-muted);
 }
+
+.profile-note {
+  margin: 0;
+  padding: 4px 20px 8px;
+  font-size: 14px;
+  color: var(--kb-muted);
+}

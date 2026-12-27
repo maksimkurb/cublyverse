@@ -47,6 +47,16 @@ export const SCOPE_OPTIONS: ScopeOption[] = [
     label: "Предложения в «Покушать»",
     description: "Предлагать изменения; применяются после подтверждения в приложении",
   },
+  {
+    value: "health:read",
+    label: "Чтение дневника здоровья",
+    description: "Смотреть ваши замеры и сводку. Это медицинские данные",
+  },
+  {
+    value: "health:write",
+    label: "Изменение дневника здоровья",
+    description: "Записывать, исправлять и удалять ваши замеры",
+  },
 ];
 
 /** Lifetimes the create dialog offers; `""` means no expiry. */

@@ -49,8 +49,9 @@ export interface paths {
         head?: never;
         /**
          * Update the current user's settings
-         * @description Updates the settings a user may change themselves. Only the delivery
-         *     mode of reminders is editable so far.
+         * @description Updates the settings a user may change themselves: the delivery mode of
+         *     reminders and the sections hidden from the menu. A missing field keeps
+         *     its value.
          *
          *     A request authenticated with the browser cookie must send
          *     `Content-Type: application/json`. Together with `SameSite=Lax` this
@@ -365,6 +366,295 @@ export interface paths {
          *     `Content-Type: application/json` even though there is no body.
          */
         delete: operations["revokeConnection"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/health-diary/diaries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the diaries the user can read
+         * @description Returns the user's own diary first, then the diaries opened to them, each
+         *     with its goal and the hint about the last seven days. A diary of somebody
+         *     else never carries the birth date, the height or the risk mark.
+         */
+        get: operations["listHealthDiaries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/health-diary/diaries/{owner_id}/readings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Owner of the diary (user UUID). An unknown and a closed diary both answer `404`. */
+                owner_id: components["parameters"]["HealthOwnerID"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List readings of a diary
+         * @description Returns readings newest first, each with its assessment. `from` is inclusive,
+         *     `to` is exclusive. `next_cursor` continues the list with the same filters.
+         */
+        get: operations["listHealthReadings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/health-diary/diaries/{owner_id}/series": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Owner of the diary (user UUID). An unknown and a closed diary both answer `404`. */
+                owner_id: components["parameters"]["HealthOwnerID"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Points of a chart
+         * @description Returns the readings of one metric, one point per reading or per calendar
+         *     day, week (from Monday) or month in the given time zone. A bucket holds the
+         *     average, the minimum and the maximum, so an average does not hide a high
+         *     reading. The thresholds to draw come with the points: a client keeps none.
+         *
+         *     Ask for whole buckets: a period that cuts a bucket returns a part of it.
+         */
+        get: operations["getHealthSeries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/health-diary/diaries/{owner_id}/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Owner of the diary (user UUID). An unknown and a closed diary both answer `404`. */
+                owner_id: components["parameters"]["HealthOwnerID"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Summary of a period
+         * @description Average, median, minimum and maximum of one metric with counters of high
+         *     readings. The blood pressure also gets the distribution of the upper value
+         *     and, like the pulse, averages by the time of day in the given time zone.
+         */
+        get: operations["getHealthSummary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/health-diary/diaries/{owner_id}/access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Owner of the diary (user UUID). An unknown and a closed diary both answer `404`. */
+                owner_id: components["parameters"]["HealthOwnerID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Give up access to a diary
+         * @description The reader removes a diary of somebody else from their list. Only its owner
+         *     can open it again.
+         */
+        delete: operations["leaveHealthDiary"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/health-diary/readings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add a reading to the own diary
+         * @description Writes to the diary of the caller: there is no way to name another one.
+         *     Without `measured_at` the reading gets the current time; a time more than
+         *     five minutes ahead is rejected. Repeating a request with the same `client_id`
+         *     returns the reading that is already stored.
+         */
+        post: operations["createHealthReading"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/health-diary/readings/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Reading id (UUID). A malformed id is reported as `404`. */
+                id: components["parameters"]["HealthReadingID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Correct a reading of the own diary
+         * @description Replaces the values of a reading. Its kind stays; without `measured_at` its
+         *     time stays too. A reading of another diary answers `404` even to its reader.
+         */
+        put: operations["replaceHealthReading"];
+        post?: never;
+        /**
+         * Delete a reading of the own diary
+         * @description A reading of another diary answers `404` even to its reader.
+         */
+        delete: operations["deleteHealthReading"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/health-diary/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Own parameters that affect the norms
+         * @description The parameters of the caller. Only the owner sees them.
+         */
+        get: operations["getHealthProfile"];
+        /**
+         * Save the own parameters
+         * @description Replaces the birth date, the height and the risk mark; a missing field clears
+         *     the value. The weight is a reading, not a parameter.
+         */
+        put: operations["updateHealthProfile"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/health-diary/shares": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Who can read the own diary
+         * @description People the caller opened their diary to.
+         */
+        get: operations["listHealthViewers"];
+        /**
+         * Choose who can read the own diary
+         * @description Replaces the list of readers. A reader sees the readings, charts,
+         *     assessments and the goal, and can change nothing. The bot tells new readers
+         *     that a diary was opened to them, without any values.
+         */
+        put: operations["shareHealthDiary"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/health-diary/people": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * People a diary can be opened to
+         * @description Users who have signed in at least once, except the caller, filtered by name
+         *     or e-mail. The list is capped at 50 rows.
+         */
+        get: operations["listHealthPeople"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/health-diary/norms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Norms the assessments use
+         * @description Reference tables for the «О нормах» page with their sources and limits.
+         */
+        get: operations["getHealthNorms"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/health-diary/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send the own readings to the chat as a file
+         * @description Builds an XLSX or JSON file with the readings of the caller and sends it to
+         *     their private chat with the bot, following the delivery mode. The file has no
+         *     birth date, height or risk mark, and its caption names only the period.
+         *     Nothing is stored on the server.
+         */
+        post: operations["exportHealthDiary"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -3920,13 +4210,16 @@ export interface components {
          *       the user's food spaces through the MCP endpoint `/mcp`.
          *     * `food:propose` — propose changes to them; a person confirms each
          *       proposal in the WebApp.
+         *     * `health:read` — read the user's own health diary (medical data)
+         *       through the MCP endpoint `/mcp`.
+         *     * `health:write` — add, change and delete readings in it.
          *
          *     The registry is extensible: new operations document the scope they
          *     require.
          * @example reminders:write
          * @enum {string}
          */
-        APITokenScope: "profile:read" | "reminders:read" | "reminders:write" | "craft:read" | "craft:write" | "food:read" | "food:propose";
+        APITokenScope: "profile:read" | "reminders:read" | "reminders:write" | "craft:read" | "craft:write" | "food:read" | "food:propose" | "health:read" | "health:write";
         /**
          * @description One OAuth authorization: an application the user allowed to use MCP on
          *     their behalf.
@@ -4099,6 +4392,12 @@ export interface components {
             display_name?: string | null;
             delivery_mode: components["schemas"]["DeliveryMode"];
             /**
+             * @description Sections the user hid from their menu. Everything else is visible,
+             *     so a new section appears for everybody. Hiding deletes nothing: the
+             *     data, reminders and direct links keep working.
+             */
+            disabled_modules: components["schemas"]["Module"][];
+            /**
              * Format: date-time
              * @description When the user row was created.
              * @example 2026-01-15T09:30:00Z
@@ -4165,10 +4464,18 @@ export interface components {
          * @enum {string}
          */
         DeliveryMode: "telegram" | "matrix" | "telegram_then_matrix" | "all";
-        /** @description Settings a user may change themselves. */
+        /** @description Settings a user may change themselves. A missing field keeps its value. */
         UpdateMeRequest: {
-            delivery_mode: components["schemas"]["DeliveryMode"];
+            delivery_mode?: components["schemas"]["DeliveryMode"];
+            /** @description The full new list of hidden sections; an empty one shows all of them. */
+            disabled_modules?: components["schemas"]["Module"][];
         };
+        /**
+         * @description A section of the WebApp a user can hide from the menu.
+         * @example craft
+         * @enum {string}
+         */
+        Module: "reminders" | "craft" | "food" | "health";
         /** @description Raw payload of the Telegram Mini App. */
         TelegramInitData: {
             /**
@@ -7732,6 +8039,555 @@ export interface components {
              */
             qty: number;
         };
+        /**
+         * @description Kind of a reading. The pulse is a part of a blood pressure reading.
+         * @example pressure
+         * @enum {string}
+         */
+        HealthKind: "pressure" | "glucose" | "weight";
+        /**
+         * @description What a chart or a summary shows.
+         * @example pressure
+         * @enum {string}
+         */
+        HealthMetric: "pressure" | "pulse" | "glucose" | "weight";
+        /**
+         * @description One point per reading, calendar day, week from Monday or month.
+         * @example day
+         * @enum {string}
+         */
+        HealthBucket: "raw" | "day" | "week" | "month";
+        /**
+         * @description When the blood sugar was measured: after 8 hours without food, 2 hours
+         *     after a meal, or at another time. The norm depends on it.
+         * @example fasting
+         * @enum {string}
+         */
+        HealthGlucoseWhen: "fasting" | "after_meal" | "other";
+        /**
+         * @description How a reading relates to the norms. It is computed on reading, never
+         *     stored, and is not a diagnosis.
+         */
+        HealthAssessment: {
+            /**
+             * @description `none` means not assessed: no birth date, an age under 18, or blood
+             *     sugar measured at another time. `elevated` is above the home
+             *     threshold or the personal goal but below 140/90.
+             * @example raised
+             * @enum {string}
+             */
+            level: "none" | "ok" | "low" | "elevated" | "raised" | "high" | "urgent";
+            /**
+             * @description Short name of the assessment in Russian; empty when there is none.
+             * @example Повышено
+             */
+            title: string;
+            /**
+             * @description What it means and what to do, in Russian.
+             * @example Выше нормы ВОЗ 140/90.
+             */
+            text: string;
+            /**
+             * @description Who set the threshold; empty when nothing was compared.
+             * @example ВОЗ
+             */
+            source: string;
+        };
+        /** @description One reading. Only the fields of its kind are present. */
+        HealthReading: {
+            /**
+             * @description Reading id (UUID).
+             * @example 9c3e2c50-7dbf-4c31-9e4d-90af213c4d5e
+             */
+            id: string;
+            kind: components["schemas"]["HealthKind"];
+            /**
+             * Format: date-time
+             * @description When it was measured.
+             * @example 2026-12-27T14:32:00+03:00
+             */
+            measured_at: string;
+            /**
+             * @description Upper blood pressure, mmHg.
+             * @example 134
+             */
+            systolic?: number;
+            /**
+             * @description Lower blood pressure, mmHg.
+             * @example 84
+             */
+            diastolic?: number;
+            /**
+             * @description Pulse, beats per minute.
+             * @example 72
+             */
+            pulse?: number;
+            /**
+             * @description A calm remark in Russian when the pulse is outside 60–100.
+             * @example Пульс ниже 60. У тренированных людей так бывает в норме.
+             */
+            pulse_note?: string;
+            /**
+             * Format: double
+             * @description Blood sugar, mmol/l.
+             * @example 5.6
+             */
+            glucose?: number;
+            glucose_when?: components["schemas"]["HealthGlucoseWhen"];
+            /**
+             * Format: double
+             * @description Weight, kg.
+             * @example 78.4
+             */
+            weight_kg?: number;
+            /**
+             * @description Free text of the owner.
+             * @example После прогулки
+             */
+            note: string;
+            assessment: components["schemas"]["HealthAssessment"];
+        };
+        /**
+         * @description A reading to store. Blood pressure needs `systolic` and `diastolic`,
+         *     blood sugar needs `glucose` and `glucose_when`, weight needs
+         *     `weight_kg`; fields of another kind are rejected.
+         */
+        HealthReadingInput: {
+            /**
+             * @description UUID chosen by the client; a repeat returns the stored reading. Ignored when correcting.
+             * @example 1d0e6b9a-3c55-4d3e-8a57-0f6a1b2c3d4e
+             */
+            client_id?: string;
+            kind: components["schemas"]["HealthKind"];
+            /**
+             * Format: date-time
+             * @description When it was measured; the current time by default.
+             * @example 2026-12-27T14:32:00+03:00
+             */
+            measured_at?: string;
+            /**
+             * @description Upper blood pressure, 50–300 mmHg.
+             * @example 134
+             */
+            systolic?: number;
+            /**
+             * @description Lower blood pressure, 30–200 mmHg, below the upper one.
+             * @example 84
+             */
+            diastolic?: number;
+            /**
+             * @description Pulse, 30–250 beats per minute; optional.
+             * @example 72
+             */
+            pulse?: number;
+            /**
+             * Format: double
+             * @description Blood sugar, 1–40 mmol/l.
+             * @example 5.6
+             */
+            glucose?: number;
+            glucose_when?: components["schemas"]["HealthGlucoseWhen"];
+            /**
+             * Format: double
+             * @description Weight, 20–400 kg.
+             * @example 78.4
+             */
+            weight_kg?: number;
+            /**
+             * @description Free text, up to 200 characters.
+             * @example После прогулки
+             */
+            note?: string;
+        };
+        /** @description A page of readings, newest first. */
+        HealthReadingPage: {
+            /** @description The readings. */
+            items: components["schemas"]["HealthReading"][];
+            /**
+             * @description Pass it as `cursor` to get the next page; missing on the last one.
+             * @example eyJhdCI6
+             */
+            next_cursor?: string;
+        };
+        /** @description The blood pressure to stay below. */
+        HealthGoal: {
+            /**
+             * @description Upper blood pressure, mmHg.
+             * @example 140
+             */
+            systolic: number;
+            /**
+             * @description Lower blood pressure, mmHg.
+             * @example 90
+             */
+            diastolic: number;
+        };
+        /** @description A diary the caller can read. */
+        HealthDiary: {
+            /**
+             * @description Owner of the diary (user UUID).
+             * @example 6f1c0a3e-5b9d-4a1f-9c2b-7e8d0f1a2b3c
+             */
+            owner_id: string;
+            /**
+             * @description Name of the owner.
+             * @example Иван Петров
+             */
+            display_name: string;
+            /**
+             * @description Picture of the owner.
+             * @example https://www.gravatar.com/avatar/abc?s=96&d=identicon
+             */
+            avatar_url: string;
+            /**
+             * @description Whether it is the caller's own diary, the only one they can change.
+             * @example true
+             */
+            mine: boolean;
+            /**
+             * @description Whether today's readings are compared with the norms (the owner is an adult with a birth date).
+             * @example true
+             */
+            assessed: boolean;
+            goal?: components["schemas"]["HealthGoal"];
+            /**
+             * @description Advice in Russian drawn from the last seven days; missing when there is none.
+             * @example За последние 7 дней давление было 140/90 или выше в 2 разных дня. Покажите записи врачу.
+             */
+            hint?: string;
+            latest?: components["schemas"]["HealthReading"];
+        };
+        /** @description Values of one line of a chart. */
+        HealthStat: {
+            /**
+             * Format: double
+             * @description Average.
+             * @example 134.2
+             */
+            avg: number;
+            /**
+             * Format: double
+             * @description Minimum.
+             * @example 121
+             */
+            min: number;
+            /**
+             * Format: double
+             * @description Maximum.
+             * @example 152
+             */
+            max: number;
+            /**
+             * @description Number of readings.
+             * @example 14
+             */
+            count: number;
+            /**
+             * @description How many of them are above the norm; 0 when readings are not assessed.
+             * @example 3
+             */
+            above: number;
+        };
+        /** @description One reading or one bucket. */
+        HealthPoint: {
+            /**
+             * Format: date-time
+             * @description Time of the reading or the start of the bucket.
+             * @example 2026-12-01T00:00:00+03:00
+             */
+            at: string;
+            /**
+             * @description Number of readings in the point.
+             * @example 14
+             */
+            count: number;
+            /**
+             * @description How many of them are above the norm.
+             * @example 3
+             */
+            above: number;
+            /**
+             * @description Values by line: `systolic` and `diastolic`, `pulse`, `weight`, or
+             *     `fasting`, `after_meal` and `other` for the blood sugar.
+             */
+            values: {
+                [key: string]: components["schemas"]["HealthStat"];
+            };
+            reading?: components["schemas"]["HealthReading"];
+        };
+        /** @description A dashed line of a chart. */
+        HealthThreshold: {
+            /**
+             * @description Key of the line in `values` it belongs to.
+             * @example systolic
+             */
+            line: string;
+            /**
+             * Format: double
+             * @description Where to draw it.
+             * @example 135
+             */
+            value: number;
+            /**
+             * @description Caption in Russian.
+             * @example порог 135
+             */
+            label: string;
+        };
+        /** @description Points of one metric over a period. */
+        HealthSeries: {
+            metric: components["schemas"]["HealthMetric"];
+            bucket: components["schemas"]["HealthBucket"];
+            /** @description Points, oldest first; empty buckets are left out. */
+            points: components["schemas"]["HealthPoint"][];
+            /** @description Lines to draw; empty when readings are not assessed. */
+            thresholds: components["schemas"]["HealthThreshold"][];
+            /**
+             * @description Whether readings are compared with the norms.
+             * @example true
+             */
+            assessed: boolean;
+            /**
+             * Format: date-time
+             * @description First reading of the whole diary; missing when there are none.
+             * @example 2025-02-03T08:10:00+03:00
+             */
+            first_at?: string;
+            /**
+             * Format: date-time
+             * @description Last reading of the whole diary; missing when there are none.
+             * @example 2026-12-27T14:32:00+03:00
+             */
+            last_at?: string;
+        };
+        /** @description Statistics of one line. */
+        HealthLineSummary: {
+            /**
+             * @description Key of the line, as in `HealthPoint.values`.
+             * @example systolic
+             */
+            line: string;
+            /**
+             * @description Number of readings.
+             * @example 42
+             */
+            count: number;
+            /**
+             * Format: double
+             * @description Arithmetic mean.
+             * @example 134.2
+             */
+            average: number;
+            /**
+             * Format: double
+             * @description Median.
+             * @example 133
+             */
+            median: number;
+            /**
+             * Format: double
+             * @description Minimum.
+             * @example 112
+             */
+            min: number;
+            /**
+             * Format: double
+             * @description Maximum.
+             * @example 168
+             */
+            max: number;
+            /**
+             * Format: double
+             * @description Mean without the 5% highest and lowest readings; present from 20 readings.
+             * @example 133.6
+             */
+            trimmed?: number;
+        };
+        /** @description How many readings fall under a condition. */
+        HealthCounter: {
+            /**
+             * @description The condition in Russian.
+             * @example 140/90 и выше
+             */
+            label: string;
+            /**
+             * @description Number of readings.
+             * @example 7
+             */
+            count: number;
+        };
+        /** @description Summary of one metric over a period. */
+        HealthSummary: {
+            metric: components["schemas"]["HealthMetric"];
+            /**
+             * @description Number of readings.
+             * @example 42
+             */
+            count: number;
+            /** @description Statistics by line; a line without readings is left out. */
+            lines: components["schemas"]["HealthLineSummary"][];
+            /** @description Counters of high readings; empty when readings are not assessed. */
+            counters: components["schemas"]["HealthCounter"][];
+            /** @description Distribution of the upper blood pressure; empty for other metrics. */
+            histogram: components["schemas"]["HealthCounter"][];
+            /**
+             * @description Averages of the blood pressure or the pulse in the morning, by day
+             *     and in the evening; parts without readings are left out.
+             */
+            day_parts: components["schemas"]["HealthDayPart"][];
+        };
+        /** @description Averages of a part of the day. */
+        HealthDayPart: {
+            /**
+             * @description Name with its hours in Russian.
+             * @example Утро, до 12
+             */
+            label: string;
+            /**
+             * @description Number of readings.
+             * @example 21
+             */
+            count: number;
+            /** @description Average by line, as in `HealthPoint.values`. */
+            averages: {
+                [key: string]: number;
+            };
+        };
+        /** @description Parameters of the owner; nobody else sees them. */
+        HealthProfile: {
+            /**
+             * Format: date
+             * @description Birth date; missing until it is given.
+             * @example 1961-04-12
+             */
+            birth_date?: string;
+            /**
+             * @description Full years today.
+             * @example 65
+             */
+            age?: number;
+            /**
+             * Format: double
+             * @description Height, cm.
+             * @example 172
+             */
+            height_cm?: number;
+            /**
+             * @description A doctor named a heart, vessel or kidney disease, diabetes or a high risk; lowers the goal to 130/80.
+             * @example false
+             */
+            high_risk: boolean;
+            /**
+             * @description Whether readings are compared with the norms.
+             * @example true
+             */
+            assessed: boolean;
+            goal: components["schemas"]["HealthGoal"];
+            /**
+             * Format: double
+             * @description The last weight reading.
+             * @example 78.4
+             */
+            weight_kg?: number;
+            /**
+             * Format: double
+             * @description Body mass index; needs the height and a weight reading.
+             * @example 26.5
+             */
+            bmi?: number;
+            /**
+             * @description What the index means, in Russian; only for adults.
+             * @example Избыточный вес
+             */
+            bmi_text?: string;
+        };
+        /** @description Parameters to save. A missing birth date or height clears it. */
+        HealthProfileInput: {
+            /**
+             * Format: date
+             * @description Birth date.
+             * @example 1961-04-12
+             */
+            birth_date?: string;
+            /**
+             * Format: double
+             * @description Height, 50–250 cm.
+             * @example 172
+             */
+            height_cm?: number;
+            /**
+             * @description See `HealthProfile.high_risk`.
+             * @example false
+             */
+            high_risk: boolean;
+        };
+        /** @description The new full list of readers. */
+        HealthShareInput: {
+            /** @description User UUIDs; an empty list closes the diary for everybody. */
+            user_ids: string[];
+        };
+        /** @description One reference table. */
+        HealthNorm: {
+            /**
+             * @description What is measured, in Russian.
+             * @example Давление, мм рт. ст.
+             */
+            title: string;
+            /** @description Ranges with their names. */
+            rows: {
+                /**
+                 * @description The range.
+                 * @example 140/90 и выше
+                 */
+                range: string;
+                /**
+                 * @description Its name in Russian.
+                 * @example Повышено
+                 */
+                title: string;
+            }[];
+            /**
+             * @description Limits of the table in Russian.
+             * @example Норма не меняется с возрастом и весом.
+             */
+            note: string;
+            /**
+             * @description Who set the thresholds.
+             * @example ВОЗ
+             */
+            source: string;
+            /**
+             * @description Where to read about them.
+             * @example https://www.who.int/news-room/fact-sheets/detail/hypertension
+             */
+            source_url: string;
+        };
+        /** @description What to send. */
+        HealthExportInput: {
+            /**
+             * @description Type of the file.
+             * @example xlsx
+             * @enum {string}
+             */
+            format: "xlsx" | "json";
+            /**
+             * Format: date
+             * @description First day of the period.
+             * @example 2026-12-01
+             */
+            from: string;
+            /**
+             * Format: date
+             * @description Last day of the period, inclusive.
+             * @example 2026-12-31
+             */
+            to: string;
+            /**
+             * @description IANA time zone of the days and of the times in the file.
+             * @example Europe/Moscow
+             */
+            timezone: string;
+        };
     };
     responses: {
         /** @description Error response. */
@@ -7799,6 +8655,26 @@ export interface components {
          *     reminder that does not exist.
          */
         ReminderID: string;
+        /** @description Owner of the diary (user UUID). An unknown and a closed diary both answer `404`. */
+        HealthOwnerID: string;
+        /** @description Reading id (UUID). A malformed id is reported as `404`. */
+        HealthReadingID: string;
+        /** @description IANA time zone that sets the borders of days, weeks and months. */
+        HealthTimezone: string;
+        /** @description Start of the period, inclusive. Without it the period starts at the first reading. */
+        HealthFrom: string;
+        /** @description End of the period, exclusive. Without it the period ends at the last reading. */
+        HealthTo: string;
+        /** @description `next_cursor` of the page before. */
+        HealthCursor: string;
+        /** @description Case-insensitive substring of the display name or e-mail. */
+        HealthPeopleQuery: string;
+        /** @description Only readings of this kind. */
+        HealthReadingKindFilter: components["schemas"]["HealthKind"];
+        /** @description What to show. */
+        HealthMetricParam: components["schemas"]["HealthMetric"];
+        /** @description How readings are grouped into points. */
+        HealthBucketParam: components["schemas"]["HealthBucket"];
         /**
          * @description To-do list id (UUID). A malformed id is reported as `404`, exactly like a
          *     list that does not exist or is not shared with the caller.
@@ -7913,7 +8789,7 @@ export interface operations {
                     "application/json": components["schemas"]["Me"];
                 };
             };
-            /** @description The payload is invalid, for example an unknown delivery mode. */
+            /** @description The payload is invalid, for example an unknown delivery mode or section. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -8383,6 +9259,508 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    listHealthDiaries: {
+        parameters: {
+            query: {
+                /** @description IANA time zone that sets the borders of days, weeks and months. */
+                timezone: components["parameters"]["HealthTimezone"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The diaries. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HealthDiary"][];
+                };
+            };
+            /** @description The time zone is unknown. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    listHealthReadings: {
+        parameters: {
+            query?: {
+                /** @description Only readings of this kind. */
+                kind?: components["parameters"]["HealthReadingKindFilter"];
+                /** @description Start of the period, inclusive. Without it the period starts at the first reading. */
+                from?: components["parameters"]["HealthFrom"];
+                /** @description End of the period, exclusive. Without it the period ends at the last reading. */
+                to?: components["parameters"]["HealthTo"];
+                /** @description `next_cursor` of the page before. */
+                cursor?: components["parameters"]["HealthCursor"];
+            };
+            header?: never;
+            path: {
+                /** @description Owner of the diary (user UUID). An unknown and a closed diary both answer `404`. */
+                owner_id: components["parameters"]["HealthOwnerID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of readings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HealthReadingPage"];
+                };
+            };
+            /** @description The cursor or the period is invalid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getHealthSeries: {
+        parameters: {
+            query: {
+                /** @description What to show. */
+                metric: components["parameters"]["HealthMetricParam"];
+                /** @description How readings are grouped into points. */
+                bucket: components["parameters"]["HealthBucketParam"];
+                /** @description Start of the period, inclusive. Without it the period starts at the first reading. */
+                from?: components["parameters"]["HealthFrom"];
+                /** @description End of the period, exclusive. Without it the period ends at the last reading. */
+                to?: components["parameters"]["HealthTo"];
+                /** @description IANA time zone that sets the borders of days, weeks and months. */
+                timezone: components["parameters"]["HealthTimezone"];
+            };
+            header?: never;
+            path: {
+                /** @description Owner of the diary (user UUID). An unknown and a closed diary both answer `404`. */
+                owner_id: components["parameters"]["HealthOwnerID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The points, oldest first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HealthSeries"];
+                };
+            };
+            /** @description The period or the time zone is invalid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getHealthSummary: {
+        parameters: {
+            query: {
+                /** @description What to show. */
+                metric: components["parameters"]["HealthMetricParam"];
+                /** @description Start of the period, inclusive. Without it the period starts at the first reading. */
+                from?: components["parameters"]["HealthFrom"];
+                /** @description End of the period, exclusive. Without it the period ends at the last reading. */
+                to?: components["parameters"]["HealthTo"];
+                /** @description IANA time zone that sets the borders of days, weeks and months. */
+                timezone: components["parameters"]["HealthTimezone"];
+            };
+            header?: never;
+            path: {
+                /** @description Owner of the diary (user UUID). An unknown and a closed diary both answer `404`. */
+                owner_id: components["parameters"]["HealthOwnerID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The summary. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HealthSummary"];
+                };
+            };
+            /** @description The period is invalid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    leaveHealthDiary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Owner of the diary (user UUID). An unknown and a closed diary both answer `404`. */
+                owner_id: components["parameters"]["HealthOwnerID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The access is removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    createHealthReading: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HealthReadingInput"];
+            };
+        };
+        responses: {
+            /** @description The stored reading with its assessment. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HealthReading"];
+                };
+            };
+            /** @description The reading is incomplete or out of range. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    replaceHealthReading: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Reading id (UUID). A malformed id is reported as `404`. */
+                id: components["parameters"]["HealthReadingID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HealthReadingInput"];
+            };
+        };
+        responses: {
+            /** @description The corrected reading. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HealthReading"];
+                };
+            };
+            /** @description The reading is incomplete or out of range. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    deleteHealthReading: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Reading id (UUID). A malformed id is reported as `404`. */
+                id: components["parameters"]["HealthReadingID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The reading is deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getHealthProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The parameters. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HealthProfile"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    updateHealthProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HealthProfileInput"];
+            };
+        };
+        responses: {
+            /** @description The saved parameters. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HealthProfile"];
+                };
+            };
+            /** @description The birth date or the height is out of range. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    listHealthViewers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The readers. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceCandidate"][];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    shareHealthDiary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HealthShareInput"];
+            };
+        };
+        responses: {
+            /** @description The readers after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceCandidate"][];
+                };
+            };
+            /** @description A user is unknown or there are too many of them. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    listHealthPeople: {
+        parameters: {
+            query?: {
+                /** @description Case-insensitive substring of the display name or e-mail. */
+                query?: components["parameters"]["HealthPeopleQuery"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Users to choose from. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceCandidate"][];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    getHealthNorms: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The tables. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HealthNorm"][];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    exportHealthDiary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HealthExportInput"];
+            };
+        };
+        responses: {
+            /** @description The file is sent. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The period or the time zone is invalid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description There are no readings in the period or no messenger is linked. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The messenger did not accept the file. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
         };
     };
     listTodoLists: {

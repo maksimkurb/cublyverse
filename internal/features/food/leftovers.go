@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/maksimkurb/cublyverse/internal/store/db"
+	"github.com/maksimkurb/cublyverse/internal/workspace"
 )
 
 // Cook-ahead ("варка впрок", U-3-2, DESIGN §2, §4, §6): when a dish is placed
@@ -155,4 +156,112 @@ func placeDinnerCarryoverTx(ctx context.Context, q *db.Queries, ws pgtype.UUID, 
 		return 0, fmt.Errorf("create dinner carryover: %w", err)
 	}
 	return 1, nil
+}
+
+// PutDinnerOnLunch leaves a portion of the dinner for the lunch of the next
+// day («доесть завтра на обед»): the lunch becomes a leftover and the dinner
+// grows by the portions of one day, so "Купить" counts them. Unlike the
+// automatic carryover it is an explicit wish and may cross into the next week.
+//
+// An occupied lunch is 409 plan_changed with that lunch as the entry; passing
+// its version replaces it. A dinner that is already eaten the next day answers
+// unchanged. A cooked dinner keeps its portions: the food is already made.
+func (s *Service) PutDinnerOnLunch(ctx context.Context, userID, workspaceID, day string, version, lunchVersion *int) (PlanEntry, error) {
+	if _, err := s.Space(ctx, userID, workspaceID); err != nil {
+		return PlanEntry{}, err
+	}
+	wid, err := workspace.ParseID(workspaceID)
+	if err != nil {
+		return PlanEntry{}, workspace.ErrNotFound
+	}
+	dayTime, err := parsePlanDay(day)
+	if err != nil {
+		return PlanEntry{}, err
+	}
+	next := dayTime.AddDate(0, 0, 1)
+	by := parseUser(userID)
+	changed, lunchTaken := false, false
+	err = s.st.InTx(ctx, func(q *db.Queries) error {
+		dinner, err := lockEntry(ctx, q, wid, dayTime, MealDinner)
+		if err != nil {
+			return err
+		}
+		if err := checkEntryVersion(dinner, version); err != nil {
+			return err
+		}
+		if dinner.CookMode != CookModeCook || dinner.Status == PlanSkipped || !dinner.RecipeID.Valid {
+			return invalid("Доесть можно только ужин, который готовят.")
+		}
+		leftovers, err := q.ListFoodPlanLeftovers(ctx, db.ListFoodPlanLeftoversParams{WorkspaceID: wid, LeftoverOf: dinner.ID})
+		if err != nil {
+			return fmt.Errorf("list leftovers: %w", err)
+		}
+		lunch, err := lockEntry(ctx, q, wid, next, MealLunch)
+		switch {
+		case errors.Is(err, ErrRowDeleted):
+		case err != nil:
+			return err
+		case lunch.LeftoverOf == dinner.ID:
+			return nil
+		case lunch.Status == PlanCooked:
+			return invalid("Обед следующего дня уже приготовлен.")
+		case lunchVersion == nil || *lunchVersion != int(lunch.Version):
+			lunchTaken = true
+			return errStaleSlot
+		default:
+			if lunch.CookMode == CookModeCook {
+				if _, err := PromoteLeftoversTx(ctx, q, wid, lunch.ID); err != nil {
+					return err
+				}
+			}
+			if _, err := q.DeleteFoodPlanEntry(ctx, db.DeleteFoodPlanEntryParams{WorkspaceID: wid, Day: lunch.Day, Slot: MealLunch}); err != nil {
+				return fmt.Errorf("delete the replaced lunch: %w", err)
+			}
+		}
+		daily := dinner.Servings
+		if n := int32(len(leftovers)); n > 0 && dinner.Servings%(1+n) == 0 {
+			daily = dinner.Servings / (1 + n)
+		}
+		if _, err := q.CreateFoodPlanLeftover(ctx, db.CreateFoodPlanLeftoverParams{
+			WorkspaceID: wid, Day: pgtype.Date{Time: next, Valid: true}, Slot: MealLunch,
+			RecipeID: dinner.RecipeID, TitleSnapshot: dinner.TitleSnapshot,
+			Servings: daily, LeftoverOf: dinner.ID, UpdatedBy: by,
+		}); err != nil {
+			if isUniqueViolation(err) {
+				lunchTaken = true
+				return errStaleSlot
+			}
+			return fmt.Errorf("create the lunch: %w", err)
+		}
+		if dinner.Status == PlanPlanned {
+			if _, err := q.SetFoodPlanEntryServings(ctx, db.SetFoodPlanEntryServingsParams{
+				ID: dinner.ID, Servings: dinner.Servings + daily,
+			}); err != nil {
+				return fmt.Errorf("scale the dinner: %w", err)
+			}
+		}
+		changed = true
+		return nil
+	})
+	if errors.Is(err, errStaleSlot) {
+		conflict := &PlanConflictError{Code: CodePlanChanged}
+		at, slot := dayTime, MealDinner
+		if lunchTaken {
+			at, slot = next, MealLunch
+			conflict.Message = "На обед следующего дня уже стоит другое блюдо."
+		}
+		entry, ferr := s.freshEntry(ctx, wid, at, slot, userID, workspaceID)
+		if ferr != nil {
+			return PlanEntry{}, ferr
+		}
+		conflict.Entry = entry
+		return PlanEntry{}, conflict
+	}
+	if err != nil {
+		return PlanEntry{}, err
+	}
+	if changed {
+		s.notify(ctx, workspaceID, NotifyPlan)
+	}
+	return s.readEntry(ctx, wid, dayTime, MealDinner, userID, workspaceID)
 }

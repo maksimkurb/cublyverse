@@ -3104,6 +3104,42 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{id}/food/plan/{day}/dinner/next-lunch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+                /** @description Calendar day of the dinner (`YYYY-MM-DD`). */
+                day: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Leave a portion of the dinner for the next day's lunch
+         * @description "Доесть завтра на обед": the lunch of the next day becomes a leftover
+         *     of the dinner, and a planned dinner grows by the portions of one day.
+         *     The next day may be in the next week. An occupied lunch is
+         *     `409 plan_changed` with that lunch in `current`; passing its version as
+         *     `lunch_version` replaces it. A stale `version` is `409` with the dinner
+         *     in `current`. A dinner that already goes to that lunch answers
+         *     unchanged. `400` for a dinner that is itself a leftover or was skipped,
+         *     and for a lunch that is already cooked. Session only: a personal access
+         *     token gets `403`.
+         */
+        post: operations["putFoodDinnerOnLunch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspaces/{id}/food/plan/{day}/{slot}/move": {
         parameters: {
             query?: never;
@@ -5663,6 +5699,13 @@ export interface components {
         FoodSlotMark: {
             /** @description Version the client read; when present it must match the stored entry. */
             version?: number;
+        };
+        /** @description Version guards of "доесть завтра на обед". */
+        FoodNextLunch: {
+            /** @description Version of the dinner the client read; when present it must match. */
+            version?: number;
+            /** @description Version of the lunch to replace; without it an occupied lunch is `409`. */
+            lunch_version?: number;
         };
         /** @description Moves a skipped entry to an empty slot of its week or of the next one. */
         FoodPlanMove: {
@@ -12830,6 +12873,51 @@ export interface operations {
                 };
             };
             /** @description The day or slot is invalid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    putFoodDinnerOnLunch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+                /** @description Calendar day of the dinner (`YYYY-MM-DD`). */
+                day: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["FoodNextLunch"];
+            };
+        };
+        responses: {
+            /** @description The dinner after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoodPlanEntry"];
+                };
+            };
+            /** @description The day is invalid or the dinner cannot be left for lunch. */
             400: {
                 headers: {
                     [name: string]: unknown;

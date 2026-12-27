@@ -4,7 +4,7 @@ import type { FoodGenerationJob, FoodMeal, FoodPlanEntry, FoodPlanSummary } from
 import { describeApiError } from "../../api/errors";
 import { useHost } from "../../host/HostContext";
 import { Button, Menu, Notice, Segmented, Sheet, Skeleton, type MenuItem } from "../../ui/controls";
-import { IconBack, IconCalendar, IconCheck, IconClose, IconDice, IconSwap, IconTrash, IconUtensils } from "../../ui/icons";
+import { IconBack, IconCalendar, IconCheck, IconClose, IconDice, IconPlus, IconSwap, IconTrash, IconUtensils } from "../../ui/icons";
 import { HeroButton } from "../../ui/HeroHeader";
 import { DishArt } from "../../ui/kubi/Dish";
 import { FillPips, Kubi } from "../../ui/kubi/Kubi";
@@ -25,6 +25,7 @@ import {
   useFoodPlan,
   useFoodPrefs,
   useGenerateFoodPlan,
+  usePutFoodDinnerOnLunch,
   useReopenFoodPlanSlot,
   useSkipFoodPlanSlot,
   useSwapFoodPlanSlot,
@@ -39,6 +40,7 @@ import { CookedDialog, MoveDialog, RatingDialog, ReplaceSearch } from "./WeekDia
 import { CookScreen } from "./CookScreen";
 import { useOnline } from "./online";
 import {
+  addDaysISO,
   addWeeksISO,
   browserTimeZone,
   currentMonday,
@@ -277,6 +279,7 @@ export function WeekPanel({
   }, [jobQuery.data, activeJobId]);
   const skipSlot = useSkipFoodPlanSlot();
   const reopenSlot = useReopenFoodPlanSlot();
+  const dinnerOnLunch = usePutFoodDinnerOnLunch();
   const clearSlot = useClearFoodPlanSlot();
   const swapSlot = useSwapFoodPlanSlot();
   const [swappingKey, setSwappingKey] = useState<string | null>(null);
@@ -386,6 +389,39 @@ export function WeekPanel({
     }
   }
 
+  // «И на обед следующего дня». An occupied lunch comes back in the conflict,
+  // also when it stands in the next week, which is not loaded here.
+  async function handleNextLunch(entry: FoodPlanEntry, lunch?: FoodPlanEntry) {
+    try {
+      await dinnerOnLunch.mutateAsync({
+        params: { path: { id: workspaceId, day: entry.day } },
+        body: { version: entry.version, ...(lunch ? { lunch_version: lunch.version } : {}) },
+      });
+      host.haptic("success");
+      pushToast(`«${entry.title}»: ${dayHeading(addDaysISO(entry.day, 1))}, обед.`);
+    } catch (cause) {
+      const current = asFoodConflict(cause)?.current;
+      if (!lunch && current?.slot === "lunch") {
+        if (await host.showConfirm(`На обед уже стоит «${current.title}». Заменить?`)) {
+          await handleNextLunch(entry, current);
+        }
+        return;
+      }
+      host.haptic("error");
+      await host.showAlert(conflictMessage(cause) ?? `Не удалось поставить на обед: ${describeApiError(cause)}`);
+    }
+  }
+
+  /** The item for a dinner that is cooked and not eaten the next day yet. */
+  function nextLunchItems(entry: FoodPlanEntry): MenuItem[] {
+    const next = addDaysISO(entry.day, 1);
+    const cooks = entry.slot === "dinner" && entry.cook_mode === "cook" && Boolean(entry.recipe_id);
+    if (!cooks || entries.some((other) => other.leftover_of === entry.id && other.day === next && other.slot === "lunch")) {
+      return [];
+    }
+    return [{ label: "И на обед следующего дня", icon: <IconPlus size={16} />, disabled: !online, onSelect: () => void handleNextLunch(entry) }];
+  }
+
   async function handleClear(entry: FoodPlanEntry) {
     if (!(await host.showConfirm(`Убрать «${entry.title}» из плана?`))) {
       return;
@@ -466,6 +502,8 @@ export function WeekPanel({
       const items: MenuItem[] = [{ label: "Вернуть", icon: <IconBack size={16} />, disabled: markDisabled, onSelect: () => void handleMark(entry, "reopen") }];
       if (entry.status === "skipped") {
         items.push({ label: "Перенести…", icon: <IconCalendar size={16} />, onSelect: () => setMoving(entry) });
+      } else {
+        items.push(...nextLunchItems(entry));
       }
       items.push({ label: "Убрать", icon: <IconTrash size={16} />, danger: true, onSelect: () => void handleClear(entry) });
       return items;
@@ -477,6 +515,7 @@ export function WeekPanel({
       items.push({ label: "Готовить", icon: <IconUtensils size={16} />, onSelect: () => setCookMode(entry) });
     }
     items.push(
+      ...nextLunchItems(entry),
       { label: "Заменить", icon: <IconSwap size={16} />, onSelect: () => setReplacing({ day: entry.day, slot: entry.slot }) },
       { label: "Пропустили", icon: <IconClose size={16} />, disabled: markDisabled, onSelect: () => void handleMark(entry, "skip") },
       { label: "Убрать", icon: <IconTrash size={16} />, danger: true, onSelect: () => void handleClear(entry) },

@@ -1515,3 +1515,81 @@ func TestPlaceDinnerCarryover(t *testing.T) {
 		}
 	}
 }
+
+// TestPutDinnerOnLunch: the button works without the pref, asks before it takes
+// a lunch, and may cross into the next week.
+func TestPutDinnerOnLunch(t *testing.T) {
+	f := newGenFixture(t, time.Date(2026, 12, 14, 8, 0, 0, 0, time.UTC))
+	f.baseWeek(t)
+	ctx := context.Background()
+	put := func(day, slot, recipe string, ahead *int) food.PlanEntry {
+		t.Helper()
+		e, err := f.svc.SetPlanSlot(ctx, f.owner, f.space, day, slot, f.recipes[recipe], nil, nil, false, ahead)
+		if err != nil {
+			t.Fatalf("put %s %s: %v", day, slot, err)
+		}
+		return e
+	}
+	toLunch := func(day string, version, lunch *int) (food.PlanEntry, error) {
+		return f.svc.PutDinnerOnLunch(ctx, f.owner, f.space, day, version, lunch)
+	}
+
+	dinner := put("2026-12-15", "dinner", "main-pork", nil)
+	grown, err := toLunch("2026-12-15", &dinner.Version, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lunch := f.entryAt(t, "2026-12-16", "lunch")
+	if lunch == nil || lunch.LeftoverOf == nil || *lunch.LeftoverOf != dinner.ID || lunch.Servings != dinner.Servings || grown.Servings != 2*dinner.Servings {
+		t.Fatalf("lunch = %+v, dinner %d -> %d portions", lunch, dinner.Servings, grown.Servings)
+	}
+	// A second press changes nothing.
+	if again, err := toLunch("2026-12-15", nil, nil); err != nil || again.Servings != grown.Servings {
+		t.Fatalf("again = %+v, %v", again, err)
+	}
+	var conflict *food.PlanConflictError
+	stale := grown.Version + 1
+	if _, err := toLunch("2026-12-15", &stale, nil); !errors.As(err, &conflict) || conflict.Entry == nil || conflict.Entry.Slot != "dinner" {
+		t.Fatalf("stale dinner: %v", err)
+	}
+
+	// Leftovers of the same meal keep their share: 2 days become 3.
+	one := 1
+	double := put("2026-12-17", "dinner", "main-beef", &one)
+	taken := put("2026-12-18", "lunch", "soup-beef", nil)
+	conflict = nil
+	if _, err := toLunch("2026-12-17", nil, nil); !errors.As(err, &conflict) || conflict.Entry == nil || conflict.Entry.ID != taken.ID {
+		t.Fatalf("an occupied lunch: %v", err)
+	}
+	if e := f.entryAt(t, "2026-12-18", "lunch"); e == nil || e.ID != taken.ID {
+		t.Fatalf("the lunch was taken without asking: %+v", e)
+	}
+	tripled, err := toLunch("2026-12-17", nil, &taken.Version)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if e := f.entryAt(t, "2026-12-18", "lunch"); e == nil || e.LeftoverOf == nil || *e.LeftoverOf != double.ID || 2*e.Servings != double.Servings || tripled.Servings != 3*e.Servings {
+		t.Fatalf("replaced lunch = %+v, dinner %d -> %d portions", e, double.Servings, tripled.Servings)
+	}
+
+	// A leftover itself is not cooked, an empty dinner is unknown.
+	var bad *food.ValidationError
+	if _, err := toLunch("2026-12-18", nil, nil); !errors.As(err, &bad) {
+		t.Fatalf("leftover dinner: %v", err)
+	}
+	if _, err := toLunch("2026-12-14", nil, nil); !errors.Is(err, food.ErrRowDeleted) {
+		t.Fatalf("empty dinner: %v", err)
+	}
+
+	sunday := put("2026-12-20", "dinner", "main-fish", nil)
+	if _, err := toLunch("2026-12-20", nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	next, err := f.svc.WeekPlan(ctx, f.owner, f.space, "2026-12-21")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(next.Entries) != 1 || next.Entries[0].LeftoverOf == nil || *next.Entries[0].LeftoverOf != sunday.ID {
+		t.Fatalf("next week = %+v", next.Entries)
+	}
+}

@@ -17,6 +17,7 @@ import {
   useFoodGenerationJob,
   useCurrentFoodGenerationJob,
   useMoveFoodPlanSlot,
+  usePutFoodDinnerOnLunch,
   useReopenFoodPlanSlot,
   useSetFoodFeedback,
   useSetFoodPlanSlot,
@@ -52,6 +53,7 @@ vi.mock("./data", async (importOriginal) => {
     useClearFoodPlanSlot: vi.fn(mutation),
     useCookFoodPlanSlot: vi.fn(mutation),
     useSkipFoodPlanSlot: vi.fn(mutation),
+    usePutFoodDinnerOnLunch: vi.fn(mutation),
     useReopenFoodPlanSlot: vi.fn(mutation),
     useMoveFoodPlanSlot: vi.fn(mutation),
     useSuggestFoodAlternatives: vi.fn(mutation),
@@ -525,7 +527,7 @@ describe("FoodScreen week", () => {
     await waitFor(() =>
       expect(apply).toHaveBeenCalledWith({
         params: { path: { id: "space-1", day: TODAY, slot: "snack" } },
-        body: { recipe_id: "recipe-2", leftover_days: 0 },
+        body: { recipe_id: "recipe-2" },
       }),
     );
   });
@@ -577,6 +579,28 @@ describe("FoodScreen week", () => {
     expect(typeof call.body.op_id).toBe("string");
     // The rating prompt follows the cooked mark.
     expect(await screen.findByText("Как получилось?")).toBeInTheDocument();
+  });
+
+  it("leaves a dinner for the next day's lunch and asks before replacing one", async () => {
+    const dinner = makeEntry();
+    planMock.mockReturnValue(castQuery(makePlan([dinner, makeEntry({ slot: "breakfast", title: "Щи" })])));
+    const lunch = makeEntry({ slot: "lunch", title: "Плов", version: 7 });
+    const put = vi.fn().mockRejectedValueOnce({ code: "plan_changed", current: lunch }).mockResolvedValue(dinner);
+    vi.mocked(usePutFoodDinnerOnLunch).mockReturnValue(castMutation(put));
+    const host = renderScreen();
+    const confirm = vi.spyOn(host, "showConfirm").mockResolvedValue(true);
+
+    fireEvent.click(screen.getByRole("button", { name: "Действия: Щи" }));
+    expect(screen.queryByRole("menuitem", { name: "И на обед следующего дня" })).toBeNull();
+    fireEvent.keyDown(document, { key: "Escape" });
+    fireEvent.click(screen.getByRole("button", { name: "Действия: Борщ" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "И на обед следующего дня" }));
+
+    await waitFor(() => expect(put).toHaveBeenCalledTimes(2));
+    const params = { path: { id: "space-1", day: TODAY } };
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining("Плов"));
+    expect(put).toHaveBeenNthCalledWith(1, { params, body: { version: 3 } });
+    expect(put).toHaveBeenNthCalledWith(2, { params, body: { version: 3, lunch_version: 7 } });
   });
 
   it("asks for confirmation first for an unsafe dish", async () => {

@@ -4,7 +4,6 @@ import type { FoodIngredientRef, FoodShoppingLine, FoodShoppingManualCreate } fr
 import { describeApiError } from "../../api/errors";
 import { useHost } from "../../host/HostContext";
 import { Button, Checkbox, EmptyState, Menu, Notice, Sheet, Skeleton } from "../../ui/controls";
-import { useFabAction } from "../../ui/fabs";
 import { HeroButton } from "../../ui/HeroHeader";
 import { Kubi } from "../../ui/kubi/Kubi";
 import { kubiReact } from "../../ui/kubi/motion";
@@ -342,13 +341,11 @@ function EditShoppingSheet({
 function AddShoppingForm({
   workspaceId,
   online,
-  focusSignal = 0,
   search,
   menu,
 }: {
   workspaceId: string;
   online: boolean;
-  focusSignal?: number;
   /** Search box that shares the add row (the unfocused one shrinks to an icon). */
   search?: ReactNode;
   /** List actions at the end of the add row. */
@@ -362,13 +359,6 @@ function AddShoppingForm({
   const [ingredientId, setIngredientId] = useState<string | null>(null);
   const [picked, setPicked] = useState<FoodIngredientRef | null>(null);
   const { refs } = useIngredientSuggest(workspaceId, name);
-  const rootRef = useRef<HTMLElement>(null);
-
-  useEffect(() => {
-    if (focusSignal > 0) {
-      rootRef.current?.querySelector("input")?.focus();
-    }
-  }, [focusSignal]);
 
   function changeName(next: string) {
     setName(next);
@@ -460,7 +450,7 @@ function AddShoppingForm({
   const quick = quickSuggestionsFor(picked);
 
   return (
-    <section aria-label="Добавить в «Купить»" ref={rootRef}>
+    <section aria-label="Добавить в «Купить»">
       <form
         className="food-shop__add"
         onSubmit={(event) => {
@@ -544,14 +534,12 @@ export function ShoppingPanel({
   const [storeMode, setStoreMode] = useState(false);
   const [showHidden, setShowHidden] = useState(false);
   const [editing, setEditing] = useState<FoodShoppingLine | null>(null);
-  const [addFocus, setAddFocus] = useState(0);
   const [query, setQuery] = useState("");
   const [weekPickerOpen, setWeekPickerOpen] = useState(false);
   const [addingWeek, setAddingWeek] = useState<"current" | "next" | null>(null);
   const currentWeek = currentMonday(timeZone);
   const nextWeek = addWeeksISO(currentWeek, 1);
 
-  useFabAction("Добавить продукт", () => setAddFocus((count) => count + 1));
 
   const aisleOrder = useMemo(() => prefs.data?.aisle_order ?? [], [prefs.data]);
 
@@ -772,7 +760,6 @@ export function ShoppingPanel({
       <AddShoppingForm
         workspaceId={workspaceId}
         online={online}
-        focusSignal={addFocus}
         search={
           shopping.isSuccess && allLines.length > 0 ? (
             <ListSearchField label="Поиск в «Купить»" placeholder="Поиск в «Купить»…" value={query} onChange={setQuery} />

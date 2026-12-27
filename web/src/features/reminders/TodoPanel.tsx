@@ -4,7 +4,7 @@ import type { TodoItem, TodoList } from "../../api/client";
 import { describeApiError } from "../../api/errors";
 import { useHost, useHostBackButton } from "../../host/HostContext";
 import { setQueryParam, useQueryParam } from "../../router/router";
-import { Button, Checkbox, EmptyState, Menu, Notice, type MenuItem } from "../../ui/controls";
+import { AddButton, Button, Checkbox, EmptyState, Menu, Notice, type MenuItem } from "../../ui/controls";
 import { AskField } from "../../ui/fabs";
 import { HeroButton, HeroHeader } from "../../ui/HeroHeader";
 import { IconBack, IconUsers } from "../../ui/icons";
@@ -129,6 +129,11 @@ function Overview({
           <EmptyState title="Назовите первый список">
             Впишите название в поле внизу. Например: дача, сборы в отпуск или подарки
           </EmptyState>
+        )}
+        {lists.length > 0 && (
+          <AddButton className="cv-add--sheet" onClick={() => inputRef.current?.focus()}>
+            Новый список
+          </AddButton>
         )}
         {lists.length > 0 && (
           <ul className="kb-rows todo-lists" aria-label="Списки дел">

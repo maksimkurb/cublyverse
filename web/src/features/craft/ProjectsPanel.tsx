@@ -3,8 +3,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import type { ProjectMaterial } from "../../api/client";
 import { describeApiError } from "../../api/errors";
 import { useHost, useHostBackButton } from "../../host/HostContext";
-import { Button, EmptyState, Notice } from "../../ui/controls";
-import { useFabAction } from "../../ui/fabs";
+import { AddButton, Button, EmptyState, Notice } from "../../ui/controls";
 import { IconEdit } from "../../ui/icons";
 import { useProjects, useProject, useRemoveProjectMaterial, useShortageToWishlist } from "./data";
 import { Swatch } from "./Swatch";
@@ -81,8 +80,6 @@ function ProjectDetail({ workspaceId, projectId, onBack }: { workspaceId: string
   const [planning, setPlanning] = useState<ProjectMaterial | null>(null);
   const [removing, setRemoving] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-
-  useFabAction("Добавить материал", () => setAddOpen(true));
 
   const project = query.data;
 
@@ -168,6 +165,8 @@ function ProjectDetail({ workspaceId, projectId, onBack }: { workspaceId: string
             </p>
           )}
 
+          <AddButton onClick={() => setAddOpen(true)}>Добавить материал</AddButton>
+
           {project.materials.length === 0 ? (
             <EmptyState title="Материалов пока нет">
               Добавьте позиции каталога в план: для каждой будут видны план, использование, остаток и дефицит.
@@ -244,8 +243,6 @@ export default function ProjectsPanel({
     setSelectedId(id);
   }
 
-  useFabAction(selectedId ? null : "Новый проект", () => setCreateOpen(true));
-
   if (selectedId) {
     return (
       <div className="project-detail" ref={detailRef}>
@@ -258,6 +255,7 @@ export default function ProjectsPanel({
 
   return (
     <section className="page__section" aria-label="Проекты">
+      <AddButton onClick={() => setCreateOpen(true)}>Новый проект</AddButton>
       {query.isPending && (
         <p className="page__state" role="status">
           Загрузка…

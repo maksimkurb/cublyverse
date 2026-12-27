@@ -32,24 +32,6 @@ html[data-theme="dark"] .kb-ask {
   background: var(--kb-field);
 }
 
-.kb-ask__plus {
-  width: 44px;
-  height: 44px;
-  display: grid;
-  place-items: center;
-  flex: none;
-  color: var(--kb-at, #3242c4);
-  background: none;
-  border: 0;
-  border-radius: 14px;
-  cursor: pointer;
-  transition: transform 0.12s ease-out;
-}
-
-.kb-ask__plus:active {
-  transform: scale(0.96);
-}
-
 .kb-ask__text {
   flex: 1;
   min-width: 0;
@@ -62,7 +44,7 @@ html[data-theme="dark"] .kb-ask {
   color: inherit;
   background: none;
   border: 0;
-  padding: 0 4px;
+  padding: 0 4px 0 14px;
   text-align: left;
   cursor: pointer;
 }
@@ -93,7 +75,7 @@ html[data-theme="dark"] .kb-ask {
 }
 
 /* Without a «+» the text starts where the pill's corner ends. */
-.kb-ask__field:first-child .kb-ask__input {
+.kb-ask__field .kb-ask__input {
   padding-left: 14px;
 }
 
@@ -203,12 +185,6 @@ html[data-theme="dark"] .kb-ask {
     max-width: 1044px;
     margin-inline: auto;
     padding: 8px clamp(28px, calc(3vw + 4px), 32px) 16px;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .kb-ask__plus {
-    transition: none;
   }
 }
 

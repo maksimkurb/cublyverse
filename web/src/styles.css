@@ -202,6 +202,71 @@ ul {
   width: 100%;
 }
 
+/* «Add something» above a list (AddButton): the same tinted, labelled button
+   on every screen. Full width on a phone, as wide as its label beside a list. */
+.cv-add {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  align-self: stretch;
+  min-height: 48px;
+  padding: 10px 16px;
+  border: 1px solid color-mix(in srgb, var(--kb-at) 35%, transparent);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--kb-at) 10%, transparent);
+  color: var(--kb-at);
+  font: inherit;
+  font-size: 16px;
+  font-weight: 600;
+  text-align: center;
+  cursor: pointer;
+}
+
+.cv-add svg {
+  flex: none;
+}
+
+.cv-add:active {
+  background: color-mix(in srgb, var(--kb-at) 20%, transparent);
+}
+
+@media (hover: hover) {
+  .cv-add:hover {
+    background: color-mix(in srgb, var(--kb-at) 16%, transparent);
+  }
+}
+
+/* Two of them share the row. */
+.cv-adds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.cv-adds > .cv-add {
+  flex: 1 1 140px;
+}
+
+/* On a sheet whose rows run edge to edge. */
+.cv-add--sheet {
+  width: calc(100% - 40px);
+  margin: 12px 20px 4px;
+}
+
+@media (min-width: 640px) {
+  .cv-add {
+    align-self: flex-start;
+    width: fit-content;
+    min-width: 220px;
+  }
+
+  .cv-adds > .cv-add {
+    flex: none;
+    min-width: 200px;
+  }
+}
+
 .cv-btn--solid {
   background: var(--solid-bg);
   border-color: var(--solid-bg);
@@ -2333,11 +2398,6 @@ a.wish-link:focus-visible {
   inset: -2px 0;
 }
 
-.food-catalog__foot {
-  display: flex;
-  justify-content: flex-start;
-}
-
 .food-recipe {
   padding: 0;
 }
@@ -3181,26 +3241,6 @@ a.wish-link:focus-visible {
 }
 
 /* «Перекус» on-demand row of the week screen. */
-.food-snackrow {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  min-height: 44px;
-  margin-top: 8px;
-  padding: 8px 12px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: transparent;
-  color: var(--muted);
-  font-size: 14px;
-  cursor: pointer;
-}
-
-.food-snackrow__icon {
-  display: inline-flex;
-}
-
 /* Rebuild sheet of a day: scope segmented, balance chips, one primary. */
 .food-rebuild {
   display: flex;

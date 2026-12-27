@@ -3,9 +3,8 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { FoodGenerationJob, FoodMeal, FoodPlanEntry, FoodPlanSummary } from "../../api/client";
 import { describeApiError } from "../../api/errors";
 import { useHost } from "../../host/HostContext";
-import { Button, Menu, Notice, Segmented, Sheet, Skeleton, type MenuItem } from "../../ui/controls";
+import { AddButton, Button, Menu, Notice, Segmented, Sheet, Skeleton, type MenuItem } from "../../ui/controls";
 import { IconBack, IconCalendar, IconCheck, IconClose, IconDice, IconPlus, IconSwap, IconTrash, IconUtensils } from "../../ui/icons";
-import { useFabAction } from "../../ui/fabs";
 import { HeroButton, useMedia, WIDE_QUERY } from "../../ui/HeroHeader";
 import { DishArt } from "../../ui/kubi/Dish";
 import { FillPips, Kubi } from "../../ui/kubi/Kubi";
@@ -651,7 +650,7 @@ export function WeekPanel({
               onClick={() => setReplacing({ day, slot })}
             >
               <span className="food-tile__title">{mealLabel(slot)}</span>
-              <span className="food-tile__sub">Пусто — подобрать</span>
+              <span className="food-tile__sub food-tile__pick">Выбрать блюдо</span>
             </button>
           </div>
         </li>
@@ -781,9 +780,6 @@ export function WeekPanel({
   // A ready-made variant opened from the strip of a dish.
   const swapped = swapping && viewId !== null ? entryBySlot.get(`${swapping.day}|${swapping.slot}`) : undefined;
 
-  // «+» puts a dish on the shown day; while a dish is being chosen it is gone.
-  useFabAction(plan.isSuccess && !target ? "Добавить блюдо в план" : null, () => setAdding(true));
-
   const actions =
     plan.isSuccess && hero.empty ? (
       <HeroButton loading={generate.isPending} disabled={generating} onClick={() => void handleGenerate("empty")}>
@@ -851,19 +847,17 @@ export function WeekPanel({
                 {snackEntry && renderSlot(shownDay, "snack", snackEntry, false)}
               </ul>
             )}
-            {!snackEntry && (
-              <button
-                type="button"
-                className="food-snackrow"
-                aria-label={`Перекус: ${dayMonthLabel(shownDay)}`}
-                onClick={() => setReplacing({ day: shownDay, slot: "snack" })}
-              >
-                <span className="food-snackrow__icon" aria-hidden="true">
-                  +
-                </span>
-                <span>Перекус</span>
-              </button>
-            )}
+            <div className="cv-adds">
+              <AddButton onClick={() => setAdding(true)}>Добавить блюдо</AddButton>
+              {!snackEntry && (
+                <AddButton
+                  aria-label={`Перекус: ${dayMonthLabel(shownDay)}`}
+                  onClick={() => setReplacing({ day: shownDay, slot: "snack" })}
+                >
+                  Перекус
+                </AddButton>
+              )}
+            </div>
           </section>
 
           <div className="kb-group food-balance__head">

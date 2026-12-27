@@ -469,3 +469,18 @@ func TestToolListSchema(t *testing.T) {
 		}
 	}
 }
+
+// TestInstructions: the text reaches the client, whole and with every section.
+func TestInstructions(t *testing.T) {
+	env := newTestEnv(t)
+	user := env.createUser("instructions")
+	got := env.connect(mcpserver.Principal{ID: user.ID}).InitializeResult().Instructions
+	if len(got) == 0 || len(got) > 2048 {
+		t.Errorf("instructions are %d bytes, want 1..2048", len(got))
+	}
+	for _, want := range []string{"reminders_", "todo_", "food_", "health_", "craft_", "Cublyverse"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("instructions do not mention %s", want)
+		}
+	}
+}

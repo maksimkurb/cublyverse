@@ -66,97 +66,111 @@ func foodProposeAnnotations(title string) *mcp.ToolAnnotations {
 // same service as the HTTP API, so business rules never diverge.
 func (f *Feature) registerMCP(server *mcpserver.Server) {
 	mcpserver.AddTool(server, &mcp.Tool{
-		Name: toolFoodRecipeSearch, Title: "Поиск рецептов",
-		Description: "Поиск рецептов по названию и продуктам с фильтрами кухни, времени, посуды, ярлыков и «есть дома». " +
-			"Небезопасные для участников рецепты не возвращаются. Ничего не меняет. " +
-			"Перед применением предложения прочитайте кандидатов здесь, а изменения внесите только через food_propose.",
-		Annotations: foodReadAnnotations("Поиск рецептов"),
+		Name: toolFoodRecipeSearch, Title: "Search recipes",
+		Description: "Search the recipes of the user by name and ingredients to decide what to cook, with filters for cuisine, " +
+			"time, equipment, labels and what is at home. Recipes unsafe for a member are not returned. Changes " +
+			"nothing. Read the candidates here before a proposal and make changes only through food_propose.",
+		Annotations: foodReadAnnotations("Search recipes"),
 	}, f.mcpRecipeSearch)
 
 	mcpserver.AddTool(server, &mcp.Tool{
-		Name: toolFoodRecipeGet, Title: "Рецепт",
-		Description: "Рецепт целиком под заданные порции: ингредиенты с количеством, шаги, посуда, КБЖУ, ярлыки и варианты. " +
-			"Рецепт, небезопасный для кого-то из участников, возвращается с полем unsafe_for и предупреждением. Ничего не меняет.",
-		Annotations: foodReadAnnotations("Рецепт"),
+		Name: toolFoodRecipeGet, Title: "Get a recipe",
+		Description: "A whole recipe for the given number of servings: ingredients with quantities, steps, equipment, " +
+			"nutrition, labels and variants. A recipe unsafe for a member comes with unsafe_for and a warning. Changes " +
+			"nothing.",
+		Annotations: foodReadAnnotations("Get a recipe"),
 	}, f.mcpRecipeGet)
 
 	mcpserver.AddTool(server, &mcp.Tool{
-		Name: toolFoodPlanGet, Title: "План недели",
-		Description: "План недели: блюда по дням и приёмам пищи со статусами, небезопасными пометками, итогом недели и комментариями. " +
-			"Даты — YYYY-MM-DD, неделя начинается с понедельника. Ничего не меняет.",
-		Annotations: foodReadAnnotations("План недели"),
+		Name: toolFoodPlanGet, Title: "Get the meal plan",
+		Description: "The meal plan of a week, what is for breakfast, lunch and dinner: dishes by day and meal with statuses, " +
+			"safety notes, the summary of the week and comments. Dates are YYYY-MM-DD, a week starts on Monday. " +
+			"Changes nothing.",
+		Annotations: foodReadAnnotations("Get the meal plan"),
 	}, f.mcpPlanGet)
 
 	mcpserver.AddTool(server, &mcp.Tool{
-		Name: toolFoodPlanSuggest, Title: "Кандидаты в план",
-		Description: "Кандидаты подборщика с причинами: на один слот (day и slot) или на пустые слоты недели. " +
-			"Небезопасные для участников рецепты не возвращаются. Ничего не меняет и ничего не записывает; " +
-			"выбранное внесите через food_propose.",
-		Annotations: foodReadAnnotations("Кандидаты в план"),
+		Name: toolFoodPlanSuggest, Title: "Suggest dishes for the plan",
+		Description: "Candidates for the meal plan with reasons: for one slot (day and slot) or for the empty slots of the " +
+			"week. Recipes unsafe for a member are not returned. Changes and stores nothing; enter the choice through " +
+			"food_propose.",
+		Annotations: foodReadAnnotations("Suggest dishes for the plan"),
 	}, f.mcpPlanSuggest)
 
 	mcpserver.AddTool(server, &mcp.Tool{
-		Name: toolFoodPantryList, Title: "Продукты дома",
-		Description: "Что есть дома: строки «Дома» с количеством, местом и сроком годности. Ничего не меняет.",
-		Annotations: foodReadAnnotations("Продукты дома"),
+		Name: toolFoodPantryList, Title: "List food at home",
+		Description: "What food is at home, in the fridge, freezer and pantry: items with quantity, place and expiry date. " +
+			"Changes nothing.",
+		Annotations: foodReadAnnotations("List food at home"),
 	}, f.mcpPantryList)
 
 	mcpserver.AddTool(server, &mcp.Tool{
-		Name: toolFoodShoppingList, Title: "Список покупок",
-		Description: "Единый список «Купить» пространства: явные строки с количеством, отделом, отметками о покупке и блюдами выбранной недели плана. Ничего не меняет.",
-		Annotations: foodReadAnnotations("Список покупок"),
+		Name: toolFoodShoppingList, Title: "Get the shopping list",
+		Description: "The grocery shopping list, what to buy: items with quantity, shop department, bought marks and the dishes " +
+			"of the chosen plan week they are for. Changes nothing.",
+		Annotations: foodReadAnnotations("Get the shopping list"),
 	}, f.mcpShoppingList)
 
 	mcpserver.AddTool(server, &mcp.Tool{
-		Name: toolFoodPrefsGet, Title: "Настройки",
-		Description: "Настройки пространства и предпочтения участников: аллергии, «не ем» и «не люблю» всех участников и личные заметки и уведомления только вызывающего. " +
-			"Чужие заметки и уведомления не отдаются. Ничего не меняет.",
-		Annotations: foodReadAnnotations("Настройки"),
+		Name: toolFoodPrefsGet, Title: "Get food preferences",
+		Description: "Settings of the food space and preferences of its members: allergies, foods they do not eat or do not " +
+			"like, and the notes and notifications of the caller only. Notes and notifications of others are not " +
+			"returned. Changes nothing.",
+		Annotations: foodReadAnnotations("Get food preferences"),
 	}, f.mcpPrefsGet)
 
 	mcpserver.AddTool(server, &mcp.Tool{
-		Name: toolFoodImportURL, Title: "Рецепт по ссылке",
-		Description: "Импортировать рецепт по ссылке: сервер сам скачивает страницу (при необходимости — через браузер), разбирает разметку schema.org/Recipe или текст страницы, скачивает фото и привязывает ингредиенты к справочнику. Создаётся личный рецепт пространства в состоянии проверки: верните человеку ссылку review_url на экран проверки, а не разбирайте страницу сами. Импорт идёт в фоне; состояние — food_recipe_get по recipe_id (import_status).",
-		Annotations: foodProposeAnnotations("Рецепт по ссылке"),
+		Name: toolFoodImportURL, Title: "Import a recipe from a link",
+		Description: "Import a recipe from a link: the server downloads the page itself (through a browser if needed), reads " +
+			"the schema.org/Recipe markup or the text, downloads photos and links the ingredients to the reference. " +
+			"The result is a private recipe of the space that waits for a review: give the person the review_url and " +
+			"do not parse the page yourself. The import runs in the background; follow it with food_recipe_get by " +
+			"recipe_id (import_status).",
+		Annotations: foodProposeAnnotations("Import a recipe from a link"),
 	}, f.mcpImportURL)
 
 	mcpserver.AddTool(server, &mcp.Tool{
-		Name: toolFoodRecipeQuick, Title: "Быстрый рецепт",
-		Description: "Создать быстрый рецепт блюда, которое семья готовит по памяти: название и ингредиенты, без шагов. С day и slot блюдо сразу ставится в слот плана. " +
-			"Пишет сразу, без подтверждения: занятый слот или небезопасное блюдо оставляют рецепт созданным, но не поставленным (place_error). Шаги, фото и время можно дописать позже в редакторе рецепта.",
-		Annotations: foodProposeAnnotations("Быстрый рецепт"),
+		Name: toolFoodRecipeQuick, Title: "Add a quick recipe",
+		Description: "Create a quick recipe of a dish the family cooks from memory: a name and ingredients, no steps. With day " +
+			"and slot the dish also goes into the plan. Writes at once, without approval: with a taken slot or an " +
+			"unsafe dish the recipe is created but not placed (place_error). Steps, photos and time can be added later " +
+			"in the recipe editor.",
+		Annotations: foodProposeAnnotations("Add a quick recipe"),
 	}, f.mcpRecipeQuick)
 
 	mcpserver.AddTool(server, &mcp.Tool{
-		Name: toolFoodTimerStart, Title: "Поставить таймер",
-		Description: "Поставить кухонный таймер. Когда он сработает, поставивший получит сообщение и сигнал на телефон (если телефон выбран в настройках).",
-		Annotations: foodProposeAnnotations("Поставить таймер"),
+		Name: toolFoodTimerStart, Title: "Start a timer",
+		Description: "Start a kitchen timer. When it ends, the person who started it gets a message and an alarm on the phone " +
+			"(if a phone is chosen in the settings).",
+		Annotations: foodProposeAnnotations("Start a timer"),
 	}, f.mcpTimerStart)
 
 	mcpserver.AddTool(server, &mcp.Tool{
-		Name: toolFoodTimerList, Title: "Таймеры",
-		Description: "Идущие и только что сработавшие таймеры пространства.",
-		Annotations: foodReadAnnotations("Таймеры"),
+		Name: toolFoodTimerList, Title: "List timers",
+		Description: "Kitchen timers of the space that are running or have just ended.",
+		Annotations: foodReadAnnotations("List timers"),
 	}, f.mcpTimerList)
 
 	mcpserver.AddTool(server, &mcp.Tool{
-		Name: toolFoodTimerCancel, Title: "Остановить таймер",
-		Description: "Остановить идущий или убрать сработавший таймер по id из food_timer_list.",
-		Annotations: foodProposeAnnotations("Остановить таймер"),
+		Name: toolFoodTimerCancel, Title: "Stop a timer",
+		Description: "Stop a running timer or dismiss an ended one by its id from food_timer_list.",
+		Annotations: foodProposeAnnotations("Stop a timer"),
 	}, f.mcpTimerCancel)
 
 	mcpserver.AddTool(server, &mcp.Tool{
-		Name: toolFoodRegenDay, Title: "Пересобрать день",
-		Description: "Предложить пересборку одного дня плана целиком: подборщик заново выбирает блюда дня, и создаётся pending-предложение из plan.set (ничего не применяется до подтверждения человеком, как у food_propose). Для одного слота используйте food_propose с plan.set.",
-		Annotations: foodProposeAnnotations("Пересобрать день"),
+		Name: toolFoodRegenDay, Title: "Rebuild a day of the plan",
+		Description: "Propose a new menu for a whole day of the plan: dishes are picked again and a pending proposal of " +
+			"plan.set operations is created (nothing is applied until the person approves it, as with food_propose). " +
+			"For one slot use food_propose with plan.set.",
+		Annotations: foodProposeAnnotations("Rebuild a day of the plan"),
 	}, f.mcpRegenerateDay)
 
 	mcpserver.AddTool(server, &mcp.Tool{
-		Name: toolFoodPropose, Title: "Предложить изменения",
-		Description: "Создать предложение из операций (план, покупки, «Дома», оценки и заметки). " +
-			"Ничего не применяет: предложение ждёт подтверждения человеком в приложении. " +
-			"Операция над чужим пространством, несуществующей строкой или небезопасный рецепт отклоняют всё предложение.",
-		Annotations: foodProposeAnnotations("Предложить изменения"),
+		Name: toolFoodPropose, Title: "Propose changes",
+		Description: "Create a proposal of operations: meal plan, shopping list, food at home, ratings and notes. Applies " +
+			"nothing: the proposal waits for the approval of the person in the app. An operation on a foreign space or " +
+			"a missing row, or an unsafe recipe, rejects the whole proposal.",
+		Annotations: foodProposeAnnotations("Propose changes"),
 	}, f.mcpPropose)
 }
 

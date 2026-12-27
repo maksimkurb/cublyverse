@@ -31,6 +31,16 @@ POST https://<хост>/mcp
   публичный `Host` — нет. PAT не является ambient-credential (в отличие от
   cookie), поэтому rebinding не даёт атакующему ничего.
 
+## Когда клиент выбирает этот сервер
+
+При подключении сервер отдаёт `instructions` (`internal/mcpserver/instructions.go`):
+за какие темы он отвечает, под какими именами его могут назвать (Cublyverse, Kubi)
+и какие инструменты для чего. Поле для псевдонимов в MCP не предусмотрено, поэтому
+они перечислены там же. Не каждый клиент показывает `instructions` модели, так что
+описания инструментов называют тему теми же словами. Тексты для модели — на
+английском, вопрос пользователя может быть на любом языке.
+Новый раздел добавляет туда свою строку; текст должен быть короче 2 КБ.
+
 ## Авторизация
 
 MCP принимает **только персональные токены**:
@@ -188,20 +198,20 @@ reverse proxy (в бэклоге — `docs/PLAN.md` §7).
 | `craft_wishlist_mark_bought` | Mark a wish as bought | изменяет |
 | `craft_wishlist_remove` | Remove a wish | изменяет и удаляет |
 | `craft_wishlist_update` | Update a wish | изменяет |
-| `food_import_url` | Рецепт по ссылке | изменяет |
-| `food_pantry_list` | Продукты дома | только чтение |
-| `food_plan_get` | План недели | только чтение |
-| `food_plan_regenerate_day` | Пересобрать день | изменяет |
-| `food_plan_suggest` | Кандидаты в план | только чтение |
-| `food_prefs_get` | Настройки | только чтение |
-| `food_propose` | Предложить изменения | изменяет |
-| `food_recipe_get` | Рецепт | только чтение |
-| `food_recipe_quick` | Быстрый рецепт | изменяет |
-| `food_recipe_search` | Поиск рецептов | только чтение |
-| `food_shopping_list` | Список покупок | только чтение |
-| `food_timer_cancel` | Остановить таймер | изменяет |
-| `food_timer_list` | Таймеры | только чтение |
-| `food_timer_start` | Поставить таймер | изменяет |
+| `food_import_url` | Import a recipe from a link | изменяет |
+| `food_pantry_list` | List food at home | только чтение |
+| `food_plan_get` | Get the meal plan | только чтение |
+| `food_plan_regenerate_day` | Rebuild a day of the plan | изменяет |
+| `food_plan_suggest` | Suggest dishes for the plan | только чтение |
+| `food_prefs_get` | Get food preferences | только чтение |
+| `food_propose` | Propose changes | изменяет |
+| `food_recipe_get` | Get a recipe | только чтение |
+| `food_recipe_quick` | Add a quick recipe | изменяет |
+| `food_recipe_search` | Search recipes | только чтение |
+| `food_shopping_list` | Get the shopping list | только чтение |
+| `food_timer_cancel` | Stop a timer | изменяет |
+| `food_timer_list` | List timers | только чтение |
+| `food_timer_start` | Start a timer | изменяет |
 | `health_reading_add` | Add a health reading | изменяет |
 | `health_reading_delete` | Delete a health reading | изменяет и удаляет |
 | `health_reading_update` | Correct a health reading | изменяет и удаляет |
@@ -5343,9 +5353,9 @@ Change the quantity, priority, note or status of a wish list entry. Omitted fiel
 
 ### `food_import_url`
 
-Рецепт по ссылке
+Import a recipe from a link
 
-Импортировать рецепт по ссылке: сервер сам скачивает страницу (при необходимости — через браузер), разбирает разметку schema.org/Recipe или текст страницы, скачивает фото и привязывает ингредиенты к справочнику. Создаётся личный рецепт пространства в состоянии проверки: верните человеку ссылку review_url на экран проверки, а не разбирайте страницу сами. Импорт идёт в фоне; состояние — food_recipe_get по recipe_id (import_status).
+Import a recipe from a link: the server downloads the page itself (through a browser if needed), reads the schema.org/Recipe markup or the text, downloads photos and links the ingredients to the reference. The result is a private recipe of the space that waits for a review: give the person the review_url and do not parse the page yourself. The import runs in the background; follow it with food_recipe_get by recipe_id (import_status).
 
 **Доступ:** изменяет. Каждый вызов создаёт новое состояние.
 
@@ -5415,9 +5425,9 @@ Change the quantity, priority, note or status of a wish list entry. Omitted fiel
 
 ### `food_pantry_list`
 
-Продукты дома
+List food at home
 
-Что есть дома: строки «Дома» с количеством, местом и сроком годности. Ничего не меняет.
+What food is at home, in the fridge, freezer and pantry: items with quantity, place and expiry date. Changes nothing.
 
 **Доступ:** только чтение. Инструмент ничего не меняет, его можно вызывать свободно.
 
@@ -5539,9 +5549,9 @@ Change the quantity, priority, note or status of a wish list entry. Omitted fiel
 
 ### `food_plan_get`
 
-План недели
+Get the meal plan
 
-План недели: блюда по дням и приёмам пищи со статусами, небезопасными пометками, итогом недели и комментариями. Даты — YYYY-MM-DD, неделя начинается с понедельника. Ничего не меняет.
+The meal plan of a week, what is for breakfast, lunch and dinner: dishes by day and meal with statuses, safety notes, the summary of the week and comments. Dates are YYYY-MM-DD, a week starts on Monday. Changes nothing.
 
 **Доступ:** только чтение. Инструмент ничего не меняет, его можно вызывать свободно.
 
@@ -5795,9 +5805,9 @@ Change the quantity, priority, note or status of a wish list entry. Omitted fiel
 
 ### `food_plan_regenerate_day`
 
-Пересобрать день
+Rebuild a day of the plan
 
-Предложить пересборку одного дня плана целиком: подборщик заново выбирает блюда дня, и создаётся pending-предложение из plan.set (ничего не применяется до подтверждения человеком, как у food_propose). Для одного слота используйте food_propose с plan.set.
+Propose a new menu for a whole day of the plan: dishes are picked again and a pending proposal of plan.set operations is created (nothing is applied until the person approves it, as with food_propose). For one slot use food_propose with plan.set.
 
 **Доступ:** изменяет. Каждый вызов создаёт новое состояние.
 
@@ -5868,9 +5878,9 @@ Change the quantity, priority, note or status of a wish list entry. Omitted fiel
 
 ### `food_plan_suggest`
 
-Кандидаты в план
+Suggest dishes for the plan
 
-Кандидаты подборщика с причинами: на один слот (day и slot) или на пустые слоты недели. Небезопасные для участников рецепты не возвращаются. Ничего не меняет и ничего не записывает; выбранное внесите через food_propose.
+Candidates for the meal plan with reasons: for one slot (day and slot) or for the empty slots of the week. Recipes unsafe for a member are not returned. Changes and stores nothing; enter the choice through food_propose.
 
 **Доступ:** только чтение. Инструмент ничего не меняет, его можно вызывать свободно.
 
@@ -6262,9 +6272,9 @@ Change the quantity, priority, note or status of a wish list entry. Omitted fiel
 
 ### `food_prefs_get`
 
-Настройки
+Get food preferences
 
-Настройки пространства и предпочтения участников: аллергии, «не ем» и «не люблю» всех участников и личные заметки и уведомления только вызывающего. Чужие заметки и уведомления не отдаются. Ничего не меняет.
+Settings of the food space and preferences of its members: allergies, foods they do not eat or do not like, and the notes and notifications of the caller only. Notes and notifications of others are not returned. Changes nothing.
 
 **Доступ:** только чтение. Инструмент ничего не меняет, его можно вызывать свободно.
 
@@ -6720,9 +6730,9 @@ Change the quantity, priority, note or status of a wish list entry. Omitted fiel
 
 ### `food_propose`
 
-Предложить изменения
+Propose changes
 
-Создать предложение из операций (план, покупки, «Дома», оценки и заметки). Ничего не применяет: предложение ждёт подтверждения человеком в приложении. Операция над чужим пространством, несуществующей строкой или небезопасный рецепт отклоняют всё предложение.
+Create a proposal of operations: meal plan, shopping list, food at home, ratings and notes. Applies nothing: the proposal waits for the approval of the person in the app. An operation on a foreign space or a missing row, or an unsafe recipe, rejects the whole proposal.
 
 **Доступ:** изменяет. Каждый вызов создаёт новое состояние.
 
@@ -6977,9 +6987,9 @@ Change the quantity, priority, note or status of a wish list entry. Omitted fiel
 
 ### `food_recipe_get`
 
-Рецепт
+Get a recipe
 
-Рецепт целиком под заданные порции: ингредиенты с количеством, шаги, посуда, КБЖУ, ярлыки и варианты. Рецепт, небезопасный для кого-то из участников, возвращается с полем unsafe_for и предупреждением. Ничего не меняет.
+A whole recipe for the given number of servings: ingredients with quantities, steps, equipment, nutrition, labels and variants. A recipe unsafe for a member comes with unsafe_for and a warning. Changes nothing.
 
 **Доступ:** только чтение. Инструмент ничего не меняет, его можно вызывать свободно.
 
@@ -7368,9 +7378,9 @@ Change the quantity, priority, note or status of a wish list entry. Omitted fiel
 
 ### `food_recipe_quick`
 
-Быстрый рецепт
+Add a quick recipe
 
-Создать быстрый рецепт блюда, которое семья готовит по памяти: название и ингредиенты, без шагов. С day и slot блюдо сразу ставится в слот плана. Пишет сразу, без подтверждения: занятый слот или небезопасное блюдо оставляют рецепт созданным, но не поставленным (place_error). Шаги, фото и время можно дописать позже в редакторе рецепта.
+Create a quick recipe of a dish the family cooks from memory: a name and ingredients, no steps. With day and slot the dish also goes into the plan. Writes at once, without approval: with a taken slot or an unsafe dish the recipe is created but not placed (place_error). Steps, photos and time can be added later in the recipe editor.
 
 **Доступ:** изменяет. Каждый вызов создаёт новое состояние.
 
@@ -7463,9 +7473,9 @@ Change the quantity, priority, note or status of a wish list entry. Omitted fiel
 
 ### `food_recipe_search`
 
-Поиск рецептов
+Search recipes
 
-Поиск рецептов по названию и продуктам с фильтрами кухни, времени, посуды, ярлыков и «есть дома». Небезопасные для участников рецепты не возвращаются. Ничего не меняет. Перед применением предложения прочитайте кандидатов здесь, а изменения внесите только через food_propose.
+Search the recipes of the user by name and ingredients to decide what to cook, with filters for cuisine, time, equipment, labels and what is at home. Recipes unsafe for a member are not returned. Changes nothing. Read the candidates here before a proposal and make changes only through food_propose.
 
 **Доступ:** только чтение. Инструмент ничего не меняет, его можно вызывать свободно.
 
@@ -7804,9 +7814,9 @@ Change the quantity, priority, note or status of a wish list entry. Omitted fiel
 
 ### `food_shopping_list`
 
-Список покупок
+Get the shopping list
 
-Единый список «Купить» пространства: явные строки с количеством, отделом, отметками о покупке и блюдами выбранной недели плана. Ничего не меняет.
+The grocery shopping list, what to buy: items with quantity, shop department, bought marks and the dishes of the chosen plan week they are for. Changes nothing.
 
 **Доступ:** только чтение. Инструмент ничего не меняет, его можно вызывать свободно.
 
@@ -7942,9 +7952,9 @@ Change the quantity, priority, note or status of a wish list entry. Omitted fiel
 
 ### `food_timer_cancel`
 
-Остановить таймер
+Stop a timer
 
-Остановить идущий или убрать сработавший таймер по id из food_timer_list.
+Stop a running timer or dismiss an ended one by its id from food_timer_list.
 
 **Доступ:** изменяет. Каждый вызов создаёт новое состояние.
 
@@ -7989,9 +7999,9 @@ Change the quantity, priority, note or status of a wish list entry. Omitted fiel
 
 ### `food_timer_list`
 
-Таймеры
+List timers
 
-Идущие и только что сработавшие таймеры пространства.
+Kitchen timers of the space that are running or have just ended.
 
 **Доступ:** только чтение. Инструмент ничего не меняет, его можно вызывать свободно.
 
@@ -8064,9 +8074,9 @@ Change the quantity, priority, note or status of a wish list entry. Omitted fiel
 
 ### `food_timer_start`
 
-Поставить таймер
+Start a timer
 
-Поставить кухонный таймер. Когда он сработает, поставивший получит сообщение и сигнал на телефон (если телефон выбран в настройках).
+Start a kitchen timer. When it ends, the person who started it gets a message and an alarm on the phone (if a phone is chosen in the settings).
 
 **Доступ:** изменяет. Каждый вызов создаёт новое состояние.
 
@@ -11164,9 +11174,12 @@ JSON-RPC-ошибка: модель должна их видеть и испра
 ### Claude Code
 
 ```bash
-claude mcp add --transport http cublyverse https://cublyverse.example.com/mcp \
+claude mcp add --transport http verse https://cublyverse.example.com/mcp \
   --header "Authorization: Bearer cv_pat_…"
 ```
+
+Сервер называет себя «Verse» (`serverInfo` и `resource_name`), но в списке
+клиента видно то имя, которое указано при подключении.
 
 Проверить: `claude mcp list`; токен должен иметь хотя бы `profile:read` и нужные
 `reminders:*` области.
@@ -11178,7 +11191,7 @@ claude mcp add --transport http cublyverse https://cublyverse.example.com/mcp \
 ```json
 {
   "mcpServers": {
-    "cublyverse": {
+    "verse": {
       "type": "http",
       "url": "https://cublyverse.example.com/mcp",
       "headers": {

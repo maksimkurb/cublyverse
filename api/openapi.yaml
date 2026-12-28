@@ -1166,7 +1166,9 @@ paths:
         takes a diary the caller can read; the file still comes to the caller. It has
         no birth date, height or risk mark. The caption names the period and, for the
         diary of another person, its owner.
-        Nothing is stored on the server.
+        Nothing is stored on the server. The XLSX file is a report for A4 paper:
+        averages of several periods, charts, then the readings. The averages of
+        longer periods also take readings from before `from`.
       security:
         - bearerAuth: []
         - cookieAuth: []

@@ -7,7 +7,9 @@ import { HeroHeader } from "../../ui/HeroHeader";
 import { Kubi } from "../../ui/kubi/Kubi";
 import { kubiReact } from "../../ui/kubi/motion";
 import { openSectionTab } from "../../ui/SectionTabs";
+import { DAY } from "./chart";
 import { useHealthReadings } from "./data";
+import { ExportButton } from "./ExportDialog";
 import { readingValue, startOfDay } from "./format";
 import { healthHero } from "./hero";
 import type { HealthPanelProps } from "./panel";
@@ -79,6 +81,7 @@ export function TodayPanel({ diary, tabs, switcher }: HealthPanelProps) {
       ) : (
         <p className="health-readonly">Только просмотр</p>
       )}
+      {diary.latest && <ExportButton diary={diary} from={new Date(Date.now() - 29 * DAY)} to={new Date()} />}
       <section aria-label="Замеры за сегодня">
         <h2 className="kb-group">Замеры за сегодня</h2>
         {today.isPending && <Skeleton rows={2} />}

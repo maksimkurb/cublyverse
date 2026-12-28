@@ -8,7 +8,7 @@ import { Kubi } from "../../ui/kubi/Kubi";
 import { openSectionTab } from "../../ui/SectionTabs";
 import { DAY, limitsOf, monthRows, monthView, rangeLabel, type View } from "./chart";
 import { useHealthReadings, useHealthSeries, useHealthSummary } from "./data";
-import { ExportDialog } from "./ExportDialog";
+import { ExportButton } from "./ExportDialog";
 import { digitsOf, groupByDay, LINES, lineLabel, METRICS, number, readingsCount, startOfDay } from "./format";
 import { HealthChart } from "./HealthChart";
 import type { HealthPanelProps } from "./panel";
@@ -20,7 +20,6 @@ const WHOLE = [{}];
 /** «История»: the chart, and below it everything about the period on the chart. */
 export function HistoryPanel({ diary, tabs, switcher }: HealthPanelProps) {
   const [metric, setMetric] = useState<HealthMetric>("pressure");
-  const [exporting, setExporting] = useState(false);
   const today = startOfDay(new Date()).getTime();
   const [request, setRequest] = useState<View>(() => ({ start: today - 29 * DAY, end: today + DAY }));
   const [period, setPeriod] = useState<View>(request);
@@ -54,6 +53,7 @@ export function HistoryPanel({ diary, tabs, switcher }: HealthPanelProps) {
       heroText={none ? undefined : rangeLabel({ start: from, end: to })}
       visual={<Kubi app="health" mood="calm" fill={none ? 0.25 : 0.7} />}
     >
+      {!none && <ExportButton diary={diary} from={new Date(from)} to={new Date(to - 1)} />}
       <div className="health-metrics">
         <Segmented
           label="Показатель"
@@ -78,7 +78,7 @@ export function HistoryPanel({ diary, tabs, switcher }: HealthPanelProps) {
         )}
       </div>
       {none && (
-        <EmptyState title={metric === "pulse" ? "Пульс ещё не записывали" : "Замеров пока нет"}>
+        <EmptyState title="Замеров пока нет">
           {diary.mine ? "Запишите первый замер, и здесь появится график." : "Когда появятся замеры, здесь будет график."}
         </EmptyState>
       )}
@@ -96,15 +96,9 @@ export function HistoryPanel({ diary, tabs, switcher }: HealthPanelProps) {
           {summary.data && <Summary metric={metric} summary={summary.data} />}
           {summary.isError && <p className="health-note">Не удалось посчитать средние: {describeApiError(summary.error)}</p>}
           <Months key={`${metric}-months`} metric={metric} history={history.data} onOpen={openMonth} />
-          <div className="health-actions">
-            <Button block onClick={() => setExporting(true)}>
-              {diary.mine ? "Отправить файл в чат" : "Прислать файл мне в чат"}
-            </Button>
-          </div>
           <Readings ownerId={diary.owner_id} metric={metric} from={bounds.from} to={bounds.to} editable={diary.mine} />
         </>
       )}
-      {exporting && <ExportDialog diary={diary} from={new Date(from)} to={new Date(to - 1)} onClose={() => setExporting(false)} />}
     </HeroHeader>
   );
 }
@@ -127,6 +121,9 @@ function headline(metric: HealthMetric, summary: HealthSummary | undefined): str
   const name = { fasting: "Натощак", after_meal: "После еды", other: "Сахар", pulse: "Пульс", weight: "Вес" }[line.line] ?? "";
   return `${name} в среднем ${number(line.average, digits)}`;
 }
+
+/** The average pulse beside the averages of the pressure. */
+const pulseOf = (metric: HealthMetric, pulse: number | undefined) => (metric === "pressure" && pulse !== undefined ? `, пульс ${number(pulse)}` : "");
 
 /** The colours of the distribution, like the scale of a blood pressure monitor. */
 const ZONES: Record<HealthSummary["histogram"][number]["zone"], string> = { uncoloured: "", green: "ниже порога", yellow: "повышенное", red: "высокое" };
@@ -176,7 +173,10 @@ const Summary = memo(function Summary({ metric, summary }: { metric: HealthMetri
               <li className="kb-row" key={part.label}>
                 <span className="kb-row__main">
                   <span className="kb-row__title">{part.label}</span>
-                  <span className="kb-row__sub">{readingsCount(part.count)}</span>
+                  <span className="kb-row__sub">
+                    {readingsCount(part.count)}
+                    {pulseOf(metric, part.averages.pulse)}
+                  </span>
                 </span>
                 <span className="kb-row__value">
                   {LINES[metric]
@@ -263,6 +263,7 @@ const Months = memo(function Months({ metric, history, onOpen }: { metric: Healt
               <span className="kb-row__sub">
                 {readingsCount(row.count)}
                 {(metric === "pressure" || metric === "glucose") && history.assessed && `, выше нормы ${row.above}`}
+                {pulseOf(metric, row.pulse)}
               </span>
             </button>
             <span className="kb-row__value health-month">

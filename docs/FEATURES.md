@@ -471,7 +471,8 @@ cublyverse import-n8n --format json tg.json --database-url postgres://…
 ## Здоровье
 
 Дневник давления, пульса, сахара и веса; код — `internal/features/health`
-(сервис), `…/health/norms` (все пороги), `internal/xlsx` (запись файла),
+(сервис), `…/health/norms` (все пороги), `internal/xlsx` и
+`internal/pdf` (запись отчёта),
 `internal/httpapi/health.go`, `web/src/features/health`. Нормы с источниками,
 устройство и границы — в [`health/README.md`](health/README.md).
 

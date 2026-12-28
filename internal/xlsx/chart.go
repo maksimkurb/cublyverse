@@ -149,7 +149,11 @@ func chartXML(chart Chart, sheet string, first int) string {
 		out.WriteString(`<c:smooth val="0"/></c:ser>`)
 	}
 	from, to := serial(chart.From), serial(chart.To)
-	step, format := timeStep(to - from)
+	step, months := TimeStep(to - from)
+	format := `dd\.mm`
+	if months {
+		format = `mm\.yyyy`
+	}
 	grid := `<c:majorGridlines><c:spPr><a:ln w="6350"><a:solidFill><a:srgbClr val="D9D9D9"/></a:solidFill></a:ln></c:spPr></c:majorGridlines>`
 	axis := func(id, cross int, position string, low, high, step float64, format string) {
 		fmt.Fprintf(&out, `<c:valAx><c:axId val="%d"/><c:scaling><c:orientation val="minMax"/><c:max val="%s"/><c:min val="%s"/></c:scaling><c:delete val="0"/><c:axPos val="%s"/>%s`+
@@ -166,18 +170,15 @@ func chartXML(chart Chart, sheet string, first int) string {
 	return out.String()
 }
 
-// timeStep returns the distance between dates of an axis, at most ten of them,
-// and their format.
-func timeStep(days float64) (float64, string) {
+// TimeStep returns the distance in days between the dates of an axis so many
+// days long, at most ten of them, and whether to name the months only.
+func TimeStep(days float64) (step float64, months bool) {
 	for _, step := range []float64{1, 2, 3, 7, 14, 30, 61, 91, 182} {
 		if days/step <= 10 {
-			if step < 30 {
-				return step, `dd\.mm`
-			}
-			return step, `mm\.yyyy`
+			return step, step >= 30
 		}
 	}
-	return 365, `mm\.yyyy`
+	return 365, true
 }
 
 func decimal(value float64) string { return strconv.FormatFloat(value, 'f', -1, 64) }

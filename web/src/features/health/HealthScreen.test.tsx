@@ -164,10 +164,10 @@ describe("a diary of another person", () => {
 
   it("sends the file of a shared diary to the reader", async () => {
     show("?tab=history&diary=anna", { diaries: [makeDiary(), anna], readings: [makeReading()] });
-    fireEvent.click(screen.getByRole("button", { name: /^Скачать таблицу/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Скачать отчёт/ }));
     expect(screen.getByText(/Дневник: Анна/)).toBeInTheDocument();
     press("Прислать в чат");
-    await waitFor(() => expect(mutations.send).toHaveBeenCalledWith({ body: expect.objectContaining({ format: "xlsx", owner_id: "anna" }) }));
+    await waitFor(() => expect(mutations.send).toHaveBeenCalledWith({ body: expect.objectContaining({ format: "pdf", owner_id: "anna" }) }));
   });
 
   it("shows an empty number as a zero", () => {
@@ -247,12 +247,12 @@ describe("«История»", () => {
     }
   });
 
-  it("sends the period on the chart as a file", async () => {
+  it.each([["Excel", "xlsx"], ["JSON", "json"]])("sends the period on the chart as %s", async (label, format) => {
     show("?tab=history");
-    fireEvent.click(screen.getByRole("button", { name: /^Скачать таблицу/ }));
-    press("JSON");
+    fireEvent.click(screen.getByRole("button", { name: /^Скачать отчёт/ }));
+    press(label);
     press("Прислать в чат");
-    await waitFor(() => expect(mutations.send).toHaveBeenCalledWith({ body: expect.objectContaining({ format: "json", timezone: "Europe/Moscow" }) }));
+    await waitFor(() => expect(mutations.send).toHaveBeenCalledWith({ body: expect.objectContaining({ format, timezone: "Europe/Moscow" }) }));
   });
 
   it("invites to the first reading when there is nothing to show", () => {

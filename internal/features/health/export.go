@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/maksimkurb/cublyverse/internal/features/health/norms"
+	"github.com/maksimkurb/cublyverse/internal/pdf"
 	"github.com/maksimkurb/cublyverse/internal/workspace"
 	"github.com/maksimkurb/cublyverse/internal/xlsx"
 	unibot "github.com/maksimkurb/cublyverse/unibot"
@@ -18,6 +19,7 @@ import (
 
 // Formats of an exported file.
 const (
+	FormatPDF  = "pdf"
 	FormatXLSX = "xlsx"
 	FormatJSON = "json"
 )
@@ -74,7 +76,7 @@ func (s *Service) Export(ctx context.Context, userID string, req ExportRequest) 
 	if data.last.Before(data.from) {
 		return invalid("Начало периода должно быть не позже конца.")
 	}
-	if req.Format != FormatXLSX && req.Format != FormatJSON {
+	if !slices.Contains([]string{FormatPDF, FormatXLSX, FormatJSON}, req.Format) {
 		return invalid("Неизвестный формат файла.")
 	}
 	if data.person, err = s.person(ctx, owner); err != nil {
@@ -114,10 +116,15 @@ func (s *Service) Export(ctx context.Context, userID string, req ExportRequest) 
 		// Shown in the notification, so there are no values in it.
 		Caption: fmt.Sprintf("%s: %s–%s", title, data.from.Format("02.01.2006"), data.last.Format("02.01.2006")),
 	}
-	if req.Format == FormatXLSX {
+	heading := data.title + ", " + days(data.from, data.last)
+	switch req.Format {
+	case FormatPDF:
+		document.MIMEType = pdf.MIMEType
+		document.Data, err = pdf.Build(heading, data.sheets(loc))
+	case FormatXLSX:
 		document.MIMEType = xlsx.MIMEType
-		document.Data, err = xlsx.Build(data.title+", "+days(data.from, data.last), data.sheets(loc))
-	} else {
+		document.Data, err = xlsx.Build(heading, data.sheets(loc))
+	default:
 		document.MIMEType = "application/json"
 		document.Data, err = data.json()
 	}

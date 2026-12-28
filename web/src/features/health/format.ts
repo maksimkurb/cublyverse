@@ -14,9 +14,9 @@ export function number(value: number, digits = 0): string {
 
 export const readingsCount = (count: number) => `${count} ${plural(count, "замер", "замера", "замеров")}`;
 
+/** The pulse is measured with the pressure and shown with it, not on a tab of its own. */
 export const METRICS: ReadonlyArray<{ value: HealthMetric; label: string }> = [
   { value: "pressure", label: "Давление" },
-  { value: "pulse", label: "Пульс" },
   { value: "glucose", label: "Сахар" },
   { value: "weight", label: "Вес" },
 ];
@@ -36,7 +36,7 @@ export const LINES: Record<HealthMetric, ReadonlyArray<{ key: string; label: str
   weight: [{ key: "weight", label: "Вес" }],
 };
 
-export const lineLabel = (metric: HealthMetric, key: string) => LINES[metric].find((line) => line.key === key)?.label ?? key;
+export const lineLabel = (metric: HealthMetric, key: string) => [...LINES[metric], ...LINES.pulse].find((line) => line.key === key)?.label ?? key;
 
 /** The moments of a blood sugar reading. */
 export const GLUCOSE_WHEN = [

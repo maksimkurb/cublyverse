@@ -3,6 +3,7 @@ import { useState, type FormEvent } from "react";
 import type { HealthDiary } from "../../api/client";
 import { describeApiError } from "../../api/errors";
 import { useHost } from "../../host/HostContext";
+import { IconDownload } from "../../ui/icons";
 import { Button, Notice, Segmented, Sheet, TextField } from "../../ui/controls";
 import { pushToast } from "../../ui/toasts";
 import { useHealthMutations } from "./data";
@@ -11,8 +12,25 @@ import { browserTimezone } from "./format";
 
 const day = (date: Date) => localInput(date).slice(0, 10);
 
+/** The way to the file: large and at the top, so nobody has to look for it. */
+export function ExportButton(props: { diary: HealthDiary; from: Date; to: Date }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button type="button" className="health-export" onClick={() => setOpen(true)}>
+        <IconDownload size={26} />
+        <span>
+          <strong>Скачать таблицу</strong>
+          <small>Для печати и врача. Придёт вам в чат</small>
+        </span>
+      </button>
+      {open && <ExportDialog {...props} onClose={() => setOpen(false)} />}
+    </>
+  );
+}
+
 /** Sends the readings of a period to the user's own chat as a file, also from a diary they only read. */
-export function ExportDialog({ diary, from, to, onClose }: { diary: HealthDiary; from: Date; to: Date; onClose: () => void }) {
+function ExportDialog({ diary, from, to, onClose }: { diary: HealthDiary; from: Date; to: Date; onClose: () => void }) {
   const host = useHost();
   const { send } = useHealthMutations();
   const [period, setPeriod] = useState({ from: day(from), to: day(to) });
@@ -38,7 +56,7 @@ export function ExportDialog({ diary, from, to, onClose }: { diary: HealthDiary;
   }
 
   return (
-    <Sheet title="Отправить файл в чат" onClose={onClose}>
+    <Sheet title="Скачать таблицу" onClose={onClose}>
       <form className="cv-form" onSubmit={submit} noValidate>
         <div className="health-dates">
           <TextField label="С" type="date" value={period.from} max={period.to} onChange={(event) => setPeriod({ ...period, from: event.target.value })} />
@@ -48,17 +66,18 @@ export function ExportDialog({ diary, from, to, onClose }: { diary: HealthDiary;
           label="Формат"
           value={format}
           options={[
-            { value: "xlsx", label: "Таблица XLSX" },
+            { value: "xlsx", label: "Таблица Excel" },
             { value: "json", label: "JSON" },
           ]}
           onChange={setFormat}
         />
         <p className="health-hint">
-          {!diary.mine && `Дневник: ${diary.display_name}. `}Файл пришлёт бот в ваш личный чат. Он останется в переписке, пока вы его не удалите.
+          {format === "xlsx" && "Таблица готова к печати на A4: средние, графики и все замеры. "}
+          {!diary.mine && `Дневник: ${diary.display_name}. `}Бот пришлёт файл вам туда же, куда напоминания: Telegram, Matrix или оба, как выбрано в профиле. Он останется в переписке, пока вы его не удалите.
         </p>
         {error && <Notice tone="error">{error}</Notice>}
         <Button type="submit" variant="primary" block loading={send.isPending}>
-          Отправить
+          Прислать в чат
         </Button>
       </form>
     </Sheet>

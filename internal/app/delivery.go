@@ -130,17 +130,20 @@ func (d *messengerDelivery) EditWidgetData(ctx context.Context, sent unibot.Sent
 	return runtime.EditWidgetData(ctx, sent, chatData)
 }
 
-// SendDocument delivers a file to one private chat of the user, following their
-// delivery mode. It never fans out: a file with personal data goes to a single
-// place.
+// SendDocument delivers a file to the private chats of the user, to the same
+// messengers as a reminder. Like Send it succeeds when at least one got it.
 func (d *messengerDelivery) SendDocument(ctx context.Context, principalID string, document unibot.Document) error {
 	runtime := d.attached()
 	if runtime == nil {
 		return health.ErrNoMessenger
 	}
-	opts := d.options(ctx, principalID)
-	opts.Fanout = false
-	_, err := runtime.SendDocumentToPrincipal(ctx, unibot.PrincipalID(principalID), document, opts)
+	sent, err := runtime.SendDocumentToPrincipal(ctx, unibot.PrincipalID(principalID), document, d.options(ctx, principalID))
+	if len(sent) > 0 {
+		if err != nil {
+			d.logger.WarnContext(ctx, "file delivery failed on some messengers", slog.String("error", err.Error()))
+		}
+		return nil
+	}
 	if errors.Is(err, unibot.ErrNoBindings) {
 		return health.ErrNoMessenger
 	}

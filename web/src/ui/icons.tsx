@@ -241,6 +241,16 @@ export function IconShare(props: IconProps) {
 }
 
 /** Paper plane for sending the list to the caller. */
+export function IconDownload(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M12 3v12" />
+      <path d="m7 11 5 5 5-5" />
+      <path d="M4 20h16" />
+    </Icon>
+  );
+}
+
 export function IconSend(props: IconProps) {
   return (
     <Icon {...props}>

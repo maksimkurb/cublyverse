@@ -99,6 +99,21 @@ html[data-theme="dark"] .kb-above .cv-section-tabs .cv-segmented {
   top: 4px;
 }
 
+/* The tabs stay on the screen, the strip scrolls away with the head. */
+.kb-hero-wrap--pinned .kb-above {
+  position: sticky;
+  top: 0;
+  z-index: 46;
+  padding-bottom: 6px;
+}
+
+.kb-hero-wrap--pinned .kb-strip {
+  position: relative;
+  top: auto;
+  /* The head is as high as in the sections whose tabs scroll away. */
+  margin-top: -6px;
+}
+
 .kb-strip__title {
   flex: 1;
   min-width: 0;

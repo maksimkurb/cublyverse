@@ -290,8 +290,8 @@ func TestSeriesAndSummary(t *testing.T) {
 	for _, bar := range summary.Histogram {
 		counts = append(counts, bar.Count)
 	}
-	// ≥135/85: 150/90, 141/85, 135/95; ≥140/90 the same; ≥160/100 none.
-	if want := []int{3, 3, 0, 0, 0, 1, 2, 1, 1, 0}; !equal(counts, want) {
+	// ≥135/85: 150/90, 141/85, 135/95; ≥140/90 the same; ≥160/100 none; then the pulse outside 60–100.
+	if want := []int{3, 3, 0, 0, 0, 0, 1, 2, 1, 1, 0}; !equal(counts, want) {
 		t.Errorf("counters and histogram = %v, want %v", counts, want)
 	}
 	parts := summary.DayParts

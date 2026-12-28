@@ -23,12 +23,17 @@ export default function HealthScreen() {
   usePageTitle("Здоровье");
   const tab = useSectionTab(HEALTH_TABS);
   const { query, diaries, current } = useCurrentDiary();
-  const tabs = <SectionTabs tabs={HEALTH_TABS} value={tab} onChange={(next) => openSectionTab(HEALTH_TABS, next)} />;
+  const open = (next: typeof tab) => {
+    openSectionTab(HEALTH_TABS, next);
+    // The tabs are at hand in the middle of a page; the next one starts at its top.
+    window.scrollTo({ top: 0 });
+  };
+  const tabs = <SectionTabs tabs={HEALTH_TABS} value={tab} onChange={open} />;
 
   if (!current) {
     return (
       <div className="page page--health">
-        <HeroHeader title="Здоровье" above={tabs} heroTitle="Дневник" visual={<Kubi app="health" mood="calm" fill={0.5} />}>
+        <HeroHeader title="Здоровье" above={tabs} pinned heroTitle="Дневник" visual={<Kubi app="health" mood="calm" fill={0.5} />}>
           <div className="kb-stack">
             {query.isError ? (
               <Notice tone="error">

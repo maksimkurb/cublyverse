@@ -207,6 +207,8 @@ export interface MonthRow {
   averages: Array<number | undefined>;
   /** Differences with `previous`; undefined when either has too few readings. */
   changes: Array<number | undefined>;
+  /** The average pulse of the month, next to the pressure. */
+  pulse?: number;
   count: number;
   above: number;
   /** Too few readings to speak of a trend. */
@@ -231,6 +233,7 @@ export function monthRows(metric: HealthMetric, points: HealthPoint[], now: Date
         at: point.at,
         count: point.count,
         above: point.above,
+        pulse: point.values.pulse?.avg,
         averages: keys.map((key) => (point.values[key] ? round(point.values[key].avg) : undefined)),
         changes: keys.map((key) => {
           const [now, before] = [point.values[key], previous?.values[key]];

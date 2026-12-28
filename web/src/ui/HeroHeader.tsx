@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, type ReactNode } from "react";
 
 import { attachHeroSnap } from "./heroSnap";
 import { KUBI_SIZE_WIDE, useKubiSize } from "./kubi/Kubi";
-import { useMedia } from "./media";
+import { useMedia, WIDE_QUERY } from "./media";
 import "./HeroHeader.css";
 import "./kubi/tokens.css";
 
@@ -28,6 +28,8 @@ import "./kubi/tokens.css";
  * a phone the white sheet lies over the lower edge of that photo.
  *
  * `above` is a row over the strip that scrolls away (the tabs of a section).
+ * With `pinned` it is the other way round on a phone: the tabs stay on the
+ * screen and the strip leaves with the head, so nothing travels.
  */
 
 const STRIP_H = 56;
@@ -84,6 +86,8 @@ export interface HeroHeaderProps {
   heroTop?: ReactNode;
   /** A row above the strip that scrolls away with the page (section tabs). */
   above?: ReactNode;
+  /** On a phone `above` sticks instead of the strip. */
+  pinned?: boolean;
   className?: string;
   sheetClassName?: string;
   children: ReactNode;
@@ -102,6 +106,7 @@ export function HeroHeader({
   back,
   heroTop,
   above,
+  pinned = false,
   heroBottom,
   stacked = false,
   cover,
@@ -130,6 +135,9 @@ export function HeroHeader({
   const narrow = useMedia(NARROW);
   const card = useMedia(CARD);
   const covered = cover !== undefined;
+  // With the side menu the tabs are in it and the strip sticks as usual.
+  const wide = useMedia(WIDE_QUERY);
+  const still = pinned && !wide && !covered && isShown(above);
   // Nothing stands above the photo: on a phone it starts at the top edge, under the strip.
   const overlay = covered && !card && !isShown(heroTop) && !isShown(above);
   // The photo says it all: no headline row under it.
@@ -255,6 +263,17 @@ export function HeroHeader({
         return;
       }
       const x0 = slotRect.left;
+      if (still) {
+        fly.style.transform = `translate3d(${x0 - originX}px, ${slotRect.top - originY}px, 0) scale(${slotSize / visualSize})`;
+        show(textRef.current, 1);
+        show(titleRef.current, 1);
+        show(shortRef.current, 0);
+        if (right) {
+          right.style.opacity = "1";
+          right.style.visibility = "visible";
+        }
+        return;
+      }
       // Where the slot sits while the wrapper is not scrolled past.
       const y0 = reduced && s === 0 ? slotRect.top : slotRect.top - wrapRect.top + Math.max(0, wrapRect.top);
       const x1 = wrapRect.right - 20 - MINI;
@@ -283,7 +302,8 @@ export function HeroHeader({
 
     const measure = () => {
       const heroRect = heroRef.current?.getBoundingClientRect();
-      if (!heroRect || heroRect.height === 0) {
+      // A head without two states has nothing to finish.
+      if (still || !heroRect || heroRect.height === 0) {
         return null;
       }
       const top = wrap.getBoundingClientRect().top;
@@ -312,14 +332,14 @@ export function HeroHeader({
         cancelAnimationFrame(frame);
       }
     };
-  }, [power, visualSize, slotSize, covered, overlay, card, bare, fold, under, plain]);
+  }, [power, visualSize, slotSize, covered, overlay, card, bare, fold, under, plain, still]);
 
   // New content moves the slot without resizing the wrapper.
   useLayoutEffect(() => {
     drawRef.current();
   });
 
-  const wrapClass = ["kb-hero-wrap", covered && "kb-hero-wrap--cover", bare && "kb-hero-wrap--bare", fold && "kb-hero-wrap--fold", under && "kb-hero-wrap--under", overlay && "kb-hero-wrap--overlay", isShown(above) && "kb-hero-wrap--above", className];
+  const wrapClass = ["kb-hero-wrap", covered && "kb-hero-wrap--cover", bare && "kb-hero-wrap--bare", fold && "kb-hero-wrap--fold", under && "kb-hero-wrap--under", overlay && "kb-hero-wrap--overlay", isShown(above) && "kb-hero-wrap--above", still && "kb-hero-wrap--pinned", className];
   const fly = (
     // The key resets the inline geometry when the photo arrives or goes away.
     <div key={covered ? "cover" : "fly"} ref={flyRef} className="kb-fly" style={covered ? undefined : { width: visualSize }}>

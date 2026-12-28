@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/maksimkurb/cublyverse/internal/features/health/norms"
@@ -37,10 +38,14 @@ type ExportRequest struct {
 type exportData struct {
 	from, last time.Time
 	zone       string
-	person     norms.Person
-	now        time.Time
-	// readings by kind, oldest first, in the zone of the export.
+	// title is the name of the document with the owner of the diary.
+	title  string
+	person norms.Person
+	now    time.Time
+	// readings of the period by kind, oldest first, in the zone of the export.
 	readings map[string][]Reading
+	// all adds what was before the period, for the averages of longer ones.
+	all map[string][]Reading
 }
 
 var whenNames = map[string]string{
@@ -64,7 +69,7 @@ func (s *Service) Export(ctx context.Context, userID string, req ExportRequest) 
 	day := func(at time.Time, shift int) time.Time {
 		return time.Date(at.Year(), at.Month(), at.Day()+shift, 0, 0, 0, 0, loc)
 	}
-	data := exportData{from: day(req.From, 0), last: day(req.To, 0), zone: req.Timezone, readings: map[string][]Reading{}}
+	data := exportData{from: day(req.From, 0), last: day(req.To, 0), zone: req.Timezone, all: map[string][]Reading{}}
 	end := day(req.To, 1)
 	if data.last.Before(data.from) {
 		return invalid("Начало периода должно быть не позже конца.")
@@ -75,30 +80,33 @@ func (s *Service) Export(ctx context.Context, userID string, req ExportRequest) 
 	if data.person, err = s.person(ctx, owner); err != nil {
 		return err
 	}
-	data.now = s.now()
-	total := 0
+	data.now = s.now().In(loc)
 	for _, kind := range []string{KindPressure, KindGlucose, KindWeight} {
-		readings, err := s.period(ctx, owner, data.person, kind, &data.from, &end)
+		readings, err := s.period(ctx, owner, data.person, kind, nil, &end)
 		if err != nil {
 			return err
 		}
 		for i := range readings {
 			readings[i].MeasuredAt = readings[i].MeasuredAt.In(loc)
 		}
-		data.readings[kind] = readings
-		total += len(readings)
+		data.all[kind] = readings
 	}
-	if total == 0 {
+	data.readings = within(data.all, data.from, end)
+	if countReadings(data.readings) == 0 {
 		return ErrNoReadings
 	}
 
+	row, err := s.st.Queries().GetUserByID(ctx, owner)
+	if err != nil {
+		return fmt.Errorf("get the owner of the diary: %w", err)
+	}
 	title := "Дневник здоровья"
+	data.title = title
+	if name := strings.TrimSpace(value(row.DisplayName)); name != "" {
+		data.title += ", " + name
+	}
 	if workspace.FormatID(owner) != userID {
 		// The reader may follow several people: the chat must tell the files apart.
-		row, err := s.st.Queries().GetUserByID(ctx, owner)
-		if err != nil {
-			return fmt.Errorf("get the owner of the diary: %w", err)
-		}
 		title += ", " + personName(row.DisplayName, row.Email)
 	}
 	document := unibot.Document{
@@ -108,7 +116,7 @@ func (s *Service) Export(ctx context.Context, userID string, req ExportRequest) 
 	}
 	if req.Format == FormatXLSX {
 		document.MIMEType = xlsx.MIMEType
-		document.Data, err = xlsx.Build(data.sheets(loc))
+		document.Data, err = xlsx.Build(data.title+", "+days(data.from, data.last), data.sheets(loc))
 	} else {
 		document.MIMEType = "application/json"
 		document.Data, err = data.json()
@@ -128,79 +136,6 @@ func (s *Service) Export(ctx context.Context, userID string, req ExportRequest) 
 	}
 	return nil
 }
-
-func (d exportData) sheets(loc *time.Location) []xlsx.Sheet {
-	at := xlsx.Column{Title: "Дата и время", Width: 17}
-	assessment := xlsx.Column{Title: "Оценка", Width: 16}
-	note := xlsx.Column{Title: "Заметка", Width: 40}
-	pressure := xlsx.Sheet{Name: "Давление", Columns: []xlsx.Column{at, {Title: "Верхнее", Width: 10}, {Title: "Нижнее", Width: 10}, {Title: "Пульс", Width: 8}, assessment, note}}
-	for _, r := range d.readings[KindPressure] {
-		var pulse any
-		if r.Pulse != 0 {
-			pulse = r.Pulse
-		}
-		pressure.Rows = append(pressure.Rows, []any{xlsx.Date(r.MeasuredAt), r.Systolic, r.Diastolic, pulse, r.Assessment.Title, r.Note})
-	}
-	glucose := xlsx.Sheet{Name: "Сахар", Columns: []xlsx.Column{at, {Title: "Сахар, ммоль/л", Width: 15}, {Title: "Когда", Width: 24}, assessment, note}}
-	for _, r := range d.readings[KindGlucose] {
-		glucose.Rows = append(glucose.Rows, []any{xlsx.Date(r.MeasuredAt), r.Glucose, whenNames[r.GlucoseWhen], r.Assessment.Title, r.Note})
-	}
-	weight := xlsx.Sheet{Name: "Вес", Columns: []xlsx.Column{at, {Title: "Вес, кг", Width: 10}, note}}
-	for _, r := range d.readings[KindWeight] {
-		weight.Rows = append(weight.Rows, []any{xlsx.Date(r.MeasuredAt), r.WeightKg, r.Note})
-	}
-
-	name := xlsx.Column{Title: "Показатель", Width: 30}
-	number := func(title string) xlsx.Column { return xlsx.Column{Title: title, Width: 13} }
-	months := xlsx.Sheet{Name: "По месяцам", Columns: []xlsx.Column{{Title: "Месяц", Width: 10}, name, number("Среднее"), number("Минимум"), number("Максимум"), number("Замеров"), number("Выше нормы")}}
-	summary := xlsx.Sheet{Name: "Сводка", Columns: []xlsx.Column{name, number("Замеров"), number("Среднее"), number("Медиана"), number("Минимум"), number("Максимум"), {Title: "Без крайних 10%", Width: 16}}}
-	counters := [][]any{}
-	for _, metric := range []string{MetricPressure, MetricPulse, MetricGlucose, MetricWeight} {
-		kind, _ := kindOf(metric) // the metric is from the list above
-		for _, point := range points(d.person, metric, BucketMonth, loc, d.readings[kind]) {
-			for _, line := range lines(metric) {
-				stat := point.Values[line]
-				if stat == nil {
-					continue
-				}
-				var above any
-				if d.person.Assessed(d.now) && metric != MetricWeight {
-					above = stat.Above
-				}
-				months.Rows = append(months.Rows, []any{xlsx.Month(point.At), lineNames[line], tenth(stat.Avg), stat.Min, stat.Max, stat.Count, above})
-			}
-		}
-		result := summarize(d.person, metric, d.readings[kind], d.now, loc)
-		for _, line := range result.Lines {
-			var trimmed any
-			if line.Trimmed != nil {
-				trimmed = tenth(*line.Trimmed)
-			}
-			summary.Rows = append(summary.Rows, []any{lineNames[line.Line], line.Count, tenth(line.Average), tenth(line.Median), line.Min, line.Max, trimmed})
-		}
-		for _, part := range result.DayParts {
-			for _, line := range lines(metric) {
-				counters = append(counters, []any{lineNames[line] + ": " + part.Label, part.Count, tenth(part.Averages[line])})
-			}
-		}
-		for _, counter := range result.Counters {
-			counters = append(counters, []any{metricNames[metric] + ": " + counter.Label, counter.Count})
-		}
-	}
-	slices.SortStableFunc(months.Rows, func(a, b []any) int {
-		return time.Time(a[0].(xlsx.Month)).Compare(time.Time(b[0].(xlsx.Month)))
-	})
-	summary.Rows = append(append(summary.Rows, []any{}), counters...)
-	return []xlsx.Sheet{pressure, glucose, weight, months, summary}
-}
-
-var (
-	metricNames = map[string]string{MetricPressure: "Давление", MetricPulse: "Пульс", MetricGlucose: "Сахар", MetricWeight: "Вес"}
-	lineNames   = map[string]string{
-		norms.LineSystolic: "Верхнее давление", norms.LineDiastolic: "Нижнее давление", norms.LinePulse: "Пульс", norms.LineWeight: "Вес, кг",
-		norms.Fasting: "Сахар натощак", norms.AfterMeal: "Сахар через 2 часа после еды", norms.Other: "Сахар в другое время",
-	}
-)
 
 type jsonReading struct {
 	Kind        string          `json:"kind"`

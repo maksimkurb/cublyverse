@@ -124,10 +124,15 @@ func values(person norms.Person, metric string, r Reading) (out []lineValue, abo
 	case MetricPressure:
 		goalSys, goalDia := person.Goal()
 		assessed := person.Assessed(r.MeasuredAt)
-		return []lineValue{
+		out = []lineValue{
 			{norms.LineSystolic, float64(r.Systolic), assessed && r.Systolic >= goalSys},
 			{norms.LineDiastolic, float64(r.Diastolic), assessed && r.Diastolic >= goalDia},
-		}, norms.PressureAbove(person, r.MeasuredAt, r.Systolic, r.Diastolic)
+		}
+		// The pulse is measured together with the pressure and is shown with it.
+		if r.Pulse != 0 {
+			out = append(out, lineValue{norms.LinePulse, float64(r.Pulse), r.PulseNote != ""})
+		}
+		return out, norms.PressureAbove(person, r.MeasuredAt, r.Systolic, r.Diastolic)
 	case MetricPulse:
 		if r.Pulse == 0 {
 			return nil, false
@@ -144,7 +149,7 @@ func values(person norms.Person, metric string, r Reading) (out []lineValue, abo
 func lines(metric string) []string {
 	switch metric {
 	case MetricPressure:
-		return []string{norms.LineSystolic, norms.LineDiastolic}
+		return []string{norms.LineSystolic, norms.LineDiastolic, norms.LinePulse}
 	case MetricPulse:
 		return []string{norms.LinePulse}
 	case MetricGlucose:
@@ -257,8 +262,7 @@ func (s *Service) Series(ctx context.Context, viewerID, ownerID string, q Series
 	return out, nil
 }
 
-// points groups readings that come oldest first. The pulse goes along with the
-// pressure: the chart draws it under the same dates.
+// points groups readings that come oldest first.
 func points(person norms.Person, metric, bucket string, loc *time.Location, readings []Reading) []Point {
 	out := []Point{}
 	for i := range readings {
@@ -266,10 +270,6 @@ func points(person norms.Person, metric, bucket string, loc *time.Location, read
 		parts, above := values(person, metric, *reading)
 		if len(parts) == 0 {
 			continue
-		}
-		if metric == MetricPressure {
-			pulse, _ := values(person, MetricPulse, *reading)
-			parts = append(parts, pulse...)
 		}
 		at := reading.MeasuredAt.In(loc)
 		if bucket != BucketRaw {
@@ -389,6 +389,15 @@ func summarize(person norms.Person, metric string, readings []Reading, now time.
 			}
 			out.Counters = append(out.Counters, counter)
 		}
+		if len(byLine[norms.LinePulse]) > 0 {
+			counter := Counter{Label: "пульс вне 60–100"}
+			for _, r := range readings {
+				if r.PulseNote != "" {
+					counter.Count++
+				}
+			}
+			out.Counters = append(out.Counters, counter)
+		}
 	case MetricPulse:
 		out.Counters = append(out.Counters, Counter{"вне 60–100", aboveCount})
 	case MetricGlucose:
@@ -412,31 +421,34 @@ func dayParts(person norms.Person, metric string, readings []Reading, loc *time.
 	}
 	const noon, evening = 12, 18
 	parts := []DayPart{{Label: "Утро, до 12"}, {Label: "День, 12–18"}, {Label: "Вечер, после 18"}}
+	counts := make([]map[string]int, len(parts)) // a reading may have no pulse
 	for _, reading := range readings {
 		lines, _ := values(person, metric, reading)
 		if len(lines) == 0 {
 			continue
 		}
-		part := &parts[0]
+		index := 0
 		if hour := reading.MeasuredAt.In(loc).Hour(); hour >= evening {
-			part = &parts[2]
+			index = 2
 		} else if hour >= noon {
-			part = &parts[1]
+			index = 1
 		}
+		part := &parts[index]
 		if part.Averages == nil {
-			part.Averages = map[string]float64{}
+			part.Averages, counts[index] = map[string]float64{}, map[string]int{}
 		}
 		part.Count++
 		for _, line := range lines {
 			part.Averages[line.line] += line.value
+			counts[index][line.line]++
 		}
 	}
-	for _, part := range parts {
+	for i, part := range parts {
 		if part.Count == 0 {
 			continue
 		}
 		for line := range part.Averages {
-			part.Averages[line] /= float64(part.Count)
+			part.Averages[line] /= float64(counts[i][line])
 		}
 		out = append(out, part)
 	}

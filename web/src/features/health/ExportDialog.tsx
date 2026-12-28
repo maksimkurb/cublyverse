@@ -20,7 +20,7 @@ export function ExportButton(props: { diary: HealthDiary; from: Date; to: Date }
       <button type="button" className="health-export" onClick={() => setOpen(true)}>
         <IconDownload size={26} />
         <span>
-          <strong>Скачать таблицу</strong>
+          <strong>Скачать отчёт</strong>
           <small>Для печати и врача. Придёт вам в чат</small>
         </span>
       </button>
@@ -29,12 +29,18 @@ export function ExportButton(props: { diary: HealthDiary; from: Date; to: Date }
   );
 }
 
+const hints = {
+  pdf: "Готов к печати на A4: средние, графики и все замеры. ",
+  xlsx: "Тот же отчёт таблицей: числа можно копировать и считать. ",
+  json: "Только замеры, для программ. ",
+};
+
 /** Sends the readings of a period to the user's own chat as a file, also from a diary they only read. */
 function ExportDialog({ diary, from, to, onClose }: { diary: HealthDiary; from: Date; to: Date; onClose: () => void }) {
   const host = useHost();
   const { send } = useHealthMutations();
   const [period, setPeriod] = useState({ from: day(from), to: day(to) });
-  const [format, setFormat] = useState<"xlsx" | "json">("xlsx");
+  const [format, setFormat] = useState<"pdf" | "xlsx" | "json">("pdf");
   const [error, setError] = useState<string | null>(null);
 
   async function submit(event: FormEvent) {
@@ -56,7 +62,7 @@ function ExportDialog({ diary, from, to, onClose }: { diary: HealthDiary; from: 
   }
 
   return (
-    <Sheet title="Скачать таблицу" onClose={onClose}>
+    <Sheet title="Скачать отчёт" onClose={onClose}>
       <form className="cv-form" onSubmit={submit} noValidate>
         <div className="health-dates">
           <TextField label="С" type="date" value={period.from} max={period.to} onChange={(event) => setPeriod({ ...period, from: event.target.value })} />
@@ -66,13 +72,14 @@ function ExportDialog({ diary, from, to, onClose }: { diary: HealthDiary; from: 
           label="Формат"
           value={format}
           options={[
-            { value: "xlsx", label: "Таблица Excel" },
+            { value: "pdf", label: "PDF" },
+            { value: "xlsx", label: "Excel" },
             { value: "json", label: "JSON" },
           ]}
           onChange={setFormat}
         />
         <p className="health-hint">
-          {format === "xlsx" && "Таблица готова к печати на A4: средние, графики и все замеры. "}
+          {hints[format]}
           {!diary.mine && `Дневник: ${diary.display_name}. `}Бот пришлёт файл вам туда же, куда напоминания: Telegram, Matrix или оба, как выбрано в профиле. Он останется в переписке, пока вы его не удалите.
         </p>
         {error && <Notice tone="error">{error}</Notice>}

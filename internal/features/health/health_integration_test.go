@@ -438,7 +438,7 @@ func TestExport(t *testing.T) {
 	must[health.Reading](t)(e.Create(ctx, e.owner, health.Input{
 		Kind: health.KindGlucose, MeasuredAt: ptr(at(t, "2026-12-27T07:15:00+03:00")), Glucose: ptr(6.3), GlucoseWhen: ptr(norms.Fasting), Note: ptr("=1+1"),
 	}))
-	for _, format := range []string{health.FormatJSON, health.FormatXLSX} {
+	for _, format := range []string{health.FormatJSON, health.FormatXLSX, health.FormatPDF} {
 		if err := e.Export(ctx, e.owner, export(t, format)); err != nil {
 			t.Fatalf("%s: %v", format, err)
 		}
@@ -459,6 +459,9 @@ func TestExport(t *testing.T) {
 	}
 	if text := string(files[0].Data); strings.Contains(text, "1961") || strings.Contains(text, "172") || strings.Contains(text, "risk") {
 		t.Errorf("the file tells about the person: %s", text)
+	}
+	if files[2].FileName != "health-2026-12-01_2026-12-27.pdf" || files[2].MIMEType != "application/pdf" || !bytes.HasPrefix(files[2].Data, []byte("%PDF-")) {
+		t.Errorf("pdf: %q, %s", files[2].FileName, files[2].MIMEType)
 	}
 	archive, err := zip.NewReader(bytes.NewReader(files[1].Data), int64(len(files[1].Data)))
 	if err != nil {

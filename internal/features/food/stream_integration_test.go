@@ -185,6 +185,8 @@ func (f *streamFixture) catalogueRecipe(t testing.TB, title string) string {
 // must notify, with the kind the hub fans out. F3-2 own recipes are included;
 // later stories extend the table with their own methods.
 func TestStreamMethodEventTable(t *testing.T) {
+	// A past week is not filled, so its date moves with the clock.
+	nextWeek, _ := upcomingPlanDates()
 	f := newStreamFixture(t, testStreamConfig())
 	ctx := context.Background()
 	recipe := f.catalogueRecipe(t, "Борщ")
@@ -354,7 +356,7 @@ func TestStreamMethodEventTable(t *testing.T) {
 			return err
 		}},
 		{"generate plan", food.NotifyPlan, func() error {
-			_, err := f.recSvc.GeneratePlan(ctx, f.user, f.space, food.GenerateInput{Week: "2026-12-21", Mode: food.GenerateEmpty})
+			_, err := f.recSvc.GeneratePlan(ctx, f.user, f.space, food.GenerateInput{Week: nextWeek, Mode: food.GenerateEmpty})
 			return err
 		}},
 		{"cook plan slot", food.NotifyPlan, func() error {

@@ -45,6 +45,18 @@ describe("HeroHeader", () => {
     expect(screen.getByText("Куби")).toBeInTheDocument();
   });
 
+  it("keeps the pinned tabs on a phone only while there are tabs", () => {
+    const head = (above?: string) => (
+      <HeroHeader title="Здоровье" above={above} pinned heroTitle="137/65" visual={<span>Куби</span>}>
+        <p>строки</p>
+      </HeroHeader>
+    );
+    const { container, rerender } = render(head("вкладки"));
+    expect(container.querySelector(".kb-hero-wrap")).toHaveClass("kb-hero-wrap--pinned");
+    rerender(head());
+    expect(container.querySelector(".kb-hero-wrap")).not.toHaveClass("kb-hero-wrap--pinned");
+  });
+
   it("shows a folding photo without a headline row", () => {
     const { container } = render(
       <HeroHeader title="Неделя" cover={0.6} fold heroTop={<p>дни</p>} visual={<img src="/a.jpg" alt="Борщ" />}>

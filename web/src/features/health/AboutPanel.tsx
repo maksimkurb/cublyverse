@@ -41,6 +41,7 @@ export function AboutPanel({ diary, tabs, switcher }: HealthPanelProps) {
       title="Здоровье"
       shortTitle={goal}
       above={tabs}
+      pinned
       right={switcher}
       heroTitle={goal}
       heroText={diary.assessed ? "По ней оцениваются замеры давления" : diary.mine ? "Укажите дату рождения, и замеры получат оценку" : "Владелец не указал дату рождения"}

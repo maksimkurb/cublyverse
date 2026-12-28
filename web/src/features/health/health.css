@@ -295,7 +295,7 @@ html:root[data-theme="dark"] {
 /* Chart */
 
 .health-metrics {
-  scroll-margin-top: 64px;
+  scroll-margin-top: calc(68px + var(--safe-top));
 }
 
 .health-chart {

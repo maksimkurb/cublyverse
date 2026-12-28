@@ -57,6 +57,7 @@ export function TodayPanel({ diary, tabs, switcher }: HealthPanelProps) {
       title="Здоровье"
       shortTitle={hero.title}
       above={tabs}
+      pinned
       right={switcher}
       heroTitle={hero.title}
       heroText={hero.text}

@@ -48,6 +48,7 @@ export function HistoryPanel({ diary, tabs, switcher }: HealthPanelProps) {
       title="Здоровье"
       shortTitle={headline(metric, summary.data)}
       above={tabs}
+      pinned
       right={switcher}
       heroTitle={none ? "Истории пока нет" : headline(metric, summary.data)}
       heroText={none ? undefined : rangeLabel({ start: from, end: to })}

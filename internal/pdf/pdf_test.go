@@ -68,7 +68,7 @@ func TestPages(t *testing.T) {
 }
 
 func TestClean(t *testing.T) {
-	if got := clean("Анна 😀 ≥ 140\r\n❤️\x00"); got != "Анна □ ≥ 140\n□" {
+	if got := clean("Анна≥140😀\r\n❤️漢\x00"); got != "Анна≥140\n□" {
 		t.Errorf("%q", got)
 	}
 }

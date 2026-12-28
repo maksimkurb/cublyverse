@@ -344,8 +344,8 @@ func (p printer) fit(text string, room float64) string {
 	return string(letters) + "…"
 }
 
-// clean replaces what the font has no picture for, such as emoji: the library
-// cannot print letters past the first plane.
+// clean drops emoji and control characters and replaces the letters the font
+// has no picture for.
 func clean(text string) string {
 	return strings.Map(func(r rune) rune {
 		switch {
@@ -353,7 +353,9 @@ func clean(text string) string {
 			return r
 		case r < ' ' || r == 0x7f || r == 0x200d || (r >= 0xfe00 && r <= 0xfe0f):
 			return -1
-		case r > 0xffff || (r >= 0x2300 && r < 0x25a0) || (r >= 0x2600 && r < 0xfe00):
+		case r > 0xffff || (r >= 0x2300 && r < 0x25a0) || (r >= 0x2600 && r < 0x2c00):
+			return -1
+		case r >= 0x2c00 && r < 0xfe00:
 			return missing
 		}
 		return r

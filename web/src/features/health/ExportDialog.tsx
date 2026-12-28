@@ -54,7 +54,7 @@ export function ExportDialog({ diary, from, to, onClose }: { diary: HealthDiary;
           onChange={setFormat}
         />
         <p className="health-hint">
-          {!diary.mine && `Дневник: ${diary.display_name}. `}Файл пришлёт бот в ваш личный чат. Он останется в переписке, пока вы его не удалите.
+          {!diary.mine && `Дневник: ${diary.display_name}. `}Бот пришлёт файл вам туда же, куда напоминания: Telegram, Matrix или оба, как выбрано в профиле. Он останется в переписке, пока вы его не удалите.
         </p>
         {error && <Notice tone="error">{error}</Notice>}
         <Button type="submit" variant="primary" block loading={send.isPending}>

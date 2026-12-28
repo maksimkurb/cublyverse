@@ -650,7 +650,8 @@ export interface paths {
         /**
          * Send the readings of a diary to the chat as a file
          * @description Builds an XLSX or JSON file with the readings and sends it to the private
-         *     chat of the caller with the bot, following the delivery mode. `owner_id`
+         *     chat of the caller with the bot, to the same messengers as reminders
+         *     (`delivery_mode`): with `all` it comes to each of them. `owner_id`
          *     takes a diary the caller can read; the file still comes to the caller. It has
          *     no birth date, height or risk mark. The caption names the period and, for the
          *     diary of another person, its owner.

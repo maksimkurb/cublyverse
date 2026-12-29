@@ -535,6 +535,8 @@ compose он указывает на `/data/matrix-crypto.db`, а `/data` — т
   ним удобно видеть, что healthcheck ходит);
 - `user_id` в событиях входа и привязки, `reminder_id` и `occurrence_id` в
   событиях планировщика;
+- `outgoing message failed, will try again` (попытка, пауза, ошибка),
+  `outgoing message gave up`, `outgoing message expired` — очередь сообщений;
 - `reminder delivery failed` (с `last_error`), `reminders tick failed`,
   `reminders scheduler has no messenger delivery` — проблемы доставки;
 - `attach imported reminders failed` — импорт из n8n не привязался к
@@ -557,7 +559,8 @@ compose он указывает на `/data/matrix-crypto.db`, а `/data` — т
 перезапущено.
 
 **Что мониторить.** Доступность `/readyz`, рост `reminders.last_error`
-(ошибки доставки), количество строк `auth_pending` (застрявшие входы),
+(ошибки доставки), возраст самой старой строки `outgoing_messages` со статусом
+`pending`, количество строк `auth_pending` (застрявшие входы),
 возраст последнего дампа, свободное место на томе `pgdata` и на диске с
 дампами.
 

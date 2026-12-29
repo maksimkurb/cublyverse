@@ -129,9 +129,9 @@ INSERT INTO reminder_occurrences (
 RETURNING *;
 
 -- name: CreateFiredOccurrence :one
--- The scheduler creates the row of a first firing. The id is generated before
--- the message is sent, because the «✅ Выполнено» button carries it in its
--- payload: the button must work even if this insert is delayed.
+-- The scheduler creates the row of a first firing in the transaction that
+-- queues its messages. The id is generated before, because the «✅ Выполнено»
+-- button carries it in its payload.
 INSERT INTO reminder_occurrences (
     id,
     reminder_id,
@@ -147,16 +147,15 @@ INSERT INTO reminder_occurrences (
 RETURNING *;
 
 -- name: RecordOccurrenceRepeat :one
--- One repeat of an active occurrence: the counter grows, the next repeat moves
--- and the delivery refs point at the newest message (the previous one was
--- deleted). Only an active occurrence is touched, so a confirmation that won
--- the race is never overwritten.
+-- One repeat of an active occurrence: the counter grows when an earlier message
+-- arrived, and the next repeat moves. The delivery refs change when the new
+-- message arrives. Only an active occurrence is touched, so a confirmation that
+-- won the race is never overwritten.
 UPDATE reminder_occurrences
-SET repeat_count   = repeat_count + 1,
-    next_repeat_at = $2,
-    deliveries     = $3,
-    updated_at     = $4
-WHERE id = $1
+SET repeat_count   = repeat_count + sqlc.arg(increment)::int,
+    next_repeat_at = sqlc.arg(next_repeat_at),
+    updated_at     = sqlc.arg(updated_at)
+WHERE id = sqlc.arg(id)
   AND status = 'active'
 RETURNING *;
 
@@ -166,6 +165,28 @@ RETURNING *;
 SELECT * FROM reminder_occurrences
 WHERE id = $1
   AND reminder_id = $2;
+
+-- name: GetOccurrenceStatus :one
+SELECT status FROM reminder_occurrences
+WHERE id = $1;
+
+-- name: LockOccurrence :one
+-- The delivery of a message and the confirmation of its occurrence exclude each
+-- other.
+SELECT * FROM reminder_occurrences
+WHERE id = $1
+FOR UPDATE;
+
+-- name: SetOccurrenceDeliveries :exec
+UPDATE reminder_occurrences
+SET deliveries = $2
+WHERE id = $1;
+
+-- name: SetReminderLastError :exec
+-- updated_at stays: it guards the rule, and the rule did not change.
+UPDATE reminders
+SET last_error = sqlc.narg(last_error)
+WHERE id = (SELECT o.reminder_id FROM reminder_occurrences o WHERE o.id = sqlc.arg(occurrence_id));
 
 -- name: GetActiveOccurrence :one
 SELECT * FROM reminder_occurrences

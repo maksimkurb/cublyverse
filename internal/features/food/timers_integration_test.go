@@ -11,6 +11,7 @@ import (
 
 	"github.com/maksimkurb/cublyverse/internal/features/food"
 	"github.com/maksimkurb/cublyverse/internal/homeassistant"
+	"github.com/maksimkurb/cublyverse/internal/outbox/outboxtest"
 	unibot "github.com/maksimkurb/cublyverse/unibot"
 )
 
@@ -235,7 +236,6 @@ func TestRungTimerRingsUntilDismissed(t *testing.T) {
 
 // buttonChat keeps the messages of the timers and their rewrites.
 type buttonChat struct {
-	food.Delivery
 	mu     sync.Mutex
 	sent   []unibot.Message
 	edited map[string]unibot.Message
@@ -262,7 +262,7 @@ func TestTimerIsStoppedFromTheChat(t *testing.T) {
 	ctx := context.Background()
 	now := time.Now()
 	chat := &buttonChat{edited: map[string]unibot.Message{}}
-	svc := food.New(f.st, f.workspaces, food.WithClock(func() time.Time { return now }), food.WithDelivery(chat))
+	svc := food.New(f.st, f.workspaces, food.WithClock(func() time.Time { return now }), food.WithQueue(outboxtest.New(chat)))
 	h := newProposalBotHarness(t, svc, map[string]string{f.owner: "42", f.user(t, "stranger"): "43"})
 	timer, err := svc.StartTimer(ctx, f.owner, f.space, "Паста", 60)
 	if err != nil {
@@ -302,7 +302,6 @@ func TestTimerIsStoppedFromTheChat(t *testing.T) {
 
 // timerChat records the messages; only Send is used by the timers.
 type timerChat struct {
-	food.Delivery
 	sent chan string
 }
 
@@ -315,7 +314,7 @@ func TestTimerStartIsAnnounced(t *testing.T) {
 	f := newOwnFixture(t)
 	now := time.Date(2026, 3, 2, 12, 0, 0, 0, time.UTC)
 	delivery := &timerChat{sent: make(chan string, 2)}
-	svc := food.New(f.st, f.workspaces, food.WithClock(func() time.Time { return now }), food.WithDelivery(delivery))
+	svc := food.New(f.st, f.workspaces, food.WithClock(func() time.Time { return now }), food.WithQueue(outboxtest.New(delivery)))
 	if _, err := svc.StartTimer(context.Background(), f.owner, f.space, "Борщ: 20 мин", 1200); err != nil {
 		t.Fatal(err)
 	}

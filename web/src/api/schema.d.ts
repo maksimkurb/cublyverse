@@ -766,8 +766,8 @@ export interface paths {
          *     and need not be named. Only the owner may do it, other people get `404`.
          *
          *     People who had no access before get a message from the bot, in Telegram or
-         *     Matrix as they chose, with a button that opens the list. Those the bot could
-         *     not reach still have access; `unreached` names them.
+         *     Matrix as they chose, with a button that opens the list. People without a
+         *     linked messenger still have access; `unreached` names them.
          */
         put: operations["shareTodoList"];
         post?: never;
@@ -2622,9 +2622,10 @@ export interface paths {
          *     with the name of who shared it. Long lists are split into several
          *     messages within the messenger limits, HTML-escaped. Tapping twice is
          *     safe: a second call within a minute gets `429 rate_limited`. An empty
-         *     list sends nothing and answers `empty: true`. The answer tells how many
-         *     members received it (`reached`) and names the members without a linked
-         *     messenger (`unreached`), so the client can toast the result and offer
+         *     list sends nothing and answers `empty: true`. The messages are queued and
+         *     arrive in the background. The answer tells how many members will get them
+         *     (`reached`) and names the members without a linked messenger
+         *     (`unreached`), so the client can toast the result and offer
          *     copying the text when nobody could be reached. `week` is
          *     legacy/ignored. Session only: a personal access token gets `403`.
          */
@@ -5274,13 +5275,13 @@ export interface components {
              */
             audience: "self" | "family";
         };
-        /** @description Who received the live shopping message. */
+        /** @description Who the live shopping message is on its way to; it is queued and arrives in the background. */
         FoodShoppingLiveResult: {
             /** @description True when the list had no non-hidden rows; nothing was sent. */
             empty: boolean;
-            /** @description Members who received at least one tracked message. */
+            /** @description Members with a linked messenger; the message is queued for them. */
             reached: number;
-            /** @description Display names of the members without a linked messenger or with a failed send. */
+            /** @description Display names of the members without a linked messenger. */
             unreached: string[];
         };
         /** @description A stored hand-added shopping line. */
@@ -7127,11 +7128,11 @@ export interface components {
         TodoShareResult: {
             list: components["schemas"]["TodoList"];
             /**
-             * @description How many new people got a message.
+             * @description How many new people a message is queued for.
              * @example 1
              */
             notified: number;
-            /** @description Names of new people the bot could not reach. */
+            /** @description Names of new people without a linked messenger. */
             unreached: string[];
         };
         /**

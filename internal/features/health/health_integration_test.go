@@ -24,6 +24,7 @@ import (
 	"github.com/maksimkurb/cublyverse/internal/features/health/norms"
 	"github.com/maksimkurb/cublyverse/internal/httpapi"
 	"github.com/maksimkurb/cublyverse/internal/mcpserver"
+	"github.com/maksimkurb/cublyverse/internal/outbox/outboxtest"
 	"github.com/maksimkurb/cublyverse/internal/store"
 	"github.com/maksimkurb/cublyverse/internal/store/db"
 	"github.com/maksimkurb/cublyverse/internal/store/testdb"
@@ -91,7 +92,7 @@ func newEnv(t *testing.T) env {
 	}
 	delivery := &fakeDelivery{messages: map[string][]unibot.Message{}, documents: map[string][]unibot.Document{}}
 	e := env{
-		Service: health.New(st, delivery, "https://example.com/app/", logger), delivery: delivery,
+		Service: health.New(st, outboxtest.New(delivery), delivery, "https://example.com/app/", logger), delivery: delivery,
 		owner: user("<Иван>"), viewer: user("Анна"), stranger: user("Боб"), log: log,
 	}
 	e.SetNow(func() time.Time { return at(t, "2026-12-27T14:00:00+03:00") })

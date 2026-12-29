@@ -10,6 +10,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/maksimkurb/cublyverse/internal/outbox/outboxtest"
 	"github.com/maksimkurb/cublyverse/internal/store"
 	"github.com/maksimkurb/cublyverse/internal/store/db"
 	"github.com/maksimkurb/cublyverse/internal/store/testdb"
@@ -83,7 +84,7 @@ func newNotifyEnv(t *testing.T, now time.Time) *notifyEnv {
 	t.Cleanup(st.Close)
 	ws := workspace.New(st)
 	e := &notifyEnv{t: t, st: st, ws: ws, delivery: &fakeNotifyDelivery{}, now: now}
-	e.svc = New(st, ws, WithClock(func() time.Time { return e.now }), WithDelivery(e.delivery))
+	e.svc = New(st, ws, WithClock(func() time.Time { return e.now }), WithQueue(outboxtest.New(e.delivery)))
 	e.owner = e.user("owner")
 	space, err := ws.Create(ctx, e.owner, workspace.AppFood, "Семья")
 	if err != nil {

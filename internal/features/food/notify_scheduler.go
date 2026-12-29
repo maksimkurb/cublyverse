@@ -10,8 +10,10 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/maksimkurb/cublyverse/internal/outbox"
 	"github.com/maksimkurb/cublyverse/internal/store/db"
 	"github.com/maksimkurb/cublyverse/internal/workspace"
+	unibot "github.com/maksimkurb/cublyverse/unibot"
 )
 
 // notifyJob sends the weekly and morning notifications every NotifyInterval.
@@ -45,7 +47,7 @@ func (j *notifyJob) Run(ctx context.Context) error {
 func (j *notifyJob) Tick(ctx context.Context) error { return j.pass(ctx) }
 
 func (j *notifyJob) pass(ctx context.Context) error {
-	if j.service.delivery == nil {
+	if j.service.queue == nil {
 		return nil
 	}
 	release, ok, err := j.service.st.TryAdvisoryLock(ctx, LockClassFood, lockKeyNotify)
@@ -125,6 +127,16 @@ func markSent(ctx context.Context, q *db.Queries, c db.ListFoodNotifyCandidatesR
 	return err
 }
 
+// enqueue queues a notification once per person, space and date, also when the
+// process stops before markSent. A messenger that is down for longer than a run
+// may be late makes it pointless.
+func (j *notifyJob) enqueue(ctx context.Context, kind, userID, spaceID, forDate string, message unibot.Message) error {
+	return j.service.queue.Enqueue(ctx, nil, outbox.Message{
+		UserID: userID, Message: message, TTL: NotifyLateThreshold,
+		Key: "food." + kind + ":" + spaceID + ":" + forDate,
+	})
+}
+
 // notifyWeekly sends "План на неделю готов" for the next week. An empty week
 // sends nothing and leaves no row, so a dish added later within the window
 // still notifies. A late run only records the date.
@@ -166,7 +178,7 @@ func (j *notifyJob) notifyWeekly(ctx context.Context, c db.ListFoodNotifyCandida
 			open++
 		}
 	}
-	if _, err := j.service.delivery.Send(ctx, userID, weeklyMessage(open)); err != nil {
+	if err := j.enqueue(ctx, NotifyWeekly, userID, spaceID, sched.ForDate, weeklyMessage(open)); err != nil {
 		return fmt.Errorf("send weekly notification: %w", err)
 	}
 	return markSent(ctx, q, c, NotifyWeekly, sched.ForDate)
@@ -209,7 +221,7 @@ func (j *notifyJob) notifyMorning(ctx context.Context, c db.ListFoodNotifyCandid
 	if err != nil {
 		return err
 	}
-	if _, err := j.service.delivery.Send(ctx, userID, morningMessage(today, freezer)); err != nil {
+	if err := j.enqueue(ctx, NotifyMorning, userID, spaceID, sched.ForDate, morningMessage(today, freezer)); err != nil {
 		return fmt.Errorf("send morning notification: %w", err)
 	}
 	return markSent(ctx, q, c, NotifyMorning, sched.ForDate)

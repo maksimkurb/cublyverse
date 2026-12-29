@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"runtime/debug"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -754,7 +755,7 @@ func (r *Runtime) SendWidgetToPrincipal(ctx context.Context, principal Principal
 	if err := ValidateWidget(widget); err != nil {
 		return nil, err
 	}
-	ordered, err := r.orderedBindings(ctx, principal, opts)
+	ordered, err := r.SelectBindings(ctx, principal, opts)
 	if err != nil {
 		return nil, err
 	}
@@ -821,6 +822,18 @@ func (r *Runtime) transport(platform Platform) (Transport, error) {
 	return transport, nil
 }
 
+// Platforms returns the configured messengers.
+func (r *Runtime) Platforms() []Platform {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	out := make([]Platform, 0, len(r.transports))
+	for platform := range r.transports {
+		out = append(out, platform)
+	}
+	slices.Sort(out)
+	return out
+}
+
 type DeliveryOptions struct {
 	// Preferred orders the bindings; platforms not listed go last.
 	Preferred []Platform
@@ -835,7 +848,7 @@ func (r *Runtime) SendToPrincipal(ctx context.Context, principal PrincipalID, me
 	if err := message.Validate(); err != nil {
 		return nil, err
 	}
-	ordered, err := r.orderedBindings(ctx, principal, opts)
+	ordered, err := r.SelectBindings(ctx, principal, opts)
 	if err != nil {
 		return nil, err
 	}
@@ -868,9 +881,9 @@ func (r *Runtime) SendToPrincipal(ctx context.Context, principal PrincipalID, me
 // ErrNoBindings means the principal has not linked any messenger.
 var ErrNoBindings = errors.New("principal has no bindings")
 
-// orderedBindings resolves the bindings of a principal and applies the
+// SelectBindings resolves the bindings of a principal and applies the
 // platform filter and the preferred order of the delivery options.
-func (r *Runtime) orderedBindings(ctx context.Context, principal PrincipalID, opts DeliveryOptions) ([]Binding, error) {
+func (r *Runtime) SelectBindings(ctx context.Context, principal PrincipalID, opts DeliveryOptions) ([]Binding, error) {
 	bindings, err := r.identity.Bindings(ctx, principal)
 	if err != nil {
 		return nil, err

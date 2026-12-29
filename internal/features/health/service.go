@@ -25,6 +25,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/maksimkurb/cublyverse/internal/features/health/norms"
+	"github.com/maksimkurb/cublyverse/internal/outbox"
 	"github.com/maksimkurb/cublyverse/internal/store"
 	"github.com/maksimkurb/cublyverse/internal/store/db"
 	"github.com/maksimkurb/cublyverse/internal/workspace"
@@ -139,17 +140,18 @@ type ProfileInput struct {
 	HighRisk  bool
 }
 
-// Delivery sends messages and files to a user the way they chose. SendDocument
-// returns ErrNoMessenger when the user has nowhere to receive it.
-type Delivery interface {
-	Send(ctx context.Context, principalID string, message unibot.Message) ([]unibot.SentMessage, error)
+// Files sends files to a user the way they chose, right away: the user waits
+// for the answer, and readings are not stored in the message queue. It returns
+// ErrNoMessenger when the user has nowhere to receive a file.
+type Files interface {
 	SendDocument(ctx context.Context, principalID string, document unibot.Document) error
 }
 
 // Service is the diary business logic.
 type Service struct {
 	st        *store.Store
-	delivery  Delivery
+	queue     outbox.Queue
+	files     Files
 	webAppURL string
 	logger    *slog.Logger
 	now       func() time.Time
@@ -157,11 +159,11 @@ type Service struct {
 
 // New returns the service. webAppURL is the WebApp root ("https://host/app/");
 // without it the messages carry no button.
-func New(st *store.Store, delivery Delivery, webAppURL string, logger *slog.Logger) *Service {
+func New(st *store.Store, queue outbox.Queue, files Files, webAppURL string, logger *slog.Logger) *Service {
 	if logger == nil {
 		logger = slog.Default()
 	}
-	return &Service{st: st, delivery: delivery, webAppURL: webAppURL, logger: logger, now: time.Now}
+	return &Service{st: st, queue: queue, files: files, webAppURL: webAppURL, logger: logger, now: time.Now}
 }
 
 // requireRead returns the owner's id when the viewer may read the diary.

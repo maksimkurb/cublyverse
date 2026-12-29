@@ -39,6 +39,34 @@ func (q *Queries) GetBinding(ctx context.Context, arg GetBindingParams) (Messeng
 	return i, err
 }
 
+const getBindingByConversation = `-- name: GetBindingByConversation :one
+SELECT id, user_id, platform, remote_user_id, conversation_id, verified_at, metadata, created_at, updated_at FROM messenger_bindings
+WHERE platform = $1 AND conversation_id = $2
+LIMIT 1
+`
+
+type GetBindingByConversationParams struct {
+	Platform       string `json:"platform"`
+	ConversationID string `json:"conversation_id"`
+}
+
+func (q *Queries) GetBindingByConversation(ctx context.Context, arg GetBindingByConversationParams) (MessengerBinding, error) {
+	row := q.db.QueryRow(ctx, getBindingByConversation, arg.Platform, arg.ConversationID)
+	var i MessengerBinding
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.Platform,
+		&i.RemoteUserID,
+		&i.ConversationID,
+		&i.VerifiedAt,
+		&i.Metadata,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const listBindingsByUser = `-- name: ListBindingsByUser :many
 SELECT id, user_id, platform, remote_user_id, conversation_id, verified_at, metadata, created_at, updated_at FROM messenger_bindings
 WHERE user_id = $1

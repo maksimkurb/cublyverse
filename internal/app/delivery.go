@@ -5,25 +5,25 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"sync"
 
 	"github.com/maksimkurb/cublyverse/internal/auth"
 	"github.com/maksimkurb/cublyverse/internal/features/health"
+	"github.com/maksimkurb/cublyverse/internal/outbox"
 	unibot "github.com/maksimkurb/cublyverse/unibot"
 )
 
 // errNoMessenger reports that no messenger transport is configured, so a
-// reminder has nowhere to go.
+// message has nowhere to go.
 var errNoMessenger = errors.New("no messenger transport is configured")
 
-// messengerDelivery is the reminders.Delivery adapter over the messenger
-// runtime.
+// messengerDelivery is the messenger side of the message queue, plus the few
+// things that go out directly: files and Telegram widgets.
 //
 // The runtime is built in startBot, after the feature registry, so it is
 // attached here instead of being a constructor argument. Without transports
-// every send fails with errNoMessenger and the scheduler records it in
-// last_error, which is exactly the behaviour of a service that runs with a
-// database but no bot.
+// nothing can be queued: every message fails with errNoMessenger.
 type messengerDelivery struct {
 	logger *slog.Logger
 	// profile loads the delivery mode and the bindings of a recipient. Nil
@@ -49,57 +49,84 @@ func (d *messengerDelivery) attach(runtime *unibot.Runtime) {
 	d.runtime = runtime
 }
 
-// Send delivers a reminder the way the recipient chose (auth.User.DeliveryMode).
-// Confirming in any messenger edits and later deletes all copies, because
-// every reference is kept.
-func (d *messengerDelivery) Send(ctx context.Context, principalID string, message unibot.Message) ([]unibot.SentMessage, error) {
+// Platforms implements outbox.Sender.
+func (d *messengerDelivery) Platforms() []unibot.Platform {
+	runtime := d.attached()
+	if runtime == nil {
+		return nil
+	}
+	return runtime.Platforms()
+}
+
+// Routes implements outbox.Sender with the delivery mode of the recipient
+// (auth.User.DeliveryMode): every messenger is a copy of its own when they want
+// all of them, else there is one copy that may fall back to the next messenger.
+func (d *messengerDelivery) Routes(ctx context.Context, principalID string) ([][]outbox.Route, error) {
 	runtime := d.attached()
 	if runtime == nil {
 		return nil, errNoMessenger
 	}
-	sent, err := runtime.SendToPrincipal(ctx, unibot.PrincipalID(principalID), message, d.options(ctx, principalID))
-	if len(sent) > 0 {
-		// Partially successful: the message reached at least one messenger, so
-		// the reminder did fire. The failed platform is worth a warning only.
-		if err != nil {
-			d.logger.Warn("reminder delivery failed on some messengers", slog.String("error", err.Error()))
+	opts := d.options(ctx, principalID)
+	bindings, err := runtime.SelectBindings(ctx, unibot.PrincipalID(principalID), opts)
+	if errors.Is(err, unibot.ErrNoBindings) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	platforms := runtime.Platforms()
+	var copies [][]outbox.Route
+	for _, binding := range bindings {
+		if !slices.Contains(platforms, binding.Platform) {
+			continue
 		}
-		return sent, nil
+		route := outbox.Route{Platform: binding.Platform, RemoteUserID: binding.RemoteUserID}
+		if opts.Fanout || len(copies) == 0 {
+			copies = append(copies, []outbox.Route{route})
+		} else {
+			copies[0] = append(copies[0], route)
+		}
 	}
-	if err == nil {
-		err = errNoMessenger
-	}
-	return nil, err
+	return copies, nil
 }
 
-// Edit rewrites the delivered messages in place.
-func (d *messengerDelivery) Edit(ctx context.Context, sent []unibot.SentMessage, message unibot.Message) error {
+// Send implements outbox.Sender. The account must still belong to the
+// recipient: it may have been unlinked while the message waited.
+func (d *messengerDelivery) Send(ctx context.Context, principalID string, route outbox.Route, message unibot.Message) (unibot.SentMessage, error) {
+	runtime := d.attached()
+	if runtime == nil {
+		return unibot.SentMessage{}, errNoMessenger
+	}
+	bindings, err := runtime.SelectBindings(ctx, unibot.PrincipalID(principalID), unibot.DeliveryOptions{})
+	if err != nil && !errors.Is(err, unibot.ErrNoBindings) {
+		return unibot.SentMessage{}, err
+	}
+	for _, binding := range bindings {
+		if binding.Platform == route.Platform && binding.RemoteUserID == route.RemoteUserID {
+			return runtime.SendToAddress(ctx, unibot.Address{
+				Platform: binding.Platform, RemoteUserID: binding.RemoteUserID, ConversationID: binding.ConversationID,
+			}, message)
+		}
+	}
+	return unibot.SentMessage{}, unibot.PermanentError(fmt.Errorf("%s account is not linked any more", route.Platform))
+}
+
+// Edit implements outbox.Sender.
+func (d *messengerDelivery) Edit(ctx context.Context, sent unibot.SentMessage, message unibot.Message) error {
 	runtime := d.attached()
 	if runtime == nil {
 		return errNoMessenger
 	}
-	var out error
-	for _, reference := range sent {
-		if err := runtime.Edit(ctx, reference, message); err != nil {
-			out = errors.Join(out, fmt.Errorf("%s: %w", reference.Platform, err))
-		}
-	}
-	return out
+	return runtime.Edit(ctx, sent, message)
 }
 
-// Delete removes the delivered messages.
-func (d *messengerDelivery) Delete(ctx context.Context, sent []unibot.SentMessage) error {
+// Delete implements outbox.Sender.
+func (d *messengerDelivery) Delete(ctx context.Context, sent unibot.SentMessage) error {
 	runtime := d.attached()
 	if runtime == nil {
 		return errNoMessenger
 	}
-	var out error
-	for _, reference := range sent {
-		if err := runtime.Delete(ctx, reference); err != nil {
-			out = errors.Join(out, fmt.Errorf("%s: %w", reference.Platform, err))
-		}
-	}
-	return out
+	return runtime.Delete(ctx, sent)
 }
 
 // SendWidget delivers an HTML widget to the user's Telegram private chat.
@@ -131,7 +158,7 @@ func (d *messengerDelivery) EditWidgetData(ctx context.Context, sent unibot.Sent
 }
 
 // SendDocument delivers a file to the private chats of the user, to the same
-// messengers as a reminder. Like Send it succeeds when at least one got it.
+// messengers as a reminder. It succeeds when at least one got it.
 func (d *messengerDelivery) SendDocument(ctx context.Context, principalID string, document unibot.Document) error {
 	runtime := d.attached()
 	if runtime == nil {

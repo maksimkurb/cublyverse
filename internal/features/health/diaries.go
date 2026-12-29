@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/maksimkurb/cublyverse/internal/features/health/norms"
+	"github.com/maksimkurb/cublyverse/internal/outbox"
 	"github.com/maksimkurb/cublyverse/internal/store/db"
 	"github.com/maksimkurb/cublyverse/internal/workspace"
 	unibot "github.com/maksimkurb/cublyverse/unibot"
@@ -191,7 +192,7 @@ func (s *Service) Share(ctx context.Context, userID string, userIDs []string) ([
 }
 
 func (s *Service) notify(ctx context.Context, owner pgtype.UUID, viewers []string) {
-	if len(viewers) == 0 || s.delivery == nil {
+	if len(viewers) == 0 || s.queue == nil {
 		return
 	}
 	// The access is saved: a closed page must not stop the messages.
@@ -212,7 +213,7 @@ func (s *Service) notify(ctx context.Context, owner pgtype.UUID, viewers []strin
 		}}}
 	}
 	for _, viewer := range viewers {
-		if _, err := s.delivery.Send(ctx, viewer, message); err != nil {
+		if err := s.queue.Enqueue(ctx, nil, outbox.Message{UserID: viewer, Message: message}); err != nil {
 			s.logger.WarnContext(ctx, "health diary message failed", slog.String("error", err.Error()))
 		}
 	}

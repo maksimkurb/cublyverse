@@ -14,7 +14,8 @@ import (
 
 const addFoodTimerMessages = `-- name: AddFoodTimerMessages :one
 UPDATE food_timers
-SET messages = messages || $2::jsonb
+SET messages = CASE WHEN messages @> $2::jsonb THEN messages
+                    ELSE messages || $2::jsonb END
 WHERE id = $1
 RETURNING id, workspace_id, user_id, label, seconds, ends_at, fired_at, cancelled_at, created_at, speaker_timer_id, messages
 `
@@ -24,7 +25,7 @@ type AddFoodTimerMessagesParams struct {
 	Messages []byte      `json:"messages"`
 }
 
-// Remembers the chat messages about the timer.
+// Remembers the chat messages about the timer; the same message only once.
 func (q *Queries) AddFoodTimerMessages(ctx context.Context, arg AddFoodTimerMessagesParams) (FoodTimer, error) {
 	row := q.db.QueryRow(ctx, addFoodTimerMessages, arg.ID, arg.Messages)
 	var i FoodTimer

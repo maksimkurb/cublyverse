@@ -730,6 +730,30 @@ type OauthToken struct {
 	CreatedAt        time.Time          `json:"created_at"`
 }
 
+type OutgoingMessage struct {
+	ID            pgtype.UUID        `json:"id"`
+	Seq           int64              `json:"seq"`
+	UserID        pgtype.UUID        `json:"user_id"`
+	Routes        []string           `json:"routes"`
+	Platform      string             `json:"platform"`
+	Kind          string             `json:"kind"`
+	Payload       []byte             `json:"payload"`
+	Sent          []byte             `json:"sent"`
+	DedupeKey     *string            `json:"dedupe_key"`
+	DedupeSlot    int32              `json:"dedupe_slot"`
+	GroupKey      string             `json:"group_key"`
+	Topic         string             `json:"topic"`
+	Ref           string             `json:"ref"`
+	Status        string             `json:"status"`
+	Attempts      int32              `json:"attempts"`
+	NextAttemptAt time.Time          `json:"next_attempt_at"`
+	ExpiresAt     time.Time          `json:"expires_at"`
+	LockedUntil   pgtype.Timestamptz `json:"locked_until"`
+	LastError     *string            `json:"last_error"`
+	CreatedAt     time.Time          `json:"created_at"`
+	FinishedAt    pgtype.Timestamptz `json:"finished_at"`
+}
+
 type PackedBead struct {
 	ID pgtype.UUID `json:"id"`
 }

@@ -28,3 +28,8 @@ WHERE platform = $1 AND remote_user_id = $2;
 SELECT * FROM messenger_bindings
 WHERE user_id = $1
 ORDER BY platform, remote_user_id;
+
+-- name: GetBindingByConversation :one
+SELECT * FROM messenger_bindings
+WHERE platform = $1 AND conversation_id = $2
+LIMIT 1;

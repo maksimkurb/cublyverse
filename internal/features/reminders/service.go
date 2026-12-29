@@ -20,9 +20,11 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/maksimkurb/cublyverse/internal/features/reminders/schedule"
+	"github.com/maksimkurb/cublyverse/internal/outbox"
 	"github.com/maksimkurb/cublyverse/internal/store"
 	"github.com/maksimkurb/cublyverse/internal/store/db"
 	"github.com/maksimkurb/cublyverse/internal/workspace"
+	unibot "github.com/maksimkurb/cublyverse/unibot"
 )
 
 // Limits of the reminder rule. They are part of the contract: the OpenAPI
@@ -222,10 +224,10 @@ type Input struct {
 // of the authenticated user and only returns reminders of spaces they are a
 // member of.
 type Service struct {
-	st       *store.Store
-	logger   *slog.Logger
-	clock    func() time.Time
-	delivery Delivery
+	st     *store.Store
+	logger *slog.Logger
+	clock  func() time.Time
+	queue  outbox.Queue
 }
 
 // API is the small surface every adapter uses: the HTTP handlers now, the bot
@@ -276,11 +278,14 @@ func WithLogger(logger *slog.Logger) Option {
 	}
 }
 
-// WithDelivery sets the messenger delivery. Without one the scheduler does not
+// WithQueue sets the queue of outgoing messages. Without one the scheduler does not
 // fire and a completion cannot edit the chat message; the HTTP API and the bot
 // commands still work.
-func WithDelivery(delivery Delivery) Option {
-	return func(s *Service) { s.delivery = delivery }
+func WithQueue(queue outbox.Queue) Option {
+	return func(s *Service) {
+		s.queue = queue
+		queue.Handle(topicReminder, s.queueHandler())
+	}
 }
 
 // New returns a service backed by st. A clock may be injected with WithClock.
@@ -789,10 +794,10 @@ func (s *Service) classifyOccurrence(ctx context.Context, reminderID, occurrence
 // the button removed. It is best effort: the confirmation is already stored, and
 // a messenger problem must not undo it.
 func (s *Service) editCompleted(ctx context.Context, reminder Reminder, occurrence Occurrence, deliveries []byte, completedAt time.Time) {
-	if s.delivery == nil {
+	if s.queue == nil {
 		return
 	}
-	sent, err := decodeDeliveries(deliveries)
+	records, err := decodeDeliveries(deliveries)
 	if err != nil {
 		s.logger.WarnContext(ctx, "delivered messages of the occurrence are unknown",
 			slog.String("reminder_id", reminder.ID),
@@ -801,10 +806,11 @@ func (s *Service) editCompleted(ctx context.Context, reminder Reminder, occurren
 		)
 		return
 	}
-	if len(sent) == 0 {
-		return
+	sent := make([]unibot.SentMessage, 0, len(records))
+	for _, record := range records {
+		sent = append(sent, record.message())
 	}
-	if err := s.delivery.Edit(ctx, sent, completedMessage(reminder, occurrence, completedAt)); err != nil {
+	if err := s.queue.Edit(ctx, nil, sent, completedMessage(reminder, occurrence, completedAt)); err != nil {
 		s.logger.WarnContext(ctx, "update completed reminder message failed",
 			slog.String("reminder_id", reminder.ID),
 			slog.String("occurrence_id", occurrence.ID),

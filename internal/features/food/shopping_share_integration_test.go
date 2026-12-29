@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	"github.com/maksimkurb/cublyverse/internal/features/food"
+	"github.com/maksimkurb/cublyverse/internal/outbox"
+	"github.com/maksimkurb/cublyverse/internal/outbox/outboxtest"
 	unibot "github.com/maksimkurb/cublyverse/unibot"
 )
 
@@ -27,7 +29,7 @@ func (f *fakeDelivery) Send(ctx context.Context, principalID string, message uni
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.fail[principalID] {
-		return nil, errors.New("principal has no bindings")
+		return nil, outbox.ErrNoRoute
 	}
 	f.sent[principalID] = append(f.sent[principalID], message)
 	return []unibot.SentMessage{{Platform: "telegram", RemoteUserID: principalID}}, nil
@@ -70,7 +72,7 @@ func newShareFixture(t *testing.T) *shareFixture {
 	t.Helper()
 	f := newPrefsFixture(t)
 	d := newFakeDelivery()
-	svc := food.New(f.st, f.workspaces, food.WithNotifier(f.notifier), food.WithDelivery(d))
+	svc := food.New(f.st, f.workspaces, food.WithNotifier(f.notifier), food.WithQueue(outboxtest.New(d)))
 	return &shareFixture{prefsFixture: f, delivery: d, svc: svc}
 }
 

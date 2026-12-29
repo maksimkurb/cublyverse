@@ -70,7 +70,7 @@ func (r *Runtime) SendDocumentToPrincipal(ctx context.Context, principal Princip
 	if err := document.Validate(); err != nil {
 		return nil, err
 	}
-	ordered, err := r.orderedBindings(ctx, principal, opts)
+	ordered, err := r.SelectBindings(ctx, principal, opts)
 	if err != nil {
 		return nil, err
 	}

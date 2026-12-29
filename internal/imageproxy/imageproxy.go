@@ -12,6 +12,7 @@ import (
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
+	"crypto/tls"
 	"encoding/base64"
 	"errors"
 	"fmt"
@@ -22,6 +23,7 @@ import (
 	"net/netip"
 	"net/url"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
@@ -105,11 +107,8 @@ func newProxy(key []byte, logger *slog.Logger, control func(network, address str
 		logger: logger,
 		slots:  make(chan struct{}, maxParallel),
 		client: &http.Client{
-			Timeout: fetchTimeout,
-			Transport: &http.Transport{
-				DialContext: dialer.DialContext, ForceAttemptHTTP2: true,
-				MaxIdleConnsPerHost: maxParallel, IdleConnTimeout: 90 * time.Second,
-			},
+			Timeout:   fetchTimeout,
+			Transport: newTransport(dialer.DialContext),
 			CheckRedirect: func(req *http.Request, via []*http.Request) error {
 				if len(via) >= 5 || !webAddress(req.URL) {
 					return errors.New("redirect refused")
@@ -118,6 +117,35 @@ func newProxy(key []byte, logger *slog.Logger, control func(network, address str
 			},
 		},
 	}
+}
+
+// insecureHosts are the sites whose certificate is not checked: povarenok.ru
+// lets its certificate expire, which hid every catalogue photo. The pictures
+// are public and are still checked to be raster images, so the worst a forged
+// answer can do is show a wrong picture.
+var insecureHosts = map[string]bool{"povarenok.ru": true, "www.povarenok.ru": true}
+
+// transport picks the certificate policy by the host of each request, so a
+// redirect from an insecure host to another site is verified again.
+type transport struct {
+	verified, insecure *http.Transport
+}
+
+func newTransport(dial func(ctx context.Context, network, address string) (net.Conn, error)) *transport {
+	verified := &http.Transport{
+		DialContext: dial, ForceAttemptHTTP2: true,
+		MaxIdleConnsPerHost: maxParallel, IdleConnTimeout: 90 * time.Second,
+	}
+	insecure := verified.Clone()
+	insecure.TLSClientConfig = &tls.Config{InsecureSkipVerify: true} //nolint:gosec // insecureHosts only
+	return &transport{verified: verified, insecure: insecure}
+}
+
+func (t *transport) RoundTrip(req *http.Request) (*http.Response, error) {
+	if insecureHosts[strings.ToLower(req.URL.Hostname())] {
+		return t.insecure.RoundTrip(req)
+	}
+	return t.verified.RoundTrip(req)
 }
 
 // PublicDialControl is the dial control that refuses connections to anything

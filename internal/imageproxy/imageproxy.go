@@ -73,8 +73,12 @@ type Proxy struct {
 }
 
 // New returns a proxy that signs with key. A nil logger becomes slog.Default().
-func New(key []byte, logger *slog.Logger) *Proxy {
-	return newProxy(key, logger, publicOnly)
+// The certificates of insecureHosts (lower-case domains, subdomains included)
+// are not checked: a site that let its certificate expire still shows its
+// pictures. They are public and are still checked to be raster images, so the
+// worst a forged answer can do is show a wrong picture.
+func New(key []byte, logger *slog.Logger, insecureHosts ...string) *Proxy {
+	return newProxy(key, logger, publicOnly, insecureHosts...)
 }
 
 // LoadKey returns the signing key kept in the database, creating it first.
@@ -94,7 +98,7 @@ func LoadKey(ctx context.Context, q *db.Queries) ([]byte, error) {
 	return key, nil
 }
 
-func newProxy(key []byte, logger *slog.Logger, control func(network, address string, c syscall.RawConn) error) *Proxy {
+func newProxy(key []byte, logger *slog.Logger, control func(network, address string, c syscall.RawConn) error, insecureHosts ...string) *Proxy {
 	if logger == nil {
 		logger = slog.Default()
 	}
@@ -108,7 +112,7 @@ func newProxy(key []byte, logger *slog.Logger, control func(network, address str
 		slots:  make(chan struct{}, maxParallel),
 		client: &http.Client{
 			Timeout:   fetchTimeout,
-			Transport: newTransport(dialer.DialContext),
+			Transport: newTransport(dialer.DialContext, insecureHosts),
 			CheckRedirect: func(req *http.Request, via []*http.Request) error {
 				if len(via) >= 5 || !webAddress(req.URL) {
 					return errors.New("redirect refused")
@@ -119,31 +123,29 @@ func newProxy(key []byte, logger *slog.Logger, control func(network, address str
 	}
 }
 
-// insecureHosts are the sites whose certificate is not checked: povarenok.ru
-// lets its certificate expire, which hid every catalogue photo. The pictures
-// are public and are still checked to be raster images, so the worst a forged
-// answer can do is show a wrong picture.
-var insecureHosts = map[string]bool{"povarenok.ru": true, "www.povarenok.ru": true}
-
 // transport picks the certificate policy by the host of each request, so a
 // redirect from an insecure host to another site is verified again.
 type transport struct {
 	verified, insecure *http.Transport
+	insecureHosts      []string
 }
 
-func newTransport(dial func(ctx context.Context, network, address string) (net.Conn, error)) *transport {
+func newTransport(dial func(ctx context.Context, network, address string) (net.Conn, error), insecureHosts []string) *transport {
 	verified := &http.Transport{
 		DialContext: dial, ForceAttemptHTTP2: true,
 		MaxIdleConnsPerHost: maxParallel, IdleConnTimeout: 90 * time.Second,
 	}
 	insecure := verified.Clone()
 	insecure.TLSClientConfig = &tls.Config{InsecureSkipVerify: true} //nolint:gosec // insecureHosts only
-	return &transport{verified: verified, insecure: insecure}
+	return &transport{verified: verified, insecure: insecure, insecureHosts: insecureHosts}
 }
 
 func (t *transport) RoundTrip(req *http.Request) (*http.Response, error) {
-	if insecureHosts[strings.ToLower(req.URL.Hostname())] {
-		return t.insecure.RoundTrip(req)
+	host := strings.ToLower(req.URL.Hostname())
+	for _, domain := range t.insecureHosts {
+		if host == domain || strings.HasSuffix(host, "."+domain) {
+			return t.insecure.RoundTrip(req)
+		}
 	}
 	return t.verified.RoundTrip(req)
 }

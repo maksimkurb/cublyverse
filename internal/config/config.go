@@ -13,6 +13,7 @@ import (
 	"log/slog"
 	"net/url"
 	"os"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -49,6 +50,10 @@ type Config struct {
 	DatabaseURL string
 	// LogFormat is either LogFormatText or LogFormatJSON.
 	LogFormat string
+	// InsecureSkipVerifyHosts are the domains, subdomains included, whose TLS
+	// certificate the image proxy does not check (INSECURE_SKIP_VERIFY_HOSTS_LIST,
+	// comma separated). Empty checks every site.
+	InsecureSkipVerifyHosts []string
 
 	OIDC      OIDCConfig
 	Telegram  TelegramConfig
@@ -288,10 +293,11 @@ func Load() (Config, error) {
 // process environment is touched.
 func LoadFrom(getenv func(string) string) (Config, error) {
 	cfg := Config{
-		HTTPAddr:      defaultString(getenv("HTTP_ADDR"), DefaultHTTPAddr),
-		PublicBaseURL: strings.TrimRight(strings.TrimSpace(getenv("PUBLIC_BASE_URL")), "/"),
-		DatabaseURL:   strings.TrimSpace(getenv("DATABASE_URL")),
-		LogFormat:     defaultString(getenv("LOG_FORMAT"), LogFormatText),
+		HTTPAddr:                defaultString(getenv("HTTP_ADDR"), DefaultHTTPAddr),
+		PublicBaseURL:           strings.TrimRight(strings.TrimSpace(getenv("PUBLIC_BASE_URL")), "/"),
+		DatabaseURL:             strings.TrimSpace(getenv("DATABASE_URL")),
+		LogFormat:               defaultString(getenv("LOG_FORMAT"), LogFormatText),
+		InsecureSkipVerifyHosts: splitHosts(getenv("INSECURE_SKIP_VERIFY_HOSTS_LIST")),
 		OIDC: OIDCConfig{
 			Issuer:       strings.TrimSpace(getenv("OIDC_ISSUER")),
 			ClientID:     strings.TrimSpace(getenv("OIDC_CLIENT_ID")),
@@ -343,6 +349,21 @@ func LoadFrom(getenv func(string) string) (Config, error) {
 		return Config{}, err
 	}
 	return cfg, nil
+}
+
+// domainName matches a lower-case domain of at least two labels: no scheme,
+// port, path or wildcard.
+var domainName = regexp.MustCompile(`^([a-z0-9-]+\.)+[a-z0-9-]+$`)
+
+// splitHosts parses a comma separated list of domains, ignoring empty entries.
+func splitHosts(raw string) []string {
+	var hosts []string
+	for _, host := range strings.Split(raw, ",") {
+		if host = strings.ToLower(strings.TrimSpace(host)); host != "" {
+			hosts = append(hosts, host)
+		}
+	}
+	return hosts
 }
 
 // FoodFromEnv reads the FOOD_* variables of the process environment, for
@@ -485,6 +506,11 @@ func (c Config) Validate() error {
 	}
 	if u, err := url.Parse(c.DatabaseURL); err != nil || (u.Scheme != "postgres" && u.Scheme != "postgresql") {
 		problems = append(problems, "DATABASE_URL must be a postgres:// or postgresql:// URL")
+	}
+	for _, host := range c.InsecureSkipVerifyHosts {
+		if !domainName.MatchString(host) {
+			problems = append(problems, fmt.Sprintf("INSECURE_SKIP_VERIFY_HOSTS_LIST must list domains like \"example.com\", got %q", host))
+		}
 	}
 	if c.OIDC.Issuer != "" {
 		if c.OIDC.ClientID == "" {

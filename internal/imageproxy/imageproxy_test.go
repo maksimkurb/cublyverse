@@ -83,9 +83,9 @@ func TestProxyServesSignedPicturesOnly(t *testing.T) {
 	}
 }
 
-// Only povarenok.ru may answer with a bad certificate; a redirect from it to
-// another site is verified again.
-func TestCertificateIsSkippedForPovarenokOnly(t *testing.T) {
+// Only the listed domains may answer with a bad certificate; a redirect from
+// them to another site is verified again.
+func TestCertificateIsSkippedForListedHostsOnly(t *testing.T) {
 	site := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/away" {
 			http.Redirect(w, r, "https://example.org/photo.png", http.StatusFound)
@@ -96,16 +96,22 @@ func TestCertificateIsSkippedForPovarenokOnly(t *testing.T) {
 	site.Config.ErrorLog = slog.NewLogLogger(quiet().Handler(), slog.LevelError)
 	site.StartTLS()
 	defer site.Close()
-	p := newProxy([]byte("test key"), quiet(), nil)
 	// Every name leads to the test site, whose certificate nobody trusts.
-	p.client.Transport = newTransport(func(ctx context.Context, network, _ string) (net.Conn, error) {
+	dial := func(ctx context.Context, network, _ string) (net.Conn, error) {
 		return (&net.Dialer{}).DialContext(ctx, network, site.Listener.Addr().String())
-	})
+	}
+	p := newProxy([]byte("test key"), quiet(), nil)
+	p.client.Transport = newTransport(dial, nil)
+	if got := serve(p, p.URL("https://povarenok.ru/photo.png")); got.Code != http.StatusBadGateway {
+		t.Errorf("without a list = %d, want %d", got.Code, http.StatusBadGateway)
+	}
+	p.client.Transport = newTransport(dial, []string{"povarenok.ru"})
 	for raw, want := range map[string]int{
 		"https://www.povarenok.ru/photo.png":      http.StatusOK,
 		"https://povarenok.ru/photo.png":          http.StatusOK,
 		"https://example.org/photo.png":           http.StatusBadGateway,
 		"https://povarenok.ru.evil.org/photo.png": http.StatusBadGateway,
+		"https://notpovarenok.ru/photo.png":       http.StatusBadGateway,
 		"https://www.povarenok.ru/away":           http.StatusBadGateway,
 	} {
 		if got := serve(p, p.URL(raw)); got.Code != want {

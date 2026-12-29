@@ -382,6 +382,22 @@ describe("FoodScreen week", () => {
     );
   });
 
+  it("does not offer building on a past week", () => {
+    renderScreen();
+    fireEvent.click(screen.getByRole("button", { name: "Предыдущая неделя" }));
+
+    expect(screen.getByText("Неделя пустая")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Собрать неделю" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Пересобрать/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Добавить блюдо" })).toBeInTheDocument();
+
+    for (let i = 0; i < 2; i++) {
+      fireEvent.click(screen.getByRole("button", { name: "Следующая неделя" }));
+      expect(screen.getByRole("button", { name: "Собрать неделю" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /Пересобрать/ })).toBeInTheDocument();
+    }
+  });
+
   it("shows the summary and rebuilds the week from the sheet", async () => {
     planMock.mockReturnValue(castQuery(makePlan([makeEntry()])));
     const mutateAsync = vi.fn().mockResolvedValue({ entries: [], reasons: [], week: MONDAY, seed: 2 });

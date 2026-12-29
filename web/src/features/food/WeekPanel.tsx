@@ -676,12 +676,16 @@ export function WeekPanel({
   }
 
   const weekIsCurrent = shownWeek === currentMonday(timeZone);
+  // The planner never fills past days, so a past week offers no building.
+  const weekIsPast = shownWeek < currentMonday(timeZone);
   const picked = pickWeekHero(entries, shownDay ?? today, today);
   // Meals are due that day, they are just not chosen yet.
   const hero =
     !picked.empty && !dayHasEntries && meals.length > 0
       ? { ...picked, title: "Пока пусто", text: "Выберите блюда на этот день" }
-      : picked;
+      : picked.empty && weekIsPast
+        ? { ...picked, text: "На эту неделю ничего не планировали", kubiLabel: "Куби спокоен" }
+        : picked;
   // The photos of the day fill the header; their names stand in the list below.
   const dishes = dayDishes(entries, shownDay ?? today);
   // Beside the side menu the list with its thumbnails is in sight at once.
@@ -782,7 +786,7 @@ export function WeekPanel({
   const swapped = swapping && viewId !== null ? entryBySlot.get(`${swapping.day}|${swapping.slot}`) : undefined;
 
   const actions =
-    plan.isSuccess && hero.empty ? (
+    plan.isSuccess && hero.empty && !weekIsPast ? (
       <HeroButton loading={generate.isPending} disabled={generating} onClick={() => void handleGenerate("empty")}>
         <IconDice size={18} aria-hidden="true" />
         Собрать неделю
@@ -866,17 +870,19 @@ export function WeekPanel({
 
           <div className="kb-group food-balance__head">
             {plan.data && entries.length > 0 ? <h2 className="food-balance__title">Баланс недели</h2> : <span />}
-            <button
-              type="button"
-              disabled={generating}
-              onClick={() => {
-                setRebuildScope("day");
-                setRebuildBalance("");
-                setRebuildOpen(true);
-              }}
-            >
-              Пересобрать…
-            </button>
+            {!weekIsPast && (
+              <button
+                type="button"
+                disabled={generating}
+                onClick={() => {
+                  setRebuildScope("day");
+                  setRebuildBalance("");
+                  setRebuildOpen(true);
+                }}
+              >
+                Пересобрать…
+              </button>
+            )}
           </div>
           {plan.data && entries.length > 0 && (
             <section aria-label="Баланс недели">

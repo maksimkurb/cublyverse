@@ -12,6 +12,7 @@ import (
 
 	"github.com/maksimkurb/cublyverse/internal/bot"
 	"github.com/maksimkurb/cublyverse/internal/features/food"
+	"github.com/maksimkurb/cublyverse/internal/outbox/outboxtest"
 	"github.com/maksimkurb/cublyverse/internal/workspace"
 	unibot "github.com/maksimkurb/cublyverse/unibot"
 	identitymemory "github.com/maksimkurb/cublyverse/unibot/identity/memory"
@@ -70,7 +71,7 @@ func (d *proposalBotDelivery) lastPrincipal() string {
 // botServiceWithDelivery rebuilds the fixture service with a bot delivery and
 // a WebApp URL, sharing the database.
 func botServiceWithDelivery(f *proposalFixture, d *proposalBotDelivery) *food.Service {
-	return food.New(f.st, f.workspaces, food.WithDelivery(d), food.WithWebAppURL("https://cublyverse.example.com/app/"))
+	return food.New(f.st, f.workspaces, food.WithQueue(outboxtest.New(d)), food.WithWebAppURL("https://cublyverse.example.com/app/"))
 }
 
 func mustPropose(t *testing.T, svc *food.Service, user, space string, in food.ProposalInput) food.Proposal {
@@ -517,7 +518,7 @@ func TestProposalBotPressFlow(t *testing.T) {
 func TestProposalBotNoOpenButtonOnHTTP(t *testing.T) {
 	f := newProposalFixture(t)
 	d := &proposalBotDelivery{}
-	svc := food.New(f.st, f.workspaces, food.WithDelivery(d), food.WithWebAppURL("http://localhost:8080/app/"))
+	svc := food.New(f.st, f.workspaces, food.WithQueue(outboxtest.New(d)), food.WithWebAppURL("http://localhost:8080/app/"))
 	mustPropose(t, svc, f.owner, f.space, food.ProposalInput{
 		Source: "mcp", Explanation: "Поставь гречку на ужин",
 		Ops: []food.ProposalOp{planSetOp(f.monday, "dinner", f.recipe, nil)},

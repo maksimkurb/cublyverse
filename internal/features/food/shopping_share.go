@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 	"time"
 
+	"github.com/maksimkurb/cublyverse/internal/outbox"
 	"github.com/maksimkurb/cublyverse/internal/store/db"
 	"github.com/maksimkurb/cublyverse/internal/workspace"
 	unibot "github.com/maksimkurb/cublyverse/unibot"
@@ -16,7 +18,7 @@ import (
 type ShareResult struct {
 	// Empty means the list had no rows to send; nothing was sent.
 	Empty bool
-	// Reached counts the members who received the list.
+	// Reached counts the members the list is on its way to.
 	Reached int
 	// Unreached names the members without a linked messenger.
 	Unreached []string
@@ -52,7 +54,7 @@ func (s *Service) ShareShoppingList(ctx context.Context, userID, workspaceID, we
 	if _, err := s.Space(ctx, userID, workspaceID); err != nil {
 		return ShareResult{}, err
 	}
-	if s.delivery == nil {
+	if s.queue == nil {
 		return ShareResult{}, errors.New("food: shopping share needs a delivery")
 	}
 	members, err := s.workspaces.Members(ctx, userID, workspaceID)
@@ -110,11 +112,16 @@ func (s *Service) ShareShoppingList(ctx context.Context, userID, workspaceID, we
 	return out, nil
 }
 
-// sendShare delivers every chunk to one member; any failure marks them
-// unreachable, including a member with no linked messenger.
+// sendShare queues every chunk for one member, in order; false means the member
+// has no linked messenger.
 func (s *Service) sendShare(ctx context.Context, principalID string, chunks []string) bool {
 	for _, chunk := range chunks {
-		if _, err := s.delivery.Send(ctx, principalID, unibot.Message{Text: chunk, HTML: unibot.EscapeHTML(chunk)}); err != nil {
+		if err := s.queue.Enqueue(ctx, nil, outbox.Message{
+			UserID: principalID, Message: unibot.Message{Text: chunk, HTML: unibot.EscapeHTML(chunk)},
+		}); err != nil {
+			if !errors.Is(err, outbox.ErrNoRoute) {
+				slog.WarnContext(ctx, "queue the shared list failed", slog.String("error", err.Error()))
+			}
 			return false
 		}
 	}

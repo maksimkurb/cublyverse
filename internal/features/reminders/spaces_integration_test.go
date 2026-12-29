@@ -101,7 +101,8 @@ func TestSharedReminders(t *testing.T) {
 	if _, err := env.service.Complete(ctx, partner, created.ID); err != nil {
 		t.Fatalf("partner completes: %v", err)
 	}
-	if len(env.delivery.edits) != 1 || len(env.delivery.edits[0].sent) != 2 {
+	env.drain()
+	if len(env.delivery.edits) != 2 || env.delivery.edits[0].sent == env.delivery.edits[1].sent {
 		t.Fatalf("edits = %+v", env.delivery.edits)
 	}
 

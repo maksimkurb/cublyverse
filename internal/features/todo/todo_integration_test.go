@@ -13,6 +13,8 @@ import (
 	"github.com/maksimkurb/cublyverse/internal/auth"
 	"github.com/maksimkurb/cublyverse/internal/features/todo"
 	"github.com/maksimkurb/cublyverse/internal/httpapi"
+	"github.com/maksimkurb/cublyverse/internal/outbox"
+	"github.com/maksimkurb/cublyverse/internal/outbox/outboxtest"
 	"github.com/maksimkurb/cublyverse/internal/store"
 	"github.com/maksimkurb/cublyverse/internal/store/db"
 	"github.com/maksimkurb/cublyverse/internal/store/testdb"
@@ -27,7 +29,7 @@ type fakeDelivery struct {
 
 func (f *fakeDelivery) Send(_ context.Context, principalID string, message unibot.Message) ([]unibot.SentMessage, error) {
 	if f.broken[principalID] {
-		return nil, errors.New("no messenger")
+		return nil, outbox.ErrNoRoute
 	}
 	f.sent[principalID] = append(f.sent[principalID], message)
 	return []unibot.SentMessage{{}}, nil
@@ -64,7 +66,7 @@ func newEnv(t *testing.T) env {
 	}
 	delivery := &fakeDelivery{sent: map[string][]unibot.Message{}, broken: map[string]bool{}}
 	return env{
-		Service:  todo.New(st, delivery, "https://example.com/app/", logger),
+		Service:  todo.New(st, outboxtest.New(delivery), "https://example.com/app/", logger),
 		delivery: delivery, owner: user("<Иван>"), anna: user("Анна"), bob: user("Боб"),
 	}
 }

@@ -139,7 +139,7 @@ func (s *Service) StartTimer(ctx context.Context, userID, workspaceID, label str
 // announceStart messages the member who started the timer, so the chat keeps
 // when it began even if the alarm is missed. Best effort, in the background.
 func (s *Service) announceStart(ctx context.Context, userID, workspaceID string, row db.FoodTimer) {
-	if s.delivery == nil {
+	if s.queue == nil {
 		return
 	}
 	_, loc, err := s.planLocation(ctx, userID, workspaceID)
@@ -150,7 +150,7 @@ func (s *Service) announceStart(ctx context.Context, userID, workspaceID string,
 	text := fmt.Sprintf("%s — %s, с %s до %s", row.Label, describeTimer(int(row.Seconds)),
 		start.In(loc).Format("15:04"), row.EndsAt.In(loc).Format("15:04"))
 	s.inBackground(func(ctx context.Context) {
-		s.sendTimerMessage(ctx, row, "⏳", "Таймер запущен", text, "Остановить")
+		s.sendTimerMessage(ctx, row, topicTimerStart, "⏳", "Таймер запущен", text, "Остановить")
 	})
 }
 
@@ -477,7 +477,7 @@ func (s *Service) ringTimer(ctx context.Context, row db.FoodTimer) {
 			slog.WarnContext(ctx, "timer alert failed", slog.String("error", err.Error()))
 		}
 	}
-	s.sendTimerMessage(ctx, row, "⏰", "Таймер готов", text, "Отключить")
+	s.sendTimerMessage(ctx, row, topicTimerRing, "⏰", "Таймер готов", text, "Отключить")
 }
 
 // describeTimer renders a duration as «1 ч 5 мин» or «30 с».

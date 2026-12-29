@@ -13,6 +13,7 @@ import (
 
 	"github.com/maksimkurb/cublyverse/internal/features/food/shopping"
 	"github.com/maksimkurb/cublyverse/internal/features/food/units"
+	"github.com/maksimkurb/cublyverse/internal/outbox"
 	"github.com/maksimkurb/cublyverse/internal/store/db"
 	"github.com/maksimkurb/cublyverse/internal/workspace"
 	unibot "github.com/maksimkurb/cublyverse/unibot"
@@ -96,10 +97,12 @@ func (s *Service) proposalSpaceForPress(ctx context.Context, presserID, proposal
 // messengers. It runs after the proposal commit; a failure is logged and never
 // fails the creation.
 func (s *Service) sendProposalBotMessage(ctx context.Context, userID, workspaceID string, p Proposal) {
-	if s.delivery == nil {
+	if s.queue == nil {
 		return
 	}
-	if _, err := s.delivery.Send(ctx, userID, s.proposalBotMessage(ctx, userID, workspaceID, p)); err != nil {
+	if err := s.queue.Enqueue(ctx, nil, outbox.Message{
+		UserID: userID, Message: s.proposalBotMessage(ctx, userID, workspaceID, p), Key: "food.proposal:" + p.ID,
+	}); err != nil {
 		slog.WarnContext(ctx, "food proposal bot message failed",
 			slog.String("proposal_id", p.ID),
 			slog.String("error", err.Error()))

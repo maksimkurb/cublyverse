@@ -6,10 +6,11 @@ package food
 import (
 	"context"
 	"errors"
-	"github.com/maksimkurb/cublyverse/internal/features/food/agent"
 	"sync"
 	"time"
 
+	"github.com/maksimkurb/cublyverse/internal/features/food/agent"
+	"github.com/maksimkurb/cublyverse/internal/outbox"
 	"github.com/maksimkurb/cublyverse/internal/store"
 	"github.com/maksimkurb/cublyverse/internal/workspace"
 )
@@ -36,7 +37,7 @@ type Service struct {
 	st         *store.Store
 	workspaces *workspace.Service
 	notifier   Notifier
-	delivery   Delivery
+	queue      outbox.Queue
 	// widgetDelivery sends and updates Telegram HTML widgets of the shopping
 	// list. It is optional: without it the text share still works.
 	widgetDelivery WidgetDelivery

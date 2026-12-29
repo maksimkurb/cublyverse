@@ -301,7 +301,7 @@ make gen-check    # перегенерировать и сравнить (исп
 - **База.** `bin/cublyverse migrate status`, затем `psql "$DATABASE_URL"`.
   Частые запросы: `select * from reminders order by created_at desc;`,
   `select * from reminder_occurrences where status = 'active';`. Ошибки
-  доставки лежат в `reminders.last_error`.
+  доставки лежат в `reminders.last_error` и `outgoing_messages.last_error`.
 - **Миграции.** Новый файл — `internal/store/migrations/NNNNN_тема.sql` с
   `-- +goose Up/Down`. Подробности — [`DATABASE.md`](DATABASE.md). Не правьте
   применённую миграцию: `serve` накатывает только новые версии.
@@ -309,7 +309,8 @@ make gen-check    # перегенерировать и сравнить (исп
   `go run ./cmd/cublyverse docs mcp` — полный справочник. Без PAT `/mcp`
   отвечает `401`, с протухшим — тоже; причина не различается намеренно.
 - **Тесты с фейками.** Для тестов без Docker есть управляемые часы
-  (`reminders.WithClock`), фейковый `reminders.Delivery` и фейковый хост
+  (`reminders.WithClock`), очередь, которая доставляет сразу
+  (`internal/outbox/outboxtest`), и фейковый хост
   WebApp (`web/src/test/fakeHost.ts`).
 - **Документация.** `make check-docs` проверяет ссылки, индекс, миграции,
   make-цели, MCP-инструменты и переменные окружения. Новый документ нужно

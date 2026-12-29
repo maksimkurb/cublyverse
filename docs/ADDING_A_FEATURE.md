@@ -129,9 +129,11 @@ internal/features/reminders/schedule/    чистые функции распи�
   Пакет `internal/feature` существует, чтобы фича не импортировала
   `internal/app` (это дало бы цикл: `internal/app` сам собирает фичи).
 
-Сервис не импортирует `unibot/platform/*`. Доставка в мессенджер — интерфейс
-`reminders.Delivery` (`Send`, `Edit`, `Delete`), реализация живёт в
-`internal/app/delivery.go` и ходит через `unibot.Runtime`.
+Сервис не импортирует `unibot/platform/*`. Сообщения человеку идут через
+очередь `outbox.Queue` (`Enqueue`, `Edit`, `Delete`): она соблюдает порядок,
+повторяет попытки и не заставляет фичу ждать мессенджер. Чтобы узнать, что
+сообщение дошло, зарегистрируйте `outbox.Handler` под своим `Topic`. Подробнее —
+[ARCHITECTURE.md](ARCHITECTURE.md), «Очередь сообщений».
 
 ## 4. OpenAPI и HTTP
 
@@ -253,13 +255,13 @@ web/src/features/registry.ts               одна строка на фичу
 
 1. `store.Migrate` → `store.Open`;
 2. `auth.New` — пользователи, привязки, сессии, PAT;
-3. `reminders.New(...)` — сервис с логгером, доставкой и часами;
+3. `reminders.New(...)` — сервис с логгером, очередью `outbox.New` и часами;
 4. `reminders.NewFeature(service, logger, opts...)` → `app.NewRegistry(...)`;
 5. `mcpserver.New(...)` → `registry.RegisterMCP(server)`;
 6. `httpapi.New(httpapi.Deps{... Reminders: service ...})`;
 7. `startBot`: `bot.NewRouter` → `registry.RegisterBot(router)` → транспорты →
    `unibot.Runtime` → `delivery.attach(runtime)` → `OnLinked`/`OnLegacyImported`;
-8. `extraJobs` — `auth.cleanup` и очистка `interactions`;
+8. `extraJobs` — `outbox`, `auth.cleanup` и очистка `interactions`;
 9. `Run`: `ListenAndServe`; после advisory lock — `runtime.Start` →
    `jobs.Start(registry.Jobs() + extraJobs)`; graceful shutdown.
 
@@ -283,7 +285,7 @@ web/src/features/registry.ts               одна строка на фичу
 
 Без Docker интеграционные тесты пропускаются (`t.Skip`) — `make check`
 остаётся зелёным, но полную проверку базы нужно делать с Docker. Управляемое
-время и фейковая доставка уже есть в пакете напоминаний; переиспользуйте их.
+время и фейковый мессенджер уже есть в пакете напоминаний; переиспользуйте их.
 
 ## 10. Документация
 

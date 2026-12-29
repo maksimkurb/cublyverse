@@ -471,11 +471,11 @@ func (a *Adapter) Send(ctx context.Context, address unibot.Address, message unib
 
 	content, reactionMap, err := renderMessage(message)
 	if err != nil {
-		return unibot.SentMessage{}, err
+		return unibot.SentMessage{}, unibot.PermanentError(err)
 	}
-	resp, err := a.client.SendMessageEvent(ctx, roomID, event.EventMessage, content)
+	resp, err := a.client.SendMessageEvent(ctx, roomID, event.EventMessage, content, mautrix.ReqSendEvent{TransactionID: message.TransactionID})
 	if err != nil {
-		return unibot.SentMessage{}, err
+		return unibot.SentMessage{}, sendError(err)
 	}
 
 	for reaction, action := range reactionMap {
@@ -488,7 +488,10 @@ func (a *Adapter) Send(ctx context.Context, address unibot.Address, message unib
 		}); err != nil {
 			return unibot.SentMessage{}, err
 		}
-		if _, err := a.client.SendReaction(ctx, roomID, resp.EventID, reaction); err != nil {
+		content := &event.ReactionEventContent{RelatesTo: event.RelatesTo{EventID: resp.EventID, Type: event.RelAnnotation, Key: reaction}}
+		if _, err := a.client.SendMessageEvent(ctx, roomID, event.EventReaction, content, mautrix.ReqSendEvent{
+			TransactionID: reactionTransactionID(message.TransactionID, reaction),
+		}); err != nil {
 			return unibot.SentMessage{}, fmt.Errorf("seed matrix reaction %q: %w", reaction, err)
 		}
 	}
@@ -499,6 +502,29 @@ func (a *Adapter) Send(ctx context.Context, address unibot.Address, message unib
 		ConversationID:  roomID.String(),
 		RemoteMessageID: resp.EventID.String(),
 	}, nil
+}
+
+// reactionTransactionID derives the id of a seeded reaction from its message, so
+// a repeated send does not add it twice.
+func reactionTransactionID(message, reaction string) string {
+	if message == "" {
+		return ""
+	}
+	return fmt.Sprintf("%s-%x", message, reaction)
+}
+
+// sendError marks the answers a repeat cannot change: a broken event, or a room
+// the bot is not in any more.
+func sendError(err error) error {
+	var httpErr mautrix.HTTPError
+	if errors.As(err, &httpErr) {
+		for _, status := range []int{http.StatusBadRequest, http.StatusForbidden, http.StatusNotFound, http.StatusRequestEntityTooLarge} {
+			if httpErr.IsStatus(status) {
+				return unibot.PermanentError(err)
+			}
+		}
+	}
+	return err
 }
 
 func (a *Adapter) sendChoice(ctx context.Context, roomID id.RoomID, remoteUserID string, choice *unibot.Choice) (unibot.SentMessage, error) {
@@ -657,10 +683,10 @@ func (a *Adapter) Edit(ctx context.Context, sent unibot.SentMessage, message uni
 	}
 	content, err := editContent(sent.RemoteMessageID, message)
 	if err != nil {
-		return err
+		return unibot.PermanentError(err)
 	}
-	_, err = a.client.SendMessageEvent(ctx, id.RoomID(sent.ConversationID), event.EventMessage, content)
-	return err
+	_, err = a.client.SendMessageEvent(ctx, id.RoomID(sent.ConversationID), event.EventMessage, content, mautrix.ReqSendEvent{TransactionID: message.TransactionID})
+	return sendError(err)
 }
 
 // editContent builds the replacement event. Link actions (URL and open_app)
@@ -707,7 +733,7 @@ func editContent(target string, message unibot.Message) (*event.MessageEventCont
 
 func (a *Adapter) Delete(ctx context.Context, sent unibot.SentMessage) error {
 	_, err := a.client.RedactEvent(ctx, id.RoomID(sent.ConversationID), id.EventID(sent.RemoteMessageID))
-	return err
+	return sendError(err)
 }
 
 type WidgetSpec struct {

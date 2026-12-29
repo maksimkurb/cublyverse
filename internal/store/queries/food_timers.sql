@@ -31,9 +31,10 @@ FROM food_timers
 WHERE id = $1;
 
 -- name: AddFoodTimerMessages :one
--- Remembers the chat messages about the timer.
+-- Remembers the chat messages about the timer; the same message only once.
 UPDATE food_timers
-SET messages = messages || sqlc.arg(messages)::jsonb
+SET messages = CASE WHEN messages @> sqlc.arg(messages)::jsonb THEN messages
+                    ELSE messages || sqlc.arg(messages)::jsonb END
 WHERE id = $1
 RETURNING *;
 

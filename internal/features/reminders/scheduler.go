@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strings"
 	"sync"
 	"time"
 
@@ -13,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/maksimkurb/cublyverse/internal/features/reminders/schedule"
+	"github.com/maksimkurb/cublyverse/internal/outbox"
 	"github.com/maksimkurb/cublyverse/internal/store/db"
 	unibot "github.com/maksimkurb/cublyverse/unibot"
 )
@@ -57,14 +59,14 @@ type SchedulerConfig struct {
 	Logger *slog.Logger
 }
 
-// Scheduler fires reminders: it finds due work, sends the message through the
-// delivery and only then persists the state.
+// Scheduler fires reminders: it finds due work and, in one transaction, queues
+// the messages and moves the schedule. The message queue (internal/outbox) does
+// the sending and the retries.
 //
-// The split matters. A short transaction claims the rows (FOR UPDATE SKIP LOCKED
-// plus a lease in lock_until), the messenger call happens outside any
-// transaction, and a second transaction persists the result under the same
-// lease. A slow messenger therefore never holds a database lock, and a stale
-// worker can never overwrite the state of a newer one.
+// A short transaction claims the rows (FOR UPDATE SKIP LOCKED plus a lease in
+// lock_until) and a second one persists the firing under the same lease, so a
+// stale worker neither overwrites the state of a newer one nor queues a second
+// message.
 type Scheduler struct {
 	service    *Service
 	interval   time.Duration
@@ -139,11 +141,11 @@ func (s *Scheduler) Trigger() {
 }
 
 // Tick processes one batch of due reminders and reports what went wrong on the
-// way. A reminder whose delivery failed is recorded in last_error and retried on
-// the next tick; the returned error only describes infrastructure problems and
+// way. A reminder with nobody to write to is recorded in last_error and retried
+// on the next tick; the returned error only describes infrastructure problems and
 // the results that had to be dropped.
 func (s *Scheduler) Tick(ctx context.Context) error {
-	if s.service.delivery == nil {
+	if s.service.queue == nil {
 		s.noDelivery.Do(func() {
 			s.logger.WarnContext(ctx, "reminders scheduler has no messenger delivery; nothing will fire")
 		})
@@ -207,7 +209,7 @@ func (s *Scheduler) claimDue(ctx context.Context, now, lease time.Time) ([]claim
 	return claims, nil
 }
 
-// deliver sends the message of one claim and persists the outcome.
+// deliver fires one claim.
 func (s *Scheduler) deliver(ctx context.Context, c claim, now, lease time.Time) error {
 	if c.occurrence == nil {
 		return s.fireFirst(ctx, c, now, lease)
@@ -215,7 +217,7 @@ func (s *Scheduler) deliver(ctx context.Context, c claim, now, lease time.Time) 
 	return s.fireRepeat(ctx, c, now, lease)
 }
 
-// fireFirst sends the first message of a new occurrence.
+// fireFirst queues the first message of a new occurrence.
 //
 // A missed schedule is caught up exactly once: whatever the outage was, the user
 // gets one message, and the next due time is computed from now rather than from
@@ -245,18 +247,8 @@ func (s *Scheduler) fireFirst(ctx context.Context, c claim, now, lease time.Time
 	if err != nil {
 		return s.recordFailure(ctx, c, now, lease, err)
 	}
-	sent, err := s.send(ctx, c.reminder, func(recipient string) unibot.Message {
-		return reminderMessage(reminder, recipient, *scheduledAt, 0, formatUUID(occurrenceID))
-	})
-	if err != nil {
-		return s.recordFailure(ctx, c, now, lease, err)
-	}
-	encoded, err := encodeDeliveries(sent)
-	if err != nil {
-		return s.recordFailure(ctx, c, now, lease, err)
-	}
-
 	nextRepeat := now.Add(repeatInterval(reminder.RepeatMinutes))
+	var undelivered error
 	err = s.service.st.InTx(ctx, func(q *db.Queries) error {
 		if _, err := q.FinishReminderFirstFire(ctx, db.FinishReminderFirstFireParams{
 			NextDueAt:      nextDueAt,
@@ -276,53 +268,53 @@ func (s *Scheduler) fireFirst(ctx context.Context, c claim, now, lease time.Time
 			ScheduledAt:  *scheduledAt,
 			FirstSentAt:  timestamp(&now),
 			NextRepeatAt: timestamp(&nextRepeat),
-			Deliveries:   encoded,
+			Deliveries:   []byte("[]"),
 		}); err != nil {
 			return fmt.Errorf("create occurrence: %w", err)
 		}
-		return nil
+		undelivered = s.enqueue(ctx, q, c.reminder, occurrenceID, now, func(recipient string) unibot.Message {
+			return reminderMessage(reminder, recipient, *scheduledAt, 0, formatUUID(occurrenceID))
+		})
+		return undelivered
 	})
+	if undelivered != nil {
+		return s.recordFailure(ctx, c, now, lease, undelivered)
+	}
 	if err != nil {
 		return fmt.Errorf("persist first fire of %s: %w", formatUUID(c.reminder.ID), err)
 	}
+	s.service.queue.Wake()
 	return nil
 }
 
-// fireRepeat sends another copy of an unconfirmed reminder. The previous message
-// is deleted after the new one is stored, so a failure at any point leaves at
-// least one message the user can press.
+// fireRepeat queues another copy of an unconfirmed reminder. The previous
+// message is removed when the new one arrives (recordDelivery), so there is
+// always at least one message the user can press. A copy that still waits in the
+// queue is replaced by the new one.
 func (s *Scheduler) fireRepeat(ctx context.Context, c claim, now, lease time.Time) error {
 	reminder := reminderFromRow(c.reminder, c.occurrence)
-	// repeat_count counts every message including the first one, so the number
-	// shown in the message is the count of already sent repeats.
-	repeats := int(c.occurrence.RepeatCount)
 	occurrenceID := c.occurrence.ID
-	sent, err := s.send(ctx, c.reminder, func(recipient string) unibot.Message {
-		return reminderMessage(reminder, recipient, c.occurrence.ScheduledAt, repeats, formatUUID(occurrenceID))
-	})
-	if err != nil {
-		return s.recordFailure(ctx, c, now, lease, err)
-	}
-	encoded, err := encodeDeliveries(sent)
-	if err != nil {
-		return s.recordFailure(ctx, c, now, lease, err)
+	// repeat_count counts every message including the first one, so the number
+	// shown in the message is the count of already sent repeats. While nothing
+	// has arrived there is nothing to count: this is still the same message.
+	repeats, increment := int(c.occurrence.RepeatCount), int32(1)
+	if arrived, err := decodeDeliveries(c.occurrence.Deliveries); err == nil && len(arrived) == 0 {
+		repeats, increment = max(repeats-1, 0), 0
 	}
 
 	nextRepeat := now.Add(repeatInterval(reminder.RepeatMinutes))
-	stale := false
-	err = s.service.st.InTx(ctx, func(q *db.Queries) error {
+	var undelivered error
+	err := s.service.st.InTx(ctx, func(q *db.Queries) error {
 		_, err := q.RecordOccurrenceRepeat(ctx, db.RecordOccurrenceRepeatParams{
 			ID:           occurrenceID,
+			Increment:    increment,
 			NextRepeatAt: timestamp(&nextRepeat),
-			Deliveries:   encoded,
 			UpdatedAt:    now,
 		})
-		switch {
-		case errors.Is(err, pgx.ErrNoRows):
-			// The occurrence was confirmed or cancelled while the message was
-			// in flight: the newer state wins and this repeat is dropped.
-			stale = true
-		case err != nil:
+		// No row: the occurrence was confirmed or cancelled after the claim, and
+		// there is nothing to repeat.
+		stale := errors.Is(err, pgx.ErrNoRows)
+		if err != nil && !stale {
 			return fmt.Errorf("record repeat: %w", err)
 		}
 		if _, err := q.FinishReminderRepeat(ctx, db.FinishReminderRepeatParams{
@@ -335,70 +327,59 @@ func (s *Scheduler) fireRepeat(ctx context.Context, c claim, now, lease time.Tim
 			}
 			return fmt.Errorf("release lease: %w", err)
 		}
-		return nil
+		if stale {
+			return nil
+		}
+		undelivered = s.enqueue(ctx, q, c.reminder, occurrenceID, now, func(recipient string) unibot.Message {
+			return reminderMessage(reminder, recipient, c.occurrence.ScheduledAt, repeats, formatUUID(occurrenceID))
+		})
+		return undelivered
 	})
+	if undelivered != nil {
+		return s.recordFailure(ctx, c, now, lease, undelivered)
+	}
 	if err != nil {
 		return fmt.Errorf("persist repeat of %s: %w", formatUUID(c.reminder.ID), err)
 	}
-
-	if stale {
-		// The occurrence is over, so the message just sent is noise: remove it
-		// and leave the confirmed (edited) message alone.
-		s.deleteMessages(ctx, sent, formatUUID(c.reminder.ID))
-		return nil
-	}
-	previous, err := decodeDeliveries(c.occurrence.Deliveries)
-	if err != nil {
-		s.logger.WarnContext(ctx, "previous reminder message is unknown",
-			slog.String("reminder_id", formatUUID(c.reminder.ID)),
-			slog.String("error", err.Error()),
-		)
-		return nil
-	}
-	s.deleteMessages(ctx, previous, formatUUID(c.reminder.ID))
+	s.service.queue.Wake()
 	return nil
 }
 
-// send delivers a firing to every recipient. One reachable recipient is enough
-// for the firing to count: retrying it would send the others a second copy.
-// Only when nobody got it is the failure returned.
-func (s *Scheduler) send(ctx context.Context, reminder db.Reminder, message func(recipient string) unibot.Message) ([]unibot.SentMessage, error) {
-	targets, err := deliveryTargets(ctx, s.service.st.Queries(), reminder)
+// enqueue queues a firing for every recipient. One recipient with a messenger is
+// enough for the firing to count.
+func (s *Scheduler) enqueue(ctx context.Context, q *db.Queries, reminder db.Reminder, occurrenceID pgtype.UUID, now time.Time, message func(recipient string) unibot.Message) error {
+	targets, err := deliveryTargets(ctx, q, reminder)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	if len(targets) == 0 {
-		return nil, errors.New("reminder has no recipients")
+		return errors.New("reminder has no recipients")
 	}
-	var sent []unibot.SentMessage
-	var failures error
+	queued := 0
 	for _, target := range targets {
-		delivered, err := s.service.delivery.Send(ctx, target, message(target))
-		if err != nil {
-			failures = errors.Join(failures, err)
+		err := s.service.queue.Enqueue(ctx, q, outbox.Message{
+			UserID: target, Message: message(target), Topic: topicReminder, Ref: deliveryRef(occurrenceID, now),
+			Group: topicReminder + ":" + formatUUID(occurrenceID),
+		})
+		if errors.Is(err, outbox.ErrNoRoute) {
+			s.logger.WarnContext(ctx, "reminder recipient has no messenger", slog.String("reminder_id", formatUUID(reminder.ID)))
 			continue
 		}
-		sent = append(sent, delivered...)
+		if err != nil {
+			return err
+		}
+		queued++
 	}
-	if len(sent) == 0 && failures != nil {
-		return nil, failures
+	if queued == 0 {
+		return outbox.ErrNoRoute
 	}
-	if failures != nil {
-		s.logger.WarnContext(ctx, "reminder reached only some recipients",
-			slog.String("reminder_id", formatUUID(reminder.ID)),
-			slog.String("error", failures.Error()),
-		)
-	}
-	return sent, nil
+	return nil
 }
 
 // recordFailure stores why a delivery failed, releases the lease and leaves the
 // schedule untouched: the next tick retries the same firing.
 func (s *Scheduler) recordFailure(ctx context.Context, c claim, now, lease time.Time, cause error) error {
-	text := cause.Error()
-	if len(text) > maxErrorMessage {
-		text = text[:maxErrorMessage]
-	}
+	text := errorText(cause)
 	released, err := s.service.st.Queries().ReleaseReminderLease(ctx, db.ReleaseReminderLeaseParams{
 		ReminderID: c.reminder.ID,
 		LastError:  &text,
@@ -418,19 +399,13 @@ func (s *Scheduler) recordFailure(ctx context.Context, c claim, now, lease time.
 	return nil
 }
 
-// deleteMessages removes already delivered messages. Deleting is best effort:
-// the message may be gone, and the state change that made it obsolete has
-// already happened, so a failure is only logged.
-func (s *Scheduler) deleteMessages(ctx context.Context, sent []unibot.SentMessage, reminderID string) {
-	if len(sent) == 0 {
-		return
+// errorText is the form of an error stored in last_error.
+func errorText(err error) string {
+	text := err.Error()
+	if len(text) > maxErrorMessage {
+		text = text[:maxErrorMessage]
 	}
-	if err := s.service.delivery.Delete(ctx, sent); err != nil {
-		s.logger.WarnContext(ctx, "delete previous reminder message failed",
-			slog.String("reminder_id", reminderID),
-			slog.String("error", err.Error()),
-		)
-	}
+	return strings.ToValidUTF8(text, "")
 }
 
 // repeatInterval is the pause between two messages of one occurrence.
@@ -442,8 +417,7 @@ func repeatInterval(minutes int) time.Duration {
 }
 
 // newOccurrenceID returns a random version 4 UUID for an occurrence that is
-// about to be sent. The id must exist before the row does: the «✅ Выполнено»
-// button carries it in its payload while the message travels.
+// about to be created: the «✅ Выполнено» button carries it in its payload.
 func newOccurrenceID() (pgtype.UUID, error) {
 	var bytes [16]byte
 	if _, err := rand.Read(bytes[:]); err != nil {

@@ -104,6 +104,10 @@ type Message struct {
 	HTML    string
 	Actions [][]Action
 	Choice  *Choice
+	// TransactionID identifies the message across repeated sends. Transports
+	// whose messenger supports it (Matrix) make one message out of all sends
+	// with the same id; the others ignore it.
+	TransactionID string `json:"-"`
 }
 
 func (m Message) Validate() error {

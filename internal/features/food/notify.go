@@ -1,26 +1,14 @@
 package food
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"strings"
 	"time"
 
+	"github.com/maksimkurb/cublyverse/internal/outbox"
 	unibot "github.com/maksimkurb/cublyverse/unibot"
 )
-
-// Delivery moves food notifications to the user's messengers. It has the same
-// method set as reminders.Delivery, so the same messenger adapter serves both
-// features, but the interface is owned by food (DESIGN §1, §8).
-type Delivery interface {
-	// Send delivers message to the user over the preferred messenger.
-	Send(ctx context.Context, principalID string, message unibot.Message) ([]unibot.SentMessage, error)
-	// Edit replaces the delivered messages in place.
-	Edit(ctx context.Context, sent []unibot.SentMessage, message unibot.Message) error
-	// Delete removes the delivered messages.
-	Delete(ctx context.Context, sent []unibot.SentMessage) error
-}
 
 // Notification kinds stored in food_notifications_sent.
 const (
@@ -46,11 +34,14 @@ const (
 	DefaultMorningAt = "08:00"
 )
 
-// WithDelivery sets the messenger delivery. Without one the scheduler finds
+// WithQueue sets the queue of outgoing messages. Without one the scheduler finds
 // due notifications but cannot send them; the HTTP API still works.
-func WithDelivery(delivery Delivery) Option {
+func WithQueue(queue outbox.Queue) Option {
 	return func(s *Service) {
-		s.delivery = delivery
+		s.queue = queue
+		queue.Handle(topicShoppingLive, outbox.Handler{Before: s.refreshShoppingLive, Sent: s.trackShoppingLive})
+		queue.Handle(topicTimerStart, outbox.Handler{Before: s.timerStillRuns, Sent: s.trackTimerMessage})
+		queue.Handle(topicTimerRing, outbox.Handler{Before: s.timerStillRings, Sent: s.trackTimerMessage})
 	}
 }
 

@@ -104,3 +104,29 @@ func TestSendDocument(t *testing.T) {
 		})
 	}
 }
+
+func TestRoutes(t *testing.T) {
+	telegram, matrix := &fakeFiles{platform: unibot.PlatformTelegram}, &fakeFiles{platform: unibot.PlatformMatrix}
+	for mode, want := range map[string]string{
+		auth.DeliveryAll:                "[[telegram:] [matrix:]]",
+		auth.DeliveryTelegramThenMatrix: "[[telegram: matrix:]]",
+		auth.DeliveryMatrix:             "[[matrix:]]",
+	} {
+		runtime, err := unibot.NewRuntime(fakeIdentity{}, func(context.Context, *unibot.Context, unibot.ResolvedEvent) error { return nil }, telegram, matrix)
+		if err != nil {
+			t.Fatal(err)
+		}
+		delivery := newMessengerDelivery(slog.New(slog.DiscardHandler))
+		delivery.profile = func(context.Context, string) (auth.Profile, error) {
+			return auth.Profile{User: auth.User{DeliveryMode: mode}, Bindings: []auth.Binding{{Platform: "telegram"}, {Platform: "matrix"}}}, nil
+		}
+		if _, err := delivery.Routes(context.Background(), "p"); !errors.Is(err, errNoMessenger) {
+			t.Errorf("without a runtime: %v", err)
+		}
+		delivery.attach(runtime)
+		routes, err := delivery.Routes(context.Background(), "p")
+		if got := fmt.Sprint(routes); err != nil || got != want {
+			t.Errorf("%s: routes %s (%v), want %s", mode, got, err, want)
+		}
+	}
+}

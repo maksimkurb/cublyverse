@@ -99,7 +99,7 @@ MCP-инструменты с аргументом `space`, свой `Service.Re
 | `internal/store/store.go` | `InTxOptions(ctx, pgx.TxOptions, fn)` для транзакции `REPEATABLE READ`. |
 | `internal/imageproxy/imageproxy.go` → новый `internal/netguard` | **После выпуска (F3-5), нужен только импорту по ссылке.** Из imageproxy выносятся: `netguard.WebURL(raw string) (*url.URL, error)` (бывший `webAddress`: схема, пустой хост, userinfo), `netguard.Control(ports ...int)` (бывшие `publicOnly`, `public`, `reserved`) и `netguard.CheckRedirect(max int)`. imageproxy оставляет свой лимит 5 редиректов, порты 80/443, `Transport` без прокси окружения и параметр `control` у `newProxy` для тестов; тест `publicOnly` переезжает в `netguard`. Импорт по ссылке: те же порты, 3 редиректа. |
 | `internal/config` | Переменные из §8. |
-| `internal/app/app.go` | Сборка сервиса food, регистрация задач, передача того же `messengerDelivery`. Food принимает интерфейс с тем же набором методов, что `reminders.Delivery` (`Send`, `Edit`, `Delete`), поэтому `internal/app/delivery.go` не меняется. |
+| `internal/app/app.go` | Сборка сервиса food, регистрация задач, передача общей очереди сообщений `outbox`. |
 | `cmd/cublyverse` | Подкоманды `food import run <source>`, `food import status`, `food source disable|enable <code>`, `food seed`, `food ingredients drafts|approve <id>|resolve --limit N`. |
 | `web/src/features/workspaces/apps.ts`, `SpaceBar.tsx`, `WorkspaceDialogs.tsx` | Запись для `food`; у food нет шаблона пространства. |
 | `web/src/features/tokens/tokens.ts` (и фикстуры тестов) | Области `food:read`, `food:propose` в диалоге токена. |
@@ -1104,9 +1104,9 @@ pantry, products, manual, overrides, purchases, aisle_order) → []Line`.
 `<корень приложения>/food?tab=shopping` (корень тот же `webAppURL`, что у
 кнопки предложений; `week` устарел и игнорируется). `self` — только вызывающему,
 `family` — всем участникам пространства, включая вызывающего. Сообщение идёт
-через существующий `food.Delivery`: каждый получает его своим способом
+через очередь `internal/outbox`: каждый получает его своим способом
 доставки и привязками (`auth.User.DeliveryMode`: Telegram, Matrix или оба с
-fanout и запасным вариантом), а каждая отправленная копия пишется в
+fanout и запасным вариантом), а каждая дошедшая копия пишется в
 `food_shopping_live_messages` по платформе.
 
 - **Текст.** Отделы в порядке пространства; у каждой позиции явный статус:
@@ -1125,6 +1125,9 @@ fanout и запасным вариантом), а каждая отправле
   строки ушедших участников удаляет хук членства, а удалённое или
   заблокированное сообщение не мешает остальным и не влияет на мутацию.
   Ответ «message is not modified» считается успехом.
+- **Сбой мессенджера.** Сообщение ждёт в очереди, перед отправкой список
+  берётся заново; новая отправка заменяет ту, что ещё ждёт. Ответ API не ждёт
+  мессенджер: `reached` — участники с привязкой.
 
 ## 6. Совместная работа
 
@@ -1678,8 +1681,8 @@ feedback.set    { recipe_id, stars?, never_suggest?, reason? }
     записей `cook` («достаньте из морозилки»).
 
   Время, прошедшее больше чем на 2 часа (простой сервера), пропускается с
-  записью в `food_notifications_sent`. Оба уведомления доставляет тот же `messengerDelivery`, что напоминания
-  (учитывает режим доставки пользователя).
+  записью в `food_notifications_sent`. Оба уведомления идут через ту же очередь, что напоминания (по режиму
+  доставки пользователя), с ключом на дату и сроком 2 часа.
 - **Онбординг** — экран WebApp, который пишет `food_prefs` (в том числе
   пояс браузера) и `food_member_prefs`.
 

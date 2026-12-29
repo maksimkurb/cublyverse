@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/maksimkurb/cublyverse/internal/features/reminders"
+	"github.com/maksimkurb/cublyverse/internal/outbox"
 	"github.com/maksimkurb/cublyverse/internal/store"
 	"github.com/maksimkurb/cublyverse/internal/store/db"
 	"github.com/maksimkurb/cublyverse/internal/store/testdb"
@@ -31,6 +32,8 @@ type testEnv struct {
 	store    *store.Store
 	service  *reminders.Service
 	delivery *fakeDelivery
+	queue    *outbox.Outbox
+	accounts int
 	now      time.Time
 }
 
@@ -51,20 +54,43 @@ func newTestEnv(t *testing.T) *testEnv {
 	t.Cleanup(st.Close)
 
 	env := &testEnv{t: t, store: st, delivery: newFakeDelivery(), now: fixedNow}
+	env.queue = outbox.New(st, env.delivery, logger, func() time.Time { return env.now })
+	env.delivery.flush = env.drain
 	env.service = reminders.New(st,
 		reminders.WithLogger(logger),
 		reminders.WithClock(func() time.Time { return env.now }),
-		reminders.WithDelivery(env.delivery),
+		reminders.WithQueue(env.queue),
 	)
 	return env
 }
 
 // scheduler returns a scheduler over the environment service. Tests call Tick
 // directly, so nothing depends on wall-clock timing.
-func (e *testEnv) scheduler() *reminders.Scheduler {
-	return reminders.NewScheduler(e.service, reminders.SchedulerConfig{
+func (e *testEnv) scheduler() sendingScheduler {
+	return sendingScheduler{Scheduler: reminders.NewScheduler(e.service, reminders.SchedulerConfig{
 		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
-	})
+	}), env: e}
+}
+
+// sendingScheduler also sends what a tick queued.
+type sendingScheduler struct {
+	*reminders.Scheduler
+	env *testEnv
+}
+
+func (s sendingScheduler) Tick(ctx context.Context) error {
+	if err := s.Scheduler.Tick(ctx); err != nil {
+		return err
+	}
+	return s.env.queue.Drain(ctx)
+}
+
+// drain sends what is queued.
+func (e *testEnv) drain() {
+	e.t.Helper()
+	if err := e.queue.Drain(context.Background()); err != nil {
+		e.t.Fatalf("drain the message queue: %v", err)
+	}
 }
 
 // dueReminder creates a reminder and moves the clock to its due instant, so the
@@ -102,6 +128,15 @@ func (e *testEnv) createUser(subject string) string {
 	if err != nil {
 		e.t.Fatalf("create user %q: %v", subject, err)
 	}
+	account := strconv.Itoa(42 + e.accounts)
+	e.accounts++
+	if _, err := e.store.Queries().UpsertBinding(context.Background(), db.UpsertBindingParams{
+		UserID: row.ID, Platform: string(unibot.PlatformTelegram), RemoteUserID: account, ConversationID: account,
+		VerifiedAt: fixedNow, Metadata: []byte("{}"),
+	}); err != nil {
+		e.t.Fatalf("link a messenger to %q: %v", subject, err)
+	}
+	e.delivery.link(formatTestUUID(row.ID), account)
 	return formatTestUUID(row.ID)
 }
 
@@ -211,11 +246,10 @@ func (e *testEnv) state(reminderID string) reminderState {
 	return state
 }
 
-// fakeDelivery is a messenger that records everything the scheduler sends and
+// fakeDelivery is the messenger side of the queue; it records everything the scheduler sends and
 // can be told to fail.
 type fakeDelivery struct {
 	mu    sync.Mutex
-	name  string
 	sent  []sentReminder
 	edits []editCall
 	// events records the order of delivery calls, for example "send:1" and
@@ -226,10 +260,37 @@ type fakeDelivery struct {
 	// failSends is how many upcoming Send calls fail, to simulate a messenger
 	// outage.
 	failSends int
-	// beforeSend runs outside the lock before every Send; the stale-lease test
-	// uses it to hold one send in flight.
-	beforeSend func()
-	nextID     int
+	nextID    int
+	// accounts are the Telegram accounts by user.
+	accounts map[string]string
+	// flush sends what is queued, so that lastEdit sees it.
+	flush func()
+}
+
+func (d *fakeDelivery) link(userID, account string) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.accounts[userID] = account
+}
+
+func (d *fakeDelivery) unlink(userID string) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	delete(d.accounts, userID)
+}
+
+func (d *fakeDelivery) Platforms() []unibot.Platform {
+	return []unibot.Platform{unibot.PlatformTelegram}
+}
+
+func (d *fakeDelivery) Routes(_ context.Context, userID string) ([][]outbox.Route, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	account, ok := d.accounts[userID]
+	if !ok {
+		return nil, nil
+	}
+	return [][]outbox.Route{{{Platform: unibot.PlatformTelegram, RemoteUserID: account}}}, nil
 }
 
 // sentReminder is one recorded Send call.
@@ -241,50 +302,45 @@ type sentReminder struct {
 
 // editCall is one recorded Edit call.
 type editCall struct {
-	sent    []unibot.SentMessage
+	sent    unibot.SentMessage
 	message unibot.Message
 }
 
-func newFakeDelivery() *fakeDelivery { return &fakeDelivery{name: "fake"} }
+func newFakeDelivery() *fakeDelivery { return &fakeDelivery{accounts: map[string]string{}} }
 
-func (d *fakeDelivery) Send(_ context.Context, principalID string, message unibot.Message) ([]unibot.SentMessage, error) {
-	if d.beforeSend != nil {
-		d.beforeSend()
-	}
+func (d *fakeDelivery) Send(_ context.Context, principalID string, route outbox.Route, message unibot.Message) (unibot.SentMessage, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if d.failSends > 0 {
 		d.failSends--
 		d.events = append(d.events, "send-failed")
-		return nil, errors.New("messenger is down")
+		return unibot.SentMessage{}, errors.New("messenger is down")
 	}
 	d.nextID++
 	id := strconv.Itoa(d.nextID)
 	ref := unibot.SentMessage{
 		Platform:        unibot.PlatformTelegram,
-		RemoteUserID:    "42",
-		ConversationID:  "42",
+		RemoteUserID:    route.RemoteUserID,
+		ConversationID:  route.RemoteUserID,
 		RemoteMessageID: id,
 	}
 	d.sent = append(d.sent, sentReminder{principalID: principalID, message: message, ref: ref})
 	d.events = append(d.events, "send:"+id)
-	return []unibot.SentMessage{ref}, nil
+	return ref, nil
 }
 
-func (d *fakeDelivery) Edit(_ context.Context, sent []unibot.SentMessage, message unibot.Message) error {
+func (d *fakeDelivery) Edit(_ context.Context, sent unibot.SentMessage, message unibot.Message) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	d.edits = append(d.edits, editCall{sent: sent, message: message})
-	d.events = append(d.events, "edit:"+sent[0].RemoteMessageID)
+	d.events = append(d.events, "edit:"+sent.RemoteMessageID)
 	return nil
 }
 
-func (d *fakeDelivery) Delete(_ context.Context, sent []unibot.SentMessage) error {
+func (d *fakeDelivery) Delete(_ context.Context, sent unibot.SentMessage) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	for _, reference := range sent {
-		d.events = append(d.events, "delete:"+reference.RemoteMessageID)
-	}
+	d.events = append(d.events, "delete:"+sent.RemoteMessageID)
 	return nil
 }
 
@@ -329,6 +385,7 @@ func (d *fakeDelivery) principals() []string {
 
 // lastEdit returns the newest Edit call.
 func (d *fakeDelivery) lastEdit() (editCall, bool) {
+	d.flush()
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if len(d.edits) == 0 {

@@ -19,6 +19,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/maksimkurb/cublyverse/internal/outbox"
 	"github.com/maksimkurb/cublyverse/internal/store"
 	"github.com/maksimkurb/cublyverse/internal/store/db"
 	"github.com/maksimkurb/cublyverse/internal/workspace"
@@ -89,26 +90,21 @@ type ShareResult struct {
 	Unreached []string
 }
 
-// Delivery sends a message to a user the way they chose.
-type Delivery interface {
-	Send(ctx context.Context, principalID string, message unibot.Message) ([]unibot.SentMessage, error)
-}
-
 // Service is the to-do list business logic.
 type Service struct {
 	st        *store.Store
-	delivery  Delivery
+	queue     outbox.Queue
 	webAppURL string
 	logger    *slog.Logger
 }
 
 // New returns the service. webAppURL is the WebApp root ("https://host/app/");
 // without it the messages carry no button.
-func New(st *store.Store, delivery Delivery, webAppURL string, logger *slog.Logger) *Service {
+func New(st *store.Store, queue outbox.Queue, webAppURL string, logger *slog.Logger) *Service {
 	if logger == nil {
 		logger = slog.Default()
 	}
-	return &Service{st: st, delivery: delivery, webAppURL: webAppURL, logger: logger}
+	return &Service{st: st, queue: queue, webAppURL: webAppURL, logger: logger}
 }
 
 // Lists returns every list the user has access to, oldest first.
@@ -383,11 +379,10 @@ func (s *Service) Share(ctx context.Context, userID, listID string, userIDs []st
 }
 
 func (s *Service) send(ctx context.Context, userID string, message unibot.Message) error {
-	if s.delivery == nil {
-		return errors.New("no messenger delivery")
+	if s.queue == nil {
+		return errors.New("no message queue")
 	}
-	_, err := s.delivery.Send(ctx, userID, message)
-	return err
+	return s.queue.Enqueue(ctx, nil, outbox.Message{UserID: userID, Message: message})
 }
 
 // shareMessage tells a person that a list was opened for them.

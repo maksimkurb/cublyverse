@@ -703,12 +703,12 @@ export function ShoppingPanel({
       }
       host.haptic("success");
       if (data.reached === 0) {
-        const failed = data.unreached.length > 0 ? `Список не доставлен: ${data.unreached.join(", ")}.` : "Никто не получил список.";
+        const failed = data.unreached.length > 0 ? `Список не отправлен, нет мессенджера: ${data.unreached.join(", ")}.` : "Никто не получил список.";
         pushToast(failed);
         return;
       }
-      const unreached = data.unreached.length > 0 ? ` Не дошли до: ${data.unreached.join(", ")}.` : "";
-      pushToast(`Список отправлен: ${data.reached}.${unreached}`);
+      const unreached = data.unreached.length > 0 ? ` Нет мессенджера: ${data.unreached.join(", ")}.` : "";
+      pushToast(`Отправляем список: ${data.reached}.${unreached}`);
     } catch (cause) {
       host.haptic("error");
       await host.showAlert(`Не удалось отправить список: ${describeApiError(cause)}`);

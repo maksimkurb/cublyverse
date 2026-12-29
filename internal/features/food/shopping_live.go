@@ -5,9 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"reflect"
 	"strings"
 	"time"
 
+	"github.com/maksimkurb/cublyverse/internal/outbox"
 	"github.com/maksimkurb/cublyverse/internal/store/db"
 	"github.com/maksimkurb/cublyverse/internal/workspace"
 	unibot "github.com/maksimkurb/cublyverse/unibot"
@@ -29,10 +31,9 @@ const (
 type ShoppingLiveResult struct {
 	// Empty means the list had no non-hidden rows; nothing was sent.
 	Empty bool
-	// Reached counts the members who received at least one tracked message.
+	// Reached counts the members the message is on its way to.
 	Reached int
-	// Unreached names the members without a linked messenger or with a
-	// failed send.
+	// Unreached names the members without a linked messenger.
 	Unreached []string
 }
 
@@ -127,13 +128,17 @@ func ShoppingLiveMessage(list ShoppingList, link string) unibot.Message {
 	return message
 }
 
-// shoppingLiveShareTimeout bounds the detached send-and-track of a share.
-const shoppingLiveShareTimeout = 60 * time.Second
+// topicShoppingLive is the topic of the live messages in the queue; the ref is
+// the workspace id.
+const topicShoppingLive = "food.shopping_live"
+
+// shoppingLiveRepeatWindow swallows a double tap on «Отправить».
+const shoppingLiveRepeatWindow = 5 * time.Second
 
 // ShareShoppingLive sends the live message of the workspace list to the caller
 // or to every member of the space (the caller included). Each member receives
-// it in their own delivery mode; every sent copy is tracked so later changes
-// can edit it. An empty list sends nothing. The legacy week argument is
+// it in their own delivery mode through the message queue; every copy that
+// arrives is tracked so later changes can edit it. An empty list sends nothing. The legacy week argument is
 // validated and ignored.
 func (s *Service) ShareShoppingLive(ctx context.Context, userID, workspaceID, week, audience string) (ShoppingLiveResult, error) {
 	if audience != ShoppingLiveAudienceSelf && audience != ShoppingLiveAudienceFamily {
@@ -142,7 +147,7 @@ func (s *Service) ShareShoppingLive(ctx context.Context, userID, workspaceID, we
 	if _, err := s.Space(ctx, userID, workspaceID); err != nil {
 		return ShoppingLiveResult{}, err
 	}
-	if s.delivery == nil {
+	if s.queue == nil {
 		return ShoppingLiveResult{}, errors.New("food: shopping live message needs a delivery")
 	}
 	members, err := s.workspaces.Members(ctx, userID, workspaceID)
@@ -162,39 +167,24 @@ func (s *Service) ShareShoppingLive(ctx context.Context, userID, workspaceID, we
 	if visible == 0 {
 		return ShoppingLiveResult{Empty: true, Unreached: []string{}}, nil
 	}
-	ws, err := workspace.ParseID(workspaceID)
-	if err != nil {
-		return ShoppingLiveResult{}, workspace.ErrNotFound
-	}
 	message := ShoppingLiveMessage(list, s.ShoppingLiveLink())
 	out := ShoppingLiveResult{Unreached: []string{}}
-	// Sending and tracking must finish even if the client hangs up (a closed
-	// WebApp cancels the request): a copy that was sent but not tracked is a
-	// message that never updates again.
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), shoppingLiveShareTimeout)
-	defer cancel()
+	// A closed page must not leave half of the family without the list.
+	ctx = context.WithoutCancel(ctx)
+	key := fmt.Sprintf("%s:%s:%s:%d", topicShoppingLive, workspaceID, userID, s.now().Unix()/int64(shoppingLiveRepeatWindow/time.Second))
 	for _, member := range members {
 		if audience == ShoppingLiveAudienceSelf && member.UserID != userID {
 			continue
 		}
-		sent, err := s.delivery.Send(ctx, member.UserID, message)
-		if err != nil || len(sent) == 0 {
-			out.Unreached = append(out.Unreached, displayOrMember(member.DisplayName))
-			continue
-		}
-		tracked := false
-		for _, ref := range sent {
-			if _, err := s.st.Queries().UpsertFoodShoppingLiveMessage(ctx, db.UpsertFoodShoppingLiveMessageParams{
-				WorkspaceID: ws, UserID: parseUser(member.UserID),
-				Platform:       string(ref.Platform),
-				ConversationID: ref.ConversationID, RemoteMessageID: ref.RemoteMessageID,
-			}); err != nil {
-				slog.WarnContext(ctx, "track shopping live message failed", slog.String("error", err.Error()))
-				continue
+		err := s.queue.Enqueue(ctx, nil, outbox.Message{
+			UserID: member.UserID, Message: message, Topic: topicShoppingLive, Ref: workspaceID, Key: key,
+			// A list that still waits is outdated by this one.
+			Group: topicShoppingLive + ":" + workspaceID,
+		})
+		if err != nil {
+			if !errors.Is(err, outbox.ErrNoRoute) {
+				slog.WarnContext(ctx, "queue shopping live message failed", slog.String("error", err.Error()))
 			}
-			tracked = true
-		}
-		if !tracked {
 			out.Unreached = append(out.Unreached, displayOrMember(member.DisplayName))
 			continue
 		}
@@ -203,12 +193,47 @@ func (s *Service) ShareShoppingLive(ctx context.Context, userID, workspaceID, we
 	return out, nil
 }
 
+// refreshShoppingLive puts the current list into a message that waited in the
+// queue and drops it for a member who left the space.
+func (s *Service) refreshShoppingLive(ctx context.Context, d *outbox.Delivery) (bool, error) {
+	list, err := s.ShoppingList(ctx, d.UserID, d.Ref, "")
+	if errors.Is(err, workspace.ErrNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	d.Message = ShoppingLiveMessage(list, s.ShoppingLiveLink())
+	return true, nil
+}
+
+// trackShoppingLive remembers a copy that arrived. A list that changed while the
+// message was on its way is corrected right away: that change found no copy to
+// edit.
+func (s *Service) trackShoppingLive(ctx context.Context, d outbox.Delivery, sent unibot.SentMessage) error {
+	ws, err := workspace.ParseID(d.Ref)
+	if err != nil {
+		return nil
+	}
+	if _, err := s.st.Queries().UpsertFoodShoppingLiveMessage(ctx, db.UpsertFoodShoppingLiveMessageParams{
+		WorkspaceID: ws, UserID: parseUser(d.UserID), Platform: string(sent.Platform),
+		ConversationID: sent.ConversationID, RemoteMessageID: sent.RemoteMessageID,
+	}); err != nil {
+		return fmt.Errorf("track shopping live message: %w", err)
+	}
+	shown := d.Message
+	if keep, err := s.refreshShoppingLive(ctx, &d); err != nil || !keep || reflect.DeepEqual(shown, d.Message) {
+		return err
+	}
+	return s.queue.Edit(ctx, nil, []unibot.SentMessage{sent}, d.Message)
+}
+
 // SyncShoppingLiveMessages edits every tracked live message of the space in
-// place. Rows older than the edit window and rows of members who left are
+// place, through the message queue. Rows older than the edit window and rows of members who left are
 // dropped; a deleted or blocked message never fails the others. It is best
 // effort and runs in the background after a shopping change.
 func (s *Service) SyncShoppingLiveMessages(ctx context.Context, workspaceID string) {
-	if s.delivery == nil {
+	if s.queue == nil {
 		return
 	}
 	ws, err := workspace.ParseID(workspaceID)
@@ -270,7 +295,7 @@ func (s *Service) SyncShoppingLiveMessages(ctx context.Context, workspaceID stri
 			Platform:       unibot.Platform(row.Platform),
 			ConversationID: row.ConversationID, RemoteMessageID: row.RemoteMessageID,
 		}
-		if err := s.delivery.Edit(ctx, []unibot.SentMessage{sent}, message); err != nil && !isMessageNotModified(err) {
+		if err := s.queue.Edit(ctx, nil, []unibot.SentMessage{sent}, message); err != nil {
 			slog.WarnContext(ctx, "update shopping live message failed",
 				slog.String("workspace_id", workspaceID), slog.String("error", err.Error()))
 		}
@@ -281,7 +306,7 @@ func (s *Service) SyncShoppingLiveMessages(ctx context.Context, workspaceID stri
 // sync it runs in the background with its own bounded context, so a slow
 // messenger never blocks or fails the mutation that caused it.
 func (s *Service) scheduleLiveSync(workspaceID string) {
-	if s.delivery == nil {
+	if s.queue == nil {
 		return
 	}
 	s.widgetSync.Add(1)
@@ -291,14 +316,4 @@ func (s *Service) scheduleLiveSync(workspaceID string) {
 		defer cancel()
 		s.SyncShoppingLiveMessages(ctx, workspaceID)
 	}()
-}
-
-// isMessageNotModified reports the messengers' "nothing changed" answer,
-// which is a success for an edit.
-func isMessageNotModified(err error) bool {
-	if err == nil {
-		return false
-	}
-	text := strings.ToLower(err.Error())
-	return strings.Contains(text, "message is not modified") || strings.Contains(text, "m_not_modified")
 }

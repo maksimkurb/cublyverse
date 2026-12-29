@@ -252,9 +252,9 @@ type CreateFiredOccurrenceParams struct {
 	Deliveries   []byte             `json:"deliveries"`
 }
 
-// The scheduler creates the row of a first firing. The id is generated before
-// the message is sent, because the «✅ Выполнено» button carries it in its
-// payload: the button must work even if this insert is delayed.
+// The scheduler creates the row of a first firing in the transaction that
+// queues its messages. The id is generated before, because the «✅ Выполнено»
+// button carries it in its payload.
 func (q *Queries) CreateFiredOccurrence(ctx context.Context, arg CreateFiredOccurrenceParams) (ReminderOccurrence, error) {
 	row := q.db.QueryRow(ctx, createFiredOccurrence,
 		arg.ID,
@@ -657,6 +657,18 @@ func (q *Queries) GetOccurrence(ctx context.Context, arg GetOccurrenceParams) (R
 	return i, err
 }
 
+const getOccurrenceStatus = `-- name: GetOccurrenceStatus :one
+SELECT status FROM reminder_occurrences
+WHERE id = $1
+`
+
+func (q *Queries) GetOccurrenceStatus(ctx context.Context, id pgtype.UUID) (string, error) {
+	row := q.db.QueryRow(ctx, getOccurrenceStatus, id)
+	var status string
+	err := row.Scan(&status)
+	return status, err
+}
+
 const getReminder = `-- name: GetReminder :one
 SELECT r.id, r.user_id, r.message, r.timezone, r.schedule_kind, r.schedule_days, r.time_hhmm, r.repeat_minutes, r.enabled, r.next_due_at, r.last_error, r.lock_until, r.created_at, r.updated_at, r.interval_count, r.month_week_position, r.month_weekday, r.start_date, r.end_kind, r.end_date, r.end_count, r.occurrences_fired, r.finished_at, r.workspace_id FROM reminders r
 WHERE r.id = $1::uuid
@@ -840,6 +852,33 @@ func (q *Queries) ListReminders(ctx context.Context, arg ListRemindersParams) ([
 	return items, nil
 }
 
+const lockOccurrence = `-- name: LockOccurrence :one
+SELECT id, reminder_id, scheduled_at, first_sent_at, repeat_count, next_repeat_at, status, completed_at, deliveries, created_at, updated_at FROM reminder_occurrences
+WHERE id = $1
+FOR UPDATE
+`
+
+// The delivery of a message and the confirmation of its occurrence exclude each
+// other.
+func (q *Queries) LockOccurrence(ctx context.Context, id pgtype.UUID) (ReminderOccurrence, error) {
+	row := q.db.QueryRow(ctx, lockOccurrence, id)
+	var i ReminderOccurrence
+	err := row.Scan(
+		&i.ID,
+		&i.ReminderID,
+		&i.ScheduledAt,
+		&i.FirstSentAt,
+		&i.RepeatCount,
+		&i.NextRepeatAt,
+		&i.Status,
+		&i.CompletedAt,
+		&i.Deliveries,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const lockReminder = `-- name: LockReminder :one
 SELECT r.id, r.user_id, r.message, r.timezone, r.schedule_kind, r.schedule_days, r.time_hhmm, r.repeat_minutes, r.enabled, r.next_due_at, r.last_error, r.lock_until, r.created_at, r.updated_at, r.interval_count, r.month_week_position, r.month_weekday, r.start_date, r.end_kind, r.end_date, r.end_count, r.occurrences_fired, r.finished_at, r.workspace_id FROM reminders r
 WHERE r.id = $1::uuid
@@ -892,32 +931,31 @@ func (q *Queries) LockReminder(ctx context.Context, arg LockReminderParams) (Rem
 
 const recordOccurrenceRepeat = `-- name: RecordOccurrenceRepeat :one
 UPDATE reminder_occurrences
-SET repeat_count   = repeat_count + 1,
+SET repeat_count   = repeat_count + $1::int,
     next_repeat_at = $2,
-    deliveries     = $3,
-    updated_at     = $4
-WHERE id = $1
+    updated_at     = $3
+WHERE id = $4
   AND status = 'active'
 RETURNING id, reminder_id, scheduled_at, first_sent_at, repeat_count, next_repeat_at, status, completed_at, deliveries, created_at, updated_at
 `
 
 type RecordOccurrenceRepeatParams struct {
-	ID           pgtype.UUID        `json:"id"`
+	Increment    int32              `json:"increment"`
 	NextRepeatAt pgtype.Timestamptz `json:"next_repeat_at"`
-	Deliveries   []byte             `json:"deliveries"`
 	UpdatedAt    time.Time          `json:"updated_at"`
+	ID           pgtype.UUID        `json:"id"`
 }
 
-// One repeat of an active occurrence: the counter grows, the next repeat moves
-// and the delivery refs point at the newest message (the previous one was
-// deleted). Only an active occurrence is touched, so a confirmation that won
-// the race is never overwritten.
+// One repeat of an active occurrence: the counter grows when an earlier message
+// arrived, and the next repeat moves. The delivery refs change when the new
+// message arrives. Only an active occurrence is touched, so a confirmation that
+// won the race is never overwritten.
 func (q *Queries) RecordOccurrenceRepeat(ctx context.Context, arg RecordOccurrenceRepeatParams) (ReminderOccurrence, error) {
 	row := q.db.QueryRow(ctx, recordOccurrenceRepeat,
-		arg.ID,
+		arg.Increment,
 		arg.NextRepeatAt,
-		arg.Deliveries,
 		arg.UpdatedAt,
+		arg.ID,
 	)
 	var i ReminderOccurrence
 	err := row.Scan(
@@ -966,6 +1004,39 @@ func (q *Queries) ReleaseReminderLease(ctx context.Context, arg ReleaseReminderL
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const setOccurrenceDeliveries = `-- name: SetOccurrenceDeliveries :exec
+UPDATE reminder_occurrences
+SET deliveries = $2
+WHERE id = $1
+`
+
+type SetOccurrenceDeliveriesParams struct {
+	ID         pgtype.UUID `json:"id"`
+	Deliveries []byte      `json:"deliveries"`
+}
+
+func (q *Queries) SetOccurrenceDeliveries(ctx context.Context, arg SetOccurrenceDeliveriesParams) error {
+	_, err := q.db.Exec(ctx, setOccurrenceDeliveries, arg.ID, arg.Deliveries)
+	return err
+}
+
+const setReminderLastError = `-- name: SetReminderLastError :exec
+UPDATE reminders
+SET last_error = $1
+WHERE id = (SELECT o.reminder_id FROM reminder_occurrences o WHERE o.id = $2)
+`
+
+type SetReminderLastErrorParams struct {
+	LastError    *string     `json:"last_error"`
+	OccurrenceID pgtype.UUID `json:"occurrence_id"`
+}
+
+// updated_at stays: it guards the rule, and the rule did not change.
+func (q *Queries) SetReminderLastError(ctx context.Context, arg SetReminderLastErrorParams) error {
+	_, err := q.db.Exec(ctx, setReminderLastError, arg.LastError, arg.OccurrenceID)
+	return err
 }
 
 const updateReminder = `-- name: UpdateReminder :one

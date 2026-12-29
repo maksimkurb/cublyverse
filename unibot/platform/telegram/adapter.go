@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -86,7 +87,7 @@ func New(cfg Config, interactions unibot.InteractionStore) (*Adapter, error) {
 	}
 	client := cfg.HTTPClient
 	if client == nil {
-		client = &http.Client{Timeout: cfg.PollTimeout + 10*time.Second}
+		client = &http.Client{Timeout: cfg.PollTimeout + 10*time.Second, Transport: newHTTPTransport()}
 	}
 	return &Adapter{
 		cfg:          cfg,
@@ -95,6 +96,16 @@ func New(cfg Config, interactions unibot.InteractionStore) (*Adapter, error) {
 		http:         client,
 		events:       make(chan unibot.Event, 128),
 	}, nil
+}
+
+// newHTTPTransport gives up on a connection long before the client timeout,
+// which has to outlast a long poll: an unreachable Telegram is noticed in
+// seconds, and no request has gone out by then.
+func newHTTPTransport() http.RoundTripper {
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.DialContext = (&net.Dialer{Timeout: 5 * time.Second, KeepAlive: 30 * time.Second}).DialContext
+	transport.TLSHandshakeTimeout = 5 * time.Second
+	return transport
 }
 
 func (a *Adapter) Platform() unibot.Platform { return unibot.PlatformTelegram }
@@ -803,6 +814,14 @@ type apiError struct {
 }
 
 func (e *apiError) Error() string { return fmt.Sprintf("telegram %s: %s", e.method, e.description) }
+
+// Permanent: a bad request or a user who blocked the bot. A wrong token (401,
+// 404) is a setup problem that gets fixed while messages wait.
+func (e *apiError) Permanent() bool {
+	return e.code == http.StatusBadRequest || e.code == http.StatusForbidden
+}
+
+func (e *apiError) RetryAfter() time.Duration { return e.retryAfter }
 
 func (a *Adapter) call(ctx context.Context, method string, payload any, result any) error {
 	body, err := json.Marshal(payload)

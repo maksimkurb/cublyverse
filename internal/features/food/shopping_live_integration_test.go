@@ -2,11 +2,12 @@ package food_test
 
 import (
 	"context"
-	"errors"
 	"sync"
 	"testing"
 
 	"github.com/maksimkurb/cublyverse/internal/features/food"
+	"github.com/maksimkurb/cublyverse/internal/outbox"
+	"github.com/maksimkurb/cublyverse/internal/outbox/outboxtest"
 	unibot "github.com/maksimkurb/cublyverse/unibot"
 )
 
@@ -33,7 +34,7 @@ func (f *fakeLiveDelivery) Send(_ context.Context, principalID string, message u
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.fail[principalID] {
-		return nil, errors.New("no bindings")
+		return nil, outbox.ErrNoRoute
 	}
 	f.sent[principalID] = append(f.sent[principalID], message)
 	refs := []unibot.SentMessage{
@@ -82,7 +83,7 @@ func newLiveFixture(t *testing.T) *liveFixture {
 	t.Helper()
 	f := newPrefsFixture(t)
 	d := newFakeLiveDelivery()
-	svc := food.New(f.st, f.workspaces, food.WithNotifier(f.notifier), food.WithDelivery(d),
+	svc := food.New(f.st, f.workspaces, food.WithNotifier(f.notifier), food.WithQueue(outboxtest.New(d)),
 		food.WithWebAppURL("https://host.test/app/"))
 	t.Cleanup(svc.WaitWidgetSync)
 	return &liveFixture{prefsFixture: f, delivery: d, svc: svc}

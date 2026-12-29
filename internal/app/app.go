@@ -35,6 +35,7 @@ import (
 	"github.com/maksimkurb/cublyverse/internal/mcpserver"
 	"github.com/maksimkurb/cublyverse/internal/oauthserver"
 	"github.com/maksimkurb/cublyverse/internal/objectstore"
+	"github.com/maksimkurb/cublyverse/internal/outbox"
 	"github.com/maksimkurb/cublyverse/internal/store"
 	"github.com/maksimkurb/cublyverse/internal/version"
 	"github.com/maksimkurb/cublyverse/internal/workspace"
@@ -68,7 +69,7 @@ type App struct {
 	mcp     *mcpserver.Server
 	foodHub *food.Hub
 
-	// delivery is the reminders messenger adapter; it is attached to the
+	// delivery is the messenger side of the message queue; it is attached to the
 	// runtime in startBot.
 	delivery *messengerDelivery
 
@@ -112,13 +113,14 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 	}
 
 	// The reminders service is shared by every entry point: the HTTP API, the
-	// bot commands and the scheduler. The delivery adapter is attached to the
-	// messenger runtime in startBot.
+	// bot commands and the scheduler. Messages of every feature go through one
+	// queue; its messenger side is attached to the runtime in startBot.
 	delivery := newMessengerDelivery(logger)
 	delivery.profile = authService.Profile
+	queue := outbox.New(st, delivery, logger, nil)
 	reminderService := reminders.New(st,
 		reminders.WithLogger(logger),
-		reminders.WithDelivery(delivery),
+		reminders.WithQueue(queue),
 	)
 
 	// Reminders of the old n8n bot wait for a Telegram binding; the identity
@@ -135,8 +137,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 		logger.Info("craft catalogue sync enabled: official sources refresh weekly")
 	}
 
-	// Food notifications use the same messenger delivery as reminders: it sends
-	// every message the way the recipient chose in their delivery mode. The
+	// Food notifications use the same message queue as reminders. The
 	// step markup (F2-7) uses the shared agent endpoint with its own model.
 	voiceSTT, voiceChat, enrich := agent.FromConfig(cfg.Food, logger)
 	planner := agent.PlannerFromConfig(cfg.Food, logger)
@@ -155,7 +156,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 		foodOpts = append(foodOpts, food.WithPhotoStore(photoStore))
 		logger.Info("food recipe photos go to the object store", slog.String("bucket", s3.Bucket))
 	}
-	foodService := food.New(st, workspaces, food.WithDelivery(delivery), food.WithWidgetDelivery(delivery), food.WithNotifier(food.NewPgNotifier(st)),
+	foodService := food.New(st, workspaces, food.WithQueue(queue), food.WithWidgetDelivery(delivery), food.WithNotifier(food.NewPgNotifier(st)),
 		food.WithMarkupEnricher(enrich, cfg.Food.EnrichDailyLimit), food.WithResolver(enrich, cfg.Food.ImportSync), food.WithVoice(voiceSTT, voiceChat), food.WithTTS(agent.NewTTS(cfg.Food.TTSBaseURL, cfg.Food.TTSVoice, 0)), food.WithVoiceToolsProtocol(cfg.Food.AgentTools), food.WithPlanner(planner), food.WithWebAppURL(webAppURL),
 		food.WithURLImport(urlimport.NewFetcher(), importBrowser, planner),
 		food.WithReceipts(receipt.NewClient(receipt.Options{UserAgent: cfg.Food.ImportUserAgent})),
@@ -176,8 +177,8 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 	foodHub.AttachService(foodService)
 	foodHub.Start(context.Background())
 
-	todoService := todo.New(st, delivery, webAppURL, logger)
-	healthService := health.New(st, delivery, webAppURL, logger)
+	todoService := todo.New(st, queue, webAppURL, logger)
+	healthService := health.New(st, queue, delivery, webAppURL, logger)
 	registry := NewRegistry(craft.NewFeature(craftService, craftOpts...), food.NewFeature(foodService), reminders.NewFeature(reminderService, logger,
 		reminders.WithTickInterval(cfg.RemindersTickIntervalOr()),
 	), todo.NewFeature(todoService), health.NewFeature(healthService))
@@ -292,6 +293,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 
 	// Cleanup tasks are shared by every feature and the identity layer.
 	application.extraJobs = []Job{
+		queue,
 		authService.CleanupJob(),
 		interactions.CleanupJob(logger),
 		jobFunc{name: "food.photos_to_object_store", run: func(ctx context.Context) error {

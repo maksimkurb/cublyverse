@@ -131,10 +131,10 @@ func (s *Service) Export(ctx context.Context, userID string, req ExportRequest) 
 	if err != nil {
 		return fmt.Errorf("build the export: %w", err)
 	}
-	if s.delivery == nil {
+	if s.files == nil {
 		return ErrNoMessenger
 	}
-	if err := s.delivery.SendDocument(ctx, userID, document); err != nil {
+	if err := s.files.SendDocument(ctx, userID, document); err != nil {
 		if errors.Is(err, ErrNoMessenger) {
 			return ErrNoMessenger
 		}

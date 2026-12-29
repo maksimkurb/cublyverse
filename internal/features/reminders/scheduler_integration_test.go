@@ -3,14 +3,12 @@ package reminders_test
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -90,7 +88,7 @@ func TestSchedulerFirstFire(t *testing.T) {
 
 	// The delivery refs are stored, so a repeat can delete this message and a
 	// completion can edit it.
-	var deliveries []map[string]string
+	var deliveries []map[string]any
 	if err := json.Unmarshal(occurrence.Deliveries, &deliveries); err != nil {
 		t.Fatalf("decode deliveries %q: %v", occurrence.Deliveries, err)
 	}
@@ -219,8 +217,9 @@ func TestSchedulerCatchUpAfterOutage(t *testing.T) {
 	}
 }
 
-// TestSchedulerDeliveryFailureIsRetried covers a messenger outage: the error is
-// recorded, nothing else changes and the next tick tries again.
+// TestSchedulerDeliveryFailureIsRetried covers a messenger outage: the reminder
+// fires once, the error is shown and the queue keeps trying without a new
+// message per attempt or per repeat.
 func TestSchedulerDeliveryFailureIsRetried(t *testing.T) {
 	env := newTestEnv(t)
 	principal := env.createUser("alice")
@@ -228,39 +227,93 @@ func TestSchedulerDeliveryFailureIsRetried(t *testing.T) {
 
 	reminder := env.dueReminder(principal, validInput())
 	scheduler := env.scheduler()
-
-	env.delivery.failNextSends(1)
+	env.delivery.failNextSends(2)
 	if err := scheduler.Tick(ctx); err != nil {
 		t.Fatalf("Tick with a failing messenger: %v", err)
-	}
-	if got := env.delivery.sentCount(); got != 0 {
-		t.Fatalf("sent messages = %d, want 0", got)
-	}
-	if got := env.occurrenceCount(reminder.ID); got != 0 {
-		t.Fatalf("occurrences after a failed send = %d, want 0", got)
 	}
 	state := env.state(reminder.ID)
 	if state.LastError == nil || !strings.Contains(*state.LastError, "messenger is down") {
 		t.Fatalf("last_error = %v, want the messenger error", state.LastError)
 	}
-	if !state.NextDueAt.Valid || !state.NextDueAt.Time.Equal(time.Date(2026, 1, 5, 9, 0, 0, 0, time.UTC)) {
-		t.Fatalf("next_due_at = %v, want the unchanged due time", state.NextDueAt)
-	}
 	if state.LockUntil.Valid {
-		t.Fatalf("lock_until = %v after a failed send, want it released", state.LockUntil)
+		t.Fatalf("lock_until = %v, want it released", state.LockUntil)
 	}
 
+	// The repeat replaces the message that never arrived and counts nothing.
+	env.advance(15 * time.Minute)
 	if err := scheduler.Tick(ctx); err != nil {
-		t.Fatalf("retry Tick: %v", err)
+		t.Fatalf("repeat Tick: %v", err)
 	}
+	if got := env.delivery.sentCount(); got != 0 {
+		t.Fatalf("sent messages = %d, want 0", got)
+	}
+	env.advance(time.Minute)
+	env.drain()
 	if got := env.delivery.sentCount(); got != 1 {
-		t.Fatalf("sent messages after the retry = %d, want 1", got)
+		t.Fatalf("sent messages after the outage = %d, want 1", got)
+	}
+	if got := env.delivery.lastMessage().HTML; strings.Contains(got, "Количество повторов") {
+		t.Errorf("html = %q, want no repeats: the user saw none", got)
 	}
 	if got := env.occurrenceCount(reminder.ID); got != 1 {
-		t.Fatalf("occurrences after the retry = %d, want 1", got)
+		t.Fatalf("occurrences = %d, want 1", got)
+	}
+	if occurrence := env.activeOccurrence(reminder.ID); occurrence.RepeatCount != 1 {
+		t.Errorf("repeat_count = %d, want 1", occurrence.RepeatCount)
 	}
 	if state := env.state(reminder.ID); state.LastError != nil {
-		t.Fatalf("last_error = %q after a successful retry, want it cleared", *state.LastError)
+		t.Fatalf("last_error = %q after the delivery, want it cleared", *state.LastError)
+	}
+}
+
+// TestSchedulerWithoutMessengerKeepsTheReminder: with nobody to write to nothing
+// fires, and the reminder comes as soon as a messenger is linked.
+func TestSchedulerWithoutMessengerKeepsTheReminder(t *testing.T) {
+	env := newTestEnv(t)
+	principal := env.createUser("alice")
+	ctx := context.Background()
+	env.delivery.unlink(principal)
+
+	reminder := env.dueReminder(principal, validInput())
+	if err := env.scheduler().Tick(ctx); err != nil {
+		t.Fatalf("Tick: %v", err)
+	}
+	state := env.state(reminder.ID)
+	if state.LastError == nil || !state.NextDueAt.Valid || !state.NextDueAt.Time.Equal(env.now) || state.LockUntil.Valid {
+		t.Fatalf("state = %+v, want an error and the unchanged due time", state)
+	}
+	if got := env.occurrenceCount(reminder.ID); got != 0 {
+		t.Fatalf("occurrences = %d, want 0", got)
+	}
+
+	env.delivery.link(principal, "42")
+	if err := env.scheduler().Tick(ctx); err != nil {
+		t.Fatalf("Tick with a messenger: %v", err)
+	}
+	if got := env.delivery.sentCount(); got != 1 {
+		t.Fatalf("sent messages = %d, want 1", got)
+	}
+}
+
+// TestWaitingReminderIsDroppedOnceConfirmed: a message that waits for the
+// messenger is not sent after the reminder was confirmed in the app.
+func TestWaitingReminderIsDroppedOnceConfirmed(t *testing.T) {
+	env := newTestEnv(t)
+	principal := env.createUser("alice")
+	ctx := context.Background()
+
+	reminder := env.dueReminder(principal, validInput())
+	env.delivery.failNextSends(1)
+	if err := env.scheduler().Tick(ctx); err != nil {
+		t.Fatalf("Tick: %v", err)
+	}
+	if _, err := env.service.Complete(ctx, principal, reminder.ID); err != nil {
+		t.Fatalf("Complete: %v", err)
+	}
+	env.advance(time.Minute)
+	env.drain()
+	if got := env.delivery.sentCount(); got != 0 {
+		t.Fatalf("sent messages = %d, want 0", got)
 	}
 }
 
@@ -273,11 +326,11 @@ func TestSchedulerTwoWorkersDoNotDoubleSend(t *testing.T) {
 
 	reminder := env.dueReminder(principal, validInput())
 	first := env.scheduler()
-	second := reminders.NewScheduler(env.service, reminders.SchedulerConfig{})
+	second := env.scheduler()
 
 	var wg sync.WaitGroup
 	errs := make([]error, 2)
-	for i, scheduler := range []*reminders.Scheduler{first, second} {
+	for i, scheduler := range []sendingScheduler{first, second} {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
@@ -296,71 +349,6 @@ func TestSchedulerTwoWorkersDoNotDoubleSend(t *testing.T) {
 	}
 	if got := env.occurrenceCount(reminder.ID); got != 1 {
 		t.Fatalf("occurrences by two workers = %d, want 1", got)
-	}
-}
-
-// TestSchedulerStaleLeaseCannotOverwriteState holds one send in flight until its
-// lease expires and lets a second worker take over. The first worker must not
-// overwrite the newer state.
-func TestSchedulerStaleLeaseCannotOverwriteState(t *testing.T) {
-	env := newTestEnv(t)
-	principal := env.createUser("alice")
-	ctx := context.Background()
-
-	reminder := env.dueReminder(principal, validInput())
-
-	entered := make(chan struct{})
-	release := make(chan struct{})
-	var calls atomic.Int32
-	env.delivery.beforeSend = func() {
-		if calls.Add(1) == 1 {
-			close(entered)
-			<-release
-		}
-	}
-
-	stale := env.scheduler()
-	staleResult := make(chan error, 1)
-	go func() { staleResult <- stale.Tick(ctx) }()
-
-	select {
-	case <-entered:
-	case <-time.After(10 * time.Second):
-		t.Fatal("the first worker did not start sending")
-	}
-
-	// The lease lasts 55 seconds; a minute later another worker may take over.
-	env.advance(time.Minute)
-	takeover := env.scheduler()
-	if err := takeover.Tick(ctx); err != nil {
-		t.Fatalf("second worker Tick: %v", err)
-	}
-	takeoverNow := env.now
-
-	close(release)
-	select {
-	case err := <-staleResult:
-		if !errors.Is(err, reminders.ErrLeaseLost) {
-			t.Fatalf("stale worker returned %v, want ErrLeaseLost", err)
-		}
-	case <-time.After(10 * time.Second):
-		t.Fatal("the stale worker did not finish")
-	}
-
-	if got := env.occurrenceCount(reminder.ID); got != 1 {
-		t.Fatalf("occurrences = %d, want 1", got)
-	}
-	occurrence := env.activeOccurrence(reminder.ID)
-	if !occurrence.FirstSentAt.Valid || !occurrence.FirstSentAt.Time.Equal(takeoverNow) {
-		t.Fatalf("first_sent_at = %v, want the takeover time %v", occurrence.FirstSentAt, takeoverNow)
-	}
-	if got := env.state(reminder.ID); got.LockUntil.Valid {
-		t.Fatalf("lock_until = %v, want the lease released", got.LockUntil)
-	}
-	// Both messages were sent: the stale one cannot be unsent, but only the
-	// takeover shapes the state.
-	if got := env.delivery.sentCount(); got != 2 {
-		t.Fatalf("sent messages = %d, want 2 (one stale, one takeover)", got)
 	}
 }
 
@@ -475,7 +463,7 @@ func TestCompletionViaHTTPUpdatesChatMessage(t *testing.T) {
 	if !ok {
 		t.Fatal("the chat message was not edited")
 	}
-	if len(edit.sent) != 1 || edit.sent[0].RemoteMessageID != "2" {
+	if edit.sent.RemoteMessageID != "2" {
 		t.Errorf("edited message = %+v, want the newest one", edit.sent)
 	}
 	wantParts := []string{
@@ -513,6 +501,7 @@ func TestSchedulerRunTicksOnTrigger(t *testing.T) {
 
 	deadline := time.Now().Add(10 * time.Second)
 	for env.delivery.sentCount() == 0 {
+		env.drain()
 		if time.Now().After(deadline) {
 			t.Fatal("the triggered tick did not fire the reminder")
 		}

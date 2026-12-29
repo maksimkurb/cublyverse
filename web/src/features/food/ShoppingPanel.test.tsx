@@ -627,7 +627,7 @@ describe("ShoppingPanel", () => {
         expect.objectContaining({ params: { path: { id: "space-1" } }, body: { audience: "self" } }),
       ),
     );
-    expect(await screen.findByText("Список отправлен: 1.")).toBeInTheDocument();
+    expect(await screen.findByText("Отправляем список: 1.")).toBeInTheDocument();
   });
 
   it("confirms before sending the live list to the family and names who missed it", async () => {
@@ -650,7 +650,7 @@ describe("ShoppingPanel", () => {
         expect.objectContaining({ params: { path: { id: "space-1" } }, body: { audience: "family" } }),
       ),
     );
-    expect(await screen.findByText("Список отправлен: 1. Не дошли до: Аня.")).toBeInTheDocument();
+    expect(await screen.findByText("Отправляем список: 1. Нет мессенджера: Аня.")).toBeInTheDocument();
   });
 
   it("names the members a failed live list did not reach", async () => {
@@ -667,7 +667,7 @@ describe("ShoppingPanel", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Действия списка" }));
     fireEvent.click(screen.getByRole("menuitem", { name: "Отправить живой список себе" }));
-    expect(await screen.findByText("Список не доставлен: Аня.")).toBeInTheDocument();
+    expect(await screen.findByText("Список не отправлен, нет мессенджера: Аня.")).toBeInTheDocument();
   });
 
   it("reports an empty live list as a toast", async () => {

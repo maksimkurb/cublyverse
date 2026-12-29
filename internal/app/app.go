@@ -249,7 +249,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 	}
 	// Plan and alternative entries show their dish photos through the same
 	// proxy as the recipe cards, so REST and the stream snapshot agree.
-	photos := imageproxy.New(imageKey, logger)
+	photos := imageproxy.New(imageKey, logger, cfg.InsecureSkipVerifyHosts...)
 	food.WithPhotoSign(photos.URL)(foodService)
 	handler := httpapi.New(httpapi.Deps{
 		Images:       photos,

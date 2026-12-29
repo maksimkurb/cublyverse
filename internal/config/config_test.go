@@ -450,3 +450,27 @@ func TestInstagramConfig(t *testing.T) {
 		}
 	}
 }
+
+func TestInsecureSkipVerifyHosts(t *testing.T) {
+	load := func(value string) (Config, error) {
+		return LoadFrom(env(map[string]string{
+			"DATABASE_URL": "postgres://u:p@localhost/db", "INSECURE_SKIP_VERIFY_HOSTS_LIST": value,
+		}))
+	}
+	for value, want := range map[string]string{
+		"": "", "povarenok.ru": "povarenok.ru", " Povarenok.ru, ,example.com,": "povarenok.ru|example.com",
+	} {
+		cfg, err := load(value)
+		if err != nil {
+			t.Fatalf("%q: %v", value, err)
+		}
+		if got := strings.Join(cfg.InsecureSkipVerifyHosts, "|"); got != want {
+			t.Errorf("%q = %q, want %q", value, got, want)
+		}
+	}
+	for _, value := range []string{"https://povarenok.ru", "*.povarenok.ru", "povarenok.ru:443", "ru", "*"} {
+		if _, err := load(value); err == nil {
+			t.Errorf("%q: want an error", value)
+		}
+	}
+}

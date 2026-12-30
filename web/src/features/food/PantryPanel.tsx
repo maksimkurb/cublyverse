@@ -5,7 +5,7 @@ import { describeApiError } from "../../api/errors";
 import { useHost } from "../../host/HostContext";
 import { Button, EmptyState, Menu, Notice, SelectField, Sheet, Skeleton, TextField } from "../../ui/controls";
 import { HeroButton } from "../../ui/HeroHeader";
-import { FillCube, Kubi } from "../../ui/kubi/Kubi";
+import { FillRing, Kubi } from "../../ui/kubi/Kubi";
 import { kubiReact } from "../../ui/kubi/motion";
 import { pushToast } from "../../ui/toasts";
 import { IconPlus } from "../../ui/icons";
@@ -78,7 +78,7 @@ function PantryRow({ item, today, actions }: { item: FoodPantryItem; today: stri
             aria-label={`Отметка: ${LEVEL_NAMES[item.level] ?? item.level}. Нажать, чтобы сменить`}
             onClick={cycleLevel}
           >
-            <FillCube fill={HAVE_FILL[item.level === "out" ? "none" : item.level]} size={28} />
+            <FillRing fill={HAVE_FILL[item.level === "out" ? "none" : item.level]} />
           </button>
           <button type="button" className="food-pantry__text" aria-label={`Изменить: ${item.name}`} onClick={() => actions.onEdit(item)}>
             <span className="food-pantry__info">

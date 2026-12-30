@@ -104,32 +104,41 @@ export function Kubi({
   );
 }
 
-export interface FillCubeProps {
-  /** 0..1: none / low / have. */
+export interface FillRingProps {
+  /** 0..1: how much there is, or how much is done. */
   fill: number;
-  /** Cube colour; defaults to the section accent token. */
+  /** Ring colour; the section accent by default. A material brings its own. */
   color?: string;
-  size?: number;
+  /** A centre dot in the same colour: a craft material without a photo. */
+  dot?: boolean;
   /** Accessible label such as «нет», «мало», «есть»; decorative without it. */
   label?: string;
 }
 
-/** A small fill cube used as the left object of stock/pantry rows. */
-export function FillCube({ fill, color, size = 44, label }: FillCubeProps) {
-  const f = Math.min(1, Math.max(0, fill));
-  const style = {
-    "--kb-cube-s": `${size}px`,
-    "--kb-cube-f": `${Math.round(f * 100)}%`,
-    ...(color ? { "--kb-cube-c": color } : {}),
-  } as CSSProperties;
+/**
+ * A 28px ring as the left object of a row: «how much there is». Never in the
+ * place of a checkbox. Hairlines keep white and very light colours visible.
+ */
+export function FillRing({ fill, color, dot, label }: FillRingProps) {
+  const percent = Math.round(Math.min(1, Math.max(0, fill)) * 100);
+  const style = color ? ({ "--kb-ring-c": color } as CSSProperties) : undefined;
   return (
-    <span
-      className={f >= 0.99 ? "kb-cube kb-cube--full" : "kb-cube"}
-      style={style}
-      role={label ? "img" : undefined}
-      aria-label={label}
-      aria-hidden={label ? undefined : true}
-    />
+    <span className="kb-ring" style={style} role={label ? "img" : undefined} aria-label={label} aria-hidden={label ? undefined : true}>
+      <svg viewBox="0 0 28 28" width="28" height="28" aria-hidden="true">
+        <circle className="kb-ring__track" cx="14" cy="14" r="11.5" />
+        {/* The rim under the arc says how full a white or a black material is. */}
+        {percent > 0 && percent < 100 && (
+          // A little longer than the arc at both ends, so the ends are drawn too.
+          <circle className="kb-ring__rim" cx="14" cy="14" r="11.5" pathLength={100} strokeDasharray={`${percent + 2.4} 100`} strokeDashoffset={1.2} transform="rotate(-90 14 14)" />
+        )}
+        {percent > 0 && (
+          <circle className="kb-ring__fill" cx="14" cy="14" r="11.5" pathLength={100} strokeDasharray={`${percent} 100`} transform="rotate(-90 14 14)" />
+        )}
+        <circle className="kb-ring__edge" cx="14" cy="14" r="13.6" />
+        <circle className="kb-ring__edge" cx="14" cy="14" r="9.4" />
+        {dot && <circle className="kb-ring__dot" cx="14" cy="14" r="5" />}
+      </svg>
+    </span>
   );
 }
 

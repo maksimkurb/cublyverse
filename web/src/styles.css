@@ -171,368 +171,6 @@ ul {
   letter-spacing: -0.01em;
 }
 
-/* ---------- Buttons ---------- */
-
-.cv-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  border: var(--border);
-  background: var(--surface);
-  color: var(--text);
-  text-decoration: none;
-  white-space: nowrap;
-}
-
-.cv-btn--s {
-  position: relative;
-  padding: 0 10px;
-}
-
-/* The visual is compact; the hit area stays 44 px. */
-.cv-btn--s::after {
-  content: "";
-  position: absolute;
-  inset: -4px;
-}
-
-.cv-btn--block {
-  display: flex;
-  width: 100%;
-}
-
-/* «Add something» above a list (AddButton): the same tinted, labelled button
-   on every screen. Full width on a phone, as wide as its label beside a list. */
-.cv-add {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  align-self: stretch;
-  min-height: 48px;
-  padding: 10px 16px;
-  border: 1px solid color-mix(in srgb, var(--kb-at) 35%, transparent);
-  border-radius: 14px;
-  background: color-mix(in srgb, var(--kb-at) 10%, transparent);
-  color: var(--kb-at);
-  font: inherit;
-  font-size: 16px;
-  font-weight: 600;
-  text-align: center;
-  cursor: pointer;
-}
-
-.cv-add svg {
-  flex: none;
-}
-
-.cv-add:active {
-  background: color-mix(in srgb, var(--kb-at) 20%, transparent);
-}
-
-@media (hover: hover) {
-  .cv-add:hover {
-    background: color-mix(in srgb, var(--kb-at) 16%, transparent);
-  }
-}
-
-/* Two of them share the row. */
-.cv-adds {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.cv-adds > .cv-add {
-  flex: 1 1 140px;
-}
-
-@media (min-width: 640px) {
-  .cv-add {
-    align-self: flex-start;
-    width: fit-content;
-    min-width: 220px;
-  }
-
-  .cv-adds > .cv-add {
-    flex: none;
-    min-width: 200px;
-  }
-}
-
-.cv-btn--solid {
-  background: var(--solid-bg);
-  border-color: var(--solid-bg);
-  color: var(--solid-text);
-}
-
-.cv-btn--danger {
-  border-color: var(--danger);
-  color: var(--danger);
-}
-
-.cv-btn--ghost {
-  border-color: transparent;
-  background: transparent;
-}
-
-.cv-btn:disabled {
-  opacity: 0.55;
-  cursor: default;
-}
-
-/* Pressed feedback beyond the primary lift (see .cv-btn--primary above). */
-.cv-btn:not(.cv-btn--primary):active:not(:disabled) {
-  background: var(--track);
-}
-
-.cv-btn--solid:active:not(:disabled) {
-  transform: scale(0.98);
-}
-
-/* Loading keeps its label; the ring sits before it without resizing a
-   block button. Reduced motion stops the spin (static ring). */
-.cv-btn__spinner {
-  flex: none;
-  width: 16px;
-  height: 16px;
-  border: 2px solid currentColor;
-  border-right-color: transparent;
-  border-radius: 50%;
-  animation: cv-spin 700ms linear infinite;
-}
-
-@keyframes cv-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-@media (hover: hover) {
-  .cv-btn:not(:disabled):hover {
-    background: var(--track);
-  }
-
-  .cv-btn--solid:not(:disabled):hover {
-    background: var(--solid-bg);
-    filter: brightness(1.25);
-  }
-}
-
-.cv-iconbtn {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  padding: 0;
-  color: var(--text);
-  transition: background-color 120ms ease;
-}
-
-.cv-iconbtn:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
-
-.cv-iconbtn:active:not(:disabled) {
-  background: var(--track);
-}
-
-@media (hover: hover) {
-  .cv-iconbtn:not(:disabled):hover {
-    background: var(--track);
-  }
-}
-
-/* ---------- Fields ---------- */
-
-.cv-form {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.cv-field {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 5px;
-  min-width: 0;
-}
-
-.cv-field__label {
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.cv-field__hint {
-  color: var(--muted);
-  font-size: 13px;
-}
-
-.cv-input {
-  width: 100%;
-  min-height: 44px;
-  padding: 0 12px;
-  border: 1px solid var(--kb-field-line);
-  border-radius: var(--radius);
-  background: var(--kb-field);
-  /* 16px keeps iOS from zooming the page on focus. */
-  font-size: 16px;
-}
-
-.cv-input::placeholder {
-  color: var(--muted);
-}
-
-.cv-input--area {
-  padding: 10px 12px;
-  line-height: 1.4;
-  resize: vertical;
-}
-
-.cv-input--mono {
-  font-variant-numeric: tabular-nums;
-  font-weight: 500;
-}
-
-.cv-input:disabled {
-  opacity: 0.55;
-}
-
-.cv-switch {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  width: 46px;
-  height: 26px;
-  padding: 2px;
-  border: 1.5px solid var(--muted);
-  border-radius: 999px;
-  background: var(--surface);
-  cursor: pointer;
-}
-
-.cv-switch__thumb {
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  background: var(--muted);
-  transition: transform 120ms ease;
-}
-
-.cv-switch[data-checked] {
-  border-color: var(--accent);
-  background: var(--accent);
-}
-
-.cv-switch[data-checked] .cv-switch__thumb {
-  background: var(--accent-text);
-  transform: translateX(20px);
-}
-
-.cv-switch[data-disabled] {
-  opacity: 0.55;
-  cursor: default;
-}
-
-.cv-check {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  border: 1.5px solid var(--kb-edge);
-  border-radius: 8px;
-  background: var(--surface);
-  color: var(--accent-text);
-  cursor: pointer;
-}
-
-.cv-check[data-checked] {
-  border-color: var(--accent);
-  background: var(--accent);
-}
-
-.cv-check[data-disabled] {
-  opacity: 0.4;
-  cursor: default;
-}
-
-.cv-check__mark {
-  display: flex;
-}
-
-.cv-segmented {
-  display: flex;
-}
-
-.cv-segmented__item {
-  position: relative;
-  flex: 1 1 0;
-  background: transparent;
-  color: var(--muted);
-}
-
-/* The visual is compact; the hit area stays 44 px. */
-.cv-segmented__item::after {
-  content: "";
-  position: absolute;
-  inset: -5px 0;
-}
-
-.cv-notice {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  align-items: flex-start;
-  padding: 10px 12px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-card);
-  background: var(--surface);
-  font-size: 14px;
-}
-
-/* A message with a retry button keeps them apart. */
-.cv-notice > span:has(> span + button) {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 12px;
-  align-items: center;
-}
-
-.cv-notice--error {
-  border-style: solid;
-  border-color: var(--danger);
-}
-
-.cv-notice--error .cv-notice__title {
-  color: var(--danger);
-}
-
-.cv-empty {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 20px 16px;
-  border: 1px solid var(--line-soft);
-  border-radius: var(--radius-card);
-  text-align: center;
-}
-
-.cv-empty__title {
-  font-family: var(--font-display);
-  font-weight: 500;
-  font-size: 15px;
-}
-
-.cv-empty__text {
-  color: var(--muted);
-  font-size: 14px;
-}
-
 .cv-code {
   display: block;
   min-width: 0;
@@ -541,173 +179,6 @@ ul {
   font-weight: 500;
   font-size: 13px;
   overflow-wrap: anywhere;
-}
-
-/* ---------- Sheet (dialog) ---------- */
-
-.cv-sheet__backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: var(--z-sheet-backdrop);
-  background: var(--backdrop);
-  transition: opacity 220ms ease;
-}
-
-.cv-sheet__backdrop[data-starting-style],
-.cv-sheet__backdrop[data-ending-style] {
-  opacity: 0;
-}
-
-.cv-sheet {
-  position: fixed;
-  z-index: var(--z-sheet);
-  right: 0;
-  bottom: 0;
-  left: 0;
-  display: flex;
-  flex-direction: column;
-  max-height: min(92dvh, calc(100dvh - var(--safe-top) - 8px));
-  border-top: var(--border);
-  border-radius: 16px 16px 0 0;
-  background: var(--bg);
-  color: var(--text);
-  font-family: var(--font-text);
-  transition:
-    transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1),
-    opacity 220ms ease;
-}
-
-/* Grab handle on phone sheets; hidden on the centred wide dialog. */
-.cv-sheet::before {
-  content: "";
-  position: absolute;
-  top: 6px;
-  left: 50%;
-  z-index: 1;
-  width: 36px;
-  height: 5px;
-  border-radius: 999px;
-  background: var(--line-soft);
-  transform: translateX(-50%);
-}
-
-.cv-sheet[data-starting-style],
-.cv-sheet[data-ending-style] {
-  opacity: 0;
-  transform: translateY(28px);
-}
-
-.cv-sheet__head {
-  display: flex;
-  flex: none;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 16px 12px 8px;
-}
-
-.cv-sheet__title {
-  margin: 0;
-  font-family: var(--font-display);
-  font-weight: 700;
-  font-size: 17px;
-  letter-spacing: -0.02em;
-}
-
-.cv-sheet__body {
-  padding: 6px 12px calc(16px + var(--safe-bottom));
-  overflow-y: auto;
-}
-
-/* A swipe that runs out of sheet content stays there: no scrolling of the page
-   behind, no pull-to-refresh that would reload a half-filled form. */
-html:has(.cv-sheet),
-html:has(.cv-sheet) body,
-.cv-sheet__body,
-.cv-sheet .cv-chat__viewport,
-.cv-sheet .food-voice__thread {
-  overscroll-behavior-y: contain;
-}
-
-/* The title row drags the phone sheet (sheetSwipe.ts), it never scrolls. */
-@media (max-width: 639px) {
-  .cv-sheet__head {
-    touch-action: none;
-  }
-}
-
-@media (min-width: 640px) {
-  .cv-sheet {
-    top: 50%;
-    right: auto;
-    bottom: auto;
-    left: 50%;
-    width: min(520px, calc(100vw - 32px));
-    max-height: calc(100dvh - 48px - 2 * var(--safe-top));
-    border: var(--border);
-    border-radius: 16px;
-    box-shadow: var(--shadow-float);
-    transform: translate(-50%, -50%);
-  }
-
-  .cv-sheet::before {
-    display: none;
-  }
-
-  .cv-sheet[data-starting-style],
-  .cv-sheet[data-ending-style] {
-    transform: translate(-50%, -46%) scale(0.98);
-  }
-
-  .cv-sheet__head {
-    padding: 18px 20px 10px;
-  }
-
-  .cv-sheet__body {
-    padding: 6px 20px 20px;
-  }
-}
-
-/* Loading skeletons: shapes echo the real rows/cards; the shimmer is a
-   gradient sweep, stilled by the global reduced-motion rule. */
-.cv-skel {
-  position: relative;
-  overflow: hidden;
-  border-radius: var(--radius);
-  background: var(--track);
-}
-
-.cv-skel::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--surface) 60%, transparent), transparent);
-  transform: translateX(-100%);
-  animation: cv-skel-sweep 1.4s ease-in-out infinite;
-}
-
-@keyframes cv-skel-sweep {
-  to {
-    transform: translateX(100%);
-  }
-}
-
-.cv-skel-list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.cv-skel--row {
-  height: 52px;
-}
-
-.cv-skel--card {
-  height: 120px;
-  border-radius: var(--radius-card);
 }
 
 /* ---------- Shell and navigation ---------- */
@@ -858,10 +329,6 @@ html:has(.cv-sheet) body,
   width: 100%;
 }
 
-.reminder-form__time-row .cv-iconbtn {
-  height: 48px;
-}
-
 .reminder-form__custom {
   display: flex;
   flex-direction: column;
@@ -969,15 +436,6 @@ html:has(.cv-sheet) body,
 
 .token__meta {
   color: var(--muted);
-}
-
-.badge,
-.pill {
-  flex: none;
-}
-
-.scope-chip {
-  font-weight: 500;
 }
 
 .scopes {
@@ -1143,40 +601,6 @@ html:has(.cv-sheet) body,
 .qty-field {
   display: grid;
   gap: 8px;
-}
-
-.qty-field__row {
-  display: flex;
-  align-items: flex-end;
-  gap: 8px;
-}
-
-.qty-field__row .cv-field {
-  flex: 1;
-  min-width: 0;
-}
-
-/* The label starts at the left edge, above the − button. */
-.qty-field__row .cv-field__label {
-  margin-left: -54px;
-  white-space: nowrap;
-}
-
-.qty-field__step {
-  flex: none;
-  width: 46px;
-  height: 46px;
-}
-
-.qty-field__chips {
-  display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 6px;
-}
-
-.qty-field__chips .cv-btn {
-  min-width: 0;
-  padding: 0;
 }
 
 .craft-row {
@@ -3064,10 +2488,6 @@ a.wish-link:focus-visible {
   text-align: center;
 }
 
-.cv-input--select {
-  appearance: auto;
-}
-
 .food-pantry__expiry {
   flex: none;
   color: var(--muted);
@@ -3152,9 +2572,9 @@ a.wish-link:focus-visible {
   min-width: 0;
 }
 
-/* 36px visual; the shared ::after hit expansion (-5px) brings it to 46px. */
+/* Equal columns: the days line up and a pressed label does not move them. */
 .food-mealsday .cv-segmented__item {
-  min-height: 36px;
+  flex: 1 1 0;
 }
 
 /* «Перекус» on-demand row of the week screen. */
@@ -3312,15 +2732,6 @@ a.wish-link:focus-visible {
 /* Compact «⋯/Действия» menu of a tile. */
 .cv-menu__trigger {
   position: relative;
-  width: 36px;
-  height: 36px;
-}
-
-/* The visual is compact; the hit area stays 44 px. */
-.cv-menu__trigger::after {
-  content: "";
-  position: absolute;
-  inset: -4px;
 }
 
 .cv-menu {
@@ -4220,101 +3631,6 @@ body {
   gap: 6px;
 }
 
-.cv-btn {
-  min-height: 40px;
-  padding: 0 12px;
-  border-radius: var(--radius);
-  font-size: 13px;
-  font-weight: 600;
-  transition: transform 90ms ease, background-color 140ms ease, border-color 140ms ease;
-}
-
-.cv-btn--s {
-  min-height: 32px;
-  font-size: 12px;
-}
-
-.cv-btn--primary {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: var(--accent-text);
-}
-
-.cv-btn--primary:active:not(:disabled) {
-  transform: scale(0.97);
-}
-
-@media (hover: hover) {
-  .cv-btn--primary:not(:disabled):hover {
-    background: var(--accent);
-    filter: brightness(1.05);
-  }
-}
-
-.cv-iconbtn {
-  width: 36px;
-  height: 36px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--surface);
-}
-
-.cv-segmented {
-  gap: 2px;
-  padding: 2px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--surface-2);
-}
-
-.cv-segmented__item {
-  min-height: 34px;
-  padding: 0 6px;
-  border: 0;
-  border-radius: 8px;
-  font-size: 12px;
-  font-weight: 600;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.cv-segmented__item[aria-pressed="true"] {
-  border: 0;
-  background: var(--kb-ink);
-  color: var(--kb-bg);
-  font-weight: 700;
-}
-
-.badge,
-.pill {
-  padding: 2px 5px;
-  border: 1px solid transparent;
-  border-radius: 8px;
-  background: var(--surface-2);
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.01em;
-}
-
-.badge--on,
-.badge--ok {
-  background: var(--ok-soft);
-  color: var(--ok);
-}
-
-.badge--low {
-  background: var(--warn-soft);
-  color: var(--warn);
-}
-
-.badge--high {
-  background: var(--accent-soft);
-  color: var(--accent-ink);
-}
-
 .cv-eyebrow {
   color: var(--accent-ink);
   font-size: 12px;
@@ -4389,12 +3705,7 @@ body {
 }
 
 .mcp__copy {
-  width: 30px;
-  height: 30px;
-  border-color: var(--line);
-  background: var(--surface);
   color: var(--accent-ink);
-  box-shadow: none;
 }
 
 .mcp__text {
@@ -4429,16 +3740,6 @@ body {
   display: flex;
   flex-wrap: wrap;
   gap: 3px;
-}
-
-.scope-chip {
-  padding: 2px 4px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--surface-2);
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-  font-size: 12px;
 }
 
 .token__revoke {
@@ -4661,9 +3962,7 @@ body {
 /* ---------- Motion preferences ---------- */
 
 @media (prefers-reduced-motion: reduce) {
-  .cv-btn,
   .cv-nav__item,
-  .cv-segmented__item,
   .food-tile,
   .food-day {
     transition: none;
@@ -5762,25 +5061,7 @@ body {
   margin-block: 10px 12px;
 }
 
-.cv-sheet__heading {
-  display: flex;
-  flex: 1;
-  min-width: 0;
-  flex-direction: column;
-  gap: 4px;
-}
-
 .food-shop__rename {
   font-family: var(--font-display);
   font-weight: 700;
-}
-
-/* Focus rests on the sheet itself so no keyboard opens; no ring around it. */
-.cv-sheet:focus,
-.cv-sheet:focus-visible {
-  outline: none;
-}
-
-.cv-sheet__head:has(.cv-sheet__heading) {
-  align-items: flex-start;
 }

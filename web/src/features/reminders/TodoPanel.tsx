@@ -8,7 +8,7 @@ import { AddButton, Button, Checkbox, EmptyState, Menu, Notice, type MenuItem } 
 import { AskField } from "../../ui/fabs";
 import { HeroButton, HeroHeader } from "../../ui/HeroHeader";
 import { IconBack, IconUsers } from "../../ui/icons";
-import { FillCube, Kubi } from "../../ui/kubi/Kubi";
+import { FillRing, Kubi } from "../../ui/kubi/Kubi";
 import { kubiReact } from "../../ui/kubi/motion";
 import { useAfterAssistant } from "./afterAssistant";
 import { TodoShareDialog, TodoTextDialog } from "./TodoDialogs";
@@ -143,7 +143,7 @@ function Overview({
             {lists.map((list) => (
               <li className="kb-row" key={list.id}>
                 <span className="kb-row__lead" aria-hidden="true">
-                  <FillCube fill={todoListHero(list).fill} color="var(--kb-a)" />
+                  <FillRing fill={todoListHero(list).fill} />
                 </span>
                 <button type="button" className="kb-row__main" onClick={() => openList(list.id)}>
                   <span className="kb-row__title">{list.title}</span>
@@ -259,7 +259,7 @@ function OpenList({ tabs, list, currentUserId }: { tabs: ReactNode; list: TodoLi
           <Checkbox checked={item.done} onCheckedChange={() => toggle(item)} aria-label={`Сделано: ${item.text}`} />
         </span>
         <button type="button" className="kb-row__main" tabIndex={-1} aria-hidden="true" onClick={() => toggle(item)}>
-          <span className="kb-row__title">{item.text}</span>
+          <span className="kb-row__title kb-row__title--wrap">{item.text}</span>
           {doneBy && <span className="kb-row__sub">отметка: {doneBy.display_name}</span>}
         </button>
         <Menu

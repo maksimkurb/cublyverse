@@ -1,0 +1,239 @@
+/* Buttons: one size scale (docs/DESIGN_CODE.md). Loaded before styles.css, so
+ * a section's single class may still place or tint one of its own buttons. */
+
+.cv-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: var(--h-control);
+  padding: 0 var(--sp-3);
+  border: 1px solid var(--kb-line);
+  border-radius: var(--r-m);
+  background: var(--kb-bg);
+  color: var(--kb-ink);
+  font-size: var(--fs-m);
+  font-weight: 600;
+  line-height: 1.25;
+  text-align: center;
+  text-decoration: none;
+  white-space: nowrap;
+  transition:
+    transform 90ms ease,
+    background-color 140ms ease,
+    border-color 140ms ease;
+}
+
+/* The main action of a screen or a dialog. */
+.cv-btn--big {
+  min-height: var(--h-main);
+  padding: 0 var(--sp-4);
+  font-size: var(--fs-l);
+}
+
+.cv-btn--block {
+  display: flex;
+  width: 100%;
+}
+
+.cv-btn--primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-text);
+}
+
+.cv-btn--danger {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.cv-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.cv-btn:not(.cv-btn--primary):active:not(:disabled) {
+  background: var(--track);
+}
+
+.cv-btn--primary:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+@media (hover: hover) {
+  .cv-btn:not(:disabled):hover {
+    background: var(--track);
+  }
+
+  .cv-btn--primary:not(:disabled):hover {
+    background: var(--accent);
+    filter: brightness(1.05);
+  }
+}
+
+/* Deprecated aliases, to go with their last users (size="s", variant="solid"
+ * and "ghost"). */
+.cv-btn--s {
+  padding: 0 var(--sp-2);
+}
+
+.cv-btn--ghost {
+  border-color: transparent;
+  background: transparent;
+}
+
+.cv-btn--solid,
+.cv-btn--solid:not(:disabled):hover {
+  border-color: var(--solid-bg);
+  background: var(--solid-bg);
+  color: var(--solid-text);
+}
+
+.cv-btn--solid:active:not(:disabled) {
+  background: var(--solid-bg);
+  transform: scale(0.98);
+}
+
+/* Loading keeps its label; the ring sits before it without resizing a
+   block button. Reduced motion stops the spin (static ring). */
+.cv-btn__spinner {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: cv-spin 700ms linear infinite;
+}
+
+@keyframes cv-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ---------- Add ---------- */
+
+/* «Add something» above a list (AddButton): the same tinted, labelled button
+   on every screen. Full width on a phone, as wide as its label beside a list. */
+.cv-add {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-2);
+  align-self: stretch;
+  min-height: 48px;
+  padding: var(--sp-2) var(--sp-4);
+  border: 1px solid color-mix(in srgb, var(--kb-at) 35%, transparent);
+  border-radius: var(--r-m);
+  background: color-mix(in srgb, var(--kb-at) 10%, transparent);
+  color: var(--kb-at);
+  font: inherit;
+  font-size: var(--fs-l);
+  font-weight: 600;
+  text-align: center;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.cv-add svg {
+  flex: none;
+}
+
+.cv-add:active {
+  background: color-mix(in srgb, var(--kb-at) 20%, transparent);
+}
+
+@media (hover: hover) {
+  .cv-add:hover {
+    background: color-mix(in srgb, var(--kb-at) 16%, transparent);
+  }
+}
+
+/* Two of them share the row. */
+.cv-adds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+
+.cv-adds > .cv-add {
+  flex: 1 1 140px;
+}
+
+@media (min-width: 640px) {
+  .cv-add {
+    align-self: flex-start;
+    width: fit-content;
+    min-width: 220px;
+  }
+
+  .cv-adds > .cv-add {
+    flex: none;
+    min-width: 200px;
+  }
+}
+
+/* ---------- Icon button ---------- */
+
+.cv-iconbtn {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--h-control);
+  height: var(--h-control);
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-m);
+  background: transparent;
+  color: var(--kb-ink);
+  transition: background-color 120ms ease;
+}
+
+.cv-iconbtn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.cv-iconbtn:active:not(:disabled) {
+  background: var(--track);
+}
+
+@media (hover: hover) {
+  .cv-iconbtn:not(:disabled):hover {
+    background: var(--track);
+  }
+}
+
+/* ---------- Text actions ---------- */
+
+.kb-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--h-control);
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-weight: 600;
+  color: var(--kb-at);
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.kb-link--danger {
+  color: var(--kb-bad);
+}
+
+.kb-link:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cv-btn {
+    transition: none;
+  }
+}

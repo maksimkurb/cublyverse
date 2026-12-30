@@ -217,7 +217,7 @@ function RemindersPanel({ tabs, space, currentUserId }: { tabs: ReactNode; space
             // Saving a past reminder means planning it again.
           onClick={() => setEditor({ mode: "edit", reminder: archived ? { ...reminder, enabled: true } : reminder })}
           >
-            <span className="kb-row__title">{reminder.message}</span>
+            <span className="kb-row__title kb-row__title--wrap">{reminder.message}</span>
             <span className="kb-row__sub" aria-hidden="true">
               {archived
                 ? archiveLine(reminder)

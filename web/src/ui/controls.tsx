@@ -4,8 +4,10 @@ import { useCallback,
   useRef,
   useState,
   type ButtonHTMLAttributes,
+  type HTMLAttributes,
   type InputHTMLAttributes,
   type ReactNode,
+  type Ref,
   type SelectHTMLAttributes,
   type TextareaHTMLAttributes, type CSSProperties, } from "react";
 import { createPortal } from "react-dom";
@@ -14,7 +16,7 @@ import { Dialog } from "@base-ui/react/dialog";
 import { Switch as BaseSwitch } from "@base-ui/react/switch";
 
 import { useHostBackButton, useVerticalSwipeLock } from "../host/HostContext";
-import { IconCheck, IconClose, IconPlus } from "./icons";
+import { IconCheck, IconClose, IconPlus, IconSearch } from "./icons";
 import { useSheetSwipe, type SheetSwipeGuard } from "./sheetSwipe";
 
 /**
@@ -26,11 +28,21 @@ function cx(...parts: Array<string | false | null | undefined>): string {
   return parts.filter(Boolean).join(" ");
 }
 
-export type ButtonVariant = "primary" | "solid" | "outline" | "danger" | "ghost";
+export type ButtonVariant =
+  | "primary"
+  | "outline"
+  | "danger"
+  /** @deprecated dark fill; use `primary`, or `Chips` for a choice. */
+  | "solid"
+  /** @deprecated no border; use `outline` or `.kb-link`. */
+  | "ghost";
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
-  /** `primary` is the one lime action of a screen. */
+  /** `primary` is the one filled action of a screen or a dialog. */
   variant?: ButtonVariant;
+  /** 52px and 17px instead of 44px and 15px: the main action. */
+  big?: boolean;
+  /** @deprecated `s` only narrows the side padding. */
   size?: "m" | "s";
   /** Stretches to the container width. */
   block?: boolean;
@@ -40,6 +52,7 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 
 export function Button({
   variant = "outline",
+  big,
   size = "m",
   block,
   loading,
@@ -52,7 +65,7 @@ export function Button({
   return (
     <button
       type={type}
-      className={cx("cv-btn", `cv-btn--${variant}`, size === "s" && "cv-btn--s", block && "cv-btn--block", className)}
+      className={cx("cv-btn", `cv-btn--${variant}`, big && "cv-btn--big", size === "s" && "cv-btn--s", block && "cv-btn--block", className)}
       disabled={disabled || loading}
       aria-busy={loading || undefined}
       {...rest}
@@ -202,6 +215,254 @@ export function Segmented<T extends string>({
         </button>
       ))}
     </div>
+  );
+}
+
+/**
+ * «Find» above a list: the field, a clear button once there is text, and
+ * whatever the screen puts beside it (a «⋯» menu, a colour button).
+ */
+export function SearchField({
+  label,
+  value,
+  onChange,
+  placeholder,
+  inputRef,
+  autoFocus,
+  maxLength,
+  className,
+  children,
+}: {
+  /** Accessible name, such as «Поиск в каталоге». */
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  /** Defaults to `label` with an ellipsis. */
+  placeholder?: string;
+  inputRef?: Ref<HTMLInputElement>;
+  autoFocus?: boolean;
+  maxLength?: number;
+  className?: string;
+  /** Actions beside the field. */
+  children?: ReactNode;
+}) {
+  const own = useRef<HTMLInputElement | null>(null);
+  const attach = useCallback(
+    (node: HTMLInputElement | null) => {
+      own.current = node;
+      if (typeof inputRef === "function") {
+        inputRef(node);
+      } else if (inputRef) {
+        (inputRef as { current: HTMLInputElement | null }).current = node;
+      }
+    },
+    [inputRef],
+  );
+  return (
+    <div className={cx("cv-search", className)}>
+      <div className="cv-search__box" onClick={() => own.current?.focus()}>
+        <IconSearch size={20} />
+        <input
+          ref={attach}
+          type="search"
+          enterKeyHint="search"
+          className="cv-search__input"
+          aria-label={label}
+          placeholder={placeholder ?? `${label}…`}
+          autoFocus={autoFocus}
+          maxLength={maxLength}
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+        />
+        {value !== "" && (
+          <button
+            type="button"
+            className="cv-search__clear"
+            aria-label="Очистить поиск"
+            onClick={() => {
+              onChange("");
+              own.current?.focus();
+            }}
+          >
+            <IconClose size={18} />
+          </button>
+        )}
+      </div>
+      {children}
+    </div>
+  );
+}
+
+export interface ChipOption<T extends string | number> {
+  value: T;
+  label: ReactNode;
+  /** Accessible name when the visible label is short («Пн» — «Понедельник»). */
+  ariaLabel?: string;
+  disabled?: boolean;
+}
+
+export type ChipsProps<T extends string | number> = {
+  /** Accessible name of the group. */
+  label: string;
+  options: ReadonlyArray<ChipOption<T>>;
+  disabled?: boolean;
+  /** Breaks into lines instead of scrolling sideways. */
+  wrap?: boolean;
+  /** Equal columns: days of the week, steps of a quantity. */
+  columns?: number;
+  className?: string;
+} & (
+  | {
+      multiple?: false;
+      /** The chosen one, `null` for none; leave out for plain quick picks. */
+      value?: T | null;
+      /** Also called for the chosen chip: the screen decides whether it clears. */
+      onChange: (value: T) => void;
+    }
+  | { multiple: true; value: ReadonlyArray<T>; onChange: (value: T[]) => void }
+);
+
+/** A filter or a quick pick among many values. */
+export function Chips<T extends string | number>(props: ChipsProps<T>) {
+  const { label, options, disabled, wrap, columns, className } = props;
+  const pressed = (value: T) => {
+    if (props.multiple) {
+      return props.value.includes(value);
+    }
+    return props.value === undefined ? undefined : props.value === value;
+  };
+  const pick = (value: T) => {
+    if (!props.multiple) {
+      props.onChange(value);
+      return;
+    }
+    // The order of the options, so a week stays a week.
+    const next = options.map((option) => option.value).filter((each) => (each === value ? !props.value.includes(each) : props.value.includes(each)));
+    props.onChange(next);
+  };
+  return (
+    <div
+      className={cx("kb-chips", wrap && "kb-chips--wrap", columns !== undefined && "kb-chips--grid", className)}
+      style={columns === undefined ? undefined : ({ "--kb-chips-columns": columns } as CSSProperties)}
+      role="group"
+      aria-label={label}
+    >
+      {options.map((option) => (
+        <button
+          type="button"
+          key={option.value}
+          className="kb-chip"
+          aria-label={option.ariaLabel}
+          aria-pressed={pressed(option.value)}
+          disabled={disabled || option.disabled}
+          onClick={() => pick(option.value)}
+        >
+          {option.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * A number with − and + beside it. The screen owns the step: `onStep` gets the
+ * direction. With `onChange` the value is also typed, without it it is only
+ * shown.
+ */
+export function Stepper({
+  label,
+  hideLabel,
+  value,
+  onStep,
+  onChange,
+  disabled,
+  decrementDisabled,
+  incrementDisabled,
+  decrementLabel,
+  incrementLabel,
+  big,
+  inputMode = "decimal",
+  placeholder,
+}: {
+  label: string;
+  hideLabel?: boolean;
+  /** Shown as it is: «2», «3 порции». */
+  value: string | number;
+  onStep: (direction: -1 | 1) => void;
+  onChange?: (value: string) => void;
+  disabled?: boolean;
+  decrementDisabled?: boolean;
+  incrementDisabled?: boolean;
+  /** Defaults to «Меньше: {label}». */
+  decrementLabel?: string;
+  /** Defaults to «Больше: {label}». */
+  incrementLabel?: string;
+  /** 52px buttons: wet hands, a kitchen. */
+  big?: boolean;
+  inputMode?: "decimal" | "numeric";
+  placeholder?: string;
+}) {
+  const id = useId();
+  const labelId = `${id}-label`;
+  const labelClass = hideLabel ? "cv-sr-only" : "cv-field__label";
+  return (
+    <div className="cv-field">
+      {onChange ? (
+        <label className={labelClass} htmlFor={id}>
+          {label}
+        </label>
+      ) : (
+        <span className={labelClass} id={labelId}>
+          {label}
+        </span>
+      )}
+      <div className={cx("cv-stepper", big && "cv-stepper--big")}>
+        <button
+          type="button"
+          className="cv-stepper__btn"
+          aria-label={decrementLabel ?? `Меньше: ${label}`}
+          disabled={disabled || decrementDisabled}
+          onClick={() => onStep(-1)}
+        >
+          −
+        </button>
+        {onChange ? (
+          <input
+            id={id}
+            className="cv-input cv-input--mono cv-stepper__value"
+            inputMode={inputMode}
+            placeholder={placeholder}
+            disabled={disabled}
+            value={value}
+            onChange={(event) => onChange(event.target.value)}
+          />
+        ) : (
+          <output className="cv-stepper__value" aria-labelledby={labelId}>
+            {value}
+          </output>
+        )}
+        <button
+          type="button"
+          className="cv-stepper__btn"
+          aria-label={incrementLabel ?? `Больше: ${label}`}
+          disabled={disabled || incrementDisabled}
+          onClick={() => onStep(1)}
+        >
+          +
+        </button>
+      </div>
+    </div>
+  );
+}
+
+export type BadgeTone = "neutral" | "accent" | "ok" | "warn" | "danger";
+
+/** A short state, in a word: never said by the colour alone. */
+export function Badge({ tone = "neutral", className, children, ...rest }: HTMLAttributes<HTMLSpanElement> & { tone?: BadgeTone }) {
+  return (
+    <span className={cx("badge", tone !== "neutral" && `badge--${tone}`, className)} {...rest}>
+      {children}
+    </span>
   );
 }
 
@@ -519,11 +780,23 @@ export function EmptyState({ title, children }: { title: string; children?: Reac
   );
 }
 
+export interface SheetDeleteAction {
+  label: string;
+  onClick: () => void;
+  disabled?: boolean;
+  /** Disables the link and marks it busy. */
+  loading?: boolean;
+}
+
 /**
  * Modal sheet: slides from the bottom on a phone, sits in the centre on a wide
  * screen. Base UI owns focus trapping, Escape and the backdrop. The host back
  * button closes it, and on a phone it can be dragged down: by the title row,
  * or by the content as far as `swipeGuard` allows.
+ *
+ * `footer` stays at the bottom while the body scrolls: the main button. It is
+ * outside any form of the body, so submit a form with `form="its-id"`.
+ * `deleteAction` is the red link under it.
  */
 export function Sheet({
   title,
@@ -531,6 +804,8 @@ export function Sheet({
   onClose,
   className,
   swipeGuard = "auto",
+  footer,
+  deleteAction,
   children,
 }: {
   title: string;
@@ -539,8 +814,11 @@ export function Sheet({
   onClose: () => void;
   className?: string;
   swipeGuard?: SheetSwipeGuard;
+  footer?: ReactNode;
+  deleteAction?: SheetDeleteAction;
   children: ReactNode;
 }) {
+  const hasFooter = Boolean(footer) || deleteAction !== undefined;
   const [popup, setPopup] = useState<HTMLDivElement | null>(null);
   const backdrop = useRef<HTMLDivElement>(null);
   const popupRef = useRef<HTMLDivElement | null>(null);
@@ -562,7 +840,7 @@ export function Sheet({
     >
       <Dialog.Portal>
         <Dialog.Backdrop ref={backdrop} className="cv-sheet__backdrop" />
-        <Dialog.Popup ref={attach} initialFocus={heading ? popupRef : undefined} className={className ? `cv-sheet ${className}` : "cv-sheet"}>
+        <Dialog.Popup ref={attach} initialFocus={heading ? popupRef : undefined} className={cx("cv-sheet", hasFooter && "cv-sheet--footer", className)}>
           <header className="cv-sheet__head">
             <Dialog.Title className={heading ? "cv-sr-only" : "cv-sheet__title"}>{title}</Dialog.Title>
             {heading && <div className="cv-sheet__heading">{heading}</div>}
@@ -571,6 +849,22 @@ export function Sheet({
             </Dialog.Close>
           </header>
           <div className="cv-sheet__body">{children}</div>
+          {hasFooter && (
+            <div className="cv-sheet__foot">
+              {footer}
+              {deleteAction && (
+                <button
+                  type="button"
+                  className="kb-link kb-link--danger cv-sheet__delete"
+                  disabled={deleteAction.disabled || deleteAction.loading}
+                  aria-busy={deleteAction.loading || undefined}
+                  onClick={deleteAction.onClick}
+                >
+                  {deleteAction.label}
+                </button>
+              )}
+            </div>
+          )}
         </Dialog.Popup>
       </Dialog.Portal>
     </Dialog.Root>

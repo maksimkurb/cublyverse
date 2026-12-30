@@ -6,7 +6,7 @@
 }
 
 .cv-chat-sheet .cv-sheet__head {
-  padding: 10px 12px 0 16px;
+  padding: var(--sp-2) var(--sp-2) 0 var(--sheet-side);
 }
 
 .cv-chat-sheet .cv-sheet__body {
@@ -24,7 +24,7 @@
   }
 
   .cv-chat-sheet .cv-sheet__head {
-    padding: 12px 16px 0 20px;
+    padding: var(--sp-3) var(--sp-2) 0 var(--sheet-side);
   }
 
   .cv-chat-sheet .cv-sheet__body {

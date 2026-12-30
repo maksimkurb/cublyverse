@@ -1,22 +1,22 @@
 /* Shared anatomy of the white sheet: group headings and plain rows with
  * hairlines — object at the left, name and one secondary line, value at the
- * right. Also the sheet's tab bar and the cube switch. */
+ * right. Also the sheet's tab bar. */
 
 .kb-group {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 14px var(--sheet-side, 20px) 2px;
+  gap: var(--sp-3);
+  padding: 14px var(--sheet-side) 2px;
   margin: 0;
-  font-size: 15px;
+  font-size: var(--fs-m);
   font-weight: 600;
   color: var(--kb-muted);
 }
 
 .kb-group button {
-  min-height: 44px;
-  margin: -12px 0;
+  min-height: var(--h-control);
+  margin: calc(-1 * var(--sp-3)) 0;
   padding: 0;
   border: 0;
   background: none;
@@ -31,26 +31,74 @@
   padding: 0;
 }
 
+/* 52px for one line, 60px with a caption or a picture. */
 .kb-row {
   --kb-lead: 48px;
+  /* Where the name starts, from the gutter: the hairline starts there too. */
+  --kb-text-x: calc(var(--kb-lead) + 14px);
 
   position: relative;
   display: grid;
   grid-template-columns: var(--kb-lead) minmax(0, 1fr) auto;
   gap: 0 14px;
   align-items: center;
-  min-height: 62px;
-  padding: 7px var(--sheet-side, 20px);
+  min-height: var(--h-row);
+  padding: var(--sp-1) var(--sheet-side);
 }
 
-/* A box starts exactly under the group heading, not in the middle of a tile. */
-.kb-row:has(> .kb-row__lead > .cv-check) {
+.kb-row:where(:has(.kb-row__sub), :has(> .kb-row__lead--picture), :has(> .kb-row__lead > img)) {
+  min-height: var(--h-row-2);
+  padding-block: 6px;
+}
+
+/* ---------- Lead ---------- */
+
+/* The column is as wide as what stands in it: a box, an icon or a ring take
+ * 28px; a picture or a time take 48px (the default). `:where` keeps these weak,
+ * so a list can say otherwise. */
+.kb-row:where(
+    :has(> .kb-row__lead > .cv-check),
+    :has(> .kb-row__lead > .kb-ring),
+    :has(> .kb-row__lead > svg),
+    :has(> .kb-row__lead--check),
+    :has(> .kb-row__lead--icon),
+    :has(> .kb-row__lead--ring)
+  ) {
   --kb-lead: 28px;
+}
+
+/* A list that mixes pictures with smaller objects keeps one column. */
+.kb-rows--picture .kb-row {
+  --kb-lead: 48px;
+}
+
+.kb-rows--picture .kb-row__lead {
+  justify-content: center;
+}
+
+/* Without a lead the name starts at the gutter. */
+.kb-row:where(:has(> .kb-row__main:first-child)) {
+  --kb-text-x: 0px;
+
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.kb-row__lead {
+  display: flex;
+  justify-content: flex-start;
 }
 
 .kb-row__lead > .cv-check {
   width: 28px;
   height: 28px;
+}
+
+.kb-row__lead > img,
+.kb-row__lead--picture > * {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  object-fit: cover;
 }
 
 /* Hairlines start under the name. Swipeable rows are wrapped in their own item. */
@@ -59,22 +107,21 @@
   content: "";
   position: absolute;
   top: 0;
-  left: calc(var(--sheet-side, 20px) + var(--kb-lead) + 14px);
-  right: var(--sheet-side, 20px);
+  left: calc(var(--sheet-side) + var(--kb-text-x));
+  right: var(--sheet-side);
   height: 1px;
   background: var(--kb-line);
 }
 
-.kb-row__lead {
-  display: flex;
-  justify-content: flex-start;
-}
+/* ---------- Name ---------- */
 
 .kb-row__main {
   display: block;
+  /* The name stands in the middle also when the element is not a button. */
+  align-content: center;
   width: 100%;
   min-width: 0;
-  min-height: 44px;
+  min-height: var(--h-control);
   padding: 0;
   border: 0;
   background: none;
@@ -90,17 +137,32 @@ button.kb-row__main {
 
 .kb-row__title {
   display: block;
-  font-size: 17px;
+  overflow: hidden;
+  font-size: var(--fs-l);
   font-weight: 500;
   line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .kb-row__sub {
   display: block;
-  margin-top: 2px;
-  font-size: 14px;
+  overflow: hidden;
+  margin-top: 1px;
+  font-size: var(--fs-s);
   color: var(--kb-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
+
+/* For what people write themselves (a to-do, a reminder, a comment). */
+.kb-row__title--wrap,
+.kb-row__sub--wrap {
+  overflow: visible;
+  white-space: normal;
+}
+
+/* ---------- Tail: a value, a switch, a menu or a chevron ---------- */
 
 .kb-row__value {
   display: flex;
@@ -112,108 +174,18 @@ button.kb-row__main {
   white-space: nowrap;
 }
 
-/* Text actions inside the sheet. */
-.kb-link {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  padding: 0;
-  border: 0;
-  background: none;
-  font: inherit;
-  font-weight: 600;
-  color: var(--kb-at);
-  cursor: pointer;
+/* Two short lines: the value and a note under it. */
+.kb-row__value--stack {
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
 }
 
-/* Sheet tabs and filters: one pill, the active item filled with ink. */
-.kb-sheet .cv-segmented.cv-segmented {
-  gap: 4px;
-  margin: 10px var(--sheet-side, 20px) 0;
-  padding: 4px;
-  border: 0;
-  border-radius: 18px;
-  background: var(--kb-fill);
-}
-
-.kb-sheet .cv-segmented .cv-segmented__item {
-  flex: 1 0 auto;
-  min-height: 44px;
-  border-radius: 14px;
-  background: transparent;
-  box-shadow: none;
+.kb-row__chevron {
   color: var(--kb-muted);
-  font-size: 14px;
-  font-weight: 500;
+  font-size: var(--fs-xl);
 }
 
-.kb-sheet .cv-segmented .cv-segmented__item[aria-pressed="true"] {
-  background: var(--kb-ink);
-  color: var(--kb-bg);
-  font-weight: 600;
-}
-
-/* Switches: a small cube that is awake or asleep. */
-.cv-switch.cv-switch {
-  position: relative;
-  width: 56px;
-  height: 32px;
-  padding: 3px;
-  border: 0;
-  border-radius: 12px;
-  background: var(--kb-off);
-  transition: background-color 0.2s;
-}
-
-/* 44px hit area around the 32px visual. */
-.cv-switch.cv-switch::after {
-  content: "";
-  position: absolute;
-  inset: -6px 0;
-}
-
-.cv-switch .cv-switch__thumb {
-  position: relative;
-  width: 26px;
-  height: 26px;
-  border-radius: 9px;
-  background: #fff;
-  transition: transform 0.2s cubic-bezier(0.3, 1.5, 0.5, 1);
-}
-
-.cv-switch .cv-switch__thumb::after {
-  content: "";
-  position: absolute;
-  left: 6px;
-  top: 13px;
-  width: 5px;
-  height: 2px;
-  border-radius: 2px;
-  background: #6d7085;
-  box-shadow: 9px 0 #6d7085;
-}
-
-.cv-switch.cv-switch[data-checked] {
-  background: var(--kb-a);
-}
-
-.cv-switch.cv-switch[data-checked] .cv-switch__thumb {
-  background: #fff;
-  transform: translateX(24px);
-}
-
-.cv-switch[data-checked] .cv-switch__thumb::after {
-  top: 8px;
-  left: 7px;
-  width: 4px;
-  height: 7px;
-  background: #14163a;
-  box-shadow: 8px 0 #14163a;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .cv-switch.cv-switch,
-  .cv-switch .cv-switch__thumb {
-    transition: none;
-  }
+.kb-row__chevron::after {
+  content: "›";
 }

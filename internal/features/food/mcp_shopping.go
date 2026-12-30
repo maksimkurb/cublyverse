@@ -12,7 +12,7 @@ import (
 type foodShoppingAddItem struct {
 	Name string   `json:"name" jsonschema:"название без количества: «Картофель»"`
 	Qty  *float64 `json:"qty,omitempty" jsonschema:"количество числом"`
-	Unit string   `json:"unit,omitempty" jsonschema:"единица: pcs, g, kg, ml, l, pack, bunch и т. п."`
+	Unit string   `json:"unit,omitempty" jsonschema:"единица: pcs, g, kg, ml, l, pack, bunch и т. п.; без неё число берётся в единице продукта (молоко 2 — это 2 л, фарш 500 — 500 г)"`
 }
 
 type foodShoppingAddInput struct {
@@ -41,7 +41,14 @@ func (f *Feature) mcpShoppingAdd(ctx context.Context, _ *mcp.CallToolRequest, in
 	}
 	items := make([]ShoppingManualInput, 0, len(in.Items))
 	for _, it := range in.Items {
-		items = append(items, ShoppingManualInput{Name: it.Name, Qty: it.Qty, Unit: it.Unit, Origin: "agent"})
+		name, qty, unit := it.Name, it.Qty, it.Unit
+		// «Молоко 2» in the name is the quantity, like the quick add of the app.
+		if qty == nil && unit == "" {
+			var u *string
+			name, qty, u = splitTrailingQuantity(name, nil, nil)
+			unit = unitString(u)
+		}
+		items = append(items, ShoppingManualInput{Name: name, Qty: qty, Unit: unit, Origin: "agent"})
 	}
 	lines, err := f.service.CreateShoppingManualLines(ctx, user, ws, items)
 	if err != nil {

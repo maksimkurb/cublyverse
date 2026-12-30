@@ -318,7 +318,7 @@ describe("food stream cache", () => {
           aisle_name: "Овощи",
           qty: 450,
           unit: "г",
-          more: [], no_qty: false,
+          more: [], no_qty: false, default_unit: null,
           sources: [],
           have: "none" as const,
           manual: [],

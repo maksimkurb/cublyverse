@@ -148,6 +148,16 @@ func (s *Service) SetShoppingBought(ctx context.Context, userID, workspaceID, pr
 			qty, unit = l.Qty, l.Unit
 		}
 	}
+	// The unit of the "Дома" row is the household's only when a person typed it
+	// on the list, not when the server summed it up from recipes.
+	typed := false
+	for i := range list.Lines {
+		if l := &list.Lines[i]; l.ProductKey == key {
+			for _, m := range l.Manual {
+				typed = typed || (m.Origin != "recipe" && unit != "" && m.Unit == unit)
+			}
+		}
+	}
 	var ing pgtype.UUID
 	var shelf *int32
 	if strings.HasPrefix(key, "ing:") {
@@ -206,7 +216,7 @@ func (s *Service) SetShoppingBought(ctx context.Context, userID, workspaceID, pr
 		if _, err := q.CreateFoodPantryFromPurchase(ctx, db.CreateFoodPantryFromPurchaseParams{
 			WorkspaceID: ws, IngredientID: ing, Name: name, Qty: qty, Unit: unitOrNil(unit),
 			Location: LocationForAisle(aisle), ExpiresOn: expires,
-			PurchaseID: purchase.ID, UpdatedBy: parseUser(userID),
+			PurchaseID: purchase.ID, UpdatedBy: parseUser(userID), UnitTyped: typed,
 		}); err != nil {
 			return fmt.Errorf("create pantry from purchase: %w", err)
 		}

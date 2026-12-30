@@ -39,9 +39,9 @@ func (q *Queries) ClearEditedFoodPantryPurchase(ctx context.Context, arg ClearEd
 }
 
 const createFoodPantryFromPurchase = `-- name: CreateFoodPantryFromPurchase :one
-INSERT INTO food_pantry_items (workspace_id, ingredient_id, name, qty, unit, level, location, expires_on, purchase_id, updated_by)
-VALUES ($1, $2, $3, $4, $5, 'have', $6, $7, $8, $9)
-RETURNING id, workspace_id, ingredient_id, name, qty, unit, level, location, expires_on, purchase_id, updated_by, updated_at
+INSERT INTO food_pantry_items (workspace_id, ingredient_id, name, qty, unit, level, location, expires_on, purchase_id, updated_by, unit_typed_at)
+VALUES ($1, $2, $3, $4, $5, 'have', $6, $7, $8, $9, CASE WHEN $10::boolean THEN now() END)
+RETURNING id, workspace_id, ingredient_id, name, qty, unit, level, location, expires_on, purchase_id, updated_by, updated_at, unit_typed_at
 `
 
 type CreateFoodPantryFromPurchaseParams struct {
@@ -54,6 +54,7 @@ type CreateFoodPantryFromPurchaseParams struct {
 	ExpiresOn    pgtype.Date `json:"expires_on"`
 	PurchaseID   pgtype.UUID `json:"purchase_id"`
 	UpdatedBy    pgtype.UUID `json:"updated_by"`
+	UnitTyped    bool        `json:"unit_typed"`
 }
 
 // The "Дома" row of a purchase: level have, the bought quantity, the place by
@@ -72,6 +73,7 @@ func (q *Queries) CreateFoodPantryFromPurchase(ctx context.Context, arg CreateFo
 		arg.ExpiresOn,
 		arg.PurchaseID,
 		arg.UpdatedBy,
+		arg.UnitTyped,
 	)
 	var i FoodPantryItem
 	err := row.Scan(
@@ -87,6 +89,7 @@ func (q *Queries) CreateFoodPantryFromPurchase(ctx context.Context, arg CreateFo
 		&i.PurchaseID,
 		&i.UpdatedBy,
 		&i.UpdatedAt,
+		&i.UnitTypedAt,
 	)
 	return i, err
 }
@@ -272,7 +275,7 @@ func (q *Queries) ListFoodAisles(ctx context.Context) ([]FoodAisle, error) {
 }
 
 const listFoodPantryByPurchase = `-- name: ListFoodPantryByPurchase :many
-SELECT id, workspace_id, ingredient_id, name, qty, unit, level, location, expires_on, purchase_id, updated_by, updated_at FROM food_pantry_items
+SELECT id, workspace_id, ingredient_id, name, qty, unit, level, location, expires_on, purchase_id, updated_by, updated_at, unit_typed_at FROM food_pantry_items
 WHERE workspace_id = $1
   AND purchase_id = $2
 `
@@ -305,6 +308,7 @@ func (q *Queries) ListFoodPantryByPurchase(ctx context.Context, arg ListFoodPant
 			&i.PurchaseID,
 			&i.UpdatedBy,
 			&i.UpdatedAt,
+			&i.UnitTypedAt,
 		); err != nil {
 			return nil, err
 		}

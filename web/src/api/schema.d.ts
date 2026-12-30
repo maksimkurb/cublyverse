@@ -4697,16 +4697,17 @@ export interface components {
             aisle: string;
             /**
              * Format: double
-             * @description Preselected quick amount for the «Дома» and «Купить» add forms,
-             *     derived server-side from the dictionary (unit weights, density,
-             *     pack sizes); `null` means no suggestion (spices and the like), so
-             *     the client leaves the amount empty.
+             * @description Preselected quick amount for the «Дома» and «Купить» add forms, in
+             *     `default_unit`; `null` means no amount (spices, or a household unit
+             *     the dictionary amount does not convert to), so the client leaves
+             *     the amount empty.
              * @example 1
              */
             default_qty: number | null;
             /**
-             * @description Unit code of `default_qty` (`null` together with it); the client
-             *     shows it in Russian like any other unit.
+             * @description Default unit of the product, one of `kg`, `g`, `l`, `ml`, `pcs`:
+             *     the one this space last chose for it, else the dictionary's. Set
+             *     even without `default_qty`; `null` only when nothing is known.
              * @example l
              */
             default_unit: string | null;
@@ -4928,6 +4929,13 @@ export interface components {
             qty: number | null;
             /** @description Unit code of `qty` (`g`, `kg`, `ml`, `l`, `pcs`, ...); `null` is a bare count. */
             unit: string | null;
+            /**
+             * @description Default unit of the product for this space (`kg`, `g`, `l`, `ml` or
+             *     `pcs`), to preselect when editing; `null` when the row is not
+             *     recognised.
+             * @example l
+             */
+            default_unit: string | null;
             /**
              * @description Have, running low, or out.
              * @enum {string}
@@ -5161,6 +5169,13 @@ export interface components {
             qty: number | null;
             /** @description Unit code of `qty` (`g` for weighed totals); `null` is a bare count. */
             unit: string | null;
+            /**
+             * @description Default unit of the product for this space (`kg`, `g`, `l`, `ml` or
+             *     `pcs`), to preselect when editing a row without a quantity; `null`
+             *     for free text.
+             * @example l
+             */
+            default_unit: string | null;
             /** @description Amounts in units that cannot be converted to the main one. The list has one row per product. */
             more: components["schemas"]["FoodShoppingAmount"][];
             /** @description True for rows without a number ("по вкусу"). */
@@ -5218,7 +5233,11 @@ export interface components {
              * @description Quantity, 0 or more.
              */
             qty?: number;
-            /** @description Unit code or a Russian unit word. */
+            /**
+             * @description Unit code or a Russian unit word. A `qty` without it is taken in the
+             *     product's default unit («молоко 2» is 2 l, «фарш 500» 500 g); free
+             *     text keeps a bare count.
+             */
             unit?: string;
             /** @description Where the line comes from; default `manual`. */
             origin?: string;
@@ -6469,7 +6488,10 @@ export interface components {
              * @description Quantity of the row (`shop.add`, `shop.set_qty`, `pantry.upsert`).
              */
             qty?: number | null;
-            /** @description Unit code of `qty` (`shop.add`, `shop.set_qty`, `pantry.upsert`). */
+            /**
+             * @description Unit code of `qty` (`shop.add`, `shop.set_qty`, `pantry.upsert`). A
+             *     `qty` sent without it gets the product's default unit.
+             */
             unit?: string | null;
             /** @description Product of the computed row (`ing:<id>` or `name:<text>`) for `shop.set_qty` and `shop.hide`. */
             product_key?: string;

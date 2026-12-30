@@ -262,7 +262,10 @@ const TYPED_UNITS: Record<string, string> = {
   пучка: "bunch",
 };
 
-/** «молоко 2 л» is 2 l of молоко; anything else is a name as it is. */
+/**
+ * «молоко 2 л» is 2 l of молоко; anything else is a name as it is. A bare
+ * number («молоко 2») carries no unit: the server takes the product's.
+ */
 export function parseShoppingText(text: string): { name: string; qty?: number; unit?: string } {
   const trimmed = text.trim();
   const match = /^(.*\S)\s+(\d+(?:[.,]\d+)?)\s*([а-я]+)?\.?$/i.exec(trimmed);
@@ -270,9 +273,10 @@ export function parseShoppingText(text: string): { name: string; qty?: number; u
     return { name: trimmed };
   }
   const [, name = "", amount = "", word] = match;
-  const unit = word === undefined ? "pcs" : TYPED_UNITS[word.toLowerCase()];
-  if (unit === undefined) {
-    return { name: trimmed };
+  const qty = Number(amount.replace(",", "."));
+  if (word === undefined) {
+    return { name, qty };
   }
-  return { name, qty: Number(amount.replace(",", ".")), unit };
+  const unit = TYPED_UNITS[word.toLowerCase()];
+  return unit === undefined ? { name: trimmed } : { name, qty, unit };
 }

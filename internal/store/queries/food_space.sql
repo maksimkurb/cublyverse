@@ -43,8 +43,8 @@ WHERE workspace_id = $1
 
 -- name: CreateFoodPantryItem :execrows
 -- The id comes from the client, so a retried creation finds the row it made.
-INSERT INTO food_pantry_items (id, workspace_id, ingredient_id, name, qty, unit, level, location, expires_on, updated_by)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+INSERT INTO food_pantry_items (id, workspace_id, ingredient_id, name, qty, unit, level, location, expires_on, updated_by, unit_typed_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, CASE WHEN sqlc.arg(unit_typed)::boolean THEN now() END)
 ON CONFLICT (id) DO NOTHING;
 
 -- name: AdjustFoodPantryQty :one

@@ -955,7 +955,7 @@ func (p *pantrySync) write(ctx context.Context, q *db.Queries, ws pgtype.UUID, o
 			if _, err := q.CreateFoodPantryItem(ctx, db.CreateFoodPantryItemParams{
 				ID: r.cur.ID, WorkspaceID: ws, IngredientID: r.cur.IngredientID, Name: r.cur.Name,
 				Qty: r.cur.Qty, Unit: r.cur.Unit, Level: r.cur.Level, Location: r.cur.Location,
-				ExpiresOn: r.cur.ExpiresOn, UpdatedBy: p.user,
+				ExpiresOn: r.cur.ExpiresOn, UpdatedBy: p.user, UnitTyped: true,
 			}); err != nil {
 				return nil, fmt.Errorf("create pantry item: %w", err)
 			}
@@ -977,7 +977,7 @@ func (p *pantrySync) write(ctx context.Context, q *db.Queries, ws pgtype.UUID, o
 				}
 				continue
 			}
-			if err := writePantryState(ctx, q, ws, r.cur.ID, p.user, after); err != nil {
+			if err := writePantryState(ctx, q, ws, r.cur.ID, p.user, after, true); err != nil {
 				return nil, err
 			}
 			changes = append(changes, pantryBatchChange{ID: id, Before: &before, After: &after})
@@ -987,11 +987,12 @@ func (p *pantrySync) write(ctx context.Context, q *db.Queries, ws pgtype.UUID, o
 	return changes, nil
 }
 
-// writePantryState sets every visible field of a row.
-func writePantryState(ctx context.Context, q *db.Queries, ws, id, user pgtype.UUID, st pantryState) error {
+// writePantryState sets every visible field of a row. typed says that a person
+// chose the unit; an undo restores without that claim.
+func writePantryState(ctx context.Context, q *db.Queries, ws, id, user pgtype.UUID, st pantryState, typed bool) error {
 	row, err := q.UpdateFoodPantryItem(ctx, db.UpdateFoodPantryItemParams{
 		WorkspaceID: ws, ID: id, Name: &st.Name,
-		SetQty: true, Qty: st.Qty, SetUnit: true, Unit: st.Unit,
+		SetQty: true, Qty: st.Qty, SetUnit: true, Unit: st.Unit, UnitTyped: typed,
 		SetExpires: true, ExpiresOn: dateOf(st.ExpiresOn),
 		Level: &st.Level, Location: &st.Location, UpdatedBy: user,
 	})
@@ -1115,7 +1116,7 @@ func undoPantryChange(ctx context.Context, q *db.Queries, ws, user pgtype.UUID, 
 			out.Skipped = append(out.Skipped, now.Name)
 			return nil
 		}
-		if err := writePantryState(ctx, q, ws, id, user, *c.Before); err != nil {
+		if err := writePantryState(ctx, q, ws, id, user, *c.Before, false); err != nil {
 			return err
 		}
 	}

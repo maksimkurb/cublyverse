@@ -156,7 +156,8 @@ describe("buildShoppingExport", () => {
 describe("parseShoppingText", () => {
   it.each([
     ["молоко 2 л", { name: "молоко", qty: 2, unit: "l" }],
-    ["картошка 3", { name: "картошка", qty: 3, unit: "pcs" }],
+    ["картошка 3", { name: "картошка", qty: 3 }],
+    ["фарш 500", { name: "фарш", qty: 500 }],
     ["сыр 0,5 кг", { name: "сыр", qty: 0.5, unit: "kg" }],
     ["масло 82 процента", { name: "масло 82 процента" }],
     [" хлеб ", { name: "хлеб" }],

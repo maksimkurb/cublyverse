@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
 	"log/slog"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -199,6 +199,9 @@ type PantryItemInput struct {
 	Level        string // default "have"
 	Location     string // default "pantry"
 	ExpiresOn    pgtype.Date
+	// AutoUnit marks a unit the server chose (a receipt): it is not the
+	// household's habit.
+	AutoUnit bool
 }
 
 // CreatePantryItem adds a pantry row with the client's id. A retry with the
@@ -221,6 +224,7 @@ func (s *Service) CreatePantryItem(ctx context.Context, userID, workspaceID stri
 	n, err := s.st.Queries().CreateFoodPantryItem(ctx, db.CreateFoodPantryItemParams{
 		ID: id, WorkspaceID: ws, IngredientID: in.IngredientID, Name: in.Name, Qty: in.Qty,
 		Unit: in.Unit, Level: in.Level, Location: in.Location, ExpiresOn: in.ExpiresOn, UpdatedBy: parseUser(userID),
+		UnitTyped: !in.AutoUnit,
 	})
 	if err != nil {
 		return db.FoodPantryItem{}, fmt.Errorf("create pantry item: %w", err)

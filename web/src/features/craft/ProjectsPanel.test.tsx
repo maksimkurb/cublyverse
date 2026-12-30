@@ -1,9 +1,11 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { within, fireEvent, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { makeFakeHost } from "../../test/fakeHost";
 import { makeItem, makeMaterial, makeProject, makeWish, makeWorkspace } from "../../test/fixtures";
 import { renderWithHost } from "../../test/render";
-import ProjectsPanel from "./ProjectsPanel";
+import { resetToastsForTests, ToastHost } from "../../ui/toasts";
+import CraftScreen from "./CraftScreen";
 import {
   useCraftCatalog,
   useCreateProject,
@@ -16,6 +18,19 @@ import {
   useUpdateProject,
   useUseProjectMaterial,
 } from "./data";
+
+// The page of a project keeps its name and menu in the header of the screen.
+vi.mock("../workspaces/selection", () => ({
+  useCurrentWorkspace: () => ({
+    query: { isPending: false, isSuccess: true, isError: false, data: [makeWorkspace()], refetch: vi.fn() },
+    workspaces: [makeWorkspace()],
+    current: makeWorkspace(),
+    select: vi.fn(),
+  }),
+  writeStoredWorkspaceID: vi.fn(),
+}));
+vi.mock("../workspaces/SpaceBar", () => ({ SpaceButton: () => null, SpaceState: () => null }));
+vi.mock("./WarehouseSettings", () => ({ WarehouseSettings: () => null }));
 
 vi.mock("./data", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./data")>();
@@ -75,22 +90,36 @@ beforeEach(() => {
   removeMaterialMock.mockReturnValue(mutation() as never);
   useMaterialMock.mockReturnValue(mutation(makeProject()) as never);
   shortageMock.mockReturnValue(mutation([makeWish()]) as never);
+  resetToastsForTests();
+  window.history.replaceState(null, "", "/app/craft?tab=projects");
 });
 
-describe("ProjectsPanel", () => {
+function show(host = makeFakeHost()) {
+  renderWithHost(
+    <>
+      <CraftScreen />
+      <ToastHost />
+    </>,
+    host,
+  );
+}
+
+/** Opens the row of the one project; the hero may name it too. */
+function openProject() {
+  fireEvent.click(screen.getByRole("button", { name: /Серьги «Майорка».*материал/ }));
+}
+
+describe("Projects", () => {
   it("lists projects and shows the materials of an opened project", () => {
-    renderWithHost(<ProjectsPanel workspaceId={makeWorkspace().id} />);
+    show();
 
-    expect(screen.getByText("Серьги «Майорка»")).toBeInTheDocument();
-    expect(screen.getByText(/1 материал/)).toHaveTextContent("1 материал · докупить 1");
+    expect(within(screen.getByRole("list", { name: "Проекты" })).getByText(/1 материал/)).toHaveTextContent("1 материал · докупить 1");
 
-    fireEvent.click(screen.getByRole("button", { name: /Серьги «Майорка»/ }));
+    openProject();
 
     expect(screen.getByRole("heading", { name: "Серьги «Майорка»" })).toBeInTheDocument();
     expect(screen.getByText("Подарок на день рождения")).toBeInTheDocument();
-    expect(screen.getByText("20 шт")).toBeInTheDocument();
-    expect(screen.getByText("5 шт")).toBeInTheDocument();
-    expect(screen.getByText("7 шт")).toBeInTheDocument();
+    expect(screen.getByText("план 20 · взято 5 · есть 7 шт")).toBeInTheDocument();
     expect(screen.getByText("Нужно купить: 8 шт")).toBeInTheDocument();
   });
 
@@ -98,8 +127,8 @@ describe("ProjectsPanel", () => {
     const useMaterial = mutation(makeProject());
     useMaterialMock.mockReturnValue(useMaterial as never);
 
-    renderWithHost(<ProjectsPanel workspaceId={makeWorkspace().id} />);
-    fireEvent.click(screen.getByRole("button", { name: /Серьги «Майорка»/ }));
+    show();
+    openProject();
     fireEvent.click(screen.getByRole("button", { name: "Использовать: Жемчуг айвори 2 мм" }));
 
     fireEvent.change(screen.getByLabelText(/Сколько использовать/), { target: { value: "4" } });
@@ -116,8 +145,8 @@ describe("ProjectsPanel", () => {
     const shortage = mutation([makeWish()]);
     shortageMock.mockReturnValue(shortage as never);
 
-    renderWithHost(<ProjectsPanel workspaceId={makeWorkspace().id} />);
-    fireEvent.click(screen.getByRole("button", { name: /Серьги «Майорка»/ }));
+    show();
+    openProject();
     fireEvent.click(screen.getByRole("button", { name: "Недостающее в закупки (1)" }));
 
     await waitFor(() => expect(shortage.mutateAsync).toHaveBeenCalledTimes(1));
@@ -132,8 +161,8 @@ describe("ProjectsPanel", () => {
     setMaterialMock.mockReturnValue(setMaterial as never);
     catalogMock.mockReturnValue(queryResult({ data: [makeItem({ id: "new-item", name: "Бисер белый" })] }));
 
-    renderWithHost(<ProjectsPanel workspaceId={makeWorkspace().id} />);
-    fireEvent.click(screen.getByRole("button", { name: /Серьги «Майорка»/ }));
+    show();
+    openProject();
     fireEvent.click(screen.getByRole("button", { name: "Добавить материал" }));
 
     fireEvent.click(await screen.findByRole("button", { name: "Добавить материал: Бисер белый" }));
@@ -149,7 +178,7 @@ describe("ProjectsPanel", () => {
     const create = mutation(makeProject());
     createMock.mockReturnValue(create as never);
 
-    renderWithHost(<ProjectsPanel workspaceId={makeWorkspace().id} />);
+    show();
     fireEvent.click(screen.getByRole("button", { name: "Новый проект" }));
     fireEvent.change(screen.getByLabelText("Название"), { target: { value: "Браслет" } });
     fireEvent.click(screen.getByRole("button", { name: "Создать проект" }));
@@ -159,5 +188,61 @@ describe("ProjectsPanel", () => {
       params: { path: { id: makeWorkspace().id } },
       body: { name: "Браслет", notes: "" },
     });
+  });
+
+  it("removes a material that was not used at once, with a way back", async () => {
+    const remove = mutation();
+    removeMaterialMock.mockReturnValue(remove as never);
+    const restore = mutation(makeProject());
+    setMaterialMock.mockReturnValue(restore as never);
+    projectMock.mockReturnValue(queryResult({ data: makeProject({ materials: [makeMaterial({ qty_used: 0 })] }) }));
+    const host = makeFakeHost();
+    show(host);
+    openProject();
+
+    fireEvent.click(screen.getByRole("button", { name: "Действия: Жемчуг айвори 2 мм" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Убрать" }));
+
+    await waitFor(() => expect(remove.mutateAsync).toHaveBeenCalledTimes(1));
+    expect(host.showConfirm).not.toHaveBeenCalled();
+    fireEvent.click(await screen.findByRole("button", { name: "Вернуть" }));
+    await waitFor(() => expect(restore.mutateAsync).toHaveBeenCalledTimes(1));
+    expect(restore.mutateAsync.mock.calls[0][0]).toMatchObject({ body: { qty_planned: 20 } });
+  });
+
+  it("asks before it removes a material that was used", async () => {
+    const remove = mutation();
+    removeMaterialMock.mockReturnValue(remove as never);
+    const host = makeFakeHost({ showConfirm: vi.fn(() => Promise.resolve(false)) });
+    show(host);
+    openProject();
+
+    fireEvent.click(screen.getByRole("button", { name: "Действия: Жемчуг айвори 2 мм" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Убрать" }));
+
+    await waitFor(() => expect(host.showConfirm).toHaveBeenCalledTimes(1));
+    expect(remove.mutateAsync).not.toHaveBeenCalled();
+  });
+
+  it("renames and deletes a project from the menu of its page", async () => {
+    const update = mutation(makeProject());
+    updateMock.mockReturnValue(update as never);
+    const remove = mutation();
+    deleteMock.mockReturnValue(remove as never);
+    const host = makeFakeHost();
+    show(host);
+    openProject();
+
+    fireEvent.click(screen.getByRole("button", { name: "Действия с проектом" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Изменить" }));
+    fireEvent.change(screen.getByLabelText("Название"), { target: { value: "Клипсы" } });
+    fireEvent.click(screen.getByRole("button", { name: "Сохранить" }));
+    await waitFor(() => expect(update.mutateAsync).toHaveBeenCalledTimes(1));
+
+    fireEvent.click(await screen.findByRole("button", { name: "Действия с проектом" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Удалить проект" }));
+    await waitFor(() => expect(remove.mutateAsync).toHaveBeenCalledTimes(1));
+    expect(host.showConfirm).toHaveBeenCalledTimes(1);
+    expect(await screen.findByRole("button", { name: "Новый проект" })).toBeInTheDocument();
   });
 });

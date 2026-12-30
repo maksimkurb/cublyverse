@@ -3,16 +3,18 @@ import { useLayoutEffect, useRef, useState } from "react";
 import type { ProjectMaterial } from "../../api/client";
 import { describeApiError } from "../../api/errors";
 import { useHost, useHostBackButton } from "../../host/HostContext";
-import { AddButton, Button, EmptyState, Notice } from "../../ui/controls";
-import { IconEdit } from "../../ui/icons";
-import { useProjects, useProject, useRemoveProjectMaterial, useShortageToWishlist } from "./data";
-import { Swatch } from "./Swatch";
-import { itemMeta } from "./format";
-import { AddMaterialDialog, CreateProjectDialog, EditProjectDialog, SetMaterialDialog, UseMaterialDialog } from "./ProjectDialogs";
-import { materialsCountLabel, needsLabel, plannedLabel, shortageLabel, stockLabel, usedLabel } from "./project";
+import { AddButton, Badge, Button, EmptyState, Menu, Skeleton } from "../../ui/controls";
+import { FillRing } from "../../ui/kubi/Kubi";
+import { pushToast } from "../../ui/toasts";
+import { useProject, useProjects, useRemoveProjectMaterial, useSetProjectMaterial, useShortageToWishlist } from "./data";
+import { formatQty, unitDisplay } from "./format";
+import { LoadError } from "./LoadError";
+import { AddMaterialDialog, CreateProjectDialog, SetMaterialDialog, UseMaterialDialog } from "./ProjectDialogs";
+import { materialsCountLabel, needsLabel, shortageLabel } from "./project";
+import { ItemRow } from "./rows";
 import { addedWishesLabel } from "./wishlist";
 
-/** One material of a project with its plan, usage, stock and shortage. */
+/** One material: the plan, what was taken and what is at hand. */
 function MaterialRow({
   material,
   busy,
@@ -26,56 +28,47 @@ function MaterialRow({
   onPlan: (material: ProjectMaterial) => void;
   onRemove: (material: ProjectMaterial) => void;
 }) {
-  const name = material.item.name;
+  const { item } = material;
+  const planned = material.qty_planned == null ? "без плана" : `план ${formatQty(material.qty_planned)}`;
+  const figures = `${planned} · взято ${formatQty(material.qty_used)} · есть ${formatQty(item.stock_qty)} ${unitDisplay(item.unit)}`;
   return (
-    <li className="card material">
-      <div className="material__head">
-        <Swatch item={material.item} zoomable />
-        <div className="craft-row__text">
-          <span className="craft-row__title">{name}</span>
-          <span className="craft-row__meta">{[itemMeta(material.item), material.item.category_name].filter(Boolean).join(" · ")}</span>
-        </div>
-      </div>
-
-      <div className="material__figures">
-        <span>
-          План: <strong>{plannedLabel(material)}</strong>
-        </span>
-        <span>
-          Использовано: <strong>{usedLabel(material)}</strong>
-        </span>
-        <span>
-          На складе: <strong>{stockLabel(material)}</strong>
-        </span>
-      </div>
-
-      {material.shortage > 0 && <span className="material__shortage">Нужно купить: {shortageLabel(material)}</span>}
-
-      <div className="material__actions">
-        <Button size="s" variant="solid" aria-label={`Использовать: ${name}`} onClick={() => onUse(material)}>
-          Использовать
-        </Button>
-        <Button size="s" aria-label={`Изменить план: ${name}`} onClick={() => onPlan(material)}>
-          План
-        </Button>
-        <Button size="s" variant="danger" aria-label={`Убрать из проекта: ${name}`} loading={busy} onClick={() => onRemove(material)}>
-          Убрать
-        </Button>
-      </div>
-    </li>
+    <ItemRow
+      item={item}
+      zoomable
+      sub={figures}
+      action={{ label: `Использовать: ${item.name}`, onClick: () => onUse(material) }}
+      tail={
+        <>
+          {material.shortage > 0 && (
+            <Badge tone="warn">
+              <span aria-hidden="true">−{formatQty(material.shortage)}</span>
+              <span className="cv-sr-only">Нужно купить: {shortageLabel(material)}</span>
+            </Badge>
+          )}
+          <Menu
+            label={`Действия: ${item.name}`}
+            items={[
+              { label: "Использовать", onSelect: () => onUse(material) },
+              { label: "План", onSelect: () => onPlan(material) },
+              { label: "Убрать", danger: true, disabled: busy, onSelect: () => onRemove(material) },
+            ]}
+          />
+        </>
+      }
+    />
   );
 }
 
-/** One project page: the plan, its materials and the ways to change them. */
+/** The sheet of one project page; its name and menu are in the header. */
 function ProjectDetail({ workspaceId, projectId, onBack }: { workspaceId: string; projectId: string; onBack: () => void }) {
   useHostBackButton(onBack);
   const host = useHost();
   const query = useProject(workspaceId, projectId);
   const shortage = useShortageToWishlist();
   const removeMaterial = useRemoveProjectMaterial();
+  const restoreMaterial = useSetProjectMaterial();
 
   const [addOpen, setAddOpen] = useState(false);
-  const [editOpen, setEditOpen] = useState(false);
   const [using, setUsing] = useState<ProjectMaterial | null>(null);
   const [planning, setPlanning] = useState<ProjectMaterial | null>(null);
   const [removing, setRemoving] = useState<string | null>(null);
@@ -96,16 +89,27 @@ function ProjectDetail({ workspaceId, projectId, onBack }: { workspaceId: string
   }
 
   async function handleRemove(material: ProjectMaterial) {
-    const confirmed = await host.showConfirm(`Убрать «${material.item.name}» из проекта? Остаток не изменится.`);
-    if (!confirmed) {
+    const path = { id: workspaceId, project_id: projectId, item_id: material.item.id };
+    // What was already taken cannot be written back, so ask first.
+    const used = material.qty_used > 0;
+    if (used && !(await host.showConfirm(`Убрать «${material.item.name}» из проекта? Учёт взятого пропадёт, остаток не изменится.`))) {
       return;
     }
     setRemoving(material.item.id);
     try {
-      await removeMaterial.mutateAsync({
-        params: { path: { id: workspaceId, project_id: projectId, item_id: material.item.id } },
-      });
+      await removeMaterial.mutateAsync({ params: { path } });
       host.haptic("success");
+      if (!used) {
+        pushToast(`Убрано из проекта: ${material.item.name}`, {
+          action: {
+            label: "Вернуть",
+            onPress: () =>
+              void restoreMaterial
+                .mutateAsync({ params: { path }, body: { qty_planned: material.qty_planned ?? null } })
+                .catch((cause: unknown) => host.showAlert(`Не удалось вернуть материал: ${describeApiError(cause)}`)),
+          },
+        });
+      }
     } catch (cause) {
       host.haptic("error");
       await host.showAlert(`Не удалось убрать материал: ${describeApiError(cause)}`);
@@ -114,190 +118,152 @@ function ProjectDetail({ workspaceId, projectId, onBack }: { workspaceId: string
     }
   }
 
+  if (query.isPending) {
+    return <Skeleton rows={4} />;
+  }
+  if (query.isError) {
+    return (
+      <div className="kb-stack">
+        <LoadError what="проект" error={query.error} onRetry={() => void query.refetch()} />
+      </div>
+    );
+  }
+  if (!project) {
+    return null;
+  }
+
   return (
-    <section className="page__section" aria-label="Проект">
-      <div className="project-detail__head">
-        <Button size="s" aria-label="К списку проектов" onClick={onBack}>
-          ← Проекты
-        </Button>
+    <>
+      <div className="kb-stack">
+        {project.notes && <p className="craft-notes">{project.notes}</p>}
+        {project.shortage_count > 0 && (
+          <Button block onClick={() => void handleShortage()} loading={shortage.isPending}>
+            Недостающее в закупки ({project.shortage_count})
+          </Button>
+        )}
+        {notice && (
+          <p className="page__state" role="status">
+            {notice}
+          </p>
+        )}
+        <AddButton onClick={() => setAddOpen(true)}>Добавить материал</AddButton>
       </div>
 
-      {query.isPending && (
-        <p className="page__state" role="status">
-          Загрузка…
-        </p>
-      )}
-      {query.isError && (
-        <Notice tone="error">
-          <span>Не удалось загрузить проект: {describeApiError(query.error)}</span>
-          <Button size="s" onClick={() => void query.refetch()}>
-            Повторить
-          </Button>
-        </Notice>
-      )}
-
-      {project && (
-        <>
-          <header className="project-detail__title">
-            <div className="project-detail__name">
-              <h2 className="page__title">{project.name}</h2>
-              <button type="button" className="cv-iconbtn" aria-label="Изменить проект" title="Изменить проект" onClick={() => setEditOpen(true)}>
-                <IconEdit />
-              </button>
-            </div>
-            <span className="kb-row__sub">{materialsCountLabel(project.material_count)}</span>
-          </header>
-          {project.notes && <p className="page__state">{project.notes}</p>}
-
-          {project.shortage_count > 0 ? (
-            <div className="craft-actions craft-actions--fill">
-              <Button onClick={() => void handleShortage()} loading={shortage.isPending}>
-                Недостающее в закупки ({project.shortage_count})
-              </Button>
-            </div>
-          ) : (
-            project.material_count > 0 && <p className="page__state">Докупать нечего: материалов по плану хватает.</p>
-          )}
-
-          {notice && (
-            <p className="page__state" role="status">
-              {notice}
-            </p>
-          )}
-
-          <AddButton onClick={() => setAddOpen(true)}>Добавить материал</AddButton>
-
-          {project.materials.length === 0 ? (
-            <EmptyState title="Материалов пока нет">
-              Добавьте позиции каталога в план: для каждой будут видны план, использование, остаток и дефицит.
-            </EmptyState>
-          ) : (
-            <ul className="card-list" aria-label="Материалы проекта">
-              {project.materials.map((material) => (
-                <MaterialRow
-                  key={material.item.id}
-                  material={material}
-                  busy={removing === material.item.id}
-                  onUse={setUsing}
-                  onPlan={setPlanning}
-                  onRemove={(value) => void handleRemove(value)}
-                />
-              ))}
-            </ul>
-          )}
-
-          {addOpen && (
-            <AddMaterialDialog
-              workspaceId={workspaceId}
-              projectId={projectId}
-              existingItemIds={project.materials.map((material) => material.item.id)}
-              onClose={() => setAddOpen(false)}
+      {project.materials.length === 0 ? (
+        <EmptyState title="Материалов пока нет">
+          Нажмите «Добавить материал»: для каждого будут видны план, взятое, остаток и чего не хватает.
+        </EmptyState>
+      ) : (
+        <ul className="kb-rows kb-rows--picture" aria-label="Материалы проекта">
+          {project.materials.map((material) => (
+            <MaterialRow
+              key={material.item.id}
+              material={material}
+              busy={removing === material.item.id}
+              onUse={setUsing}
+              onPlan={setPlanning}
+              onRemove={(value) => void handleRemove(value)}
             />
-          )}
-          {using && <UseMaterialDialog workspaceId={workspaceId} projectId={projectId} material={using} onClose={() => setUsing(null)} />}
-          {planning && <SetMaterialDialog workspaceId={workspaceId} projectId={projectId} material={planning} onClose={() => setPlanning(null)} />}
-          {editOpen && (
-            <EditProjectDialog
-              workspaceId={workspaceId}
-              project={project}
-              onClose={() => setEditOpen(false)}
-              onDeleted={onBack}
-            />
-          )}
-        </>
+          ))}
+        </ul>
       )}
-    </section>
+
+      {addOpen && (
+        <AddMaterialDialog
+          workspaceId={workspaceId}
+          projectId={projectId}
+          existingItemIds={project.materials.map((material) => material.item.id)}
+          onClose={() => setAddOpen(false)}
+        />
+      )}
+      {using && <UseMaterialDialog workspaceId={workspaceId} projectId={projectId} material={using} onClose={() => setUsing(null)} />}
+      {planning && <SetMaterialDialog workspaceId={workspaceId} projectId={projectId} material={planning} onClose={() => setPlanning(null)} />}
+    </>
   );
 }
 
-/** The project list of one workspace; opening an entry shows its page. */
+/** The project list of one workspace, or the page of the selected project. */
 export default function ProjectsPanel({
   workspaceId,
-  initialProjectId = null,
+  selectedId,
+  onSelect,
 }: {
   workspaceId: string;
-  /** Project opened right away (the hero button leads to it). */
-  initialProjectId?: string | null;
+  selectedId: string | null;
+  onSelect: (id: string | null) => void;
 }) {
-  const [selectedId, setSelectedId] = useState<string | null>(initialProjectId);
   const [createOpen, setCreateOpen] = useState(false);
   const query = useProjects(workspaceId);
-  const detailRef = useRef<HTMLDivElement>(null);
   const listScroll = useRef(0);
 
-  // The card opens from its top; going back returns to the same place of the list.
+  // A project opens from its top; going back returns to the same place of the list.
   useLayoutEffect(() => {
-    const detail = detailRef.current;
-    if (detail) {
-      if (detail.getBoundingClientRect().top < 0) {
-        detail.scrollIntoView?.({ block: "start" });
-      }
+    if (selectedId) {
+      document.documentElement.scrollTop = 0;
     } else if (listScroll.current > 0) {
       window.scrollTo(0, listScroll.current);
       listScroll.current = 0;
     }
   }, [selectedId]);
 
-  function open(id: string) {
-    listScroll.current = window.scrollY;
-    setSelectedId(id);
-  }
-
   if (selectedId) {
-    return (
-      <div className="project-detail" ref={detailRef}>
-        <ProjectDetail workspaceId={workspaceId} projectId={selectedId} onBack={() => setSelectedId(null)} />
-      </div>
-    );
+    return <ProjectDetail key={selectedId} workspaceId={workspaceId} projectId={selectedId} onBack={() => onSelect(null)} />;
   }
 
   const projects = query.data ?? [];
 
   return (
-    <section className="page__section" aria-label="Проекты">
-      <AddButton onClick={() => setCreateOpen(true)}>Новый проект</AddButton>
-      {query.isPending && (
-        <p className="page__state" role="status">
-          Загрузка…
-        </p>
-      )}
+    <>
+      <div className="kb-stack">
+        <AddButton onClick={() => setCreateOpen(true)}>Новый проект</AddButton>
+      </div>
+      {query.isPending && <Skeleton rows={3} />}
       {query.isError && (
-        <Notice tone="error">
-          <span>Не удалось загрузить проекты: {describeApiError(query.error)}</span>
-          <Button size="s" onClick={() => void query.refetch()}>
-            Повторить
-          </Button>
-        </Notice>
+        <div className="kb-stack">
+          <LoadError what="проекты" error={query.error} onRetry={() => void query.refetch()} />
+        </div>
       )}
       {query.isSuccess && projects.length === 0 && (
         <EmptyState title="Проектов пока нет">
-          Создайте проект — например, «Серьги» — и запланируйте материалы: приложение посчитает, чего не хватает.
+          Нажмите «Новый проект» — например, «Серьги» — и запланируйте материалы: приложение посчитает, чего не хватает.
         </EmptyState>
       )}
 
       {projects.length > 0 && (
-        <ul className="card-list" aria-label="Проекты">
+        <ul className="kb-rows" aria-label="Проекты">
           {projects.map((project) => (
-            <li className="card project-card" key={project.id}>
-              <button type="button" className="project-card__open" onClick={() => open(project.id)}>
-                <span className="project-card__title">{project.name}</span>
-                <span className="project-card__meta">
+            <li className="kb-row" key={project.id}>
+              <span className="kb-row__lead">
+                <FillRing
+                  fill={project.material_count > 0 ? (project.material_count - project.shortage_count) / project.material_count : 0}
+                />
+              </span>
+              <button
+                type="button"
+                className="kb-row__main"
+                onClick={() => {
+                  listScroll.current = window.scrollY;
+                  onSelect(project.id);
+                }}
+              >
+                <span className="kb-row__title">{project.name}</span>
+                <span className="kb-row__sub">
                   {materialsCountLabel(project.material_count)}
                   {needsLabel(project) !== "" && (
                     <>
                       {" · "}
-                      <span className={project.shortage_count > 0 ? "project-card__short" : undefined}>{needsLabel(project)}</span>
+                      <span className={project.shortage_count > 0 ? "craft-short" : undefined}>{needsLabel(project)}</span>
                     </>
                   )}
                 </span>
-                {project.notes && <span className="project-card__notes">{project.notes}</span>}
               </button>
+              <span className="kb-row__chevron" aria-hidden="true" />
             </li>
           ))}
         </ul>
       )}
 
       {createOpen && <CreateProjectDialog workspaceId={workspaceId} onClose={() => setCreateOpen(false)} />}
-    </section>
+    </>
   );
 }

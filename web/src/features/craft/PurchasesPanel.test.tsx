@@ -1,8 +1,10 @@
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { makeItem, makeWish, makeWorkspace } from "../../test/fixtures";
+import { makeFakeHost } from "../../test/fakeHost";
+import { makeItem, makeWish, makeWishLink, makeWorkspace } from "../../test/fixtures";
 import { renderWithHost } from "../../test/render";
+import { resetToastsForTests, ToastHost } from "../../ui/toasts";
 import PurchasesPanel from "./PurchasesPanel";
 import {
   useAddWishLink,
@@ -101,9 +103,13 @@ describe("PurchasesPanel", () => {
     expect(screen.getByRole("heading", { name: /Хочу купить/ })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: /Заказано/ })).toBeInTheDocument();
     expect(screen.getByText("Лента атласная")).toBeInTheDocument();
-    expect(screen.getByText("Очень важно")).toBeInTheDocument();
-    expect(screen.getByText(/3 шт/)).toBeInTheDocument();
+    expect(screen.getByText("очень важно")).toBeInTheDocument();
+    expect(screen.getByText(/3 шт · 1 магазин/)).toBeInTheDocument();
+    // The note and the shops are in the sheet of the entry.
+    expect(screen.queryByText("на подарок")).not.toBeInTheDocument();
+    expect(screen.queryByRole("link")).not.toBeInTheDocument();
 
+    fireEvent.click(screen.getByRole("button", { name: "Изменить: Жемчуг айвори 2 мм" }));
     const link = screen.getByRole("link", { name: /Магазин бусин/ });
     expect(link).toHaveAttribute("href", "https://shop.example/beads");
     expect(link).toHaveAttribute("target", "_blank");
@@ -111,6 +117,52 @@ describe("PurchasesPanel", () => {
     expect(link.getAttribute("rel")).toContain("noreferrer");
     expect(screen.getByText("12,5 RUB")).toBeInTheDocument();
     expect(screen.getByText("в наличии")).toBeInTheDocument();
+    expect(screen.getByLabelText("Заметка")).toHaveValue("на подарок");
+  });
+
+  it("removes a shop link at once and adds it back from the toast", async () => {
+    resetToastsForTests();
+    const remove = mutation();
+    removeLinkMock.mockReturnValue(remove as never);
+    const add = mutation(makeWishLink());
+    addLinkMock.mockReturnValue(add as never);
+    wishesMock.mockReturnValue(queryResult({ data: [makeWish()] }));
+    renderWithHost(
+      <>
+        <PurchasesPanel workspaceId={makeWorkspace().id} />
+        <ToastHost />
+      </>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Изменить: Жемчуг айвори 2 мм" }));
+    fireEvent.click(screen.getByRole("button", { name: "Удалить ссылку: Магазин бусин" }));
+    await waitFor(() => expect(screen.queryByRole("link", { name: /Магазин бусин/ })).not.toBeInTheDocument());
+    expect(remove.mutateAsync).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Вернуть", hidden: true }));
+    await waitFor(() => expect(add.mutateAsync).toHaveBeenCalledTimes(1));
+    expect(add.mutateAsync.mock.calls[0][0].body).toEqual({
+      url: "https://shop.example/beads",
+      shop_name: "Магазин бусин",
+      price: 12.5,
+      currency: "RUB",
+      in_stock: true,
+    });
+    expect(await screen.findByRole("link", { name: /Магазин бусин/ })).toBeInTheDocument();
+  });
+
+  it("asks before it deletes an entry", async () => {
+    const remove = mutation();
+    deleteMock.mockReturnValue(remove as never);
+    wishesMock.mockReturnValue(queryResult({ data: [makeWish()] }));
+    const host = makeFakeHost();
+    renderWithHost(<PurchasesPanel workspaceId={makeWorkspace().id} />, host);
+
+    fireEvent.click(screen.getByRole("button", { name: "Изменить: Жемчуг айвори 2 мм" }));
+    fireEvent.click(screen.getByRole("button", { name: "Удалить запись" }));
+
+    await waitFor(() => expect(remove.mutateAsync).toHaveBeenCalledTimes(1));
+    expect(host.showConfirm).toHaveBeenCalledTimes(1);
   });
 
   it("edits the quantity, note and status of an entry", async () => {

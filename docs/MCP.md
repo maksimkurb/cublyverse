@@ -7845,7 +7845,7 @@ Add groceries and household goods to the shopping list. Writes at once, without 
             ]
           },
           "unit": {
-            "description": "единица: pcs, g, kg, ml, l, pack, bunch и т. п.",
+            "description": "единица: pcs, g, kg, ml, l, pack, bunch и т. п.; без неё число берётся в единице продукта (молоко 2 — это 2 л, фарш 500 — 500 г)",
             "type": "string"
           }
         },

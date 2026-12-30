@@ -119,8 +119,8 @@ WHERE workspace_id = $1
 -- caller computed every value in Go; nothing is fixed up afterwards. A second
 -- mark finds the row made by the first through ListFoodPantryByPurchase and
 -- does not reach this insert, so two clients make a single row.
-INSERT INTO food_pantry_items (workspace_id, ingredient_id, name, qty, unit, level, location, expires_on, purchase_id, updated_by)
-VALUES ($1, $2, $3, $4, $5, 'have', $6, $7, $8, $9)
+INSERT INTO food_pantry_items (workspace_id, ingredient_id, name, qty, unit, level, location, expires_on, purchase_id, updated_by, unit_typed_at)
+VALUES ($1, $2, $3, $4, $5, 'have', $6, $7, $8, $9, CASE WHEN sqlc.arg(unit_typed)::boolean THEN now() END)
 RETURNING *;
 
 -- name: ClearEditedFoodPantryPurchase :execrows

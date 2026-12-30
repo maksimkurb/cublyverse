@@ -97,6 +97,7 @@ func PantryItemToAPI(it PantryItem) gen.FoodPantryItem {
 		Name:           it.Name,
 		Qty:            it.Qty,
 		Unit:           it.Unit,
+		DefaultUnit:    it.DefaultUnit,
 		Level:          gen.FoodPantryItemLevel(it.Level),
 		Location:       gen.FoodPantryItemLocation(it.Location),
 		ExpiringSoon:   it.ExpiringSoon,
@@ -159,6 +160,7 @@ func ShoppingLineToAPI(l ShoppingLine) gen.FoodShoppingLine {
 		ProductKey: l.ProductKey, Name: l.Name, Aisle: l.Aisle, AisleName: l.AisleName,
 		Qty: l.Qty, Unit: nil, More: more, NoQty: l.NoQty, Sources: sources, Have: have, Manual: parts,
 		Bought: l.Bought, BoughtQty: l.BoughtQty, Hidden: l.Hidden, Edited: l.Edited,
+		DefaultUnit: unitOrNil(l.DefaultUnit),
 	}
 	if l.Unit != "" {
 		unit := l.Unit
@@ -241,7 +243,10 @@ func MemberDietToAPI(diet MemberDiet) gen.FoodMemberDiet {
 func IngredientRefsToAPI(refs []IngredientRef) []gen.FoodIngredientRef {
 	out := make([]gen.FoodIngredientRef, 0, len(refs))
 	for _, ref := range refs {
-		out = append(out, gen.FoodIngredientRef{Id: ref.ID, Name: ref.Name, Aisle: ref.Aisle})
+		out = append(out, gen.FoodIngredientRef{
+			Id: ref.ID, Name: ref.Name, Aisle: ref.Aisle,
+			DefaultUnit: ref.DefaultUnit, Suggestions: []gen.FoodIngredientSuggestion{},
+		})
 	}
 	return out
 }

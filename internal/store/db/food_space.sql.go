@@ -22,7 +22,7 @@ SET qty        = greatest(0, coalesce(qty, 0) + $4::double precision),
     updated_at = now()
 WHERE workspace_id = $1
   AND id = $2
-RETURNING id, workspace_id, ingredient_id, name, qty, unit, level, location, expires_on, purchase_id, updated_by, updated_at
+RETURNING id, workspace_id, ingredient_id, name, qty, unit, level, location, expires_on, purchase_id, updated_by, updated_at, unit_typed_at
 `
 
 type AdjustFoodPantryQtyParams struct {
@@ -55,6 +55,7 @@ func (q *Queries) AdjustFoodPantryQty(ctx context.Context, arg AdjustFoodPantryQ
 		&i.PurchaseID,
 		&i.UpdatedBy,
 		&i.UpdatedAt,
+		&i.UnitTypedAt,
 	)
 	return i, err
 }
@@ -93,8 +94,8 @@ func (q *Queries) AdjustFoodShoppingManualQty(ctx context.Context, arg AdjustFoo
 }
 
 const createFoodPantryItem = `-- name: CreateFoodPantryItem :execrows
-INSERT INTO food_pantry_items (id, workspace_id, ingredient_id, name, qty, unit, level, location, expires_on, updated_by)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+INSERT INTO food_pantry_items (id, workspace_id, ingredient_id, name, qty, unit, level, location, expires_on, updated_by, unit_typed_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, CASE WHEN $11::boolean THEN now() END)
 ON CONFLICT (id) DO NOTHING
 `
 
@@ -109,6 +110,7 @@ type CreateFoodPantryItemParams struct {
 	Location     string      `json:"location"`
 	ExpiresOn    pgtype.Date `json:"expires_on"`
 	UpdatedBy    pgtype.UUID `json:"updated_by"`
+	UnitTyped    bool        `json:"unit_typed"`
 }
 
 // The id comes from the client, so a retried creation finds the row it made.
@@ -124,6 +126,7 @@ func (q *Queries) CreateFoodPantryItem(ctx context.Context, arg CreateFoodPantry
 		arg.Location,
 		arg.ExpiresOn,
 		arg.UpdatedBy,
+		arg.UnitTyped,
 	)
 	if err != nil {
 		return 0, err
@@ -293,7 +296,7 @@ func (q *Queries) GetFoodOpKind(ctx context.Context, arg GetFoodOpKindParams) (s
 }
 
 const getFoodPantryItem = `-- name: GetFoodPantryItem :one
-SELECT id, workspace_id, ingredient_id, name, qty, unit, level, location, expires_on, purchase_id, updated_by, updated_at FROM food_pantry_items
+SELECT id, workspace_id, ingredient_id, name, qty, unit, level, location, expires_on, purchase_id, updated_by, updated_at, unit_typed_at FROM food_pantry_items
 WHERE workspace_id = $1
   AND id = $2
 `
@@ -319,6 +322,7 @@ func (q *Queries) GetFoodPantryItem(ctx context.Context, arg GetFoodPantryItemPa
 		&i.PurchaseID,
 		&i.UpdatedBy,
 		&i.UpdatedAt,
+		&i.UnitTypedAt,
 	)
 	return i, err
 }
@@ -633,7 +637,7 @@ SET name       = coalesce($4::text, name),
     updated_at = now()
 WHERE workspace_id = $1
   AND id = $2
-RETURNING id, workspace_id, ingredient_id, name, qty, unit, level, location, expires_on, purchase_id, updated_by, updated_at
+RETURNING id, workspace_id, ingredient_id, name, qty, unit, level, location, expires_on, purchase_id, updated_by, updated_at, unit_typed_at
 `
 
 type PatchFoodPantryItemParams struct {
@@ -666,6 +670,7 @@ func (q *Queries) PatchFoodPantryItem(ctx context.Context, arg PatchFoodPantryIt
 		&i.PurchaseID,
 		&i.UpdatedBy,
 		&i.UpdatedAt,
+		&i.UnitTypedAt,
 	)
 	return i, err
 }
@@ -749,7 +754,7 @@ SET level      = $3,
     updated_at = now()
 WHERE workspace_id = $1
   AND id = $2
-RETURNING id, workspace_id, ingredient_id, name, qty, unit, level, location, expires_on, purchase_id, updated_by, updated_at
+RETURNING id, workspace_id, ingredient_id, name, qty, unit, level, location, expires_on, purchase_id, updated_by, updated_at, unit_typed_at
 `
 
 type SetFoodPantryLevelParams struct {
@@ -781,6 +786,7 @@ func (q *Queries) SetFoodPantryLevel(ctx context.Context, arg SetFoodPantryLevel
 		&i.PurchaseID,
 		&i.UpdatedBy,
 		&i.UpdatedAt,
+		&i.UnitTypedAt,
 	)
 	return i, err
 }
@@ -795,7 +801,7 @@ SET qty        = $3,
     updated_at = now()
 WHERE workspace_id = $1
   AND id = $2
-RETURNING id, workspace_id, ingredient_id, name, qty, unit, level, location, expires_on, purchase_id, updated_by, updated_at
+RETURNING id, workspace_id, ingredient_id, name, qty, unit, level, location, expires_on, purchase_id, updated_by, updated_at, unit_typed_at
 `
 
 type SetFoodPantryQtyParams struct {
@@ -826,6 +832,7 @@ func (q *Queries) SetFoodPantryQty(ctx context.Context, arg SetFoodPantryQtyPara
 		&i.PurchaseID,
 		&i.UpdatedBy,
 		&i.UpdatedAt,
+		&i.UnitTypedAt,
 	)
 	return i, err
 }

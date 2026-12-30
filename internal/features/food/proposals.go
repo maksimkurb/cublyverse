@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/maksimkurb/cublyverse/internal/features/food/shopping"
+	"github.com/maksimkurb/cublyverse/internal/features/food/units"
 	"github.com/maksimkurb/cublyverse/internal/store"
 	"github.com/maksimkurb/cublyverse/internal/store/db"
 	"github.com/maksimkurb/cublyverse/internal/workspace"
@@ -663,6 +664,7 @@ func (s *Service) enrichProposalOps(ctx context.Context, userID, workspaceID str
 	shoppingLoaded := false
 	for i := range out {
 		op := &out[i]
+		s.fillBareUnit(ctx, wid, op)
 		if op.Name != nil && strings.TrimSpace(*op.Name) != "" {
 			continue
 		}
@@ -696,6 +698,44 @@ func (s *Service) enrichProposalOps(ctx context.Context, userID, workspaceID str
 		}
 	}
 	return out
+}
+
+// fillBareUnit gives a quantity without a unit («молоко 2») the product's
+// default unit, so the card the person confirms already says «2 л». A "Дома"
+// row counted in packs, cans and the like keeps its unit. Best effort: on a
+// failed read the operation stays as the agent wrote it.
+func (s *Service) fillBareUnit(ctx context.Context, wid pgtype.UUID, op *ProposalOp) {
+	if (op.Op != OpShopAdd && op.Op != OpShopSetQty && op.Op != OpPantryUpsert) || op.Qty == nil || opString(op.Unit) != "" {
+		return
+	}
+	var ing pgtype.UUID
+	if key, ok := strings.CutPrefix(opString(op.ProductKey), "ing:"); ok && op.Op == OpShopSetQty {
+		ing, _ = workspace.ParseID(key)
+	} else if id := opString(op.IngredientID); id != "" {
+		ing, _ = workspace.ParseID(id)
+	} else if id, ok, err := s.recognize(ctx, strings.TrimSpace(opString(op.Name))); err == nil && ok {
+		ing = id
+	}
+	if !ing.Valid {
+		return
+	}
+	if op.Op == OpPantryUpsert {
+		rows, err := s.st.Queries().ListFoodPantryItems(ctx, wid)
+		if err != nil {
+			return
+		}
+		for _, r := range rows {
+			if r.IngredientID == ing && r.Unit != nil && *r.Unit != "" && !units.IsBasic(*r.Unit) {
+				return
+			}
+		}
+	}
+	unit, err := s.bareUnit(ctx, wid, ing, op.Qty)
+	if err != nil {
+		slog.WarnContext(ctx, "food default unit failed", slog.String("error", err.Error()))
+		return
+	}
+	op.Unit = unit
 }
 
 // shoppingProductName resolves a product_key to its display name: the
@@ -1150,7 +1190,7 @@ func (s *Service) applyOpTx(ctx context.Context, q *db.Queries, wid, authorID, a
 				WorkspaceID: wid, ID: best.ID,
 				SetIngredient: true, IngredientID: ing,
 				SetQty: op.Qty != nil, Qty: op.Qty,
-				SetUnit: op.Unit != nil, Unit: unitPtrOrNil(op.Unit),
+				SetUnit: op.Unit != nil, Unit: unitPtrOrNil(op.Unit), UnitTyped: true,
 				SetExpires: expires.Valid, ExpiresOn: expires,
 				Level: &level, Location: &location, UpdatedBy: applierID,
 			}); err != nil {
@@ -1161,7 +1201,7 @@ func (s *Service) applyOpTx(ctx context.Context, q *db.Queries, wid, authorID, a
 		if _, err := q.CreateFoodPantryItem(ctx, db.CreateFoodPantryItemParams{
 			ID: newUUID(), WorkspaceID: wid, IngredientID: ing, Name: name,
 			Qty: op.Qty, Unit: unitPtrOrNil(op.Unit), Level: level, Location: location,
-			ExpiresOn: expires, UpdatedBy: applierID,
+			ExpiresOn: expires, UpdatedBy: applierID, UnitTyped: true,
 		}); err != nil {
 			return nil, nil, fmt.Errorf("create pantry item: %w", err)
 		}

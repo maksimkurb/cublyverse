@@ -71,9 +71,11 @@ ORDER BY m.exact DESC,
 LIMIT sqlc.arg(row_limit);
 
 -- name: ListFoodIngredientRefs :many
--- Names and aisles for a set of ingredient ids, any status: settings show the
--- name even when the reference row has since become a draft.
-SELECT id, name, aisle FROM food_ingredients
+-- Names, aisles and what the default unit derives from, for a set of
+-- ingredient ids, any status: settings show the name even when the reference
+-- row has since become a draft.
+SELECT id, name, aisle, piece_grams, ml_grams, unit_grams, spicy, suggest_qty, suggest_unit
+FROM food_ingredients
 WHERE id = ANY(sqlc.arg(ids)::uuid[]);
 
 -- name: SearchFoodRecipeTitles :many

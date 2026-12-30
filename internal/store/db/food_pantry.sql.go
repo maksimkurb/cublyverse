@@ -31,7 +31,8 @@ func (q *Queries) DeleteFoodPantryItem(ctx context.Context, arg DeleteFoodPantry
 }
 
 const foodIngredientsByIDs = `-- name: FoodIngredientsByIDs :many
-SELECT id, name, aisle, staple, status, default_shelf_days, piece_grams, ml_grams, unit_grams
+SELECT id, name, aisle, staple, status, default_shelf_days, piece_grams, ml_grams, unit_grams,
+       spicy, suggest_qty, suggest_unit
 FROM food_ingredients
 WHERE id = ANY($1::uuid[])
 `
@@ -46,6 +47,9 @@ type FoodIngredientsByIDsRow struct {
 	PieceGrams       *float64    `json:"piece_grams"`
 	MlGrams          *float64    `json:"ml_grams"`
 	UnitGrams        []byte      `json:"unit_grams"`
+	Spicy            bool        `json:"spicy"`
+	SuggestQty       *float64    `json:"suggest_qty"`
+	SuggestUnit      *string     `json:"suggest_unit"`
 }
 
 // What the pantry and the "at home" check need to know about ingredients.
@@ -68,6 +72,9 @@ func (q *Queries) FoodIngredientsByIDs(ctx context.Context, ids []pgtype.UUID) (
 			&i.PieceGrams,
 			&i.MlGrams,
 			&i.UnitGrams,
+			&i.Spicy,
+			&i.SuggestQty,
+			&i.SuggestUnit,
 		); err != nil {
 			return nil, err
 		}
@@ -182,8 +189,74 @@ func (q *Queries) FoodVisibleRecipeServings(ctx context.Context, arg FoodVisible
 	return items, nil
 }
 
+const listFoodHouseholdUnits = `-- name: ListFoodHouseholdUnits :many
+SELECT DISTINCT ON (u.ingredient_id) u.ingredient_id::uuid AS ingredient_id, u.unit::text AS unit
+FROM (
+    SELECT m.ingredient_id, m.unit, m.created_at AS used_at
+    FROM food_shopping_manual m
+    WHERE m.workspace_id = $1
+      AND m.ingredient_id = ANY($2::uuid[])
+      AND m.origin <> 'recipe'
+      AND m.unit IN ('kg', 'g', 'l', 'ml', 'pcs')
+    UNION ALL
+    SELECT p.ingredient_id, p.unit, p.unit_typed_at
+    FROM food_pantry_items p
+    WHERE p.workspace_id = $1
+      AND p.ingredient_id = ANY($2::uuid[])
+      AND p.unit_typed_at IS NOT NULL
+      AND p.unit IN ('kg', 'g', 'l', 'ml', 'pcs')
+    UNION ALL
+    SELECT i.id, o.unit, o.updated_at
+    FROM food_ingredients i
+    JOIN food_shopping_overrides o ON o.product_key = 'ing:' || i.id::text
+    WHERE o.workspace_id = $1
+      AND i.id = ANY($2::uuid[])
+      AND o.unit IN ('kg', 'g', 'l', 'ml', 'pcs')
+      -- An edit of a recipe row carries the unit the server computed.
+      AND NOT EXISTS (
+          SELECT 1 FROM food_shopping_manual r
+          WHERE r.workspace_id = o.workspace_id AND r.ingredient_id = i.id AND r.origin = 'recipe')
+) u
+ORDER BY u.ingredient_id, u.used_at DESC
+`
+
+type ListFoodHouseholdUnitsParams struct {
+	WorkspaceID pgtype.UUID   `json:"workspace_id"`
+	Ids         []pgtype.UUID `json:"ids"`
+}
+
+type ListFoodHouseholdUnitsRow struct {
+	IngredientID pgtype.UUID `json:"ingredient_id"`
+	Unit         string      `json:"unit"`
+}
+
+// The unit this household last chose for each of the products, among the five
+// default units: a hand-added line of the list, a quantity edit of a row, or a
+// "Дома" row whose unit a person gave. Units the server computed (recipe lines
+// in grams, receipts, conversions on a purchase) are not a habit and never
+// count.
+func (q *Queries) ListFoodHouseholdUnits(ctx context.Context, arg ListFoodHouseholdUnitsParams) ([]ListFoodHouseholdUnitsRow, error) {
+	rows, err := q.db.Query(ctx, listFoodHouseholdUnits, arg.WorkspaceID, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListFoodHouseholdUnitsRow{}
+	for rows.Next() {
+		var i ListFoodHouseholdUnitsRow
+		if err := rows.Scan(&i.IngredientID, &i.Unit); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listFoodPantryItems = `-- name: ListFoodPantryItems :many
-SELECT id, workspace_id, ingredient_id, name, qty, unit, level, location, expires_on, purchase_id, updated_by, updated_at FROM food_pantry_items
+SELECT id, workspace_id, ingredient_id, name, qty, unit, level, location, expires_on, purchase_id, updated_by, updated_at, unit_typed_at FROM food_pantry_items
 WHERE workspace_id = $1
 ORDER BY location, lower(name), id
 `
@@ -210,6 +283,7 @@ func (q *Queries) ListFoodPantryItems(ctx context.Context, workspaceID pgtype.UU
 			&i.PurchaseID,
 			&i.UpdatedBy,
 			&i.UpdatedAt,
+			&i.UnitTypedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -222,7 +296,7 @@ func (q *Queries) ListFoodPantryItems(ctx context.Context, workspaceID pgtype.UU
 }
 
 const listFoodPantryItemsForUpdate = `-- name: ListFoodPantryItemsForUpdate :many
-SELECT id, workspace_id, ingredient_id, name, qty, unit, level, location, expires_on, purchase_id, updated_by, updated_at FROM food_pantry_items
+SELECT id, workspace_id, ingredient_id, name, qty, unit, level, location, expires_on, purchase_id, updated_by, updated_at, unit_typed_at FROM food_pantry_items
 WHERE workspace_id = $1
   AND id = ANY($2::uuid[])
 FOR UPDATE
@@ -257,6 +331,7 @@ func (q *Queries) ListFoodPantryItemsForUpdate(ctx context.Context, arg ListFood
 			&i.PurchaseID,
 			&i.UpdatedBy,
 			&i.UpdatedAt,
+			&i.UnitTypedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -274,18 +349,22 @@ SET name          = coalesce($1::text, name),
     ingredient_id = CASE WHEN $2::boolean THEN $3::uuid ELSE ingredient_id END,
     qty           = CASE WHEN $4::boolean THEN $5::double precision ELSE qty END,
     unit          = CASE WHEN $6::boolean THEN $7::text ELSE unit END,
-    expires_on    = CASE WHEN $8::boolean THEN $9::date ELSE expires_on END,
-    location      = coalesce($10::text, location),
+    unit_typed_at = CASE
+                      WHEN $6::boolean AND $8::boolean
+                           AND $7::text IS DISTINCT FROM unit THEN now()
+                      ELSE unit_typed_at END,
+    expires_on    = CASE WHEN $9::boolean THEN $10::date ELSE expires_on END,
+    location      = coalesce($11::text, location),
     level         = CASE
                       WHEN $4::boolean AND $5::double precision = 0 THEN 'out'
-                      WHEN $11::text IS NOT NULL THEN $11::text
+                      WHEN $12::text IS NOT NULL THEN $12::text
                       WHEN $4::boolean AND $5::double precision > 0 AND level = 'out' THEN 'have'
                       ELSE level END,
-    updated_by    = $12::uuid,
+    updated_by    = $13::uuid,
     updated_at    = now()
-WHERE workspace_id = $13
-  AND id = $14
-RETURNING id, workspace_id, ingredient_id, name, qty, unit, level, location, expires_on, purchase_id, updated_by, updated_at
+WHERE workspace_id = $14
+  AND id = $15
+RETURNING id, workspace_id, ingredient_id, name, qty, unit, level, location, expires_on, purchase_id, updated_by, updated_at, unit_typed_at
 `
 
 type UpdateFoodPantryItemParams struct {
@@ -296,6 +375,7 @@ type UpdateFoodPantryItemParams struct {
 	Qty           *float64    `json:"qty"`
 	SetUnit       bool        `json:"set_unit"`
 	Unit          *string     `json:"unit"`
+	UnitTyped     bool        `json:"unit_typed"`
 	SetExpires    bool        `json:"set_expires"`
 	ExpiresOn     pgtype.Date `json:"expires_on"`
 	Location      *string     `json:"location"`
@@ -317,6 +397,7 @@ func (q *Queries) UpdateFoodPantryItem(ctx context.Context, arg UpdateFoodPantry
 		arg.Qty,
 		arg.SetUnit,
 		arg.Unit,
+		arg.UnitTyped,
 		arg.SetExpires,
 		arg.ExpiresOn,
 		arg.Location,
@@ -339,6 +420,7 @@ func (q *Queries) UpdateFoodPantryItem(ctx context.Context, arg UpdateFoodPantry
 		&i.PurchaseID,
 		&i.UpdatedBy,
 		&i.UpdatedAt,
+		&i.UnitTypedAt,
 	)
 	return i, err
 }

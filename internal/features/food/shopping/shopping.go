@@ -53,6 +53,9 @@ type Product struct {
 	PieceGrams float64
 	MlGrams    float64
 	UnitGrams  map[string]float64
+	// KeepPieces keeps a row written in pieces only («яйца 10») in pieces
+	// instead of its weight.
+	KeepPieces bool
 }
 
 // Dish is one recipe that needs products.
@@ -386,7 +389,7 @@ func Build(entries []Entry, pantry map[string][]PantryRow, products map[string]P
 		// units and mixed convertible units still sum in grams.
 		var gramsTotal float64
 		hasG := false
-		if len(byUnit) > 1 || (len(byUnit) == 1 && !keepsOwnUnit(byUnitKey(byUnit))) {
+		if len(byUnit) > 1 || (len(byUnit) == 1 && !keepsOwnUnit(byUnitKey(byUnit)) && !(p.KeepPieces && byUnitKey(byUnit) == "pcs")) {
 			rest := map[string]float64{}
 			for u, q := range byUnit {
 				if g, ok := grams(p, q, u); ok {

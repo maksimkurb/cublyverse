@@ -312,18 +312,19 @@ type FoodPantryBatch struct {
 }
 
 type FoodPantryItem struct {
-	ID           pgtype.UUID `json:"id"`
-	WorkspaceID  pgtype.UUID `json:"workspace_id"`
-	IngredientID pgtype.UUID `json:"ingredient_id"`
-	Name         string      `json:"name"`
-	Qty          *float64    `json:"qty"`
-	Unit         *string     `json:"unit"`
-	Level        string      `json:"level"`
-	Location     string      `json:"location"`
-	ExpiresOn    pgtype.Date `json:"expires_on"`
-	PurchaseID   pgtype.UUID `json:"purchase_id"`
-	UpdatedBy    pgtype.UUID `json:"updated_by"`
-	UpdatedAt    time.Time   `json:"updated_at"`
+	ID           pgtype.UUID        `json:"id"`
+	WorkspaceID  pgtype.UUID        `json:"workspace_id"`
+	IngredientID pgtype.UUID        `json:"ingredient_id"`
+	Name         string             `json:"name"`
+	Qty          *float64           `json:"qty"`
+	Unit         *string            `json:"unit"`
+	Level        string             `json:"level"`
+	Location     string             `json:"location"`
+	ExpiresOn    pgtype.Date        `json:"expires_on"`
+	PurchaseID   pgtype.UUID        `json:"purchase_id"`
+	UpdatedBy    pgtype.UUID        `json:"updated_by"`
+	UpdatedAt    time.Time          `json:"updated_at"`
+	UnitTypedAt  pgtype.Timestamptz `json:"unit_typed_at"`
 }
 
 type FoodPlanComment struct {

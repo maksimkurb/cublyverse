@@ -488,7 +488,7 @@ func (s *Service) ApplyReceiptItems(ctx context.Context, userID, workspaceID str
 			row := rows[rowIndex]
 			mergedQty, mergedUnit := mergeReceiptQuantity(row, p.qty, p.unit, p.in)
 			update := PantryUpdate{
-				OpID: uuid.NewString(), Qty: mergedQty, Level: ptrString(LevelHave),
+				OpID: uuid.NewString(), Qty: mergedQty, Level: ptrString(LevelHave), AutoUnit: true,
 			}
 			if mergedUnit != "" || row.Unit != nil {
 				update.Unit = &mergedUnit
@@ -515,7 +515,7 @@ func (s *Service) ApplyReceiptItems(ctx context.Context, userID, workspaceID str
 		}
 		added, err := s.AddPantryItem(ctx, userID, workspaceID, PantryInput{
 			ID: uuid.NewString(), IngredientID: workspace.FormatID(p.in.ID), Name: p.in.Name,
-			Qty: qty, Unit: p.unit, Level: LevelHave,
+			Qty: qty, Unit: p.unit, Level: LevelHave, AutoUnit: true,
 		})
 		if err != nil {
 			return ReceiptApplyResult{}, err

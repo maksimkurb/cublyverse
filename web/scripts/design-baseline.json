@@ -93,27 +93,27 @@
 
   "features/food/timers.tsx D7": 0,
 
-  "features/health/AboutPanel.tsx D7": 1,
+  "features/health/AboutPanel.tsx D7": 0,
 
-  "features/health/HealthChart.tsx D7": 5,
+  "features/health/HealthChart.tsx D7": 0,
 
-  "features/health/HealthScreen.tsx D7": 2,
+  "features/health/HealthScreen.tsx D7": 0,
 
-  "features/health/HistoryPanel.tsx D7": 2,
+  "features/health/HistoryPanel.tsx D7": 0,
 
-  "features/health/ShareDialog.tsx D7": 1,
+  "features/health/ShareDialog.tsx D7": 0,
 
-  "features/health/TodayPanel.tsx D7": 1,
+  "features/health/TodayPanel.tsx D7": 0,
 
-  "features/health/health.css D1": 55,
+  "features/health/health.css D1": 0,
 
-  "features/health/health.css D2": 6,
+  "features/health/health.css D2": 0,
 
-  "features/health/health.css D3": 21,
+  "features/health/health.css D3": 0,
 
-  "features/health/health.css D4": 1,
+  "features/health/health.css D4": 0,
 
-  "features/health/health.css D5": 10,
+  "features/health/health.css D5": 0,
 
   "features/reminders/ReminderForm.tsx D7": 0,
 
@@ -133,25 +133,25 @@
 
   "features/reminders/reminders.css D5": 0,
 
-  "features/tokens/ConnectionsSection.tsx D7": 5,
+  "features/tokens/ConnectionsSection.tsx D7": 0,
 
-  "features/tokens/TokensSection.tsx D7": 5,
+  "features/tokens/TokensSection.tsx D7": 0,
 
-  "features/workspaces/SpaceBar.tsx D7": 9,
+  "features/workspaces/SpaceBar.tsx D7": 0,
 
-  "features/workspaces/SpaceMembers.tsx D7": 10,
+  "features/workspaces/SpaceMembers.tsx D7": 0,
 
-  "profile/profile.css D1": 4,
+  "profile/profile.css D1": 0,
 
-  "profile/profile.css D2": 1,
+  "profile/profile.css D2": 0,
 
-  "profile/profile.css D3": 3,
+  "profile/profile.css D3": 0,
 
-  "profile/profile.css D5": 1,
+  "profile/profile.css D5": 0,
 
-  "styles.css D2": 46,
+  "styles.css D2": 42,
 
-  "styles.css D3": 87,
+  "styles.css D3": 75,
 
   "ui/AppShell.css D2": 3,
 

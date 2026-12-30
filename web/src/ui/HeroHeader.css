@@ -291,6 +291,11 @@ html[data-theme="dark"] .kb-above .cv-section-tabs .cv-segmented {
   padding: var(--sheet-top) var(--sheet-side) 8px;
 }
 
+/* A nested block adds no second gutter. */
+.kb-stack > .kb-stack {
+  padding: 0;
+}
+
 .kb-stack:empty {
   display: none;
 }

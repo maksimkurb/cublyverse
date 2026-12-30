@@ -38,9 +38,9 @@ export default function HealthScreen() {
             {query.isError ? (
               <Notice tone="error">
                 <span>Не удалось загрузить дневник: {describeApiError(query.error)}</span>
-                <Button size="s" onClick={() => void query.refetch()}>
+                <button type="button" className="kb-link" onClick={() => void query.refetch()}>
                   Повторить
-                </Button>
+                </button>
               </Notice>
             ) : (
               <Skeleton rows={4} />
@@ -73,19 +73,22 @@ function DiaryButton({ diaries, current }: { diaries: HealthDiary[]; current: He
   const [open, setOpen] = useState(false);
   return (
     <>
-      <Button size="s" className="space-button" aria-label={`${diaryName(current)}. Переключить дневник`} onClick={() => setOpen(true)}>
+      <Button className="space-button" aria-label={`${diaryName(current)}. Переключить дневник`} onClick={() => setOpen(true)}>
         <IconEye />
         <span className="space-button__name">{current.mine ? "Мой" : diaryName(current)}</span>
         <span aria-hidden="true">▾</span>
       </Button>
       {open && (
         <Sheet title="Чей дневник" onClose={() => setOpen(false)}>
-          <ul className="health-people" aria-label="Дневники">
+          <ul className="kb-rows" aria-label="Дневники">
             {diaries.map((diary) => (
-              <li key={diary.owner_id}>
+              <li className="kb-row" key={diary.owner_id}>
+                <span className="kb-row__lead">
+                  <img src={diary.avatar_url} alt="" loading="lazy" />
+                </span>
                 <button
                   type="button"
-                  className="health-person"
+                  className="kb-row__main"
                   aria-pressed={diary.owner_id === current.owner_id}
                   onClick={() => {
                     host.haptic("selection");
@@ -93,13 +96,14 @@ function DiaryButton({ diaries, current }: { diaries: HealthDiary[]; current: He
                     setOpen(false);
                   }}
                 >
-                  <img className="avatar" src={diary.avatar_url} alt="" loading="lazy" />
-                  <span className="health-person__text">
-                    <span>{diaryName(diary)}</span>
-                    {!diary.mine && <small>Только просмотр</small>}
-                  </span>
-                  {diary.owner_id === current.owner_id && <IconCheck />}
+                  <span className="kb-row__title">{diaryName(diary)}</span>
+                  {!diary.mine && <span className="kb-row__sub">Только просмотр</span>}
                 </button>
+                {diary.owner_id === current.owner_id && (
+                  <span className="kb-row__value">
+                    <IconCheck />
+                  </span>
+                )}
               </li>
             ))}
           </ul>

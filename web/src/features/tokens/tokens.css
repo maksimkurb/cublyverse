@@ -1,0 +1,23 @@
+/* Tokens and connections: what is only here. */
+
+.token-scopes {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.reveal {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  padding: var(--sp-3);
+  border-radius: var(--r-m);
+  background: var(--kb-soft);
+  font-size: var(--fs-s);
+}
+
+.reveal__value {
+  border: 1px solid var(--kb-line);
+  background: var(--kb-bg);
+  user-select: all;
+}

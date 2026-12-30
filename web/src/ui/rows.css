@@ -56,6 +56,10 @@
   padding-block: 6px;
 }
 
+label.kb-row {
+  cursor: pointer;
+}
+
 /* ---------- Lead ---------- */
 
 /* The column is as wide as what stands in it: a box, an icon or a ring take

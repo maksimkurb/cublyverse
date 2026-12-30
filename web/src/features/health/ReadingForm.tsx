@@ -1,9 +1,9 @@
-import { useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useId, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 
 import type { HealthKind, HealthReading, HealthReadingInput } from "../../api/client";
 import { describeApiError } from "../../api/errors";
 import { useHost } from "../../host/HostContext";
-import { Button, Notice, Sheet, TextField } from "../../ui/controls";
+import { Button, Chips, Notice, Sheet, TextField } from "../../ui/controls";
 import { useMedia, WIDE_QUERY } from "../../ui/media";
 import { pushToast } from "../../ui/toasts";
 import { useHealthMutations } from "./data";
@@ -17,6 +17,7 @@ export function ReadingForm({
   autoFocus = false,
   onSubmit,
   onChange,
+  frame,
 }: {
   initial: Values;
   submitLabel: string;
@@ -24,7 +25,10 @@ export function ReadingForm({
   /** Saves the reading; a rejection is shown and the values stay. */
   onSubmit: (input: HealthReadingInput) => Promise<void>;
   onChange?: () => void;
+  /** Puts the button into the footer of a window instead of under the fields. */
+  frame?: (form: ReactNode, button: ReactNode) => ReactNode;
 }) {
+  const id = useId();
   const host = useHost();
   const form = useRef<HTMLFormElement>(null);
   const [values, setValues] = useState(initial);
@@ -76,8 +80,13 @@ export function ReadingForm({
   // A zero cannot be taken for a value that is already typed, unlike a sample one.
   const number = { inputMode: "numeric", autoComplete: "off", maxLength: 3, placeholder: "0" } as const;
   const decimal = { inputMode: "decimal", autoComplete: "off", maxLength: 6, placeholder: "0" } as const;
-  return (
-    <form ref={form} className="health-form" onSubmit={submit} noValidate>
+  const button = (
+    <Button type="submit" form={id} variant="primary" big block loading={busy}>
+      {submitLabel}
+    </Button>
+  );
+  const fields = (
+    <form id={id} ref={form} className="health-form" onSubmit={submit} noValidate>
       {values.kind === "pressure" && (
         <div className="health-form__row">
           <TextField
@@ -116,14 +125,12 @@ export function ReadingForm({
             onChange={(event) => change({ glucose: event.target.value })}
             {...decimal}
           />
-          <fieldset className="health-when">
-            <legend>Когда измеряли</legend>
-            {GLUCOSE_WHEN.map((option) => (
-              <button type="button" key={option.value} aria-pressed={values.when === option.value} onClick={() => change({ when: option.value })}>
-                {option.label}
-              </button>
-            ))}
-          </fieldset>
+          <div className="cv-field">
+            <span className="cv-field__label" aria-hidden="true">
+              Когда измеряли
+            </span>
+            <Chips label="Когда измеряли" wrap value={values.when} options={GLUCOSE_WHEN} onChange={(when) => change({ when })} />
+          </div>
         </>
       )}
       {values.kind === "weight" && (
@@ -160,11 +167,10 @@ export function ReadingForm({
         onChange={(event) => change({ note: event.target.value })}
       />
       {error && <Notice tone="error">{error}</Notice>}
-      <Button type="submit" variant="primary" block loading={busy}>
-        {submitLabel}
-      </Button>
+      {!frame && button}
     </form>
   );
+  return frame ? frame(fields, button) : fields;
 }
 
 /** The entry of «Сегодня»: empties itself after a success and answers with the assessment. */
@@ -213,16 +219,19 @@ export function EditReading({ reading, onClose }: { reading: HealthReading; onCl
   const host = useHost();
   const { update } = useHealthMutations();
   return (
-    <Sheet title="Изменить замер" swipeGuard="draft" onClose={onClose}>
-      <ReadingForm
-        initial={formOf(reading)}
-        submitLabel="Сохранить"
-        onSubmit={async (input) => {
-          await update.mutateAsync({ params: { path: { id: reading.id } }, body: input });
-          host.haptic("success");
-          onClose();
-        }}
-      />
-    </Sheet>
+    <ReadingForm
+      initial={formOf(reading)}
+      submitLabel="Сохранить"
+      onSubmit={async (input) => {
+        await update.mutateAsync({ params: { path: { id: reading.id } }, body: input });
+        host.haptic("success");
+        onClose();
+      }}
+      frame={(form, button) => (
+        <Sheet title="Изменить замер" swipeGuard="draft" onClose={onClose} footer={button}>
+          {form}
+        </Sheet>
+      )}
+    />
   );
 }

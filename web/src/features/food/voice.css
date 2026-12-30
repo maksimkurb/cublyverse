@@ -1,0 +1,320 @@
+/* The voice window (VoiceSheet): full height, a central orb, the thread and the
+ * big microphone. */
+
+.cv-sheet--voice { /* design-ok: a full-screen window, not the usual sheet */
+  box-sizing: border-box;
+  height: 100dvh;
+  max-height: 100dvh;
+  padding-top: var(--safe-top);
+  border-top: none;
+  border-radius: 0;
+}
+
+/* It slides a short way only, and has no handle. */
+.cv-sheet--voice::before { /* design-ok: no grab handle on a full screen */
+  display: none; /* design-ok: no grab handle on a full screen */
+}
+
+.cv-sheet--voice[data-starting-style],
+.cv-sheet--voice[data-ending-style] { /* design-ok: a full screen slides a short way */
+  transform: translateY(16px); /* design-ok: a full screen slides a short way */
+}
+
+.cv-sheet--voice .cv-sheet__body { /* design-ok: the thread scrolls inside, the controls sit at the bottom */
+  display: flex; /* design-ok: the thread scrolls inside */
+  flex: 1;
+  flex-direction: column; /* design-ok: the thread scrolls inside */
+  min-height: 0; /* design-ok: the thread scrolls inside */
+  padding-bottom: calc(var(--sp-3) + var(--safe-bottom)); /* design-ok: the controls sit at the bottom */
+  overflow: hidden; /* design-ok: the thread scrolls inside */
+}
+
+@media (min-width: 640px) {
+  .cv-sheet--voice { /* design-ok: a full-height column on a wide screen */
+    top: 0;
+    left: 50%;
+    width: min(560px, 100vw); /* design-ok: a full-height column on a wide screen */
+    height: 100dvh;
+    max-height: 100dvh;
+    border-top: none; /* design-ok: full height */
+    border-right: var(--border); /* design-ok: full height */
+    border-left: var(--border); /* design-ok: full height */
+    border-radius: 0;
+    transform: translateX(-50%); /* design-ok: full height */
+  }
+
+  .cv-sheet--voice[data-starting-style], /* design-ok: a full screen slides a short way */
+  .cv-sheet--voice[data-ending-style] {
+    transform: translateX(-50%) translateY(16px); /* design-ok: a full screen slides a short way */
+  }
+}
+
+.food-voice {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.food-voice__orb-area {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 180px;
+  padding-top: var(--sp-1);
+}
+
+.food-voice__orb {
+  position: relative;
+  width: 104px;
+  height: 104px;
+  border: var(--border);
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, color-mix(in srgb, var(--accent) 55%, white), var(--accent) 72%);
+  transition: transform 90ms ease-out;
+}
+
+.food-voice__orb-ring {
+  position: absolute;
+  inset: -10px;
+  border: 2px solid var(--accent);
+  border-radius: 50%;
+  opacity: 0;
+}
+
+.food-voice__orb--listening .food-voice__orb-ring {
+  animation: food-voice-ring 1.8s ease-out infinite;
+}
+
+.food-voice__orb--listening .food-voice__orb-ring--2 {
+  animation-delay: 0.9s;
+}
+
+@keyframes food-voice-ring {
+  0% {
+    opacity: 0.55;
+    transform: scale(0.92);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.25);
+  }
+}
+
+.food-voice__orb--thinking {
+  animation: food-voice-spin 2.6s linear infinite;
+  filter: saturate(0.75);
+}
+
+@keyframes food-voice-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.food-voice__orb--answering {
+  animation: food-voice-answer 1.6s ease-in-out infinite;
+}
+
+@keyframes food-voice-answer {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.06);
+  }
+}
+
+.food-voice__orb-label {
+  margin: var(--sp-3) 0 0;
+  font-family: var(--font-display);
+  font-size: var(--fs-l);
+  font-weight: 700;
+}
+
+.food-voice__timer {
+  margin: var(--sp-1) 0 0;
+  color: var(--kb-muted);
+  font-size: var(--fs-s);
+  font-variant-numeric: tabular-nums;
+}
+
+.food-voice__thread {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--sp-3);
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--sp-1) 0 var(--sp-2);
+}
+
+.food-voice__turn {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+/* Cards keep their own height in the scrolling thread. */
+.food-voice__turn > * {
+  flex: none;
+}
+
+.food-voice__bubble {
+  max-width: 85%;
+  margin: 0;
+  padding: var(--sp-2) var(--sp-3);
+  border-radius: var(--r-m);
+  background: var(--kb-fill);
+  font-size: var(--fs-m);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.food-voice__bubble--user {
+  align-self: flex-end;
+  background: var(--accent);
+  color: var(--accent-text);
+}
+
+.food-voice__bubble--assistant {
+  align-self: flex-start;
+}
+
+.food-voice__bubble--live::after {
+  content: "▍";
+  animation: food-voice-cursor 1s steps(1) infinite;
+}
+
+@keyframes food-voice-cursor {
+  50% {
+    opacity: 0;
+  }
+}
+
+.food-voice__reasoning {
+  align-self: flex-start;
+  max-width: 85%;
+  color: var(--kb-muted);
+  font-size: var(--fs-s);
+}
+
+.food-voice__reasoning summary {
+  cursor: pointer;
+}
+
+.food-voice__reasoning p {
+  margin: var(--sp-1) 0 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+/* Live agent activity. */
+.food-voice__feed {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  max-height: 180px;
+  margin: 0;
+  padding: var(--sp-2) var(--sp-3);
+  overflow-y: auto;
+  border: 1px solid var(--kb-line);
+  border-radius: var(--r-m);
+  list-style: none;
+  font-size: var(--fs-s);
+}
+
+.food-voice__feed-tool {
+  overflow-wrap: anywhere;
+}
+
+.food-voice__qty {
+  padding: 0 var(--sp-3) var(--sp-2);
+}
+
+.food-voice__textform {
+  display: flex;
+  flex: none;
+  gap: var(--sp-2);
+  align-items: center;
+  padding-top: var(--sp-2);
+}
+
+.food-voice__textinput {
+  flex: 1;
+  min-width: 0;
+}
+
+.food-voice__error {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--sp-2);
+  padding-top: var(--sp-2);
+}
+
+.food-voice__controls {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-3);
+  padding-top: var(--sp-3);
+}
+
+.food-voice__big-mic {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--accent-text);
+}
+
+.food-voice__big-mic:disabled {
+  opacity: 0.45;
+}
+
+.food-voice__big-mic--listening {
+  background: var(--danger);
+  color: white;
+  animation: food-voice-answer 1.2s ease-in-out infinite;
+}
+
+.food-voice__big-mic--working,
+.food-voice__big-mic--thinking,
+.food-voice__big-mic--answering {
+  border-radius: var(--r-l);
+  background: var(--kb-fill);
+  color: var(--kb-ink);
+}
+
+.food-voice__stop-square {
+  width: 22px;
+  height: 22px;
+  border-radius: var(--r-s);
+  background: currentColor;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .food-voice__orb--thinking,
+  .food-voice__orb--answering,
+  .food-voice__orb--listening .food-voice__orb-ring,
+  .food-voice__big-mic--listening,
+  .food-voice__bubble--live::after {
+    animation: none;
+  }
+
+  .food-voice__orb {
+    transition: none;
+  }
+}

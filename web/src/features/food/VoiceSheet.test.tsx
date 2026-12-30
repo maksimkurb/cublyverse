@@ -301,10 +301,10 @@ describe("VoiceSheet over LiveKit", () => {
     expect(screen.getByText("смотрю список покупок")).toBeInTheDocument();
     expect(screen.getByText("Предлагаю изменения ✓")).toBeInTheDocument();
     expect(screen.queryByText(/food_propose/)).not.toBeInTheDocument();
-    expect(document.querySelector(".food-step__qty")?.textContent).toContain("2");
+    expect(document.querySelector(".cv-stepper__value")?.textContent).toContain("2");
 
     fireEvent.click(screen.getByRole("button", { name: "Увеличить: молоко" }));
-    expect(document.querySelector(".food-step__qty")?.textContent).toContain("3");
+    expect(document.querySelector(".cv-stepper__value")?.textContent).toContain("3");
 
     expect(screen.getByRole("region", { name: "Добавить в покупки?" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Добавить" }));

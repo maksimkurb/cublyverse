@@ -105,6 +105,9 @@ export function streamProposal(): FoodProposal {
     apply_until: "2026-12-16T10:00:00Z",
     purge_at: "2027-01-13T10:00:00Z",
     updated_at: "2026-12-14T10:00:00Z",
+    can_undo: false,
+    undo_restored: 0,
+    undo_skipped: [],
   };
 }
 

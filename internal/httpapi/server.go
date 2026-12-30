@@ -216,6 +216,7 @@ type FoodService interface {
 	RejectProposal(ctx context.Context, userID, workspaceID, proposalID string) (food.Proposal, error)
 	ApplyPersonalProposal(ctx context.Context, userID, workspaceID, proposalID string, skipMemories []int) (food.Proposal, error)
 	DropPersonalProposal(ctx context.Context, userID, workspaceID, proposalID string) (food.Proposal, error)
+	UndoProposal(ctx context.Context, userID, workspaceID, proposalID string) (food.Proposal, error)
 	// Voice request (F9-3): audio or a corrected transcript becomes a
 	// pending proposal of the speaker (or a bare reply when the agent
 	// changes nothing). Failures that the client shows arrive as

@@ -188,9 +188,12 @@ function makeShopProposal(): FoodProposal {
     personal_status: "none",
     error: { code: "", op_index: null, reason: "" },
     created_at: "2026-12-14T10:00:00Z",
-    apply_until: "2026-12-16T10:00:00Z",
+    apply_until: "2099-12-16T10:00:00Z",
     purge_at: "2027-01-13T10:00:00Z",
     updated_at: "2026-12-14T10:00:00Z",
+    can_undo: false,
+    undo_restored: 0,
+    undo_skipped: [],
   } as FoodProposal;
 }
 
@@ -303,7 +306,8 @@ describe("VoiceSheet over LiveKit", () => {
     fireEvent.click(screen.getByRole("button", { name: "Увеличить: молоко" }));
     expect(document.querySelector(".food-step__qty")?.textContent).toContain("3");
 
-    fireEvent.click(screen.getByRole("button", { name: "Принять всё" }));
+    expect(screen.getByRole("region", { name: "Добавить в покупки?" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Добавить" }));
     await waitFor(() => {
       const accept = published(room).find((m) => m.type === "accept");
       expect(accept).toBeTruthy();
@@ -313,7 +317,9 @@ describe("VoiceSheet over LiveKit", () => {
       expect(publishedTopics(room)).toContain("cublyverse.food.voice.client");
     });
     emitServer(room, { type: "CUSTOM", name: "proposal_resolved", value: { proposal_id: "p-9", status: "applied" } });
-    await waitFor(() => expect(screen.queryByRole("button", { name: "Принять всё" })).not.toBeInTheDocument());
+    // The card stays and says what was done.
+    expect(await screen.findByRole("region", { name: "Добавлено в покупки" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Добавить" })).not.toBeInTheDocument();
   });
 
   it("sends initialText as the first turn once connected without enabling the mic", async () => {

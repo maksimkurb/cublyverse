@@ -5858,7 +5858,7 @@ Propose a new menu for a whole day of the plan: dishes are picked again and a pe
       "type": "integer"
     },
     "personal_status": {
-      "description": "личная часть: none, pending, applied или dropped",
+      "description": "личная часть: none, pending, applied, dropped или undone",
       "type": "string"
     },
     "status": {
@@ -6734,7 +6734,7 @@ Settings of the food space and preferences of its members: allergies, foods they
 
 Propose changes
 
-Create a proposal of operations: meal plan, shopping list, food at home, ratings and notes. Applies nothing: the proposal waits for the approval of the person in the app. An operation on a foreign space or a missing row, or an unsafe recipe, rejects the whole proposal.
+Create a proposal of operations: meal plan, shopping list, food at home, ratings and notes. Applies nothing: the proposal waits for the approval of the person in the app, so do not tell them it is done. An operation on a foreign space or a missing row, or an unsafe recipe, rejects the whole proposal.
 
 **Доступ:** изменяет. Каждый вызов создаёт новое состояние.
 
@@ -6967,7 +6967,7 @@ Create a proposal of operations: meal plan, shopping list, food at home, ratings
       "type": "integer"
     },
     "personal_status": {
-      "description": "личная часть: none, pending, applied или dropped",
+      "description": "личная часть: none, pending, applied, dropped или undone",
       "type": "string"
     },
     "status": {

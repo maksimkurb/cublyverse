@@ -6443,6 +6443,54 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
 
+  /workspaces/{id}/food/proposals/{pid}/undo:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+      - name: pid
+        in: path
+        required: true
+        description: Id of the proposal.
+        schema:
+          type: string
+    post:
+      operationId: undoFoodProposal
+      tags:
+        - food
+      summary: Undo an applied proposal
+      description: |
+        Puts back what applying the proposal changed, in one transaction. Any
+        member may revert the shared part; memories and feedback are reverted
+        only when their author calls. A row changed since the apply is left
+        alone and named in `undo_skipped`, as the undo of a pantry update
+        does. A second call changes nothing. `409` `undo_unavailable` means
+        there is nothing to put back (for one, a proposal applied before
+        changes were recorded). Session only: a personal access token gets
+        `403`.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      responses:
+        "200":
+          description: The proposal after the undo.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FoodProposal"
+        "400":
+          description: The proposal was never applied.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
   /workspaces/{id}/food/proposals/{pid}/apply-personal:
     parameters:
       - $ref: "#/components/parameters/WorkspaceID"
@@ -11299,6 +11347,9 @@ components:
         - apply_until
         - purge_at
         - updated_at
+        - can_undo
+        - undo_restored
+        - undo_skipped
       properties:
         id:
           type: string
@@ -11338,10 +11389,10 @@ components:
           description: Notes to remember for the author; other members see an empty list.
         status:
           type: string
-          description: Shared status (`pending`, `applied`, `rejected` or `expired`).
+          description: Shared status (`pending`, `applied`, `rejected`, `expired` or `undone`).
         personal_status:
           type: string
-          description: Personal status (`none`, `pending`, `applied` or `dropped`).
+          description: Personal status (`none`, `pending`, `applied`, `dropped` or `undone`).
         error:
           $ref: '#/components/schemas/FoodProposalError'
           nullable: true
@@ -11362,6 +11413,18 @@ components:
           type: string
           format: date-time
           description: Last change of the proposal.
+        can_undo:
+          type: boolean
+          description: The caller's undo would put something back.
+        undo_restored:
+          type: integer
+          description: How many changes were put back; 0 when never undone.
+        undo_skipped:
+          type: array
+          items:
+            type: string
+            description: Name of one such row.
+          description: Names of the rows an undo left alone because they were changed after the apply.
 
     FoodProposalList:
       type: object

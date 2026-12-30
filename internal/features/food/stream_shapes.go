@@ -392,6 +392,7 @@ func ProposalToAPI(p Proposal) gen.FoodProposal {
 		Source: p.Source, Screen: p.Screen, Transcript: p.Transcript, Explanation: p.Explanation,
 		Ops: ops, Memories: memories, Status: p.Status, PersonalStatus: p.PersonalStatus,
 		Error: perr, CreatedAt: p.CreatedAt, ApplyUntil: p.ApplyUntil, PurgeAt: p.PurgeAt, UpdatedAt: p.UpdatedAt,
+		CanUndo: p.CanUndo, UndoRestored: p.UndoRestored, UndoSkipped: append([]string{}, p.UndoSkipped...),
 	}
 }
 

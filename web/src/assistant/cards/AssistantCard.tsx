@@ -2,10 +2,15 @@
 // (icon, title, subtitle), a body of rows with optional section bands, and a
 // footer bar of at most two equal buttons in one row. All styles live under
 // `.cv-card*` in styles.css and use the app tokens.
+//
+// Every card says what it is (`state`, DESIGN_CODE §6): a question waiting for
+// an answer, a done result, or read data. The title is worded to match.
 
-import { useState, type ComponentType, type ReactNode, type SVGProps } from "react";
+import { useEffect, useRef, useState, type ComponentType, type ReactNode, type SVGProps } from "react";
 
 import { Button } from "../../ui/controls";
+import { IconCheck, IconClose } from "../../ui/icons";
+import { IconQuestion, IconUndo } from "./stateIcons";
 
 type IconComponent = ComponentType<SVGProps<SVGSVGElement> & { size?: number }>;
 
@@ -21,21 +26,58 @@ export interface CardAction {
   disabled?: boolean;
 }
 
-export interface AssistantCardProps {
-  icon: IconComponent;
+/** How a finished card ended; the icon says it next to the title's words. */
+export type DoneMark = "check" | "cancelled" | "undone";
+
+/**
+ * - `info`: read data under a noun title; the card picks its own icon.
+ * - `ask`: nothing has changed yet, the title is a question.
+ * - `done`: the title states what happened (or that nothing did).
+ */
+export type CardState =
+  | { state: "info"; icon: IconComponent; mark?: never }
+  | { state: "ask"; icon?: never; mark?: never }
+  | { state: "done"; icon?: never; mark?: DoneMark };
+
+const DONE_ICONS: Record<DoneMark, IconComponent> = {
+  check: IconCheck,
+  cancelled: IconClose,
+  undone: IconUndo,
+};
+
+export type AssistantCardProps = CardState & {
   title: string;
   subtitle?: string;
   actions?: CardAction[];
   children?: ReactNode;
   /** Extra class for card-specific tweaks. */
   className?: string;
+};
+
+/** The title, once it changed after the card appeared (an answer, an undo). */
+function useTitleAnnouncement(title: string): string {
+  const seen = useRef(title);
+  const [announcement, setAnnouncement] = useState("");
+  useEffect(() => {
+    if (seen.current !== title) {
+      seen.current = title;
+      setAnnouncement(title);
+    }
+  }, [title]);
+  return announcement;
 }
 
 /** Header, body and the footer action bar. */
-export function AssistantCard({ icon: Icon, title, subtitle, actions = [], children, className }: AssistantCardProps) {
+export function AssistantCard(props: AssistantCardProps) {
+  const { title, subtitle, actions = [], children, className } = props;
   const buttons = actions.slice(0, 2);
+  const Icon = props.state === "info" ? props.icon : props.state === "ask" ? IconQuestion : DONE_ICONS[props.mark ?? "check"];
+  const announcement = useTitleAnnouncement(title);
   return (
-    <section className={className ? `cv-card ${className}` : "cv-card"} aria-label={title}>
+    <section className={className ? `cv-card ${className}` : "cv-card"} aria-label={title} data-state={props.state}>
+      <span className="cv-sr-only" aria-live="polite">
+        {announcement}
+      </span>
       <header className="cv-card__head">
         <span className="cv-card__icon" aria-hidden="true">
           <Icon size={20} />

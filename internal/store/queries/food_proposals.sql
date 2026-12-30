@@ -84,3 +84,12 @@ WHERE p.personal_status = 'pending'
     WHERE m.workspace_id = p.workspace_id
       AND m.user_id = p.user_id
   );
+
+-- name: SetFoodProposalContent :exec
+-- The voice card was edited before the answer: the proposal becomes what the
+-- person accepted, under the same id.
+UPDATE food_proposals
+SET ops = $3,
+    memories = $4
+WHERE id = $1
+  AND workspace_id = $2;

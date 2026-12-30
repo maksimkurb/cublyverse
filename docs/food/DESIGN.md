@@ -200,7 +200,7 @@ MCP-инструменты с аргументом `space`, свой `Service.Re
 | `food_purchases` | `id`, `workspace_id`, `product_key`, `qty NULL`, `unit NULL`, `bought_by`, `bought_at` | Уникальный `(workspace_id, product_key)` (00051; из прежних недель осталась последняя покупка по продукту, ссылки «Дома» перенесены на неё). |
 | `food_applied_ops` | `workspace_id`, `op_id`, `kind`, `applied_at` | PK `(workspace_id, op_id)`. `kind` — имя операции; тот же `op_id` с другой операцией → `409`. |
 | `food_presence` | `workspace_id`, `user_id`, `last_seen` | PK `(workspace_id, user_id)`. |
-| `food_proposals` | `id`, `workspace_id`, `user_id`, `source`, `screen NULL`, `transcript NULL`, `explanation`, `ops jsonb`, `memories jsonb`, `status`, `personal_status`, `error jsonb NULL`, `created_at`, `apply_until`, `purge_at`, `updated_at` | `source` ∈ `voice`, `mcp`. `screen` — `NULL` у MCP. `status` ∈ `pending`, `applied`, `rejected`, `expired`. `personal_status` ∈ `none`, `pending`, `applied`, `dropped` — личная часть (§7). |
+| `food_proposals` | `id`, `workspace_id`, `user_id`, `source`, `screen NULL`, `transcript NULL`, `explanation`, `ops jsonb`, `memories jsonb`, `status`, `personal_status`, `error jsonb NULL`, `created_at`, `apply_until`, `purge_at`, `updated_at` | `source` ∈ `voice`, `mcp`. `screen` — `NULL` у MCP. `status` ∈ `pending`, `applied`, `rejected`, `expired`, `undone`. `personal_status` ∈ `none`, `pending`, `applied`, `dropped`, `undone` — личная часть (§7). `undo`, `undo_result` — что изменило применение и что вернула отмена (§7). |
 | `food_recipe_imports` | `id`, `workspace_id`, `user_id`, `url`, `state`, `step`, `error`, `recipe_id NULL`, `created_at`, `updated_at` | Задание импорта рецепта по ссылке (00044). `state` ∈ `pending`, `running`, `awaiting_review`, `failed`, `done`; `step` ∈ `fetch`, `parse`, `photos`, `match`, `review`. Рецепт-заглушка создаётся сразу (`source_url` — ссылка), задание переживает рестарт: `pending` и протухшие `running` подбирает фоновый подбор. |
 | `food_recipe_photos` | `id`, `workspace_id`, `recipe_id`, `kind`, `step_pos`, `data bytea`, `created_at` | Скачанные фото своих (импортированных) рецептов (00044): JPEG ≤1280 px и ≤300 КБ, главное (`step_pos` = −1) и по шагам; уникальный `(recipe_id, kind, step_pos)`. Отдаёт `GET …/food/recipe-photos/{pid}` по членству в пространстве. |
 | `food_notifications_sent` | `workspace_id`, `user_id`, `kind`, `for_date` | PK все четыре поля. `kind` ∈ `weekly`, `morning`. `for_date` — местная дата отправки. |
@@ -1489,20 +1489,23 @@ WebApp ─ JSON {audio_base64+mime | text, screen, week, recipe_id?, step?} ─�
   два блока или незакрытое ограждение — видимая русская пометка
   «ничего не записано», сырой JSON в чат не попадает. Без SSE
   провайдер деградирует в одноразовый `Complete` с теми же событиями.
-  Ничего не записывается, пока человек не нажмёт «Принять»: правки
+  Ничего не записывается, пока человек не подтвердит кнопкой: правки
   карточки (количества, удаление строк, выбор операций) применяются
   локально, принятый список уходит серверу, и сервер валидирует его
   заново — неизменённый список применяет сохранённое предложение,
-  отредактированный применяет свежесозданное валидированное и только
-  потом отклоняет исходное.
+  отредактированный заменяет содержимое того же предложения в той же
+  транзакции, что и применяет: `id` не меняется, и карточка дальше
+  показывает итог и даёт «Вернуть». Неудачное применение оставляет
+  предложение ожидающим и нетронутым.
 - **Шторка голоса (LiveKit-чат):** полноэкранный лист-чат с орбом и
   кнопкой микрофона; реплики идут по LiveKit data-каналам и внутреннему
   мосту, а не по WebSocket. Живые partial-расшифровки — в пузыре
   пользователя, завершённые реплики остаются пузырями, инструменты — строки
   статуса, размышления — сворачиваемый блок «Размышления» (озвучивается
   только финальный ответ), карточки предложений — редактируемые (степперы ±
-  и × у строк «Купить»/«Дома», бейджи количеств, кнопки «Принять всё»,
-  «Принять выбранное», «Отклонить»). Кнопка микрофона остаётся открытой для
+  и × у строк «Купить»/«Дома», бейджи количеств, кнопка с глаголом действия
+  для отмеченных строк и «Не надо»; после ответа карточка остаётся с итогом).
+  Кнопка микрофона остаётся открытой для
   следующей реплики, текстовый ввод доступен всегда; речь пользователя
   прерывает активный ход и озвучку. `POST /food/voice/stream` и
   `POST /food/voice` остаются серверной HTTP-совместимостью и WebApp больше
@@ -1592,6 +1595,22 @@ feedback.set    { recipe_id, stars?, never_suggest?, reason? }
   пространства автора становятся `dropped`.
 - Авторство изменений (`updated_by`, `added_by`, `bought_by`) — тот, кто
   применил.
+- **Отмена** (`POST /proposals/{pid}/undo`). Применение в той же транзакции
+  записывает в `undo` каждую изменённую строку: что было и что стало. Отмена
+  идёт по записи с конца и возвращает строку, только пока она выглядит так,
+  как её оставило применение; изменённую после не трогает и называет в
+  ответе, как отмена пакета «Дома». Строка «Купить», добавленная
+  `shop.add`, удаляется, а прежние строки того же продукта остаются, поэтому
+  количество снова прежнее; снятые при этом правка количества и отметка
+  «куплено» возвращаются. `shop.hide` не возвращает продукт, который за это
+  время добавили снова (дублей не будет). Общую часть отменяет любой
+  участник, заметки и оценки — только автор своим нажатием. Повторная отмена
+  ничего не меняет. Предложения, применённые до миграции 00065, не
+  отменяются.
+- Карточка после ответа остаётся и называет итог (DESIGN_CODE §6): вопрос
+  («Добавить в покупки?»), итог («Добавлено в покупки», «Не добавлено»,
+  «Возвращено, как было», «Предложение устарело»). Состояние берётся с
+  сервера, ассистент до ответа человека не говорит, что сделано.
 - `apply_until` — 48 часов. Задача под advisory lock раз в час переводит
   просроченные `pending` в `expired`, просроченную личную часть — в
   `dropped`, и удаляет расшифровки после `purge_at`. Предложение ушедшего
@@ -1801,6 +1820,7 @@ feedback.set    { recipe_id, stars?, never_suggest?, reason? }
 | `POST /voice/livekit` | LiveKit-сессия голосового листа (§7): `{screen?, week?}` → `{url, token, room, identity, expires_at}`, уникальная комната и диспатч агента; только сессия, без LiveKit настроек — `503`. |
 | `GET /proposals?status=pending`, `GET /proposals/{pid}`, `GET /proposals/{pid}/a2ui`, `POST /proposals/{pid}/apply`, `POST /proposals/{pid}/reject` | Предложения: список/одно, A2UI-поверхность карточки (v1.0, food-каталог) и apply/reject. |
 | `POST /proposals/{pid}/apply-personal`, `POST /proposals/{pid}/drop-personal` | Личная часть (заметки, оценки) — только автор (§7). |
+| `POST /proposals/{pid}/undo` | Вернуть применённое (§7). |
 
 ## 11. Альтернативы
 

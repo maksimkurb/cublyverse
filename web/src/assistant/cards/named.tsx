@@ -58,7 +58,7 @@ function InfoCard({ title, subtitle, rows, actions, dispatch }: z.infer<typeof i
     onClick: () => void dispatch?.({ type: a.action }),
   }));
   return (
-    <AssistantCard icon={IconLayers} title={title} subtitle={subtitle} actions={buttons}>
+    <AssistantCard state="info" icon={IconLayers} title={title} subtitle={subtitle} actions={buttons}>
       {blocks.length > 0 && <CardBody blocks={blocks} />}
     </AssistantCard>
   );
@@ -104,7 +104,7 @@ function Checklist({ title, subtitle, items, action, dispatch }: z.infer<typeof 
     row: <ChecklistRow item={item} index={index} action={action} dispatch={dispatch} />,
   }));
   return (
-    <AssistantCard icon={IconCheck} title={title} subtitle={subtitle}>
+    <AssistantCard state="info" icon={IconCheck} title={title} subtitle={subtitle}>
       {blocks.length > 0 && <CardBody blocks={blocks} />}
     </AssistantCard>
   );

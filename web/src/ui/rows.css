@@ -32,7 +32,7 @@
 }
 
 /* Rows and headings bring the gutter, so in a sheet they reach its edges. */
-.cv-sheet__body :is(.kb-rows:has(> .kb-row), .kb-group) {
+.cv-sheet__body :is(.kb-rows:has(.kb-row), .kb-group) {
   margin-inline: calc(-1 * var(--sheet-side));
 }
 
@@ -196,4 +196,30 @@ button.kb-row__main {
 
 .kb-row__chevron::after {
   content: "›";
+}
+
+/* ---------- Row states ---------- */
+
+/* The whole row is the target, its tail too. */
+.kb-row__main--stretch::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  cursor: pointer;
+}
+
+/* Switched off, or already done. */
+.kb-row--off .kb-row__title,
+.kb-row--done .kb-row__title {
+  color: var(--kb-muted);
+  font-weight: 400;
+}
+
+.kb-row--done .kb-row__title {
+  text-decoration: line-through;
+}
+
+/* A row that leads to another screen, such as «Архив». */
+.kb-row--link .kb-row__title {
+  color: var(--kb-at);
 }

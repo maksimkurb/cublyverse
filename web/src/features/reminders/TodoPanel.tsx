@@ -4,12 +4,13 @@ import type { TodoItem, TodoList } from "../../api/client";
 import { describeApiError } from "../../api/errors";
 import { useHost, useHostBackButton } from "../../host/HostContext";
 import { setQueryParam, useQueryParam } from "../../router/router";
-import { AddButton, Button, Checkbox, EmptyState, Menu, Notice, type MenuItem } from "../../ui/controls";
+import { AddButton, Checkbox, EmptyState, Menu, Notice, Skeleton, type MenuItem } from "../../ui/controls";
 import { AskField } from "../../ui/fabs";
 import { HeroButton, HeroHeader } from "../../ui/HeroHeader";
 import { IconBack, IconUsers } from "../../ui/icons";
 import { FillRing, Kubi } from "../../ui/kubi/Kubi";
 import { kubiReact } from "../../ui/kubi/motion";
+import { pushToast } from "../../ui/toasts";
 import { useAfterAssistant } from "./afterAssistant";
 import { TodoShareDialog, TodoTextDialog } from "./TodoDialogs";
 import {
@@ -27,6 +28,8 @@ import { todoListHero, todoListLine, todoOverviewHero, todoPeopleLine } from "./
 
 const TITLE_MAX = 80;
 const TEXT_MAX = 500;
+/** A toast names the deleted item, not all of a long one. */
+const TOAST_TEXT_MAX = 40;
 
 function openList(id: string) {
   setQueryParam("list", id);
@@ -54,14 +57,12 @@ export function TodoPanel({ tabs, currentUserId }: { tabs: ReactNode; currentUse
   const problem = query.isError ? (
     <Notice tone="error">
       <span>Не удалось загрузить списки: {describeApiError(query.error)}</span>
-      <Button size="s" onClick={() => void query.refetch()}>
+      <button type="button" className="kb-link" onClick={() => void query.refetch()}>
         Повторить
-      </Button>
+      </button>
     </Notice>
   ) : query.isPending ? (
-    <p className="page__state" role="status">
-      Загрузка…
-    </p>
+    <Skeleton />
   ) : null;
 
   if (current) {
@@ -145,7 +146,7 @@ function Overview({
                 <span className="kb-row__lead" aria-hidden="true">
                   <FillRing fill={todoListHero(list).fill} />
                 </span>
-                <button type="button" className="kb-row__main" onClick={() => openList(list.id)}>
+                <button type="button" className="kb-row__main kb-row__main--stretch" onClick={() => openList(list.id)}>
                   <span className="kb-row__title">{list.title}</span>
                   <span className="kb-row__sub">{todoListLine(list, currentUserId)}</span>
                 </button>
@@ -233,6 +234,28 @@ function OpenList({ tabs, list, currentUserId }: { tabs: ReactNode; list: TodoLi
     );
   }
 
+  /** Deletes at once; «Вернуть» adds it again, at the end of the list. */
+  async function discard(item: TodoItem) {
+    const deleted = await run("Не удалось удалить дело", () =>
+      removeItem.mutateAsync({ params: { path: { ...path, item_id: item.id } } }),
+    );
+    if (!deleted) {
+      return;
+    }
+    const short = item.text.length > TOAST_TEXT_MAX ? `${item.text.slice(0, TOAST_TEXT_MAX)}…` : item.text;
+    pushToast(`Удалено: ${short}`, { action: { label: "Вернуть", onPress: () => void restore(item) } });
+  }
+
+  async function restore(item: TodoItem) {
+    await run("Не удалось вернуть дело", async () => {
+      const next = await add.mutateAsync({ params: { path }, body: { text: item.text } });
+      const added = next.items.filter((each) => !each.done && each.text === item.text).at(-1);
+      if (item.done && added) {
+        await update.mutateAsync({ params: { path: { ...path, item_id: added.id } }, body: { done: true } });
+      }
+    });
+  }
+
   async function removeList() {
     const question = list.is_owner
       ? `Удалить список «${list.title}»${list.members.length > 1 ? " у всех" : ""}?`
@@ -254,7 +277,7 @@ function OpenList({ tabs, list, currentUserId }: { tabs: ReactNode; list: TodoLi
   const row = (item: TodoItem) => {
     const doneBy = item.done && list.members.length > 1 ? list.members.find((member) => member.user_id === item.done_by) : null;
     return (
-      <li className={item.done ? "kb-row todo-item todo-item--done" : "kb-row todo-item"} key={item.id}>
+      <li className={item.done ? "kb-row kb-row--done todo-item" : "kb-row todo-item"} key={item.id}>
         <span className="kb-row__lead">
           <Checkbox checked={item.done} onCheckedChange={() => toggle(item)} aria-label={`Сделано: ${item.text}`} />
         </span>
@@ -269,8 +292,7 @@ function OpenList({ tabs, list, currentUserId }: { tabs: ReactNode; list: TodoLi
             {
               label: "Удалить",
               danger: true,
-              onSelect: () =>
-                void run("Не удалось удалить дело", () => removeItem.mutateAsync({ params: { path: { ...path, item_id: item.id } } })),
+              onSelect: () => void discard(item),
             },
           ]}
         />
@@ -305,7 +327,7 @@ function OpenList({ tabs, list, currentUserId }: { tabs: ReactNode; list: TodoLi
         }
       >
         <div className="kb-stack">
-          {list.items.length === 0 && <p className="page__state">Впишите первое дело в поле внизу.</p>}
+          {list.items.length === 0 && <EmptyState title="Дел пока нет">Впишите первое дело в поле внизу.</EmptyState>}
         </div>
         {open.length > 0 && (
           <ul className="kb-rows" aria-label="Дела">

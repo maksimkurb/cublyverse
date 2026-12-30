@@ -5,6 +5,7 @@ import type { TodoList } from "../../api/client";
 import { makeFakeHost } from "../../test/fakeHost";
 import { makeTodoList } from "../../test/fixtures";
 import { renderWithHost } from "../../test/render";
+import { resetToastsForTests, ToastHost } from "../../ui/toasts";
 import { TodoPanel } from "./TodoPanel";
 import * as data from "./todoData";
 
@@ -36,6 +37,7 @@ function show(lists: TodoList[], open?: string, host = makeFakeHost()) {
 }
 
 beforeEach(() => {
+  resetToastsForTests();
   for (const name of ["useCreateTodoList", "useRenameTodoList", "useDeleteTodoList", "useLeaveTodoList", "useShareTodoList", "useAddTodoItem", "useUpdateTodoItem", "useDeleteTodoItem", "useClearDoneTodoItems"] as const) {
     mutation(name);
   }
@@ -109,6 +111,24 @@ describe("TodoPanel", () => {
     fireEvent.click(screen.getByRole("button", { name: "Открыть доступ · 2" }));
     await waitFor(() => expect(alert).toHaveBeenCalledWith(expect.stringContaining("Борис")));
     expect(share).toHaveBeenCalledWith({ params: { path: { id: "dacha" } }, body: { user_ids: ["anna", "boris"] } });
+  });
+
+  it("deletes an item at once and brings it back with its mark", async () => {
+    const remove = mutation("useDeleteTodoItem");
+    const add = mutation("useAddTodoItem", { ...list, items: [{ id: "again", text: "Покрасить забор", done: false }] });
+    const update = mutation("useUpdateTodoItem");
+    renderWithHost(<ToastHost />);
+    show([list], "dacha");
+    fireEvent.click(screen.getByRole("button", { name: "Действия: Покрасить забор" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Удалить" }));
+    await waitFor(() => expect(remove).toHaveBeenCalledWith({ params: { path: { id: "dacha", item_id: "fence" } } }));
+    expect(await screen.findByText("Удалено: Покрасить забор")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Вернуть" }));
+    await waitFor(() =>
+      expect(update).toHaveBeenCalledWith({ params: { path: { id: "dacha", item_id: "again" } }, body: { done: true } }),
+    );
+    expect(add).toHaveBeenCalledWith({ params: { path: { id: "dacha" } }, body: { text: "Покрасить забор" } });
   });
 
   it("lets a guest leave but not share or delete", async () => {

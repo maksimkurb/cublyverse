@@ -1,13 +1,13 @@
 import { openSectionTab, SectionTabs, useSectionTab } from "../../ui/SectionTabs";
 import { REMINDERS_TABS } from "./tabs";
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useState, type ReactNode } from "react";
 
 import type { Reminder } from "../../api/client";
 import { describeApiError } from "../../api/errors";
 import { useAuth } from "../../auth/AuthProvider";
 import { useHost, useHostBackButton } from "../../host/HostContext";
 import { setQueryParam, usePageTitle, useQueryParam } from "../../router/router";
-import { AddButton, Button, EmptyState, Notice, Segmented, Switch } from "../../ui/controls";
+import { AddButton, Chips, EmptyState, Notice, Segmented, Skeleton, Switch } from "../../ui/controls";
 import { AskField, useRegisterVoiceFab } from "../../ui/fabs";
 import { HeroButton, HeroHeader } from "../../ui/HeroHeader";
 import { IconBack, IconCheck } from "../../ui/icons";
@@ -34,12 +34,14 @@ type EditorState = { mode: "create"; draft?: Partial<ReminderFormValues> } | { m
 
 type Filter = "all" | "recurring" | "once";
 
+/** The chip that leaves the quick choices for the form. */
+const OTHER_TIME = "other";
+
 const FILTERS: ReadonlyArray<{ value: Filter; label: string }> = [
   { value: "all", label: "Все" },
   { value: "recurring", label: "Повторяющиеся" },
   { value: "once", label: "Один раз" },
 ];
-
 
 /** The section has two tabs: reminders of a space and personal to-do lists. */
 export default function RemindersScreen() {
@@ -112,17 +114,6 @@ function RemindersPanel({ tabs, space, currentUserId }: { tabs: ReactNode; space
   const current = reminders.filter((reminder) => !archivedIds.has(reminder.id));
   const archive = sortArchive(reminders.filter((reminder) => archivedIds.has(reminder.id)));
   const archiveOpen = useQueryParam("view") === "archive";
-  const sheetRef = useRef<HTMLDivElement>(null);
-  const wasOpen = useRef(archiveOpen);
-  useLayoutEffect(() => {
-    if (wasOpen.current !== archiveOpen) {
-      wasOpen.current = archiveOpen;
-      if (archiveOpen && (sheetRef.current?.getBoundingClientRect().top ?? 0) < 0) {
-        sheetRef.current?.scrollIntoView?.({ block: "start" });
-      }
-    }
-  }, [archiveOpen]);
-
   // The hero speaks about one reminder. A pending one is not repeated in the
   // list; an upcoming one stays there, where it can be edited and switched.
   const hero = pickHero(current);
@@ -202,46 +193,41 @@ function RemindersPanel({ tabs, space, currentUserId }: { tabs: ReactNode; space
   function renderRow(reminder: Reminder, archived = false) {
     const occurrence = reminder.active_occurrence;
     return (
-      <li
-        className={reminder.enabled && !archived ? "kb-row rem-row" : "kb-row rem-row rem-row--off"}
-        key={reminder.id}
-      >
-        <span className="rem-row__time" aria-hidden="true">
+      <li className={reminder.enabled && !archived ? "kb-row" : "kb-row kb-row--off rem-row--off"} key={reminder.id}>
+        <span className="kb-row__lead kb-row__lead--time rem-row__time" aria-hidden="true">
           {reminderLocalTime(reminder)}
         </span>
-        <div className="rem-row__body">
+        <button
+          type="button"
+          className="kb-row__main"
+          aria-label={`Изменить напоминание: ${reminder.message}`}
+          // Saving a past reminder means planning it again.
+          onClick={() => setEditor({ mode: "edit", reminder: archived ? { ...reminder, enabled: true } : reminder })}
+        >
+          <span className="kb-row__title kb-row__title--wrap">{reminder.message}</span>
+          <span className="kb-row__sub" aria-hidden="true">
+            {archived
+              ? archiveLine(reminder)
+              : occurrence
+                ? `ждёт с ${momentLabel(occurrence.scheduled_at)}`
+                : shortSchedule(reminder)}
+          </span>
+          <span className="cv-sr-only">{reminderLocalTime(reminder)}</span>
+          <span className="cv-sr-only">{reminderScheduleLine(reminder)}</span>
+          <span className="cv-sr-only">{reminderStatusLine(reminder)}</span>
+        </button>
+        {/* One action at the right: a waiting reminder is marked here and switched off in the editor. */}
+        {archived ? null : occurrence ? (
           <button
             type="button"
-            className="kb-row__main"
-            aria-label={`Изменить напоминание: ${reminder.message}`}
-            // Saving a past reminder means planning it again.
-          onClick={() => setEditor({ mode: "edit", reminder: archived ? { ...reminder, enabled: true } : reminder })}
+            className="kb-link"
+            aria-label={`Выполнено: ${reminder.message}`}
+            disabled={completing === reminder.id}
+            onClick={() => void markDone(reminder)}
           >
-            <span className="kb-row__title kb-row__title--wrap">{reminder.message}</span>
-            <span className="kb-row__sub" aria-hidden="true">
-              {archived
-                ? archiveLine(reminder)
-                : occurrence
-                  ? `ждёт отметки с ${momentLabel(occurrence.scheduled_at)}`
-                  : shortSchedule(reminder)}
-            </span>
-            <span className="cv-sr-only">{reminderLocalTime(reminder)}</span>
-            <span className="cv-sr-only">{reminderScheduleLine(reminder)}</span>
-            <span className="cv-sr-only">{reminderStatusLine(reminder)}</span>
+            Выполнено
           </button>
-          {occurrence && (
-            <button
-              type="button"
-              className="kb-link"
-              aria-label={`Выполнено: ${reminder.message}`}
-              disabled={completing === reminder.id}
-              onClick={() => void markDone(reminder)}
-            >
-              Выполнено
-            </button>
-          )}
-        </div>
-        {!archived && (
+        ) : (
           <Switch
             aria-label={`Включить напоминание: ${reminder.message}`}
             checked={reminder.enabled}
@@ -253,96 +239,116 @@ function RemindersPanel({ tabs, space, currentUserId }: { tabs: ReactNode; space
     );
   }
 
+  const status = (
+    <>
+      <SpaceState app="reminders" space={space} />
+
+      {spaceId && query.isPending && <Skeleton />}
+
+      {query.isError && (
+        <Notice tone="error">
+          <span>Не удалось загрузить напоминания: {describeApiError(query.error)}</span>
+          <button type="button" className="kb-link" onClick={() => void query.refetch()}>
+            Повторить
+          </button>
+        </Notice>
+      )}
+    </>
+  );
+  const spaceButton = <SpaceButton app="reminders" space={space} />;
+
   return (
     <>
-      <HeroHeader
-        above={tabs}
-        title="Расписание"
-        shortTitle={loaded && hero.reminderId ? hero.title : "Напоминания"}
-        heroTitle={loaded ? hero.title : undefined}
-        heroText={loaded ? hero.text : undefined}
-        right={<SpaceButton app="reminders" space={space} />}
-        visual={<Kubi app="reminders" mood={hero.mood} fill={hero.fill} label={hero.kubiLabel} />}
-        actions={
-          heroPending ? (
-            <HeroButton loading={completing === heroPending.id} onClick={() => void markDone(heroPending)}>
-              <IconCheck aria-hidden="true" />
-              Выполнено
-            </HeroButton>
-          ) : undefined
-        }
-      >
-        <div ref={sheetRef} className="rem-top" />
-        <div className="kb-stack">
-          <SpaceState app="reminders" space={space} />
-
-          {spaceId && !archiveOpen && (
-            <AddButton onClick={openCreate}>
-              Новое напоминание
-            </AddButton>
-          )}
-
-          {spaceId && query.isPending && (
-            <p className="page__state" role="status">
-              Загрузка…
+      {archiveOpen ? (
+        <ReminderArchive tabs={tabs} right={spaceButton} onBack={closeArchive}>
+          <div className="kb-stack">
+            {status}
+            <p className="cv-field__hint">
+              Прошедшие напоминания. Откройте любое и поставьте новую дату, чтобы вернуть его в список.
             </p>
-          )}
-
-          {query.isError && (
-            <Notice tone="error">
-              <span>Не удалось загрузить напоминания: {describeApiError(query.error)}</span>
-              <Button size="s" onClick={() => void query.refetch()}>
-                Повторить
-              </Button>
-            </Notice>
-          )}
-
-          {loaded && !archiveOpen && current.length === 0 && (
-            <EmptyState title="Нет напоминаний">Добавьте первое напоминание — оно появится здесь как будильник</EmptyState>
-          )}
-        </div>
-
-        {loaded && archiveOpen && (
-          <ReminderArchive onBack={closeArchive}>
-            {archive.length === 0 ? (
-              <p className="page__state rem-note">Здесь появятся прошедшие напоминания.</p>
+          </div>
+          {loaded &&
+            (archive.length === 0 ? (
+              <EmptyState title="Архив пуст">Здесь появятся прошедшие напоминания.</EmptyState>
             ) : (
               <ul className="kb-rows">{archive.map((reminder) => renderRow(reminder, true))}</ul>
-            )}
-          </ReminderArchive>
-        )}
-
-        {!archiveOpen && current.length > 0 && (
-          <section aria-label="Напоминания">
-            <Segmented label="Фильтр по расписанию" value={filter} options={FILTERS} onChange={setFilter} />
-
-            {list.length === 0 && (
-              <p className="page__state rem-note">
-                {filter === "all"
-                  ? heroPending
-                    ? "Других напоминаний нет."
-                    : "Список пуст."
-                  : "С таким расписанием напоминаний нет."}
-              </p>
-            )}
-
-            {groups.map((group) => (
-              <div key={group.key}>
-                <h3 className="kb-group">{group.label}</h3>
-                <ul className="kb-rows">
-                  {group.items.map((item) => renderRow(byId.get(item.id) ?? item))}
-                </ul>
-              </div>
             ))}
-          </section>
-        )}
+        </ReminderArchive>
+      ) : (
+        <HeroHeader
+          key="list"
+          above={tabs}
+          title="Расписание"
+          shortTitle={loaded && hero.reminderId ? hero.title : "Напоминания"}
+          heroTitle={loaded ? hero.title : undefined}
+          heroText={loaded ? hero.text : undefined}
+          right={spaceButton}
+          visual={<Kubi app="reminders" mood={hero.mood} fill={hero.fill} label={hero.kubiLabel} />}
+          actions={
+            heroPending ? (
+              <HeroButton loading={completing === heroPending.id} onClick={() => void markDone(heroPending)}>
+                <IconCheck aria-hidden="true" />
+                Выполнено
+              </HeroButton>
+            ) : undefined
+          }
+        >
+          <div className="kb-stack">
+            {status}
 
-        {loaded && !archiveOpen && archive.length > 0 && (
-          <button type="button" className="kb-link rem-archive" onClick={() => setQueryParam("view", "archive")}>
-            Архив · {archive.length}
-          </button>
-        )}
-      </HeroHeader>
+            {spaceId && <AddButton onClick={openCreate}>Новое напоминание</AddButton>}
+
+            {loaded && current.length === 0 && (
+              <EmptyState title="Нет напоминаний">Добавьте первое напоминание — оно появится здесь как будильник</EmptyState>
+            )}
+          </div>
+
+          {current.length > 0 && (
+            <section aria-label="Напоминания">
+              <Segmented label="Фильтр по расписанию" value={filter} options={FILTERS} onChange={setFilter} />
+
+              {list.length === 0 && (
+                <EmptyState
+                  title={
+                    filter === "all"
+                      ? heroPending
+                        ? "Других напоминаний нет."
+                        : "Список пуст."
+                      : "С таким расписанием напоминаний нет."
+                  }
+                />
+              )}
+
+              {groups.map((group) => (
+                <div key={group.key}>
+                  <h3 className="kb-group">{group.label}</h3>
+                  <ul className="kb-rows">{group.items.map((item) => renderRow(byId.get(item.id) ?? item))}</ul>
+                </div>
+              ))}
+            </section>
+          )}
+
+          {loaded && archive.length > 0 && (
+            <ul className="kb-rows">
+              <li className="kb-row kb-row--link">
+                <span className="kb-row__lead" aria-hidden="true" />
+                <button
+                  type="button"
+                  className="kb-row__main kb-row__main--stretch"
+                  aria-label={`Архив · ${archive.length}`}
+                  onClick={() => setQueryParam("view", "archive")}
+                >
+                  <span className="kb-row__title">Архив</span>
+                </button>
+                <span className="kb-row__value" aria-hidden="true">
+                  {archive.length}
+                  <span className="kb-row__chevron" />
+                </span>
+              </li>
+            </ul>
+          )}
+        </HeroHeader>
+      )}
 
       {spaceId && !archiveOpen && <QuickReminderField spaceId={spaceId} line={line} onLine={setLine} onForm={openCreate} />}
 
@@ -421,36 +427,56 @@ function QuickReminderField({
       onSubmit={() => void submit()}
       above={
         line.trim() !== "" && (
-          <div className="rem-when" role="group" aria-label="Когда напомнить">
-            {!quick.repeats &&
-              moments.map((moment, index) => (
-                <button type="button" key={moment.label} aria-pressed={index === choice} onClick={() => setPicked(index)}>
-                  {moment.label}
-                </button>
-              ))}
-            <button type="button" onClick={onForm}>
-              {quick.repeats ? "Настроить повтор…" : "Другое время…"}
-            </button>
-          </div>
+          <Chips
+            className="rem-when"
+            label="Когда напомнить"
+            value={quick.repeats ? null : moments[choice].label}
+            options={[
+              ...(quick.repeats ? [] : moments.map((moment) => ({ value: moment.label, label: moment.label }))),
+              { value: OTHER_TIME, label: quick.repeats ? "Настроить повтор…" : "Другое время…" },
+            ]}
+            onChange={(next) => (next === OTHER_TIME ? onForm() : setPicked(moments.findIndex((moment) => moment.label === next)))}
+          />
         )
       }
     />
   );
 }
 
-/** The list of past reminders; the messenger back button leaves it. */
-function ReminderArchive({ onBack, children }: { onBack: () => void; children: ReactNode }) {
+/** The past reminders, a screen of its own; back leaves it. */
+function ReminderArchive({
+  tabs,
+  right,
+  onBack,
+  children,
+}: {
+  tabs: ReactNode;
+  right: ReactNode;
+  onBack: () => void;
+  children: ReactNode;
+}) {
+  const host = useHost();
   useHostBackButton(onBack);
+  // It opens from its top, wherever the list was scrolled to.
+  useLayoutEffect(() => {
+    document.documentElement.scrollTop = 0;
+  }, []);
   return (
-    <section aria-label="Архив">
-      <div className="rem-archive__head">
-        <button type="button" className="cv-iconbtn" aria-label="К списку напоминаний" onClick={onBack}>
-          <IconBack aria-hidden="true" />
-        </button>
-        <h3>Архив</h3>
-      </div>
-      <p className="rem-archive__note">Прошедшие напоминания. Откройте любое и поставьте новую дату, чтобы вернуть его в список.</p>
-      {children}
-    </section>
+    <HeroHeader
+      key="archive"
+      above={tabs}
+      title="Архив"
+      right={right}
+      visual={null}
+      back={
+        host.isTelegram ? undefined : (
+          <button type="button" className="cv-iconbtn kb-back" aria-label="К списку напоминаний" onClick={onBack}>
+            <IconBack aria-hidden="true" />
+          </button>
+        )
+      }
+    >
+      <section aria-label="Архив">{children}</section>
+    </HeroHeader>
   );
 }

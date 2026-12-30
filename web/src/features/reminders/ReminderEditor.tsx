@@ -2,16 +2,14 @@ import { useState } from "react";
 
 import type { Reminder } from "../../api/client";
 import { useHostBackButton } from "../../host/HostContext";
-import { Checkbox, Sheet } from "../../ui/controls";
 import { kubiReact } from "../../ui/kubi/motion";
 import { useWorkspaceMembers } from "../workspaces/data";
 import { personName } from "../workspaces/SpaceMembers";
+import { PersonRow } from "./PersonRow";
 import { ReminderForm } from "./ReminderForm";
 import { useCreateReminder, useDeleteReminder, useUpdateReminder } from "./data";
 import { emptyFormValues, formValuesFromReminder, type ReminderFormValues, type SavePlan } from "./form";
 import { browserTimezone } from "./zone";
-
-import "./reminders.css";
 
 /** Props of the modal editor. */
 export interface ReminderEditorProps {
@@ -45,7 +43,6 @@ export function ReminderEditor({ mode, reminder, draft, spaceId, currentUserId, 
   const update = useUpdateReminder();
   const remove = useDeleteReminder();
 
-  const title = mode === "edit" ? "Изменить напоминание" : "Новое напоминание";
   // Every save takes the zone of this browser; the form shows the time on its
   // clock too (formValuesFromReminder converts it).
   const timezone = browserTimezone();
@@ -81,35 +78,33 @@ export function ReminderEditor({ mode, reminder, draft, spaceId, currentUserId, 
   }
 
   return (
-    <Sheet title={title} onClose={onClose} className="rem-sheet">
+    <ReminderForm
+      mode={mode}
+      initial={initial}
+      timezone={timezone}
+      onSave={save}
+      onDelete={mode === "edit" ? deleteReminder : undefined}
+      onClose={onClose}
+    >
       {shared && (
-        <fieldset className="recipients">
-          <legend className="cv-eyebrow">Кому присылать</legend>
-          {members.map((member) => (
-            <label className="scopes__item" key={member.user_id}>
-              <Checkbox
+        <>
+          <h3 className="kb-group">Кому присылать</h3>
+          <ul className="kb-rows" aria-label="Кому присылать">
+            {members.map((member) => (
+              <PersonRow
+                key={member.user_id}
+                name={`${personName(member)}${member.user_id === currentUserId ? " (вы)" : ""}`}
                 checked={recipients.includes(member.user_id)}
-                onCheckedChange={(checked) =>
+                onToggle={() =>
                   setRecipients((current) =>
-                    checked ? [...current, member.user_id] : current.filter((id) => id !== member.user_id),
+                    current.includes(member.user_id) ? current.filter((id) => id !== member.user_id) : [...current, member.user_id],
                   )
                 }
               />
-              <span className="scopes__label">
-                {personName(member)}
-                {member.user_id === currentUserId ? " (вы)" : ""}
-              </span>
-            </label>
-          ))}
-        </fieldset>
+            ))}
+          </ul>
+        </>
       )}
-      <ReminderForm
-        mode={mode}
-        initial={initial}
-        timezone={timezone}
-        onSave={save}
-        onDelete={mode === "edit" ? deleteReminder : undefined}
-      />
-    </Sheet>
+    </ReminderForm>
   );
 }

@@ -1,5 +1,7 @@
 import { Component, useEffect, type ErrorInfo, type ReactNode } from "react";
 
+import { reportClientError } from "../api/errorReport";
+
 /** The crash screen defined by the inline script of `index.html`. */
 interface CrashScreen {
   show: (error: unknown, details?: string) => void;
@@ -33,6 +35,7 @@ export class CrashBoundary extends Component<{ children: ReactNode }, { failed: 
   }
 
   componentDidCatch(error: unknown, info: ErrorInfo) {
+    reportClientError(error, { kind: "render", componentStack: info.componentStack });
     window.cvCrash?.show(error, info.componentStack ?? undefined);
   }
 

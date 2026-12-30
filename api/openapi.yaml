@@ -124,6 +124,47 @@ paths:
               schema:
                 $ref: "#/components/schemas/Health"
 
+  /client-errors:
+    post:
+      operationId: reportClientError
+      tags:
+        - system
+      summary: Report a JavaScript crash of the WebApp
+      description: |
+        Writes one `web client error` line at error level to the server log, so
+        a crash in the browser can be found and fixed later. Nothing is stored
+        in the database. Only a signed-in session may report (a personal access
+        token may not). The server cuts long values, removes control characters
+        and credentials, and drops reports of a user who sends too many (`429`).
+        The whole body is limited to 64 KiB.
+
+        The page path is sent without the query string and the hash. Form
+        values, request or response bodies, tokens, cookies and storage are
+        never part of a report.
+
+        A request authenticated with the browser cookie must send
+        `Content-Type: application/json`.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ClientErrorReport"
+      responses:
+        "204":
+          description: The report is logged.
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/Error"
+
   /me:
     get:
       operationId: getMe
@@ -7329,6 +7370,45 @@ components:
         example: 5c4d3e2f-1a0b-4c9d-8e7f-6a5b4c3d2e1f
 
   schemas:
+    ClientErrorReport:
+      type: object
+      additionalProperties: false
+      description: One JavaScript error of the WebApp.
+      required:
+        - kind
+        - message
+        - stack
+        - path
+      properties:
+        kind:
+          type: string
+          enum: [render, error, unhandledrejection]
+          description: Where it was caught (React rendering, the `error` event or a rejected promise).
+          example: render
+        message:
+          type: string
+          maxLength: 1000
+          description: Error name and message.
+          example: "TypeError: ops is not iterable"
+        stack:
+          type: string
+          maxLength: 8000
+          description: JavaScript stack; empty when the browser gives none.
+        component_stack:
+          type: string
+          maxLength: 4000
+          description: React component stack of a render error.
+        path:
+          type: string
+          maxLength: 500
+          description: Page path without the query string and the hash.
+          example: /app/food
+        app_version:
+          type: string
+          maxLength: 200
+          description: Name of the loaded script bundle, which changes with every build.
+          example: /app/assets/index-AbC123.js
+
     APITokenScope:
       type: string
       description: |

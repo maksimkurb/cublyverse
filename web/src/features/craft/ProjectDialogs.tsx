@@ -1,20 +1,20 @@
-import { useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent } from "react";
 
 import type { CraftItem, Project, ProjectMaterial } from "../../api/client";
 import { describeApiError } from "../../api/errors";
 import { useHost, useHostBackButton } from "../../host/HostContext";
-import { Button, Notice, Sheet, TextAreaField, TextField } from "../../ui/controls";
+import { Button, Notice, Sheet, Skeleton, TextAreaField, TextField } from "../../ui/controls";
 import {
   useCraftCatalog,
   useCreateProject,
-  useDeleteProject,
   useSetProjectMaterial,
   useUpdateProject,
   useUseProjectMaterial,
 } from "./data";
-import { Swatch } from "./Swatch";
 import { formatQty, unitDisplay, itemMeta } from "./format";
 import { plannedLabel } from "./project";
+import { ItemRow } from "./rows";
+import { SearchBar, useCraftSearch } from "./SearchBar";
 
 /** Props of the create dialog. */
 export interface CreateProjectDialogProps {
@@ -31,6 +31,7 @@ export function CreateProjectDialog({ workspaceId, onClose }: CreateProjectDialo
   const [notes, setNotes] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const formId = useId();
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -54,8 +55,16 @@ export function CreateProjectDialog({ workspaceId, onClose }: CreateProjectDialo
   }
 
   return (
-    <Sheet title="Новый проект" onClose={onClose}>
-      <form className="cv-form" onSubmit={handleSubmit} noValidate>
+    <Sheet
+      title="Новый проект"
+      onClose={onClose}
+      footer={
+        <Button type="submit" form={formId} variant="primary" big block loading={busy}>
+          Создать проект
+        </Button>
+      }
+    >
+      <form id={formId} className="cv-form" onSubmit={handleSubmit} noValidate>
         {error && (
           <Notice tone="error" title="Проверьте данные">
             {error}
@@ -63,9 +72,6 @@ export function CreateProjectDialog({ workspaceId, onClose }: CreateProjectDialo
         )}
         <TextField label="Название" placeholder="Например: Серьги «Майорка»" maxLength={200} value={name} onChange={(event) => setName(event.target.value)} />
         <TextAreaField label="Заметки" placeholder="Что это за проект" value={notes} onChange={(event) => setNotes(event.target.value)} />
-        <Button type="submit" variant="primary" block loading={busy}>
-          Создать проект
-        </Button>
       </form>
     </Sheet>
   );
@@ -76,21 +82,20 @@ export interface EditProjectDialogProps {
   workspaceId: string;
   project: Project;
   onClose: () => void;
-  /** Called instead of `onClose` after the project was deleted. */
-  onDeleted?: () => void;
+  /** Asks and deletes; the menu of the page owns that. */
+  onDelete: () => void;
 }
 
-/** Changes the name and notes of a project; deletion is two taps. */
-export function EditProjectDialog({ workspaceId, project, onClose, onDeleted }: EditProjectDialogProps) {
+/** Changes the name and notes of a project. */
+export function EditProjectDialog({ workspaceId, project, onClose, onDelete }: EditProjectDialogProps) {
   useHostBackButton(onClose);
   const host = useHost();
   const update = useUpdateProject();
-  const remove = useDeleteProject();
   const [name, setName] = useState(project.name);
   const [notes, setNotes] = useState(project.notes);
-  const [armed, setArmed] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const formId = useId();
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -116,33 +121,18 @@ export function EditProjectDialog({ workspaceId, project, onClose, onDeleted }: 
     }
   }
 
-  async function handleDelete() {
-    if (!armed) {
-      host.haptic("selection");
-      setArmed(true);
-      return;
-    }
-    setBusy(true);
-    try {
-      await remove.mutateAsync({ params: { path: { id: workspaceId, project_id: project.id } } });
-      host.haptic("success");
-      if (onDeleted) {
-        onDeleted();
-      } else {
-        onClose();
-      }
-    } catch (cause) {
-      setError(describeApiError(cause));
-      host.haptic("error");
-    } finally {
-      setArmed(false);
-      setBusy(false);
-    }
-  }
-
   return (
-    <Sheet title="Изменить проект" onClose={onClose}>
-      <form className="cv-form" onSubmit={handleSubmit} noValidate>
+    <Sheet
+      title="Изменить проект"
+      onClose={onClose}
+      footer={
+        <Button type="submit" form={formId} variant="primary" big block loading={busy}>
+          Сохранить
+        </Button>
+      }
+      deleteAction={{ label: "Удалить проект", onClick: onDelete }}
+    >
+      <form id={formId} className="cv-form" onSubmit={handleSubmit} noValidate>
         {error && (
           <Notice tone="error" title="Проверьте данные">
             {error}
@@ -150,15 +140,7 @@ export function EditProjectDialog({ workspaceId, project, onClose, onDeleted }: 
         )}
         <TextField label="Название" maxLength={200} value={name} onChange={(event) => setName(event.target.value)} />
         <TextAreaField label="Заметки" value={notes} onChange={(event) => setNotes(event.target.value)} />
-        <Button type="submit" variant="primary" block loading={busy}>
-          Сохранить
-        </Button>
       </form>
-      <section className="page__section">
-        <Button variant="danger" block loading={busy} onClick={() => void handleDelete()}>
-          {armed ? "Подтвердить удаление" : "Удалить проект"}
-        </Button>
-      </section>
     </Sheet>
   );
 }
@@ -177,12 +159,12 @@ export function AddMaterialDialog({ workspaceId, projectId, existingItemIds, onC
   useHostBackButton(onClose);
   const host = useHost();
   const setMaterial = useSetProjectMaterial();
-  const [search, setSearch] = useState("");
+  const search = useCraftSearch();
   const [qty, setQty] = useState("1");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
 
-  const catalog = useCraftCatalog(workspaceId, { q: search, limit: 20 });
+  const catalog = useCraftCatalog(workspaceId, { q: search.q, color: search.color, limit: 20 });
   const candidates = (catalog.data ?? []).filter((item) => !existingItemIds.includes(item.id));
 
   async function handleAdd(item: CraftItem) {
@@ -225,34 +207,33 @@ export function AddMaterialDialog({ workspaceId, projectId, existingItemIds, onC
           value={qty}
           onChange={(event) => setQty(event.target.value)}
         />
-        <TextField label="Поиск в каталоге" placeholder="Название, цвет или артикул" value={search} onChange={(event) => setSearch(event.target.value)} />
-        {catalog.isPending && (
-          <p className="page__state" role="status">
-            Поиск…
-          </p>
-        )}
+        <SearchBar search={search} label="Поиск в каталоге" />
+        {catalog.isPending && <Skeleton rows={3} />}
         {catalog.isSuccess && candidates.length === 0 && <p className="page__state">Подходящих позиций нет.</p>}
         {candidates.length > 0 && (
-          <ul className="card-list" aria-label="Позиции каталога">
-            {candidates.map((item) => (
-              <li className="card craft-row" key={item.id}>
-                <Swatch item={item} />
-                <div className="craft-row__text">
-                  <span className="craft-row__title">{item.name}</span>
-                  <span className="craft-row__meta">
-                    {[itemMeta(item), `${formatQty(item.stock_qty)} ${unitDisplay(item.unit)}`].filter(Boolean).join(" · ")}
-                  </span>
-                </div>
-                <Button size="s" variant="solid" aria-label={`Добавить материал: ${item.name}`} loading={busy === item.id} onClick={() => void handleAdd(item)}>
-                  Добавить
-                </Button>
-              </li>
-            ))}
-          </ul>
+          <>
+            <p className="cv-field__hint">Нажмите позицию, чтобы добавить её в план.</p>
+            <ul className="kb-rows kb-rows--picture" aria-label="Позиции каталога">
+              {candidates.map((item) => (
+                <ItemRow
+                  key={item.id}
+                  item={item}
+                  sub={[itemMeta(item), `есть ${formatQty(item.stock_qty)} ${unitDisplay(item.unit)}`].filter(Boolean).join(" · ")}
+                  action={{ label: `Добавить материал: ${item.name}`, busy: busy === item.id, onClick: () => void handleAdd(item) }}
+                />
+              ))}
+            </ul>
+          </>
         )}
       </div>
     </Sheet>
   );
+}
+
+/** Maker, article and category: the row of the project has no room for them. */
+function MaterialAbout({ material }: { material: ProjectMaterial }) {
+  const about = [itemMeta(material.item), material.item.category_name].filter(Boolean).join(" · ");
+  return about ? <p className="cv-field__hint">{about}</p> : null;
 }
 
 /** Props of the planned quantity dialog. */
@@ -271,6 +252,7 @@ export function SetMaterialDialog({ workspaceId, projectId, material, onClose }:
   const [qty, setQty] = useState(material.qty_planned != null ? String(material.qty_planned) : "");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const formId = useId();
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -302,20 +284,26 @@ export function SetMaterialDialog({ workspaceId, projectId, material, onClose }:
   }
 
   return (
-    <Sheet title={`План: ${material.item.name}`} onClose={onClose}>
-      <form className="cv-form" onSubmit={handleSubmit} noValidate>
+    <Sheet
+      title={`План: ${material.item.name}`}
+      onClose={onClose}
+      footer={
+        <Button type="submit" form={formId} variant="primary" big block loading={busy}>
+          Сохранить план
+        </Button>
+      }
+    >
+      <form id={formId} className="cv-form" onSubmit={handleSubmit} noValidate>
         {error && (
           <Notice tone="error" title="Проверьте данные">
             {error}
           </Notice>
         )}
+        <MaterialAbout material={material} />
         <p className="page__state">
           {`Сейчас: ${plannedLabel(material)}. Пустое поле очищает план.`}
         </p>
         <TextField label={`Плановое количество, ${unitDisplay(material.item.unit)}`} inputMode="decimal" mono value={qty} onChange={(event) => setQty(event.target.value)} />
-        <Button type="submit" variant="primary" block loading={busy}>
-          Сохранить план
-        </Button>
       </form>
     </Sheet>
   );
@@ -337,6 +325,7 @@ export function UseMaterialDialog({ workspaceId, projectId, material, onClose }:
   const [qty, setQty] = useState("1");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const formId = useId();
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -364,20 +353,26 @@ export function UseMaterialDialog({ workspaceId, projectId, material, onClose }:
   }
 
   return (
-    <Sheet title={`Использовать: ${material.item.name}`} onClose={onClose}>
-      <form className="cv-form" onSubmit={handleSubmit} noValidate>
+    <Sheet
+      title={`Использовать: ${material.item.name}`}
+      onClose={onClose}
+      footer={
+        <Button type="submit" form={formId} variant="primary" big block loading={busy}>
+          Использовать
+        </Button>
+      }
+    >
+      <form id={formId} className="cv-form" onSubmit={handleSubmit} noValidate>
         {error && (
           <Notice tone="error" title="Не получилось">
             {error}
           </Notice>
         )}
+        <MaterialAbout material={material} />
         <p className="page__state">
           {`На складе: ${formatQty(material.item.stock_qty)} ${unitDisplay(material.item.unit)}. Остаток уменьшится, а использованное количество вырастет.`}
         </p>
         <TextField label={`Сколько использовать, ${unitDisplay(material.item.unit)}`} inputMode="decimal" mono value={qty} onChange={(event) => setQty(event.target.value)} />
-        <Button type="submit" variant="primary" block loading={busy}>
-          Использовать
-        </Button>
       </form>
     </Sheet>
   );

@@ -1,11 +1,13 @@
-import { useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent } from "react";
 
 import type { CraftCategory, CraftField, CraftReference } from "../../api/client";
 import { describeApiError } from "../../api/errors";
 import { useHost, useHostBackButton } from "../../host/HostContext";
-import { Button, Checkbox, Notice, Segmented, SelectField, Sheet, TextField } from "../../ui/controls";
-import { IconEdit, IconPlus, IconSettings, IconTrash } from "../../ui/icons";
+import { AddButton, Button, Notice, Segmented, SelectField, Sheet, Skeleton, TextField } from "../../ui/controls";
+import { IconSettings } from "../../ui/icons";
 import { useCraftReference, useReferenceMutations } from "./data";
+import { LoadError } from "./LoadError";
+import { CheckRow } from "./rows";
 
 type Section = "categories" | "manufacturers" | "units" | "catalogs";
 
@@ -29,6 +31,25 @@ type Editing =
   | { kind: "manufacturer"; id?: string; name: string; website: string }
   | { kind: "unit"; id?: string; name: string }
   | null;
+
+/** Asks and deletes an entry of a reference list; the server refuses used ones. */
+function useRemoveEntry() {
+  const host = useHost();
+  return async (name: string, run: () => Promise<unknown>, onDone: () => void) => {
+    if (!(await host.showConfirm(`Удалить «${name}»?`))) {
+      return;
+    }
+    try {
+      await run();
+      host.haptic("success");
+      onDone();
+    } catch (cause) {
+      // The server says why an entry in use cannot be deleted.
+      host.haptic("error");
+      await host.showAlert(describeApiError(cause));
+    }
+  };
+}
 
 /** The button and sheet that configure a warehouse. */
 export function WarehouseSettings({ workspaceId }: { workspaceId: string }) {
@@ -68,35 +89,33 @@ function SettingsSheet({ workspaceId, onClose }: { workspaceId: string; onClose:
     <Sheet title="Настройки склада" onClose={onClose}>
       <div className="cv-form">
         <Segmented label="Что настроить" value={section} options={SECTIONS} onChange={setSection} />
-        {query.isPending && (
-          <p className="page__state" role="status">
-            Загрузка…
-          </p>
-        )}
-        {query.isError && <Notice tone="error">Не удалось загрузить настройки: {describeApiError(query.error)}</Notice>}
+        {query.isPending && <Skeleton rows={4} />}
+        {query.isError && <LoadError what="настройки" error={query.error} />}
         {query.data && <SectionList workspaceId={workspaceId} section={section} reference={query.data} onEdit={setEditing} />}
       </div>
     </Sheet>
   );
 }
 
-/** One row of a settings list. */
-function Row({ title, meta, onEdit, onDelete }: { title: string; meta: string; onEdit?: () => void; onDelete?: () => void }) {
+/** One row of a settings list; without `onEdit` it is only shown. */
+function Row({ title, meta, onEdit }: { title: string; meta: string; onEdit?: () => void }) {
+  const text = (
+    <>
+      <span className="kb-row__title">{title}</span>
+      {meta && <span className="kb-row__sub">{meta}</span>}
+    </>
+  );
   return (
-    <li className="card settings-row">
-      <div className="craft-row__text">
-        <span className="craft-row__title">{title}</span>
-        {meta && <span className="craft-row__meta">{meta}</span>}
-      </div>
-      {onEdit && (
-        <button type="button" className="cv-iconbtn" aria-label={`Изменить: ${title}`} title="Изменить" onClick={onEdit}>
-          <IconEdit />
-        </button>
-      )}
-      {onDelete && (
-        <button type="button" className="cv-iconbtn settings-row__delete" aria-label={`Удалить: ${title}`} title="Удалить" onClick={onDelete}>
-          <IconTrash />
-        </button>
+    <li className="kb-row">
+      {onEdit ? (
+        <>
+          <button type="button" className="kb-row__main" aria-label={`Изменить: ${title}`} onClick={onEdit}>
+            {text}
+          </button>
+          <span className="kb-row__chevron" aria-hidden="true" />
+        </>
+      ) : (
+        <div className="kb-row__main">{text}</div>
       )}
     </li>
   );
@@ -116,30 +135,17 @@ function SectionList({
   const host = useHost();
   const mutations = useReferenceMutations();
 
-  async function remove(name: string, run: () => Promise<unknown>) {
-    if (!(await host.showConfirm(`Удалить «${name}»?`))) {
-      return;
-    }
-    try {
-      await run();
-      host.haptic("success");
-    } catch (cause) {
-      // The server says why an entry in use cannot be deleted.
-      host.haptic("error");
-      await host.showAlert(describeApiError(cause));
-    }
-  }
-
-  const path = (refId: string) => ({ params: { path: { id: workspaceId, ref_id: refId } } });
-
   if (section === "catalogs") {
     const enabled = reference.catalogs.filter((entry) => entry.enabled).map((entry) => entry.source);
     return (
       <>
         <p className="page__state">Официальные каталоги только читаются. Отключение не убирает то, что уже есть в запасах.</p>
-        {reference.catalogs.map((entry) => (
-          <label className="scopes__item" key={entry.source}>
-            <Checkbox
+        <ul className="kb-rows" aria-label="Каталоги">
+          {reference.catalogs.map((entry) => (
+            <CheckRow
+              key={entry.source}
+              label={entry.name}
+              sub={`позиций: ${entry.items}`}
               checked={entry.enabled}
               onCheckedChange={(checked) =>
                 void mutations.setCatalogs
@@ -150,11 +156,8 @@ function SectionList({
                   .catch((cause: unknown) => host.showAlert(describeApiError(cause)))
               }
             />
-            <span className="scopes__label">
-              {entry.name} · позиций: {entry.items}
-            </span>
-          </label>
-        ))}
+          ))}
+        </ul>
       </>
     );
   }
@@ -167,11 +170,8 @@ function SectionList({
 
   return (
     <>
-      <Button block onClick={() => onEdit(add[section].editing)}>
-        <IconPlus />
-        {add[section].label}
-      </Button>
-      <ul className="card-list" aria-label={SECTIONS.find((entry) => entry.value === section)?.label}>
+      <AddButton onClick={() => onEdit(add[section].editing)}>{add[section].label}</AddButton>
+      <ul className="kb-rows" aria-label={SECTIONS.find((entry) => entry.value === section)?.label}>
         {section === "categories" &&
           reference.categories.map((category) => (
             <Row
@@ -185,7 +185,6 @@ function SectionList({
                 .filter(Boolean)
                 .join(" · ")}
               onEdit={() => onEdit({ kind: "category", category })}
-              onDelete={() => void remove(category.name, () => mutations.deleteCategory.mutateAsync(path(category.id)))}
             />
           ))}
         {section === "manufacturers" &&
@@ -199,20 +198,11 @@ function SectionList({
                   ? undefined
                   : () => onEdit({ kind: "manufacturer", id: maker.id, name: maker.name, website: maker.website })
               }
-              onDelete={
-                maker.official ? undefined : () => void remove(maker.name, () => mutations.deleteManufacturer.mutateAsync(path(maker.id)))
-              }
             />
           ))}
         {section === "units" &&
           reference.units.map((unit) => (
-            <Row
-              key={unit.id}
-              title={unit.name}
-              meta=""
-              onEdit={() => onEdit({ kind: "unit", id: unit.id, name: unit.name })}
-              onDelete={() => void remove(unit.name, () => mutations.deleteUnit.mutateAsync(path(unit.id)))}
-            />
+            <Row key={unit.id} title={unit.name} meta="" onEdit={() => onEdit({ kind: "unit", id: unit.id, name: unit.name })} />
           ))}
       </ul>
     </>
@@ -235,7 +225,16 @@ function NameEditor({
   const [website, setWebsite] = useState(editing.kind === "manufacturer" ? editing.website : "");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const formId = useId();
+  const removeEntry = useRemoveEntry();
   const noun = editing.kind === "unit" ? "единица" : "производитель";
+
+  function handleDelete() {
+    const path = { params: { path: { id: workspaceId, ref_id: editing.id ?? "" } } };
+    const run = () =>
+      editing.kind === "unit" ? mutations.deleteUnit.mutateAsync(path) : mutations.deleteManufacturer.mutateAsync(path);
+    void removeEntry(editing.name, run, onClose);
+  }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -263,16 +262,22 @@ function NameEditor({
   }
 
   return (
-    <Sheet title={editing.id ? `Изменить: ${noun}` : `Добавить: ${noun}`} onClose={onClose}>
-      <form className="cv-form" onSubmit={handleSubmit} noValidate>
+    <Sheet
+      title={editing.id ? `Изменить: ${noun}` : `Добавить: ${noun}`}
+      onClose={onClose}
+      footer={
+        <Button type="submit" form={formId} variant="primary" big block loading={busy}>
+          Сохранить
+        </Button>
+      }
+      deleteAction={editing.id ? { label: "Удалить", onClick: handleDelete } : undefined}
+    >
+      <form id={formId} className="cv-form" onSubmit={handleSubmit} noValidate>
         {error && <Notice tone="error">{error}</Notice>}
         <TextField label="Название" value={name} onChange={(event) => setName(event.target.value)} />
         {editing.kind === "manufacturer" && (
           <TextField label="Сайт" placeholder="https://… необязательно" value={website} onChange={(event) => setWebsite(event.target.value)} />
         )}
-        <Button type="submit" variant="primary" block loading={busy}>
-          Сохранить
-        </Button>
       </form>
     </Sheet>
   );
@@ -314,6 +319,8 @@ function CategoryEditor({
   );
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const formId = useId();
+  const removeEntry = useRemoveEntry();
 
   function change(id: number, patch: Partial<FieldDraft>) {
     setFields((current) => current.map((field) => (field.id === id ? { ...field, ...patch } : field)));
@@ -346,8 +353,29 @@ function CategoryEditor({
   }
 
   return (
-    <Sheet title={category ? "Изменить категорию" : "Новая категория"} onClose={onClose}>
-      <form className="cv-form" onSubmit={handleSubmit} noValidate>
+    <Sheet
+      title={category ? "Изменить категорию" : "Новая категория"}
+      onClose={onClose}
+      footer={
+        <Button type="submit" form={formId} variant="primary" big block loading={busy}>
+          Сохранить категорию
+        </Button>
+      }
+      deleteAction={
+        category
+          ? {
+              label: "Удалить категорию",
+              onClick: () =>
+                void removeEntry(
+                  category.name,
+                  () => mutations.deleteCategory.mutateAsync({ params: { path: { id: workspaceId, ref_id: category.id } } }),
+                  onClose,
+                ),
+            }
+          : undefined
+      }
+    >
+      <form id={formId} className="cv-form" onSubmit={handleSubmit} noValidate>
         {error && <Notice tone="error">{error}</Notice>}
         <TextField label="Название категории" maxLength={80} value={name} onChange={(event) => setName(event.target.value)} />
         <SelectField label="Единица по умолчанию" value={unit} onChange={(event) => setUnit(event.target.value)}>
@@ -358,9 +386,19 @@ function CategoryEditor({
           ))}
         </SelectField>
 
-        <h2 className="page__subtitle">Свои поля</h2>
+        <h2 className="kb-group">Свои поля</h2>
+        <AddButton
+          onClick={() =>
+            setFields((current) => [
+              ...current,
+              { id: Math.max(0, ...current.map((entry) => entry.id)) + 1, label: "", type: "text", options: "" },
+            ])
+          }
+        >
+          Добавить поле
+        </AddButton>
         {fields.map((field, index) => (
-          <fieldset className="card settings-field" key={field.id} aria-label={`Поле ${index + 1}`}>
+          <fieldset className="cv-form craft-extra" key={field.id} aria-label={`Поле ${index + 1}`}>
             <TextField label="Название поля" value={field.label} onChange={(event) => change(field.id, { label: event.target.value })} />
             <SelectField label="Тип" value={field.type} onChange={(event) => change(field.id, { type: event.target.value as CraftField["type"] })}>
               {FIELD_TYPES.map((entry) => (
@@ -372,26 +410,15 @@ function CategoryEditor({
             {field.type === "select" && (
               <TextField label="Варианты через запятую" value={field.options} onChange={(event) => change(field.id, { options: event.target.value })} />
             )}
-            <Button size="s" variant="danger" onClick={() => setFields((current) => current.filter((entry) => entry.id !== field.id))}>
+            <button
+              type="button"
+              className="kb-link kb-link--danger"
+              onClick={() => setFields((current) => current.filter((entry) => entry.id !== field.id))}
+            >
               Убрать поле
-            </Button>
+            </button>
           </fieldset>
         ))}
-        <Button
-          block
-          onClick={() =>
-            setFields((current) => [
-              ...current,
-              { id: Math.max(0, ...current.map((entry) => entry.id)) + 1, label: "", type: "text", options: "" },
-            ])
-          }
-        >
-          <IconPlus />
-          Добавить поле
-        </Button>
-        <Button type="submit" variant="primary" block loading={busy}>
-          Сохранить категорию
-        </Button>
       </form>
     </Sheet>
   );

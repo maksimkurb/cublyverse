@@ -15,37 +15,37 @@
 
   "assistant/chat.css D5": 6,
 
-  "features/craft/AddStockDialog.tsx D7": 3,
+  "features/craft/AddStockDialog.tsx D7": 0,
 
-  "features/craft/ColorPickSheet.tsx D7": 1,
+  "features/craft/ColorPickSheet.tsx D7": 0,
 
-  "features/craft/CraftDialogs.tsx D7": 4,
+  "features/craft/CraftDialogs.tsx D7": 0,
 
-  "features/craft/CraftScreen.tsx D7": 7,
+  "features/craft/CraftScreen.tsx D7": 0,
 
-  "features/craft/CraftScreen.tsx D8": 1,
+  "features/craft/CraftScreen.tsx D8": 0,
 
-  "features/craft/ProjectDialogs.tsx D7": 4,
+  "features/craft/ProjectDialogs.tsx D7": 0,
 
-  "features/craft/ProjectsPanel.tsx D7": 11,
+  "features/craft/ProjectsPanel.tsx D7": 0,
 
-  "features/craft/PurchasesPanel.tsx D7": 1,
+  "features/craft/PurchasesPanel.tsx D7": 0,
 
   "features/craft/QtyField.tsx D7": 0,
 
-  "features/craft/WarehouseSettings.tsx D7": 5,
+  "features/craft/WarehouseSettings.tsx D7": 0,
 
-  "features/craft/WishlistDialogs.tsx D7": 6,
+  "features/craft/WishlistDialogs.tsx D7": 0,
 
-  "features/craft/craft.css D1": 10,
+  "features/craft/craft.css D1": 0,
 
-  "features/craft/craft.css D2": 1,
+  "features/craft/craft.css D2": 0,
 
-  "features/craft/craft.css D3": 3,
+  "features/craft/craft.css D3": 0,
 
-  "features/craft/craft.css D5": 3,
+  "features/craft/craft.css D5": 0,
 
-  "features/craft/craft.css D6": 1,
+  "features/craft/craft.css D6": 0,
 
   "features/food/CatalogPanel.tsx D7": 11,
 
@@ -57,7 +57,7 @@
 
   "features/food/PantryPanel.tsx D7": 9,
 
-  "features/food/Proposals.tsx D7": 12,
+  "features/food/Proposals.tsx D7": 3,
 
   "features/food/ReceiptScanner.tsx D7": 5,
 
@@ -67,7 +67,7 @@
 
   "features/food/ShoppingPanel.tsx D7": 5,
 
-  "features/food/VoiceSheet.tsx D7": 8,
+  "features/food/VoiceSheet.tsx D7": 3,
 
   "features/food/WeekDialogs.tsx D7": 9,
 
@@ -149,9 +149,9 @@
 
   "profile/profile.css D5": 1,
 
-  "styles.css D2": 73,
+  "styles.css D2": 64,
 
-  "styles.css D3": 143,
+  "styles.css D3": 128,
 
   "ui/AppShell.css D2": 3,
 

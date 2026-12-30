@@ -50,7 +50,12 @@ export function needsLabel(project: Pick<Project, "material_count" | "shortage_c
   if (project.material_count === 0) {
     return "";
   }
-  return project.shortage_count > 0 ? `докупить ${project.shortage_count}` : "докупать нечего";
+  return project.shortage_count > 0 ? `докупить ${project.shortage_count}` : "всё есть";
+}
+
+/** The line under the name on a project page. */
+export function projectSummary(project: Pick<Project, "material_count" | "shortage_count">): string {
+  return [materialsCountLabel(project.material_count), needsLabel(project)].filter(Boolean).join(" · ");
 }
 
 /** Reports whether at least one material has to be bought. */

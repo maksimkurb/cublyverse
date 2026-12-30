@@ -31,6 +31,11 @@
   padding: 0;
 }
 
+/* Rows and headings bring the gutter, so in a sheet they reach its edges. */
+.cv-sheet__body :is(.kb-rows:has(> .kb-row), .kb-group) {
+  margin-inline: calc(-1 * var(--sheet-side));
+}
+
 /* 52px for one line, 60px with a caption or a picture. */
 .kb-row {
   --kb-lead: 48px;
@@ -128,6 +133,7 @@
   color: inherit;
   font: inherit;
   text-align: left;
+  text-decoration: none;
   overflow-wrap: anywhere;
 }
 

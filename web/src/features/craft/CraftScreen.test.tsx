@@ -1,6 +1,7 @@
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { makeFakeHost } from "../../test/fakeHost";
 import { makeCategory, makeItem, makeProject, makeStock, makeWorkspace } from "../../test/fixtures";
 import { renderWithHost } from "../../test/render";
 import CraftScreen from "./CraftScreen";
@@ -53,6 +54,8 @@ vi.mock("./data", async (importOriginal) => {
     useProjects: vi.fn(),
     useRemoveProjectMaterial: () => ({ mutateAsync: vi.fn() }),
     useShortageToWishlist: () => ({ mutateAsync: vi.fn(), isPending: false }),
+    useSetProjectMaterial: () => ({ mutateAsync: vi.fn() }),
+    useDeleteProject: () => ({ mutateAsync: vi.fn() }),
     useWishes: vi.fn(),
   };
 });
@@ -142,19 +145,20 @@ describe("CraftScreen", () => {
     expect(screen.getByText("Жемчуг айвори 2 мм")).toBeInTheDocument();
     expect(screen.getByText("7 шт")).toBeInTheDocument();
     expect(screen.getByText(/Ящик 2/)).toBeInTheDocument();
-    expect(screen.getByText("Куплено на ярмарке")).toBeInTheDocument();
+    // One caption per row: the notes are read in the dialog.
+    expect(screen.queryByText("Куплено на ярмарке")).not.toBeInTheDocument();
 
-    // The row has only the pencil; the stepper lives in the dialog.
+    // The stepper lives in the dialog.
     expect(screen.queryByRole("button", { name: /Увеличить/ })).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Фильтры" }));
-    fireEvent.click(screen.getByRole("switch", { name: /Только малое количество/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Мало: не больше 5" }));
     await waitFor(() => {
       const last = inventoryMock.mock.calls[inventoryMock.mock.calls.length - 1][1];
       expect(last.maxQty).toBe(5);
     });
 
     fireEvent.click(screen.getByRole("button", { name: "Изменить остаток: Жемчуг айвори 2 мм" }));
+    expect(screen.getByLabelText("Заметки")).toHaveValue("Куплено на ярмарке");
     fireEvent.change(screen.getByLabelText("Количество, шт"), { target: { value: "11" } });
     fireEvent.click(screen.getByRole("button", { name: "Увеличить на 1" }));
     // Pieces have no gram buttons.
@@ -219,7 +223,8 @@ describe("CraftScreen", () => {
 
     renderWithHost(<CraftScreen />);
     fireEvent.click(screen.getByRole("button", { name: "Каталог" }));
-    fireEvent.click(screen.getByRole("button", { name: "Связать с каталогом: Жемчуг айвори 2 мм" }));
+    fireEvent.click(screen.getByRole("button", { name: "Действия: Жемчуг айвори 2 мм" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Связать с каталогом" }));
 
     fireEvent.click(await screen.findByRole("button", { name: "Связать: Жемчуг общий" }));
     await waitFor(() => expect(link.mutateAsync).toHaveBeenCalledTimes(1));
@@ -227,6 +232,65 @@ describe("CraftScreen", () => {
       params: { path: { id: makeWorkspace().id, item_id: makeItem().id } },
       body: { target_item_id: "target" },
     });
+  });
+
+  it("asks before it takes a material off the stock", async () => {
+    const remove = mutation();
+    removeStockMock.mockReturnValue(remove as never);
+    inventoryMock.mockReturnValue(queryResult({ data: [makeStock()] }));
+    const host = makeFakeHost({ showConfirm: vi.fn(() => Promise.resolve(false)) });
+    renderWithHost(<CraftScreen />, host);
+
+    fireEvent.click(screen.getByRole("button", { name: "Изменить остаток: Жемчуг айвори 2 мм" }));
+    fireEvent.click(screen.getByRole("button", { name: "Убрать со склада" }));
+    await waitFor(() => expect(host.showConfirm).toHaveBeenCalledTimes(1));
+    expect(remove.mutateAsync).not.toHaveBeenCalled();
+
+    vi.mocked(host.showConfirm).mockResolvedValue(true);
+    fireEvent.click(screen.getByRole("button", { name: "Убрать со склада" }));
+    await waitFor(() => expect(remove.mutateAsync).toHaveBeenCalledTimes(1));
+  });
+
+  it("asks before it deletes an own item from the catalogue", async () => {
+    const remove = mutation();
+    vi.mocked(useDeleteCraftItem).mockReturnValue(remove as never);
+    catalogMock.mockReturnValue(queryResult({ data: [makeItem()] }));
+    const host = makeFakeHost();
+    renderWithHost(<CraftScreen />, host);
+    fireEvent.click(screen.getByRole("button", { name: "Каталог" }));
+
+    fireEvent.click(screen.getByRole("button", { name: "Действия: Жемчуг айвори 2 мм" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Удалить" }));
+
+    await waitFor(() => expect(remove.mutateAsync).toHaveBeenCalledTimes(1));
+    expect(host.showConfirm).toHaveBeenCalledTimes(1);
+  });
+
+  it("filters the catalogue by one category, the stock flag and a brand", () => {
+    referenceMock.mockReturnValue(
+      queryResult({
+        data: {
+          categories: [makeCategory(), makeCategory({ id: "c2", slug: "threads", name: "Нитки" })],
+          manufacturers: [{ id: "m1", name: "DMC", website: "", official: true, own_items: 0 }],
+          units: [],
+          catalogs: [],
+        },
+      }),
+    );
+    const lastFilter = () => catalogMock.mock.calls[catalogMock.mock.calls.length - 1][1];
+    renderWithHost(<CraftScreen />);
+    fireEvent.click(screen.getByRole("button", { name: "Каталог" }));
+
+    fireEvent.click(screen.getByRole("button", { name: makeCategory().name }));
+    fireEvent.click(screen.getByRole("button", { name: "В запасах: только то, что есть" }));
+    fireEvent.click(screen.getByRole("button", { name: "Нитки" }));
+    expect(lastFilter()).toMatchObject({ category: "threads", onlyInStock: true });
+    fireEvent.click(screen.getByRole("button", { name: "Нитки" }));
+    expect(lastFilter()).toMatchObject({ category: "", onlyInStock: true });
+
+    fireEvent.click(screen.getByRole("button", { name: "Фильтр по бренду" }));
+    fireEvent.click(screen.getByRole("button", { name: "DMC" }));
+    expect(lastFilter()).toMatchObject({ manufacturer: "DMC" });
   });
 
   it("adds to stock from the stock tab, creating an own item on the way", async () => {
@@ -307,6 +371,9 @@ describe("CraftScreen", () => {
 
     expect(screen.getByRole("heading", { name: "Серьги «Майорка»" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Недостающее в закупки (2)" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "К списку проектов" }));
+    expect(screen.getByRole("button", { name: "Новый проект" })).toBeInTheDocument();
   });
 
   it("does not ask to buy what merely runs low", () => {

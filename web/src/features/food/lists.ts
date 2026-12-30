@@ -4,6 +4,22 @@
 import type { FoodPantryItem, FoodShoppingLine } from "../../api/client";
 import { formatQtyUnit, unitShort } from "./units";
 
+const UNIT_PAIR: Record<string, string> = { g: "kg", kg: "g", ml: "l", l: "ml" };
+
+/**
+ * Units a quantity field goes through: the product's own, its pair and pieces;
+ * a product counted in pieces (or unknown) gets all five. A row's other unit
+ * (pack, bunch) stays one of the choices.
+ */
+export function unitChoices(own: string | null, current: string): Array<{ value: string; label: string }> {
+  const pair = own === null ? undefined : UNIT_PAIR[own];
+  const codes = own !== null && pair ? [own, pair, "pcs"] : ["pcs", "g", "kg", "ml", "l"];
+  if (!codes.includes(current)) {
+    codes.push(current);
+  }
+  return codes.map((value) => ({ value, label: unitShort(value) }));
+}
+
 /** Russian aisle names when the server sends an empty `aisle_name`. */
 export const AISLE_FALLBACK_NAMES: Record<string, string> = {
   produce: "Овощи и фрукты",

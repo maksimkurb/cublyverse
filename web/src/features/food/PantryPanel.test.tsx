@@ -182,10 +182,11 @@ describe("PantryPanel", () => {
     expect(unrecognised.closest("button")).toHaveAttribute("aria-label", "Изменить: Что-то");
     const expired = screen.getByText(/просрочено/);
     expect(expired.closest("button")).toHaveAttribute("aria-label", "Изменить: Что-то");
-    expect(screen.getByText(/скоро испортится/)).toBeInTheDocument();
+    
     const button = unrecognised.closest("button") as HTMLElement;
-    expect(within(button).getByText(/^до /)).toHaveClass("food-pantry__expiry");
-    expect(expired).not.toHaveClass("food-pantry__expiry");
+    expect(within(button).getByText(/^до /)).toBeInTheDocument();
+    expect(expired).toHaveClass("badge", "badge--danger");
+    expect(screen.getByText("скоро испортится")).toHaveClass("badge--warn");
     fireEvent.click(unrecognised);
     expect(screen.getByRole("dialog", { name: "Изменить: Что-то" })).toBeInTheDocument();
   });
@@ -230,37 +231,64 @@ describe("PantryPanel", () => {
     expect(call.body.name).toBe("кефир");
   });
 
-  it("picks a product with its default amount and sends its id", async () => {
-    const create = vi.fn().mockResolvedValue({});
-    createMock.mockReturnValue(castMutation(create));
+  const suggestKefir = () =>
     ingredientsMock.mockImplementation(
       ((_spaceId: string, q: string) =>
         castQuery(
-          q.trim() === "кеф"
-            ? [
-                {
-                  id: "ing-kefir",
-                  name: "Кефир",
-                  aisle: "dairy",
-                  default_qty: 1,
-                  default_unit: "l",
-                  suggestions: [{ qty: 1, unit: "l" }],
-                },
-              ]
+          q.trim().startsWith("кеф")
+            ? [{ id: "ing-kefir", name: "Кефир", aisle: "dairy", default_qty: 1, default_unit: "l", suggestions: [] }]
             : [],
         )) as unknown as typeof useFoodIngredients,
     );
-    const host = makeFakeHost();
-    renderWithHost(<><PantryPanel workspaceId="space-1" /><ToastHost /></>, host);
 
-    fireEvent.change(screen.getByLabelText("Что дома"), { target: { value: "кеф" } });
-    fireEvent.click(await screen.findByRole("button", { name: "Выбрать Кефир" }));
-    expect(screen.getByLabelText("Количество")).toHaveValue("1");
-    fireEvent.click(screen.getByRole("button", { name: "Добавить в «Дома»" }));
-
+  const addedBody = async (text: string, submit: string | RegExp) => {
+    const create = vi.fn().mockResolvedValue({});
+    createMock.mockReturnValue(castMutation(create));
+    suggestKefir();
+    renderWithHost(<PantryPanel workspaceId="space-1" />, makeFakeHost());
+    fireEvent.change(screen.getByLabelText("Что дома"), { target: { value: text } });
+    fireEvent.click(await screen.findByRole("button", { name: submit }));
     await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
-    const call = create.mock.calls[0]?.[0] as { body: Record<string, unknown> };
-    expect(call.body).toMatchObject({ ingredient_id: "ing-kefir", name: "Кефир", qty: 1, unit: "l" });
+    return (create.mock.calls[0]?.[0] as { body: Record<string, unknown> }).body;
+  };
+
+  it("adds a suggestion with the usual amount it shows", async () => {
+    expect(await addedBody("кеф", "Кефир · 1 л")).toMatchObject({ ingredient_id: "ing-kefir", name: "Кефир", qty: 1, unit: "l" });
+  });
+
+  it("sends a typed number without a unit, from a suggestion too", async () => {
+    const body = await addedBody("кеф 2", "Кефир");
+    expect(body).toMatchObject({ ingredient_id: "ing-kefir", qty: 2 });
+    expect(body).not.toHaveProperty("unit");
+  });
+
+  it("reads a typed amount and unit from the bottom field", async () => {
+    expect(await addedBody("кефир 500 мл", "Добавить в «Дома»")).toMatchObject({ name: "кефир", qty: 500, unit: "ml" });
+  });
+
+  it("preselects the product's unit for a row without a quantity", () => {
+    pantryMock.mockReturnValue(castQuery({ items: [item({ qty: null, unit: null, default_unit: "l" })] }));
+    renderWithHost(<PantryPanel workspaceId="space-1" />, makeFakeHost());
+    fireEvent.click(screen.getByRole("button", { name: "Изменить: Молоко" }));
+    expect(screen.getByRole("button", { name: /Единица: л/ })).toBeInTheDocument();
+  });
+
+  it("keeps a row's own unit among the choices and sends no unit for an untouched amount", async () => {
+    pantryMock.mockReturnValue(castQuery({ items: [item({ id: "p1", qty: 2, unit: "bunch", default_unit: "g" })] }));
+    const update = vi.fn().mockResolvedValue({});
+    updateMock.mockReturnValue(castMutation(update));
+    renderWithHost(<PantryPanel workspaceId="space-1" />, makeFakeHost());
+    fireEvent.click(screen.getByRole("button", { name: "Изменить: Молоко" }));
+    fireEvent.click(screen.getByRole("button", { name: "Сохранить" }));
+    await waitFor(() => expect(update).toHaveBeenCalledTimes(1));
+    expect((update.mock.calls[0]?.[0] as { body: unknown }).body).not.toHaveProperty("unit");
+
+    fireEvent.click(screen.getByRole("button", { name: "Изменить: Молоко" }));
+    for (const shown of [/Единица: пуч/, /Единица: г/, /Единица: кг/, /Единица: шт/]) {
+      fireEvent.click(screen.getByRole("button", { name: shown }));
+    }
+    expect(screen.getByRole("button", { name: /Единица: пуч/ })).toBeInTheDocument();
+    expect(screen.getByLabelText("Количество")).toHaveValue("2");
   });
 
   it("shows an offline row as entered and sends it after reconnect", async () => {
@@ -317,19 +345,28 @@ describe("PantryPanel", () => {
     expect(await screen.findByText("Строка удалена.")).toBeInTheDocument();
   });
 
-  it("asks before removing a row from the edit sheet", async () => {
-    pantryMock.mockReturnValue(castQuery({ items: [item({ id: "p1", name: "Молоко" })] }));
+  it("removes a row from the edit sheet at once and puts it back on «Вернуть»", async () => {
+    pantryMock.mockReturnValue(castQuery({ items: [item({ id: "p1", name: "Молоко", unit: "g", level: "low" })] }));
     const remove = vi.fn().mockResolvedValue({});
+    const create = vi.fn().mockResolvedValue({});
+    const update = vi.fn().mockResolvedValue({});
     removeMock.mockReturnValue(castMutation(remove));
+    createMock.mockReturnValue(castMutation(create));
+    updateMock.mockReturnValue(castMutation(update));
     const host = makeFakeHost();
     renderWithHost(<><PantryPanel workspaceId="space-1" /><ToastHost /></>, host);
 
     fireEvent.click(screen.getByRole("button", { name: "Изменить: Молоко" }));
     fireEvent.click(screen.getByRole("button", { name: "Убрать из «Дома»" }));
-    expect(host.showConfirm).toHaveBeenCalledWith("Убрать «Молоко» из «Дома»?");
+    expect(host.showConfirm).not.toHaveBeenCalled();
     await waitFor(() => expect(remove).toHaveBeenCalledTimes(1));
     const call = remove.mock.calls[0]?.[0] as { params: { path: { id: string; pid: string } } };
     expect(call.params.path).toEqual({ id: "space-1", pid: "p1" });
+
+    fireEvent.click(await screen.findByRole("button", { name: "Вернуть" }));
+    await waitFor(() => expect(update).toHaveBeenCalledTimes(1));
+    expect((create.mock.calls[0]?.[0] as { body: unknown }).body).toMatchObject({ name: "Молоко", qty: 500, unit: "g", level: "low", location: "fridge", ingredient_id: "ing-1" });
+    expect((update.mock.calls[0]?.[0] as { body: unknown }).body).toMatchObject({ clear: ["expires_on"] });
   });
 
   it("renders quantities in Russian format", () => {

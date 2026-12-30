@@ -314,15 +314,21 @@ describe("ShoppingPanel", () => {
     );
     const remove = vi.fn().mockResolvedValue({});
     removeManualMock.mockReturnValue(castMutation(remove));
+    const add = vi.fn().mockResolvedValue({});
+    addMock.mockReturnValue(castMutation(add));
     const host = makeFakeHost();
-    renderWithHost(<ShoppingPanel workspaceId="space-1" />, host);
+    renderWithHost(<><ShoppingPanel workspaceId="space-1" /><ToastHost /></>, host);
 
     expect(screen.queryByRole("button", { name: "Действия: Морковь" })).not.toBeInTheDocument();
     openEdit("Морковь");
     fireEvent.click(screen.getByRole("button", { name: "Убрать из списка" }));
     await waitFor(() => expect(remove).toHaveBeenCalledTimes(1));
     expect(remove.mock.calls[0]?.[0]).toEqual({ params: { path: { id: "space-1", mid: "m1" } } });
-    expect(host.showConfirm).toHaveBeenCalledWith("Убрать «Морковь» из «Купить»?");
+    expect(host.showConfirm).not.toHaveBeenCalled();
+    fireEvent.click(await screen.findByRole("button", { name: "Вернуть" }));
+    await waitFor(() => expect(add).toHaveBeenCalledTimes(1));
+    const restored = (add.mock.calls[0]?.[0] as { body: { items: unknown[] } }).body.items[0];
+    expect(restored).toMatchObject({ name: "Морковь", qty: 450, unit: "г", ingredient_id: "1" });
   });
 
   it("adds every recipe product from the actions menu for the current week", async () => {
@@ -429,20 +435,28 @@ describe("ShoppingPanel", () => {
   });
 
   it("shows grams as kilograms, steps by 0,1 and saves the chosen unit", async () => {
-    shoppingMock.mockReturnValue(castQuery({ week: WEEK, lines: [line({ name: "Морковь", qty: 300, unit: "g" })] }));
+    shoppingMock.mockReturnValue(castQuery({ week: WEEK, lines: [line({ name: "Морковь", qty: 300, unit: "g", default_unit: "kg" })] }));
     const override = vi.fn().mockResolvedValue({});
     overrideMock.mockReturnValue(castMutation(override));
     renderWithHost(<ShoppingPanel workspaceId="space-1" />, makeFakeHost());
 
     openEdit("Морковь");
     expect(screen.getByLabelText("Количество")).toHaveValue("0,3");
-    expect(screen.getByRole("button", { name: "кг" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: /Единица: кг/ })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Больше: Количество" }));
     expect(screen.getByLabelText("Количество")).toHaveValue("0,4");
     fireEvent.click(screen.getByRole("button", { name: "Сохранить" }));
     await waitFor(() => expect(override).toHaveBeenCalledTimes(1));
     const call = override.mock.calls[0]?.[0] as { body: Record<string, unknown> };
     expect(call.body).toEqual({ qty: 0.4, unit: "kg", hidden: false });
+  });
+
+  it("starts a row without a quantity in the product's unit", () => {
+    shoppingMock.mockReturnValue(castQuery({ week: WEEK, lines: [line({ name: "Молоко", qty: null, unit: null, default_unit: "l" })] }));
+    renderWithHost(<ShoppingPanel workspaceId="space-1" />, makeFakeHost());
+
+    openEdit("Молоко");
+    expect(screen.getByRole("button", { name: /Единица: л/ })).toBeInTheDocument();
   });
 
   it("writes nothing when the sheet is saved unchanged", async () => {

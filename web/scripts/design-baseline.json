@@ -55,7 +55,7 @@
 
   "features/food/Onboarding.tsx D7": 2,
 
-  "features/food/PantryPanel.tsx D7": 9,
+  "features/food/PantryPanel.tsx D7": 0,
 
   "features/food/Proposals.tsx D7": 3,
 
@@ -65,7 +65,7 @@
 
   "features/food/SettingsPanel.tsx D7": 19,
 
-  "features/food/ShoppingPanel.tsx D7": 5,
+  "features/food/ShoppingPanel.tsx D7": 0,
 
   "features/food/VoiceSheet.tsx D7": 3,
 
@@ -81,15 +81,15 @@
 
   "features/food/cook.css D5": 2,
 
-  "features/food/food.css D1": 19,
+  "features/food/food.css D1": 14,
 
   "features/food/food.css D2": 1,
 
-  "features/food/food.css D3": 8,
+  "features/food/food.css D3": 4,
 
-  "features/food/food.css D5": 2,
+  "features/food/food.css D5": 1,
 
-  "features/food/food.css D6": 2,
+  "features/food/food.css D6": 1,
 
   "features/food/timers.tsx D7": 1,
 
@@ -149,9 +149,9 @@
 
   "profile/profile.css D5": 1,
 
-  "styles.css D2": 57,
+  "styles.css D2": 56,
 
-  "styles.css D3": 111,
+  "styles.css D3": 98,
 
   "ui/AppShell.css D2": 3,
 

@@ -1,8 +1,13 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
-// Global styles come first: component stylesheets imported by the app must win
-// over the older layers at equal specificity.
+// The shared components come first: a single class of a screen in styles.css may
+// place or tint one of them. Component stylesheets imported by the app win over
+// the older layers of styles.css at equal specificity.
+import "./ui/buttons.css";
+import "./ui/fields.css";
+import "./ui/sheet.css";
+import "./ui/states.css";
 import "./styles.css";
 import "./ui/touch.css";
 import "./ui/kubi/tokens.css";

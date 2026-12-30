@@ -45,7 +45,7 @@ import { OwnRecipeForm } from "./OwnRecipeForm";
 import { CoverPhoto, isPhotoPlaceholder, Lightbox, Photo, useCoverPhoto } from "../../ui/photo";
 import { HeroHeader } from "../../ui/HeroHeader";
 import { DishArt, dishKindOf } from "../../ui/kubi/Dish";
-import { FillCube, Kubi } from "../../ui/kubi/Kubi";
+import { FillRing, Kubi } from "../../ui/kubi/Kubi";
 import { IconStar } from "../../ui/icons";
 import { HAVE_FILL, recipeRemark } from "./hero";
 
@@ -849,7 +849,7 @@ export function RecipeCardContent({
               <ul className="food-ing">
                 {scaled.map((row) => (
                   <li key={row.line.pos} className="food-ing__row">
-                    <FillCube fill={HAVE_FILL[row.line.have]} size={24} />
+                    <FillRing fill={HAVE_FILL[row.line.have]} />
                     <span className="food-ing__name">{row.line.ingredient_name ?? row.line.raw}</span>
                     <span className="food-ing__qty">
                       {row.display} · {haveLabel(row.line.have)}

@@ -39,16 +39,39 @@ html:root {
   --font-text: "Golos Text", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-display: "Rubik", "Golos Text", system-ui, sans-serif;
 
+  /* Design code (docs/DESIGN_CODE.md): the only sizes there are. */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 20px;
+  --sp-6: 24px;
+  /* The one side gutter: screen, dialog and bottom bar. */
+  --sheet-side: var(--sp-5);
+  --r-s: 8px;
+  --r-m: 14px;
+  --r-l: 28px;
+  --fs-xs: 12px;
+  --fs-s: 14px;
+  --fs-m: 15px;
+  --fs-l: 17px;
+  --fs-xl: 20px;
+  --fs-hero: 29px;
+  --h-control: 44px;
+  --h-main: 52px;
+  --h-row: 52px;
+  --h-row-2: 60px;
+
   --kb-ink: #14163a;
   --kb-muted: #585b72;
   --kb-line: #e8e9f0;
   --kb-fill: #f1f2f7;
   --kb-off: #c7c9d6;
-  /* Outline of an empty control: 3:1 on both backgrounds. */
-  --kb-edge: #868aa3;
   /* A text field must be found at a glance, also when it is empty: its outline
    * is 3:1 to the page and in the dark theme its fill is lighter than the page. */
   --kb-field: #ffffff;
+  /* The outline of every bordered control (field, button, chip, checkbox):
+   * 3:1 to the page. --kb-line is only for dividers and card edges. */
   --kb-field-line: #868aa3;
   --kb-bg: #ffffff;
   --kb-bad: #b42318;

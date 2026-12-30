@@ -474,7 +474,7 @@ html:root .food-sheet .food-day[aria-pressed="true"] {
 
 .food-card .food-ing__row {
   display: grid;
-  grid-template-columns: 24px minmax(0, 1fr) auto;
+  grid-template-columns: 28px minmax(0, 1fr) auto;
   gap: 12px;
   align-items: center;
   min-height: 44px;

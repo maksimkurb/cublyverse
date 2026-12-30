@@ -23,7 +23,7 @@ function WishRow({ wish, onEdit, onBought }: { wish: Wish; onEdit: (wish: Wish) 
       </span>
       <div className="wish-row__body">
         <button type="button" className="kb-row__main" aria-label={`Изменить: ${wish.title}`} onClick={() => onEdit(wish)}>
-          <span className="kb-row__title">
+          <span className="kb-row__title kb-row__title--wrap">
             {wish.title}
             {chip && <span className={wish.priority >= 2 ? "badge wish-priority wish-priority--high" : "badge wish-priority"}>{chip}</span>}
           </span>

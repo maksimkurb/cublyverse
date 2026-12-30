@@ -10,7 +10,7 @@ import { AddButton, Button, EmptyState, Notice, SelectField, Switch } from "../.
 import { useRegisterVoiceFab } from "../../ui/fabs";
 import { HeroButton, HeroHeader } from "../../ui/HeroHeader";
 import { IconPlus, IconSliders } from "../../ui/icons";
-import { FillCube, Kubi } from "../../ui/kubi/Kubi";
+import { FillRing, Kubi } from "../../ui/kubi/Kubi";
 import { useAnyVoiceAvailable } from "../food/livekit";
 import { useCurrentWorkspace } from "../workspaces/selection";
 import { SpaceButton, SpaceState } from "../workspaces/SpaceBar";
@@ -85,14 +85,14 @@ function CraftFilters({
   );
 }
 
-/** The object of a stock row: the maker's photo, else a cube filled by the amount. */
+/** The object of a stock row: the maker's photo, else a ring filled by the amount. */
 function StockObject({ entry }: { entry: CraftStockEntry }) {
   const level = stockLevel(entry.qty);
   const { item } = entry;
   if (item.image_proxy_url || (!item.color_hex && level === "have")) {
     return <Swatch item={item} zoomable />;
   }
-  return <FillCube fill={LEVEL_FILL[level]} color={item.color_hex || "var(--kb-muted)"} />;
+  return <FillRing fill={LEVEL_FILL[level]} color={item.color_hex || "var(--kb-muted)"} dot={Boolean(item.color_hex)} />;
 }
 
 /** One row of the stock list; pressing it opens everything that changes it. */

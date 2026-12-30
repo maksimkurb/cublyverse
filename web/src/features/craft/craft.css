@@ -46,21 +46,6 @@
   min-width: 0;
 }
 
-.craft-sheet .craft-toolbar .cv-input {
-  min-height: 44px;
-  border-radius: 14px;
-  font-size: 16px;
-}
-
-.craft-sheet .cv-iconbtn {
-  flex: none;
-  width: 44px;
-  height: 44px;
-  border: 0;
-  border-radius: 14px;
-  background: none;
-}
-
 .craft-sheet .cv-iconbtn[aria-expanded="true"] {
   background: var(--kb-soft);
   color: var(--kb-at);
@@ -91,10 +76,6 @@
   border-bottom: 0;
 }
 
-.craft-sheet .cv-btn {
-  min-height: 44px;
-}
-
 /* The object at the left is a 44px cube or photo. */
 .craft-sheet .craft-swatch {
   width: 44px;
@@ -103,11 +84,14 @@
 }
 
 .stock-row {
-  grid-template-columns: 48px minmax(0, 1fr);
+  --kb-lead: 48px;
+
+  grid-template-columns: var(--kb-lead) minmax(0, 1fr);
 }
 
 .stock-row__main {
   display: flex;
+  flex-direction: row;
   align-items: center;
   gap: 12px;
   cursor: pointer;
@@ -146,11 +130,6 @@
 .craft-sheet .craft-row__notes {
   font-family: var(--font-text);
   font-size: 14px;
-}
-
-.craft-sheet .badge {
-  font-family: var(--font-text);
-  font-size: 12px;
 }
 
 .project-card__short {

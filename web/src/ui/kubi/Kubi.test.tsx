@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import { FillCube, FillPips, Kubi } from "./Kubi";
+import { FillPips, FillRing, Kubi } from "./Kubi";
 import { DishArt, dishKindOf } from "./Dish";
 
 describe("Kubi", () => {
@@ -19,17 +19,23 @@ describe("Kubi", () => {
   });
 });
 
-describe("FillCube", () => {
-  it("carries the none/low/have label and fill level", () => {
-    render(<FillCube fill={0.32} color="#8b919e" size={28} label="мало" />);
-    const cube = screen.getByRole("img", { name: "мало" });
-    expect(cube).toBeInTheDocument();
-    expect(cube).toHaveStyle({ "--kb-cube-f": "32%" });
+describe("FillRing", () => {
+  const arc = (container: HTMLElement) => container.querySelector(".kb-ring__fill")?.getAttribute("stroke-dasharray");
+
+  it("carries the none/low/have label, the share and the material colour", () => {
+    const { container } = render(<FillRing fill={0.32} color="#8b919e" label="мало" dot />);
+    expect(screen.getByRole("img", { name: "мало" })).toHaveStyle({ "--kb-ring-c": "#8b919e" });
+    expect(arc(container)).toBe("32 100");
+    expect(container.querySelector(".kb-ring__dot")).not.toBeNull();
   });
 
-  it("clamps out-of-range fills", () => {
-    render(<FillCube fill={2} label="есть" />);
-    expect(screen.getByRole("img", { name: "есть" })).toHaveStyle({ "--kb-cube-f": "100%" });
+  it("clamps out-of-range fills, draws no arc for nothing and is decorative without a label", () => {
+    const full = render(<FillRing fill={2} />);
+    expect(arc(full.container)).toBe("100 100");
+    expect(full.container.querySelector(".kb-ring")).toHaveAttribute("aria-hidden", "true");
+    expect(full.container.querySelector(".kb-ring__dot")).toBeNull();
+    const none = render(<FillRing fill={-1} />);
+    expect(none.container.querySelector(".kb-ring__fill")).toBeNull();
   });
 });
 

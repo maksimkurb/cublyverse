@@ -44,11 +44,11 @@ export function ReadingList({ readings, editable }: { readings: HealthReading[];
               {timeLabel(reading.measured_at)}
             </time>
             <span className="kb-row__main">
-              <span className="kb-row__title">
+              <span className="kb-row__title kb-row__title--wrap">
                 {readingValue(reading)}
                 {reading.assessment.title && <Level reading={reading} />}
               </span>
-              {readingDetails(reading) && <span className="kb-row__sub">{readingDetails(reading)}</span>}
+              {readingDetails(reading) && <span className="kb-row__sub kb-row__sub--wrap">{readingDetails(reading)}</span>}
             </span>
             {editable && (
               <Menu

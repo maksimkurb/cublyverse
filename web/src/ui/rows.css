@@ -51,6 +51,15 @@
   padding-block: 6px;
 }
 
+/* A window already has the gutter: rows and headings give theirs back to it. */
+.cv-sheet__body :is(.kb-rows, .kb-group) {
+  margin-inline: calc(-1 * var(--sheet-side));
+}
+
+label.kb-row {
+  cursor: pointer;
+}
+
 /* ---------- Lead ---------- */
 
 /* The column is as wide as what stands in it: a box, an icon or a ring take

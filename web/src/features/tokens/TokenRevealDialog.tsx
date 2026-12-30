@@ -5,6 +5,8 @@ import { useHost, useHostBackButton } from "../../host/HostContext";
 import { Button, Sheet } from "../../ui/controls";
 import { copyToken } from "./tokens";
 
+import "./tokens.css";
+
 /** Props of the one-time reveal dialog. */
 export interface TokenRevealDialogProps {
   created: CreatedToken;
@@ -28,7 +30,21 @@ export function TokenRevealDialog({ created, onClose }: TokenRevealDialogProps) 
   }
 
   return (
-    <Sheet title="Токен создан" onClose={onClose} swipeGuard="header">
+    <Sheet
+      title="Токен создан"
+      onClose={onClose}
+      swipeGuard="header"
+      footer={
+        <>
+          <Button variant="primary" big block onClick={() => void handleCopy()}>
+            {copied ? "Скопировано" : "Скопировать"}
+          </Button>
+          <Button block onClick={onClose}>
+            Готово
+          </Button>
+        </>
+      }
+    >
       <div className="cv-form">
         <div className="reveal">
           <strong>Скопируйте токен сейчас</strong>
@@ -41,18 +57,11 @@ export function TokenRevealDialog({ created, onClose }: TokenRevealDialogProps) 
           </code>
         </div>
 
-        <Button variant="primary" block onClick={() => void handleCopy()}>
-          {copied ? "Скопировано" : "Скопировать"}
-        </Button>
         {!copied && (
           <p className="cv-field__hint">
             Если браузер не даёт доступ к буферу обмена, выделите значение выше и скопируйте вручную.
           </p>
         )}
-
-        <Button block onClick={onClose}>
-          Готово
-        </Button>
       </div>
     </Sheet>
   );

@@ -275,7 +275,7 @@ describe("«Обо мне»", () => {
 
   it("opens the diary to a person", async () => {
     show("?tab=about");
-    press("Поделиться для просмотра");
+    fireEvent.click(screen.getByRole("button", { name: /^Кто видит мой дневник/ }));
     fireEvent.click(await screen.findByRole("checkbox", { name: "Анна" }));
     press("Открыть доступ · 1");
     await waitFor(() => expect(mutations.share).toHaveBeenCalledWith({ body: { user_ids: ["anna"] } }));

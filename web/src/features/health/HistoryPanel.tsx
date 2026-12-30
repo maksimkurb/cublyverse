@@ -72,9 +72,9 @@ export function HistoryPanel({ diary, tabs, switcher }: HealthPanelProps) {
         {history.isError && (
           <Notice tone="error">
             <span>Не удалось загрузить историю: {describeApiError(history.error)}</span>
-            <Button size="s" onClick={() => void history.refetch()}>
+            <button type="button" className="kb-link" onClick={() => void history.refetch()}>
               Повторить
-            </Button>
+            </button>
           </Notice>
         )}
       </div>
@@ -84,8 +84,8 @@ export function HistoryPanel({ diary, tabs, switcher }: HealthPanelProps) {
         </EmptyState>
       )}
       {none && diary.mine && (
-        <div className="health-actions">
-          <Button variant="primary" block onClick={() => openSectionTab(HEALTH_TABS, "today")}>
+        <div className="kb-stack">
+          <Button variant="primary" big block onClick={() => openSectionTab(HEALTH_TABS, "today")}>
             Записать замер
           </Button>
         </div>
@@ -267,7 +267,7 @@ const Months = memo(function Months({ metric, history, onOpen }: { metric: Healt
                 {pulseOf(metric, row.pulse)}
               </span>
             </button>
-            <span className="kb-row__value health-month">
+            <span className="kb-row__value kb-row__value--stack health-month">
               {row.averages.map((value) => (value === undefined ? "—" : number(value, digits))).join(join)}
               <small>
                 {row.few
@@ -314,12 +314,14 @@ const Readings = memo(function Readings({
     <section aria-label="Замеры за период">
       {query.isPending && <Skeleton rows={4} />}
       {query.isError && (
-        <Notice tone="error">
-          <span>Не удалось загрузить замеры: {describeApiError(query.error)}</span>
-          <Button size="s" onClick={() => void query.refetch()}>
-            Повторить
-          </Button>
-        </Notice>
+        <div className="kb-stack">
+          <Notice tone="error">
+            <span>Не удалось загрузить замеры: {describeApiError(query.error)}</span>
+            <button type="button" className="kb-link" onClick={() => void query.refetch()}>
+              Повторить
+            </button>
+          </Notice>
+        </div>
       )}
       {days.map((day) => (
         <div key={day.key}>
@@ -328,10 +330,10 @@ const Readings = memo(function Readings({
         </div>
       ))}
       {query.hasNextPage && (
-        <div className="health-actions">
-          <Button block loading={query.isFetchingNextPage} onClick={() => void query.fetchNextPage()}>
+        <div className="health-note">
+          <button type="button" className="kb-link" disabled={query.isFetchingNextPage} aria-busy={query.isFetchingNextPage} onClick={() => void query.fetchNextPage()}>
             Показать ещё
-          </Button>
+          </button>
         </div>
       )}
     </section>

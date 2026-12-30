@@ -62,8 +62,16 @@ function ExportDialog({ diary, from, to, onClose }: { diary: HealthDiary; from: 
   }
 
   return (
-    <Sheet title="Скачать отчёт" onClose={onClose}>
-      <form className="cv-form" onSubmit={submit} noValidate>
+    <Sheet
+      title="Скачать отчёт"
+      onClose={onClose}
+      footer={
+        <Button type="submit" form="health-export" variant="primary" big block loading={send.isPending}>
+          Прислать в чат
+        </Button>
+      }
+    >
+      <form id="health-export" className="cv-form" onSubmit={submit} noValidate>
         <div className="health-dates">
           <TextField label="С" type="date" value={period.from} max={period.to} onChange={(event) => setPeriod({ ...period, from: event.target.value })} />
           <TextField label="По" type="date" value={period.to} min={period.from} onChange={(event) => setPeriod({ ...period, to: event.target.value })} />
@@ -83,9 +91,6 @@ function ExportDialog({ diary, from, to, onClose }: { diary: HealthDiary; from: 
           {!diary.mine && `Дневник: ${diary.display_name}. `}Бот пришлёт файл вам туда же, куда напоминания: Telegram, Matrix или оба, как выбрано в профиле. Он останется в переписке, пока вы его не удалите.
         </p>
         {error && <Notice tone="error">{error}</Notice>}
-        <Button type="submit" variant="primary" block loading={send.isPending}>
-          Прислать в чат
-        </Button>
       </form>
     </Sheet>
   );

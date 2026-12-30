@@ -481,7 +481,7 @@ button.cv-stepper__unit:disabled {
   margin: 10px var(--sheet-side) 0;
 }
 
-.kb-stack > .cv-segmented {
+.kb-stack .cv-segmented {
   margin: 0;
 }
 

@@ -3,14 +3,16 @@ import { useState, type FormEvent } from "react";
 import { describeApiError } from "../../api/errors";
 import { useAuth } from "../../auth/AuthProvider";
 import { useHost, useHostBackButton } from "../../host/HostContext";
-import { Button, Notice, Sheet, TextField } from "../../ui/controls";
-import { IconPlus, IconUsers } from "../../ui/icons";
+import { AddButton, Button, Notice, Sheet, Skeleton, TextField } from "../../ui/controls";
+import { IconCheck, IconUsers } from "../../ui/icons";
 import { SPACE_APPS, type SpaceApp } from "./apps";
 import { useCreateWorkspace, useDeleteWorkspace } from "./data";
 import type { CurrentWorkspace } from "./selection";
 import { CandidatesSection, MembersList } from "./SpaceMembers";
 import { TemplatePicker, type WarehouseTemplate } from "./TemplatePicker";
 import { CreateWorkspaceDialog, RenameWorkspaceDialog } from "./WorkspaceDialogs";
+
+import "../../ui/rows.css";
 
 /** Props of the space control of a mini-app. */
 export interface SpaceBarProps {
@@ -46,7 +48,6 @@ export function SpaceButton({ app, space, iconOnly = false }: SpaceBarProps & { 
   return (
     <>
       <Button
-        size="s"
         className="space-button"
         aria-label={`Пространство: ${current.name}. Переключить и настроить`}
         onClick={() => setOpen(true)}
@@ -68,20 +69,20 @@ export function SpaceState({ app, space }: SpaceBarProps) {
   const { query, workspaces } = space;
 
   if (query.isPending) {
-    return (
-      <p className="page__state" role="status">
-        Загрузка…
-      </p>
-    );
+    return <Skeleton rows={3} />;
   }
   if (query.isError) {
     return (
-      <Notice tone="error">
-        <span>Не удалось загрузить пространства: {describeApiError(query.error)}</span>
-        <Button size="s" onClick={() => void query.refetch()}>
-          Повторить
-        </Button>
-      </Notice>
+      <div className="kb-stack">
+        <Notice tone="error">
+          <span>
+            Не удалось загрузить пространства: {describeApiError(query.error)}{" "}
+            <button type="button" className="kb-link" onClick={() => void query.refetch()}>
+              Повторить
+            </button>
+          </span>
+        </Notice>
+      </div>
     );
   }
   return workspaces.length === 0 ? <Onboarding app={app} space={space} /> : null;
@@ -118,13 +119,13 @@ function Onboarding({ app, space }: SpaceBarProps) {
   }
 
   return (
-    <form className="card cv-form space-onboarding" onSubmit={handleSubmit} noValidate aria-label="Создание пространства">
-      <h2 className="page__subtitle">Создайте пространство</h2>
-      <p className="page__state">{SPACE_APPS[app].onboarding}</p>
+    <form className="kb-stack" onSubmit={handleSubmit} noValidate aria-label="Создание пространства">
+      <h2 className="cv-sheet__title">Создайте пространство</h2>
+      <p className="cv-field__hint">{SPACE_APPS[app].onboarding}</p>
       {error && <Notice tone="error">{error}</Notice>}
       <TextField label="Название" maxLength={80} value={name} onChange={(event) => setName(event.target.value)} />
       {app === "warehouse" && <TemplatePicker value={template} onChange={setTemplate} />}
-      <Button type="submit" variant="primary" block loading={busy}>
+      <Button type="submit" variant="primary" big block loading={busy}>
         Начать
       </Button>
     </form>
@@ -144,7 +145,6 @@ export function SpaceControls({ app, space, onClose }: SpaceBarProps & { onClose
   const { user } = useAuth();
   const remove = useDeleteWorkspace();
   const [dialog, setDialog] = useState<"create" | "rename" | null>(null);
-  const [armed, setArmed] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const current = space.current;
 
@@ -152,9 +152,7 @@ export function SpaceControls({ app, space, onClose }: SpaceBarProps & { onClose
     if (!current) {
       return;
     }
-    if (!armed) {
-      host.haptic("selection");
-      setArmed(true);
+    if (!(await host.showConfirm(`Удалить пространство «${current.name}»? Всё, что в нём есть, удалится без возврата.`))) {
       return;
     }
     setDeleting(true);
@@ -166,7 +164,6 @@ export function SpaceControls({ app, space, onClose }: SpaceBarProps & { onClose
       host.haptic("error");
       await host.showAlert(`Не удалось удалить пространство: ${describeApiError(cause)}`);
     } finally {
-      setArmed(false);
       setDeleting(false);
     }
   }
@@ -194,52 +191,59 @@ export function SpaceControls({ app, space, onClose }: SpaceBarProps & { onClose
 
   const body = (
     <div className="cv-form">
-      <ul className="card-list" aria-label="Мои пространства">
+      <ul className="kb-rows" aria-label="Мои пространства">
         {space.workspaces.map((item) => (
-          <li key={item.id}>
-            <Button
-              block
-              variant={item.id === current.id ? "solid" : "outline"}
+          <li className="kb-row" key={item.id}>
+            <button
+              type="button"
+              className="kb-row__main"
               aria-pressed={item.id === current.id}
               onClick={() => {
                 host.haptic("selection");
-                setArmed(false);
                 space.select(item.id);
               }}
             >
-              {item.name}
-            </Button>
+              <span className="kb-row__title">{item.name}</span>
+            </button>
+            {item.id === current.id && (
+              <span className="kb-row__value">
+                <IconCheck />
+              </span>
+            )}
           </li>
         ))}
       </ul>
-      <Button block onClick={() => setDialog("create")}>
-        <IconPlus />
-        Новое пространство
-      </Button>
+      <AddButton onClick={() => setDialog("create")}>Новое пространство</AddButton>
 
-      <section className="page__section" aria-label={`Настройки: ${current.name}`}>
-        <h2 className="page__subtitle">Участники «{current.name}»</h2>
-        <p className="page__state">{SPACE_APPS[app].sharing}</p>
+      <section className="cv-form" aria-label={`Настройки: ${current.name}`}>
+        <h2 className="kb-group">Участники «{current.name}»</h2>
+        <p className="cv-field__hint">{SPACE_APPS[app].sharing}</p>
         <MembersList key={current.id} workspaceId={current.id} currentUserId={user.id} />
         <CandidatesSection key={`c-${current.id}`} workspaceId={current.id} />
-        <div className="craft-actions">
-          <Button size="s" onClick={() => setDialog("rename")}>
-            Переименовать
-          </Button>
-          <Button size="s" variant="danger" loading={deleting} onClick={() => void handleDelete()}>
-            {armed ? "Подтвердить удаление" : "Удалить пространство"}
-          </Button>
-        </div>
       </section>
     </div>
   );
 
+  const rename = <Button block onClick={() => setDialog("rename")}>Переименовать</Button>;
+
+  // In a window the two actions stand at its bottom, inline after the body.
   return onClose ? (
-    <Sheet title="Пространство" onClose={onClose}>
+    <Sheet
+      title="Пространство"
+      onClose={onClose}
+      footer={rename}
+      deleteAction={{ label: "Удалить пространство", onClick: () => void handleDelete(), loading: deleting }}
+    >
       {body}
     </Sheet>
   ) : (
-    body
+    <div className="kb-stack">
+      {body}
+      {rename}
+      <button type="button" className="kb-link kb-link--danger" disabled={deleting} onClick={() => void handleDelete()}>
+        Удалить пространство
+      </button>
+    </div>
   );
 }
 

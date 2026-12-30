@@ -2,6 +2,7 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { makeCandidate, makeMember, makeWorkspace } from "../../test/fixtures";
+import { makeFakeHost } from "../../test/fakeHost";
 import { renderWithHost } from "../../test/render";
 import { SpaceButton, SpaceControls, SpaceState } from "./SpaceBar";
 import {
@@ -110,7 +111,7 @@ describe("SpaceBar", () => {
     openSheet();
 
     expect(screen.getByText("Иван Петров")).toBeInTheDocument();
-    expect(document.querySelectorAll("img.avatar").length).toBe(2);
+    expect(document.querySelectorAll(".kb-row__lead img").length).toBe(2);
     fireEvent.click(screen.getByRole("button", { name: "Добавить: Анна Смирнова" }));
 
     await waitFor(() => expect(add.mutateAsync).toHaveBeenCalledTimes(1));
@@ -120,23 +121,28 @@ describe("SpaceBar", () => {
     });
   });
 
-  it("removes a member and deletes the space with a confirming tap", async () => {
+  it("removes a member and deletes the space after one confirmation each", async () => {
     const removeMember = mutation();
     vi.mocked(useRemoveWorkspaceMember).mockReturnValue(removeMember as never);
     const removeSpace = mutation();
     vi.mocked(useDeleteWorkspace).mockReturnValue(removeSpace as never);
-    renderWithHost(<SpaceButton app="warehouse" space={spaceState()} />);
+    const host = makeFakeHost();
+    const confirm = vi.spyOn(host, "showConfirm").mockResolvedValueOnce(false).mockResolvedValue(true);
+    renderWithHost(<SpaceButton app="warehouse" space={spaceState()} />, host);
     openSheet();
 
     const members = screen.getByRole("list", { name: "Участники" });
-    fireEvent.click(within(members).getByRole("button", { name: "Удалить" }));
+    const remove = () => {
+      fireEvent.click(within(members).getByRole("button", { name: "Действия с участником Иван Петров" }));
+      fireEvent.click(screen.getByRole("menuitem", { name: "Удалить" }));
+    };
+    remove();
+    await waitFor(() => expect(confirm).toHaveBeenCalledTimes(1));
     expect(removeMember.mutateAsync).not.toHaveBeenCalled();
-    fireEvent.click(within(members).getByRole("button", { name: "Подтвердить" }));
+    remove();
     await waitFor(() => expect(removeMember.mutateAsync).toHaveBeenCalledTimes(1));
 
     fireEvent.click(screen.getByRole("button", { name: "Удалить пространство" }));
-    expect(removeSpace.mutateAsync).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "Подтвердить удаление" }));
-    await waitFor(() => expect(removeSpace.mutateAsync).toHaveBeenCalledTimes(1));
+await waitFor(() => expect(removeSpace.mutateAsync).toHaveBeenCalledTimes(1));
   });
 });

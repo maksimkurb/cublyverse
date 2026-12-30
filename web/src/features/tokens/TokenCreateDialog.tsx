@@ -7,6 +7,9 @@ import { Button, Checkbox, Notice, SelectField, Sheet, TextField } from "../../u
 import { useCreateToken } from "./data";
 import { EXPIRY_OPTIONS, SCOPE_OPTIONS, buildCreateTokenRequest, emptyTokenForm } from "./tokens";
 
+import "../../ui/rows.css";
+import "./tokens.css";
+
 /** Props of the create dialog. */
 export interface TokenCreateDialogProps {
   onClose: () => void;
@@ -60,8 +63,16 @@ export function TokenCreateDialog({ onClose, onCreated }: TokenCreateDialogProps
   }
 
   return (
-    <Sheet title="Новый токен" onClose={onClose}>
-      <form className="cv-form" onSubmit={handleSubmit} noValidate>
+    <Sheet
+      title="Новый токен"
+      onClose={onClose}
+      footer={
+        <Button type="submit" form="token-create" variant="primary" big block loading={busy}>
+          Создать токен
+        </Button>
+      }
+    >
+      <form id="token-create" className="cv-form" onSubmit={handleSubmit} noValidate>
         {error && (
           <Notice tone="error" title="Проверьте данные">
             {error}
@@ -76,20 +87,26 @@ export function TokenCreateDialog({ onClose, onCreated }: TokenCreateDialogProps
           onChange={(event) => setValues((current) => ({ ...current, name: event.target.value }))}
         />
 
-        <fieldset className="scopes">
-          <legend>Области доступа</legend>
-          {SCOPE_OPTIONS.map((option) => (
-            <label key={option.value} className="scopes__item">
-              <Checkbox
-                checked={values.scopes.includes(option.value)}
-                onCheckedChange={(checked) => toggleScope(option.value, checked)}
-              />
-              <span className="scopes__text">
-                <span className="scopes__label">{option.label}</span>
-                <span className="scopes__description">{option.description}</span>
-              </span>
-            </label>
-          ))}
+        <fieldset className="token-scopes">
+          <legend className="cv-field__label">Области доступа</legend>
+          <ul className="kb-rows">
+            {SCOPE_OPTIONS.map((option) => (
+              <li key={option.value}>
+                <label className="kb-row">
+                  <span className="kb-row__lead kb-row__lead--check">
+                    <Checkbox
+                      checked={values.scopes.includes(option.value)}
+                      onCheckedChange={(checked) => toggleScope(option.value, checked)}
+                    />
+                  </span>
+                  <span className="kb-row__main">
+                    <span className="kb-row__title">{option.label}</span>
+                    <span className="kb-row__sub kb-row__sub--wrap">{option.description}</span>
+                  </span>
+                </label>
+              </li>
+            ))}
+          </ul>
         </fieldset>
 
         <SelectField
@@ -104,10 +121,6 @@ export function TokenCreateDialog({ onClose, onCreated }: TokenCreateDialogProps
             </option>
           ))}
         </SelectField>
-
-        <Button type="submit" variant="primary" block loading={busy}>
-          Создать токен
-        </Button>
       </form>
     </Sheet>
   );

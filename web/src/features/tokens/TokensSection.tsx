@@ -3,19 +3,21 @@ import { useEffect, useState } from "react";
 import type { APIToken, CreatedToken } from "../../api/client";
 import { describeApiError } from "../../api/errors";
 import { useHost } from "../../host/HostContext";
-import { AddButton, Button, EmptyState, Notice } from "../../ui/controls";
-import { IconCheck, IconCopy } from "../../ui/icons";
+import { AddButton, Badge, EmptyState, Menu, Notice, Skeleton } from "../../ui/controls";
+import { IconCheck, IconCopy, IconKey, IconShare } from "../../ui/icons";
+import { AccessSheet } from "./AccessSheet";
 import { ConnectionsSection } from "./ConnectionsSection";
 import { TokenCreateDialog } from "./TokenCreateDialog";
 import { TokenRevealDialog } from "./TokenRevealDialog";
 import { useRevokeToken, useTokensQuery } from "./data";
 import { copyToken, expiryLabel, formatTokenDate, prefixLabel, tokenState, tokenStateLabel } from "./tokens";
 
+import "../../ui/rows.css";
+
 /**
  * The MCP part of the profile: the endpoint and the personal access tokens used by
- * MCP clients and scripts. It lists them, creates new ones and revokes them with a
- * second confirming tap. The plaintext appears only in the reveal dialog right
- * after creation.
+ * MCP clients and scripts. A row opens the rights and dates of a token; revoking
+ * asks once. The plaintext appears only in the reveal dialog right after creation.
  */
 export default function TokensSection() {
   const host = useHost();
@@ -25,7 +27,7 @@ export default function TokensSection() {
 
   const [createOpen, setCreateOpen] = useState(false);
   const [revealed, setRevealed] = useState<CreatedToken | null>(null);
-  const [armed, setArmed] = useState<string | null>(null);
+  const [openedId, setOpenedId] = useState<string | null>(null);
   const [revoking, setRevoking] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
 
@@ -47,108 +49,95 @@ export default function TokensSection() {
   }, [copied]);
 
   async function handleRevoke(token: APIToken) {
-    if (armed !== token.id) {
-      host.haptic("selection");
-      setArmed(token.id);
+    if (!(await host.showConfirm(`Отозвать токен «${token.name}»? Программы с ним сразу потеряют доступ, вернуть его нельзя.`))) {
       return;
     }
     setRevoking(token.id);
     try {
       await revoke.mutateAsync({ params: { path: { id: token.id } } });
       host.haptic("success");
+      setOpenedId(null);
     } catch (cause) {
       host.haptic("error");
       await host.showAlert(`Не удалось отозвать токен: ${describeApiError(cause)}`);
     } finally {
-      setArmed(null);
       setRevoking(null);
     }
   }
 
   const tokens = query.data;
+  const opened = tokens?.find((token) => token.id === openedId);
 
   return (
-    <section className="page__section" aria-label="Токены и MCP">
-      <header className="page__head">
-        <h2 className="page__heading">Токены и MCP</h2>
-      </header>
-
-      <section className="mcp" aria-label="MCP-сервер">
-        <div className="mcp__meta">
-          <span className="cv-eyebrow">MCP-сервер</span>
-          <span>Streamable HTTP</span>
-        </div>
-        <div className="mcp__row">
-          <code className="cv-code mcp__url">{mcpUrl}</code>
+    <section aria-label="Токены и MCP">
+      <h2 className="kb-group">Токены и MCP</h2>
+      <ul className="kb-rows" aria-label="MCP-сервер">
+        <li className="kb-row">
+          <span className="kb-row__lead" aria-hidden="true">
+            <IconShare />
+          </span>
+          <span className="kb-row__main">
+            <span className="kb-row__title">Адрес MCP</span>
+            <span className="kb-row__sub kb-row__sub--wrap">{mcpUrl}</span>
+          </span>
           <button
             type="button"
-            className="cv-iconbtn mcp__copy"
+            className="cv-iconbtn"
             aria-label={copied ? "Адрес MCP скопирован" : "Скопировать адрес MCP"}
             onClick={() => void copyMcpUrl()}
           >
             {copied ? <IconCheck /> : <IconCopy />}
           </button>
-        </div>
-        <p className="mcp__text">
-          Токены нужны внешним клиентам: MCP, скриптам, автоматизации. Они работают от вашего имени и ограничены
-          выбранными областями доступа. Клиент передаёт токен в заголовке Authorization.
+        </li>
+      </ul>
+
+      <div className="kb-stack">
+        <p className="cv-field__hint">
+          Токены нужны внешним клиентам: MCP (Streamable HTTP), скриптам, автоматизации. Они работают от вашего имени и
+          ограничены выбранными областями доступа. Клиент передаёт токен в заголовке Authorization.
         </p>
-      </section>
+        <AddButton onClick={() => setCreateOpen(true)}>Новый токен</AddButton>
+        {query.isError && (
+          <Notice tone="error">
+            <span>
+              Не удалось загрузить токены: {describeApiError(query.error)}{" "}
+              <button type="button" className="kb-link" onClick={() => void query.refetch()}>
+                Повторить
+              </button>
+            </span>
+          </Notice>
+        )}
+      </div>
 
-      <AddButton onClick={() => setCreateOpen(true)}>Новый токен</AddButton>
-
-      {query.isPending && (
-        <p className="page__state" role="status">
-          Загрузка…
-        </p>
-      )}
-
-      {query.isError && (
-        <Notice tone="error">
-          <span>Не удалось загрузить токены: {describeApiError(query.error)}</span>
-          <Button size="s" onClick={() => void query.refetch()}>
-            Повторить
-          </Button>
-        </Notice>
-      )}
+      {query.isPending && <Skeleton rows={2} />}
 
       {query.isSuccess && tokens && tokens.length === 0 && (
         <EmptyState title="Нет токенов">Создайте токен, чтобы подключить Claude Code или другой MCP-клиент</EmptyState>
       )}
 
       {tokens && tokens.length > 0 && (
-        <ul className="card-list">
+        <ul className="kb-rows" aria-label="Токены">
           {tokens.map((token) => {
             const state = tokenState(token);
             const active = state === "active";
             return (
-              <li key={token.id} className={active ? "card token" : "card token token--inactive"}>
-                <div className="token__head">
-                  <span className="token__name">{token.name}</span>
-                  <span className={active ? "badge badge--on" : "badge"}>{tokenStateLabel(state)}</span>
-                </div>
-                <code className="cv-mono token__prefix">{prefixLabel(token.prefix)}</code>
-                <ul className="scope-chips" aria-label="Области доступа">
-                  {token.scopes.map((scope) => (
-                    <li className="scope-chip" key={scope}>
-                      {scope}
-                    </li>
-                  ))}
-                </ul>
-                <span className="token__meta">
-                  Создан: {formatTokenDate(token.created_at)} · Использован: {formatTokenDate(token.last_used_at)} ·{" "}
-                  {expiryLabel(token)}
+              <li className="kb-row" key={token.id}>
+                <span className="kb-row__lead" aria-hidden="true">
+                  <IconKey />
                 </span>
+                <button type="button" className="kb-row__main" onClick={() => setOpenedId(token.id)}>
+                  <span className="kb-row__title">{token.name}</span>
+                  <span className="kb-row__sub kb-row__sub--wrap">
+                    {!active && <Badge>{tokenStateLabel(state)}</Badge>}{" "}
+                    {token.last_used_at ? `использован ${formatTokenDate(token.last_used_at)}` : "не использовался"}
+                    {active && ` · ${expiryLabel(token).toLowerCase()}`}
+                  </span>
+                </button>
                 {active && (
-                  <Button
-                    size="s"
-                    variant="danger"
-                    className="token__revoke"
-                    loading={revoking === token.id}
-                    onClick={() => void handleRevoke(token)}
-                  >
-                    {armed === token.id ? "Подтвердить отзыв" : "Отозвать"}
-                  </Button>
+                  <Menu
+                    label={`Действия с токеном ${token.name}`}
+                    items={[{ label: "Отозвать", danger: true, onSelect: () => void handleRevoke(token) }]}
+                  />
                 )}
               </li>
             );
@@ -157,6 +146,26 @@ export default function TokensSection() {
       )}
 
       <ConnectionsSection />
+
+      {opened && (
+        <AccessSheet
+          title={opened.name}
+          scopes={opened.scopes}
+          facts={[
+            ["Состояние", tokenStateLabel(tokenState(opened))],
+            ["Начало токена", prefixLabel(opened.prefix)],
+            ["Создан", formatTokenDate(opened.created_at)],
+            ["Использован", formatTokenDate(opened.last_used_at)],
+            ["Срок действия", expiryLabel(opened)],
+          ]}
+          onClose={() => setOpenedId(null)}
+          remove={
+            tokenState(opened) === "active"
+              ? { label: "Отозвать токен", onClick: () => void handleRevoke(opened), loading: revoking === opened.id }
+              : undefined
+          }
+        />
+      )}
 
       {createOpen && (
         <TokenCreateDialog

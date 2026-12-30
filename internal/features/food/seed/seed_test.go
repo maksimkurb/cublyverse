@@ -146,3 +146,20 @@ func TestEmbeddedDefaultUnits(t *testing.T) {
 		}
 	}
 }
+
+// Products whose bought «шт» is not the piece a recipe counts weigh it apart,
+// and recipes keep their own weights.
+func TestEmbeddedShopPieces(t *testing.T) {
+	set, err := seed.Load(seed.Data())
+	if err != nil {
+		t.Fatalf("load embedded: %v", err)
+	}
+	want := map[string][2]float64{ // recipe piece, shop piece
+		"чеснок": {5, 50}, "укроп": {10, 40}, "петрушка": {10, 40}, "йогурт": {125, 125},
+	}
+	for _, in := range set.Ingredients {
+		if w, ok := want[in.Name]; ok && (in.PieceGrams == nil || *in.PieceGrams != w[0] || in.UnitGrams[units.ShopUnit] != w[1]) {
+			t.Errorf("%q: piece %v, shop %v, want %v", in.Name, in.PieceGrams, in.UnitGrams[units.ShopUnit], w)
+		}
+	}
+}

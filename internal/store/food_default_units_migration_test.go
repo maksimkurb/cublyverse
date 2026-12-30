@@ -39,7 +39,8 @@ func TestFoodDefaultUnitsMigration(t *testing.T) {
 		('масло сливочное', 'dairy', 'approved', 1, 'box'),
 		('перец черный', 'grocery', 'approved', NULL, NULL),
 		('яйцо куриное', 'dairy', 'approved', NULL, NULL),
-		('продукт без пина', 'other', 'draft', NULL, NULL)`); err != nil {
+		('продукт без пина', 'other', 'draft', NULL, NULL),
+		('чеснок', 'other', 'approved', NULL, NULL)`); err != nil {
 		t.Fatalf("insert ingredients: %v", err)
 	}
 
@@ -73,6 +74,14 @@ func TestFoodDefaultUnitsMigration(t *testing.T) {
 		t.Fatalf("migrate to 66: %v", err)
 	}
 	check("up", filled)
+	garlic := func(step, want string) {
+		t.Helper()
+		var got string
+		if err := sqlDB.QueryRow(`SELECT unit_grams::text FROM food_ingredients WHERE name = 'чеснок'`).Scan(&got); err != nil || got != want {
+			t.Errorf("%s: garlic unit_grams = %s, %v, want %s", step, got, err, want)
+		}
+	}
+	garlic("up", `{"shop": 50}`)
 
 	if _, err := provider.DownTo(ctx, 65); err != nil {
 		t.Fatalf("migrate down: %v", err)
@@ -83,6 +92,7 @@ func TestFoodDefaultUnitsMigration(t *testing.T) {
 		"перец черный":    {},
 		"яйцо куриное":    {num(10), str("pcs")},
 	})
+	garlic("down", `{}`)
 
 	if _, err := provider.UpTo(ctx, 66); err != nil {
 		t.Fatalf("migrate up again: %v", err)

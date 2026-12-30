@@ -6907,7 +6907,7 @@ Create a proposal of operations: meal plan, shopping list, food at home, ratings
             ]
           },
           "unit": {
-            "description": "единица: pcs для штук, g, kg, ml, l, tbsp, tsp, glass, pinch, clove, bunch, can, pack, packet, box, head, bottle, drop, slice, sprig",
+            "description": "единица: pcs для штук, g, kg, ml, l, tbsp, tsp, glass, pinch, clove, bunch, can, pack, packet, box, head, bottle, drop, slice, sprig; без неё число берётся в единице продукта",
             "type": [
               "null",
               "string"
@@ -7845,7 +7845,7 @@ Add groceries and household goods to the shopping list. Writes at once, without 
             ]
           },
           "unit": {
-            "description": "единица: pcs, g, kg, ml, l, pack, bunch и т. п.; без неё число берётся в единице продукта (молоко 2 — это 2 л, фарш 500 — 500 г)",
+            "description": "единица: pcs, g, kg, ml, l, pack, bunch и т. п.; без неё число берётся в единице продукта (молоко 2 — это 2 л, фарш 500 — 500 г, сметана 2 — 2 шт)",
             "type": "string"
           }
         },

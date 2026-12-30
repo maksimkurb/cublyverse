@@ -44,11 +44,16 @@ func suggestInputOf(row db.FoodIngredientsByIDsRow) suggestInput {
 // householdUnits is the unit this space last chose for each of the products; a
 // product it never chose one for is absent.
 func (s *Service) householdUnits(ctx context.Context, ws pgtype.UUID, ids []pgtype.UUID) (map[pgtype.UUID]string, error) {
+	return householdUnitsIn(ctx, s.st.Queries(), ws, ids)
+}
+
+// householdUnitsIn is householdUnits read through q, for a transaction.
+func householdUnitsIn(ctx context.Context, q *db.Queries, ws pgtype.UUID, ids []pgtype.UUID) (map[pgtype.UUID]string, error) {
 	out := map[pgtype.UUID]string{}
 	if len(ids) == 0 {
 		return out, nil
 	}
-	rows, err := s.st.Queries().ListFoodHouseholdUnits(ctx, db.ListFoodHouseholdUnitsParams{WorkspaceID: ws, Ids: ids})
+	rows, err := q.ListFoodHouseholdUnits(ctx, db.ListFoodHouseholdUnitsParams{WorkspaceID: ws, Ids: ids})
 	if err != nil {
 		return nil, fmt.Errorf("read household units: %w", err)
 	}
@@ -92,4 +97,39 @@ func (s *Service) bareUnit(ctx context.Context, ws, ingredient pgtype.UUID, qty 
 	}
 	u := product[ingredient]
 	return unitOrNil(units.BareUnit(*qty, u.Catalogue, u.Household)), nil
+}
+
+// recipeAmount puts an amount a recipe asked for into the form of a list line.
+// A count in a recipe is a count of its own piece, so where that is not the
+// «шт» of the shop (a clove and a head of garlic) it is stored by weight, and
+// the list shows it in the product's measure.
+func (s *Service) recipeAmount(ctx context.Context, ingredient pgtype.UUID, qty *float64, unit *string) (*float64, *string, error) {
+	if qty == nil || (unit != nil && canonUnit(*unit) != "pcs") {
+		return qty, unit, nil
+	}
+	info, err := s.ingredientInfo(ctx, []pgtype.UUID{ingredient})
+	if err != nil {
+		return nil, nil, err
+	}
+	row, ok := info[ingredient]
+	if !ok {
+		return qty, unit, nil
+	}
+	measure := ""
+	if row.SuggestUnit != nil {
+		measure = *row.SuggestUnit
+	}
+	w := newWeights(row.PieceGrams, row.MlGrams, row.UnitGrams, row.SuggestUnit)
+	switch {
+	case units.ShopPieceGrams(measure, w.piece, w.unit) == w.piece:
+		return qty, unit, nil
+	case w.piece > 0:
+		grams, g := roundQty(*qty*w.piece), "g"
+		return &grams, &g, nil
+	case w.unit[units.ShopUnit] > 0:
+		// A count with no weight («3 листа салата») asks to buy one.
+		one, pcs := 1.0, "pcs"
+		return &one, &pcs, nil
+	}
+	return qty, unit, nil
 }

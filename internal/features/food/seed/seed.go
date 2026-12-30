@@ -327,7 +327,7 @@ func (r *row) unitGrams(col string) map[string]float64 {
 		switch {
 		case !ok || err != nil || g <= 0:
 			r.fail(col, fmt.Sprintf("want unit:grams with positive grams, got %q", p))
-		case !units.OverridableUnit(code):
+		case code != units.ShopUnit && !units.OverridableUnit(code):
 			r.fail(col, fmt.Sprintf("unit %q cannot have its own weight", code))
 		case out[code] != 0:
 			r.fail(col, fmt.Sprintf("unit %q is given twice", code))

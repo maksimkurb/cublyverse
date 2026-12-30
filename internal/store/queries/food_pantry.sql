@@ -53,7 +53,7 @@ WHERE id = ANY(sqlc.arg(ids)::uuid[])
 -- with what is at home.
 SELECT ri.recipe_id, ri.pos, ri.ingredient_id, ri.qty, ri.unit, ri.grams, ri.optional,
        coalesce(i.staple, false)::boolean AS staple,
-       i.piece_grams, i.ml_grams, i.unit_grams
+       i.piece_grams, i.ml_grams, i.unit_grams, i.suggest_unit
 FROM food_recipe_ingredients ri
 JOIN food_recipes r ON r.id = ri.recipe_id
 LEFT JOIN food_ingredients i ON i.id = ri.ingredient_id

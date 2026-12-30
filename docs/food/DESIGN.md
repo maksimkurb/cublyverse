@@ -161,7 +161,7 @@ MCP-инструменты с аргументом `space`, свой `Service.Re
 | `food_recipe_ingredients` | `recipe_id`, `pos`, `group_name`, `ingredient_id NULL`, `raw`, `qty NULL`, `qty_max NULL`, `unit NULL`, `grams NULL`, `optional`, `is_main` | PK `(recipe_id, pos)`. `is_main` — основной ингредиент (§3). |
 | `food_recipe_steps` | `recipe_id`, `pos`, `text`, `text_annotated NULL`, `refs jsonb`, `timers jsonb`, `image_url` | PK `(recipe_id, pos)`. |
 | `food_recipe_equipment` | `recipe_id`, `equipment_code` | PK, FK на `food_equipment`. |
-| `food_ingredients` | `id`, `name`, `synonyms[]`, `aisle`, `protein_kind`, `piece_grams NULL`, `ml_grams NULL`, `unit_grams` (jsonb, `{}` по умолчанию), `staple`, `spicy`, `kcal`, `protein`, `fat`, `carbs`, `fiber` (на 100 г), `allergens[]`, `fdc_id NULL`, `default_shelf_days NULL`, `suggest_qty NULL`, `suggest_unit NULL`, `status`, `recipe_count` | `status` ∈ `approved`, `draft`: справочник из `food seed` целиком `approved` (владелец проверил его; неуверенность насчёт `fdc_id` — заметка в `docs/food/checks/N-9-review.md`), `draft` — только предложения LLM (F2-10), пока владелец не утвердит. `piece_grams` — вес штуки (также зубчика, дольки, вилка), `ml_grams` — граммов в 1 мл (для ложек, стакана, мл и л), `unit_grams` — вес одной единицы без собственного веса (`pinch`, `bunch`, `can`, `pack`, `packet`, `box`, `bottle`, `drop`, `sprig`, `clove`, `head`, `slice`), например `{"can": 185}`; в CSV — `can:185\|pinch:0.4`. `suggest_unit` — единица продукта по умолчанию (`kg`, `g`, `l`, `ml`, `pcs`), `suggest_qty` — быстрая порция в ней (`NULL` — порции нет, например у специй). У каждого `approved` продукта из сида единица задана и проверена по названию (см. «Единица продукта по умолчанию»). `allergens` ⊂ коды аллергенов (ниже). `protein_kind` ∈ `chicken`, `turkey`, `duck`, `goose`, `beef`, `pork`, `lamb`, `rabbit`, `game` (дичь), `fish`, `legume`, `dairy`, `egg`, `none`; мясо — первые девять. Индекс `pg_trgm` по `name` и `synonyms`. |
+| `food_ingredients` | `id`, `name`, `synonyms[]`, `aisle`, `protein_kind`, `piece_grams NULL`, `ml_grams NULL`, `unit_grams` (jsonb, `{}` по умолчанию), `staple`, `spicy`, `kcal`, `protein`, `fat`, `carbs`, `fiber` (на 100 г), `allergens[]`, `fdc_id NULL`, `default_shelf_days NULL`, `suggest_qty NULL`, `suggest_unit NULL`, `status`, `recipe_count` | `status` ∈ `approved`, `draft`: справочник из `food seed` целиком `approved` (владелец проверил его; неуверенность насчёт `fdc_id` — заметка в `docs/food/checks/N-9-review.md`), `draft` — только предложения LLM (F2-10), пока владелец не утвердит. `piece_grams` — вес штуки (также зубчика, дольки, вилка), `ml_grams` — граммов в 1 мл (для ложек, стакана, мл и л), `unit_grams` — вес одной единицы без собственного веса (`pinch`, `bunch`, `can`, `pack`, `packet`, `box`, `bottle`, `drop`, `sprig`, `clove`, `head`, `slice`), например `{"can": 185}`; в CSV — `can:185\|pinch:0.4`. Отдельный ключ `shop` — вес покупной «шт» (см. «Единица продукта по умолчанию»). `suggest_unit` — единица продукта по умолчанию (`kg`, `g`, `l`, `ml`, `pcs`), `suggest_qty` — быстрая порция в ней (`NULL` — порции нет, например у специй). У каждого `approved` продукта из сида единица задана и проверена по названию (см. «Единица продукта по умолчанию»). `allergens` ⊂ коды аллергенов (ниже). `protein_kind` ∈ `chicken`, `turkey`, `duck`, `goose`, `beef`, `pork`, `lamb`, `rabbit`, `game` (дичь), `fish`, `legume`, `dairy`, `egg`, `none`; мясо — первые девять. Индекс `pg_trgm` по `name` и `synonyms`. |
 | `food_ingredient_unmatched` | `raw_norm`, `example_raw`, `seen_count`, `first_seen_at`, `resolved_ingredient_id NULL` | PK `raw_norm`. |
 | `food_aisles` | `code`, `name`, `sort` | Коды: `produce`, `dairy`, `meat_fish`, `grocery`, `bread`, `frozen`, `other`. |
 | `food_equipment` | `code`, `name`, `sort` | Коды: `stove`, `oven`, `microwave`, `multicooker`, `blender`, `mixer`, `kazan`, `grill`, `airfryer`, `pressure_cooker`, `steamer` (пароварка), `deep_fryer` (фритюрница), `food_processor` (кухонный комбайн), `wok` (вок), `bread_maker` (хлебопечка) (уточняет N-3). |
@@ -269,12 +269,28 @@ MCP-инструменты с аргументом `space`, свой `Service.Re
 `ListFoodHouseholdUnits`).
 
 **Число без единицы** («молоко 2», «яйца 10», `qty` без `unit` в
-`POST /shopping/manual`, `food_shopping_add` и `food_propose`) берётся в
-единице продукта (`units.BareUnit`): для кг и л число от 50 — это граммы или
-миллилитры («фарш 500» → 500 г); меньшее 50 число не читается как граммы, а
-большое — как штуки, даже если такова привычка пространства. Явная единица
-всегда главнее; без числа нет и единицы; продукт не из справочника остаётся
-как есть.
+`POST /shopping/manual`, `POST /pantry`, `food_shopping_add`, `food_propose` и
+`food_pantry_update`) берётся в единице продукта (`units.BareUnit`):
+
+- кг и л: число от 50 — это граммы или миллилитры («фарш 500» → 500 г);
+- г и мл: число меньше 10 — это упаковки («масло сливочное 1» → 1 шт,
+  «сметана 2» → 2 шт), с 10 — граммы и миллилитры;
+- привычка пространства не превращает малое число в граммы у продукта в кг, л
+  или шт, а большое — в штуки у весового или жидкого продукта.
+
+Явная единица всегда главнее; без числа нет и единицы; продукт не из
+справочника остаётся как есть. Строка «Дома», посчитанная пачками, пучками и
+т. п., свою единицу сохраняет.
+
+**Покупная «шт».** Там, где то, что покупают штукой, не та штука, что считает
+рецепт (головка чеснока, а не зубчик; пучок укропа, а не веточка; банка
+маслин), `unit_grams` несёт ключ `shop` — вес одной «шт» в «Купить» и «Дома».
+Рецепты его не читают: их «зубчик», «веточка» и голый счёт весят по-прежнему.
+Без ключа «шт» весит `piece_grams`, а у продукта в г, мл или л — упаковку из
+`unit_grams` (если её нет, вес неизвестен). Счёт из рецепта, отправленный в
+«Купить» (`origin = recipe`), у таких продуктов записывается в граммах («3
+зубчика» → 15 г → 1 шт); «есть дома» и списание сравнивают в граммах (дома 1
+головка покрывает 3 зубчика, списывается 0,3 шт).
 
 ### Формы JSONB
 
@@ -1022,9 +1038,18 @@ pantry, products, manual, overrides, purchases, aisle_order) → []Line`.
    `grams`, `piece_grams` или `ml_grams`; иначе — только в одинаковых
    единицах, разные единицы перечисляются в той же строке (`more`). Неточные
    части («по вкусу», «пучок», без числа) не суммируются и при наличии числа
-   не показываются. Строка из одних штук у продукта с пином `pcs` остаётся в
-   штуках («яйца 10»), вместе с граммами или килограммами — складывается в
-   граммы. Каждая строка несёт `default_unit` продукта.
+   не показываются.
+   Одна введённая единица массы или объёма остаётся как есть; разные
+   складываются в мере продукта (`default_unit` справочника):
+   - `pcs` — в штуках, пересчитанное из веса округляется вверх до целых («яйца
+     10» + 110 г → 12 шт). Если покупная «шт» отличается от рецептурной
+     (`shop`, банка), штуки из списка покрывают рецепты, а не прибавляются к
+     ним: головка чеснока и 3 зубчика — 1 шт;
+   - `l`, `ml` с известной `ml_grams` — в мл, от 1000 в л («молоко 1 л» +
+     «молоко 500» → 1,5 л);
+   - остальное (весовое, нет плотности) — в граммах или рядом в своих
+     единицах.
+   Каждая строка несёт `default_unit` продукта.
 2. Применяются `food_shopping_overrides` пространства: `qty` заменяет итог
    строки, `hidden` скрывает её. Явное добавление продукта (руками, голосом,
    предложением или кнопкой рецептов) очищает правку, так что команда

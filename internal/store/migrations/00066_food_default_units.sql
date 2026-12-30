@@ -763,6 +763,50 @@ FROM (VALUES
 ) AS v (name, qty, unit)
 WHERE i.name = v.name;
 
+-- What one «шт» in the shopping list and «Дома» weighs where it is not the piece
+-- a recipe counts: a head of garlic, not a clove. Recipes never read the key.
+UPDATE food_ingredients AS i
+SET unit_grams = i.unit_grams || jsonb_build_object('shop', v.grams)
+FROM (VALUES
+    ('чеснок', 50),
+    ('зелень', 40),
+    ('укроп', 40),
+    ('петрушка', 40),
+    ('кинза', 40),
+    ('базилик', 25),
+    ('мята', 20),
+    ('шпинат', 150),
+    ('руккола', 50),
+    ('щавель', 100),
+    ('лук зеленый', 50),
+    ('листья салата', 150),
+    ('черемша', 50),
+    ('сельдерей листовой', 40),
+    ('сельдерей черешковый', 400),
+    ('свекла листовая', 200),
+    ('шнитт-лук', 30),
+    ('кресс-салат', 30),
+    ('стрелки чесночные', 100),
+    ('крапива', 100),
+    ('мелисса', 20),
+    ('портулак', 50),
+    ('любисток', 30),
+    ('джусай', 100),
+    ('лист смородиновый', 10),
+    ('лист вишневый', 10),
+    ('лист дубовый', 10),
+    ('лист хрена', 20),
+    ('маслины', 300),
+    ('оливки зеленые', 300),
+    ('каперсы', 100),
+    ('анчоусы', 50),
+    ('шалот', 30),
+    ('йогурт', 125),
+    ('сыр плавленый', 90),
+    ('моцарелла', 125)
+) AS v (name, grams)
+WHERE i.name = v.name;
+
 -- When a person gave the unit of a "Дома" row. NULL means the server chose it
 -- (receipts, computed grams of a purchase), so it says nothing about the
 -- household's habit. Rows made before this migration cannot be told apart and
@@ -773,6 +817,8 @@ ALTER TABLE food_pantry_items ADD COLUMN unit_typed_at timestamptz NULL;
 -- +goose Down
 -- +goose StatementBegin
 ALTER TABLE food_pantry_items DROP COLUMN unit_typed_at;
+
+UPDATE food_ingredients SET unit_grams = unit_grams - 'shop';
 
 UPDATE food_ingredients SET suggest_qty = NULL, suggest_unit = NULL;
 

@@ -5016,7 +5016,11 @@ export interface components {
              * @description Quantity, 0 or more.
              */
             qty?: number;
-            /** @description Unit code or a Russian unit word. */
+            /**
+             * @description Unit code or a Russian unit word. A positive `qty` without it is
+             *     taken in the product's default unit, as in the shopping list; free
+             *     text keeps a bare count.
+             */
             unit?: string;
             /**
              * @description Default `have`.
@@ -5270,8 +5274,11 @@ export interface components {
             qty?: number;
             /**
              * @description Unit code or a Russian unit word. A `qty` without it is taken in the
-             *     product's default unit («молоко 2» is 2 l, «фарш 500» 500 g); free
-             *     text keeps a bare count.
+             *     product's default unit («молоко 2» is 2 l, «фарш 500» 500 g, «сметана
+             *     2» 2 pieces: below 10 a gram or millilitre product counts packs);
+             *     free text keeps a bare count. With `origin = recipe` the amount is a
+             *     recipe's: a count of a piece that is not the one the shop sells (a
+             *     clove) is stored in grams.
              */
             unit?: string;
             /** @description Where the line comes from; default `manual`. */

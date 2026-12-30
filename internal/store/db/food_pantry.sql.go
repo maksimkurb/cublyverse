@@ -89,7 +89,7 @@ func (q *Queries) FoodIngredientsByIDs(ctx context.Context, ids []pgtype.UUID) (
 const foodRecipeHaveLines = `-- name: FoodRecipeHaveLines :many
 SELECT ri.recipe_id, ri.pos, ri.ingredient_id, ri.qty, ri.unit, ri.grams, ri.optional,
        coalesce(i.staple, false)::boolean AS staple,
-       i.piece_grams, i.ml_grams, i.unit_grams
+       i.piece_grams, i.ml_grams, i.unit_grams, i.suggest_unit
 FROM food_recipe_ingredients ri
 JOIN food_recipes r ON r.id = ri.recipe_id
 LEFT JOIN food_ingredients i ON i.id = ri.ingredient_id
@@ -115,6 +115,7 @@ type FoodRecipeHaveLinesRow struct {
 	PieceGrams   *float64    `json:"piece_grams"`
 	MlGrams      *float64    `json:"ml_grams"`
 	UnitGrams    []byte      `json:"unit_grams"`
+	SuggestUnit  *string     `json:"suggest_unit"`
 }
 
 // Ingredient lines of visible recipes with the weights needed to compare them
@@ -140,6 +141,7 @@ func (q *Queries) FoodRecipeHaveLines(ctx context.Context, arg FoodRecipeHaveLin
 			&i.PieceGrams,
 			&i.MlGrams,
 			&i.UnitGrams,
+			&i.SuggestUnit,
 		); err != nil {
 			return nil, err
 		}

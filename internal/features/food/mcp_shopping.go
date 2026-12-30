@@ -12,7 +12,7 @@ import (
 type foodShoppingAddItem struct {
 	Name string   `json:"name" jsonschema:"название без количества: «Картофель»"`
 	Qty  *float64 `json:"qty,omitempty" jsonschema:"количество числом"`
-	Unit string   `json:"unit,omitempty" jsonschema:"единица: pcs, g, kg, ml, l, pack, bunch и т. п.; без неё число берётся в единице продукта (молоко 2 — это 2 л, фарш 500 — 500 г)"`
+	Unit string   `json:"unit,omitempty" jsonschema:"единица: pcs, g, kg, ml, l, pack, bunch и т. п.; без неё число берётся в единице продукта (молоко 2 — это 2 л, фарш 500 — 500 г, сметана 2 — 2 шт)"`
 }
 
 type foodShoppingAddInput struct {

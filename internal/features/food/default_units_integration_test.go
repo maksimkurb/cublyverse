@@ -110,8 +110,8 @@ func TestShoppingUnitChangeKeepsOneLine(t *testing.T) {
 	}
 	f.add(t, "яйцо куриное", f64(110), "g")
 	got = f.lines(t, "яйцо куриное")
-	if len(got) != 1 || got[0].Qty == nil || *got[0].Qty != 660 || got[0].Unit != "g" || len(got[0].More) != 0 {
-		t.Fatalf("eggs with grams = %+v, want one row of 660 g", got)
+	if len(got) != 1 || got[0].Qty == nil || *got[0].Qty != 12 || got[0].Unit != "" || len(got[0].More) != 0 {
+		t.Fatalf("eggs with grams = %+v, want one row of 12 pieces", got)
 	}
 
 	// Pieces of a weighed product still sum by weight.
@@ -122,13 +122,13 @@ func TestShoppingUnitChangeKeepsOneLine(t *testing.T) {
 	}
 
 	f.add(t, "молоко", f64(1), "l")
-	f.add(t, "молоко", f64(1), "kg")
+	f.add(t, "молоко", f64(500), "")
 	f.add(t, "молоко", f64(2), "pcs")
 	got = f.lines(t, "молоко")
-	// 1 l and 1 kg merge through the density; pieces of milk have no weight and
-	// stay beside them in the same row.
-	if len(got) != 1 || got[0].Qty == nil || *got[0].Qty != 2000 || got[0].Unit != "g" || len(got[0].More) != 1 {
-		t.Fatalf("milk = %+v, want one row: 2000 g + 2", got)
+	// Litres and millilitres merge; pieces of milk have no weight and stay
+	// beside them in the same row.
+	if len(got) != 1 || got[0].Qty == nil || *got[0].Qty != 1.5 || got[0].Unit != "l" || len(got[0].More) != 1 {
+		t.Fatalf("milk = %+v, want one row: 1.5 l + 2", got)
 	}
 }
 

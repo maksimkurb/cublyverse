@@ -331,15 +331,6 @@ func (s *Service) ShoppingList(ctx context.Context, userID, workspaceID, week st
 	}
 
 	entries := buildShoppingEntries(planLines, productFor)
-	// A product the dictionary counts in pieces stays in pieces («яйца 10»);
-	// pieces of any other product still sum by weight.
-	for id, row := range info {
-		key := productKeyOfIngredient(id)
-		if p, ok := products[key]; ok && row.SuggestUnit != nil && *row.SuggestUnit == "pcs" {
-			p.KeepPieces = true
-			products[key] = p
-		}
-	}
 	lines := shopping.Build(entries, pantry, products, manual, overrides, purchases, prefs.AisleOrder)
 	out := ShoppingList{Week: formatPlanDay(monday), Lines: make([]ShoppingLine, 0, len(lines))}
 	for _, l := range lines {
@@ -394,6 +385,9 @@ func newShoppingProducts(info map[pgtype.UUID]db.FoodIngredientsByIDsRow) (map[s
 					p.MlGrams = *in.MlGrams
 				}
 				p.UnitGrams = decodeUnitGrams(in.UnitGrams)
+				if in.SuggestUnit != nil {
+					p.Measure = *in.SuggestUnit
+				}
 			} else {
 				p.Name = strings.TrimSpace(raw)
 			}
@@ -711,7 +705,15 @@ func (s *Service) CreateShoppingManualLines(ctx context.Context, userID, workspa
 				ing = id
 			}
 		}
-		if unit == nil && in.Qty != nil && ing.Valid {
+		switch {
+		case in.Qty == nil || !ing.Valid:
+		case origin == "recipe":
+			// A recipe card's amounts are recipe amounts, not typed ones.
+			var err error
+			if in.Qty, unit, err = s.recipeAmount(ctx, ing, in.Qty, unit); err != nil {
+				return nil, err
+			}
+		case unit == nil:
 			var err error
 			if unit, err = s.bareUnit(ctx, wsID, ing, in.Qty); err != nil {
 				return nil, err

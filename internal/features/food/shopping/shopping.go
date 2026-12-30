@@ -10,6 +10,7 @@
 package shopping
 
 import (
+	"math"
 	"sort"
 	"strings"
 
@@ -39,6 +40,9 @@ const (
 // epsilon treats tiny remainders as closed.
 const epsilon = 1e-9
 
+// roundSlack keeps a float error from asking for one more piece.
+const roundSlack = 1e-6
+
 // usedUpQty is the quantity below which a "есть" row holds nothing.
 const usedUpQty = 0.001
 
@@ -53,9 +57,9 @@ type Product struct {
 	PieceGrams float64
 	MlGrams    float64
 	UnitGrams  map[string]float64
-	// KeepPieces keeps a row written in pieces only («яйца 10») in pieces
-	// instead of its weight.
-	KeepPieces bool
+	// Measure is the dictionary's default unit of the product (kg, g, l, ml
+	// or pcs), "" when it has none. Merged amounts are shown in it.
+	Measure string
 }
 
 // Dish is one recipe that needs products.
@@ -223,6 +227,28 @@ func grams(p Product, qty float64, unit string) (float64, bool) {
 	return units.Grams(qty, unit, own, p.MlGrams)
 }
 
+// originRecipe marks a line the server or a recipe card computed from recipes:
+// a need, not something a person asked for.
+const originRecipe = "recipe"
+
+// shopPiece is the weight of one «шт» of the product in the list and «Дома».
+func shopPiece(p Product) float64 {
+	return units.ShopPieceGrams(p.Measure, p.PieceGrams, p.UnitGrams)
+}
+
+// stockGrams converts an amount of a list line, a purchase or a "Дома" row to
+// grams. It differs from grams, which reads recipe amounts, in what one «шт»
+// weighs: a head of garlic here, a clove there.
+func stockGrams(p Product, qty float64, unit string) (float64, bool) {
+	if canonUnit(unit) == "pcs" {
+		if g := shopPiece(p); g > 0 {
+			return qty * g, true
+		}
+		return 0, false
+	}
+	return grams(p, qty, unit)
+}
+
 // NormalizeName maps free text to the name: part of a product_key: lowercase,
 // "ё" as "е", trimmed and single-spaced.
 func NormalizeName(s string) string {
@@ -373,7 +399,7 @@ func Build(entries []Entry, pantry map[string][]PantryRow, products map[string]P
 		}
 
 		parts := make([]ManualPart, 0, len(ms))
-		byUnit := map[string]float64{}
+		typed, needed := map[string]float64{}, map[string]float64{}
 		hasNoQty := false
 		for _, m := range ms {
 			parts = append(parts, ManualPart{ID: m.ID, Name: m.Name, Qty: m.Qty, Unit: m.Unit,
@@ -382,25 +408,13 @@ func Build(entries []Entry, pantry map[string][]PantryRow, products map[string]P
 				hasNoQty = true
 				continue
 			}
-			byUnit[canonUnit(m.Unit)] += *m.Qty
-		}
-		// Keep a single mass/volume unit as entered: 500 ml of kefir stays
-		// 500 ml instead of turning into its 515 g density equivalent. Count
-		// units and mixed convertible units still sum in grams.
-		var gramsTotal float64
-		hasG := false
-		if len(byUnit) > 1 || (len(byUnit) == 1 && !keepsOwnUnit(byUnitKey(byUnit)) && !(p.KeepPieces && byUnitKey(byUnit) == "pcs")) {
-			rest := map[string]float64{}
-			for u, q := range byUnit {
-				if g, ok := grams(p, q, u); ok {
-					gramsTotal += g
-					hasG = true
-					continue
-				}
-				rest[u] = q
+			if m.Origin == originRecipe {
+				needed[canonUnit(m.Unit)] += *m.Qty
+			} else {
+				typed[canonUnit(m.Unit)] += *m.Qty
 			}
-			byUnit = rest
 		}
+		byUnit, gramsTotal, hasG := merge(p, typed, needed)
 
 		ov := overrides[key]
 		edited := false
@@ -438,7 +452,10 @@ func Build(entries []Entry, pantry map[string][]PantryRow, products map[string]P
 			}
 			amounts = append(amounts, Amount{Qty: gramsTotal, Unit: unit})
 		}
-		for _, u := range sortedUnitKeys(byUnit) {
+		keys := sortedUnitKeys(byUnit)
+		// The amount in the product's own measure is the main one.
+		sort.SliceStable(keys, func(i, j int) bool { return inMeasure(p, keys[i]) && !inMeasure(p, keys[j]) })
+		for _, u := range keys {
 			q := byUnit[u]
 			if q < epsilon {
 				continue
@@ -466,6 +483,140 @@ func Build(entries []Entry, pantry map[string][]PantryRow, products map[string]P
 
 	sortLines(out, aisleOrder)
 	return out
+}
+
+// merge sums the amounts of one product: typed are the ones people asked for,
+// needed the ones computed from recipes. The result is the amounts per unit
+// and, apart from them, a total in grams.
+//
+// A single mass or volume unit stays as entered: 500 ml of kefir stays 500 ml.
+// Other amounts are shown in the product's own measure: pieces for a counted
+// product, millilitres or litres for a liquid with a known density, grams
+// otherwise. What does not convert stays beside the total in its own unit.
+func merge(p Product, typed, needed map[string]float64) (map[string]float64, float64, bool) {
+	byUnit := map[string]float64{}
+	for _, m := range []map[string]float64{typed, needed} {
+		for u, q := range m {
+			byUnit[u] += q
+		}
+	}
+	single := ""
+	if len(byUnit) == 1 {
+		single = byUnitKey(byUnit)
+	}
+	switch p.Measure {
+	case "pcs":
+		// Weights typed without any «шт» stay as typed.
+		if piece := shopPiece(p); piece > 0 && (typed["pcs"] > 0 || len(typed) == 0 && len(needed) > 0) {
+			return mergePieces(p, piece, typed, needed), 0, false
+		}
+	case "l", "ml":
+		onlyNeeded := len(typed) == 0 && (single == "g" || single == "kg")
+		keeps := single == "pcs" || keepsOwnUnit(single) && !onlyNeeded
+		if p.MlGrams > 0 && len(byUnit) > 0 && !keeps {
+			return mergeVolume(p, byUnit), 0, false
+		}
+	}
+	// A «шт» of a product that is not weighed by the kilogram is what was
+	// asked for («яйца 10», «сметана 2»).
+	if single == "pcs" && p.Measure != "" && p.Measure != "kg" {
+		return byUnit, 0, false
+	}
+	if len(byUnit) == 0 || keepsOwnUnit(single) {
+		return byUnit, 0, false
+	}
+	var total float64
+	hasG := false
+	rest := map[string]float64{}
+	for u, q := range byUnit {
+		if g, ok := stockGrams(p, q, u); ok {
+			total += g
+			hasG = true
+			continue
+		}
+		rest[u] = q
+	}
+	return rest, total, hasG
+}
+
+// mergePieces is merge for a counted product. Where a «шт» is the piece a
+// recipe counts (eggs) everything adds up. Where it is a head, a bunch or a
+// jar, the pieces asked for cover the recipes: one head of garlic on the list
+// is enough for three cloves. Amounts converted from a weight round up to whole
+// pieces.
+func mergePieces(p Product, piece float64, typed, needed map[string]float64) map[string]float64 {
+	rest := map[string]float64{}
+	count := func(m map[string]float64) (pieces float64, converted bool) {
+		for u, q := range m {
+			if u == "pcs" {
+				pieces += q
+				continue
+			}
+			g, ok := stockGrams(p, q, u)
+			if !ok {
+				rest[u] += q
+				continue
+			}
+			pieces += g / piece
+			converted = true
+		}
+		return pieces, converted
+	}
+	whole := func(v float64) float64 { return math.Ceil(v - roundSlack) }
+	asked, askedConverted := count(typed)
+	need, needConverted := count(needed)
+	total := asked + need
+	switch {
+	case piece != p.PieceGrams:
+		if askedConverted {
+			asked = whole(asked)
+		}
+		total = math.Max(asked, whole(need))
+	case askedConverted || needConverted:
+		total = whole(total)
+	}
+	if total > 0 {
+		rest["pcs"] = total
+	}
+	return rest
+}
+
+// mergeVolume is merge for a liquid: one amount in millilitres, shown in litres
+// from one litre on.
+func mergeVolume(p Product, byUnit map[string]float64) map[string]float64 {
+	rest := map[string]float64{}
+	var ml, weight float64
+	for u, q := range byUnit {
+		if v, ok := units.Millilitres(q, u); ok {
+			ml += v
+			continue
+		}
+		if g, ok := stockGrams(p, q, u); ok {
+			weight += g
+			continue
+		}
+		rest[u] = q
+	}
+	ml += math.Round(weight/p.MlGrams*10) / 10
+	switch {
+	case ml >= 1000:
+		rest["l"] = math.Round(ml) / 1000
+	case ml > 0:
+		rest["ml"] = ml
+	}
+	return rest
+}
+
+// inMeasure reports whether unit counts in the product's own measure, for the
+// products whose merged amounts are not a weight.
+func inMeasure(p Product, unit string) bool {
+	switch p.Measure {
+	case "pcs":
+		return unit == "pcs"
+	case "l", "ml":
+		return unit == "l" || unit == "ml"
+	}
+	return false
 }
 
 // haveStatus tells how the products at home cover the line: «have» (covered
@@ -515,7 +666,7 @@ func haveStatus(p Product, rows []PantryRow, qty *float64, unit string, noQty bo
 			if r.Qty == nil {
 				return HaveHave
 			}
-			if g, ok := grams(p, *r.Qty, r.Unit); ok {
+			if g, ok := stockGrams(p, *r.Qty, r.Unit); ok {
 				sumG += g
 				haveG = true
 			}
@@ -531,7 +682,7 @@ func haveStatus(p Product, rows []PantryRow, qty *float64, unit string, noQty bo
 	if noQty || qty == nil {
 		return HaveHave
 	}
-	if targetG, ok := grams(p, *qty, unit); ok && haveG {
+	if targetG, ok := stockGrams(p, *qty, unit); ok && haveG {
 		switch {
 		case sumG >= targetG-epsilon:
 			return HaveHave

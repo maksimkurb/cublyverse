@@ -590,6 +590,15 @@ func ingredientGrams(in db.FoodIngredientsByIDsRow, qty float64, unit string) (f
 			own = *in.PieceGrams
 		}
 	}
+	// A «шт» on a receipt is what was bought. Where the pack weight is unknown
+	// the piece stays, so a merge never drops the amount already there.
+	if unit == "pcs" || unit == "" {
+		if g := newWeights(in.PieceGrams, in.MlGrams, in.UnitGrams, in.SuggestUnit).shop; g > 0 {
+			own = g
+		} else if in.PieceGrams != nil {
+			own = *in.PieceGrams
+		}
+	}
 	ml := 0.0
 	if in.MlGrams != nil {
 		ml = *in.MlGrams

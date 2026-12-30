@@ -347,6 +347,16 @@ func (s *Service) AddPantryItem(ctx context.Context, userID, workspaceID string,
 			}
 		}
 	}
+	// A number typed without a unit is in the product's unit, as in «Купить».
+	if unit == nil && ing != nil && in.Qty != nil && *in.Qty > 0 && !in.AutoUnit {
+		ws, err := workspace.ParseID(workspaceID)
+		if err != nil {
+			return PantryItem{}, workspace.ErrNotFound
+		}
+		if unit, err = s.bareUnit(ctx, ws, ing.ID, in.Qty); err != nil {
+			return PantryItem{}, err
+		}
+	}
 	if in.Qty != nil && *in.Qty == 0 {
 		level = LevelOut
 	}

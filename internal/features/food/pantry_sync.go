@@ -30,6 +30,7 @@ package food
 // the second one gets a row of its own.
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -44,6 +45,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/maksimkurb/cublyverse/internal/features/food/shopping"
+	"github.com/maksimkurb/cublyverse/internal/features/food/units"
 	"github.com/maksimkurb/cublyverse/internal/store/db"
 	"github.com/maksimkurb/cublyverse/internal/workspace"
 )
@@ -224,6 +226,7 @@ type pantrySync struct {
 	user        pgtype.UUID
 	rows        []*syncRow
 	info        map[pgtype.UUID]db.FoodIngredientsByIDsRow
+	units       map[pgtype.UUID]productUnit
 	problems    []string
 	notes       []string
 }
@@ -460,7 +463,38 @@ func (p *pantrySync) load(ctx context.Context, q *db.Queries, ws pgtype.UUID, it
 	for _, in := range info {
 		p.info[in.ID] = in
 	}
+	household, err := householdUnitsIn(ctx, q, ws, ids)
+	if err != nil {
+		return err
+	}
+	p.units = map[pgtype.UUID]productUnit{}
+	for id, row := range p.info {
+		p.units[id] = productUnit{Catalogue: catalogueUnit(suggestInputOf(row)), Household: household[id]}
+	}
 	return nil
+}
+
+// bare is the unit of an item that gave a number without one: the product's, as
+// in «Купить». It is "" when the row's own unit should stand: no number, an
+// unrecognised product, or a row counted in packs, bunches and the like.
+func (p *pantrySync) bare(r *syncRow, it syncItem) string {
+	if it.Unit != "" || it.Qty == nil || *it.Qty <= 0 {
+		return ""
+	}
+	id := it.ing
+	if r != nil {
+		if r.cur.IngredientID.Valid {
+			id = r.cur.IngredientID
+		}
+		if u := pantryUnit(r.cur.Unit); u != "" && !units.IsBasic(u) {
+			return ""
+		}
+	}
+	u, ok := p.units[id]
+	if !ok {
+		return ""
+	}
+	return units.BareUnit(*it.Qty, u.Catalogue, u.Household)
 }
 
 // matching returns the live rows of a name: same normalised name, else same
@@ -557,7 +591,10 @@ func convertPantryQty(qty float64, from, to string, w weights) (float64, bool) {
 			unit = "pcs"
 		}
 		per := w.unit[unit]
-		if per <= 0 && unit == "pcs" {
+		switch {
+		case unit == "pcs":
+			per = w.shop
+		case per <= 0 && unit == "clove":
 			per = w.piece
 		}
 		return q * per, per > 0
@@ -579,7 +616,7 @@ func (p *pantrySync) weightsFor(r *syncRow, it syncItem) weights {
 	if !ok {
 		return weights{}
 	}
-	return newWeights(in.PieceGrams, in.MlGrams, in.UnitGrams)
+	return newWeights(in.PieceGrams, in.MlGrams, in.UnitGrams, in.SuggestUnit)
 }
 
 // primary picks the row an amount goes to: one that is not out, with a unit
@@ -657,6 +694,7 @@ func (p *pantrySync) apply(it syncItem) {
 		rows = p.candidates(it, want)
 	}
 	if len(rows) == 0 {
+		it.Unit = cmp.Or(p.bare(nil, it), it.Unit)
 		p.create(it, want)
 		return
 	}
@@ -671,6 +709,10 @@ func (p *pantrySync) apply(it syncItem) {
 		}
 	}
 	target := p.primary(rows, it)
+	if unit := p.bare(target, it); unit != "" {
+		it.Unit = unit
+		target = p.primary(rows, it)
+	}
 	wasOut := target.cur.Level == LevelOut
 
 	switch {

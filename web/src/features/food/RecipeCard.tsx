@@ -642,6 +642,8 @@ export function RecipeCardContent({
           name: row.line.ingredient_name ?? row.line.raw,
           ...(row.qty !== null ? { qty: row.qty } : {}),
           ...(row.line.unit ? { unit: row.line.unit } : {}),
+          // Recipe amounts: the server reads «2 шт» of garlic as cloves.
+          origin: "recipe",
         }));
       await addMissing.mutateAsync({ params: { path: { id: workspaceId } }, body: { items } });
       host.haptic("success");

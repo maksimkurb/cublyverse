@@ -272,14 +272,14 @@ describe("catalog search", () => {
     vi.useFakeTimers();
     renderPanel();
 
-    expect(screen.getByLabelText("Поиск")).toBeInTheDocument();
+    expect(screen.getByLabelText("Поиск рецептов")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Найти" })).toBeNull();
 
-    fireEvent.change(screen.getByLabelText("Поиск"), { target: { value: "борщ" } });
+    fireEvent.change(screen.getByLabelText("Поиск рецептов"), { target: { value: "борщ" } });
     fireEvent.click(screen.getByRole("button", { name: "Очистить поиск" }));
-    expect(screen.getByLabelText("Поиск")).toHaveValue("");
+    expect(screen.getByLabelText("Поиск рецептов")).toHaveValue("");
     expect(screen.queryByRole("button", { name: "Очистить поиск" })).toBeNull();
-    fireEvent.change(screen.getByLabelText("Поиск"), { target: { value: "борщ" } });
+    fireEvent.change(screen.getByLabelText("Поиск рецептов"), { target: { value: "борщ" } });
     // The request waits for the typing to pause.
     expect(searchMock).not.toHaveBeenCalledWith("space-1", expect.objectContaining({ q: "борщ" }), true);
     act(() => {
@@ -302,7 +302,7 @@ describe("catalog search", () => {
   it("applies the time, meal and label filters", async () => {
     renderPanel();
 
-    fireEvent.click(screen.getByRole("button", { name: "Время: до 30" }));
+    fireEvent.click(screen.getByRole("button", { name: "Время: до 30 минут" }));
     await waitFor(() =>
       expect(searchMock).toHaveBeenCalledWith("space-1", expect.objectContaining({ max_min: 30 }), true),
     );
@@ -341,6 +341,17 @@ describe("catalog search", () => {
     );
   });
 
+  it("picks the cuisine in a sheet opened by its chip", async () => {
+    renderPanel();
+
+    fireEvent.click(screen.getByRole("button", { name: "Кухня" }));
+    fireEvent.click(within(await screen.findByRole("dialog", { name: "Кухня" })).getByRole("button", { name: "Грузинская" }));
+
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Кухня: Грузинская" })).toHaveAttribute("aria-pressed", "true");
+    await waitFor(() => expect(searchMock).toHaveBeenLastCalledWith("space-1", expect.objectContaining({ cuisine: "georgian" }), true));
+  });
+
   it("loads the next page with «Показать ещё»", async () => {
     searchMock.mockReturnValue(
       castQuery({ items: [makeSummary()], next_cursor: "cursor-1", hidden_by_equipment: 0 }),
@@ -363,7 +374,7 @@ describe("catalog in choose mode", () => {
     const onOpen = vi.fn();
     renderChoosePanel("lunch", onChoose, onOpen);
 
-    expect(screen.getByLabelText("Поиск")).toBe(document.activeElement);
+    expect(screen.getByLabelText("Поиск рецептов")).toBe(document.activeElement);
     expect(screen.getByRole("button", { name: "Приём пищи: Обед" })).toHaveAttribute("aria-pressed", "true");
     expect(await screen.findByText("Щи")).toBeInTheDocument();
     expect(screen.getByText(/есть капуста, срок до пт/)).toBeInTheDocument();
@@ -402,7 +413,7 @@ describe("catalog in choose mode", () => {
     renderChoosePanel("breakfast");
     expect(screen.getByText("Щи")).toBeInTheDocument();
 
-    fireEvent.change(screen.getByLabelText("Поиск"), { target: { value: "каша" } });
+    fireEvent.change(screen.getByLabelText("Поиск рецептов"), { target: { value: "каша" } });
     act(() => {
       vi.advanceTimersByTime(300);
     });

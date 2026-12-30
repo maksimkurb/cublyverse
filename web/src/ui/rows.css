@@ -101,6 +101,18 @@
   object-fit: cover;
 }
 
+/* A long text (a recipe step): the lead stays with its first line. */
+.kb-row--top {
+  align-items: start;
+}
+
+/* A row that only opens something takes the tap everywhere, the chevron too. */
+.kb-row:has(> .kb-row__chevron) > button.kb-row__main::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
 /* Hairlines start under the name. Swipeable rows are wrapped in their own item. */
 .kb-row + .kb-row::before,
 .cv-swipe-row + .cv-swipe-row .kb-row::before {

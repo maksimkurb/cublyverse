@@ -439,12 +439,13 @@ describe("recipe card from the catalog", () => {
   it("opens the card in one tap and scales portions without a new request", async () => {
     const card = makeCard();
     await openRecipeView(card);
-    expect(screen.getByText("350 г · есть")).toBeInTheDocument();
+    const ingredient = screen.getByText("350 г").closest("li") as HTMLElement;
+    expect(within(ingredient).getByRole("img", { name: "Дома: есть" })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Больше порций" }));
     fireEvent.click(screen.getByRole("button", { name: "Больше порций" }));
     // 4 → 6 portions: 350 г becomes 525 г, rounded to 530 г by the shared rules.
-    expect(await screen.findByText("530 г · есть")).toBeInTheDocument();
+    expect(await screen.findByText("530 г")).toBeInTheDocument();
     expect(screen.getByText(/Количества в шагах/)).toBeInTheDocument();
     // Portions scale locally: every card read uses the same fetch arguments.
     const fetches = recipeMock.mock.calls.map((call) => JSON.stringify(call));
@@ -507,7 +508,7 @@ describe("recipe card from the catalog", () => {
     });
     await openRecipeView(card);
     // Half of the 350 g line at the base portions: the badge sits in the step.
-    const badge = screen.getByText("180 г");
+    const badge = screen.getByText("180 г", { selector: ".food-step__qty" });
     expect(badge).toHaveClass("food-step__qty");
     // The timer phrase is highlighted only — no timer button in the card.
     expect(screen.getByText("15 минут")).toHaveClass("food-steps__time");

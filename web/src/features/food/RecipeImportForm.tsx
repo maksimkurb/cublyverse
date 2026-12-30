@@ -5,6 +5,8 @@ import { useHost } from "../../host/HostContext";
 import { Button, Notice, Sheet, TextField } from "../../ui/controls";
 import { useCreateRecipeImport, useRecipeImport } from "./data";
 
+import "./recipe.css";
+
 /** Progress steps of a URL import, in order (labels match the server steps). */
 export const IMPORT_STEPS = [
   { step: "fetch", label: "Загрузили страницу" },
@@ -81,8 +83,38 @@ export function RecipeImportForm({
     }
   }
 
+  const reviewId = state === "awaiting_review" ? job.data?.recipe_id : undefined;
+  const footer =
+    jobId === null ? (
+      <Button variant="primary" big block loading={create.isPending} onClick={() => void submit()}>
+        Загрузить рецепт
+      </Button>
+    ) : reviewId ? (
+      <Button variant="primary" big block onClick={() => onReview(reviewId)}>
+        Проверить рецепт
+      </Button>
+    ) : state === "failed" ? (
+      <>
+        <Button
+          variant="primary"
+          big
+          block
+          onClick={() => {
+            setJobId(null);
+            setFailed(null);
+            document.getElementById("recipe-import-url")?.focus();
+          }}
+        >
+          Попробовать ещё раз
+        </Button>
+        <Button block onClick={onManual}>
+          Вставить текст вручную
+        </Button>
+      </>
+    ) : undefined;
+
   return (
-    <Sheet title="Новый рецепт по ссылке" onClose={onClose}>
+    <Sheet title="Новый рецепт по ссылке" onClose={onClose} footer={footer}>
       <div className="cv-form">
         {failed !== null && (
           <Notice tone="error">
@@ -98,11 +130,7 @@ export function RecipeImportForm({
           onChange={(event) => setUrl(event.target.value)}
           disabled={state === "pending" || state === "running"}
         />
-        {jobId === null ? (
-          <Button variant="primary" block loading={create.isPending} onClick={() => void submit()}>
-            Загрузить рецепт
-          </Button>
-        ) : (
+        {jobId !== null && (
           <>
             <ol className="food-import__steps" aria-label="Ход импорта">
               {IMPORT_STEPS.map((s, index) => {
@@ -123,29 +151,6 @@ export function RecipeImportForm({
                   Не удалось ({importStepLabel(job.data?.step)}). {job.data?.error || "Вставьте текст рецепта вручную."}
                 </span>
               </Notice>
-            )}
-            {state === "awaiting_review" && job.data?.recipe_id && (
-              <Button variant="primary" block onClick={() => onReview(job.data.recipe_id as string)}>
-                Проверить рецепт
-              </Button>
-            )}
-            {state === "failed" && (
-              <>
-                <Button
-                  variant="primary"
-                  block
-                  onClick={() => {
-                    setJobId(null);
-                    setFailed(null);
-                    document.getElementById("recipe-import-url")?.focus();
-                  }}
-                >
-                  Попробовать ещё раз
-                </Button>
-                <Button block onClick={onManual}>
-                  Вставить текст вручную
-                </Button>
-              </>
             )}
             {(state === "pending" || state === "running" || state === undefined) && (
               <p className="cv-field__hint">Можно закрыть окно и вернуться позже — рецепт уже в списке «Рецепты».</p>

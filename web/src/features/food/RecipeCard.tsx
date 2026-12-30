@@ -7,7 +7,7 @@ import type {
 } from "../../api/client";
 import { describeApiError } from "../../api/errors";
 import { useHost } from "../../host/HostContext";
-import { Button, Checkbox, Notice, Sheet, Skeleton, TextField } from "../../ui/controls";
+import { AddButton, Badge, Button, Chips, Notice, SelectField, Sheet, Skeleton, Stepper, TextField } from "../../ui/controls";
 import { navigate } from "../../router/router";
 import { pushToast } from "../../ui/toasts";
 import { slotParam } from "./slotParam";
@@ -41,6 +41,7 @@ import {
 import { browserTimeZone, currentMonday, dayHeading, dayMonthLabel, formatNum, leftoverLabel, mealLabel, mealsForDay, unsafeLabel, weekDays, zonedToday } from "./week";
 import { CookScreen } from "./CookScreen";
 import { cookStepMarks, splitAnnotated } from "./cook";
+import { CheckRow } from "./OptionRows";
 import { OwnRecipeForm } from "./OwnRecipeForm";
 import { CoverPhoto, isPhotoPlaceholder, Lightbox, Photo, useCoverPhoto } from "../../ui/photo";
 import { HeroHeader } from "../../ui/HeroHeader";
@@ -48,6 +49,11 @@ import { DishArt, dishKindOf } from "../../ui/kubi/Dish";
 import { FillRing, Kubi } from "../../ui/kubi/Kubi";
 import { IconStar } from "../../ui/icons";
 import { HAVE_FILL, recipeRemark } from "./hero";
+import { plural } from "./units";
+
+import "../../ui/rows.css";
+import "./food.css";
+import "./recipe.css";
 
 /** Photo of the card: the proxy image or a placeholder block; tap zooms. */
 function RecipePhoto({ url, title }: { url: string | null; title: string }) {
@@ -152,7 +158,7 @@ function NutritionGrid({ card }: { card: FoodRecipeCardData }) {
         ))}
       </div>
       {card.fiber_partial && card.fiber !== null && (
-        <p className="page__state">Клетчатка занижена: часть продуктов без граммов.</p>
+        <p className="cv-field__hint">Клетчатка занижена: часть продуктов без граммов.</p>
       )}
     </section>
   );
@@ -257,8 +263,28 @@ function PlanDialog({
 
   const unsafe = unsafeNames.length > 0 && !confirmed;
 
+  const footer =
+    unsafeNames.length === 0 ? (
+      <Button variant="primary" big block loading={busy} onClick={() => void submit(false)}>
+        {occupied ? "Заменить" : "В план"}
+      </Button>
+    ) : unsafe ? (
+      <>
+        <Button variant="primary" big block loading={busy} onClick={() => setConfirmed(true)}>
+          Всё равно поставить
+        </Button>
+        <Button block onClick={onClose}>
+          Назад
+        </Button>
+      </>
+    ) : (
+      <Button variant="primary" big block loading={busy} onClick={() => void submit(true)}>
+        Всё равно поставить
+      </Button>
+    );
+
   return (
-    <Sheet title={`В план: ${recipeTitle}`} onClose={onClose}>
+    <Sheet title={`В план: ${recipeTitle}`} onClose={onClose} footer={footer}>
       <div className="cv-form">
         {unsafe && (
           <Notice tone="error" title={unsafeLabel(unsafeNames)}>
@@ -275,62 +301,36 @@ function PlanDialog({
             <span>Сейчас здесь «{occupied.title}». Постановка заменит это блюдо.</span>
           </Notice>
         )}
-        <label className="cv-field">
-          <span className="cv-field__label">День</span>
-          <select className="cv-input cv-input--select" value={day} onChange={(event) => setDay(event.target.value)}>
-            {days.map((value) => (
-              <option key={value} value={value}>
-                {dayHeading(value)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="cv-field">
-          <span className="cv-field__label">Приём пищи</span>
-          <select className="cv-input cv-input--select" value={meal} onChange={(event) => setMeal(event.target.value as FoodMeal)}>
-            {scheduled.map((slot) => (
-              <option key={slot} value={slot}>
-                {mealLabel(slot)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <fieldset className="food-leftover">
-          <legend className="cv-field__label">Варим впрок</legend>
-          <div className="food-leftover__row" role="group" aria-label="Варим ещё на N дней">
-            {[0, 1, 2, 3].map((value) => (
-              <button
-                key={value}
-                type="button"
-                className="cv-btn cv-btn--s"
-                aria-pressed={leftoverDays === value}
-                aria-label={value === 0 ? "Без запаса" : `Варим ещё на ${value}`}
-                onClick={() => setLeftoverDays(value)}
-              >
-                {value === 0 ? "0" : `+${value}`}
-              </button>
-            ))}
-          </div>
-        </fieldset>
-        {unsafeNames.length === 0 ? (
-          <Button variant="primary" block loading={busy} onClick={() => void submit(false)}>
-            {occupied ? "Заменить" : "В план"}
-          </Button>
-        ) : (
-          !unsafe && (
-            <Button variant="primary" block loading={busy} onClick={() => void submit(true)}>
-              Всё равно поставить
-            </Button>
-          )
-        )}
-        {unsafe && (
-          <span className="food-dialog__actions">
-            <Button variant="primary" loading={busy} onClick={() => setConfirmed(true)}>
-              Всё равно поставить
-            </Button>
-            <Button onClick={onClose}>Назад</Button>
+        <SelectField label="День" value={day} onChange={(event) => setDay(event.target.value)}>
+          {days.map((value) => (
+            <option key={value} value={value}>
+              {dayHeading(value)}
+            </option>
+          ))}
+        </SelectField>
+        <SelectField label="Приём пищи" value={meal} onChange={(event) => setMeal(event.target.value as FoodMeal)}>
+          {scheduled.map((slot) => (
+            <option key={slot} value={slot}>
+              {mealLabel(slot)}
+            </option>
+          ))}
+        </SelectField>
+        <div className="cv-field">
+          <span className="cv-field__label" aria-hidden="true">
+            Варим впрок
           </span>
-        )}
+          <Chips
+            label="Варим ещё на N дней"
+            columns={4}
+            value={leftoverDays}
+            options={[0, 1, 2, 3].map((value) => ({
+              value,
+              label: value === 0 ? "0" : `+${value}`,
+              ariaLabel: value === 0 ? "Без запаса" : `Варим ещё на ${value}`,
+            }))}
+            onChange={setLeftoverDays}
+          />
+        </div>
       </div>
     </Sheet>
   );
@@ -424,95 +424,80 @@ function FeedbackSection({ workspaceId, card }: { workspaceId: string; card: Foo
   }
 
   return (
-    <section aria-label="Оценка блюда" className="food-rating">
-      <h3 className="page__subtitle">Оценка</h3>
+    <section aria-label="Оценка блюда">
+      <h3 className="kb-group">Оценка</h3>
       {card.feedback.length > 0 && (
-        <ul className="card-list" aria-label="Оценки участников">
+        <ul className="kb-rows" aria-label="Оценки участников">
           {card.feedback.map((member) => (
-            <li key={member.user_id} className="card food-feedback">
-              <span className="food-feedback__name">{member.display_name || "Участник"}</span>
-              <span className="food-feedback__marks">
-                {member.stars !== null ? `★ ${formatNum(member.stars)}` : ""}
-                {member.never_suggest ? " · больше не предлагать" : ""}
+            <li key={member.user_id} className="kb-row">
+              <span className="kb-row__main">
+                <span className="kb-row__title">{member.display_name || "Участник"}</span>
+                {member.never_suggest && <span className="kb-row__sub">больше не предлагать</span>}
               </span>
+              {member.stars !== null && <span className="kb-row__value">★ {formatNum(member.stars)}</span>}
             </li>
           ))}
         </ul>
       )}
-      <div className="food-stars" role="group" aria-label="Оценка от 1 до 5">
-        {[1, 2, 3, 4, 5].map((value) => (
-          <button
-            key={value}
-            type="button"
-            className="food-stars__btn"
-            aria-pressed={stars === value}
-            aria-label={`Оценить на ${value}`}
-            onClick={() => pickStars(value)}
-          >
-            <span aria-hidden="true">{value <= stars ? "★" : "☆"}</span>
-          </button>
-        ))}
-      </div>
-      <label className="food-check">
-        <Checkbox checked={never} disabled={stars === 0} onCheckedChange={pickNever} aria-label="Больше не предлагать" />
-        <span>Больше не предлагать</span>
-      </label>
-      {stars > 0 && (
-      <fieldset className="food-reasons">
-        <legend className="cv-field__label">Почему не подошло</legend>
-        <div className="food-reasons__row" role="group" aria-label="Причина">
-          {(
-            [
-              ["none", "Без причины"],
-              ["fatty", "Жирно"],
-              ["long", "Долго"],
-              ["spicy", "Остро"],
-              ["dislike", "Не люблю"],
-              ["text", "Свой текст"],
-            ] as Array<[ReasonMode, string]>
-          ).map(([value, label]) => (
+      <div className="food-block">
+        <div className="food-stars" role="group" aria-label="Оценка от 1 до 5">
+          {[1, 2, 3, 4, 5].map((value) => (
             <button
               key={value}
               type="button"
-              className="cv-btn cv-btn--s"
-              aria-pressed={mode === value}
-              disabled={stars === 0}
-              onClick={() => pickMode(value)}
+              className="food-stars__btn"
+              aria-pressed={stars === value}
+              aria-label={`Оценить на ${value}`}
+              onClick={() => pickStars(value)}
             >
-              {label}
+              <span aria-hidden="true">{value <= stars ? "★" : "☆"}</span>
             </button>
           ))}
         </div>
-        {mode === "dislike" && (
-          <label className="cv-field">
-            <span className="cv-field__label">Какой продукт</span>
-            <select
-              className="cv-input cv-input--select"
-              value={dislikeId}
-              disabled={stars === 0}
-              onChange={(event) => pickDislike(event.target.value)}
-            >
+      </div>
+      <ul className="kb-rows">
+        <CheckRow label="Больше не предлагать" checked={never} disabled={stars === 0} onChange={pickNever} />
+      </ul>
+      {stars > 0 && (
+        <div className="food-block">
+          <span className="cv-field__label" aria-hidden="true">
+            Почему не подошло
+          </span>
+          <Chips
+            wrap
+            label="Причина"
+            value={mode}
+            options={[
+              { value: "none", label: "Без причины" },
+              { value: "fatty", label: "Жирно" },
+              { value: "long", label: "Долго" },
+              { value: "spicy", label: "Остро" },
+              { value: "dislike", label: "Не люблю" },
+              { value: "text", label: "Свой текст" },
+            ]}
+            onChange={pickMode}
+          />
+          {mode === "dislike" && (
+            <SelectField label="Какой продукт" value={dislikeId} onChange={(event) => pickDislike(event.target.value)}>
               <option value="">Выберите из рецепта</option>
               {recognized.map((line) => (
                 <option key={line.pos} value={line.ingredient_id as string}>
                   {line.ingredient_name ?? line.raw}
                 </option>
               ))}
-            </select>
-          </label>
-        )}
-        {mode === "text" && (
-          <TextField
-            label="Заметка"
-            placeholder="Например: в следующий раз меньше соли"
-            disabled={stars === 0}
-            value={note}
-            maxLength={1000}
-            onChange={(event) => setNote(event.target.value)}
-            onBlur={saveNote}
-          />
-        )}
-      </fieldset>
+            </SelectField>
+          )}
+          {mode === "text" && (
+            <TextField
+              label="Заметка"
+              placeholder="Например: в следующий раз меньше соли"
+              value={note}
+              maxLength={1000}
+              onChange={(event) => setNote(event.target.value)}
+              onBlur={saveNote}
+            />
+          )}
+        </div>
       )}
     </section>
   );
@@ -704,196 +689,200 @@ export function RecipeCardContent({
     }
   }
 
+  const portions = `${formatNum(shownServings)} ${plural(shownServings, ["порция", "порции", "порций"])}`;
+
   const content = (
     <>
-      <div className="cv-form food-card">
-        {card.isPending && <Skeleton rows={2} card />}
+      <div className="food-card food-inset">
+        {card.isPending && (
+          <div className="food-block">
+            <Skeleton rows={2} card />
+          </div>
+        )}
         {card.isError && (
-          <Notice tone="error">
-            <span>Не удалось открыть рецепт: {describeApiError(card.error)}</span>
-            <Button size="s" onClick={() => void card.refetch()}>
-              Повторить
-            </Button>
-          </Notice>
+          <div className="food-block">
+            <Notice tone="error">
+              <span>
+                Не удалось открыть рецепт: {describeApiError(card.error)}{" "}
+                <button type="button" className="kb-link" onClick={() => void card.refetch()}>
+                  Повторить
+                </button>
+              </span>
+            </Notice>
+          </div>
         )}
         {data && (
           <>
-            {!frame && (
-              <>
-                <RecipePhoto url={data.image_proxy_url} title={data.title} />
-                <p className="food-card__rating">{ratingLine(data)}</p>
-              </>
-            )}
-            <div className="food-card__row">
+            <div className="food-block">
               {!frame && (
-              <Button
-                size="s"
-                variant="ghost"
-                aria-pressed={data.favorite}
-                aria-label={data.favorite ? "Убрать из избранного" : "В избранное"}
-                onClick={() => void handleFavorite()}
-              >
-                {data.favorite ? "★ В избранном" : "☆ В избранное"}
-              </Button>
-              )}
-              {data.source_code === "manual" && (
                 <>
-                  <Button size="s" onClick={() => setEditing(true)}>
-                    Изменить
-                  </Button>
-                  <Button size="s" variant="danger" onClick={() => void handleDelete()}>
-                    Удалить
-                  </Button>
+                  <RecipePhoto url={data.image_proxy_url} title={data.title} />
+                  <p className="food-card__rating">{ratingLine(data)}</p>
                 </>
               )}
-            </div>
-            <p className="food-card__meta">
-              {data.total_min !== null && data.total_min !== undefined ? `${formatNum(data.total_min)} мин · ` : ""}
-              {data.cuisine ? `${cuisineLabel(data.cuisine)} · ` : ""}
-              {data.source_url ? (
-                <a href={data.source_url} target="_blank" rel="noreferrer">
-                  {data.source_name}
-                </a>
-              ) : (
-                data.source_name
+              {(!frame || data.source_code === "manual") && (
+                <div className="food-card__actions">
+                  {!frame && (
+                    <Button
+                      aria-pressed={data.favorite}
+                      aria-label={data.favorite ? "Убрать из избранного" : "В избранное"}
+                      onClick={() => void handleFavorite()}
+                    >
+                      {data.favorite ? "★ В избранном" : "☆ В избранное"}
+                    </Button>
+                  )}
+                  {data.source_code === "manual" && (
+                    <>
+                      <Button onClick={() => setEditing(true)}>Изменить</Button>
+                      <button type="button" className="kb-link kb-link--danger" onClick={() => void handleDelete()}>
+                        Удалить
+                      </button>
+                    </>
+                  )}
+                </div>
               )}
-            </p>
-            {data.labels.length > 0 && (
-              <p className="food-card__labels">
-                {data.labels.map((label) => (
-                  <span key={label} className="pill g">
-                    {labelName(label)}
-                  </span>
-                ))}
+              <p className="food-card__meta">
+                {data.total_min !== null && data.total_min !== undefined ? `${formatNum(data.total_min)} мин · ` : ""}
+                {data.cuisine ? `${cuisineLabel(data.cuisine)} · ` : ""}
+                {data.source_url ? (
+                  <a href={data.source_url} target="_blank" rel="noreferrer">
+                    {data.source_name}
+                  </a>
+                ) : (
+                  data.source_name
+                )}
               </p>
-            )}
-            {data.warning && <p className="food-card__warn">{data.warning}</p>}
-            {data.import_status === "running" && (
-              <p className="food-card__warn" role="status">
-                Импорт… Рецепт ещё загружается.
-              </p>
-            )}
-            {data.import_status === "awaiting_review" && (
-              <Notice>
-                <span>Рецепт импортирован по ссылке и ждёт проверки.</span>
-                <Button size="s" variant="primary" onClick={() => setEditing(true)}>
-                  Проверить рецепт
-                </Button>
-              </Notice>
-            )}
-            {data.import_status === "failed" && (
-              <Notice tone="error">
-                <span>
-                  Импорт не удался{data.import_error ? `: ${data.import_error}` : "."}
-                </span>
-                <Button size="s" onClick={() => setEditing(true)}>
-                  Вставить вручную
-                </Button>
-              </Notice>
-            )}
-            {data.source_disabled && <p className="food-card__warn">{data.source_note ?? "Источник отключён."}</p>}
-            {data.missing_equipment.length > 0 && (
-              <p className="food-card__warn">Нет посуды: {data.missing_equipment.map(equipmentLabel).join(", ")}.</p>
-            )}
-            {unsafeNames.length > 0 && (
-              <Notice tone="error" title={unsafeLabel(unsafeNames)}>
-                <span>Рецепт небезопасен для участника: в поиске его нет, сюда вы открыли его по ссылке.</span>
-              </Notice>
-            )}
-            {data.allergens.length > 0 && (
-              <p className="food-card__meta">Аллергены: {data.allergens.map(allergenLabel).join(", ")}.</p>
-            )}
+              {data.labels.length > 0 && (
+                <p className="food-card__labels">
+                  {data.labels.map((label) => (
+                    <Badge key={label}>{labelName(label)}</Badge>
+                  ))}
+                </p>
+              )}
+              {data.warning && <p className="food-card__warn">{data.warning}</p>}
+              {data.import_status === "running" && (
+                <p className="food-card__warn" role="status">
+                  Импорт… Рецепт ещё загружается.
+                </p>
+              )}
+              {data.import_status === "awaiting_review" && (
+                <Notice>
+                  <span>Рецепт импортирован по ссылке и ждёт проверки.</span>
+                  <Button variant="primary" onClick={() => setEditing(true)}>
+                    Проверить рецепт
+                  </Button>
+                </Notice>
+              )}
+              {data.import_status === "failed" && (
+                <Notice tone="error">
+                  <span>Импорт не удался{data.import_error ? `: ${data.import_error}` : "."}</span>
+                  <Button onClick={() => setEditing(true)}>Вставить вручную</Button>
+                </Notice>
+              )}
+              {data.source_disabled && <p className="food-card__warn">{data.source_note ?? "Источник отключён."}</p>}
+              {data.missing_equipment.length > 0 && (
+                <p className="food-card__warn">Нет посуды: {data.missing_equipment.map(equipmentLabel).join(", ")}.</p>
+              )}
+              {unsafeNames.length > 0 && (
+                <Notice tone="error" title={unsafeLabel(unsafeNames)}>
+                  <span>Рецепт небезопасен для участника: в поиске его нет, сюда вы открыли его по ссылке.</span>
+                </Notice>
+              )}
+              {data.allergens.length > 0 && (
+                <p className="food-card__meta">Аллергены: {data.allergens.map(allergenLabel).join(", ")}.</p>
+              )}
+            </div>
 
-            <section aria-label="Порции">
-              <div className="food-serv">
-                <button
-                  type="button"
-                  className="food-serv__btn"
-                  aria-label="Меньше порций"
-                  disabled={shownServings <= 1}
-                  onClick={() => setServings(shownServings - 1)}
-                >
-                  <span aria-hidden="true">−</span>
-                </button>
-                <output className="food-serv__value" aria-live="polite" aria-label={`Порций: ${shownServings}`}>
-                  {formatNum(shownServings)}
-                </output>
-                <button
-                  type="button"
-                  className="food-serv__btn"
-                  aria-label="Больше порций"
-                  disabled={shownServings >= 12}
-                  onClick={() => setServings(shownServings + 1)}
-                >
-                  <span aria-hidden="true">+</span>
-                </button>
+            <section aria-label="Порции" className="food-block">
+              <div className="food-card__serv">
+                <Stepper
+                  label="Порций"
+                  hideLabel
+                  value={portions}
+                  decrementLabel="Меньше порций"
+                  incrementLabel="Больше порций"
+                  decrementDisabled={shownServings <= 1}
+                  incrementDisabled={shownServings >= 12}
+                  onStep={(direction) => setServings(shownServings + direction)}
+                />
               </div>
               {planEntry && isInitial && shownServings !== planEntry.servings && (
                 <>
                   {portionsMsg !== null && (
-                    <p className="page__state" role="status">
+                    <p className="cv-field__hint" role="status">
                       {portionsMsg}
                     </p>
                   )}
-                  <Button size="s" onClick={() => void handleSavePortions()}>
-                    Сохранить порции
-                  </Button>
+                  <Button onClick={() => void handleSavePortions()}>Сохранить порции</Button>
                 </>
               )}
             </section>
 
-            <NutritionGrid card={data} />
+            <div className="food-block">
+              <NutritionGrid card={data} />
+            </div>
 
             <section aria-label="Ингредиенты">
-              <h3 className="page__subtitle">Ингредиенты</h3>
-              <ul className="food-ing">
+              <h3 className="kb-group">Ингредиенты</h3>
+              <ul className="kb-rows">
                 {scaled.map((row) => (
-                  <li key={row.line.pos} className="food-ing__row">
-                    <FillRing fill={HAVE_FILL[row.line.have]} />
-                    <span className="food-ing__name">{row.line.ingredient_name ?? row.line.raw}</span>
-                    <span className="food-ing__qty">
-                      {row.display} · {haveLabel(row.line.have)}
+                  <li key={row.line.pos} className="kb-row">
+                    <span className="kb-row__lead">
+                      <FillRing fill={HAVE_FILL[row.line.have]} label={`Дома: ${haveLabel(row.line.have)}`} />
                     </span>
+                    <span className="kb-row__main">
+                      <span className="kb-row__title kb-row__title--wrap">{row.line.ingredient_name ?? row.line.raw}</span>
+                    </span>
+                    <span className="kb-row__value">{row.display}</span>
                   </li>
                 ))}
               </ul>
-              {alreadyPlanned ? (
-                <p className="page__state" role="status">
-                  Уже в покупках: блюдо стоит готовкой на открытой неделе.
-                </p>
-              ) : missing.length > 0 ? (
-                <>
-                  {addedMsg !== null && (
-                    <p className="page__state" role="status">
-                      {addedMsg}
-                    </p>
-                  )}
-                  <Button size="s" loading={addMissing.isPending} onClick={() => void handleAddMissing()}>
-                    Добавить недостающее ({formatNum(missing.length)})
-                  </Button>
-                </>
-              ) : (
-                <p className="page__state" role="status">
-                  Всё нужное уже есть дома.
-                </p>
-              )}
+              <div className="food-block">
+                {alreadyPlanned ? (
+                  <p className="cv-field__hint" role="status">
+                    Уже в покупках: блюдо стоит готовкой на открытой неделе.
+                  </p>
+                ) : missing.length > 0 ? (
+                  <>
+                    {addedMsg !== null && (
+                      <p className="cv-field__hint" role="status">
+                        {addedMsg}
+                      </p>
+                    )}
+                    <AddButton disabled={addMissing.isPending} onClick={() => void handleAddMissing()}>
+                      Добавить недостающее ({formatNum(missing.length)})
+                    </AddButton>
+                  </>
+                ) : (
+                  <p className="cv-field__hint" role="status">
+                    Всё нужное уже есть дома.
+                  </p>
+                )}
+              </div>
             </section>
 
             <section aria-label="Шаги">
-              <h3 className="page__subtitle">Шаги</h3>
-              {multiplier !== null && (
-                <p className="page__state">Количества в шагах — на {formatNum(data.base_servings)} порций ({multiplier}).</p>
+              <h3 className="kb-group">Шаги</h3>
+              {(multiplier !== null || data.steps.length === 0) && (
+                <div className="food-block">
+                  {multiplier !== null && (
+                    <p className="cv-field__hint">Количества в шагах — на {formatNum(data.base_servings)} порций ({multiplier}).</p>
+                  )}
+                  {data.steps.length === 0 && <p className="cv-field__hint">Шагов нет — готовьте по списку ингредиентов.</p>}
+                </div>
               )}
-              {data.steps.length === 0 ? (
-                <p className="page__state">Шагов нет — готовьте по списку ингредиентов.</p>
-              ) : (
-                <ol className="food-steps">
+              {data.steps.length > 0 && (
+                <ol className="kb-rows food-steps">
                   {data.steps.map((step, index) => (
-                    <li key={step.pos} className="food-steps__item">
-                      <CardStepText step={step} linesByPos={linesByPos} factor={factor} />
-                      {step.image_proxy_url && (
-                        <ZoomablePhoto url={step.image_proxy_url} alt={`Шаг ${index + 1}`} className="food-steps__photo" />
-                      )}
+                    <li key={step.pos} className="kb-row kb-row--top">
+                      {/* The number is drawn by CSS: the list already says it. */}
+                      <span className="kb-row__lead kb-row__lead--icon food-steps__num" aria-hidden="true" />
+                      <div className="kb-row__main">
+                        <CardStepText step={step} linesByPos={linesByPos} factor={factor} />
+                        {step.image_proxy_url && (
+                          <ZoomablePhoto url={step.image_proxy_url} alt={`Шаг ${index + 1}`} className="food-steps__photo" />
+                        )}
+                      </div>
                     </li>
                   ))}
                 </ol>
@@ -902,43 +891,48 @@ export function RecipeCardContent({
 
             {data.extra_photos.length > 0 && (
               <section aria-label="Ещё фото">
-                <h3 className="page__subtitle">Ещё фото</h3>
-                <div className="food-extra">
-                  {data.extra_photos.map((url, index) => (
-                    <ZoomablePhoto key={`${url}-${index}`} url={url} alt={`Ещё фото ${index + 1}`} className="food-extra__item" />
-                  ))}
+                <h3 className="kb-group">Ещё фото</h3>
+                <div className="food-block">
+                  <div className="food-extra">
+                    {data.extra_photos.map((url, index) => (
+                      <ZoomablePhoto key={`${url}-${index}`} url={url} alt={`Ещё фото ${index + 1}`} className="food-extra__item" />
+                    ))}
+                  </div>
                 </div>
               </section>
             )}
 
-            <p className="food-card__meta">
-              Посуда:{" "}
-              {data.equipment.length === 0
-                ? "не нужна"
-                : data.equipment
-                    .map((code) => (data.missing_equipment.includes(code) ? `${equipmentLabel(code)} (нет)` : equipmentLabel(code)))
-                    .join(", ")}
-              .
-            </p>
-            {data.description !== "" && <p className="food-card__desc">{data.description}</p>}
+            <div className="food-block">
+              <p className="food-card__meta">
+                Посуда:{" "}
+                {data.equipment.length === 0
+                  ? "не нужна"
+                  : data.equipment
+                      .map((code) => (data.missing_equipment.includes(code) ? `${equipmentLabel(code)} (нет)` : equipmentLabel(code)))
+                      .join(", ")}
+                .
+              </p>
+              {data.description !== "" && <p className="food-card__desc">{data.description}</p>}
+            </div>
 
             {data.variants_count > 0 && (
               <section aria-label="Другие варианты">
-                <h3 className="page__subtitle">{variantsLine(data.variants_count)}</h3>
-                <ul className="card-list">
+                <h3 className="kb-group">{variantsLine(data.variants_count)}</h3>
+                <ul className="kb-rows">
                   {data.variants.map((variant) => (
-                    <li key={variant.id} className="card food-alt">
+                    <li key={variant.id} className="kb-row">
                       <button
                         type="button"
-                        className="food-alt__main"
+                        className="kb-row__main"
                         aria-label={`Открыть вариант: ${variant.title}`}
                         onClick={() => setCurrentId(variant.id)}
                       >
-                        <span className="food-alt__title">{variant.title}</span>
-                        <span className="food-alt__meta">
+                        <span className="kb-row__title">{variant.title}</span>
+                        <span className="kb-row__sub">
                           ★ {formatNum(Math.round(variant.rating_bayes * 10) / 10)} · {variant.source_name}
                         </span>
                       </button>
+                      <span className="kb-row__chevron" aria-hidden="true" />
                     </li>
                   ))}
                 </ul>
@@ -947,50 +941,50 @@ export function RecipeCardContent({
 
             <FeedbackSection key={data.id} workspaceId={workspaceId} card={data} />
 
-            <div className={onChoose && chooseLabel ? "food-dock food-dock--choose" : "food-dock"}>
+            <div className="food-dock">
               {onChoose && chooseLabel ? (
                 <>
-                  <Button variant="primary" loading={chooseBusy} onClick={() => onChoose(0)}>
+                  <Button variant="primary" big block loading={chooseBusy} onClick={() => onChoose(0)}>
                     {chooseLabel}
                   </Button>
-                  {[1, 2, 3].map((days) => (
-                    <Button
-                      key={days}
-                      size="s"
-                      className="food-dock__ahead"
-                      disabled={chooseBusy}
-                      aria-label={leftoverLabel(days)}
-                      title={leftoverLabel(days)}
-                      onClick={() => onChoose(days)}
-                    >
-                      +{days} дн.
-                    </Button>
-                  ))}
+                  <div className="food-dock__row">
+                    {[1, 2, 3].map((days) => (
+                      <Button
+                        key={days}
+                        disabled={chooseBusy}
+                        aria-label={leftoverLabel(days)}
+                        title={leftoverLabel(days)}
+                        onClick={() => onChoose(days)}
+                      >
+                        +{days} дн.
+                      </Button>
+                    ))}
+                  </div>
                 </>
               ) : primaryCook ? (
-                <>
-                  <Button variant="primary" block onClick={() => setCooking(true)}>
+                <div className="food-dock__row">
+                  <Button variant="primary" big onClick={() => setCooking(true)}>
                     Готовить
                   </Button>
                   {replaceable ? (
-                    <Button block onClick={() => navigate(`/food?replace=${slotParam(replaceable)}`)}>
+                    <Button big onClick={() => navigate(`/food?replace=${slotParam(replaceable)}`)}>
                       Заменить блюдо
                     </Button>
                   ) : (
-                    <Button block onClick={() => setPlanning(true)}>
+                    <Button big onClick={() => setPlanning(true)}>
                       В план
                     </Button>
                   )}
-                </>
+                </div>
               ) : (
-                <>
-                  <Button variant="primary" block onClick={() => setPlanning(true)}>
+                <div className="food-dock__row">
+                  <Button variant="primary" big onClick={() => setPlanning(true)}>
                     В план
                   </Button>
-                  <Button block onClick={() => setCooking(true)}>
+                  <Button big onClick={() => setCooking(true)}>
                     Готовить
                   </Button>
-                </>
+                </div>
               )}
             </div>
           </>
@@ -1031,10 +1025,9 @@ export function RecipeCardContent({
   }
   if (!data) {
     return (
-      <>
-        {frame.back}
+      <HeroHeader title="Рецепт" back={frame.back} visual={null} sheetClassName="food-sheet">
         {content}
-      </>
+      </HeroHeader>
     );
   }
   const hasPhoto = photo.usable;

@@ -10,7 +10,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
-import { Kubi } from "../../ui/kubi/Kubi";
+import { FillRing, Kubi } from "../../ui/kubi/Kubi";
 import { kubiReact } from "../../ui/kubi/motion";
 import { useScrollLock } from "../../ui/scrollLock";
 
@@ -18,7 +18,7 @@ import type { FoodPlanEntry, FoodRecipeCard } from "../../api/client";
 import { describeApiError } from "../../api/errors";
 import { useHost, useHostBackButton, useVerticalSwipeLock } from "../../host/HostContext";
 import { Button, Notice, Sheet, TextField } from "../../ui/controls";
-import { equipmentLabel, scaleIngredient, servingsFactor, servingsMultiplier } from "./catalog";
+import { equipmentLabel, haveLabel, scaleIngredient, servingsFactor, servingsMultiplier } from "./catalog";
 import {
   beepOn,
   clampCookFont,
@@ -45,6 +45,10 @@ import { localEndsAt, TimerAlarmSettings } from "./timers";
 import { formatNum } from "./week";
 import { CookedDialog, RatingDialog } from "./WeekDialogs";
 
+import { HAVE_FILL } from "./hero";
+
+import "../../ui/rows.css";
+import "./recipe.css";
 import "./cook.css";
 
 /** A running timer: the end time rules, never ticks (DESIGN §13). */
@@ -97,7 +101,7 @@ function CookFeedback({ workspaceId, recipe }: { workspaceId: string; recipe: Fo
   }
 
   if (saved) {
-    return <p className="page__state">Оценка сохранена: спасибо!</p>;
+    return <p className="food-cook__state" role="status">Оценка сохранена: спасибо!</p>;
   }
 
   return (
@@ -132,11 +136,9 @@ function CookFeedback({ workspaceId, recipe }: { workspaceId: string; recipe: Fo
         </select>
       </label>
       <TextField label="Заметка" placeholder="Например: в следующий раз меньше соли" value={note} maxLength={1000} onChange={(event) => setNote(event.target.value)} />
-      <span className="food-cook__rowbtns">
-        <Button variant="primary" disabled={stars < 1} loading={busy} onClick={() => void submit()}>
+      <Button variant="primary" big block disabled={stars < 1} loading={busy} onClick={() => void submit()}>
           Оценить
-        </Button>
-      </span>
+      </Button>
     </section>
   );
 }
@@ -490,7 +492,7 @@ export function CookScreen({
         <div className="food-cook__state">
           <Notice tone="error">
             <span>Не удалось открыть рецепт: {describeApiError(card.error)}</span>
-            <Button size="s" onClick={() => void card.refetch()}>
+            <Button onClick={() => void card.refetch()}>
               Повторить
             </Button>
           </Notice>
@@ -645,7 +647,7 @@ export function CookScreen({
 
           {timers.length > 0 && noPhone && (
             <p className="food-cook__banner">
-              <Button size="s" onClick={() => setAlarmOpen(true)}>
+              <Button onClick={() => setAlarmOpen(true)}>
                 Выбрать свой телефон
               </Button>
             </p>
@@ -660,14 +662,14 @@ export function CookScreen({
             </button>
             {entry ? (
               <span className="food-cook__donewrap">
-                <Button variant="primary" block disabled={!online} onClick={() => setFlow("writeoff")}>
+                <Button variant="primary" big block disabled={!online} onClick={() => setFlow("writeoff")}>
                   Приготовили
                 </Button>
                 {!online && <span className="food-cook__offline">Нужна сеть</span>}
               </span>
             ) : rated ? null : (
               <span className="food-cook__donewrap">
-                <Button variant="primary" block disabled={!online} onClick={() => setRated(true)}>
+                <Button variant="primary" big block disabled={!online} onClick={() => setRated(true)}>
                   Приготовили
                 </Button>
                 {!online && <span className="food-cook__offline">Нужна сеть</span>}
@@ -690,18 +692,21 @@ export function CookScreen({
 
       {ingredientsOpen && data && (
         <Sheet title="Ингредиенты" onClose={() => setIngredientsOpen(false)}>
-          <ul className="food-cook__ing" aria-label="Ингредиенты на выбранные порции">
-            {data.ingredients.map((line) => {
-              const scaled = scaleIngredient(line, factor);
-              return (
-                <li key={line.pos} className="food-cook__ingrow">
-                  <span aria-hidden="true">{line.have === "have" ? "●" : line.have === "low" ? "◐" : "○"}</span>
-                  <span className="food-cook__ingname">{line.ingredient_name ?? line.raw}</span>
-                  <span className="food-cook__ingqty">{scaled.display}</span>
+          <div className="food-inset">
+            <ul className="kb-rows" aria-label="Ингредиенты на выбранные порции">
+              {data.ingredients.map((line) => (
+                <li key={line.pos} className="kb-row">
+                  <span className="kb-row__lead">
+                    <FillRing fill={HAVE_FILL[line.have]} label={`Дома: ${haveLabel(line.have)}`} />
+                  </span>
+                  <span className="kb-row__main">
+                    <span className="kb-row__title kb-row__title--wrap">{line.ingredient_name ?? line.raw}</span>
+                  </span>
+                  <span className="kb-row__value">{scaleIngredient(line, factor).display}</span>
                 </li>
-              );
-            })}
-          </ul>
+              ))}
+            </ul>
+          </div>
         </Sheet>
       )}
 

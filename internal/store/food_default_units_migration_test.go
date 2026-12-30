@@ -34,13 +34,14 @@ func TestFoodDefaultUnitsMigration(t *testing.T) {
 		ON CONFLICT (code) DO NOTHING`); err != nil {
 		t.Fatalf("insert aisles: %v", err)
 	}
-	if _, err := sqlDB.Exec(`INSERT INTO food_ingredients (name, aisle, status, suggest_qty, suggest_unit) VALUES
-		('молоко', 'dairy', 'approved', 1, 'l'),
-		('масло сливочное', 'dairy', 'approved', 1, 'box'),
-		('перец черный', 'grocery', 'approved', NULL, NULL),
-		('яйцо куриное', 'dairy', 'approved', NULL, NULL),
-		('продукт без пина', 'other', 'draft', NULL, NULL),
-		('чеснок', 'other', 'approved', NULL, NULL)`); err != nil {
+	if _, err := sqlDB.Exec(`INSERT INTO food_ingredients (name, aisle, status, suggest_qty, suggest_unit, ml_grams, unit_grams) VALUES
+		('молоко', 'dairy', 'approved', 1, 'l', 1.03, '{}'),
+		('масло сливочное', 'dairy', 'approved', 1, 'box', 0.91, '{"box": 180}'),
+		('сметана', 'dairy', 'approved', NULL, NULL, 1.02, '{}'),
+		('перец черный', 'grocery', 'approved', NULL, NULL, NULL, '{}'),
+		('яйцо куриное', 'dairy', 'approved', NULL, NULL, NULL, '{}'),
+		('продукт без пина', 'other', 'draft', NULL, NULL, NULL, '{}'),
+		('чеснок', 'other', 'approved', NULL, NULL, NULL, '{}')`); err != nil {
 		t.Fatalf("insert ingredients: %v", err)
 	}
 
@@ -74,14 +75,18 @@ func TestFoodDefaultUnitsMigration(t *testing.T) {
 		t.Fatalf("migrate to 66: %v", err)
 	}
 	check("up", filled)
-	garlic := func(step, want string) {
+	weights := func(step, name, want string) {
 		t.Helper()
 		var got string
-		if err := sqlDB.QueryRow(`SELECT unit_grams::text FROM food_ingredients WHERE name = 'чеснок'`).Scan(&got); err != nil || got != want {
-			t.Errorf("%s: garlic unit_grams = %s, %v, want %s", step, got, err, want)
+		if err := sqlDB.QueryRow(`SELECT unit_grams::text FROM food_ingredients WHERE name = $1`, name).Scan(&got); err != nil || got != want {
+			t.Errorf("%s: %s unit_grams = %s, %v, want %s", step, name, got, err, want)
 		}
 	}
-	garlic("up", `{"shop": 50}`)
+	weights("up", "чеснок", `{"shop": 50}`)
+	weights("up", "масло сливочное", `{"box": 180}`) // a known pack stays
+	weights("up", "сметана", `{"shop": 300.0}`)
+	weights("up", "молоко", `{"shop": 1030.0}`)
+	weights("up", "перец черный", `{}`)
 
 	if _, err := provider.DownTo(ctx, 65); err != nil {
 		t.Fatalf("migrate down: %v", err)
@@ -92,7 +97,8 @@ func TestFoodDefaultUnitsMigration(t *testing.T) {
 		"перец черный":    {},
 		"яйцо куриное":    {num(10), str("pcs")},
 	})
-	garlic("down", `{}`)
+	weights("down", "чеснок", `{}`)
+	weights("down", "сметана", `{}`)
 
 	if _, err := provider.UpTo(ctx, 66); err != nil {
 		t.Fatalf("migrate up again: %v", err)

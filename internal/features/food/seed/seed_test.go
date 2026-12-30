@@ -157,7 +157,15 @@ func TestEmbeddedShopPieces(t *testing.T) {
 	want := map[string][2]float64{ // recipe piece, shop piece
 		"чеснок": {5, 50}, "укроп": {10, 40}, "петрушка": {10, 40}, "йогурт": {125, 125},
 	}
+	packs := map[string]float64{"сметана": 300, "молоко": 1030, "масло сливочное": 180}
 	for _, in := range set.Ingredients {
+		measure := ""
+		if in.SuggestUnit != nil {
+			measure = *in.SuggestUnit
+		}
+		if w, ok := packs[in.Name]; ok && units.ShopPieceGrams(measure, 0, in.UnitGrams) != w {
+			t.Errorf("%q: pack weighs %v, want %v", in.Name, units.ShopPieceGrams(measure, 0, in.UnitGrams), w)
+		}
 		if w, ok := want[in.Name]; ok && (in.PieceGrams == nil || *in.PieceGrams != w[0] || in.UnitGrams[units.ShopUnit] != w[1]) {
 			t.Errorf("%q: piece %v, shop %v, want %v", in.Name, in.PieceGrams, in.UnitGrams[units.ShopUnit], w)
 		}

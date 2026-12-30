@@ -807,6 +807,16 @@ FROM (VALUES
 ) AS v (name, grams)
 WHERE i.name = v.name;
 
+-- A product sold by the gram, millilitre or litre with no known pack: one «шт»
+-- is its usual amount, so «сметана 2» is 600 g and covers a recipe.
+UPDATE food_ingredients
+SET unit_grams = unit_grams || jsonb_build_object('shop', round((suggest_qty
+    * CASE suggest_unit WHEN 'l' THEN 1000 ELSE 1 END
+    * CASE suggest_unit WHEN 'g' THEN 1 ELSE ml_grams END)::numeric, 1))
+WHERE suggest_unit IN ('g', 'ml', 'l') AND suggest_qty > 0
+  AND (suggest_unit = 'g' OR ml_grams > 0)
+  AND NOT unit_grams ?| ARRAY['shop', 'pack', 'box', 'can', 'bottle', 'packet'];
+
 -- When a person gave the unit of a "Дома" row. NULL means the server chose it
 -- (receipts, computed grams of a purchase), so it says nothing about the
 -- household's habit. Rows made before this migration cannot be told apart and

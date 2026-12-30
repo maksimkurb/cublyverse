@@ -373,7 +373,7 @@ func (s *Service) describeShopSetQty(ctx context.Context, userID, workspaceID st
 	return fmt.Sprintf("Купить, %s: %s → %s", name, before, after)
 }
 
-// describeShopHide renders «Купить, Морковь: в списке → скрыто».
+// describeShopHide renders «Купить, Морковь: в списке → убрать».
 func (s *Service) describeShopHide(ctx context.Context, userID, workspaceID string, op ProposalOp) string {
 	key := opString(op.ProductKey)
 	name := opString(op.Name)
@@ -385,12 +385,12 @@ func (s *Service) describeShopHide(ctx context.Context, userID, workspaceID stri
 			}
 		}
 	} else {
-		return "Купить: скрыть строку"
+		return "Купить: убрать строку"
 	}
 	if name == "" {
 		name = "строка"
 	}
-	return fmt.Sprintf("Купить, %s: в списке → скрыто", name)
+	return fmt.Sprintf("Купить, %s: в списке → убрать", name)
 }
 
 // pantryStateName renders a pantry level in Russian.

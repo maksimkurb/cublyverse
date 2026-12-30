@@ -74,7 +74,7 @@ func (q *Queries) GetFoodPantryBatchForUpdate(ctx context.Context, arg GetFoodPa
 }
 
 const lockFoodPantryItems = `-- name: LockFoodPantryItems :many
-SELECT id, workspace_id, ingredient_id, name, qty, unit, level, location, expires_on, purchase_id, updated_by, updated_at FROM food_pantry_items
+SELECT id, workspace_id, ingredient_id, name, qty, unit, level, location, expires_on, purchase_id, updated_by, updated_at, unit_typed_at FROM food_pantry_items
 WHERE workspace_id = $1
 ORDER BY location, lower(name), id
 FOR UPDATE
@@ -104,6 +104,7 @@ func (q *Queries) LockFoodPantryItems(ctx context.Context, workspaceID pgtype.UU
 			&i.PurchaseID,
 			&i.UpdatedBy,
 			&i.UpdatedAt,
+			&i.UnitTypedAt,
 		); err != nil {
 			return nil, err
 		}

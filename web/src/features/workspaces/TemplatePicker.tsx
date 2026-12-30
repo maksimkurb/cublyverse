@@ -18,7 +18,7 @@ export function TemplatePicker({ value, onChange }: { value: WarehouseTemplate; 
   return (
     <div className="cv-form">
       <Segmented label="Шаблон склада" value={value} options={TEMPLATES} onChange={onChange} />
-      <p className="page__state">{HINTS[value]}</p>
+      <p className="cv-field__hint">{HINTS[value]}</p>
     </div>
   );
 }

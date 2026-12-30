@@ -1,7 +1,7 @@
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
 
-import { markFoodMutation } from "./stream";
+import { foodQueryPredicate, markFoodMutation } from "./stream";
 
 import type {
   FoodFeedbackPut,
@@ -23,10 +23,12 @@ import type {
   FoodRecipeCard,
   FoodRecipeList,
   FoodShoppingBoughtPut,
+  FoodShoppingList,
   FoodShoppingManualAdjust,
   FoodShoppingManualBatch,
   FoodShoppingOverridePut,
 } from "../../api/client";
+import { LIVE_QUERY } from "../../api/live";
 import { $api } from "../../api/query";
 
 /** Refreshes every food query of every space; weeks and dialogs share the cache. */
@@ -56,6 +58,19 @@ export function useMyFoodPrefs(spaceId: string) {
     "/workspaces/{id}/food/prefs/me",
     { params: { path: { id: spaceId } } },
     { enabled: spaceId !== "" },
+  );
+}
+
+/** Reads the caller's settings from the server, past the cache. */
+export function useFetchMyFoodPrefs() {
+  const queryClient = useQueryClient();
+  return useCallback(
+    (spaceId: string) =>
+      queryClient.fetchQuery({
+        ...$api.queryOptions("get", "/workspaces/{id}/food/prefs/me", { params: { path: { id: spaceId } } }),
+        staleTime: 0,
+      }),
+    [queryClient],
   );
 }
 
@@ -354,11 +369,30 @@ export function useSetFoodShoppingOverride() {
   });
 }
 
+/** Changes the product of a shopping row. */
+export function useRenameFoodShoppingLine() {
+  const queryClient = useQueryClient();
+  return $api.useMutation("put", "/workspaces/{id}/food/shopping/{key}/name", {
+    onSuccess: () => invalidateFood(queryClient),
+  });
+}
+
 /** Marks a shopping row bought or takes the mark back. */
 export function useSetFoodShoppingBought() {
   const queryClient = useQueryClient();
   return $api.useMutation("put", "/workspaces/{id}/food/shopping/{key}/bought", {
-    onSuccess: () => invalidateFood(queryClient),
+    // The tick shows at once; the server answer only confirms it.
+    onMutate: ({ params, body }) => {
+      queryClient.setQueriesData<FoodShoppingList>(
+        { predicate: foodQueryPredicate("/workspaces/{id}/food/shopping", params.path.id, null, true) },
+        (list) =>
+          list && {
+            ...list,
+            lines: list.lines.map((line) => (line.product_key === params.path.key ? { ...line, bought: body.bought } : line)),
+          },
+      );
+    },
+    onSettled: () => invalidateFood(queryClient),
   });
 }
 
@@ -521,6 +555,27 @@ export function useFoodProposals(spaceId: string) {
     { params: { path: { id: spaceId }, query: { status: "pending" } } },
     { enabled: spaceId !== "" },
   );
+}
+
+/**
+ * One proposal as it is now: its card stays on the screen after the answer and
+ * must show what happened, also when another member answered.
+ */
+export function useFoodProposal(spaceId: string, pid: string) {
+  return $api.useQuery(
+    "get",
+    "/workspaces/{id}/food/proposals/{pid}",
+    { params: { path: { id: spaceId, pid } } },
+    { enabled: spaceId !== "" && pid !== "", ...LIVE_QUERY },
+  );
+}
+
+/** Puts back what an applied proposal changed; rows changed since stay. */
+export function useUndoFoodProposal() {
+  const queryClient = useQueryClient();
+  return $api.useMutation("post", "/workspaces/{id}/food/proposals/{pid}/undo", {
+    onSuccess: () => invalidateFood(queryClient),
+  });
 }
 
 /** Applies a pending proposal; a 409 keeps it pending with the reason. */

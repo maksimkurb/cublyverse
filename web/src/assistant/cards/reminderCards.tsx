@@ -4,13 +4,14 @@ import { useState } from "react";
 
 import type { Reminder } from "../../api/client";
 import { describeApiError } from "../../api/errors";
-import { useRemindersQuery, useSetReminderEnabled } from "../../features/reminders/data";
+import { useDeleteReminder, useRemindersQuery, useSetReminderEnabled } from "../../features/reminders/data";
 import { describeSchedule, formatDateTime } from "../../features/reminders/format";
 import { useHost } from "../../host/HostContext";
-import { IconBell, IconCheck } from "../../ui/icons";
-import { AssistantCard, CardBody, CardPill, CardRow, type CardBlock } from "./AssistantCard";
+import { IconBell } from "../../ui/icons";
+import { AssistantCard, CardBody, CardPill, CardRow, type CardAction, type CardBlock } from "./AssistantCard";
 import { needList, UnreadableResult, useCardNavigate, type ToolCardProps } from "./env";
 import { parseReminders, toReminder, type ReminderView } from "./shapes";
+import { UndoNotes, useCardUndo } from "./undo";
 
 const REMINDERS = "/reminders";
 
@@ -67,13 +68,19 @@ function statePill(r: ReminderView) {
   return r.enabled ? <CardPill tone="ok">включено</CardPill> : <CardPill tone="muted">выключено</CardPill>;
 }
 
-const TITLES: Record<string, string> = {
+const DONE_TITLES: Record<string, string> = {
   reminders_create: "Напоминание создано",
-  reminders_update: "Напоминание обновлено",
-  reminders_get: "Напоминание",
+  reminders_update: "Напоминание изменено",
 };
 
-function ReminderBody({ reminder, title }: { reminder: ReminderView; title: string }) {
+function ReminderBody({ reminder, toolName }: { reminder: ReminderView; toolName: string }) {
+  const remove = useDeleteReminder();
+  // A new reminder is taken back by deleting it; an edit has no previous
+  // state to return to.
+  const undo = useCardUndo(async () => {
+    await remove.mutateAsync({ params: { path: { id: reminder.id } } });
+    return { restored: 1, skipped: [] };
+  });
   const go = useCardNavigate();
   const host = useHost();
   const list = useRemindersQuery(reminder.spaceId);
@@ -119,20 +126,28 @@ function ReminderBody({ reminder, title }: { reminder: ReminderView; title: stri
     key: "repeat",
     row: <CardRow title="Повторять, пока не подтвердите" qty={`каждые ${reminder.repeatMinutes} мин`} />,
   });
+  const done = DONE_TITLES[toolName];
+  const edit: CardAction = { label: "Изменить", onClick: () => go(REMINDERS) };
+  const power: CardAction = {
+    label: enabled ? "Отключить" : "Включить",
+    onClick: () => void toggle(),
+    loading: busy,
+    disabled: !source || reminder.finished,
+  };
+  if (undo.outcome) {
+    return (
+      <AssistantCard state="done" mark="undone" title="Возвращено, как было" subtitle="Напоминание удалено">
+        <CardRow title={reminder.message} subtitle={schedule(reminder)} />
+      </AssistantCard>
+    );
+  }
   return (
     <AssistantCard
-      icon={IconBell}
-      title={title}
-      actions={[
-        { label: "Изменить", onClick: () => go(REMINDERS) },
-        {
-          label: enabled ? "Отключить" : "Включить",
-          onClick: () => void toggle(),
-          loading: busy,
-          disabled: !source || reminder.finished,
-        },
-      ]}
+      {...(done ? { state: "done" as const } : { state: "info" as const, icon: IconBell })}
+      title={done ?? "Напоминание"}
+      actions={toolName === "reminders_create" ? [undo.action, edit] : [edit, power]}
     >
+      <UndoNotes undo={undo} />
       <CardBody blocks={blocks} />
     </AssistantCard>
   );
@@ -144,7 +159,7 @@ export function ReminderCard({ toolName, data }: ToolCardProps) {
   if (!reminder) {
     throw new UnreadableResult();
   }
-  return <ReminderBody reminder={reminder} title={TITLES[toolName] ?? "Напоминание"} />;
+  return <ReminderBody reminder={reminder} toolName={toolName} />;
 }
 
 /** `reminders_list`. */
@@ -159,6 +174,7 @@ export function ReminderList({ data }: ToolCardProps) {
   }));
   return (
     <AssistantCard
+      state="info"
       icon={IconBell}
       title="Напоминания"
       subtitle={reminders.length === 0 ? "Напоминаний нет" : `${reminders.length} · ${on} включено`}
@@ -177,7 +193,7 @@ export function ActionDone({ toolName, data }: ToolCardProps) {
     throw new UnreadableResult();
   }
   return (
-    <AssistantCard icon={IconCheck} title={deleted ? "Напоминание удалено" : "Отмечено выполненным"}>
+    <AssistantCard state="done" title={deleted ? "Напоминание удалено" : "Отмечено выполненным"}>
       {reminder ? <CardRow title={reminder.message} subtitle={schedule(reminder)} /> : null}
     </AssistantCard>
   );

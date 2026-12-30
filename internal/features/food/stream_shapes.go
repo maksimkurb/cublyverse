@@ -97,6 +97,7 @@ func PantryItemToAPI(it PantryItem) gen.FoodPantryItem {
 		Name:           it.Name,
 		Qty:            it.Qty,
 		Unit:           it.Unit,
+		DefaultUnit:    it.DefaultUnit,
 		Level:          gen.FoodPantryItemLevel(it.Level),
 		Location:       gen.FoodPantryItemLocation(it.Location),
 		ExpiringSoon:   it.ExpiringSoon,
@@ -147,14 +148,19 @@ func ShoppingLineToAPI(l ShoppingLine) gen.FoodShoppingLine {
 		}
 		parts = append(parts, p)
 	}
+	more := make([]gen.FoodShoppingAmount, 0, len(l.More))
+	for _, a := range l.More {
+		more = append(more, gen.FoodShoppingAmount{Qty: a.Qty, Unit: a.Unit})
+	}
 	have := gen.FoodShoppingLineHaveNone
 	if l.Have != "" {
 		have = gen.FoodShoppingLineHave(l.Have)
 	}
 	out := gen.FoodShoppingLine{
 		ProductKey: l.ProductKey, Name: l.Name, Aisle: l.Aisle, AisleName: l.AisleName,
-		Qty: l.Qty, Unit: nil, NoQty: l.NoQty, Sources: sources, Have: have, Manual: parts,
+		Qty: l.Qty, Unit: nil, More: more, NoQty: l.NoQty, Sources: sources, Have: have, Manual: parts,
 		Bought: l.Bought, BoughtQty: l.BoughtQty, Hidden: l.Hidden, Edited: l.Edited,
+		DefaultUnit: unitOrNil(l.DefaultUnit),
 	}
 	if l.Unit != "" {
 		unit := l.Unit
@@ -237,7 +243,10 @@ func MemberDietToAPI(diet MemberDiet) gen.FoodMemberDiet {
 func IngredientRefsToAPI(refs []IngredientRef) []gen.FoodIngredientRef {
 	out := make([]gen.FoodIngredientRef, 0, len(refs))
 	for _, ref := range refs {
-		out = append(out, gen.FoodIngredientRef{Id: ref.ID, Name: ref.Name, Aisle: ref.Aisle})
+		out = append(out, gen.FoodIngredientRef{
+			Id: ref.ID, Name: ref.Name, Aisle: ref.Aisle,
+			DefaultUnit: ref.DefaultUnit, Suggestions: []gen.FoodIngredientSuggestion{},
+		})
 	}
 	return out
 }
@@ -388,6 +397,7 @@ func ProposalToAPI(p Proposal) gen.FoodProposal {
 		Source: p.Source, Screen: p.Screen, Transcript: p.Transcript, Explanation: p.Explanation,
 		Ops: ops, Memories: memories, Status: p.Status, PersonalStatus: p.PersonalStatus,
 		Error: perr, CreatedAt: p.CreatedAt, ApplyUntil: p.ApplyUntil, PurgeAt: p.PurgeAt, UpdatedAt: p.UpdatedAt,
+		CanUndo: p.CanUndo, UndoRestored: p.UndoRestored, UndoSkipped: append([]string{}, p.UndoSkipped...),
 	}
 }
 

@@ -2,6 +2,7 @@
 
 html:root {
   --health-export: #17754a;
+  --health-export-ink: #fff;
   --health-1: #257de0;
   --health-2: #f47230;
   --health-other: #868aa3;
@@ -25,53 +26,45 @@ html:root[data-theme="dark"] {
 .health-note,
 .health-readonly {
   margin: 0;
-  padding: 4px 20px 8px;
-  font-size: 15px;
+  padding: var(--sp-1) var(--sheet-side) var(--sp-2);
+  font-size: var(--fs-m);
   color: var(--kb-muted);
 }
 
 .health-note p {
-  margin: 0 0 4px;
+  margin: 0 0 var(--sp-1);
   line-height: 1.45;
 }
 
 .health-readonly {
-  padding-top: 14px;
+  padding-top: var(--sp-3);
   font-weight: 600;
 }
 
 .health-hint {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--fs-s);
   line-height: 1.4;
   color: var(--kb-muted);
 }
 
 .cv-sheet .health-hint + .cv-field {
-  margin-top: 12px;
-}
-
-.health-actions {
-  padding: 8px 20px 12px;
-}
-
-.page--health .cv-empty {
-  margin: 14px 20px 4px;
+  margin-top: var(--sp-3);
 }
 
 /* The file: the largest button of the screen after «Сохранить». */
 .health-export {
   display: flex;
   align-items: center;
-  gap: 14px;
-  width: calc(100% - 24px);
+  gap: var(--sp-3);
+  width: calc(100% - 2 * var(--sheet-side));
   min-height: 64px;
-  margin: 12px 12px 4px;
-  padding: 10px 18px;
+  margin: var(--sp-3) var(--sheet-side) var(--sp-1);
+  padding: var(--sp-3) var(--sheet-side);
   border: 0;
-  border-radius: 18px;
+  border-radius: var(--r-m);
   background: var(--health-export);
-  color: #fff;
+  color: var(--health-export-ink);
   font: inherit;
   text-align: left;
   cursor: pointer;
@@ -92,12 +85,12 @@ html:root[data-theme="dark"] {
 }
 
 .health-export strong {
-  font-size: 18px;
+  font-size: var(--fs-l);
   line-height: 1.3;
 }
 
 .health-export small {
-  font-size: 14px;
+  font-size: var(--fs-s);
   line-height: 1.35;
 }
 
@@ -106,11 +99,11 @@ html:root[data-theme="dark"] {
 .health-form {
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  padding: 14px 20px 8px;
+  gap: var(--sp-3);
+  padding: var(--sp-3) var(--sheet-side) var(--sp-2);
 }
 
-.cv-sheet .health-form {
+.cv-sheet .health-form { /* design-ok: in a window the form has no gutter of its own */
   padding: 0;
 }
 
@@ -120,24 +113,24 @@ html:root[data-theme="dark"] {
   grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
   grid-auto-flow: column;
   grid-auto-columns: minmax(0, 1fr);
-  gap: 10px;
+  gap: var(--sp-2);
 }
 
-.health-form__row .cv-input,
+.health-form__row .cv-input, /* design-ok: the large figures of a reading, only in this diary */
 .health-form .cv-input[name="glucose"],
 .health-form .cv-input[name="weight"] {
   height: 60px;
   font-family: var(--font-display);
-  font-size: 26px;
+  font-size: var(--fs-hero);
   font-weight: 600;
 }
 
-.health-form__row .cv-input {
+.health-form__row .cv-input { /* design-ok: the large figures of a reading, only in this diary */
   text-align: center;
 }
 
 /* The zero of an empty number is paler and thinner than a typed one. */
-.health-form .cv-input:is([name="systolic"], [name="diastolic"], [name="pulse"], [name="glucose"], [name="weight"])::placeholder {
+.health-form .cv-input:is([name="systolic"], [name="diastolic"], [name="pulse"], [name="glucose"], [name="weight"])::placeholder { /* design-ok: the large figures of a reading, only in this diary */
   font-weight: 400;
   opacity: 0.55;
 }
@@ -146,67 +139,32 @@ html:root[data-theme="dark"] {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  margin: -6px 0;
+  gap: var(--sp-3);
+  margin: calc(-1 * var(--sp-2)) 0;
   color: var(--kb-muted);
-}
-
-.health-when {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-
-.health-when legend {
-  margin-bottom: 6px;
-  padding: 0;
-  font-size: 14px;
-  color: var(--kb-muted);
-}
-
-.health-when button {
-  flex: 1 0 auto;
-  min-height: 48px;
-  padding: 0 14px;
-  border: 1.5px solid var(--kb-edge);
-  border-radius: 14px;
-  background: none;
-  font: inherit;
-  font-weight: 500;
-  color: var(--kb-ink);
-  cursor: pointer;
-}
-
-.health-when button[aria-pressed="true"] {
-  border-color: var(--kb-ink);
-  background: var(--kb-ink);
-  color: var(--kb-bg);
 }
 
 .health-answer {
-  margin: 6px 20px 8px;
-  padding: 14px 16px;
-  border-radius: 16px;
+  margin: var(--sp-2) var(--sheet-side);
+  padding: var(--sp-3) var(--sp-4);
+  border-radius: var(--r-m);
   background: var(--kb-soft);
 }
 
 .health-answer strong {
   display: block;
-  font-size: 17px;
+  font-size: var(--fs-l);
 }
 
 .health-answer p {
-  margin: 4px 0 0;
+  margin: var(--sp-1) 0 0;
   line-height: 1.45;
 }
 
 .health-answer small {
   display: block;
-  margin-top: 6px;
-  font-size: 13px;
+  margin-top: var(--sp-2);
+  font-size: var(--fs-s);
   color: var(--kb-muted);
 }
 
@@ -228,22 +186,13 @@ html:root[data-theme="dark"] {
 /* Lists */
 
 .health-readings__time {
-  font-size: 15px;
+  font-size: var(--fs-m);
   color: var(--kb-muted);
   font-variant-numeric: tabular-nums;
 }
 
-.health-readings .cv-menu__trigger {
-  width: 44px;
-  height: 44px;
-  border: 0;
-  background: none;
-}
-
 .health-level {
-  margin-left: 8px;
-  font-size: 14px;
-  font-weight: 500;
+  font-weight: 600;
   color: var(--kb-muted);
 }
 
@@ -258,36 +207,8 @@ html:root[data-theme="dark"] {
   color: var(--kb-bad);
 }
 
-.health-readings .kb-row__main,
-.health-facts .kb-row__main {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-}
-
-.kb-rows.health-facts .kb-row {
-  grid-template-columns: minmax(0, 1fr) auto;
-  min-height: 52px;
-}
-
-
-.kb-rows.health-facts .kb-row + .kb-row::before {
-  left: 20px;
-}
-
-.health-facts .kb-row__value {
-  font-size: 17px;
-  font-variant-numeric: tabular-nums;
-}
-
-.kb-row__value.health-month {
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 2px;
-}
-
 .health-month small {
-  font-size: 14px;
+  font-size: var(--fs-s);
   font-weight: 400;
   color: var(--kb-muted);
 }
@@ -299,15 +220,15 @@ html:root[data-theme="dark"] {
 }
 
 .health-chart {
-  padding: 12px 12px 4px;
+  padding: var(--sp-3) var(--sheet-side) var(--sp-1);
 }
 
 .health-chart__head {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 4px 16px;
-  padding: 0 8px;
+  gap: var(--sp-1) var(--sp-4);
+  padding: 0 var(--sp-2);
 }
 
 .health-chart__head strong {
@@ -317,11 +238,11 @@ html:root[data-theme="dark"] {
 .health-legend {
   display: flex;
   flex-wrap: wrap;
-  gap: 2px 14px;
+  gap: var(--sp-1) var(--sp-3);
   margin: 0;
   padding: 0;
   list-style: none;
-  font-size: 14px;
+  font-size: var(--fs-s);
   color: var(--kb-muted);
 }
 
@@ -329,8 +250,8 @@ html:root[data-theme="dark"] {
   display: inline-block;
   width: 12px;
   height: 12px;
-  margin-right: 6px;
-  border-radius: 4px;
+  margin-right: var(--sp-2);
+  border-radius: calc(var(--sp-1));
   background: var(--health-line);
 }
 
@@ -365,8 +286,8 @@ html:root[data-theme="dark"] {
 }
 
 .health-chart__box {
-  margin-top: 6px;
-  border-radius: 12px;
+  margin-top: var(--sp-2);
+  border-radius: var(--r-m);
 }
 
 .health-chart__box:focus-visible {
@@ -390,13 +311,13 @@ html:root[data-theme="dark"] {
 }
 
 .health-chart text {
-  font-size: 12px;
+  font-size: var(--fs-xs);
   fill: var(--kb-muted);
   font-variant-numeric: tabular-nums;
 }
 
 .health-chart .health-strip {
-  font-size: 13px;
+  font-size: var(--fs-s);
   font-weight: 600;
   fill: var(--kb-ink);
 }
@@ -449,11 +370,11 @@ path.health-dot {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 12px;
+  gap: var(--sp-3);
   min-height: 60px;
-  margin: 4px 0 0;
-  padding: 0 8px;
-  font-size: 14px;
+  margin: var(--sp-1) 0 0;
+  padding: 0 var(--sp-2);
+  font-size: var(--fs-s);
   line-height: 1.4;
   color: var(--kb-muted);
 }
@@ -465,9 +386,9 @@ path.health-dot {
 .health-chart__error {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--sp-3);
   margin: 0;
-  padding: 0 8px;
+  padding: 0 var(--sp-2);
   color: var(--kb-bad);
 }
 
@@ -475,24 +396,18 @@ path.health-dot {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
-  margin-top: 6px;
+  gap: var(--sp-2);
+  margin-top: var(--sp-2);
 }
 
-.kb-sheet .health-chart__tools .cv-segmented.cv-segmented {
+.kb-sheet .health-chart__tools .cv-segmented.cv-segmented { /* design-ok: the period switch shares a line with the chart buttons */
   flex: 1 1 280px;
   margin: 0;
 }
 
 .health-chart__buttons {
   display: flex;
-  gap: 6px;
-}
-
-.health-chart__buttons .cv-btn {
-  min-width: 44px;
-  min-height: 44px;
-  font-size: 18px;
+  gap: var(--sp-1);
 }
 
 .health-chart__tip p {
@@ -501,11 +416,14 @@ path.health-dot {
 
 .health-chart__tip .cv-btn {
   flex: none;
-  min-height: 44px;
+}
+
+.health-chart__glyph {
+  font-size: var(--fs-xl);
 }
 
 .health-chart .health-overview {
-  margin-top: 6px;
+  margin-top: var(--sp-2);
   touch-action: none;
 }
 
@@ -535,7 +453,7 @@ path.health-dot {
 
 .health-bars {
   margin: 0;
-  padding: 6px 20px;
+  padding: var(--sp-2) var(--sheet-side);
 }
 
 .health-bars > div {
@@ -546,7 +464,7 @@ path.health-dot {
 }
 
 .health-bars dt {
-  font-size: 15px;
+  font-size: var(--fs-m);
   color: var(--kb-muted);
   font-variant-numeric: tabular-nums;
 }
@@ -554,16 +472,16 @@ path.health-dot {
 .health-bars dd {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--sp-2);
   margin: 0;
-  padding-right: 32px;
+  padding-right: var(--sp-6);
   font-variant-numeric: tabular-nums;
 }
 
 .health-bars i {
   flex: none;
   height: 18px;
-  border-radius: 0 5px 5px 0;
+  border-radius: 0 var(--r-s) var(--r-s) 0;
   background: var(--health-zone, var(--health-1));
 }
 
@@ -583,82 +501,35 @@ path.health-dot {
 .health-zones {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 16px;
+  gap: var(--sp-1) var(--sp-4);
   margin: 0;
-  padding: 4px 20px 8px;
+  padding: var(--sp-1) var(--sheet-side) var(--sp-2);
   list-style: none;
-  font-size: 14px;
+  font-size: var(--fs-s);
   color: var(--kb-muted);
 }
 
 .health-zones li {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--sp-2);
 }
 
 .health-zones li::before {
   content: "";
   width: 12px;
   height: 12px;
-  border-radius: 3px;
+  border-radius: calc(var(--sp-1));
   background: var(--health-zone);
 }
 
-/* Dialogs and the person */
-
-.health-people {
-  margin: 8px 0 0;
-  padding: 0;
-  list-style: none;
-}
-
-.health-people li + li {
-  border-top: 1px solid var(--kb-line);
-}
-
-.health-person {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  width: 100%;
-  min-height: 60px;
-  padding: 8px 10px 8px 0;
-  border: 0;
-  background: none;
-  font: inherit;
-  text-align: left;
-  color: inherit;
-  cursor: pointer;
-}
-
-.health-person__text {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.health-person small {
-  font-size: 14px;
-  color: var(--kb-muted);
-}
-
-/* The button stays in reach under a long list of people. */
-.health-foot {
-  position: sticky;
-  bottom: calc(-16px - var(--safe-bottom));
-  margin: 0 -12px calc(-16px - var(--safe-bottom));
-  padding: 10px 12px calc(16px + var(--safe-bottom));
-  background: var(--kb-bg);
-}
+/* The person and the norms */
 
 .health-risk {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: var(--sp-4);
 }
 
 .health-risk strong {
@@ -668,8 +539,8 @@ path.health-dot {
 
 .health-risk small {
   display: block;
-  margin-top: 2px;
-  font-size: 14px;
+  margin-top: var(--sp-1);
+  font-size: var(--fs-s);
   line-height: 1.4;
   color: var(--kb-muted);
 }
@@ -679,12 +550,12 @@ path.health-dot {
 }
 
 .health-norm {
-  padding: 4px 0 14px;
+  padding: var(--sp-1) 0 var(--sp-3);
 }
 
 .health-norm h3 {
-  margin: 0 0 6px;
-  font-size: 17px;
+  margin: 0 0 var(--sp-2);
+  font-size: var(--fs-l);
 }
 
 .health-norm dl {
@@ -694,8 +565,8 @@ path.health-dot {
 .health-norm dl > div {
   display: flex;
   justify-content: space-between;
-  gap: 16px;
-  padding: 8px 0;
+  gap: var(--sp-4);
+  padding: var(--sp-2) 0;
   border-top: 1px solid var(--kb-line);
 }
 
@@ -713,8 +584,8 @@ path.health-dot {
 }
 
 .health-norm p {
-  margin: 6px 0 0;
-  font-size: 14px;
+  margin: var(--sp-2) 0 0;
+  font-size: var(--fs-s);
   line-height: 1.45;
   color: var(--kb-muted);
 }

@@ -1,45 +1,120 @@
-import { openSectionTab, SectionTabs, useSectionTab } from "../../ui/SectionTabs";
-import { CRAFT_TABS, type CraftTab } from "./tabs";
-import { useId, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import type { CraftItem, CraftStockEntry } from "../../api/client";
 import { describeApiError } from "../../api/errors";
 import { useHost } from "../../host/HostContext";
 import { usePageTitle } from "../../router/router";
-import { AddButton, Button, EmptyState, Notice, SelectField, Switch } from "../../ui/controls";
+import { AddButton, Badge, Chips, EmptyState, Menu, Skeleton } from "../../ui/controls";
 import { useRegisterVoiceFab } from "../../ui/fabs";
 import { HeroButton, HeroHeader } from "../../ui/HeroHeader";
-import { IconPlus, IconSliders } from "../../ui/icons";
-import { FillCube, Kubi } from "../../ui/kubi/Kubi";
+import { IconBack, IconSliders } from "../../ui/icons";
+import { FillRing, Kubi } from "../../ui/kubi/Kubi";
+import { useMedia, WIDE_QUERY } from "../../ui/media";
+import { openSectionTab, SectionTabs, useSectionTab } from "../../ui/SectionTabs";
 import { useAnyVoiceAvailable } from "../food/livekit";
 import { useCurrentWorkspace } from "../workspaces/selection";
 import { SpaceButton, SpaceState } from "../workspaces/SpaceBar";
 import { AddStockDialog } from "./AddStockDialog";
+import { ColorTag } from "./ColorTag";
 import { CraftItemDialog, LinkCraftItemDialog, StockEditDialog } from "./CraftDialogs";
 import { useCraftCatalog, useCraftInventory, useCraftReference, useDeleteCraftItem, useProjects } from "./data";
-import { ColorTag } from "./ColorTag";
+import { formatQty, itemColorLabel, itemMeta, qtyLabel, unitDisplay } from "./format";
 import { LEVEL_FILL, LOW_STOCK_MAX, pickCraftHero, stockLevel } from "./hero";
-import { SearchBar, useCraftSearch } from "./SearchBar";
-import { Swatch } from "./Swatch";
-import { formatQty, unitDisplay, itemColorLabel, itemMeta, qtyLabel } from "./format";
+import { LoadError } from "./LoadError";
+import { projectSummary } from "./project";
+import { ProjectMenu } from "./ProjectMenu";
 import ProjectsPanel from "./ProjectsPanel";
 import PurchasesPanel from "./PurchasesPanel";
+import { ItemRow } from "./rows";
+import { SearchBar, useCraftSearch } from "./SearchBar";
+import { Swatch } from "./Swatch";
+import { CRAFT_TABS, type CraftTab } from "./tabs";
 import { WarehouseSettings } from "./WarehouseSettings";
 
 import "../../ui/rows.css";
 import "./craft.css";
 
 
-/** Shows the filters; while one is applied they stay open. */
-function FilterToggle({ open, disabled, onToggle }: { open: boolean; disabled: boolean; onToggle: () => void }) {
+const FLAG = "flag";
+const CATEGORY = "c:";
+
+/**
+ * The filters under the search field: one yes / no chip and the categories,
+ * one of which can be chosen. Brands stand in a second row.
+ */
+function CraftFilters({
+  workspaceId,
+  flag,
+  category,
+  onCategory,
+  manufacturer,
+  onManufacturer,
+  brandsOpen,
+}: {
+  workspaceId: string;
+  flag: { label: string; ariaLabel?: string; on: boolean; onChange: (on: boolean) => void };
+  category: string;
+  onCategory: (value: string) => void;
+  manufacturer: string;
+  onManufacturer: (value: string) => void;
+  brandsOpen: boolean;
+}) {
+  const host = useHost();
+  const reference = useCraftReference(workspaceId);
+  // A mouse cannot drag a row of chips sideways.
+  const wide = useMedia(WIDE_QUERY);
+  const chosen = category ? [CATEGORY + category] : [];
+
+  return (
+    <>
+      <Chips
+        label="Фильтры"
+        multiple
+        wrap={wide}
+        value={flag.on ? [FLAG, ...chosen] : chosen}
+        options={[
+          { value: FLAG, label: flag.label, ariaLabel: flag.ariaLabel },
+          ...(reference.data?.categories ?? []).map((item) => ({ value: CATEGORY + item.slug, label: item.name })),
+        ]}
+        onChange={(next) => {
+          host.haptic("selection");
+          flag.onChange(next.includes(FLAG));
+          const categories = next.filter((value) => value.startsWith(CATEGORY));
+          // A newly pressed category replaces the chosen one.
+          const added = categories.find((value) => value !== CATEGORY + category);
+          onCategory(added ? added.slice(CATEGORY.length) : categories.length > 0 ? category : "");
+        }}
+      />
+      {brandsOpen && (
+        <Chips
+          label="Бренд"
+          wrap={wide}
+          value={manufacturer || null}
+          options={(reference.data?.manufacturers ?? []).map((item) => ({ value: item.name, label: item.name }))}
+          onChange={(next) => {
+            host.haptic("selection");
+            onManufacturer(next === manufacturer ? "" : next);
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+/** Shows the brand chips; while a brand is chosen they stay. */
+function BrandToggle({ workspaceId, open, locked, onToggle }: { workspaceId: string; open: boolean; locked: boolean; onToggle: () => void }) {
+  const reference = useCraftReference(workspaceId);
+  if ((reference.data?.manufacturers ?? []).length === 0) {
+    return null;
+  }
   return (
     <button
       type="button"
       className="cv-iconbtn"
-      aria-label="Фильтры"
-      title="Фильтры"
+      aria-label="Фильтр по бренду"
+      title="Фильтр по бренду"
       aria-expanded={open}
-      disabled={disabled}
+      disabled={locked}
       onClick={onToggle}
     >
       <IconSliders />
@@ -47,52 +122,13 @@ function FilterToggle({ open, disabled, onToggle }: { open: boolean; disabled: b
   );
 }
 
-/** Category and manufacturer selects of the stock and catalogue tabs. */
-function CraftFilters({
-  workspaceId,
-  category,
-  manufacturer,
-  onCategory,
-  onManufacturer,
-}: {
-  workspaceId: string;
-  category: string;
-  manufacturer: string;
-  onCategory: (value: string) => void;
-  onManufacturer: (value: string) => void;
-}) {
-  const reference = useCraftReference(workspaceId);
-
-  return (
-    <>
-      <SelectField label="Категория" value={category} onChange={(event) => onCategory(event.target.value)}>
-        <option value="">Все категории</option>
-        {(reference.data?.categories ?? []).map((item) => (
-          <option key={item.slug} value={item.slug}>
-            {item.name}
-          </option>
-        ))}
-      </SelectField>
-      <SelectField label="Производитель" value={manufacturer} onChange={(event) => onManufacturer(event.target.value)}>
-        <option value="">Все бренды</option>
-        {(reference.data?.manufacturers ?? []).map((item) => (
-          <option key={item.id} value={item.name}>
-            {item.name}
-          </option>
-        ))}
-      </SelectField>
-    </>
-  );
-}
-
-/** The object of a stock row: the maker's photo, else a cube filled by the amount. */
+/** The object of a stock row: the maker's photo, else a ring filled by the amount. */
 function StockObject({ entry }: { entry: CraftStockEntry }) {
-  const level = stockLevel(entry.qty);
   const { item } = entry;
-  if (item.image_proxy_url || (!item.color_hex && level === "have")) {
+  if (item.image_proxy_url) {
     return <Swatch item={item} zoomable />;
   }
-  return <FillCube fill={LEVEL_FILL[level]} color={item.color_hex || "var(--kb-muted)"} />;
+  return <FillRing fill={LEVEL_FILL[stockLevel(entry.qty)]} color={item.color_hex || "var(--kb-muted)"} dot={Boolean(item.color_hex)} />;
 }
 
 /** One row of the stock list; pressing it opens everything that changes it. */
@@ -106,57 +142,45 @@ function StockRow({
   showColor: boolean;
   onEdit: (entry: CraftStockEntry) => void;
 }) {
-  const name = entry.item.name;
+  const { item } = entry;
   const level = stockLevel(entry.qty);
-  const detailsId = useId();
+  const about = [itemMeta(item) || item.category_name, entry.location].filter(Boolean).join(" · ");
+  const color = showColor && item.color_hex;
   return (
-    <li className="kb-row craft-row stock-row">
-      <span className="kb-row__lead">
-        <StockObject entry={entry} />
-      </span>
-      <button
-        type="button"
-        className="kb-row__main stock-row__main"
-        aria-label={`Изменить остаток: ${name}`}
-        aria-describedby={detailsId}
-        onClick={() => onEdit(entry)}
-      >
-        <span className="stock-row__text" id={detailsId}>
-          <span className="kb-row__title">{name}</span>
-          <span className="kb-row__sub">
-            {[itemMeta(entry.item), entry.item.category_name, entry.location].filter(Boolean).join(" · ")}
-          </span>
-          {showColor && <ColorTag item={entry.item} />}
-          {entry.notes && <span className="kb-row__sub stock-row__notes">{entry.notes}</span>}
-        </span>
-        <span className={`kb-row__value stock-row__qty stock-row__qty--${level}`}>
-          {level === "none" ? (
-            <span>нет</span>
-          ) : (
-            <>
-              {level === "low" && <span className="stock-row__low">мало</span>}
-              <span>{qtyLabel(entry)}</span>
-            </>
-          )}
-        </span>
-      </button>
-    </li>
+    <ItemRow
+      item={item}
+      lead={<StockObject entry={entry} />}
+      sub={
+        (level === "low" || color || about) && (
+          <>
+            {level === "low" && <Badge tone="warn">мало</Badge>}
+            {level === "low" && (color || about) && " "}
+            {color && <ColorTag item={item} />}
+            {color && about && " · "}
+            {about}
+          </>
+        )
+      }
+      action={{ label: `Изменить остаток: ${item.name}`, onClick: () => onEdit(entry) }}
+      tail={
+        level === "none" ? (
+          <span className="craft-none">нет</span>
+        ) : (
+          qtyLabel(entry)
+        )
+      }
+    />
   );
 }
 
 /** «Запасы»: what the workspace holds, with filters and quick changes. */
-function InventoryPanel({
-  workspaceId,
-}: {
-  workspaceId: string;
-}) {
-  const host = useHost();
+function InventoryPanel({ workspaceId }: { workspaceId: string }) {
   const search = useCraftSearch();
   const { q, color } = search;
   const [category, setCategory] = useState("");
   const [manufacturer, setManufacturer] = useState("");
   const [lowOnly, setLowOnly] = useState(false);
-  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [brandsOpen, setBrandsOpen] = useState(false);
   const [editing, setEditing] = useState<CraftStockEntry | null>(null);
   const [addOpen, setAddOpen] = useState(false);
 
@@ -170,48 +194,31 @@ function InventoryPanel({
   });
   const rows = query.data ?? [];
   const filtered = q.trim() !== "" || color !== "" || category !== "" || manufacturer !== "" || lowOnly;
-
-  const narrowed = category !== "" || manufacturer !== "" || lowOnly;
-  const showFilters = filtersOpen || narrowed;
+  const showBrands = brandsOpen || manufacturer !== "";
 
   return (
-    <section className="page__section" aria-label="Запасы">
-      <AddButton onClick={() => setAddOpen(true)}>Добавить в запасы</AddButton>
-      <div className="craft-filters">
-        <SearchBar search={search}>
-          <FilterToggle open={showFilters} disabled={narrowed} onToggle={() => setFiltersOpen((value) => !value)} />
-        </SearchBar>
-        {showFilters && (
-          <CraftFilters workspaceId={workspaceId} category={category} manufacturer={manufacturer} onCategory={setCategory} onManufacturer={setManufacturer} />
-        )}
+    <>
+      <div className="kb-stack">
+        <AddButton onClick={() => setAddOpen(true)}>Добавить в запасы</AddButton>
       </div>
+      <SearchBar search={search}>
+        <BrandToggle workspaceId={workspaceId} open={showBrands} locked={manufacturer !== ""} onToggle={() => setBrandsOpen((value) => !value)} />
+      </SearchBar>
+      <CraftFilters
+        workspaceId={workspaceId}
+        flag={{ label: "Мало", ariaLabel: `Мало: не больше ${LOW_STOCK_MAX}`, on: lowOnly, onChange: setLowOnly }}
+        category={category}
+        onCategory={setCategory}
+        manufacturer={manufacturer}
+        onManufacturer={setManufacturer}
+        brandsOpen={showBrands}
+      />
 
-      {showFilters && (
-        <label className="switch-row">
-          <span aria-hidden="true">Мало осталось (≤ {LOW_STOCK_MAX})</span>
-          <Switch
-            aria-label={`Только малое количество, не больше ${LOW_STOCK_MAX}`}
-            checked={lowOnly}
-            onCheckedChange={(checked) => {
-              host.haptic("selection");
-              setLowOnly(checked);
-            }}
-          />
-        </label>
-      )}
-
-      {query.isPending && (
-        <p className="page__state" role="status">
-          Загрузка…
-        </p>
-      )}
+      {query.isPending && <Skeleton rows={4} />}
       {query.isError && (
-        <Notice tone="error">
-          <span>Не удалось загрузить запасы: {describeApiError(query.error)}</span>
-          <Button size="s" onClick={() => void query.refetch()}>
-            Повторить
-          </Button>
-        </Notice>
+        <div className="kb-stack">
+          <LoadError what="запасы" error={query.error} onRetry={() => void query.refetch()} />
+        </div>
       )}
       {query.isSuccess && rows.length === 0 && (
         <EmptyState title={filtered ? "Ничего не найдено" : "Склад пуст"}>
@@ -222,25 +229,20 @@ function InventoryPanel({
       )}
 
       {rows.length > 0 && (
-        <ul className="kb-rows" aria-label="Запасы">
+        <ul className="kb-rows kb-rows--picture" aria-label="Запасы">
           {rows.map((entry) => (
-            <StockRow
-              key={entry.item.id}
-              entry={entry}
-              showColor={color !== ""}
-              onEdit={setEditing}
-            />
+            <StockRow key={entry.item.id} entry={entry} showColor={color !== ""} onEdit={setEditing} />
           ))}
         </ul>
       )}
 
       {addOpen && <AddStockDialog workspaceId={workspaceId} onClose={() => setAddOpen(false)} />}
       {editing && <StockEditDialog workspaceId={workspaceId} entry={editing} onClose={() => setEditing(null)} />}
-    </section>
+    </>
   );
 }
 
-/** One catalogue result with its stock and actions. */
+/** One catalogue result: pressing it adds to the stock. */
 function CatalogRow({
   item,
   showColor,
@@ -257,43 +259,36 @@ function CatalogRow({
   onLink: (item: CraftItem) => void;
 }) {
   const stock = item.stock_qty > 0 ? `есть ${formatQty(item.stock_qty)} ${unitDisplay(item.unit)}` : "";
+  // The amount stands in the caption: at the right, next to the menu, it cut the name.
+  const about = [stock, item.private ? "своя позиция" : "", itemColorLabel(item), itemMeta(item) || item.category_name].filter(Boolean).join(" · ");
+  const color = showColor && item.color_hex;
   return (
-    <li className="card craft-row catalog-row">
-      <Swatch item={item} zoomable />
-      <div className="craft-row__text">
-        <span className="craft-row__title">
-          {item.name}
-          {item.private && <span className="badge craft-row__badge">Частная</span>}
-        </span>
-        <span className="craft-row__meta">
-          {[itemColorLabel(item), itemMeta(item), item.category_name].filter(Boolean).join(" · ")}
-        </span>
-        {showColor && <ColorTag item={item} />}
-        {stock && <span className="craft-qty">{stock}</span>}
-      </div>
-      <button
-        type="button"
-        className="cv-iconbtn"
-        aria-label={`Добавить на склад: ${item.name}`}
-        title="Добавить на склад"
-        onClick={() => onAdd(item)}
-      >
-        <IconPlus />
-      </button>
-      {item.private && (
-        <div className="craft-row__side">
-          <Button size="s" aria-label={`Изменить позицию: ${item.name}`} onClick={() => onEdit(item)}>
-            Изменить
-          </Button>
-          <Button size="s" aria-label={`Связать с каталогом: ${item.name}`} onClick={() => onLink(item)}>
-            Связать
-          </Button>
-          <Button size="s" variant="danger" aria-label={`Удалить позицию: ${item.name}`} onClick={() => onDelete(item)}>
-            Удалить
-          </Button>
-        </div>
-      )}
-    </li>
+    <ItemRow
+      item={item}
+      zoomable
+      sub={
+        (color || about) && (
+          <>
+            {color && <ColorTag item={item} />}
+            {color && about && " · "}
+            {about}
+          </>
+        )
+      }
+      action={{ label: `Добавить на склад: ${item.name}`, onClick: () => onAdd(item) }}
+      tail={
+        item.private && (
+          <Menu
+            label={`Действия: ${item.name}`}
+            items={[
+              { label: "Изменить", onSelect: () => onEdit(item) },
+              { label: "Связать с каталогом", onSelect: () => onLink(item) },
+              { label: "Удалить", danger: true, onSelect: () => onDelete(item) },
+            ]}
+          />
+        )
+      }
+    />
   );
 }
 
@@ -307,7 +302,7 @@ function CatalogPanel({ workspaceId }: { workspaceId: string }) {
   const [category, setCategory] = useState("");
   const [manufacturer, setManufacturer] = useState("");
   const [onlyInStock, setOnlyInStock] = useState(false);
-  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [brandsOpen, setBrandsOpen] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
   const [linking, setLinking] = useState<CraftItem | null>(null);
   const [adding, setAdding] = useState<CraftItem | null>(null);
@@ -322,9 +317,7 @@ function CatalogPanel({ workspaceId }: { workspaceId: string }) {
   });
   const items = query.data ?? [];
   const filtered = q.trim() !== "" || color !== "" || category !== "" || manufacturer !== "" || onlyInStock;
-
-  const narrowed = category !== "" || manufacturer !== "" || onlyInStock;
-  const showFilters = filtersOpen || narrowed;
+  const showBrands = brandsOpen || manufacturer !== "";
 
   async function handleDelete(item: CraftItem) {
     if (!(await host.showConfirm(`Удалить «${item.name}» вместе с остатком, закупками и планами проектов?`))) {
@@ -340,36 +333,28 @@ function CatalogPanel({ workspaceId }: { workspaceId: string }) {
   }
 
   return (
-    <section className="page__section" aria-label="Каталог">
-      <AddButton onClick={() => setCreateOpen(true)}>Новая позиция</AddButton>
-      <div className="craft-filters">
-        <SearchBar search={search}>
-          <FilterToggle open={showFilters} disabled={narrowed} onToggle={() => setFiltersOpen((value) => !value)} />
-        </SearchBar>
-        {showFilters && (
-          <CraftFilters workspaceId={workspaceId} category={category} manufacturer={manufacturer} onCategory={setCategory} onManufacturer={setManufacturer} />
-        )}
+    <>
+      <div className="kb-stack">
+        <AddButton onClick={() => setCreateOpen(true)}>Новая позиция</AddButton>
       </div>
+      <SearchBar search={search}>
+        <BrandToggle workspaceId={workspaceId} open={showBrands} locked={manufacturer !== ""} onToggle={() => setBrandsOpen((value) => !value)} />
+      </SearchBar>
+      <CraftFilters
+        workspaceId={workspaceId}
+        flag={{ label: "В запасах", ariaLabel: "В запасах: только то, что есть", on: onlyInStock, onChange: setOnlyInStock }}
+        category={category}
+        onCategory={setCategory}
+        manufacturer={manufacturer}
+        onManufacturer={setManufacturer}
+        brandsOpen={showBrands}
+      />
 
-      {showFilters && (
-        <label className="switch-row">
-          <span aria-hidden="true">Только то, что есть в запасах</span>
-          <Switch aria-label="Только то, что есть в запасах" checked={onlyInStock} onCheckedChange={setOnlyInStock} />
-        </label>
-      )}
-
-      {query.isPending && (
-        <p className="page__state" role="status">
-          Загрузка…
-        </p>
-      )}
+      {query.isPending && <Skeleton rows={4} />}
       {query.isError && (
-        <Notice tone="error">
-          <span>Не удалось загрузить каталог: {describeApiError(query.error)}</span>
-          <Button size="s" onClick={() => void query.refetch()}>
-            Повторить
-          </Button>
-        </Notice>
+        <div className="kb-stack">
+          <LoadError what="каталог" error={query.error} onRetry={() => void query.refetch()} />
+        </div>
       )}
       {query.isSuccess && items.length === 0 && (
         <EmptyState title={filtered ? "Ничего не найдено" : "Каталог пуст"}>
@@ -378,7 +363,7 @@ function CatalogPanel({ workspaceId }: { workspaceId: string }) {
       )}
 
       {items.length > 0 && (
-        <ul className="card-list" aria-label="Каталог">
+        <ul className="kb-rows kb-rows--picture" aria-label="Каталог">
           {items.map((item) => (
             <CatalogRow
               key={item.id}
@@ -401,7 +386,7 @@ function CatalogPanel({ workspaceId }: { workspaceId: string }) {
       )}
       {adding && <AddStockDialog workspaceId={workspaceId} item={adding} onClose={() => setAdding(null)} />}
       {linking && <LinkCraftItemDialog workspaceId={workspaceId} item={linking} onClose={() => setLinking(null)} />}
-    </section>
+    </>
   );
 }
 
@@ -413,6 +398,7 @@ export default function CraftScreen() {
   // The assistant cards open a tab through `/craft?tab=…`.
   const tab = useSectionTab(CRAFT_TABS);
   usePageTitle("Склад");
+  const host = useHost();
 
   const space = useCurrentWorkspace("warehouse");
   const current = space.current;
@@ -421,63 +407,93 @@ export default function CraftScreen() {
     current ? { workspaceId: current.id, screen: "craft", week: "", available: voiceAvailable } : null,
   );
 
-  /** Project opened from the hero; `seq` reopens it from any panel state. */
-  const [opened, setOpened] = useState<{ workspaceId: string; id: string | null; seq: number }>({ workspaceId: "", id: null, seq: 0 });
-  const sheetRef = useRef<HTMLDivElement>(null);
+  /** The project whose page is open; kept per space. */
+  const [opened, setOpened] = useState<{ workspaceId: string; id: string | null }>({ workspaceId: "", id: null });
+  const anchorRef = useRef<HTMLDivElement>(null);
   const projects = useProjects(current?.id ?? "");
   const hero = pickCraftHero(projects.data ?? []);
   const loaded = current !== null && current !== undefined && projects.isSuccess;
 
+  const projectId = tab === "projects" && current && opened.workspaceId === current.id ? opened.id : null;
+  const project = projects.data?.find((entry) => entry.id === projectId);
+  const projectHero = project ? pickCraftHero([project]) : null;
+
+  function selectProject(id: string | null) {
+    setOpened({ workspaceId: current?.id ?? "", id });
+  }
+
+  // The side menu changes the tab past `openTab`: leaving closes the project.
+  useEffect(() => {
+    if (tab !== "projects") {
+      setOpened((last) => (last.id === null ? last : { ...last, id: null }));
+    }
+  }, [tab]);
+
   function openTab(next: CraftTab) {
+    selectProject(null);
     openSectionTab(CRAFT_TABS, next);
   }
 
   function openHeroTarget() {
     openTab("projects");
-    const id = hero.target?.kind === "project" ? hero.target.id : null;
-    setOpened((last) => ({ workspaceId: current?.id ?? "", id, seq: last.seq + 1 }));
-    sheetRef.current?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+    selectProject(hero.target?.kind === "project" ? hero.target.id : null);
+    anchorRef.current?.scrollIntoView?.({ behavior: "smooth", block: "start" });
   }
+
+  const above = <SectionTabs tabs={CRAFT_TABS} value={tab} onChange={openTab} />;
 
   return (
     <div className="page page--craft">
       <HeroHeader
-        above={<SectionTabs tabs={CRAFT_TABS} value={tab} onChange={openTab} />}
-        title="Склад"
-        shortTitle={loaded ? hero.title : "Склад"}
-        heroTitle={loaded ? hero.title : undefined}
-        heroText={loaded ? hero.text : undefined}
-        right={
-          <>
-            <SpaceButton app="warehouse" space={space} />
-            {current && <WarehouseSettings key={`settings-${current.id}`} workspaceId={current.id} />}
-          </>
+        above={above}
+        title={projectId ? "Проект" : "Склад"}
+        shortTitle={projectId ? (project?.name ?? "Проект") : loaded ? hero.title : "Склад"}
+        heroTitle={projectId ? project?.name : loaded ? hero.title : undefined}
+        heroText={projectId ? project && projectSummary(project) : loaded ? hero.text : undefined}
+        back={
+          projectId && !host.isTelegram ? (
+            <button type="button" className="cv-iconbtn kb-back" aria-label="К списку проектов" onClick={() => selectProject(null)}>
+              <IconBack />
+            </button>
+          ) : undefined
         }
-        visual={<Kubi app="craft" mood={hero.mood} fill={hero.fill} label={hero.kubiLabel} />}
+        right={
+          projectId ? (
+            project &&
+            current && <ProjectMenu key={project.id} workspaceId={current.id} project={project} onDeleted={() => selectProject(null)} />
+          ) : (
+            <>
+              <SpaceButton app="warehouse" space={space} />
+              {current && <WarehouseSettings key={`settings-${current.id}`} workspaceId={current.id} />}
+            </>
+          )
+        }
+        visual={
+          projectHero ? (
+            <Kubi app="craft" mood={projectHero.mood} fill={projectHero.fill} label={projectHero.kubiLabel} />
+          ) : (
+            <Kubi app="craft" mood={hero.mood} fill={hero.fill} label={hero.kubiLabel} />
+          )
+        }
         actions={
-          loaded && hero.target ? (
+          !projectId && loaded && hero.target ? (
             <HeroButton onClick={openHeroTarget}>{hero.target.kind === "project" ? "Открыть проект" : "К проектам"}</HeroButton>
           ) : undefined
         }
         sheetClassName="craft-sheet"
       >
         <SpaceState app="warehouse" space={space} />
+        <div ref={anchorRef} className="craft-anchor" />
 
         {current && (
-          <div ref={sheetRef} className="craft-sheet__body">
-            {tab === "inventory" && (
-              <InventoryPanel key={current.id} workspaceId={current.id} />
-            )}
+          <>
+            {tab === "inventory" && <InventoryPanel key={current.id} workspaceId={current.id} />}
             {tab === "purchases" && <PurchasesPanel workspaceId={current.id} />}
             {tab === "projects" && (
-              <ProjectsPanel
-                key={`${current.id}:${opened.seq}`}
-                workspaceId={current.id}
-                initialProjectId={opened.workspaceId === current.id ? opened.id : null}
-              />
+              <ProjectsPanel key={current.id} workspaceId={current.id} selectedId={projectId} onSelect={selectProject} />
             )}
             {tab === "catalog" && <CatalogPanel workspaceId={current.id} />}
-          </div>
+          </>
         )}
       </HeroHeader>
     </div>

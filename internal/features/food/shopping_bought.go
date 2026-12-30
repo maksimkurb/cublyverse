@@ -148,6 +148,16 @@ func (s *Service) SetShoppingBought(ctx context.Context, userID, workspaceID, pr
 			qty, unit = l.Qty, l.Unit
 		}
 	}
+	// The unit of the "Дома" row is the household's only when a person typed it
+	// on the list, not when the server summed it up from recipes.
+	typed := false
+	for i := range list.Lines {
+		if l := &list.Lines[i]; l.ProductKey == key {
+			for _, m := range l.Manual {
+				typed = typed || (m.Origin != "recipe" && unit != "" && m.Unit == unit)
+			}
+		}
+	}
 	var ing pgtype.UUID
 	var shelf *int32
 	if strings.HasPrefix(key, "ing:") {
@@ -206,7 +216,7 @@ func (s *Service) SetShoppingBought(ctx context.Context, userID, workspaceID, pr
 		if _, err := q.CreateFoodPantryFromPurchase(ctx, db.CreateFoodPantryFromPurchaseParams{
 			WorkspaceID: ws, IngredientID: ing, Name: name, Qty: qty, Unit: unitOrNil(unit),
 			Location: LocationForAisle(aisle), ExpiresOn: expires,
-			PurchaseID: purchase.ID, UpdatedBy: parseUser(userID),
+			PurchaseID: purchase.ID, UpdatedBy: parseUser(userID), UnitTyped: typed,
 		}); err != nil {
 			return fmt.Errorf("create pantry from purchase: %w", err)
 		}
@@ -257,7 +267,7 @@ func (s *Service) ExportShoppingList(ctx context.Context, userID, workspaceID, w
 			b.WriteString("\n" + name)
 		}
 		line := "— " + l.Name
-		if q := exportQty(l.Qty, l.Unit, l.NoQty); q != "" {
+		if q := lineQtyText(*l); q != "" {
 			line += " " + q
 		}
 		b.WriteString("\n" + line)
@@ -283,6 +293,16 @@ func exportQty(qty *float64, unit string, noQty bool) string {
 		return v
 	}
 	return v + " " + unit
+}
+
+// lineQtyText renders every amount of a row: «225 г + 2 шт».
+func lineQtyText(l ShoppingLine) string {
+	text := exportQty(l.Qty, l.Unit, l.NoQty)
+	for _, a := range l.More {
+		qty := a.Qty
+		text += " + " + exportQty(&qty, a.Unit, false)
+	}
+	return text
 }
 
 // trimFloat renders a number without trailing zeros and with a decimal comma.

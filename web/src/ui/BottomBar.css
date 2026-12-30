@@ -14,7 +14,7 @@ body:not(:has(.kb-askbar)) {
   z-index: 39;
   background: var(--kb-bg, #fff);
   border-top: 1px solid var(--kb-line, #e8e9f0);
-  padding: 8px 12px 6px;
+  padding: 8px var(--sheet-side) 6px;
 }
 
 .kb-ask {
@@ -22,7 +22,7 @@ body:not(:has(.kb-askbar)) {
   align-items: center;
   height: 52px;
   background: var(--kb-fill, #f1f2f7);
-  border-radius: 18px;
+  border-radius: calc(var(--r-m) + var(--sp-1));
   color: var(--kb-muted, #585b72);
   padding: 0 4px;
   gap: 2px;
@@ -40,7 +40,7 @@ html[data-theme="dark"] .kb-ask {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  font-size: 16px;
+  font-size: var(--fs-l);
   color: inherit;
   background: none;
   border: 0;
@@ -71,7 +71,7 @@ html[data-theme="dark"] .kb-ask {
   background: none;
   color: var(--kb-ink);
   font: inherit;
-  font-size: 16px;
+  font-size: var(--fs-l);
 }
 
 /* Without a «+» the text starts where the pill's corner ends. */
@@ -95,7 +95,7 @@ html[data-theme="dark"] .kb-ask {
   width: 44px;
   height: 44px;
   border: 0;
-  border-radius: 14px;
+  border-radius: var(--r-m);
   background: var(--kb-a);
   color: #fff;
   cursor: pointer;
@@ -118,6 +118,11 @@ html[data-theme="dark"] .kb-ask {
   background: var(--kb-bg);
 }
 
+/* Suggestions as chips take the bar's gutter. */
+.kb-ask__above .kb-chips {
+  padding: var(--sp-2) var(--sheet-side);
+}
+
 .kb-ask__extra {
   display: flex;
   align-items: center;
@@ -133,7 +138,7 @@ html[data-theme="dark"] .kb-ask {
   position: static;
   width: 44px;
   height: 44px;
-  border-radius: 14px;
+  border-radius: var(--r-m);
   background: var(--kb-a, #3242c4);
   color: #fff;
   display: grid;
@@ -147,7 +152,7 @@ html[data-theme="dark"] .kb-ask {
   position: static;
   width: 44px;
   height: 44px;
-  border-radius: 14px;
+  border-radius: var(--r-m);
   background: var(--kb-a, #3242c4);
   color: #fff;
   display: grid;
@@ -167,7 +172,7 @@ html[data-theme="dark"] .kb-ask {
   position: static;
   width: 44px;
   height: 44px;
-  border-radius: 14px;
+  border-radius: var(--r-m);
   background: transparent;
   color: var(--kb-at, #3242c4);
   display: grid;
@@ -184,7 +189,8 @@ html[data-theme="dark"] .kb-ask {
     /* The width of the page column, so the pill ends with the rows above. */
     max-width: 1044px;
     margin-inline: auto;
-    padding: 8px clamp(28px, calc(3vw + 4px), 32px) 16px;
+    /* The 12px of the wide sheet and its gutter: in line with the rows. */
+    padding: 8px calc(var(--sp-3) + var(--sheet-side)) 16px;
   }
 }
 

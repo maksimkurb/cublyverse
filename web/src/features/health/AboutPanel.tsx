@@ -48,29 +48,31 @@ export function AboutPanel({ diary, tabs, switcher }: HealthPanelProps) {
       visual={<Kubi app="health" mood={diary.assessed ? "glad" : "wait"} fill={diary.assessed ? 0.9 : 0.3} />}
     >
       {diary.mine ? (
-        <>
-          <Person />
-          <Viewers />
-        </>
+        <Person />
       ) : (
         <section aria-label="Доступ">
           <h2 className="kb-group">Доступ</h2>
           <p className="health-note">Только просмотр. Дату рождения и рост видит только владелец.</p>
-          <div className="health-actions">
+          <div className="kb-stack">
             <Button block loading={leave.isPending} onClick={() => void refuse()}>
               Отказаться от доступа
             </Button>
           </div>
         </section>
       )}
-      <section aria-label="Нормы">
-        <h2 className="kb-group">Нормы</h2>
+      <section aria-label="Доступ и нормы">
+        <h2 className="kb-group">{diary.mine ? "Доступ и нормы" : "Нормы"}</h2>
+        <ul className="kb-rows">
+          {diary.mine && <Viewers />}
+          <li className="kb-row">
+            <button type="button" className="kb-row__main" onClick={() => setNorms(true)}>
+              <span className="kb-row__title">О нормах</span>
+              <span className="kb-row__sub">таблицы и источники</span>
+            </button>
+            <span className="kb-row__chevron" aria-hidden="true" />
+          </li>
+        </ul>
         <p className="health-note">Дневник сравнивает замеры с порогами ВОЗ. Он не ставит диагноз и не заменяет врача.</p>
-        <div className="health-actions">
-          <Button block onClick={() => setNorms(true)}>
-            О нормах и источниках
-          </Button>
-        </div>
       </section>
       {norms && <NormsSheet onClose={() => setNorms(false)} />}
     </HeroHeader>
@@ -91,9 +93,9 @@ function Person() {
       <div className="kb-stack">
         <Notice tone="error">
           <span>Не удалось загрузить данные: {describeApiError(query.error)}</span>
-          <Button size="s" onClick={() => void query.refetch()}>
+          <button type="button" className="kb-link" onClick={() => void query.refetch()}>
             Повторить
-          </Button>
+          </button>
         </Notice>
       </div>
     );
@@ -160,7 +162,7 @@ function PersonForm({ profile }: { profile: HealthProfile }) {
           <Switch aria-label="Врач говорил о болезни сердца, диабете или болезни почек" checked={risk} onCheckedChange={setRisk} />
         </div>
         {error && <Notice tone="error">{error}</Notice>}
-        <Button type="submit" variant="primary" block loading={saveProfile.isPending || create.isPending}>
+        <Button type="submit" variant="primary" big block loading={saveProfile.isPending || create.isPending}>
           Сохранить
         </Button>
       </form>
@@ -172,25 +174,27 @@ function Viewers() {
   const query = useHealthViewers();
   const [open, setOpen] = useState(false);
   const viewers = query.data ?? [];
+  const who = query.isPending
+    ? "Загрузка…"
+    : query.isError
+      ? `Не удалось загрузить: ${describeApiError(query.error)}. Нажмите, чтобы повторить`
+      : viewers.length === 0
+        ? "Только вы"
+        : `Вы и ещё ${viewers.length}: ${viewers.map(personName).join(", ")}`;
   return (
-    <section aria-label="Кто видит мой дневник">
-      <h2 className="kb-group">Кто видит мой дневник</h2>
-      <p className="health-note">
-        {query.isPending
-          ? "Загрузка…"
-          : query.isError
-            ? `Не удалось загрузить: ${describeApiError(query.error)}`
-            : viewers.length === 0
-              ? "Только вы."
-              : `Вы и ещё ${viewers.length}: ${viewers.map(personName).join(", ")}.`}
-      </p>
-      <div className="health-actions">
-        <Button block disabled={!query.isSuccess} onClick={() => setOpen(true)}>
-          {viewers.length === 0 ? "Поделиться для просмотра" : "Изменить доступ"}
-        </Button>
-      </div>
+    <li className="kb-row">
+      <button
+        type="button"
+        className="kb-row__main"
+        disabled={query.isPending}
+        onClick={() => (query.isError ? void query.refetch() : setOpen(true))}
+      >
+        <span className="kb-row__title">Кто видит мой дневник</span>
+        <span className="kb-row__sub kb-row__sub--wrap">{who}</span>
+      </button>
+      <span className="kb-row__chevron" aria-hidden="true" />
       {open && <ShareDialog viewers={viewers} onClose={() => setOpen(false)} />}
-    </section>
+    </li>
   );
 }
 
@@ -200,7 +204,14 @@ function NormsSheet({ onClose }: { onClose: () => void }) {
   return (
     <Sheet title="О нормах" onClose={onClose}>
       {query.isPending && <Skeleton rows={4} />}
-      {query.isError && <Notice tone="error">Не удалось загрузить нормы: {describeApiError(query.error)}</Notice>}
+      {query.isError && (
+        <Notice tone="error">
+          <span>Не удалось загрузить нормы: {describeApiError(query.error)}</span>
+          <button type="button" className="kb-link" onClick={() => void query.refetch()}>
+            Повторить
+          </button>
+        </Notice>
+      )}
       {query.data?.map((norm) => (
         <section key={norm.title} className="health-norm">
           <h3>{norm.title}</h3>

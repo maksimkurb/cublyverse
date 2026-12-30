@@ -3,11 +3,11 @@ import { useState } from "react";
 import type { FoodRecipeCard } from "../../api/client";
 import { describeApiError } from "../../api/errors";
 import { useHost } from "../../host/HostContext";
-import { Button, Checkbox, Notice, Sheet, TextAreaField, TextField } from "../../ui/controls";
+import { Button, Chips, Notice, Sheet, TextAreaField, TextField } from "../../ui/controls";
 import { equipmentLabel } from "./catalog";
 import { useCreateFoodRecipe, useFoodPrefs, useUpdateFoodRecipe } from "./data";
 
-const EQUIPMENT_OPTIONS = [
+const EQUIPMENT_OPTIONS: readonly string[] = [
   "stove",
   "oven",
   "microwave",
@@ -23,7 +23,7 @@ const EQUIPMENT_OPTIONS = [
   "food_processor",
   "wok",
   "bread_maker",
-] as const;
+];
 
 /** Splits a textarea into non-empty trimmed lines. */
 function splitLines(value: string): string[] {
@@ -73,8 +73,9 @@ export function OwnRecipeForm({
   const [failed, setFailed] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  function toggleEquipment(code: string, checked: boolean) {
-    setEquipment((current) => (checked ? [...current, code] : current.filter((item) => item !== code)));
+  /** Keeps what the list has no chip for. */
+  function chooseEquipment(chosen: string[]) {
+    setEquipment((current) => [...current.filter((code) => !EQUIPMENT_OPTIONS.includes(code)), ...chosen]);
   }
 
   async function submit() {
@@ -141,7 +142,15 @@ export function OwnRecipeForm({
   }
 
   return (
-    <Sheet title={recipe ? "Изменить свой рецепт" : "Новый рецепт"} onClose={onClose}>
+    <Sheet
+      title={recipe ? "Изменить свой рецепт" : "Новый рецепт"}
+      onClose={onClose}
+      footer={
+        <Button variant="primary" big block loading={busy} onClick={() => void submit()}>
+          {recipe ? "Сохранить" : "Добавить рецепт"}
+        </Button>
+      }
+    >
       <div className="cv-form">
         {failed !== null && (
           <Notice tone="error">
@@ -159,21 +168,18 @@ export function OwnRecipeForm({
           onChange={(event) => setIngredients(event.target.value)}
         />
         <TextAreaField label="Шаги, каждый с новой строки" hint="Необязательно" value={steps} onChange={(event) => setSteps(event.target.value)} />
-        <fieldset className="food-equipment">
-          <legend className="cv-field__label">Посуда</legend>
-          <div className="food-equipment__list" role="group" aria-label="Нужная посуда">
-            {EQUIPMENT_OPTIONS.map((code) => (
-              <label key={code} className="food-check">
-                <Checkbox checked={equipment.includes(code)} onCheckedChange={(checked) => toggleEquipment(code, checked)} aria-label={equipmentLabel(code)} />
-                <span>{equipmentLabel(code)}</span>
-              </label>
-            ))}
-          </div>
+        <div className="cv-field">
+          <span className="cv-field__label">Посуда</span>
+          <Chips
+            multiple
+            wrap
+            label="Нужная посуда"
+            value={equipment}
+            options={EQUIPMENT_OPTIONS.map((code) => ({ value: code, label: equipmentLabel(code) }))}
+            onChange={chooseEquipment}
+          />
           <p className="cv-field__hint">Ничего не отмечено — посуда определится из текста.</p>
-        </fieldset>
-        <Button variant="primary" block loading={busy} onClick={() => void submit()}>
-          {recipe ? "Сохранить" : "Добавить рецепт"}
-        </Button>
+        </div>
       </div>
     </Sheet>
   );

@@ -4,6 +4,22 @@
 import type { FoodPantryItem, FoodShoppingLine } from "../../api/client";
 import { formatQtyUnit, unitShort } from "./units";
 
+const UNIT_PAIR: Record<string, string> = { g: "kg", kg: "g", ml: "l", l: "ml" };
+
+/**
+ * Units a quantity field goes through: the product's own, its pair and pieces;
+ * a product counted in pieces (or unknown) gets all five. A row's other unit
+ * (pack, bunch) stays one of the choices.
+ */
+export function unitChoices(own: string | null, current: string): Array<{ value: string; label: string }> {
+  const pair = own === null ? undefined : UNIT_PAIR[own];
+  const codes = own !== null && pair ? [own, pair, "pcs"] : ["pcs", "g", "kg", "ml", "l"];
+  if (!codes.includes(current)) {
+    codes.push(current);
+  }
+  return codes.map((value) => ({ value, label: unitShort(value) }));
+}
+
 /** Russian aisle names when the server sends an empty `aisle_name`. */
 export const AISLE_FALLBACK_NAMES: Record<string, string> = {
   produce: "Овощи и фрукты",
@@ -208,11 +224,12 @@ export function storeLines(lines: ReadonlyArray<FoodShoppingLine>): FoodShopping
 }
 
 /** Text of one shopping line for sharing: «морковь 450 г», «перец», «хлеб 1». */
-export function shoppingLineQty(line: Pick<FoodShoppingLine, "qty" | "unit" | "no_qty">): string {
+export function shoppingLineQty(line: Pick<FoodShoppingLine, "qty" | "unit" | "no_qty" | "more">): string {
   if (line.no_qty || line.qty === null || line.qty === undefined) {
     return "";
   }
-  return formatQtyUnit(line.qty, line.unit);
+  // A bare number counts pieces.
+  return [line, ...line.more].map((a) => formatQtyUnit(a.qty ?? 0, a.unit || "pcs")).join(" + ");
 }
 
 /** Exact quantity text of the share export (mirrors the server, no kg/l switch). */
@@ -240,9 +257,43 @@ export function buildShoppingExport(
   for (const group of groups) {
     out.push(group.title);
     for (const line of group.lines) {
-      const qty = exportQty(line);
+      const qty = [line, ...line.more.map((a) => ({ ...a, no_qty: false }))].map(exportQty).filter((text) => text !== "").join(" + ");
       out.push(qty === "" ? `— ${line.name}` : `— ${line.name} ${qty}`);
     }
   }
   return out.join("\n");
+}
+
+const TYPED_UNITS: Record<string, string> = {
+  шт: "pcs",
+  г: "g",
+  гр: "g",
+  кг: "kg",
+  мл: "ml",
+  л: "l",
+  уп: "pack",
+  пачка: "pack",
+  пачки: "pack",
+  пачек: "pack",
+  пучок: "bunch",
+  пучка: "bunch",
+};
+
+/**
+ * «молоко 2 л» is 2 l of молоко; anything else is a name as it is. A bare
+ * number («молоко 2») carries no unit: the server takes the product's.
+ */
+export function parseShoppingText(text: string): { name: string; qty?: number; unit?: string } {
+  const trimmed = text.trim();
+  const match = /^(.*\S)\s+(\d+(?:[.,]\d+)?)\s*([а-я]+)?\.?$/i.exec(trimmed);
+  if (!match) {
+    return { name: trimmed };
+  }
+  const [, name = "", amount = "", word] = match;
+  const qty = Number(amount.replace(",", "."));
+  if (word === undefined) {
+    return { name, qty };
+  }
+  const unit = TYPED_UNITS[word.toLowerCase()];
+  return unit === undefined ? { name: trimmed } : { name, qty, unit };
 }

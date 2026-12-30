@@ -1,0 +1,100 @@
+/* Loading, nothing to show, failure. */
+
+.cv-notice {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  align-items: flex-start;
+  padding: 10px var(--sp-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r-m);
+  background: var(--surface);
+  font-size: var(--fs-s);
+}
+
+/* A message with a retry button keeps them apart. */
+.cv-notice > span:has(> span + button) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2) var(--sp-3);
+  align-items: center;
+}
+
+/* A link inside the text keeps its tap height without pushing the lines apart. */
+.cv-notice .kb-link {
+  margin-block: -12px;
+}
+
+.cv-notice--error {
+  border-style: solid;
+  border-color: var(--danger);
+}
+
+.cv-notice--error .cv-notice__title {
+  color: var(--danger);
+}
+
+/* No frame: what is empty, then what to press. */
+.cv-empty {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--sp-4) 0;
+}
+
+.cv-empty__title {
+  font-weight: 500;
+  font-size: var(--fs-l);
+  line-height: 1.25;
+}
+
+.cv-empty__text {
+  color: var(--kb-muted);
+  font-size: var(--fs-s);
+}
+
+/* Loading skeletons: shapes echo the real rows/cards; the shimmer is a
+   gradient sweep, stilled by the global reduced-motion rule. */
+.cv-skel-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cv-skel {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--r-m);
+  background: var(--track);
+}
+
+.cv-skel::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--surface) 60%, transparent), transparent);
+  transform: translateX(-100%);
+  animation: cv-skel-sweep 1.4s ease-in-out infinite;
+}
+
+@keyframes cv-skel-sweep {
+  to {
+    transform: translateX(100%);
+  }
+}
+
+.cv-skel--row {
+  height: var(--h-row);
+}
+
+.cv-skel--card {
+  height: 120px;
+}
+
+.kb-sheet > .cv-empty,
+.kb-sheet > .cv-skel-list {
+  margin-inline: var(--sheet-side);
+}

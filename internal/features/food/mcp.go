@@ -23,6 +23,8 @@ const (
 	toolFoodPantryList   = "food_pantry_list"
 	toolFoodShoppingList = "food_shopping_list"
 	toolFoodPrefsGet     = "food_prefs_get"
+	toolFoodShoppingAdd  = "food_shopping_add"
+	toolFoodShoppingMark = "food_shopping_mark"
 	toolFoodPropose      = "food_propose"
 	toolFoodImportURL    = "food_import_url"
 	toolFoodRecipeQuick  = "food_recipe_quick"
@@ -112,6 +114,20 @@ func (f *Feature) registerMCP(server *mcpserver.Server) {
 	}, f.mcpShoppingList)
 
 	mcpserver.AddTool(server, &mcp.Tool{
+		Name: toolFoodShoppingAdd, Title: "Add to the shopping list",
+		Description: "Add groceries and household goods to the shopping list. Writes at once, without approval. " +
+			"Everything to buy in a shop goes here, not to a to-do list. A product already marked bought becomes not bought again.",
+		Annotations: foodProposeAnnotations("Add to the shopping list"),
+	}, f.mcpShoppingAdd)
+
+	mcpserver.AddTool(server, &mcp.Tool{
+		Name: toolFoodShoppingMark, Title: "Mark shopping rows",
+		Description: "Set or clear the bought mark of shopping list rows by product_key from food_shopping_list. " +
+			"Writes at once, without approval.",
+		Annotations: foodProposeAnnotations("Mark shopping rows"),
+	}, f.mcpShoppingMark)
+
+	mcpserver.AddTool(server, &mcp.Tool{
 		Name: toolFoodPrefsGet, Title: "Get food preferences",
 		Description: "Settings of the food space and preferences of its members: allergies, foods they do not eat or do not " +
 			"like, and the notes and notifications of the caller only. Notes and notifications of others are not " +
@@ -168,7 +184,8 @@ func (f *Feature) registerMCP(server *mcpserver.Server) {
 	mcpserver.AddTool(server, &mcp.Tool{
 		Name: toolFoodPropose, Title: "Propose changes",
 		Description: "Create a proposal of operations: meal plan, shopping list, food at home, ratings and notes. Applies " +
-			"nothing: the proposal waits for the approval of the person in the app. An operation on a foreign space or " +
+			"nothing: the proposal waits for the approval of the person in the app, so do not tell them it is done. " +
+			"An operation on a foreign space or " +
 			"a missing row, or an unsafe recipe, rejects the whole proposal.",
 		Annotations: foodProposeAnnotations("Propose changes"),
 	}, f.mcpPropose)
@@ -540,6 +557,7 @@ type foodShoppingLine struct {
 	AisleName  string   `json:"aisle_name" jsonschema:"название отдела"`
 	Qty        *float64 `json:"qty,omitempty" jsonschema:"количество"`
 	Unit       string   `json:"unit" jsonschema:"единица"`
+	More       []string `json:"more,omitempty" jsonschema:"остальные количества в несводимых единицах"`
 	NoQty      bool     `json:"no_qty" jsonschema:"без количества (по вкусу)"`
 	Bought     bool     `json:"bought" jsonschema:"куплено"`
 	Hidden     bool     `json:"hidden" jsonschema:"скрыто правкой"`
@@ -642,7 +660,7 @@ type foodProposalOp struct {
 	Name         *string  `json:"name,omitempty" jsonschema:"название продукта без количества и веса («Картофель», не «Картофель 3шт») для shop.add и pantry.upsert"`
 	IngredientID *string  `json:"ingredient_id,omitempty" jsonschema:"id продукта справочника"`
 	Qty          *float64 `json:"qty,omitempty" jsonschema:"количество числом (три → 3) отдельно от названия, 0 или больше"`
-	Unit         *string  `json:"unit,omitempty" jsonschema:"единица: pcs для штук, g, kg, ml, l, tbsp, tsp, glass, pinch, clove, bunch, can, pack, packet, box, head, bottle, drop, slice, sprig"`
+	Unit         *string  `json:"unit,omitempty" jsonschema:"единица: pcs для штук, g, kg, ml, l, tbsp, tsp, glass, pinch, clove, bunch, can, pack, packet, box, head, bottle, drop, slice, sprig; без неё число берётся в единице продукта"`
 	ProductKey   *string  `json:"product_key,omitempty" jsonschema:"ключ продукта для shop.set_qty и shop.hide"`
 	Hidden       *bool    `json:"hidden,omitempty" jsonschema:"скрыть строку (только чтение операции, всегда true)"`
 	// pantry.upsert / pantry.level
@@ -666,7 +684,7 @@ type foodProposeInput struct {
 type foodProposeOutput struct {
 	ID             string `json:"id" jsonschema:"id предложения"`
 	Status         string `json:"status" jsonschema:"статус: pending"`
-	PersonalStatus string `json:"personal_status" jsonschema:"личная часть: none, pending, applied или dropped"`
+	PersonalStatus string `json:"personal_status" jsonschema:"личная часть: none, pending, applied, dropped или undone"`
 	ApplyUntil     string `json:"apply_until" jsonschema:"подтвердить до (RFC 3339)"`
 	OpsCount       int    `json:"ops_count" jsonschema:"число операций"`
 	MemoriesCount  int    `json:"memories_count" jsonschema:"число заметок"`
@@ -974,9 +992,14 @@ func (f *Feature) mcpShoppingList(ctx context.Context, _ *mcp.CallToolRequest, i
 		for _, s := range l.Sources {
 			sources = append(sources, s.Title)
 		}
+		var more []string
+		for _, a := range l.More {
+			qty := a.Qty
+			more = append(more, exportQty(&qty, a.Unit, false))
+		}
 		out.Lines = append(out.Lines, foodShoppingLine{
 			ProductKey: l.ProductKey, Name: l.Name, Aisle: l.Aisle, AisleName: l.AisleName,
-			Qty: l.Qty, Unit: l.Unit, NoQty: l.NoQty,
+			Qty: l.Qty, Unit: l.Unit, More: more, NoQty: l.NoQty,
 			Bought: l.Bought, Hidden: l.Hidden, Edited: l.Edited, Sources: sources,
 		})
 	}

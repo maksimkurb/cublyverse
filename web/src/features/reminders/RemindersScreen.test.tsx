@@ -120,7 +120,7 @@ describe("RemindersScreen: archive", () => {
     expect(archive.queryByRole("switch")).toBeNull();
     expect(screen.queryByRole("region", { name: "Напоминания" })).toBeNull();
 
-    fireEvent.click(archive.getByRole("button", { name: "К списку напоминаний" }));
+    fireEvent.click(screen.getByRole("button", { name: "К списку напоминаний" }));
     expect(screen.getByRole("region", { name: "Напоминания" })).toBeInTheDocument();
   });
 
@@ -361,6 +361,9 @@ describe("RemindersScreen", () => {
     expect(screen.getByText("Позвонить маме")).toBeInTheDocument();
     // Every other pending row can be confirmed by itself.
     expect(screen.getByRole("button", { name: "Выполнено: Позвонить маме" })).toBeInTheDocument();
+    // The mark takes the place of the switch; it is switched off in the editor.
+    expect(screen.queryByRole("switch", { name: "Включить напоминание: Позвонить маме" })).toBeNull();
+    expect(screen.getByRole("switch", { name: "Включить напоминание: Полить цветы" })).toBeInTheDocument();
     expect(screen.getByText("Полить цветы")).toBeInTheDocument();
   });
 });

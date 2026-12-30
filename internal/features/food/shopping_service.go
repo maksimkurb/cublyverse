@@ -48,6 +48,7 @@ type ShoppingLine struct {
 	AisleName  string
 	Qty        *float64
 	Unit       string
+	More       []shopping.Amount
 	NoQty      bool
 	Sources    []ShoppingSource
 	Have       string
@@ -57,6 +58,9 @@ type ShoppingLine struct {
 	BoughtUnit string
 	Hidden     bool
 	Edited     bool
+	// DefaultUnit is the product's default unit for this space, "" for free
+	// text.
+	DefaultUnit string
 }
 
 // ShoppingList is the one explicit list of the space with computed
@@ -244,6 +248,14 @@ func (s *Service) ShoppingList(ctx context.Context, userID, workspaceID, week st
 		return ShoppingList{}, err
 	}
 
+	productUnits, err := s.productUnits(ctx, wid, info)
+	if err != nil {
+		return ShoppingList{}, err
+	}
+	defaultUnits := map[string]string{}
+	for id, u := range productUnits {
+		defaultUnits[productKeyOfIngredient(id)] = u.Effective()
+	}
 	products, productFor := newShoppingProducts(info)
 	pantry := map[string][]shopping.PantryRow{}
 	purchaseIDs := map[pgtype.UUID]bool{}
@@ -322,7 +334,9 @@ func (s *Service) ShoppingList(ctx context.Context, userID, workspaceID, week st
 	lines := shopping.Build(entries, pantry, products, manual, overrides, purchases, prefs.AisleOrder)
 	out := ShoppingList{Week: formatPlanDay(monday), Lines: make([]ShoppingLine, 0, len(lines))}
 	for _, l := range lines {
-		out.Lines = append(out.Lines, shoppingLineFromBuild(l, aisleNames[l.Aisle]))
+		line := shoppingLineFromBuild(l, aisleNames[l.Aisle])
+		line.DefaultUnit = defaultUnits[l.ProductKey]
+		out.Lines = append(out.Lines, line)
 	}
 	return out, nil
 }
@@ -343,7 +357,7 @@ func shoppingLineFromBuild(l shopping.Line, aisleName string) ShoppingLine {
 	}
 	return ShoppingLine{
 		ProductKey: l.ProductKey, Name: l.Name, Aisle: l.Aisle, AisleName: aisleName,
-		Qty: l.Qty, Unit: l.Unit, NoQty: l.NoQty, Sources: sources, Have: l.Have, Manual: parts,
+		Qty: l.Qty, Unit: l.Unit, More: l.More, NoQty: l.NoQty, Sources: sources, Have: l.Have, Manual: parts,
 		Bought: l.Bought, BoughtQty: l.BoughtQty, BoughtUnit: l.BoughtUnit,
 		Hidden: l.Hidden, Edited: l.Edited,
 	}
@@ -371,6 +385,9 @@ func newShoppingProducts(info map[pgtype.UUID]db.FoodIngredientsByIDsRow) (map[s
 					p.MlGrams = *in.MlGrams
 				}
 				p.UnitGrams = decodeUnitGrams(in.UnitGrams)
+				if in.SuggestUnit != nil {
+					p.Measure = *in.SuggestUnit
+				}
 			} else {
 				p.Name = strings.TrimSpace(raw)
 			}
@@ -536,9 +553,20 @@ func (s *Service) AddShoppingRecipes(ctx context.Context, userID, workspaceID, w
 		needed = shopping.MergeEggNeeds(needed, products, eggKey, eggProduct)
 	}
 
+	purchaseRows, err := q.ListFoodPurchases(ctx, wid)
+	if err != nil {
+		return ShoppingRecipeAddResult{}, fmt.Errorf("list purchases: %w", err)
+	}
+	bought := map[string]bool{}
+	for _, p := range purchaseRows {
+		bought[p.ProductKey] = true
+	}
+	// A bought product is not "already listed": it has to be bought again.
 	existing := map[string]bool{}
 	for _, m := range manualRows {
-		existing[shoppingKeyOfManual(m.IngredientID, m.Name)] = true
+		if key := shoppingKeyOfManual(m.IngredientID, m.Name); !bought[key] {
+			existing[key] = true
+		}
 	}
 	addedKeys := map[string]bool{}
 	skippedKeys := map[string]bool{}
@@ -551,11 +579,9 @@ func (s *Service) AddShoppingRecipes(ctx context.Context, userID, workspaceID, w
 		}
 		if !addedKeys[key] {
 			// First line of this product: the button wins over an old hidden
-			// or quantity override, exactly like adding it by hand.
-			if _, err := q.DeleteFoodShoppingOverride(ctx, db.DeleteFoodShoppingOverrideParams{
-				WorkspaceID: wid, ProductKey: key,
-			}); err != nil {
-				return ShoppingRecipeAddResult{}, fmt.Errorf("clear shopping override: %w", err)
+			// or quantity override and a bought mark, like adding it by hand.
+			if err := reopenShoppingProduct(ctx, q, wid, key, pgtype.UUID{}); err != nil {
+				return ShoppingRecipeAddResult{}, err
 			}
 			addedKeys[key] = true
 		}
@@ -612,6 +638,14 @@ func (s *Service) CreateShoppingManualLines(ctx context.Context, userID, workspa
 	if len(items) > 100 {
 		return nil, invalid("За раз можно добавить не больше 100 строк.")
 	}
+	// A foreign space fails before anything is read or created.
+	if _, err := s.Space(ctx, userID, workspaceID); err != nil {
+		return nil, err
+	}
+	wsID, err := workspace.ParseID(workspaceID)
+	if err != nil {
+		return nil, workspace.ErrNotFound
+	}
 	// Validate everything before creating anything.
 	type prepared struct {
 		in     ShoppingManualInput
@@ -663,7 +697,7 @@ func (s *Service) CreateShoppingManualLines(ctx context.Context, userID, workspa
 				name = found.Name
 			}
 		} else {
-			id, ok, err := s.recognize(ctx, name)
+			id, ok, err := s.recognizeTyped(ctx, name)
 			if err != nil {
 				return nil, err
 			}
@@ -671,16 +705,25 @@ func (s *Service) CreateShoppingManualLines(ctx context.Context, userID, workspa
 				ing = id
 			}
 		}
+		switch {
+		case in.Qty == nil || !ing.Valid:
+		case origin == "recipe":
+			// A recipe card's amounts are recipe amounts, not typed ones.
+			var err error
+			if in.Qty, unit, err = s.recipeAmount(ctx, ing, in.Qty, unit); err != nil {
+				return nil, err
+			}
+		case unit == nil:
+			var err error
+			if unit, err = s.bareUnit(ctx, wsID, ing, in.Qty); err != nil {
+				return nil, err
+			}
+		}
 		id := in.ID
 		if id == "" {
 			id = uuid.NewString()
 		}
 		ready = append(ready, prepared{in: in, ing: ing, name: name, unit: unit, origin: origin, id: id})
-	}
-	// The space check happens in CreateManualLine per row; check once here so
-	// a foreign space fails before anything is created.
-	if _, err := s.Space(ctx, userID, workspaceID); err != nil {
-		return nil, err
 	}
 	responseWeek, err := s.shoppingWeek(ctx, userID, workspaceID, "")
 	if err != nil {
@@ -699,16 +742,13 @@ func (s *Service) CreateShoppingManualLines(ctx context.Context, userID, workspa
 		out = append(out, manualRowToAPI(row, responseWeek))
 	}
 	// Fill the author names with one listing of the workspace list.
-	ws, err := workspace.ParseID(workspaceID)
-	if err == nil {
-		if rows, lerr := s.st.Queries().ListFoodShoppingManual(ctx, ws); lerr == nil {
-			names := map[string]string{}
-			for _, r := range rows {
-				names[workspace.FormatID(r.ID)] = r.AddedByName
-			}
-			for i, l := range out {
-				out[i].AddedByName = names[l.ID]
-			}
+	if rows, lerr := s.st.Queries().ListFoodShoppingManual(ctx, wsID); lerr == nil {
+		names := map[string]string{}
+		for _, r := range rows {
+			names[workspace.FormatID(r.ID)] = r.AddedByName
+		}
+		for i, l := range out {
+			out[i].AddedByName = names[l.ID]
 		}
 	}
 	for i, l := range out {

@@ -94,18 +94,26 @@ func (q *Queries) ListFoodCuisines(ctx context.Context) ([]FoodCuisine, error) {
 }
 
 const listFoodIngredientRefs = `-- name: ListFoodIngredientRefs :many
-SELECT id, name, aisle FROM food_ingredients
+SELECT id, name, aisle, piece_grams, ml_grams, unit_grams, spicy, suggest_qty, suggest_unit
+FROM food_ingredients
 WHERE id = ANY($1::uuid[])
 `
 
 type ListFoodIngredientRefsRow struct {
-	ID    pgtype.UUID `json:"id"`
-	Name  string      `json:"name"`
-	Aisle string      `json:"aisle"`
+	ID          pgtype.UUID `json:"id"`
+	Name        string      `json:"name"`
+	Aisle       string      `json:"aisle"`
+	PieceGrams  *float64    `json:"piece_grams"`
+	MlGrams     *float64    `json:"ml_grams"`
+	UnitGrams   []byte      `json:"unit_grams"`
+	Spicy       bool        `json:"spicy"`
+	SuggestQty  *float64    `json:"suggest_qty"`
+	SuggestUnit *string     `json:"suggest_unit"`
 }
 
-// Names and aisles for a set of ingredient ids, any status: settings show the
-// name even when the reference row has since become a draft.
+// Names, aisles and what the default unit derives from, for a set of
+// ingredient ids, any status: settings show the name even when the reference
+// row has since become a draft.
 func (q *Queries) ListFoodIngredientRefs(ctx context.Context, ids []pgtype.UUID) ([]ListFoodIngredientRefsRow, error) {
 	rows, err := q.db.Query(ctx, listFoodIngredientRefs, ids)
 	if err != nil {
@@ -115,7 +123,17 @@ func (q *Queries) ListFoodIngredientRefs(ctx context.Context, ids []pgtype.UUID)
 	items := []ListFoodIngredientRefsRow{}
 	for rows.Next() {
 		var i ListFoodIngredientRefsRow
-		if err := rows.Scan(&i.ID, &i.Name, &i.Aisle); err != nil {
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Aisle,
+			&i.PieceGrams,
+			&i.MlGrams,
+			&i.UnitGrams,
+			&i.Spicy,
+			&i.SuggestQty,
+			&i.SuggestUnit,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -160,18 +178,31 @@ const searchFoodIngredients = `-- name: SearchFoodIngredients :many
 SELECT i.id, i.name, i.aisle, i.protein_kind, i.piece_grams, i.ml_grams,
        i.unit_grams, i.staple, i.spicy, i.suggest_qty, i.suggest_unit
 FROM food_ingredients i
+CROSS JOIN LATERAL (
+    SELECT coalesce(bool_or(t.term = craft_search_text($1::text)
+                        AND (t.is_name OR t.term LIKE '% %')), false) AS exact,
+           coalesce(bool_or(t.term LIKE craft_search_text($1::text) || '%'
+                         OR t.term LIKE '% ' || craft_search_text($1::text) || '%'), false) AS word_start,
+           coalesce(bool_or((t.is_name OR t.term NOT LIKE '% %')
+                        AND (t.term LIKE craft_search_text($1::text) || '%'
+                         OR t.term LIKE '% ' || craft_search_text($1::text) || '%')), false) AS strong
+    FROM (SELECT craft_search_text(n) AS term, ord = 1 AS is_name
+          FROM unnest(array_prepend(i.name, i.synonyms)) WITH ORDINALITY AS u (n, ord)) t
+) m
 WHERE i.status = 'approved'
-  AND (craft_search_text(i.name) LIKE craft_search_text($1::text) || '%'
-       OR craft_search_text(i.name) LIKE '% ' || craft_search_text($1::text) || '%'
-       OR EXISTS (SELECT 1 FROM unnest(i.synonyms) AS s
-                  WHERE craft_search_text(s) LIKE craft_search_text($1::text) || '%'
-                     OR craft_search_text(s) LIKE '% ' || craft_search_text($1::text) || '%')
+  AND (m.word_start
        OR similarity(craft_search_text(i.name), craft_search_text($1::text)) > 0.2
        OR word_similarity(craft_search_text($1::text), craft_search_text(i.name)) > 0.35
        OR word_similarity(craft_search_text($1::text), food_synonyms_text(i.synonyms)) > 0.35)
-ORDER BY (craft_search_text(i.name) LIKE craft_search_text($1::text) || '%') DESC,
-         greatest(similarity(craft_search_text(i.name), craft_search_text($1::text)),
-                 word_similarity(craft_search_text($1::text), food_synonyms_text(i.synonyms))) DESC,
+ORDER BY m.exact DESC,
+         m.strong DESC,
+         m.word_start DESC,
+         CASE WHEN m.word_start THEN i.recipe_count END DESC,
+         CASE WHEN NOT m.word_start THEN
+             greatest(similarity(craft_search_text(i.name), craft_search_text($1::text)),
+                      word_similarity(craft_search_text($1::text), food_synonyms_text(i.synonyms)))
+         END DESC,
+         i.recipe_count DESC,
          i.name
 LIMIT $2
 `
@@ -195,12 +226,17 @@ type SearchFoodIngredientsRow struct {
 	SuggestUnit *string     `json:"suggest_unit"`
 }
 
-// Approved ingredients by prefix over the folded name and synonyms (ё as е,
-// lower case, like the catalogue index), with a trigram fallback for typos.
+// Approved ingredients by word prefix over the folded name and synonyms (ё as
+// е, lower case, like the catalogue index), with a trigram fallback for typos.
 // The caller folds the query with the same rules as craft_search_text. The
 // typo fallback uses explicit similarity cutoffs (not the `%` operators with
 // the database-wide threshold), so one-letter substitutions like «памидор»
-// still find помидор. The extra columns feed the quick-amount hints of the
+// still find помидор. Order: an exact name or whole phrase; then every word-prefix
+// match by how many recipes use it (recipe_count), so «сала» offers «листья
+// салата» before «салака». Matches in the name or in a one-word synonym go
+// before those inside a longer synonym: «мол» is молоко, not чеснок with its
+// «молодой чеснок». Then the typo matches by similarity, where the
+// count only breaks ties. The extra columns feed the quick-amount hints of the
 // «Дома» and «Купить» add forms (derived server-side, pinned by
 // suggest_qty/suggest_unit when set).
 func (q *Queries) SearchFoodIngredients(ctx context.Context, arg SearchFoodIngredientsParams) ([]SearchFoodIngredientsRow, error) {

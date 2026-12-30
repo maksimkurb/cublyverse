@@ -1,21 +1,12 @@
 /* Every control is at least 44px to the finger. The doubled :root outranks the
  * older compact sizes without listing each of them. */
 
-:root:root :is(.cv-btn, .cv-input, .wish-link) {
-  min-height: 44px;
-}
-
-:root:root :is(.cv-iconbtn, .cv-menu__trigger, .food-shop__stepper .cv-btn, .food-aisle__move .cv-btn) {
+:root:root :is(.cv-iconbtn, .cv-menu__trigger) {
   min-width: 44px;
 }
 
 :root:root :is(.cv-iconbtn, .cv-menu__trigger) {
   min-height: 44px;
-}
-
-:root:root .wish-link {
-  display: inline-flex;
-  align-items: center;
 }
 
 /* Checkbox and switch keep their look; the tap area around them grows. */
@@ -33,12 +24,6 @@
   content: "";
   position: absolute;
   inset: -7px 0;
-}
-
-/* Cook mode is used with wet hands: its buttons are bigger still. */
-:root:root .food-cook__donewrap .cv-btn {
-  min-height: 52px;
-  font-size: 16px;
 }
 
 /* A placeholder that does not fit ends with an ellipsis, not mid-letter. */

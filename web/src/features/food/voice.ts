@@ -849,7 +849,7 @@ function asProposal(value: unknown): FoodProposal | null {
 /**
  * Pure reducer of the dialog socket events into chat state. Live partials
  * replace the live user bubble wholesale; RUN_FINISHED/RUN_ERROR seal the
- * live turn into the thread; proposal cards leave the turn once resolved.
+ * live turn into the thread; an answered proposal card stays in its turn.
  */
 export function reduceVoiceChat(state: VoiceChatState, event: FoodVoiceWsEvent): VoiceChatState {
   switch (event.type) {
@@ -942,11 +942,19 @@ export function reduceVoiceChat(state: VoiceChatState, event: FoodVoiceWsEvent):
           if (id === "") {
             return state;
           }
-          const drop = (turn: VoiceChatTurn): VoiceChatTurn => ({ ...turn, proposals: turn.proposals.filter((p) => p.id !== id) });
+          // A replaced card goes; an answered one stays and says the result.
+          const status = customText(event.value, "status");
+          const settle = (turn: VoiceChatTurn): VoiceChatTurn => ({
+            ...turn,
+            proposals:
+              status === "superseded"
+                ? turn.proposals.filter((p) => p.id !== id)
+                : turn.proposals.map((p) => (p.id === id && status !== "" ? { ...p, status } : p)),
+          });
           return {
             ...state,
-            turns: state.turns.map(drop),
-            live: state.live ? drop(state.live) : null,
+            turns: state.turns.map(settle),
+            live: state.live ? settle(state.live) : null,
             resolvedProposalIds: state.resolvedProposalIds.includes(id) ? state.resolvedProposalIds : [...state.resolvedProposalIds, id],
           };
         }

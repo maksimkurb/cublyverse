@@ -8,7 +8,7 @@ import type {
 } from "../../api/client";
 import { describeApiError } from "../../api/errors";
 import { useHost, useHostBackButton } from "../../host/HostContext";
-import { Button, Checkbox, Notice, Sheet, TextField } from "../../ui/controls";
+import { Button, Checkbox, Notice, SelectField, Sheet, Skeleton, TextField } from "../../ui/controls";
 import { IconBack } from "../../ui/icons";
 import { pushToast } from "../../ui/toasts";
 import {
@@ -170,10 +170,10 @@ export function ReplaceSearch({
         <Notice tone="error" title="Блюдо небезопасно">
           <span>{unsafe.message} Всё равно поставить?</span>
           <span className="food-dialog__actions">
-            <Button size="s" variant="primary" disabled={busyId !== null} onClick={() => void apply(unsafe.recipeId, true)}>
+            <Button variant="primary" disabled={busyId !== null} onClick={() => void apply(unsafe.recipeId, true)}>
               Всё равно поставить
             </Button>
-            <Button size="s" onClick={() => setUnsafe(null)}>
+            <Button onClick={() => setUnsafe(null)}>
               Назад
             </Button>
           </span>
@@ -316,61 +316,74 @@ export function CookedDialog({
     }
   }
 
+  const previewing = preview.isPending && needsPreview;
+  const previewFailed = preview.isError && needsPreview;
+
   return (
-    <Sheet title={`Приготовили: ${entry.title}`} onClose={onClose}>
+    <Sheet
+      title={`Приготовили: ${entry.title}`}
+      onClose={onClose}
+      footer={
+        confirmed && !previewing && !previewFailed ? (
+          <Button variant="primary" big block loading={busy} onClick={() => void submit()}>
+            Приготовили
+          </Button>
+        ) : undefined
+      }
+    >
       <div className="cv-form">
         {!confirmed ? (
           <Notice tone="error" title={unsafeLabel(unsafeNames)}>
             <span>Блюдо {entryName(entry)} небезопасно для: {unsafeWho}. Сначала подтвердите.</span>
             <span className="food-dialog__actions">
-              <Button size="s" variant="primary" onClick={() => setConfirmed(true)}>
+              <Button variant="primary" onClick={() => setConfirmed(true)}>
                 Всё равно приготовлено
               </Button>
-              <Button size="s" onClick={onClose}>
+              <Button onClick={onClose}>
                 Отмена
               </Button>
             </span>
           </Notice>
-        ) : preview.isPending && needsPreview ? (
-          <p className="page__state" role="status">
-            Смотрю, что есть дома…
-          </p>
-        ) : preview.isError && needsPreview ? (
+        ) : previewing ? (
+          <Skeleton rows={2} />
+        ) : previewFailed ? (
           <Notice tone="error">
-            <span>Не удалось посмотреть «Дома»: {describeApiError(preview.error)}</span>
-            <Button size="s" onClick={() => void preview.refetch()}>
-              Повторить
-            </Button>
+            <span>
+              Не удалось посмотреть «Дома»: {describeApiError(preview.error)}{" "}
+              <button type="button" className="kb-link" onClick={() => void preview.refetch()}>
+                Повторить
+              </button>
+            </span>
           </Notice>
         ) : (
           <>
             {!needsPreview && <p className="page__state">Списание не требуется: отметка без вычета из «Дома».</p>}
             {needsPreview && (rows ?? []).length === 0 && <p className="page__state">Подходящих строк в «Дома» нет: отметка без списания.</p>}
             {needsPreview && (rows ?? []).length > 0 && (
-              <ul className="card-list" aria-label="Списание из «Дома»">
+              <ul className="kb-rows food-writeoff" aria-label="Списание из «Дома»">
                 {(preview.data?.items ?? []).map((item) => {
                   const row = (rows ?? []).find((candidate) => candidate.pantryId === item.pantry_id);
                   if (!row) {
                     return null;
                   }
                   return (
-                    <li key={item.pantry_id} className="card food-writeoff">
-                      <label className="food-writeoff__head">
-                        <Checkbox
-                          checked={row.included}
-                          onCheckedChange={(checked) => updateRow(item.pantry_id, { included: checked })}
-                          aria-label={`Списать: ${item.name}`}
-                        />
-                        <span className="food-writeoff__name">{item.name}</span>
-                      </label>
-                      <span className="food-writeoff__need">Нужно: {formatNeed(item.need_qty ?? null, item.need_unit ?? null)}</span>
-                      <span className="food-writeoff__row">
-                        <label className="cv-field__label" htmlFor={`wo-action-${item.pantry_id}`}>
-                          Действие
-                        </label>
-                        <select
-                          id={`wo-action-${item.pantry_id}`}
-                          className="cv-input cv-input--select"
+                    <li key={item.pantry_id} className="kb-item">
+                      <div className="kb-row">
+                        <span className="kb-row__lead">
+                          <Checkbox
+                            checked={row.included}
+                            onCheckedChange={(checked) => updateRow(item.pantry_id, { included: checked })}
+                            aria-label={`Списать: ${item.name}`}
+                          />
+                        </span>
+                        <span className="kb-row__main">
+                          <span className="kb-row__title">{item.name}</span>
+                          <span className="kb-row__sub">Нужно: {formatNeed(item.need_qty ?? null, item.need_unit ?? null)}</span>
+                        </span>
+                      </div>
+                      <div className="food-writeoff__controls">
+                        <SelectField
+                          label="Действие"
                           value={row.action}
                           disabled={!row.included}
                           onChange={(event) => updateRow(item.pantry_id, { action: event.target.value as FoodWriteoffAction })}
@@ -380,26 +393,23 @@ export function CookedDialog({
                               {option.label}
                             </option>
                           ))}
-                        </select>
-                      </span>
-                      {row.action === "subtract" && (
-                        <TextField
-                          label="Количество"
-                          inputMode="decimal"
-                          placeholder={item.need_qty === null || item.need_qty === undefined ? "По рецепту" : String(item.need_qty)}
-                          value={row.qty}
-                          disabled={!row.included}
-                          onChange={(event) => updateRow(item.pantry_id, { qty: event.target.value })}
-                        />
-                      )}
+                        </SelectField>
+                        {row.action === "subtract" && (
+                          <TextField
+                            label="Количество"
+                            inputMode="decimal"
+                            placeholder={item.need_qty === null || item.need_qty === undefined ? "По рецепту" : String(item.need_qty)}
+                            value={row.qty}
+                            disabled={!row.included}
+                            onChange={(event) => updateRow(item.pantry_id, { qty: event.target.value })}
+                          />
+                        )}
+                      </div>
                     </li>
                   );
                 })}
               </ul>
             )}
-            <Button variant="primary" block loading={busy} onClick={() => void submit()}>
-              Приготовили
-            </Button>
           </>
         )}
       </div>
@@ -456,7 +466,15 @@ export function RatingDialog({
   }
 
   return (
-    <Sheet title="Как получилось?" onClose={onClose}>
+    <Sheet
+      title="Как получилось?"
+      onClose={onClose}
+      footer={
+        <Button block onClick={onClose}>
+          Пропустить
+        </Button>
+      }
+    >
       <div className="cv-form">
         <p className="page__state">
           Оцените {`«${title}»`}: оценка видна всем участникам.
@@ -475,9 +493,6 @@ export function RatingDialog({
             </button>
           ))}
         </div>
-        <span className="food-dialog__actions">
-          <Button onClick={onClose}>Пропустить</Button>
-        </span>
       </div>
     </Sheet>
   );
@@ -534,50 +549,45 @@ export function MoveDialog({
   }
 
   return (
-    <Sheet title={`Перенести ${entryName(entry)}`} onClose={onClose}>
+    <Sheet
+      title={`Перенести ${entryName(entry)}`}
+      onClose={onClose}
+      footer={
+        confirmed ? (
+          <Button variant="primary" big block loading={busy} onClick={() => void submit()}>
+            Перенести
+          </Button>
+        ) : undefined
+      }
+    >
       <div className="cv-form">
         {!confirmed && (
           <Notice tone="error" title={unsafeLabel(names)}>
             <span>Блюдо {entryName(entry)} небезопасно для: {unsafeWho}. Сначала подтвердите перенос.</span>
             <span className="food-dialog__actions">
-              <Button size="s" variant="primary" onClick={() => setConfirmed(true)}>
+              <Button variant="primary" onClick={() => setConfirmed(true)}>
                 Всё равно перенести
               </Button>
-              <Button size="s" onClick={onClose}>
+              <Button onClick={onClose}>
                 Отмена
               </Button>
             </span>
           </Notice>
         )}
-        <label className="cv-field">
-          <span className="cv-field__label">День</span>
-          <select className="cv-input cv-input--select" value={toDay} onChange={(event) => setToDay(event.target.value)}>
-            {days.map((day) => (
-              <option key={day} value={day}>
-                {dayHeading(day)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="cv-field">
-          <span className="cv-field__label">Приём пищи</span>
-          <select
-            className="cv-input cv-input--select"
-            value={toSlot}
-            onChange={(event) => setToSlot(event.target.value as FoodMeal)}
-          >
-            {MEAL_ORDER.map((meal) => (
-              <option key={meal} value={meal}>
-                {mealLabel(meal)}
-              </option>
-            ))}
-          </select>
-        </label>
-        {confirmed && (
-          <Button variant="primary" block loading={busy} onClick={() => void submit()}>
-            Перенести
-          </Button>
-        )}
+        <SelectField label="День" value={toDay} onChange={(event) => setToDay(event.target.value)}>
+          {days.map((day) => (
+            <option key={day} value={day}>
+              {dayHeading(day)}
+            </option>
+          ))}
+        </SelectField>
+        <SelectField label="Приём пищи" value={toSlot} onChange={(event) => setToSlot(event.target.value as FoodMeal)}>
+          {MEAL_ORDER.map((meal) => (
+            <option key={meal} value={meal}>
+              {mealLabel(meal)}
+            </option>
+          ))}
+        </SelectField>
       </div>
     </Sheet>
   );

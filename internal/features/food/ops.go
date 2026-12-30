@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -198,6 +199,9 @@ type PantryItemInput struct {
 	Level        string // default "have"
 	Location     string // default "pantry"
 	ExpiresOn    pgtype.Date
+	// AutoUnit marks a unit the server chose (a receipt): it is not the
+	// household's habit.
+	AutoUnit bool
 }
 
 // CreatePantryItem adds a pantry row with the client's id. A retry with the
@@ -220,6 +224,7 @@ func (s *Service) CreatePantryItem(ctx context.Context, userID, workspaceID stri
 	n, err := s.st.Queries().CreateFoodPantryItem(ctx, db.CreateFoodPantryItemParams{
 		ID: id, WorkspaceID: ws, IngredientID: in.IngredientID, Name: in.Name, Qty: in.Qty,
 		Unit: in.Unit, Level: in.Level, Location: in.Location, ExpiresOn: in.ExpiresOn, UpdatedBy: parseUser(userID),
+		UnitTyped: !in.AutoUnit,
 	})
 	if err != nil {
 		return db.FoodPantryItem{}, fmt.Errorf("create pantry item: %w", err)
@@ -345,17 +350,182 @@ func (s *Service) CreateManualLine(ctx context.Context, userID, workspaceID stri
 		return db.FoodShoppingManual{}, fmt.Errorf("read shopping line: %w", err)
 	}
 	if n == 1 {
-		// An explicit addition is the user's command: it always appears, so
-		// a hidden row or a replaced total of the product is cleared.
 		key := shoppingKeyOfManual(in.IngredientID, in.Name)
-		if _, err := s.st.Queries().DeleteFoodShoppingOverride(ctx, db.DeleteFoodShoppingOverrideParams{
-			WorkspaceID: ws, ProductKey: key,
+		if err := s.st.InTx(ctx, func(q *db.Queries) error {
+			return reopenShoppingProduct(ctx, q, ws, key, id)
 		}); err != nil {
-			return db.FoodShoppingManual{}, fmt.Errorf("clear shopping override: %w", err)
+			return db.FoodShoppingManual{}, err
 		}
 		s.notify(ctx, workspaceID, "shopping")
 	}
 	return line, nil
+}
+
+// reopenShoppingProduct makes an explicit addition visible as something to
+// buy. A hidden row or a replaced total of the product is cleared. A bought
+// product starts over: its old lines (all but keep) and the bought mark go, so
+// the new line is neither ticked from the start nor summed with what was
+// already bought. The "Дома" row of the purchase stays.
+func reopenShoppingProduct(ctx context.Context, q *db.Queries, ws pgtype.UUID, key string, keep pgtype.UUID) error {
+	if _, err := q.DeleteFoodShoppingOverride(ctx, db.DeleteFoodShoppingOverrideParams{
+		WorkspaceID: ws, ProductKey: key,
+	}); err != nil {
+		return fmt.Errorf("clear shopping override: %w", err)
+	}
+	_, err := q.DeleteFoodPurchase(ctx, db.DeleteFoodPurchaseParams{WorkspaceID: ws, ProductKey: key})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("clear bought mark: %w", err)
+	}
+	rows, err := q.ListFoodShoppingManual(ctx, ws)
+	if err != nil {
+		return fmt.Errorf("list manual lines: %w", err)
+	}
+	for _, m := range rows {
+		if m.ID == keep || shoppingKeyOfManual(m.IngredientID, m.Name) != key {
+			continue
+		}
+		if _, err := q.DeleteFoodShoppingManual(ctx, db.DeleteFoodShoppingManualParams{WorkspaceID: ws, ID: m.ID}); err != nil {
+			return fmt.Errorf("delete bought line: %w", err)
+		}
+	}
+	return nil
+}
+
+// removeShoppingProduct takes a product off the list: its explicit lines and
+// its quantity edit go. Nothing invisible stays behind.
+func removeShoppingProduct(ctx context.Context, q *db.Queries, ws pgtype.UUID, key string) error {
+	rows, err := q.ListFoodShoppingManual(ctx, ws)
+	if err != nil {
+		return fmt.Errorf("list manual lines: %w", err)
+	}
+	for _, m := range rows {
+		if shoppingKeyOfManual(m.IngredientID, m.Name) != key {
+			continue
+		}
+		if _, err := q.DeleteFoodShoppingManual(ctx, db.DeleteFoodShoppingManualParams{WorkspaceID: ws, ID: m.ID}); err != nil {
+			return fmt.Errorf("delete shopping line: %w", err)
+		}
+	}
+	if _, err := q.DeleteFoodShoppingOverride(ctx, db.DeleteFoodShoppingOverrideParams{WorkspaceID: ws, ProductKey: key}); err != nil {
+		return fmt.Errorf("clear shopping override: %w", err)
+	}
+	return nil
+}
+
+// RenameShoppingLine changes the product of a row: every explicit line behind
+// it gets the new name, matched like a typed one. The quantity edit and the
+// bought mark move along; a row of the new product absorbs the renamed one. It
+// returns the product key of the row after the change.
+func (s *Service) RenameShoppingLine(ctx context.Context, userID, workspaceID, productKey, name string) (string, error) {
+	if _, err := s.Space(ctx, userID, workspaceID); err != nil {
+		return "", err
+	}
+	key, err := checkProductKey(productKey)
+	if err != nil {
+		return "", err
+	}
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return "", invalid("Название не может быть пустым.")
+	}
+	ws, err := workspace.ParseID(workspaceID)
+	if err != nil {
+		return "", workspace.ErrNotFound
+	}
+	ing, ok, err := s.recognizeTyped(ctx, name)
+	if err != nil {
+		return "", err
+	}
+	if !ok {
+		ing = pgtype.UUID{}
+	}
+	newKey := shoppingKeyOfManual(ing, name)
+	err = s.st.InTx(ctx, func(q *db.Queries) error {
+		rows, err := q.ListFoodShoppingManual(ctx, ws)
+		if err != nil {
+			return fmt.Errorf("list manual lines: %w", err)
+		}
+		var mine []pgtype.UUID
+		merge := false
+		for _, m := range rows {
+			switch shoppingKeyOfManual(m.IngredientID, m.Name) {
+			case key:
+				mine = append(mine, m.ID)
+			case newKey:
+				merge = true
+			}
+		}
+		if len(mine) == 0 {
+			return ErrRowDeleted
+		}
+		// The target row is reopened first, while it has only its own lines.
+		if merge && newKey != key {
+			if err := reopenShoppingProduct(ctx, q, ws, newKey, pgtype.UUID{}); err != nil {
+				return err
+			}
+		}
+		for _, id := range mine {
+			if _, err := q.RenameFoodShoppingManual(ctx, db.RenameFoodShoppingManualParams{
+				WorkspaceID: ws, ID: id, Name: name, IngredientID: ing,
+			}); err != nil {
+				return fmt.Errorf("rename shopping line: %w", err)
+			}
+		}
+		if newKey == key {
+			return nil
+		}
+		if merge {
+			if _, err := q.DeleteFoodShoppingOverride(ctx, db.DeleteFoodShoppingOverrideParams{WorkspaceID: ws, ProductKey: key}); err != nil {
+				return fmt.Errorf("clear shopping override: %w", err)
+			}
+			if _, err := q.DeleteFoodPurchase(ctx, db.DeleteFoodPurchaseParams{WorkspaceID: ws, ProductKey: key}); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+				return fmt.Errorf("clear bought mark: %w", err)
+			}
+			return nil
+		}
+		// A stale mark of the new product must not take over the renamed row.
+		if _, err := q.DeleteFoodPurchase(ctx, db.DeleteFoodPurchaseParams{WorkspaceID: ws, ProductKey: newKey}); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return fmt.Errorf("clear bought mark: %w", err)
+		}
+		if _, err := q.DeleteFoodShoppingOverride(ctx, db.DeleteFoodShoppingOverrideParams{WorkspaceID: ws, ProductKey: newKey}); err != nil {
+			return fmt.Errorf("clear shopping override: %w", err)
+		}
+		return moveShoppingState(ctx, q, ws, key, newKey)
+	})
+	if err != nil {
+		return "", err
+	}
+	s.notify(ctx, workspaceID, NotifyShopping)
+	return newKey, nil
+}
+
+// moveShoppingState carries the edit and the bought mark of a row to its new
+// product key.
+func moveShoppingState(ctx context.Context, q *db.Queries, ws pgtype.UUID, from, to string) error {
+	overrides, err := q.ListFoodShoppingOverrides(ctx, ws)
+	if err != nil {
+		return fmt.Errorf("list overrides: %w", err)
+	}
+	for _, o := range overrides {
+		if o.ProductKey != from {
+			continue
+		}
+		if _, err := q.UpsertFoodShoppingOverride(ctx, db.UpsertFoodShoppingOverrideParams{
+			WorkspaceID: ws, ProductKey: to, Qty: o.Qty, Unit: o.Unit, Hidden: o.Hidden,
+		}); err != nil {
+			return fmt.Errorf("move override: %w", err)
+		}
+		if _, err := q.DeleteFoodShoppingOverride(ctx, db.DeleteFoodShoppingOverrideParams{WorkspaceID: ws, ProductKey: from}); err != nil {
+			return fmt.Errorf("clear shopping override: %w", err)
+		}
+	}
+	if _, err := q.RenameFoodPurchase(ctx, db.RenameFoodPurchaseParams{WorkspaceID: ws, OldKey: from, NewKey: to}); err != nil {
+		return fmt.Errorf("move bought mark: %w", err)
+	}
+	return nil
 }
 
 // AdjustManualLineQty changes a hand-added line's quantity by delta, never

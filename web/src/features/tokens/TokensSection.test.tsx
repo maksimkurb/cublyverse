@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { CreatedToken } from "../../api/client";
@@ -54,17 +54,20 @@ beforeEach(() => {
 });
 
 describe("TokensSection", () => {
-  it("lists tokens with prefix, scopes, state and dates", () => {
+  it("lists tokens as rows and opens the prefix, scopes, state and dates", () => {
     queryMock.mockReturnValue(queryResult({ data: [makeToken()] }));
     renderScreen();
 
-    expect(screen.getByText("Claude Code")).toBeInTheDocument();
-    expect(screen.getByText("cv_pat_9xQ2mB7k…")).toBeInTheDocument();
-    expect(screen.getByText("profile:read")).toBeInTheDocument();
-    expect(screen.getByText("reminders:read")).toBeInTheDocument();
-    expect(screen.getByText("Активен")).toBeInTheDocument();
-    expect(screen.getByText(/Создан: 15\.01\.2026/)).toBeInTheDocument();
-    expect(screen.getByText(/до 15\.04\.2027/)).toBeInTheDocument();
+    expect(screen.getByText(/использован 16\.01\.2026 · до 15\.04\.2027/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /^Claude Code/ }));
+
+    const sheet = within(screen.getByRole("dialog"));
+    expect(sheet.getByText("cv_pat_9xQ2mB7k…")).toBeInTheDocument();
+    expect(sheet.getByText("profile:read")).toBeInTheDocument();
+    expect(sheet.getByText("reminders:read")).toBeInTheDocument();
+    expect(sheet.getByText("Активен")).toBeInTheDocument();
+    expect(sheet.getByText("15.01.2026")).toBeInTheDocument();
+    expect(sheet.getByText("до 15.04.2027")).toBeInTheDocument();
   });
 
   it("shows revoked and expired tokens without a revoke button", () => {
@@ -80,7 +83,7 @@ describe("TokensSection", () => {
 
     expect(screen.getByText("Отозван")).toBeInTheDocument();
     expect(screen.getByText("Истёк")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Отозвать" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Действия с токеном/ })).not.toBeInTheDocument();
   });
 
   it("shows the empty state", () => {
@@ -102,19 +105,24 @@ describe("TokensSection", () => {
     expect(refetch).toHaveBeenCalledTimes(1);
   });
 
-  it("revokes in two taps", async () => {
+  it("revokes from the row menu after one confirmation", async () => {
     queryMock.mockReturnValue(queryResult({ data: [makeToken()] }));
     const mutateAsync = vi.fn().mockResolvedValue(undefined);
     revokeMock.mockReturnValue({ mutateAsync } as unknown as ReturnType<typeof useRevokeToken>);
-    renderScreen();
+    const host = makeFakeHost();
+    const confirm = vi.spyOn(host, "showConfirm").mockResolvedValueOnce(false).mockResolvedValue(true);
+    renderScreen(host);
+    const revoke = () => {
+      fireEvent.click(screen.getByRole("button", { name: "Действия с токеном Claude Code" }));
+      fireEvent.click(screen.getByRole("menuitem", { name: "Отозвать" }));
+    };
 
-    fireEvent.click(screen.getByRole("button", { name: "Отозвать" }));
+    revoke();
+    await waitFor(() => expect(confirm).toHaveBeenCalledTimes(1));
     expect(mutateAsync).not.toHaveBeenCalled();
-    expect(screen.getByRole("button", { name: "Подтвердить отзыв" })).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Подтвердить отзыв" }));
-    await waitFor(() => expect(mutateAsync).toHaveBeenCalledTimes(1));
-    expect(mutateAsync).toHaveBeenCalledWith({ params: { path: { id: makeToken().id } } });
+    revoke();
+    await waitFor(() => expect(mutateAsync).toHaveBeenCalledWith({ params: { path: { id: makeToken().id } } }));
   });
 
   it("shows the copied checkmark on the MCP copy button and resets it", async () => {

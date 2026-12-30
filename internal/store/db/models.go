@@ -265,6 +265,7 @@ type FoodIngredient struct {
 	UnitGrams        []byte      `json:"unit_grams"`
 	SuggestQty       *float64    `json:"suggest_qty"`
 	SuggestUnit      *string     `json:"suggest_unit"`
+	RecipeCount      int32       `json:"recipe_count"`
 }
 
 type FoodIngredientUnmatched struct {
@@ -311,18 +312,19 @@ type FoodPantryBatch struct {
 }
 
 type FoodPantryItem struct {
-	ID           pgtype.UUID `json:"id"`
-	WorkspaceID  pgtype.UUID `json:"workspace_id"`
-	IngredientID pgtype.UUID `json:"ingredient_id"`
-	Name         string      `json:"name"`
-	Qty          *float64    `json:"qty"`
-	Unit         *string     `json:"unit"`
-	Level        string      `json:"level"`
-	Location     string      `json:"location"`
-	ExpiresOn    pgtype.Date `json:"expires_on"`
-	PurchaseID   pgtype.UUID `json:"purchase_id"`
-	UpdatedBy    pgtype.UUID `json:"updated_by"`
-	UpdatedAt    time.Time   `json:"updated_at"`
+	ID           pgtype.UUID        `json:"id"`
+	WorkspaceID  pgtype.UUID        `json:"workspace_id"`
+	IngredientID pgtype.UUID        `json:"ingredient_id"`
+	Name         string             `json:"name"`
+	Qty          *float64           `json:"qty"`
+	Unit         *string            `json:"unit"`
+	Level        string             `json:"level"`
+	Location     string             `json:"location"`
+	ExpiresOn    pgtype.Date        `json:"expires_on"`
+	PurchaseID   pgtype.UUID        `json:"purchase_id"`
+	UpdatedBy    pgtype.UUID        `json:"updated_by"`
+	UpdatedAt    time.Time          `json:"updated_at"`
+	UnitTypedAt  pgtype.Timestamptz `json:"unit_typed_at"`
 }
 
 type FoodPlanComment struct {
@@ -395,6 +397,8 @@ type FoodProposal struct {
 	ApplyUntil     time.Time   `json:"apply_until"`
 	PurgeAt        time.Time   `json:"purge_at"`
 	UpdatedAt      time.Time   `json:"updated_at"`
+	Undo           []byte      `json:"undo"`
+	UndoResult     []byte      `json:"undo_result"`
 }
 
 type FoodPurchase struct {

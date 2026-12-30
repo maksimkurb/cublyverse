@@ -81,4 +81,27 @@ describe("WarehouseSettings", () => {
     await waitFor(() => expect(mutations.setCatalogs.mutateAsync).toHaveBeenCalledTimes(1));
     expect(mutations.setCatalogs.mutateAsync.mock.calls[0][0]).toMatchObject({ body: { sources: ["dmc"] } });
   });
+
+  it("deletes an entry from its own sheet after a question", async () => {
+    const host = makeFakeHost();
+    open(host);
+    fireEvent.click(screen.getByText("Единицы"));
+    fireEvent.click(screen.getByRole("button", { name: "Изменить: шт" }));
+    fireEvent.click(screen.getByRole("button", { name: "Удалить" }));
+
+    await waitFor(() => expect(mutations.deleteUnit.mutateAsync).toHaveBeenCalledTimes(1));
+    expect(host.showConfirm).toHaveBeenCalledTimes(1);
+    expect(await screen.findByRole("button", { name: "Новая единица" })).toBeInTheDocument();
+  });
+
+  it("says why an entry in use cannot be deleted", async () => {
+    mutations.deleteCategory.mutateAsync.mockRejectedValue(new Error("boom"));
+    const host = makeFakeHost();
+    open(host);
+    fireEvent.click(screen.getByRole("button", { name: `Изменить: ${makeCategory().name}` }));
+    fireEvent.click(screen.getByRole("button", { name: "Удалить категорию" }));
+
+    await waitFor(() => expect(host.showAlert).toHaveBeenCalledTimes(1));
+    expect(screen.getByRole("button", { name: "Сохранить категорию" })).toBeInTheDocument();
+  });
 });

@@ -79,10 +79,11 @@ type Ingredient struct {
 	Allergens        []string
 	FdcID            *int32
 	DefaultShelfDays *int32
-	// SuggestQty/SuggestUnit pin the quick-amount chip of the «Дома» and
-	// «Купить» add forms (milk 1 l, butter 1 pack); both are nil when the
-	// derivation from the weights below applies, or when the product gets no
-	// suggestion at all (spices).
+	// SuggestUnit is the product's default unit, one of units.Basic: how it
+	// is bought and asked for. Every approved product has one; a draft may
+	// leave it to the derivation from the weights below. SuggestQty is the
+	// quick amount of the add forms in that unit, nil when the product gets
+	// none (spices).
 	SuggestQty  *float64
 	SuggestUnit *string
 	Status      string
@@ -181,6 +182,9 @@ func parseIngredient(r row, aisles map[string]bool) (Ingredient, error) {
 	}
 	in.DefaultShelfDays = r.optInt("default_shelf_days")
 	in.SuggestQty, in.SuggestUnit = r.optQtyUnit("suggest_qty", "suggest_unit")
+	if in.Status == "approved" && in.SuggestUnit == nil {
+		r.fail("suggest_unit", fmt.Sprintf("an approved ingredient needs a default unit (%s)", strings.Join(units.Basic, ", ")))
+	}
 	if in.Aisle != "" && !aisles[in.Aisle] {
 		r.fail("aisle", fmt.Sprintf("unknown aisle %q (not in food_aisles.csv)", in.Aisle))
 	}
@@ -287,29 +291,30 @@ func (r *row) optInt(col string) *int32 {
 	return &n32
 }
 
-// optQtyUnit reads the pinned quick-amount chip («1|l», «10|pcs»): both cells
-// are empty for no pin, both are set for one, anything else fails. The unit
-// must be a canonical unit code (units.Known).
+// optQtyUnit reads the default unit and the quick amount («1|l», «10|pcs»,
+// «|g» for a spice). The amount needs a unit; the unit must be one of
+// units.Basic.
 func (r *row) optQtyUnit(qcol, ucol string) (*float64, *string) {
 	q, u := r.get(qcol), r.get(ucol)
-	if q == "" && u == "" {
+	if u == "" {
+		if q != "" {
+			r.fail(qcol, "suggest_qty needs a suggest_unit")
+		}
 		return nil, nil
 	}
-	if q == "" || u == "" {
-		r.fail(qcol, "suggest_qty and suggest_unit are set together or not at all")
+	if !units.IsBasic(u) {
+		r.fail(ucol, fmt.Sprintf("unknown default unit %q (allowed: %s)", u, strings.Join(units.Basic, ", ")))
 		return nil, nil
+	}
+	if q == "" {
+		return nil, &u
 	}
 	f, err := strconv.ParseFloat(q, 64)
 	if err != nil || f <= 0 {
 		r.fail(qcol, "not a positive number: "+q)
 		return nil, nil
 	}
-	if !units.Known(u) {
-		r.fail(ucol, "unknown unit code: "+u)
-		return nil, nil
-	}
-	code := u
-	return &f, &code
+	return &f, &u
 }
 
 // unitGrams reads «bunch:30|can:185»: a "|" separated list of unit code and
@@ -322,7 +327,7 @@ func (r *row) unitGrams(col string) map[string]float64 {
 		switch {
 		case !ok || err != nil || g <= 0:
 			r.fail(col, fmt.Sprintf("want unit:grams with positive grams, got %q", p))
-		case !units.OverridableUnit(code):
+		case code != units.ShopUnit && !units.OverridableUnit(code):
 			r.fail(col, fmt.Sprintf("unit %q cannot have its own weight", code))
 		case out[code] != 0:
 			r.fail(col, fmt.Sprintf("unit %q is given twice", code))

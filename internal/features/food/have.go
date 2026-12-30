@@ -30,13 +30,16 @@ const (
 const haveEpsilon = 1e-9
 
 // weights are an ingredient's own weights, used to put amounts in different
-// units on the same scale.
+// units on the same scale. piece is the piece a recipe counts, shop the «шт»
+// of the shopping list and «Дома» (0 = unknown).
 type weights struct {
-	piece, ml float64
-	unit      map[string]float64
+	piece, ml, shop float64
+	unit            map[string]float64
 }
 
-func newWeights(piece, ml *float64, unitGrams []byte) weights {
+// newWeights reads the weights of an ingredient; measure is its default unit in
+// the dictionary, nil when it has none.
+func newWeights(piece, ml *float64, unitGrams []byte, measure *string) weights {
 	w := weights{}
 	if piece != nil {
 		w.piece = *piece
@@ -47,7 +50,21 @@ func newWeights(piece, ml *float64, unitGrams []byte) weights {
 	if len(unitGrams) > 0 {
 		_ = json.Unmarshal(unitGrams, &w.unit)
 	}
+	m := ""
+	if measure != nil {
+		m = *measure
+	}
+	w.shop = units.ShopPieceGrams(m, w.piece, w.unit)
 	return w
+}
+
+// stockGrams is grams for an amount of «Дома»: one «шт» is what was bought (a
+// head of garlic), not what a recipe counts (a clove).
+func (w weights) stockGrams(qty float64, unit string) (float64, bool) {
+	if canonUnit(unit) == "pcs" {
+		return qty * w.shop, w.shop > 0
+	}
+	return w.grams(qty, unit)
 }
 
 // grams converts qty of unit to grams the way the recipe importer does: the
@@ -143,7 +160,7 @@ func HaveState(need HaveNeed, rows []HaveRow, today time.Time) Have {
 				return HaveYes
 			}
 			anyHave = true
-			if g, ok := need.w.grams(*r.Qty, r.Unit); ok {
+			if g, ok := need.w.stockGrams(*r.Qty, r.Unit); ok {
 				sumGrams += g
 			}
 			if canonUnit(r.Unit) == canonUnit(need.Unit) {
@@ -247,7 +264,7 @@ func (s *Service) HaveAtHome(ctx context.Context, userID, workspaceID string, re
 		}
 		state := HaveNone
 		if l.IngredientID.Valid {
-			need := HaveNeed{Staple: l.Staple, w: newWeights(l.PieceGrams, l.MlGrams, l.UnitGrams)}
+			need := HaveNeed{Staple: l.Staple, w: newWeights(l.PieceGrams, l.MlGrams, l.UnitGrams, l.SuggestUnit)}
 			if l.Qty != nil {
 				v := *l.Qty * factor
 				need.Qty = &v

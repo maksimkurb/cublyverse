@@ -40,15 +40,18 @@ export function ReadingList({ readings, editable }: { readings: HealthReading[];
       <ul className="kb-rows health-readings">
         {readings.map((reading) => (
           <li className="kb-row" key={reading.id}>
-            <time className="health-readings__time" dateTime={reading.measured_at}>
+            <time className="kb-row__lead kb-row__lead--time health-readings__time" dateTime={reading.measured_at}>
               {timeLabel(reading.measured_at)}
             </time>
             <span className="kb-row__main">
-              <span className="kb-row__title">
-                {readingValue(reading)}
-                {reading.assessment.title && <Level reading={reading} />}
-              </span>
-              {readingDetails(reading) && <span className="kb-row__sub">{readingDetails(reading)}</span>}
+              <span className="kb-row__title kb-row__title--wrap">{readingValue(reading)}</span>
+              {(reading.assessment.title || readingDetails(reading)) && (
+                <span className="kb-row__sub kb-row__sub--wrap">
+                  {reading.assessment.title && <Level reading={reading} />}
+                  {reading.assessment.title && readingDetails(reading) && " · "}
+                  {readingDetails(reading)}
+                </span>
+              )}
             </span>
             {editable && (
               <Menu

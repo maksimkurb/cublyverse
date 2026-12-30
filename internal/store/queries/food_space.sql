@@ -43,8 +43,8 @@ WHERE workspace_id = $1
 
 -- name: CreateFoodPantryItem :execrows
 -- The id comes from the client, so a retried creation finds the row it made.
-INSERT INTO food_pantry_items (id, workspace_id, ingredient_id, name, qty, unit, level, location, expires_on, updated_by)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+INSERT INTO food_pantry_items (id, workspace_id, ingredient_id, name, qty, unit, level, location, expires_on, updated_by, unit_typed_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, CASE WHEN sqlc.arg(unit_typed)::boolean THEN now() END)
 ON CONFLICT (id) DO NOTHING;
 
 -- name: AdjustFoodPantryQty :one
@@ -118,6 +118,20 @@ SET qty        = $3,
 WHERE workspace_id = $1
   AND id = $2
 RETURNING *;
+
+-- name: RenameFoodShoppingManual :execrows
+UPDATE food_shopping_manual
+SET name          = $3,
+    ingredient_id = $4,
+    updated_at    = now()
+WHERE workspace_id = $1
+  AND id = $2;
+
+-- name: RenameFoodPurchase :execrows
+UPDATE food_purchases
+SET product_key = sqlc.arg(new_key)
+WHERE workspace_id = $1
+  AND product_key = sqlc.arg(old_key);
 
 -- name: EnsureFoodPrefs :exec
 -- Creates the settings row with the defaults of DESIGN §2 when it is missing,

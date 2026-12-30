@@ -1,8 +1,17 @@
 /* AppShell in the «Живой Куби» language: coloured sidebar/header per app,
  * the active nav item as a head-coloured pill, room for the ask bar. */
 
+.cv-shell {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+}
+
+/* Only the side column of a wide screen shows the brand. */
 .cv-shell__brand {
-  background: var(--kb-head);
+  display: none;
+  align-items: center;
+  gap: 10px;
   color: var(--kb-ink);
 }
 
@@ -12,32 +21,59 @@
 
 /* The nav is in flow (sticky); only the fixed ask bar needs room. */
 .cv-shell__main {
-  padding-bottom: calc(var(--kb-ask-h) + 16px);
+  /* The same gutter as --sheet-side, for pages without a coloured header. */
+  --page-side: var(--sheet-side);
+
+  flex: 1;
+  min-width: 0;
+  padding: calc(10px + var(--safe-top)) var(--page-side) calc(var(--kb-ask-h) + 16px);
+  overflow-x: clip;
 }
 
 .cv-nav {
-  background: var(--kb-bg);
-  border-top: 1px solid var(--kb-line);
-  padding: 4px 12px calc(4px + var(--safe-bottom));
-  height: var(--kb-nav-h);
+  position: sticky;
+  bottom: 0;
+  z-index: var(--z-nav);
+  display: flex;
+  order: 3;
   box-sizing: border-box;
+  height: var(--kb-nav-h);
+  padding: 4px 12px calc(4px + var(--safe-bottom));
+  /* Many sections scroll sideways; the bar never scrolls up and down. */
+  overflow-x: auto;
+  overflow-y: hidden;
+  border-top: 1px solid var(--kb-line);
+  background: var(--kb-bg);
+  scrollbar-width: none;
 }
 
 .cv-nav__item {
+  display: flex;
+  flex: 1 0 62px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  height: 53px;
   min-height: 44px;
-  height: 54px;
-  font-size: 12px;
-  font-weight: 500;
   color: var(--kb-muted);
-  border-radius: 0;
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  text-align: center;
+  text-decoration: none;
+  transition: background-color 140ms ease, color 140ms ease;
 }
 
 .cv-nav__icon {
-  width: 46px;
-  height: 30px;
-  border-radius: 11px;
   display: grid;
   place-items: center;
+  width: 46px;
+  height: 30px;
+  border-radius: var(--r-m);
+}
+
+.cv-nav__item:active .cv-nav__icon {
+  background: var(--kb-fill);
 }
 
 .cv-nav__item[aria-current] {
@@ -59,7 +95,7 @@
   .cv-nav__item {
     flex: 1 1 auto;
     padding-inline: 0;
-    font-size: 11px;
+    font-size: 11px; /* design-ok: five labels in 320px */
   }
 }
 
@@ -88,9 +124,9 @@
     align-items: center;
     min-height: 44px;
     padding: 0 12px;
-    border-radius: 12px;
+    border-radius: var(--r-m);
     color: var(--kb-ink);
-    font-size: 15px;
+    font-size: var(--fs-m);
     font-weight: 500;
     text-decoration: none;
   }
@@ -105,7 +141,9 @@
   }
 
   .cv-shell {
+    display: grid;
     grid-template-rows: calc(62px + var(--safe-top)) 1fr;
+    grid-template-columns: 232px minmax(0, 1fr);
     background: var(--kb-head);
   }
 
@@ -113,36 +151,41 @@
   .cv-shell__brand {
     position: sticky;
     top: 0;
+    display: flex;
     grid-row: 1 / span 2;
+    grid-column: 1;
     align-self: start;
     box-sizing: border-box;
     height: calc(62px + var(--safe-top));
-    padding-top: calc(18px + var(--safe-top));
-    background: transparent;
-    border-bottom: 0;
+    padding: calc(18px + var(--safe-top)) 14px 14px;
   }
 
   .cv-nav {
-    background: transparent;
-    border-right: 0;
-    border-top: 0;
     position: sticky;
     top: calc(62px + var(--safe-top));
     bottom: auto;
+    flex-direction: column;
+    grid-area: 2 / 1;
+    gap: 4px;
+    order: 0;
     align-self: start;
     height: auto;
     padding: 8px 16px 20px;
+    border-top: 0;
+    background: transparent;
   }
 
   .cv-nav__item {
+    flex: none;
+    flex-direction: row;
+    justify-content: flex-start;
+    gap: 8px;
     height: 50px;
     min-height: 50px;
-    justify-content: flex-start;
     padding: 0 10px;
-    gap: 8px;
-    border-radius: 16px;
-    font-size: 16px;
+    border-radius: var(--r-m);
     color: var(--kb-ink);
+    font-size: var(--fs-l);
   }
 
   /* The long «Напоминания» must not squeeze its icon out of the column. */
@@ -162,11 +205,20 @@
   }
 
   .cv-shell__main {
-    padding-bottom: calc(var(--kb-ask-h) + 32px);
+    --page-side: clamp(20px, 3vw, 32px);
+
+    grid-area: 1 / 2 / span 2;
+    padding: calc(20px + var(--safe-top)) var(--page-side) calc(var(--kb-ask-h) + 32px);
   }
 
   /* The sheet reaches the ask bar: no strip of the shell colour under it. */
   .cv-shell__main:has(.kb-sheet) {
     padding-bottom: var(--kb-ask-h);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cv-nav__item {
+    transition: none;
   }
 }

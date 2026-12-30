@@ -1,8 +1,20 @@
-import { useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent, type ReactNode } from "react";
 
 import { describeApiError } from "../../api/errors";
 import { useHost } from "../../host/HostContext";
-import { Button, Notice, Segmented, SelectField, Switch, TextAreaField, TextField } from "../../ui/controls";
+import {
+  AddButton,
+  Button,
+  Chips,
+  Notice,
+  Segmented,
+  SelectField,
+  Sheet,
+  Stepper,
+  Switch,
+  TextAreaField,
+  TextField,
+} from "../../ui/controls";
 import { IconClose } from "../../ui/icons";
 import { Kubi } from "../../ui/kubi/Kubi";
 import { kubiReact } from "../../ui/kubi/motion";
@@ -27,6 +39,9 @@ import {
   weekdayOptions,
 } from "./form";
 
+import "../../ui/rows.css";
+import "./reminders.css";
+
 const MONTH_MODES = [
   { value: "days", label: "Числа месяца" },
   { value: "weekday", label: "День недели" },
@@ -40,7 +55,7 @@ const END_KINDS = [
 
 const MONTH_DAYS = Array.from({ length: 31 }, (_, index) => index + 1);
 
-/** Props of the reminder form. The sheet around it is rendered by the editor. */
+/** Props of the reminder form, a sheet with «Сохранить» in its footer. */
 export interface ReminderFormProps {
   mode: "create" | "edit";
   initial: ReminderFormValues;
@@ -50,21 +65,24 @@ export interface ReminderFormProps {
   onSave: (plan: SavePlan) => Promise<void> | void;
   /** Present on existing reminders only. */
   onDelete?: () => Promise<void> | void;
+  onClose: () => void;
+  /** Stands above the fields: the recipients in a shared space. */
+  children?: ReactNode;
 }
 
 /**
- * The editor body, modelled on a calendar recurrence dialog: the message, one or
+ * The editor sheet, modelled on a calendar recurrence dialog: the message, one or
  * more times, a start date, the «Повтор» preset and, behind «Своё…», the custom
  * editor with the interval, weekdays, monthly day and the end condition. Pure
  * client state; saving is delegated to the editor so the sheet can close after
  * success.
  */
-export function ReminderForm({ mode, initial, timezone, onSave, onDelete }: ReminderFormProps) {
+export function ReminderForm({ mode, initial, timezone, onSave, onDelete, onClose, children }: ReminderFormProps) {
   const host = useHost();
+  const formId = useId();
   const [values, setValues] = useState<ReminderFormValues>(initial);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [deleteArmed, setDeleteArmed] = useState(false);
   // The select follows the values, but once the user opens «Своё…» the form
   // stays there: switching month modes must not collapse the editor back into a
   // preset that happens to describe the same values.
@@ -100,14 +118,9 @@ export function ReminderForm({ mode, initial, timezone, onSave, onDelete }: Remi
     setValues((current) => ({ ...current, times: [...current.times, "09:00"] }));
   }
 
-  function toggleWeekday(day: number) {
+  function chooseWeekdays(weekdays: number[]) {
     host.haptic("selection");
-    setValues((current) => ({
-      ...current,
-      weekdays: current.weekdays.includes(day)
-        ? current.weekdays.filter((value) => value !== day)
-        : [...current.weekdays, day].sort((a, b) => a - b),
-    }));
+    setValues((current) => ({ ...current, weekdays }));
   }
 
   /** Choosing a preset resets the date-derived parts to the current start date. */
@@ -166,15 +179,9 @@ export function ReminderForm({ mode, initial, timezone, onSave, onDelete }: Remi
   }
 
   /** The day grid and the text field edit the same list of days. */
-  function toggleMonthDay(day: number) {
+  function chooseMonthDays(days: number[]) {
     host.haptic("selection");
-    setValues((current) => {
-      const selected = parseMonthDays(current.monthDays).days;
-      const next = selected.includes(day)
-        ? selected.filter((value) => value !== day)
-        : [...selected, day].sort((a, b) => a - b);
-      return { ...current, monthDays: formatMonthDays(next) };
-    });
+    update("monthDays", formatMonthDays(days));
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -200,12 +207,7 @@ export function ReminderForm({ mode, initial, timezone, onSave, onDelete }: Remi
   }
 
   async function handleDelete() {
-    if (!onDelete) {
-      return;
-    }
-    if (!deleteArmed) {
-      setDeleteArmed(true);
-      host.haptic("selection");
+    if (!onDelete || !(await host.showConfirm("Удалить это напоминание?"))) {
       return;
     }
     setError(null);
@@ -221,266 +223,239 @@ export function ReminderForm({ mode, initial, timezone, onSave, onDelete }: Remi
   }
 
   return (
-    <form className="rem-form" onSubmit={handleSubmit} noValidate>
-      <div className="rem-form__head">
-        <TextAreaField
-          label="Что напомнить"
-          placeholder="Например: выпить таблетку"
-          rows={2}
-          maxLength={1500}
-          value={values.text}
-          onChange={(event) => update("text", event.target.value)}
-        />
-        <Kubi app="reminders" mood={values.text.trim() ? "wink" : "listen"} fill={values.text.trim() ? 0.6 : 0.2} size={104} />
-      </div>
-
-      <h3 className="kb-group">Когда</h3>
-      <section className="reminder-form__times" aria-label="Время напоминания">
-        {values.times.map((time, index) => (
-          <div className="reminder-form__time-row" key={index}>
-            <TextField
-              type="time"
-              mono
-              label={index === 0 ? "Время" : "Ещё время"}
-              value={time}
-              onChange={(event) => changeTime(index, event.target.value)}
-            />
-            <button
-              type="button"
-              className="cv-iconbtn"
-              aria-label={`Удалить время ${index + 1}`}
-              disabled={values.times.length <= 1}
-              onClick={() => removeTime(index)}
-            >
-              <IconClose />
-            </button>
-          </div>
-        ))}
-        <Button size="s" variant="ghost" onClick={addTime}>
-          + Добавить время
-        </Button>
-        <p className="cv-field__hint">Каждое время сохраняется как отдельное напоминание</p>
-      </section>
-
-      <TextField
-        type="date"
-        mono
-        label={values.scheduleKind === "once" ? "Дата" : "Начать с"}
-        value={values.startDate}
-        onChange={(event) => changeStartDate(event.target.value)}
-      />
-
-      <h3 className="kb-group">Повторять</h3>
-      <SelectField label="Повтор" value={preset} onChange={(event) => choosePreset(event.target.value as ReminderPreset)}>
-        {presetOptions(values).map((option) => (
-          <option value={option.value} key={option.value}>
-            {option.label}
-          </option>
-        ))}
-      </SelectField>
-
-          {values.scheduleKind === "weekly" && (
-            <div className="weekdays" role="group" aria-label="Дни недели">
-              {weekdayOptions.map(({ day, label }) => {
-                const selected = values.weekdays.includes(day);
-                return (
-                  <button
-                    type="button"
-                    key={day}
-                    className="weekdays__day"
-                    aria-pressed={selected}
-                    onClick={() => toggleWeekday(day)}
-                  >
-                    {label}
-                  </button>
-                );
-              })}
-            </div>
-          )}
-
-      {values.scheduleKind !== "once" && (
-        <div className="reminder-form__interval">
-          <button
-            type="button"
-            className="rem-form__step"
-            aria-label="Уменьшить интервал"
-            disabled={Number(values.interval) <= MIN_INTERVAL}
-            onClick={() => stepInterval(-1)}
-          >
-            −
-          </button>
-          <TextField
-            type="number"
-            mono
-            min={MIN_INTERVAL}
-            max={MAX_INTERVAL}
-            label="Каждые"
-            value={values.interval}
-            onChange={(event) => changeInterval(event.target.value)}
-          />
-          <button type="button" className="rem-form__step" aria-label="Увеличить интервал" onClick={() => stepInterval(1)}>
-            +
-          </button>
-        </div>
-      )}
-
-      {custom && (
-        <section className="reminder-form__custom" aria-label="Своё расписание">
-          <SelectField
-            label="Единица"
-            value={values.scheduleKind}
-            onChange={(event) => update("scheduleKind", event.target.value as ReminderFormValues["scheduleKind"])}
-          >
-            {CUSTOM_UNITS.map((unit) => (
-              <option value={unit.value} key={unit.value}>
-                {unit.label}
-              </option>
-            ))}
-          </SelectField>
-          {values.scheduleKind === "monthly" && (
-            <>
-              <Segmented
-                label="День месяца"
-                value={values.monthMode}
-                options={MONTH_MODES}
-                onChange={changeMonthMode}
-              />
-              {values.monthMode === "days" ? (
-                <>
-                  <div className="month-days" role="group" aria-label="Сетка дней">
-                    {MONTH_DAYS.map((day) => {
-                      const selected = parseMonthDays(values.monthDays).days.includes(day);
-                      return (
-                        <button
-                          type="button"
-                          key={day}
-                          className="weekdays__day"
-                          aria-pressed={selected}
-                          aria-label={`День ${day}`}
-                          onClick={() => toggleMonthDay(day)}
-                        >
-                          {day}
-                        </button>
-                      );
-                    })}
-                  </div>
-                  <TextField
-                    label="Дни месяца"
-                    hint="Если в месяце нет такого дня, напоминание сработает в последний день месяца."
-                    mono
-                    inputMode="numeric"
-                    placeholder="Например: 19 или 1, 15, 30"
-                    value={values.monthDays}
-                    onChange={(event) => update("monthDays", event.target.value)}
-                  />
-                </>
-              ) : (
-                <div className="reminder-form__nth">
-                  <SelectField
-                    label="Какой по счёту"
-                    value={String(values.monthWeekPosition)}
-                    onChange={(event) => update("monthWeekPosition", Number(event.target.value))}
-                  >
-                    {positionOptions.map((option) => (
-                      <option value={String(option.value)} key={option.value}>
-                        {option.label}
-                      </option>
-                    ))}
-                  </SelectField>
-                  <SelectField
-                    label="День недели"
-                    value={String(values.monthWeekday)}
-                    onChange={(event) => update("monthWeekday", Number(event.target.value))}
-                  >
-                    {weekdayOptions.map(({ day, label }) => (
-                      <option value={String(day)} key={day}>
-                        {label}
-                      </option>
-                    ))}
-                  </SelectField>
-                </div>
-              )}
-            </>
-          )}
-
-        </section>
-      )}
-
-      {values.scheduleKind !== "once" && (
+    <Sheet
+      title={mode === "edit" ? "Изменить напоминание" : "Новое напоминание"}
+      onClose={onClose}
+      footer={
         <>
-          <SelectField
-            label="Окончание"
-            value={values.endKind}
-            onChange={(event) => {
-              setCustomMode(true);
-              update("endKind", event.target.value as ReminderFormValues["endKind"]);
-            }}
-          >
-            {END_KINDS.map((option) => (
-              <option value={option.value} key={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </SelectField>
-          {values.endKind === "until" && (
-            <TextField
-              type="date"
-              mono
-              label="Повторять до"
-              value={values.endDate}
-              onChange={(event) => update("endDate", event.target.value)}
-            />
+          {error && (
+            <Notice tone="error" title="Проверьте данные">
+              {error}
+            </Notice>
           )}
-          {values.endKind === "count" && (
-            <TextField
-              type="number"
-              mono
-              min={1}
-              max={10000}
-              label="Количество повторов"
-              value={values.endCount}
-              onChange={(event) => update("endCount", event.target.value)}
-            />
-          )}
+          <p className="rem-form__summary" data-testid="schedule-summary">
+            {summarizeForm(values, timezone)}
+          </p>
+          <Button type="submit" form={formId} variant="primary" big block loading={busy}>
+            Сохранить
+          </Button>
         </>
-      )}
+      }
+      deleteAction={
+        mode === "edit" && onDelete
+          ? { label: "Удалить напоминание", disabled: busy, onClick: () => void handleDelete() }
+          : undefined
+      }
+    >
+      {children}
+      <form id={formId} className="cv-form" onSubmit={handleSubmit} noValidate>
+        <div className="rem-form__what">
+          <TextAreaField
+            label="Что напомнить"
+            placeholder="Например: выпить таблетку"
+            rows={2}
+            maxLength={1500}
+            value={values.text}
+            onChange={(event) => update("text", event.target.value)}
+          />
+          <Kubi app="reminders" mood={values.text.trim() ? "wink" : "listen"} fill={values.text.trim() ? 0.6 : 0.2} size={104} />
+        </div>
 
-      <h3 className="kb-group">Напоминать, пока не отмечено</h3>
-      <TextField
-        type="number"
-        mono
-        min={1}
-        max={1440}
-        label="Повторять, минут"
-        hint="Бот повторяет сообщение с этим интервалом, пока не нажмёшь «Выполнено»."
-        value={values.repeatMinutes}
-        onChange={(event) => update("repeatMinutes", event.target.value)}
-      />
+        <h3 className="kb-group">Когда</h3>
+        <section className="rem-form__times" aria-label="Время напоминания">
+          {values.times.map((time, index) => (
+            <div className="rem-form__time" key={index}>
+              <TextField
+                type="time"
+                mono
+                label={index === 0 ? "Время" : "Ещё время"}
+                value={time}
+                onChange={(event) => changeTime(index, event.target.value)}
+              />
+              <button
+                type="button"
+                className="cv-iconbtn"
+                aria-label={`Удалить время ${index + 1}`}
+                disabled={values.times.length <= 1}
+                onClick={() => removeTime(index)}
+              >
+                <IconClose />
+              </button>
+            </div>
+          ))}
+          <AddButton onClick={addTime}>Добавить время</AddButton>
+          <p className="cv-field__hint">Каждое время сохраняется как отдельное напоминание</p>
+        </section>
 
-      <div className="switch-row">
-        <span aria-hidden="true">Включено</span>
-        <Switch aria-label="Включено" checked={values.enabled} onCheckedChange={(checked) => update("enabled", checked)} />
-      </div>
+        <TextField
+          type="date"
+          mono
+          label={values.scheduleKind === "once" ? "Дата" : "Начать с"}
+          value={values.startDate}
+          onChange={(event) => changeStartDate(event.target.value)}
+        />
 
-      {mode === "edit" && onDelete && (
-        <Button variant={deleteArmed ? "danger" : "ghost"} block disabled={busy} onClick={handleDelete}>
-          {deleteArmed ? "Подтвердить удаление" : "Удалить напоминание"}
-        </Button>
-      )}
+        <h3 className="kb-group">Повторять</h3>
+        <SelectField label="Повтор" value={preset} onChange={(event) => choosePreset(event.target.value as ReminderPreset)}>
+          {presetOptions(values).map((option) => (
+            <option value={option.value} key={option.value}>
+              {option.label}
+            </option>
+          ))}
+        </SelectField>
 
-      <div className="rem-form__foot">
-        {error && (
-          <Notice tone="error" title="Проверьте данные">
-            {error}
-          </Notice>
+        {values.scheduleKind === "weekly" && (
+          <Chips
+            multiple
+            columns={7}
+            label="Дни недели"
+            value={values.weekdays}
+            options={weekdayOptions.map(({ day, label }) => ({ value: day, label }))}
+            onChange={chooseWeekdays}
+          />
         )}
-        <p className="rem-form__summary" data-testid="schedule-summary">
-          {summarizeForm(values, timezone)}
-        </p>
-        <Button type="submit" variant="primary" block loading={busy}>
-          Сохранить
-        </Button>
-      </div>
-    </form>
+
+        {values.scheduleKind !== "once" && (
+          <Stepper
+            label="Каждые"
+            inputMode="numeric"
+            value={values.interval}
+            onStep={stepInterval}
+            onChange={changeInterval}
+            decrementDisabled={Number(values.interval) <= MIN_INTERVAL}
+            incrementDisabled={Number(values.interval) >= MAX_INTERVAL}
+            decrementLabel="Уменьшить интервал"
+            incrementLabel="Увеличить интервал"
+          />
+        )}
+
+        {custom && (
+          <section className="rem-form__custom" aria-label="Своё расписание">
+            <SelectField
+              label="Единица"
+              value={values.scheduleKind}
+              onChange={(event) => update("scheduleKind", event.target.value as ReminderFormValues["scheduleKind"])}
+            >
+              {CUSTOM_UNITS.map((unit) => (
+                <option value={unit.value} key={unit.value}>
+                  {unit.label}
+                </option>
+              ))}
+            </SelectField>
+            {values.scheduleKind === "monthly" && (
+              <>
+                <Segmented label="День месяца" value={values.monthMode} options={MONTH_MODES} onChange={changeMonthMode} />
+                {values.monthMode === "days" ? (
+                  <>
+                    <Chips
+                      multiple
+                      columns={7}
+                      label="Сетка дней"
+                      value={parseMonthDays(values.monthDays).days}
+                      options={MONTH_DAYS.map((day) => ({ value: day, label: day, ariaLabel: `День ${day}` }))}
+                      onChange={chooseMonthDays}
+                    />
+                    <TextField
+                      label="Дни месяца"
+                      hint="Если в месяце нет такого дня, напоминание сработает в последний день месяца."
+                      mono
+                      inputMode="numeric"
+                      placeholder="Например: 19 или 1, 15, 30"
+                      value={values.monthDays}
+                      onChange={(event) => update("monthDays", event.target.value)}
+                    />
+                  </>
+                ) : (
+                  <div className="rem-form__nth">
+                    <SelectField
+                      label="Какой по счёту"
+                      value={String(values.monthWeekPosition)}
+                      onChange={(event) => update("monthWeekPosition", Number(event.target.value))}
+                    >
+                      {positionOptions.map((option) => (
+                        <option value={String(option.value)} key={option.value}>
+                          {option.label}
+                        </option>
+                      ))}
+                    </SelectField>
+                    <SelectField
+                      label="День недели"
+                      value={String(values.monthWeekday)}
+                      onChange={(event) => update("monthWeekday", Number(event.target.value))}
+                    >
+                      {weekdayOptions.map(({ day, label }) => (
+                        <option value={String(day)} key={day}>
+                          {label}
+                        </option>
+                      ))}
+                    </SelectField>
+                  </div>
+                )}
+              </>
+            )}
+          </section>
+        )}
+
+        {values.scheduleKind !== "once" && (
+          <>
+            <SelectField
+              label="Окончание"
+              value={values.endKind}
+              onChange={(event) => {
+                setCustomMode(true);
+                update("endKind", event.target.value as ReminderFormValues["endKind"]);
+              }}
+            >
+              {END_KINDS.map((option) => (
+                <option value={option.value} key={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </SelectField>
+            {values.endKind === "until" && (
+              <TextField
+                type="date"
+                mono
+                label="Повторять до"
+                value={values.endDate}
+                onChange={(event) => update("endDate", event.target.value)}
+              />
+            )}
+            {values.endKind === "count" && (
+              <TextField
+                type="number"
+                mono
+                min={1}
+                max={10000}
+                label="Количество повторов"
+                value={values.endCount}
+                onChange={(event) => update("endCount", event.target.value)}
+              />
+            )}
+          </>
+        )}
+
+        <h3 className="kb-group">Напоминать, пока не отмечено</h3>
+        <TextField
+          type="number"
+          mono
+          min={1}
+          max={1440}
+          label="Повторять, минут"
+          hint="Бот повторяет сообщение с этим интервалом, пока не нажмёшь «Выполнено»."
+          value={values.repeatMinutes}
+          onChange={(event) => update("repeatMinutes", event.target.value)}
+        />
+
+        <ul className="kb-rows">
+          <li className="kb-row">
+            <span className="kb-row__main" aria-hidden="true">
+              <span className="kb-row__title">Включено</span>
+            </span>
+            <Switch aria-label="Включено" checked={values.enabled} onCheckedChange={(checked) => update("enabled", checked)} />
+          </li>
+        </ul>
+      </form>
+    </Sheet>
   );
 }

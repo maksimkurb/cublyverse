@@ -142,6 +142,8 @@ job не создаётся, и каталог можно наполнять в�
 долю ингредиентов с нутриентами. Строки, убранные из CSV, остаются в базе
 (на них могут ссылаться рецепты и запасы); команда лишь называет их число.
 Флаг `enabled` источника (`food source disable`) сид не сбрасывает.
+Единицы продуктов по умолчанию в уже заполненную базу приносит миграция
+00066 при старте сервера; `food seed` после этого берёт их из CSV.
 
 ### «Покушать»: первый импорт каталога
 
@@ -545,7 +547,11 @@ compose он указывает на `/data/matrix-crypto.db`, а `/data` — т
 - `telegram initData verification failed`, `resolve messenger binding failed` —
   проблемы входа;
 - ошибки `setMyCommands`/`setChatMenuButton` при старте — обычно неверный
-  токен или http-адрес.
+  токен или http-адрес;
+- `web client error` — падение WebApp в браузере: `user_id`, `kind`, `path`,
+  `message`, `stack`, `component_stack`, `user_agent`, `app_version` (имя файла
+  сборки). Искать так: `docker compose logs app | grep 'web client error'`.
+  Стек относится к минифицированной сборке: сверяйте `app_version`.
 
 **Пробы.**
 

@@ -205,7 +205,7 @@ func collectNeeds(ctx context.Context, q *db.Queries, row db.FoodPlanEntry, reci
 		}
 		n := out[l.IngredientID]
 		if n == nil {
-			n = &ingNeed{w: newWeights(l.PieceGrams, l.MlGrams, l.UnitGrams)}
+			n = &ingNeed{w: newWeights(l.PieceGrams, l.MlGrams, l.UnitGrams, l.SuggestUnit)}
 			out[l.IngredientID] = n
 		}
 		if l.Qty != nil {
@@ -249,10 +249,10 @@ func unitOf(l db.FoodRecipeHaveLinesRow) string {
 	return *l.Unit
 }
 
-// fromGrams expresses grams in unit, the reverse of weights.grams: mass and
+// fromGrams expresses grams in unit, the reverse of weights.stockGrams: mass and
 // volume directly (volume through the weight of a millilitre), a count unit
 // through the ingredient's own weight for it, the typical weight, or the
-// piece weight for bare counts.
+// piece weight; a bare count is the «шт» of «Дома».
 func (w weights) fromGrams(grams float64, unit string) (float64, bool) {
 	switch canonUnit(unit) {
 	case "g":
@@ -268,6 +268,11 @@ func (w weights) fromGrams(grams float64, unit string) (float64, bool) {
 			return ml / 1000, true
 		}
 		return ml, true
+	case "pcs":
+		if w.shop <= 0 {
+			return 0, false
+		}
+		return grams / w.shop, true
 	default:
 		per := w.unit[canonUnit(unit)]
 		if per <= 0 {
@@ -291,7 +296,10 @@ func needInUnit(n *ingNeed, rowUnit string) (float64, bool) {
 	if n == nil {
 		return 0, false
 	}
-	if n.qty != nil && canonUnit(n.unit) == canonUnit(rowUnit) {
+	// Three cloves are not three heads: a count is taken as it is only when a
+	// «шт» at home is the piece the recipe counts.
+	samePiece := canonUnit(rowUnit) != "pcs" || n.w.shop == n.w.piece
+	if n.qty != nil && canonUnit(n.unit) == canonUnit(rowUnit) && samePiece {
 		return *n.qty, true
 	}
 	g := n.grams

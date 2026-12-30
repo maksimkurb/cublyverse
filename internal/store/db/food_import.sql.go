@@ -700,6 +700,33 @@ func (q *Queries) FoodRecipeCountsBySource(ctx context.Context) ([]FoodRecipeCou
 	return items, nil
 }
 
+const foodRecomputeIngredientRecipeCounts = `-- name: FoodRecomputeIngredientRecipeCounts :execrows
+UPDATE food_ingredients i SET recipe_count = c.n
+FROM (
+    SELECT ing.id, coalesce(used.n, 0)::integer AS n
+    FROM food_ingredients ing
+    LEFT JOIN (
+        SELECT ri.ingredient_id, count(DISTINCT ri.recipe_id) AS n
+        FROM food_recipe_ingredients ri
+        JOIN food_recipes r ON r.id = ri.recipe_id
+        WHERE r.workspace_id IS NULL AND r.canonical_id IS NULL AND r.hidden_at IS NULL
+          AND ri.ingredient_id IS NOT NULL
+        GROUP BY ri.ingredient_id
+    ) used ON used.ingredient_id = ing.id
+) c
+WHERE i.id = c.id AND i.recipe_count <> c.n
+`
+
+// Restores food_ingredients.recipe_count, the number of distinct visible main
+// catalogue recipes per ingredient; only rows whose value changed are written.
+func (q *Queries) FoodRecomputeIngredientRecipeCounts(ctx context.Context) (int64, error) {
+	result, err := q.db.Exec(ctx, foodRecomputeIngredientRecipeCounts)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const foodResolvedUnmatched = `-- name: FoodResolvedUnmatched :many
 SELECT u.raw_norm, u.resolved_ingredient_id::uuid AS ingredient_id
 FROM food_ingredient_unmatched u

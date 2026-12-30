@@ -33,6 +33,7 @@ export function ColorPickSheet({
   useHostBackButton(onClose);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const loupeRef = useRef<HTMLCanvasElement>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
   const [value, setValue] = useState(initial);
   const [hasPhoto, setHasPhoto] = useState(false);
   const [point, setPoint] = useState<{ x: number; y: number; below: boolean } | null>(null);
@@ -104,13 +105,21 @@ export function ColorPickSheet({
   }
 
   return (
-    <Sheet title="Выбор цвета" onClose={onClose}>
+    <Sheet
+      title="Выбор цвета"
+      onClose={onClose}
+      footer={
+        <Button variant="primary" big block disabled={!hex} onClick={() => hex && onPick(hex)}>
+          {action}
+        </Button>
+      }
+    >
       <div className="cv-form">
         {error && <Notice tone="error">{error}</Notice>}
-        <label className="cv-btn cv-btn--outline cv-btn--block color-pick__file">
+        <Button block onClick={() => fileRef.current?.click()}>
           {hasPhoto ? "Другое фото" : "Взять цвет с фото"}
-          <input type="file" accept="image/*" onChange={(event) => void handleFile(event)} />
-        </label>
+        </Button>
+        <input ref={fileRef} type="file" accept="image/*" hidden onChange={(event) => void handleFile(event)} />
         <div className="color-pick__stage" hidden={!hasPhoto}>
           <canvas
             ref={canvasRef}
@@ -155,9 +164,6 @@ export function ColorPickSheet({
             aria-hidden="true"
           />
         </div>
-        <Button variant="primary" block disabled={!hex} onClick={() => hex && onPick(hex)}>
-          {action}
-        </Button>
       </div>
     </Sheet>
   );

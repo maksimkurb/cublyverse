@@ -3,7 +3,7 @@ import { useEffect, useId, useMemo, useState, type FormEvent } from "react";
 import type { CraftItem, CraftStockEntry } from "../../api/client";
 import { describeApiError } from "../../api/errors";
 import { useHost, useHostBackButton } from "../../host/HostContext";
-import { Button, Checkbox, Notice, SelectField, Sheet, TextAreaField, TextField } from "../../ui/controls";
+import { Button, Notice, SelectField, Sheet, Skeleton, TextAreaField, TextField } from "../../ui/controls";
 import { IconPipette } from "../../ui/icons";
 import { ColorPickSheet } from "./ColorPickSheet";
 import { QtyField } from "./QtyField";
@@ -17,7 +17,8 @@ import {
   useUpdateCraftItem,
   useUpdateCraftStockMeta,
 } from "./data";
-import { Swatch } from "./Swatch";
+import { CheckRow, ItemRow } from "./rows";
+import { SearchBar, useCraftSearch } from "./SearchBar";
 import { formatQty, unitDisplay, itemMeta, normalizeHex, swatchStyle } from "./format";
 
 /** Props of the stock edit dialog. */
@@ -27,10 +28,7 @@ export interface StockEditDialogProps {
   onClose: () => void;
 }
 
-/**
- * Exact-value edit of one stock row: quantity, location and notes. Removing the
- * row is the second tap of the danger button.
- */
+/** Exact-value edit of one stock row: quantity, location and notes. */
 export function StockEditDialog({ workspaceId, entry, onClose }: StockEditDialogProps) {
   useHostBackButton(onClose);
   const host = useHost();
@@ -41,9 +39,10 @@ export function StockEditDialog({ workspaceId, entry, onClose }: StockEditDialog
   const [qty, setQtyValue] = useState(formatQty(entry.qty).replace(/\s/g, ""));
   const [location, setLocation] = useState(entry.location);
   const [notes, setNotes] = useState(entry.notes);
-  const [armed, setArmed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const formId = useId();
+  const about = [itemMeta(entry.item), entry.item.category_name].filter(Boolean).join(" · ");
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -75,9 +74,7 @@ export function StockEditDialog({ workspaceId, entry, onClose }: StockEditDialog
   }
 
   async function handleRemove() {
-    if (!armed) {
-      host.haptic("selection");
-      setArmed(true);
+    if (!(await host.showConfirm(`Убрать «${entry.item.name}» со склада? Остаток, место и заметки удалятся.`))) {
       return;
     }
     setBusy(true);
@@ -89,28 +86,31 @@ export function StockEditDialog({ workspaceId, entry, onClose }: StockEditDialog
       setError(describeApiError(cause));
       host.haptic("error");
     } finally {
-      setArmed(false);
       setBusy(false);
     }
   }
 
   return (
-    <Sheet title={`Остаток: ${entry.item.name}`} onClose={onClose}>
-      <form className="cv-form" onSubmit={handleSubmit} noValidate>
+    <Sheet
+      title={entry.item.name}
+      onClose={onClose}
+      footer={
+        <Button type="submit" form={formId} variant="primary" big block loading={busy}>
+          Сохранить
+        </Button>
+      }
+      deleteAction={{ label: "Убрать со склада", onClick: () => void handleRemove(), disabled: busy }}
+    >
+      <form id={formId} className="cv-form" onSubmit={handleSubmit} noValidate>
         {error && (
           <Notice tone="error" title="Проверьте данные">
             {error}
           </Notice>
         )}
-        <QtyField label={`Количество, ${unitDisplay(entry.item.unit)}`} unit={entry.item.unit} value={qty} onChange={setQtyValue} />
+        {about && <p className="cv-field__hint">{about}</p>}
+        <QtyField label="Количество" unit={entry.item.unit} value={qty} onChange={setQtyValue} />
         <TextField label="Где хранится" placeholder="Например: Ящик 2" value={location} onChange={(event) => setLocation(event.target.value)} />
         <TextAreaField label="Заметки" value={notes} onChange={(event) => setNotes(event.target.value)} />
-        <Button type="submit" variant="primary" block loading={busy}>
-          Сохранить
-        </Button>
-        <Button variant="danger" block loading={busy} onClick={() => void handleRemove()}>
-          {armed ? "Подтвердить удаление со склада" : "Убрать со склада"}
-        </Button>
       </form>
     </Sheet>
   );
@@ -156,6 +156,7 @@ export function CraftItemDialog({ workspaceId, item, onClose, onSaved }: CraftIt
   const [busy, setBusy] = useState(false);
   const [picking, setPicking] = useState(false);
   const manufacturersListId = useId();
+  const formId = useId();
 
   const categories = useMemo(() => reference.data?.categories ?? [], [reference.data]);
   const units = reference.data?.units ?? [];
@@ -265,8 +266,16 @@ export function CraftItemDialog({ workspaceId, item, onClose, onSaved }: CraftIt
   }
 
   return (
-    <Sheet title={item ? "Изменить позицию" : "Новая позиция"} onClose={onClose}>
-      <form className="cv-form" onSubmit={handleSubmit} noValidate>
+    <Sheet
+      title={item ? "Изменить позицию" : "Новая позиция"}
+      onClose={onClose}
+      footer={
+        <Button type="submit" form={formId} variant="primary" big block loading={busy} disabled={categories.length === 0}>
+          {item ? "Сохранить" : "Создать позицию"}
+        </Button>
+      }
+    >
+      <form id={formId} className="cv-form" onSubmit={handleSubmit} noValidate>
         {error && (
           <Notice tone="error" title="Проверьте данные">
             {error}
@@ -293,7 +302,7 @@ export function CraftItemDialog({ workspaceId, item, onClose, onSaved }: CraftIt
         <div className="craft-color">
           <TextField label="Цвет" placeholder="#RRGGBB, необязательно" mono value={colorHex} onChange={(event) => setColorHex(event.target.value)} />
           <span className="craft-swatch craft-swatch--large" style={swatchStyle({ color_hex: normalizeHex(colorHex) ?? "" })} aria-hidden="true" />
-          <button type="button" className="cv-iconbtn craft-search__color" aria-label="Взять цвет с фото" title="Взять цвет с фото" onClick={() => setPicking(true)}>
+          <button type="button" className="cv-iconbtn" aria-label="Взять цвет с фото" title="Взять цвет с фото" onClick={() => setPicking(true)}>
             <IconPipette />
           </button>
         </div>
@@ -322,10 +331,9 @@ export function CraftItemDialog({ workspaceId, item, onClose, onSaved }: CraftIt
           const key = field.key ?? "";
           if (field.type === "bool") {
             return (
-              <label className="scopes__item" key={key}>
-                <Checkbox checked={attrs[key] === true} onCheckedChange={(checked) => setAttr(key, checked)} />
-                <span className="scopes__label">{field.label}</span>
-              </label>
+              <ul className="kb-rows" key={key}>
+                <CheckRow label={field.label} checked={attrs[key] === true} onCheckedChange={(checked) => setAttr(key, checked)} />
+              </ul>
             );
           }
           if (field.type === "select") {
@@ -350,9 +358,6 @@ export function CraftItemDialog({ workspaceId, item, onClose, onSaved }: CraftIt
             />
           );
         })}
-        <Button type="submit" variant="primary" block loading={busy} disabled={categories.length === 0}>
-          {item ? "Сохранить" : "Создать позицию"}
-        </Button>
       </form>
     </Sheet>
   );
@@ -372,8 +377,8 @@ export interface LinkCraftItemDialogProps {
 export function LinkCraftItemDialog({ workspaceId, item, onClose }: LinkCraftItemDialogProps) {
   useHostBackButton(onClose);
   const host = useHost();
-  const [search, setSearch] = useState("");
-  const query = useCraftCatalog(workspaceId, { q: search, category: item.category, limit: 20 });
+  const search = useCraftSearch();
+  const query = useCraftCatalog(workspaceId, { q: search.q, color: search.color, category: item.category, limit: 20 });
   const link = useLinkCraftItem();
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -409,34 +414,23 @@ export function LinkCraftItemDialog({ workspaceId, item, onClose }: LinkCraftIte
             {error}
           </Notice>
         )}
-        <TextField label="Поиск в каталоге" placeholder="Название или артикул" value={search} onChange={(event) => setSearch(event.target.value)} />
-        {query.isPending && (
-          <p className="page__state" role="status">
-            Поиск…
-          </p>
-        )}
+        <SearchBar search={search} label="Поиск в каталоге" />
+        {query.isPending && <Skeleton rows={3} />}
         {query.isSuccess && candidates.length === 0 && <p className="page__state">Подходящих позиций нет.</p>}
         {candidates.length > 0 && (
-          <ul className="card-list">
+          <ul className="kb-rows kb-rows--picture">
             {candidates.map((candidate) => (
-              <li className="card craft-row" key={candidate.id}>
-                <Swatch item={candidate} />
-                <div className="craft-row__text">
-                  <span className="craft-row__title">{candidate.name}</span>
-                  <span className="craft-row__meta">
-                    {[itemMeta(candidate), `${formatQty(candidate.stock_qty)} ${unitDisplay(candidate.unit)}`].filter(Boolean).join(" · ")}
-                  </span>
-                </div>
-                <Button
-                  size="s"
-                  variant="solid"
-                  aria-label={`Связать: ${candidate.name}`}
-                  loading={busy === candidate.id}
-                  onClick={() => void handleLink(candidate)}
-                >
-                  Связать
-                </Button>
-              </li>
+              <ItemRow
+                key={candidate.id}
+                item={candidate}
+                sub={[itemMeta(candidate), `есть ${formatQty(candidate.stock_qty)} ${unitDisplay(candidate.unit)}`].filter(Boolean).join(" · ")}
+                // Linking removes the private entry, so it takes its own button.
+                tail={
+                  <Button aria-label={`Связать: ${candidate.name}`} loading={busy === candidate.id} onClick={() => void handleLink(candidate)}>
+                    Связать
+                  </Button>
+                }
+              />
             ))}
           </ul>
         )}

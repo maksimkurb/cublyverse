@@ -40,18 +40,18 @@ describe("ConnectionsSection", () => {
     expect(screen.queryByText("Подключённые приложения")).not.toBeInTheDocument();
   });
 
-  it("lists connections and disconnects with a second tap", async () => {
+  it("lists connections, opens the rights and disconnects after a confirmation", async () => {
     const mutateAsync = vi.fn().mockResolvedValue(undefined);
     revokeMock.mockReturnValue({ mutateAsync } as unknown as ReturnType<typeof useRevokeConnection>);
     queryMock.mockReturnValue(queryResult({ data: [makeConnection()] }));
-    renderWithHost(<ConnectionsSection />, makeFakeHost());
+    const host = makeFakeHost();
+    vi.spyOn(host, "showConfirm").mockResolvedValue(true);
+    renderWithHost(<ConnectionsSection />, host);
 
-    expect(screen.getByText("Claude")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /^Claude/ }));
     expect(screen.getByText("craft:write")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Отключить" }));
-    expect(mutateAsync).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "Подтвердить отключение" }));
+    fireEvent.click(screen.getByRole("button", { name: "Отключить приложение" }));
     await waitFor(() =>
       expect(mutateAsync).toHaveBeenCalledWith({
         params: { path: { id: "33333333-3333-4333-8333-333333333333" } },

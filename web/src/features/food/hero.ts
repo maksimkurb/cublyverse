@@ -9,7 +9,7 @@ import type {
 import type { KubiMood } from "../../ui/kubi/Kubi";
 import { plural } from "../../ui/plural";
 import { expiryLabel } from "./lists";
-import { formatNum, formatQtyTimes, MEAL_ORDER } from "./week";
+import { formatNum, formatAmount, MEAL_ORDER } from "./week";
 
 /*
  * The one main thing of each food screen, as pure functions of the data the
@@ -191,7 +191,7 @@ export function pickPantryHero(items: ReadonlyArray<FoodPantryItem>): PantryHero
   const item = expired[0] ?? soon[0] ?? null;
   if (item) {
     const when = item.expires_on ? expiryLabel(item.expires_on) : "";
-    const amount = item.qty === null ? "" : `, ${formatQtyTimes(item.qty, item.unit)}`;
+    const amount = item.qty === null ? "" : `, ${formatAmount(item.qty, item.unit)}`;
     const others = expired.length + soon.length - 1;
     return {
       item,

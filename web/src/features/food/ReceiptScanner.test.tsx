@@ -64,7 +64,7 @@ describe("ReceiptScanner", () => {
     expect(screen.getByText(/в чеке: Картофель молодой 1 кг/)).toBeInTheDocument();
     expect(screen.getByText(/Пропущено позиций: 2/)).toBeInTheDocument();
 
-    fireEvent.change(screen.getByLabelText("Количество"), { target: { value: "2" } });
+    fireEvent.change(screen.getByLabelText("Количество: Картофель"), { target: { value: "2" } });
     fireEvent.click(screen.getByRole("button", { name: /Добавить в «Дома» \(1\)/ }));
 
     await waitFor(() => expect(apply).toHaveBeenCalledTimes(1));

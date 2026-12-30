@@ -423,14 +423,19 @@ describe("voice dialog WebSocket events", () => {
     expect(turn.proposals).toHaveLength(1);
   });
 
-  it("drops a resolved proposal and records accept errors", () => {
+  it("keeps an answered proposal, drops a replaced one and records accept errors", () => {
     const proposal = { id: "p1", ops: [] } as never;
     const resolved = run([
       { type: "CUSTOM", name: "proposal", value: proposal },
       { type: "CUSTOM", name: "proposal_resolved", value: { proposal_id: "p1", status: "applied" } },
     ]);
-    expect(resolved.live?.proposals ?? []).toHaveLength(0);
+    expect(resolved.live?.proposals.map((p) => p.status)).toEqual(["applied"]);
     expect(resolved.resolvedProposalIds).toContain("p1");
+    const replaced = run([
+      { type: "CUSTOM", name: "proposal", value: proposal },
+      { type: "CUSTOM", name: "proposal_resolved", value: { proposal_id: "p1", status: "superseded" } },
+    ]);
+    expect(replaced.live?.proposals ?? []).toHaveLength(0);
     const failed = run([
       { type: "CUSTOM", name: "proposal_error", value: { proposal_id: "p1", code: "invalid", message: "Битый запрос" } },
     ]);

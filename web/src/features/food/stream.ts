@@ -144,7 +144,7 @@ function queryInit(queryKey: readonly unknown[]): FoodQueryInit | null {
 }
 
 /** True for a GET query of one path, space and (when given) week. */
-function foodQueryPredicate(path: string, spaceId: string, week: string | null, exact: boolean) {
+export function foodQueryPredicate(path: string, spaceId: string, week: string | null, exact: boolean) {
   return (query: { queryKey: readonly unknown[] }): boolean => {
     const queryKey = query.queryKey;
     if (queryKey[0] !== "get" || typeof queryKey[1] !== "string") {

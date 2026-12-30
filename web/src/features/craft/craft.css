@@ -1,170 +1,184 @@
-/* Warehouse: the sheet holds plain rows; older card lists lose their frames. */
+/* Warehouse: what only this section has — the photo or colour of a material,
+ * the colour search and the eyedropper. Rows, buttons and sheets are shared. */
 
-.craft-sheet__body {
+/* Where the hero button scrolls to. */
+.craft-anchor {
   scroll-margin-top: calc(56px + var(--safe-top));
 }
 
-.craft-sheet .page__section {
-  gap: 0;
-  margin-top: 4px;
+/* ---------- Photo or colour of a material ---------- */
+
+/* Photos, colours and rings of materials are 44px and stand at the gutter. */
+.kb-rows--picture .kb-row:has(> .kb-row__lead > :is(.craft-swatch, .kb-ring)) { /* design-ok: the column is as wide as the photo */
+  --kb-lead: 44px;
 }
 
-.craft-sheet .page__section > :not(.kb-rows, .card-list) {
-  margin-left: 20px;
-  margin-right: 20px;
+.kb-rows--picture .kb-row__lead > .kb-ring { /* design-ok: the ring is as big as the photos beside it */
+  width: 44px; /* design-ok: as big as the photos */
+  height: 44px; /* design-ok: as big as the photos */
 }
 
-.craft-sheet .cv-add {
-  margin-top: calc(var(--sheet-top) - 4px); /* less the margin of the section */
-  margin-bottom: 10px;
-}
-
-.craft-sheet .craft-filters {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  padding: 6px 0;
-}
-
-.craft-sheet .craft-filters > * {
-  flex: 1 1 140px;
-  min-width: 0;
-}
-
-.craft-sheet .craft-filters > .craft-search {
-  flex-basis: 100%;
-}
-
-.craft-sheet .craft-toolbar {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.craft-sheet .craft-toolbar > .cv-field {
-  flex: 1;
-  min-width: 0;
-}
-
-.craft-sheet .craft-toolbar .cv-input {
-  min-height: 44px;
-  border-radius: 14px;
-  font-size: 16px;
-}
-
-.craft-sheet .cv-iconbtn {
+/* `:where` keeps the box weak, so a row may size it. */
+:where(.craft-swatch) {
   flex: none;
   width: 44px;
   height: 44px;
-  border: 0;
-  border-radius: 14px;
-  background: none;
+  overflow: hidden;
+  padding: 0;
+  border: 1px solid var(--kb-line);
+  border-radius: var(--r-m);
+  background: var(--track);
 }
 
-.craft-sheet .cv-iconbtn[aria-expanded="true"] {
-  background: var(--kb-soft);
-  color: var(--kb-at);
-}
-
-.craft-sheet .switch-row {
-  min-height: 44px;
-}
-
-/* Rows of the other tabs: hairlines instead of cards. */
-.craft-sheet .card-list {
-  gap: 0;
-}
-
-.craft-sheet .card {
-  border: 0;
-  border-bottom: 1px solid var(--kb-line);
-  border-radius: 0;
-  background: none;
-  box-shadow: none;
-  margin: 0 20px;
-  padding-left: 0;
-  padding-right: 0;
-}
-
-.craft-sheet li:last-child > .card,
-.craft-sheet li.card:last-child {
-  border-bottom: 0;
-}
-
-.craft-sheet .cv-btn {
-  min-height: 44px;
-}
-
-/* The object at the left is a 44px cube or photo. */
-.craft-sheet .craft-swatch {
-  width: 44px;
-  height: 44px;
-  border-radius: 12px;
-}
-
-.stock-row {
-  grid-template-columns: 48px minmax(0, 1fr);
-}
-
-.stock-row__main {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  cursor: pointer;
-}
-
-.stock-row__text {
+.craft-swatch--photo img {
   display: block;
-  flex: 1;
-  min-width: 0;
+  width: 100%;
+  height: 100%;
+  /* The lower left of PRECIOSA photos is where the beads lie densest. */
+  object-fit: cover;
+  object-position: 15% 85%;
+  transform: scale(2);
+  transform-origin: 20% 80%;
 }
 
-.stock-row__notes {
-  font-style: italic;
+button.craft-swatch--photo {
+  border: 0;
+  cursor: zoom-in;
 }
 
-.stock-row__qty--none {
+.craft-swatch--unknown {
+  background: repeating-linear-gradient(45deg, var(--track) 0 4px, transparent 4px 8px);
+}
+
+.craft-photo {
+  width: 100%;
+  height: auto;
+  border-radius: var(--r-m);
+}
+
+/* ---------- Words with a colour ---------- */
+
+.craft-none {
   color: var(--kb-bad);
 }
 
-.stock-row__qty--low {
-  color: var(--kb-warn);
-}
-
-.stock-row__low {
-  font-size: 14px;
-  font-weight: 500;
-}
-
-.craft-sheet .craft-row__title,
-.craft-sheet .wish-card__title {
-  font-size: 17px;
-  font-weight: 500;
-}
-
-.craft-sheet .craft-row__meta,
-.craft-sheet .wish-card__meta,
-.craft-sheet .wish-card__note,
-.craft-sheet .craft-qty,
-.craft-sheet .craft-row__notes {
-  font-family: var(--font-text);
-  font-size: 14px;
-}
-
-.craft-sheet .badge {
-  font-family: var(--font-text);
-  font-size: 12px;
-}
-
-.project-card__short {
+.craft-short {
   color: var(--kb-warn);
   font-weight: 600;
 }
 
-.craft-sheet .project-card__open {
-  padding: 12px 0;
+/* A shop link reads as a link. */
+.craft-link {
+  color: var(--kb-at);
 }
 
-.project-detail {
-  scroll-margin-top: calc(56px + var(--safe-top));
+.craft-notes {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+/* A group of fields inside a form: one extra field, a new link. */
+.craft-extra {
+  margin: 0;
+  padding: var(--sp-3);
+  border: 1px solid var(--kb-line);
+  border-radius: var(--r-m);
+}
+
+.qty-field {
+  display: grid;
+  gap: var(--sp-2);
+}
+
+/* ---------- Colour ---------- */
+
+.craft-color {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--sp-2);
+}
+
+.craft-color .cv-field {
+  flex: 1;
+}
+
+.craft-search__active {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  color: var(--kb-muted);
+  font-size: var(--fs-s);
+}
+
+.kb-sheet > .craft-search__active {
+  padding-inline: var(--sheet-side);
+}
+
+.craft-search__active > span:nth-child(2) {
+  flex: 1;
+}
+
+.craft-search__hex {
+  font-family: var(--font-mono);
+}
+
+.craft-colordot {
+  display: inline-block;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border: 1px solid var(--kb-line);
+  border-radius: 50%;
+}
+
+/* Inline: it shares the one caption of a row. */
+.craft-colortag {
+  font-variant-numeric: tabular-nums;
+}
+
+.craft-colortag .craft-colordot {
+  width: 12px;
+  height: 12px;
+  margin-right: var(--sp-1);
+}
+
+.color-pick__stage {
+  position: relative;
+  display: flex;
+  justify-content: center;
+}
+
+.color-pick__stage[hidden],
+.color-pick__loupe[hidden] {
+  display: none;
+}
+
+/* Dragging over the photo picks a colour instead of scrolling the sheet. */
+.color-pick__photo {
+  max-width: 100%;
+  max-height: 55vh;
+  border-radius: var(--r-m);
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.color-pick__loupe {
+  position: absolute;
+  z-index: 1;
+  border: 6px solid var(--track);
+  border-radius: 50%;
+  box-sizing: content-box;
+  margin-left: -62px; /* design-ok: half of the loupe and its border */
+  pointer-events: none;
+  box-shadow: 0 4px 16px rgb(0 0 0 / 45%); /* design-ok: the loupe floats over any photo */
+}
+
+.color-pick__palette {
+  width: var(--h-control);
+  height: var(--h-control);
+  flex: none;
+  padding: var(--sp-1);
+  border: 1px solid var(--kb-field-line);
+  border-radius: var(--r-m);
+  background: var(--track);
 }

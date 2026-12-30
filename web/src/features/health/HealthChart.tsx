@@ -522,7 +522,7 @@ export function HealthChart({
       <div className="health-chart__tip">
         <p>{picked ? <Picked metric={metric} point={picked} bucket={bucket} /> : hint(history, bucket, wide)}</p>
         {view.end < limits.max && (
-          <Button size="s" onClick={() => show({ start: limits.max - (view.end - view.start), end: limits.max })}>
+          <Button onClick={() => show({ start: limits.max - (view.end - view.start), end: limits.max })}>
             К сегодня
           </Button>
         )}
@@ -549,17 +549,17 @@ export function HealthChart({
         />
         {wide && (
           <div className="health-chart__buttons">
-            <Button size="s" aria-label="Раньше" disabled={view.start <= limits.min} onClick={() => pan(-0.8)}>
-              ‹
+            <Button aria-label="Раньше" disabled={view.start <= limits.min} onClick={() => pan(-0.8)}>
+              <span className="health-chart__glyph">‹</span>
             </Button>
-            <Button size="s" aria-label="Позже" disabled={view.end >= limits.max} onClick={() => pan(0.8)}>
-              ›
+            <Button aria-label="Позже" disabled={view.end >= limits.max} onClick={() => pan(0.8)}>
+              <span className="health-chart__glyph">›</span>
             </Button>
-            <Button size="s" aria-label="Больший период" disabled={view.end - view.start >= limits.max - limits.min} onClick={() => zoom(1 / 0.6)}>
-              −
+            <Button aria-label="Больший период" disabled={view.end - view.start >= limits.max - limits.min} onClick={() => zoom(1 / 0.6)}>
+              <span className="health-chart__glyph">−</span>
             </Button>
-            <Button size="s" aria-label="Меньший период" onClick={() => zoom(0.6)}>
-              +
+            <Button aria-label="Меньший период" onClick={() => zoom(0.6)}>
+              <span className="health-chart__glyph">+</span>
             </Button>
           </div>
         )}

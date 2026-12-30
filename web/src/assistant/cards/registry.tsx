@@ -1,17 +1,18 @@
 // Tool name → ready card. The chat registers one renderer per name; while the
 // call runs, when the call failed, when the result cannot be read, or when a
-// card cannot be built from it, the renderer shows the plain text step. A read
+// card cannot read its shape, the renderer shows the plain text step. A read
 // tool keeps the step in place; its card comes under the finished answer
 // (`OutcomeCards`, rules in ../cardRules).
 
-import { Component, type ComponentType, type ReactNode } from "react";
+import type { ComponentType } from "react";
 import { useAuiState, type ToolCallMessagePartComponent, type ToolCallMessagePartProps } from "@assistant-ui/react";
 
 import { outcomeCards, READ_TOOL_AREAS } from "../cardRules";
 
+import { CardBoundary } from "./CardBoundary";
 import { ProjectCard, ProjectList, StockChange, StockCheck, ItemList, WishAdded, WishList } from "./craftCards";
 import { isRec, toolResult, type Rec } from "./shapes";
-import { UnreadableResult, type ToolCardProps } from "./env";
+import type { ToolCardProps } from "./env";
 import { PantryList, PantryUpdate, PlanWeek, RecipeCard, RecipeList, ShoppingList } from "./foodCards";
 import { ProfileToken } from "./profileCards";
 import { ActionDone, ReminderCard, ReminderList } from "./reminderCards";
@@ -46,25 +47,6 @@ export const TOOL_CARDS: Readonly<Record<string, ComponentType<ToolCardProps>>> 
   profile_token_create: ProfileToken,
 };
 
-/** A card that throws on odd data must not take the chat down: it falls back to the text step. */
-class CardBoundary extends Component<{ fallback: ReactNode; children: ReactNode }, { failed: boolean }> {
-  state = { failed: false };
-
-  static getDerivedStateFromError() {
-    return { failed: true };
-  }
-
-  componentDidCatch(error: unknown) {
-    if (!(error instanceof UnreadableResult)) {
-      console.error("assistant card", error);
-    }
-  }
-
-  render() {
-    return this.state.failed ? this.props.fallback : this.props.children;
-  }
-}
-
 /** Arguments of the call as an object (they are `{}` while empty). */
 function argsOf(args: unknown): Rec {
   return isRec(args) ? args : {};
@@ -82,7 +64,7 @@ export function makeCardRenderer(Card: ComponentType<ToolCardProps>, Fallback: T
       return step;
     }
     return (
-      <CardBoundary fallback={step}>
+      <CardBoundary unreadable={step}>
         <Card toolName={props.toolName} args={argsOf(props.args)} data={data} />
       </CardBoundary>
     );
@@ -111,7 +93,7 @@ export function OutcomeCards() {
       return null;
     }
     return (
-      <CardBoundary key={id} fallback={null}>
+      <CardBoundary key={id}>
         <Card toolName={part.toolName} args={argsOf(part.args)} data={data} />
       </CardBoundary>
     );

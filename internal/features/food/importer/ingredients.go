@@ -92,6 +92,8 @@ type dictEntry struct {
 	unitGrams map[string]float64
 	// forms are the trigrams of the name and of every synonym.
 	forms []trigrams
+	// names are the same forms as text, for the typo search.
+	names []string
 }
 
 // pieceWeight is the weight of one count unit of the ingredient: its own weight
@@ -159,6 +161,7 @@ func NewMatcher(ingredients []db.FoodIngredientDictionaryRow, resolved []db.Food
 			m.exact[norm] = i
 		}
 		m.entries[i].forms = append(m.entries[i].forms, newTrigrams(norm))
+		m.entries[i].names = append(m.entries[i].names, norm)
 	}
 	for i, in := range ingredients {
 		add(NormalizeName(in.Name), i)

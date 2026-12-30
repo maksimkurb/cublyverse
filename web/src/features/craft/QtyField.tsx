@@ -1,8 +1,9 @@
-import { Button, TextField } from "../../ui/controls";
+import { Chips, Stepper } from "../../ui/controls";
 import { stepQty, unitDisplay } from "./format";
 
 /** The weights beads are usually bought and used by. */
 const GRAM_STEPS = [-50, -10, -5, 5, 10, 50];
+const GRAM_OPTIONS = GRAM_STEPS.map((delta) => ({ value: delta, label: delta > 0 ? `+${delta}` : `−${-delta}` }));
 
 /**
  * A quantity with − and + beside it; grams also get buttons for the usual
@@ -24,23 +25,20 @@ export function QtyField({
   const step = (delta: number) => onChange(stepQty(value, delta));
   return (
     <div className="qty-field">
-      <div className="qty-field__row">
-        <button type="button" className="cv-iconbtn qty-field__step" aria-label="Уменьшить на 1" disabled={disabled} onClick={() => step(-1)}>
-          −
-        </button>
-        <TextField label={label} inputMode="decimal" mono disabled={disabled} value={value} onChange={(event) => onChange(event.target.value)} />
-        <button type="button" className="cv-iconbtn qty-field__step" aria-label="Увеличить на 1" disabled={disabled} onClick={() => step(1)}>
-          +
-        </button>
-      </div>
+      <Stepper
+        label={label}
+        value={value}
+        disabled={disabled}
+        decrementLabel="Уменьшить на 1"
+        incrementLabel="Увеличить на 1"
+        unit={unit}
+        units={[{ value: unit, label: unitDisplay(unit) }]}
+        step={1}
+        onChange={onChange}
+        onUnitChange={() => {}}
+      />
       {unitDisplay(unit) === "г" && (
-        <div className="qty-field__chips" role="group" aria-label="Изменить на несколько граммов">
-          {GRAM_STEPS.map((delta) => (
-            <Button key={delta} size="s" disabled={disabled} onClick={() => step(delta)}>
-              {delta > 0 ? `+${delta}` : `−${-delta}`}
-            </Button>
-          ))}
-        </div>
+        <Chips label="Изменить на несколько граммов" columns={GRAM_OPTIONS.length} options={GRAM_OPTIONS} disabled={disabled} onChange={step} />
       )}
     </div>
   );

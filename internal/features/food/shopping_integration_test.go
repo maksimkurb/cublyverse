@@ -154,8 +154,8 @@ func TestShoppingPantryAndStaples(t *testing.T) {
 		t.Fatal(err)
 	}
 	salt := shoppingQty(t, list.Lines, "ing:"+f.ids["соль"])
-	if salt == nil || salt.Have != "have" {
-		t.Errorf("salt = %+v, want listed and annotated have (staple present)", salt)
+	if salt == nil || salt.Have != "none" {
+		t.Errorf("salt = %+v, want listed and not claimed to be at home", salt)
 	}
 	milk := shoppingQty(t, list.Lines, "ing:"+f.ids["молоко"])
 	if milk == nil || milk.Qty == nil || *milk.Qty != 500 || milk.Have != "none" {
@@ -597,5 +597,48 @@ func TestShoppingRecipesMergeEggSubproducts(t *testing.T) {
 	// 3 eggs weigh 3 × the 55 g piece weight; the list sums in grams.
 	if egg == nil || egg.Qty == nil || *egg.Qty != 165 || egg.Unit != "g" {
 		t.Fatalf("egg line = %+v, want 165 g (3 eggs: 2 yolks + 1 whole)", egg)
+	}
+}
+
+func TestShoppingRename(t *testing.T) {
+	f := newShoppingFixture(t)
+	ctx := context.Background()
+	add := func(name string, qty float64) {
+		t.Helper()
+		if _, err := f.svc.CreateShoppingManualLines(ctx, f.user, f.space, []food.ShoppingManualInput{{Name: name, Qty: f64(qty), Unit: "pcs"}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	list := func() []food.ShoppingLine {
+		t.Helper()
+		l, err := f.svc.ShoppingList(ctx, f.user, f.space, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return l.Lines
+	}
+	add("тарталетка", 2)
+	old := list()[0].ProductKey
+	if _, err := f.svc.SetShoppingOverride(ctx, f.user, f.space, old, "", f64(5), nil, false); err != nil {
+		t.Fatal(err)
+	}
+
+	key, err := f.svc.RenameShoppingLine(ctx, f.user, f.space, old, "корзиночка")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := list()
+	if len(got) != 1 || got[0].ProductKey != key || got[0].Name != "корзиночка" || !got[0].Edited {
+		t.Fatalf("after rename = %+v, want one edited row under the new name", got)
+	}
+
+	// Renaming onto a product already listed merges the rows without the edit.
+	add("морковь", 1)
+	if _, err := f.svc.RenameShoppingLine(ctx, f.user, f.space, key, "морковь"); err != nil {
+		t.Fatal(err)
+	}
+	got = list()
+	if len(got) != 1 || got[0].Edited || len(got[0].Manual) != 2 {
+		t.Fatalf("after merge = %+v, want one row of two parts", got)
 	}
 }

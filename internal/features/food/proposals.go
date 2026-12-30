@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/maksimkurb/cublyverse/internal/features/food/shopping"
+	"github.com/maksimkurb/cublyverse/internal/features/food/units"
 	"github.com/maksimkurb/cublyverse/internal/store"
 	"github.com/maksimkurb/cublyverse/internal/store/db"
 	"github.com/maksimkurb/cublyverse/internal/workspace"
@@ -119,6 +120,16 @@ type Proposal struct {
 	ApplyUntil     time.Time
 	PurgeAt        time.Time
 	UpdatedAt      time.Time
+
+	// CanUndo tells the caller that UndoProposal would put something back.
+	CanUndo bool
+	// UndoRestored counts the changes undone so far; UndoSkipped names the
+	// rows left alone because they were changed after the apply.
+	UndoRestored int
+	UndoSkipped  []string
+
+	sharedUndo, personalUndo int
+	skippedPersonal          []string
 }
 
 // ProposalInput creates a proposal (voice/MCP adapters and tests).
@@ -185,7 +196,37 @@ func proposalRowToAPI(row db.FoodProposal, authorName string) (Proposal, error) 
 			out.Error = &perr
 		}
 	}
+	if err := out.setUndo(row); err != nil {
+		return Proposal{}, err
+	}
 	return out, nil
+}
+
+// setUndo reads what of the apply is still to be put back and what was.
+func (p *Proposal) setUndo(row db.FoodProposal) error {
+	p.UndoSkipped = []string{}
+	if row.Undo != nil {
+		var rec proposalUndo
+		if err := json.Unmarshal(row.Undo, &rec); err != nil {
+			return fmt.Errorf("decode proposal undo: %w", err)
+		}
+		if row.Status == "applied" {
+			p.sharedUndo = len(rec.Shared)
+		}
+		if row.PersonalStatus == "applied" {
+			p.personalUndo = len(rec.Personal)
+		}
+	}
+	if row.UndoResult != nil {
+		var result undoResult
+		if err := json.Unmarshal(row.UndoResult, &result); err != nil {
+			return fmt.Errorf("decode undo result: %w", err)
+		}
+		p.UndoRestored = result.Restored
+		p.UndoSkipped = append(p.UndoSkipped, result.Skipped...)
+		p.skippedPersonal = result.SkippedPersonal
+	}
+	return nil
 }
 
 // authorNameOf reads the display name of a proposal author.
@@ -205,10 +246,15 @@ func (s *Service) proposalAuthorName(ctx context.Context, wid, uid pgtype.UUID) 
 // RedactedForCaller hides the author's private part from other members
 // (DESIGN §8): no transcript, no memories, no feedback ops.
 func (p Proposal) RedactedForCaller(callerID string) Proposal {
-	if p.AuthorID == callerID {
-		return p
-	}
 	out := p
+	if p.AuthorID == callerID {
+		out.CanUndo = p.sharedUndo+p.personalUndo > 0
+		out.UndoSkipped = append(append([]string{}, p.UndoSkipped...), p.skippedPersonal...)
+		out.skippedPersonal = nil
+		return out
+	}
+	out.CanUndo = p.sharedUndo > 0
+	out.personalUndo, out.skippedPersonal = 0, nil
 	out.Transcript = nil
 	out.Memories = []ProposalMemory{}
 	kept := make([]ProposalOp, 0, len(p.Ops))
@@ -599,6 +645,10 @@ func (s *Service) GetProposal(ctx context.Context, userID, workspaceID, proposal
 		return Proposal{}, err
 	}
 	p.Ops = s.enrichProposalOps(ctx, userID, workspaceID, wid, p.Ops)
+	// The hourly job writes «expired»; until it runs, say it here.
+	if p.Status == "pending" && s.now().After(p.ApplyUntil) {
+		p.Status = "expired"
+	}
 	return p.RedactedForCaller(userID), nil
 }
 
@@ -614,6 +664,7 @@ func (s *Service) enrichProposalOps(ctx context.Context, userID, workspaceID str
 	shoppingLoaded := false
 	for i := range out {
 		op := &out[i]
+		s.fillBareUnit(ctx, wid, op)
 		if op.Name != nil && strings.TrimSpace(*op.Name) != "" {
 			continue
 		}
@@ -647,6 +698,44 @@ func (s *Service) enrichProposalOps(ctx context.Context, userID, workspaceID str
 		}
 	}
 	return out
+}
+
+// fillBareUnit gives a quantity without a unit («молоко 2») the product's
+// default unit, so the card the person confirms already says «2 л». A "Дома"
+// row counted in packs, cans and the like keeps its unit. Best effort: on a
+// failed read the operation stays as the agent wrote it.
+func (s *Service) fillBareUnit(ctx context.Context, wid pgtype.UUID, op *ProposalOp) {
+	if (op.Op != OpShopAdd && op.Op != OpShopSetQty && op.Op != OpPantryUpsert) || op.Qty == nil || opString(op.Unit) != "" {
+		return
+	}
+	var ing pgtype.UUID
+	if key, ok := strings.CutPrefix(opString(op.ProductKey), "ing:"); ok && op.Op == OpShopSetQty {
+		ing, _ = workspace.ParseID(key)
+	} else if id := opString(op.IngredientID); id != "" {
+		ing, _ = workspace.ParseID(id)
+	} else if id, ok, err := s.recognize(ctx, strings.TrimSpace(opString(op.Name))); err == nil && ok {
+		ing = id
+	}
+	if !ing.Valid {
+		return
+	}
+	if op.Op == OpPantryUpsert {
+		rows, err := s.st.Queries().ListFoodPantryItems(ctx, wid)
+		if err != nil {
+			return
+		}
+		for _, r := range rows {
+			if r.IngredientID == ing && r.Unit != nil && *r.Unit != "" && !units.IsBasic(*r.Unit) {
+				return
+			}
+		}
+	}
+	unit, err := s.bareUnit(ctx, wid, ing, op.Qty)
+	if err != nil {
+		slog.WarnContext(ctx, "food default unit failed", slog.String("error", err.Error()))
+		return
+	}
+	op.Unit = unit
 }
 
 // shoppingProductName resolves a product_key to its display name: the
@@ -697,9 +786,10 @@ func (s *Service) shoppingKeysOf(ctx context.Context, userID, workspaceID, week 
 }
 
 // applyOpsTx executes the shared (or all, for the author) operations inside tx.
-// skipPersonal drops feedback ops; skipMemories drops listed memories.
+// skipPersonal drops feedback ops; skipMemories drops listed memories. What
+// was changed is appended to rec, for the undo.
 // It returns the kinds to notify and the first failure, if any.
-func (s *Service) applyOpsTx(ctx context.Context, q *db.Queries, wid, authorID, applierID pgtype.UUID, proposal Proposal, skipMemories map[int]bool, personalOnly bool, sharedOnly bool) (map[string]bool, *ConflictError, error) {
+func (s *Service) applyOpsTx(ctx context.Context, q *db.Queries, wid, authorID, applierID pgtype.UUID, proposal Proposal, skipMemories map[int]bool, personalOnly bool, sharedOnly bool, rec *proposalUndo) (map[string]bool, *ConflictError, error) {
 	kinds := map[string]bool{}
 	applyShared := !personalOnly
 	applyPersonal := !sharedOnly
@@ -711,9 +801,22 @@ func (s *Service) applyOpsTx(ctx context.Context, q *db.Queries, wid, authorID, 
 		if !personal && !applyShared {
 			continue
 		}
+		changed, err := s.watchOp(ctx, q, wid, authorID, op)
+		if err != nil {
+			return nil, nil, err
+		}
 		kind, cerr, err := s.applyOpTx(ctx, q, wid, authorID, applierID, i, op, proposal.Source)
 		if cerr != nil || err != nil {
 			return nil, cerr, err
+		}
+		changes, err := changed()
+		if err != nil {
+			return nil, nil, err
+		}
+		if personal {
+			rec.Personal = append(rec.Personal, changes...)
+		} else {
+			rec.Shared = append(rec.Shared, changes...)
 		}
 		for k := range kind {
 			kinds[k] = true
@@ -728,9 +831,18 @@ func (s *Service) applyOpsTx(ctx context.Context, q *db.Queries, wid, authorID, 
 			memories = append(memories, m)
 		}
 		if len(memories) > 0 {
+			added, err := watchMemories(ctx, q, wid, authorID)
+			if err != nil {
+				return nil, nil, err
+			}
 			if err := s.appendMemoriesTx(ctx, q, wid, authorID, proposal.Source, memories); err != nil {
 				return nil, nil, err
 			}
+			changes, err := added()
+			if err != nil {
+				return nil, nil, err
+			}
+			rec.Personal = append(rec.Personal, changes...)
 			kinds[NotifyPrefs] = true
 		}
 	}
@@ -976,15 +1088,7 @@ func (s *Service) applyOpTx(ctx context.Context, q *db.Queries, wid, authorID, a
 		return map[string]bool{NotifyPlan: true}, nil, nil
 	case OpShopAdd:
 		name := strings.TrimSpace(*op.Name)
-		var ing pgtype.UUID
-		if op.IngredientID != nil && *op.IngredientID != "" {
-			id, _ := workspace.ParseID(*op.IngredientID)
-			ing = id
-		} else {
-			if id, ok, _ := s.recognize(ctx, name); ok {
-				ing = id
-			}
-		}
+		ing := s.opIngredient(ctx, op.IngredientID, name)
 		var unit *string
 		if op.Unit != nil && *op.Unit != "" {
 			u, _ := normalizeUnit(*op.Unit)
@@ -992,20 +1096,16 @@ func (s *Service) applyOpTx(ctx context.Context, q *db.Queries, wid, authorID, a
 				unit = &u
 			}
 		}
+		lineID := newUUID()
 		if _, err := q.CreateFoodShoppingManual(ctx, db.CreateFoodShoppingManualParams{
-			ID: newUUID(), WorkspaceID: wid,
+			ID: lineID, WorkspaceID: wid,
 			IngredientID: ing, Name: name, Qty: op.Qty, Unit: unit,
 			AddedBy: applierID, Origin: manualOriginForProposal(source),
 		}); err != nil {
 			return nil, nil, fmt.Errorf("create shopping line: %w", err)
 		}
-		// Adding by an accepted proposal is explicit: clear a hidden row or
-		// replaced total of the product so the line appears.
-		if _, err := q.DeleteFoodShoppingOverride(ctx, db.DeleteFoodShoppingOverrideParams{
-			WorkspaceID: wid,
-			ProductKey:  shoppingKeyOfManual(ing, name),
-		}); err != nil {
-			return nil, nil, fmt.Errorf("clear shopping override: %w", err)
+		if err := reopenShoppingProduct(ctx, q, wid, shoppingKeyOfManual(ing, name), lineID); err != nil {
+			return nil, nil, err
 		}
 		return map[string]bool{NotifyShopping: true}, nil, nil
 	case OpShopSetQty:
@@ -1026,11 +1126,8 @@ func (s *Service) applyOpTx(ctx context.Context, q *db.Queries, wid, authorID, a
 		return map[string]bool{NotifyShopping: true}, nil, nil
 	case OpShopHide:
 		key, _ := checkProductKey(*op.ProductKey)
-		if _, err := q.UpsertFoodShoppingOverride(ctx, db.UpsertFoodShoppingOverrideParams{
-			WorkspaceID: wid,
-			ProductKey:  key, Hidden: true,
-		}); err != nil {
-			return nil, nil, fmt.Errorf("upsert override: %w", err)
+		if err := removeShoppingProduct(ctx, q, wid, key); err != nil {
+			return nil, nil, err
 		}
 		return map[string]bool{NotifyShopping: true}, nil, nil
 	case OpPantryUpsert:
@@ -1093,7 +1190,7 @@ func (s *Service) applyOpTx(ctx context.Context, q *db.Queries, wid, authorID, a
 				WorkspaceID: wid, ID: best.ID,
 				SetIngredient: true, IngredientID: ing,
 				SetQty: op.Qty != nil, Qty: op.Qty,
-				SetUnit: op.Unit != nil, Unit: unitPtrOrNil(op.Unit),
+				SetUnit: op.Unit != nil, Unit: unitPtrOrNil(op.Unit), UnitTyped: true,
 				SetExpires: expires.Valid, ExpiresOn: expires,
 				Level: &level, Location: &location, UpdatedBy: applierID,
 			}); err != nil {
@@ -1104,7 +1201,7 @@ func (s *Service) applyOpTx(ctx context.Context, q *db.Queries, wid, authorID, a
 		if _, err := q.CreateFoodPantryItem(ctx, db.CreateFoodPantryItemParams{
 			ID: newUUID(), WorkspaceID: wid, IngredientID: ing, Name: name,
 			Qty: op.Qty, Unit: unitPtrOrNil(op.Unit), Level: level, Location: location,
-			ExpiresOn: expires, UpdatedBy: applierID,
+			ExpiresOn: expires, UpdatedBy: applierID, UnitTyped: true,
 		}); err != nil {
 			return nil, nil, fmt.Errorf("create pantry item: %w", err)
 		}
@@ -1165,6 +1262,19 @@ func (s *Service) applyOpTx(ctx context.Context, q *db.Queries, wid, authorID, a
 	}
 }
 
+// opIngredient is the ingredient of an added product: the given one, else the
+// one recognised by its name.
+func (s *Service) opIngredient(ctx context.Context, given *string, name string) pgtype.UUID {
+	if given != nil && *given != "" {
+		id, _ := workspace.ParseID(*given)
+		return id
+	}
+	if id, ok, _ := s.recognize(ctx, name); ok {
+		return id
+	}
+	return pgtype.UUID{}
+}
+
 // appendMemoriesTx adds the proposal memories to the author notes.
 func (s *Service) appendMemoriesTx(ctx context.Context, q *db.Queries, wid, authorID pgtype.UUID, source string, memories []ProposalMemory) error {
 	if err := q.EnsureFoodMemberPrefs(ctx, db.EnsureFoodMemberPrefsParams{WorkspaceID: wid, UserID: authorID}); err != nil {
@@ -1203,6 +1313,17 @@ var _ = shopping.Build
 // once: an already applied proposal returns as is. Applying by another member
 // leaves the personal part (memories + feedback) to the author.
 func (s *Service) ApplyProposal(ctx context.Context, userID, workspaceID, proposalID string, skipMemories []int) (Proposal, error) {
+	return s.applyProposal(ctx, userID, workspaceID, proposalID, skipMemories, nil)
+}
+
+// proposalEdit replaces the content of a proposal in the apply that accepts it
+// (the edited voice card).
+type proposalEdit struct {
+	ops      []ProposalOp
+	memories []ProposalMemory
+}
+
+func (s *Service) applyProposal(ctx context.Context, userID, workspaceID, proposalID string, skipMemories []int, edit *proposalEdit) (Proposal, error) {
 	if _, err := s.Space(ctx, userID, workspaceID); err != nil {
 		return Proposal{}, err
 	}
@@ -1239,13 +1360,36 @@ func (s *Service) ApplyProposal(ctx context.Context, userID, workspaceID, propos
 	if err != nil {
 		return Proposal{}, err
 	}
+	// A failure of an edited list is not stored: its step numbers do not match
+	// the stored ops.
+	record := func(failure error) {
+		if edit == nil {
+			_ = s.recordProposalError(ctx, wid, pid, failure)
+		}
+	}
+	if edit != nil {
+		proposal.Ops, proposal.Memories = edit.ops, edit.memories
+	}
 	if err := s.validateProposalOps(ctx, wid, proposal.Ops, proposal.Memories); err != nil {
 		return Proposal{}, err
 	}
 	if err := s.checkShoppingExists(ctx, userID, workspaceID, proposal.Ops); err != nil {
 		// Record the failure like any other apply error.
-		_ = s.recordProposalError(ctx, wid, pid, err)
+		record(err)
 		return Proposal{}, err
+	}
+	var editedOps, editedMemories []byte
+	if edit != nil {
+		proposal.Ops = s.enrichProposalOps(ctx, userID, workspaceID, wid, normalizeProposalOpsQty(proposal.Ops))
+		if editedOps, err = json.Marshal(proposal.Ops); err != nil {
+			return Proposal{}, fmt.Errorf("encode ops: %w", err)
+		}
+		if proposal.Memories == nil {
+			proposal.Memories = []ProposalMemory{}
+		}
+		if editedMemories, err = json.Marshal(proposal.Memories); err != nil {
+			return Proposal{}, fmt.Errorf("encode memories: %w", err)
+		}
 	}
 	skip := map[int]bool{}
 	for _, n := range skipMemories {
@@ -1271,7 +1415,15 @@ func (s *Service) ApplyProposal(ctx context.Context, userID, workspaceID, propos
 			return invalid("Предложение просрочено.")
 		}
 		sharedOnly := !byAuthor
-		got, cerr, err := s.applyOpsTx(ctx, q, wid, locked.UserID, applier, proposal, skip, false, sharedOnly)
+		if edit != nil {
+			if err := q.SetFoodProposalContent(ctx, db.SetFoodProposalContentParams{
+				ID: pid, WorkspaceID: wid, Ops: editedOps, Memories: editedMemories,
+			}); err != nil {
+				return fmt.Errorf("store edited proposal: %w", err)
+			}
+		}
+		var rec proposalUndo
+		got, cerr, err := s.applyOpsTx(ctx, q, wid, locked.UserID, applier, proposal, skip, false, sharedOnly, &rec)
 		if cerr != nil || err != nil {
 			if cerr != nil {
 				return cerr
@@ -1289,13 +1441,14 @@ func (s *Service) ApplyProposal(ctx context.Context, userID, workspaceID, propos
 		} else {
 			personal = "none"
 		}
-		updated, err := q.UpdateFoodProposalAfterApply(ctx, db.UpdateFoodProposalAfterApplyParams{
+		if _, err := q.UpdateFoodProposalAfterApply(ctx, db.UpdateFoodProposalAfterApplyParams{
 			ID: pid, WorkspaceID: wid, Status: "applied", PersonalStatus: personal,
-		})
-		if err != nil {
+		}); err != nil {
 			return fmt.Errorf("mark proposal applied: %w", err)
 		}
-		out = updated
+		if out, err = storeUndo(ctx, q, wid, pid, rec); err != nil {
+			return err
+		}
 		return nil
 	})
 	if applyErr != nil {
@@ -1304,14 +1457,14 @@ func (s *Service) ApplyProposal(ctx context.Context, userID, workspaceID, propos
 		var verr *ValidationError
 		switch {
 		case errors.As(applyErr, &cerr):
-			_ = s.recordProposalError(ctx, wid, pid, applyErr)
+			record(applyErr)
 			return Proposal{}, applyErr
 		case errors.As(applyErr, &uerr):
 			cerr2 := &ConflictError{Code: CodeUnsafeRecipe, OpIndex: -1}
-			_ = s.recordProposalError(ctx, wid, pid, cerr2)
+			record(cerr2)
 			return Proposal{}, cerr2
 		case errors.As(applyErr, &verr):
-			_ = s.recordProposalError(ctx, wid, pid, applyErr)
+			record(applyErr)
 			return Proposal{}, applyErr
 		default:
 			return Proposal{}, applyErr
@@ -1498,7 +1651,14 @@ func (s *Service) ApplyPersonalProposal(ctx context.Context, userID, workspaceID
 			kinds = map[string]bool{}
 			return nil
 		}
-		got, cerr, err := s.applyOpsTx(ctx, q, wid, uid, uid, proposal, skip, true, false)
+		// A proposal applied before changes were recorded stays without undo.
+		var rec proposalUndo
+		if locked.Undo != nil {
+			if err := json.Unmarshal(locked.Undo, &rec); err != nil {
+				return fmt.Errorf("decode proposal undo: %w", err)
+			}
+		}
+		got, cerr, err := s.applyOpsTx(ctx, q, wid, uid, uid, proposal, skip, true, false, &rec)
 		if cerr != nil || err != nil {
 			if cerr != nil {
 				return cerr
@@ -1513,6 +1673,11 @@ func (s *Service) ApplyPersonalProposal(ctx context.Context, userID, workspaceID
 			return fmt.Errorf("mark personal applied: %w", err)
 		}
 		out = updated
+		if locked.Undo != nil {
+			if out, err = storeUndo(ctx, q, wid, pid, rec); err != nil {
+				return err
+			}
+		}
 		return nil
 	})
 	if applyErr != nil {

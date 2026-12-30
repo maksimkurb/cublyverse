@@ -48,11 +48,11 @@ function SpaceGroup({ app, title }: { app: "reminders" | "food" | "warehouse"; t
   const spaces = query.data ?? [];
   const note = query.isPending ? "…" : query.isError ? "не удалось" : spaces.length === 0 ? "Пространств нет." : null;
   return (
-    <ul className="kb-rows">
+    <>
       {note !== null && (
         <li className="kb-row">
-          <span className="kb-row__lead profile-lead" aria-hidden="true">
-            {title.charAt(0)}
+          <span className="kb-row__lead" aria-hidden="true">
+            <span className="profile-lead">{title.charAt(0)}</span>
           </span>
           <span className="kb-row__main">
             <span className="kb-row__title">{title}</span>
@@ -62,8 +62,8 @@ function SpaceGroup({ app, title }: { app: "reminders" | "food" | "warehouse"; t
       )}
       {spaces.map((space) => (
         <li className="kb-row" key={space.id}>
-          <span className="kb-row__lead profile-lead" aria-hidden="true">
-            {title.charAt(0)}
+          <span className="kb-row__lead" aria-hidden="true">
+            <span className="profile-lead">{title.charAt(0)}</span>
           </span>
           <span className="kb-row__main">
             <span className="kb-row__title">{space.name}</span>
@@ -73,7 +73,7 @@ function SpaceGroup({ app, title }: { app: "reminders" | "food" | "warehouse"; t
           </span>
         </li>
       ))}
-    </ul>
+    </>
   );
 }
 
@@ -208,14 +208,14 @@ export default function ProfileScreen() {
           <ul className="kb-rows">
             {user.bindings.map((binding) => (
               <li className="kb-row" key={`${binding.platform}:${binding.remote_user_id}`}>
-                <span className="kb-row__lead profile-lead" aria-hidden="true">
-                  {binding.platform === "telegram" ? "T" : "M"}
+                <span className="kb-row__lead" aria-hidden="true">
+                  <span className="profile-lead">{binding.platform === "telegram" ? "T" : "M"}</span>
                 </span>
                 <span className="kb-row__main">
                   <span className="kb-row__title">{platformLabel(binding.platform)}</span>
                   <span className="kb-row__sub cv-mono">{binding.remote_user_id}</span>
                 </span>
-                <span className="kb-row__sub">с {formatDate(binding.verified_at)}</span>
+                <span className="kb-row__value">с {formatDate(binding.verified_at)}</span>
               </li>
             ))}
           </ul>
@@ -224,20 +224,24 @@ export default function ProfileScreen() {
         {spaceSections.length > 0 && (
           <section aria-label="Пространства">
             <h2 className="kb-group">Пространства</h2>
-            {spaceSections.map((section) => (
-              <SpaceGroup key={section.app} app={section.app} title={section.title} />
-            ))}
+            <ul className="kb-rows">
+              {spaceSections.map((section) => (
+                <SpaceGroup key={section.app} app={section.app} title={section.title} />
+              ))}
+            </ul>
           </section>
         )}
 
-        <div className="profile-tokens-wrap">
-          <TokensSection />
-        </div>
+        <TokensSection />
 
-        {error && <Notice tone="error">{error}</Notice>}
+        {error && (
+          <div className="kb-stack">
+            <Notice tone="error">{error}</Notice>
+          </div>
+        )}
 
         {!host.isTelegram && (
-          <div className="profile-logout">
+          <div className="kb-stack">
             <Button block loading={busy} onClick={() => void logout()}>
               Выйти
             </Button>

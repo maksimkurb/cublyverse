@@ -2,6 +2,7 @@ import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import { makeReminder } from "../../test/fixtures";
+import { makeFakeHost } from "../../test/fakeHost";
 import { renderWithHost } from "../../test/render";
 import { ReminderForm } from "./ReminderForm";
 import { emptyFormValues, formValuesFromReminder, type ReminderFormValues, type SavePlan } from "./form";
@@ -20,10 +21,12 @@ function renderForm(overrides: Partial<Parameters<typeof ReminderForm>[0]> = {})
     initial: initialValues(),
     timezone: "Europe/Moscow",
     onSave,
+    onClose: vi.fn(),
     ...overrides,
   };
-  const view = renderWithHost(<ReminderForm {...props} />);
-  return { ...view, onSave };
+  const host = makeFakeHost();
+  const view = renderWithHost(<ReminderForm {...props} />, host);
+  return { ...view, onSave, host };
 }
 
 describe("ReminderForm", () => {
@@ -49,7 +52,7 @@ describe("ReminderForm", () => {
 
     fireEvent.change(screen.getByLabelText("Что напомнить"), { target: { value: "  Пить воду  " } });
     fireEvent.change(screen.getByLabelText("Время"), { target: { value: "08:15" } });
-    fireEvent.click(screen.getByRole("button", { name: "+ Добавить время" }));
+    fireEvent.click(screen.getByRole("button", { name: "Добавить время" }));
     fireEvent.change(screen.getAllByLabelText("Ещё время")[0], { target: { value: "20:45" } });
     fireEvent.change(screen.getByLabelText("Повторять, минут"), { target: { value: "30" } });
     fireEvent.click(screen.getByRole("button", { name: "Сохранить" }));
@@ -151,19 +154,21 @@ describe("ReminderForm", () => {
     expect(plan.primary.end_kind).toBe("none");
   });
 
-  it("deletes only after the second tap", async () => {
+  it("asks once before deleting", async () => {
     const onDelete = vi.fn(async () => {});
-    renderForm({
+    const { host } = renderForm({
       mode: "edit",
       initial: formValuesFromReminder(makeReminder()),
       onDelete,
     });
+    vi.mocked(host.showConfirm).mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    const link = screen.getByRole("button", { name: "Удалить напоминание" });
 
-    fireEvent.click(screen.getByRole("button", { name: "Удалить напоминание" }));
+    fireEvent.click(link);
+    await waitFor(() => expect(host.showConfirm).toHaveBeenCalledTimes(1));
     expect(onDelete).not.toHaveBeenCalled();
-    const armed = screen.getByRole("button", { name: "Подтвердить удаление" });
 
-    fireEvent.click(armed);
+    fireEvent.click(link);
     await waitFor(() => expect(onDelete).toHaveBeenCalledTimes(1));
   });
 

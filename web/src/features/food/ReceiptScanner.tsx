@@ -3,11 +3,14 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { FoodReceiptItem, FoodReceiptParse } from "../../api/client";
 import { describeApiError } from "../../api/errors";
 import { useHost } from "../../host/HostContext";
-import { Button, Checkbox, Notice, Sheet, TextField } from "../../ui/controls";
+import { Button, Checkbox, Notice, Sheet, Stepper, TextField } from "../../ui/controls";
 import { pushToast } from "../../ui/toasts";
 import { useApplyFoodReceipt, useParseFoodReceipt } from "./data";
-import { UnitField, parseQtyInput } from "./IngredientField";
+import { parseQtyInput } from "./IngredientField";
+import { unitChoices } from "./lists";
 import { cameraQrPasses, createQrDecoder, decodeQrFromSource, drawPass, type QrDecoder } from "./qr";
+import "../../ui/rows.css";
+import "./food.css";
 
 type Stage = "scan" | "parsing" | "review" | "applying";
 
@@ -17,18 +20,19 @@ interface ReviewRow {
   rawName: string;
   qty: string;
   unit: string;
+  /** The unit of the receipt: the first in the quantity field. */
+  ownUnit: string;
   selected: boolean;
 }
-
-const UNIT_CODES: ReadonlyArray<string> = ["pcs", "g", "kg", "ml", "l"];
 
 function rowsFromResult(result: FoodReceiptParse): ReviewRow[] {
   return result.items.map((item: FoodReceiptItem) => ({
     ingredientId: item.ingredient_id,
     name: item.name,
     rawName: item.raw_name,
-    qty: String(item.qty),
-    unit: UNIT_CODES.includes(item.unit) ? item.unit : item.unit || "pcs",
+    qty: String(item.qty).replace(".", ","),
+    unit: item.unit || "pcs",
+    ownUnit: item.unit || "pcs",
     selected: true,
   }));
 }
@@ -268,7 +272,19 @@ export function ReceiptScanner({ workspaceId, onClose }: { workspaceId: string; 
   const busy = stage === "parsing" || stage === "applying";
 
   return (
-    <Sheet title="Скан чека" onClose={onClose} swipeGuard="header">
+    <Sheet
+      title="Скан чека"
+      onClose={onClose}
+      swipeGuard="header"
+      footer={
+        (stage === "review" || stage === "applying") &&
+        rows.length > 0 && (
+          <Button variant="primary" big block loading={stage === "applying"} disabled={selectedCount === 0 || busy} onClick={() => void submit()}>
+            Добавить в «Дома» ({selectedCount})
+          </Button>
+        )
+      }
+    >
       <div className="food-receipt">
         {error !== null && (
           <Notice tone="error">
@@ -290,7 +306,7 @@ export function ReceiptScanner({ workspaceId, onClose }: { workspaceId: string; 
               )}
             </div>
             {cameraError !== null && (
-              <Button size="s" onClick={() => setCameraAttempt((n) => n + 1)}>
+              <Button onClick={() => setCameraAttempt((n) => n + 1)}>
                 Включить камеру
               </Button>
             )}
@@ -307,7 +323,7 @@ export function ReceiptScanner({ workspaceId, onClose }: { workspaceId: string; 
                 }
               })}
             />
-            <Button size="s" onClick={() => fileRef.current?.click()}>
+            <Button onClick={() => fileRef.current?.click()}>
               Фото чека
             </Button>
             <div className="food-receipt__manual">
@@ -317,7 +333,7 @@ export function ReceiptScanner({ workspaceId, onClose }: { workspaceId: string; 
                 placeholder="t=…&s=…&fn=…&i=…&fp=…&n=1"
                 onChange={(event) => setManual(event.target.value)}
               />
-              <Button size="s" disabled={manual.trim() === "" || busy} onClick={() => void parseQr(manual)}>
+              <Button disabled={manual.trim() === "" || busy} onClick={() => void parseQr(manual)}>
                 Разобрать
               </Button>
             </div>
@@ -333,7 +349,7 @@ export function ReceiptScanner({ workspaceId, onClose }: { workspaceId: string; 
         {(stage === "review" || stage === "applying") && result !== null && (
           <>
             {(result.merchant !== "" || result.date !== "") && (
-              <p className="food-receipt__meta">
+              <p className="page__state">
                 {[result.merchant, result.date, result.total !== null ? `${result.total} ₽` : null].filter((part) => part).join(" · ")}
               </p>
             )}
@@ -346,54 +362,43 @@ export function ReceiptScanner({ workspaceId, onClose }: { workspaceId: string; 
                 <p className="page__state">
                   Отметьте, что добавить в «Дома». Пропущено позиций: {result.skipped}.
                 </p>
-                <ul className="card-list food-receipt__list" aria-label="Продукты из чека">
+                <ul className="kb-rows" aria-label="Продукты из чека">
                   {rows.map((row, index) => (
-                    <li key={`${row.ingredientId}-${index}`} className="card food-receipt__row">
-                      <div className="food-receipt__rowhead">
-                        <Checkbox
-                          checked={row.selected}
-                          onCheckedChange={(checked) => toggleRow(index, checked)}
-                          aria-label={`Добавить: ${row.name}`}
-                        />
-                        <span className="food-receipt__name">
-                          {row.name}
-                          {row.rawName !== row.name && <span className="food-receipt__raw"> · в чеке: {row.rawName}</span>}
-                        </span>
-                      </div>
-                      {row.selected && (
-                        <div className="food-receipt__rowfields">
-                          <TextField
-                            label="Количество"
-                            inputMode="decimal"
-                            value={row.qty}
-                            onChange={(event) => patchRow(index, { qty: event.target.value })}
+                    <li key={`${row.ingredientId}-${index}`} className="kb-item">
+                      <label className="kb-row">
+                        <span className="kb-row__lead">
+                          <Checkbox
+                            checked={row.selected}
+                            onCheckedChange={(checked) => toggleRow(index, checked)}
+                            aria-label={`Добавить: ${row.name}`}
                           />
-                          <UnitField label="Единица" value={row.unit} onChange={(unit) => patchRow(index, { unit })} />
+                        </span>
+                        <span className="kb-row__main">
+                          <span className="kb-row__title">{row.name}</span>
+                          {row.rawName !== row.name && <span className="kb-row__sub">в чеке: {row.rawName}</span>}
+                        </span>
+                      </label>
+                      {row.selected && (
+                        <div className="food-receipt__amount">
+                          <Stepper
+                            label={`Количество: ${row.name}`}
+                            hideLabel
+                            value={row.qty}
+                            unit={row.unit}
+                            units={unitChoices(row.ownUnit, row.unit)}
+                            onChange={(qty) => patchRow(index, { qty })}
+                            onUnitChange={(unit, qty) => patchRow(index, { unit, qty })}
+                          />
                         </div>
                       )}
                     </li>
                   ))}
                 </ul>
-                <div className="food-dialog__actions">
-                  <Button
-                    variant="primary"
-                    loading={stage === "applying"}
-                    disabled={selectedCount === 0 || busy}
-                    onClick={() => void submit()}
-                  >
-                    Добавить в «Дома» ({selectedCount})
-                  </Button>
-                  <Button disabled={busy} onClick={scanAnother}>
-                    Сканировать другой
-                  </Button>
-                </div>
               </>
             )}
-            {rows.length === 0 && (
-              <div className="food-dialog__actions">
-                <Button onClick={scanAnother}>Сканировать другой</Button>
-              </div>
-            )}
+            <Button disabled={busy} onClick={scanAnother}>
+              Сканировать другой
+            </Button>
           </>
         )}
       </div>

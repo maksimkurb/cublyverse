@@ -61,7 +61,7 @@ var voiceToolRegistry = []voiceTool{
 	},
 	{
 		Name:        "food_plan_regenerate_day",
-		Description: "Propose rebuilding one whole plan day at once: the deterministic planner re-picks the day and a PENDING proposal of plan.set operations is created (nothing is written until the person presses «Принять»). Use it when the user asks to redo a day or dislikes several dishes of it; for one dish use food_propose plan.set instead. Returns the proposal id.",
+		Description: "Propose rebuilding one whole plan day at once: the deterministic planner re-picks the day and a PENDING proposal of plan.set operations is created (nothing is written until the person confirms it; never say it is done before that). Use it when the user asks to redo a day or dislikes several dishes of it; for one dish use food_propose plan.set instead. Returns the proposal id.",
 		Parameters:  `{"type":"object","additionalProperties":false,"required":["day"],"properties":{"day":{"type":"string","description":"Calendar day YYYY-MM-DD."}}}`,
 		run:         voiceToolPlanRegenerateDay,
 	},
@@ -140,7 +140,7 @@ var voiceToolRegistry = []voiceTool{
 	},
 	{
 		Name:        "food_propose",
-		Description: "Propose changes (plan.set/clear, shop.add/set_qty/hide, pantry.upsert/level, feedback.set) plus memories. For what is at home use food_pantry_update instead when you have it. Creates a PENDING proposal only: nothing is written until the person presses «Принять». Use ids only from tool results. Invalid ops are rejected with an error you can correct.",
+		Description: "Propose changes (plan.set/clear, shop.add/set_qty/hide, pantry.upsert/level, feedback.set) plus memories. For what is at home use food_pantry_update instead when you have it. Creates a PENDING proposal only, shown to the person as a question: nothing is written until they confirm it, so never say it is done or added before that. Use ids only from tool results. Invalid ops are rejected with an error you can correct.",
 		Parameters:  voiceProposeSchema,
 		run:         voiceToolPropose,
 	},
@@ -155,7 +155,7 @@ const toolPantryUpdate = "food_pantry_update"
 
 // voicePantryUpdateSchema is the food_pantry_update parameters schema
 // (PantrySyncInput).
-const voicePantryUpdateSchema = `{"type":"object","additionalProperties":false,"required":["mode"],"properties":{"mode":{"type":"string","enum":["merge","replace"]},"location":{"type":"string","enum":["fridge","freezer","pantry"],"description":"The one place the message is about; omit for the whole home."},"items":{"type":"array","maxItems":200,"items":{"type":"object","additionalProperties":false,"required":["name"],"properties":{"name":{"type":"string","description":"Product name only, in Russian, without quantity."},"qty":{"type":"number","minimum":0},"unit":{"type":"string","description":"pcs, g, kg, ml, l, pack, box, can, bottle, bunch"},"change":{"type":"string","enum":["set","add","subtract"]},"level":{"type":"string","enum":["have","low","out"]},"location":{"type":"string","enum":["fridge","freezer","pantry"]},"expires_on":{"type":"string","description":"YYYY-MM-DD"},"pantry_id":{"type":"string"}}}},"remove":{"type":"array","maxItems":200,"items":{"type":"string"},"description":"Product names or row ids to delete."}}}`
+const voicePantryUpdateSchema = `{"type":"object","additionalProperties":false,"required":["mode"],"properties":{"mode":{"type":"string","enum":["merge","replace"]},"location":{"type":"string","enum":["fridge","freezer","pantry"],"description":"The one place the message is about; omit for the whole home."},"items":{"type":"array","maxItems":200,"items":{"type":"object","additionalProperties":false,"required":["name"],"properties":{"name":{"type":"string","description":"Product name only, in Russian, without quantity."},"qty":{"type":"number","minimum":0},"unit":{"type":"string","description":"pcs, g, kg, ml, l, pack, box, can, bottle, bunch. Omit when no unit was said: the number is then read in the product's unit (молоко 2 = 2 l, фарш 500 = 500 g, сметана 2 = 2 packs)."},"change":{"type":"string","enum":["set","add","subtract"]},"level":{"type":"string","enum":["have","low","out"]},"location":{"type":"string","enum":["fridge","freezer","pantry"]},"expires_on":{"type":"string","description":"YYYY-MM-DD"},"pantry_id":{"type":"string"}}}},"remove":{"type":"array","maxItems":200,"items":{"type":"string"},"description":"Product names or row ids to delete."}}}`
 
 // voiceScreenTools maps a screen to its tool subset (names, registry order
 // preserved by voiceToolsForScreen).
@@ -391,7 +391,7 @@ func voiceToolPlanRegenerateDay(ctx context.Context, call *voiceToolCall, args j
 	result := compactVoiceResult(map[string]any{
 		"id": proposal.ID, "status": proposal.Status,
 		"ops_count": len(proposal.Ops),
-		"note":      "Предложение показано человеку карточкой; он примет или отклонит его кнопкой. После принятия заменённые блюда можно вернуть одним тапом по запасным вариантам слота.",
+		"note":      "Предложение показано человеку карточкой с вопросом; ещё ничего не записано, он подтвердит или откажется кнопкой. Не говори, что уже сделано. После этого изменения можно вернуть кнопкой на карточке.",
 	})
 	return result, &proposal, nil
 }
@@ -773,7 +773,7 @@ func voiceToolPropose(ctx context.Context, call *voiceToolCall, args json.RawMes
 	result := compactVoiceResult(map[string]any{
 		"id": proposal.ID, "status": proposal.Status,
 		"ops_count": len(proposal.Ops), "memories_count": len(proposal.Memories),
-		"note": "Предложение показано человеку карточкой; он примет или отклонит его кнопкой.",
+		"note": "Предложение показано человеку карточкой с вопросом; ещё ничего не записано, он подтвердит или откажется кнопкой. Не говори, что уже сделано.",
 	})
 	return result, &proposal, nil
 }

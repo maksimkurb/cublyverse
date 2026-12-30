@@ -29,8 +29,10 @@ import { IconMic, IconSpeaker, IconSpeakerOff } from "../ui/icons";
 import { Kubi, KUBI_SIZE, type KubiApp } from "../ui/kubi/Kubi";
 import { createDictationAdapter, LevelMeter } from "./dictation";
 import { createAssistantAgent, newThreadId, type AssistantContext } from "./agent";
+import { CardBoundary } from "./cards/CardBoundary";
 import { cardRenderers, OutcomeCards } from "./cards/registry";
 import { CardEnvContext } from "./cards/env";
+import { isRec } from "./cards/shapes";
 import { createGenerativeToolkit, type AssistantActions } from "./generative";
 import { SentenceSplitter, setSpeakEnabled, SpeechPlayer, useSpeakEnabled } from "./speech";
 import { Thinking } from "./Thinking";
@@ -42,10 +44,30 @@ import "./chat.css";
 /** Name of the synthetic tool call the server uses to carry a pending food proposal. */
 const PROPOSAL_TOOL = "food_proposal";
 
-/** Pending food proposal of the thread, drawn with the same card as the proposals list. */
-function ProposalToolCard({ args, workspaceId }: { args: unknown; workspaceId: string }) {
+function isProposal(args: unknown): args is FoodProposal {
+  return isRec(args) && typeof args.id === "string" && Array.isArray(args.ops) && Array.isArray(args.memories);
+}
+
+/** A finished call without a proposal in it is a fault to report, not to hide. */
+function NoProposal(): never {
+  throw new Error("food_proposal call without a proposal");
+}
+
+/**
+ * Pending food proposal of the thread, drawn with the same card as the
+ * proposals list. The call starts before its arguments arrive (they are `{}`
+ * then), so there is nothing to draw until they are here.
+ */
+function ProposalToolCard({ args, complete, workspaceId }: { args: unknown; complete: boolean; workspaceId: string }) {
   const user = useOptionalUser();
-  return <ProposalCard spaceId={workspaceId} proposal={args as FoodProposal} currentUserId={user?.id ?? null} />;
+  if (isProposal(args)) {
+    return <ProposalCard spaceId={workspaceId} proposal={args} currentUserId={user?.id ?? null} />;
+  }
+  return complete ? (
+    <CardBoundary>
+      <NoProposal />
+    </CardBoundary>
+  ) : null;
 }
 
 /** Gradient glow above the input while the microphone listens; it swells with the voice. */
@@ -296,8 +318,8 @@ function UserMessage() {
 }
 
 function makeAssistantMessage(workspaceId: string) {
-  const ProposalStep: ToolCallMessagePartComponent = ({ args }) => (
-    <ProposalToolCard args={args} workspaceId={workspaceId} />
+  const ProposalStep: ToolCallMessagePartComponent = ({ args, status }) => (
+    <ProposalToolCard args={args} complete={status.type === "complete"} workspaceId={workspaceId} />
   );
   const tools = { by_name: { ...cardRenderers(ToolStep), [PROPOSAL_TOOL]: ProposalStep }, Fallback: ToolStep };
   return function AssistantMessage() {

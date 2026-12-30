@@ -48,8 +48,16 @@ export function CreateWorkspaceDialog({ app, onClose, onCreated }: CreateWorkspa
   }
 
   return (
-    <Sheet title="Новое пространство" onClose={onClose}>
-      <form className="cv-form" onSubmit={handleSubmit} noValidate>
+    <Sheet
+      title="Новое пространство"
+      onClose={onClose}
+      footer={
+        <Button type="submit" form="space-create" variant="primary" big block loading={busy}>
+          Создать пространство
+        </Button>
+      }
+    >
+      <form id="space-create" className="cv-form" onSubmit={handleSubmit} noValidate>
         {error && (
           <Notice tone="error" title="Проверьте данные">
             {error}
@@ -63,10 +71,7 @@ export function CreateWorkspaceDialog({ app, onClose, onCreated }: CreateWorkspa
           onChange={(event) => setName(event.target.value)}
         />
         {app === "warehouse" && <TemplatePicker value={template} onChange={setTemplate} />}
-        <p className="page__state">{SPACE_APPS[app].sharing}</p>
-        <Button type="submit" variant="primary" block loading={busy}>
-          Создать пространство
-        </Button>
+        <p className="cv-field__hint">{SPACE_APPS[app].sharing}</p>
       </form>
     </Sheet>
   );
@@ -110,8 +115,16 @@ export function RenameWorkspaceDialog({ workspace, onClose }: RenameWorkspaceDia
   }
 
   return (
-    <Sheet title="Переименовать пространство" onClose={onClose}>
-      <form className="cv-form" onSubmit={handleSubmit} noValidate>
+    <Sheet
+      title="Переименовать пространство"
+      onClose={onClose}
+      footer={
+        <Button type="submit" form="space-rename" variant="primary" big block loading={busy}>
+          Сохранить
+        </Button>
+      }
+    >
+      <form id="space-rename" className="cv-form" onSubmit={handleSubmit} noValidate>
         {error && (
           <Notice tone="error" title="Проверьте данные">
             {error}
@@ -123,9 +136,6 @@ export function RenameWorkspaceDialog({ workspace, onClose }: RenameWorkspaceDia
           value={name}
           onChange={(event) => setName(event.target.value)}
         />
-        <Button type="submit" variant="primary" block loading={busy}>
-          Сохранить
-        </Button>
       </form>
     </Sheet>
   );

@@ -218,7 +218,7 @@ func (s *Service) RecipeCard(ctx context.Context, userID, workspaceID, recipeID 
 		scaled := scaleCardLine(l, factor)
 		state := HaveNone
 		if l.IngredientID.Valid {
-			need := HaveNeed{Staple: l.Staple, w: newWeights(l.PieceGrams, l.MlGrams, l.UnitGrams)}
+			need := HaveNeed{Staple: l.Staple, w: newWeights(l.PieceGrams, l.MlGrams, l.UnitGrams, l.SuggestUnit)}
 			if scaled.Qty != nil {
 				need.Qty = scaled.Qty
 			}
@@ -438,7 +438,7 @@ func (s scaledCardLine) display() string {
 	if s.line.MlGrams != nil {
 		ml = *s.line.MlGrams
 	}
-	w := newWeights(s.line.PieceGrams, s.line.MlGrams, s.line.UnitGrams)
+	w := newWeights(s.line.PieceGrams, s.line.MlGrams, s.line.UnitGrams, s.line.SuggestUnit)
 	if p, ok := pieceWeight(w, unit); ok {
 		piece = p
 	}

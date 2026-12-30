@@ -231,7 +231,7 @@ SELECT ri.recipe_id, ri.pos, ri.group_name, ri.ingredient_id,
        i.name AS ingredient_name, ri.raw, ri.qty, ri.qty_max, ri.unit, ri.grams,
        ri.optional, ri.is_main,
        coalesce(i.staple, false)::boolean AS staple,
-       i.piece_grams, i.ml_grams, i.unit_grams
+       i.piece_grams, i.ml_grams, i.unit_grams, i.suggest_unit
 FROM food_recipe_ingredients ri
 LEFT JOIN food_ingredients i ON i.id = ri.ingredient_id
 WHERE ri.recipe_id = $1

@@ -215,15 +215,19 @@ func TestVoiceDialogProposeAndEditedAccept(t *testing.T) {
 	if err != nil {
 		t.Fatalf("resolve: %v", err)
 	}
-	if applied.ID == proposal.ID || applied.Status != "applied" {
-		t.Errorf("applied = %+v, want a fresh applied proposal", applied)
+	// The card keeps its id and shows what was accepted.
+	if applied.ID != proposal.ID || applied.Status != "applied" || !applied.CanUndo {
+		t.Errorf("applied = %+v, want the same proposal applied with undo", applied)
 	}
-	original, err := f.food.GetProposal(context.Background(), f.owner, f.space, proposal.ID)
+	stored, err := f.food.GetProposal(context.Background(), f.owner, f.space, proposal.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if original.Status != "rejected" {
-		t.Errorf("original status = %s, want rejected after edited apply", original.Status)
+	if len(stored.Ops) != 1 || stored.Ops[0].Qty == nil || *stored.Ops[0].Qty != 5 {
+		t.Errorf("stored ops = %+v, want the accepted quantity", stored.Ops)
+	}
+	if proposalCount(t, f) != 1 {
+		t.Errorf("proposals = %d, want 1", proposalCount(t, f))
 	}
 	list, err = f.food.ShoppingList(context.Background(), f.owner, f.space, f.monday)
 	if err != nil {

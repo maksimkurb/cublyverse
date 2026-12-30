@@ -1,0 +1,109 @@
+/* The body of a proposal card and the list of them on the week screen; the
+ * card itself is AssistantCard. */
+
+/* The stack gives the side gutter to what it holds; the heading has its own. */
+.kb-stack > .food-proposals {
+  margin-inline: calc(-1 * var(--sheet-side));
+}
+
+.food-proposals__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  margin: 0;
+  padding: var(--sp-2) var(--sheet-side) 0;
+  list-style: none;
+}
+
+.food-proposal {
+  display: flex;
+  flex-direction: column;
+}
+
+.food-proposal__reply {
+  margin: 0;
+  padding: var(--sp-3) var(--sp-3) var(--sp-2);
+  font-size: var(--fs-m);
+  line-height: 1.45;
+}
+
+.food-proposal__transcript {
+  padding: 0 var(--sp-3);
+  font-size: var(--fs-s);
+}
+
+.food-proposal__transcript > summary {
+  align-content: center;
+  min-height: var(--h-control);
+  color: var(--kb-muted);
+  cursor: pointer;
+  user-select: none;
+}
+
+.food-proposal__said {
+  display: flex;
+  gap: var(--sp-2);
+  align-items: flex-start;
+  margin-bottom: var(--sp-2);
+}
+
+.food-proposal__avatar {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--kb-fill);
+  color: var(--kb-muted);
+  font-weight: 600;
+}
+
+.food-proposal__bubble {
+  flex: 1;
+  margin: 0;
+  padding: var(--sp-2) var(--sp-3);
+  border-radius: var(--r-m);
+  background: var(--kb-fill);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.food-proposal__ops {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.food-proposal__ops > * + *,
+.food-proposal__reply + .food-proposal__ops,
+.food-proposal__transcript + .food-proposal__ops {
+  border-top: 1px solid var(--kb-line);
+}
+
+.food-proposal__opfail {
+  color: var(--danger);
+  font-size: var(--fs-s);
+}
+
+.food-proposal__memories {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-top: 1px solid var(--kb-line);
+}
+
+/* A floated legend leaves the fieldset's hairline whole, above the heading. */
+.food-proposal__memories > legend {
+  float: left;
+  width: 100%;
+}
+
+.food-proposal__memories > label {
+  clear: left;
+  cursor: pointer;
+}
+
+.food-proposal > .cv-notice {
+  margin: var(--sp-2) var(--sp-3) var(--sp-3);
+}

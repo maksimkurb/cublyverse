@@ -2,7 +2,7 @@ import { useState } from "react";
 
 import type { HealthKind, HealthReading } from "../../api/client";
 import { describeApiError } from "../../api/errors";
-import { Button, Notice, Segmented, Skeleton } from "../../ui/controls";
+import { Notice, Segmented, Skeleton } from "../../ui/controls";
 import { HeroHeader } from "../../ui/HeroHeader";
 import { Kubi } from "../../ui/kubi/Kubi";
 import { kubiReact } from "../../ui/kubi/motion";
@@ -90,9 +90,9 @@ export function TodayPanel({ diary, tabs, switcher }: HealthPanelProps) {
           <div className="kb-stack">
             <Notice tone="error">
               <span>Не удалось загрузить замеры: {describeApiError(today.error)}</span>
-              <Button size="s" onClick={() => void today.refetch()}>
+              <button type="button" className="kb-link" onClick={() => void today.refetch()}>
                 Повторить
-              </Button>
+              </button>
             </Notice>
           </div>
         )}

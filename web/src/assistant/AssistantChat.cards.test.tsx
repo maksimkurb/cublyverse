@@ -7,6 +7,8 @@ vi.mock("../features/craft/data", () => ({
   useCreateWish: () => ({ mutateAsync: vi.fn() }),
   useMarkWishBought: () => ({ mutateAsync: vi.fn() }),
   useShortageToWishlist: () => ({ mutateAsync: vi.fn() }),
+  useDeleteWish: () => ({ mutateAsync: vi.fn() }),
+  useAdjustCraftStock: () => ({ mutateAsync: vi.fn() }),
 }));
 
 import * as agentModule from "./agent";

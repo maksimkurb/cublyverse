@@ -1,47 +1,56 @@
-/* The chat sheet keeps one tall height, so the thread gets the screen and the
-   first message does not resize it. */
+/* The chat of «Куби»: the sheet, the thread and the composer. Cards are in
+ * cards/cards.css. */
 
-.cv-sheet.cv-chat-sheet {
-  height: min(92dvh, calc(100dvh - var(--safe-top) - 8px));
+/* The sheet keeps one tall height, so the thread gets the screen and the first
+   message does not resize it. */
+.cv-sheet.cv-chat-sheet { /* design-ok: the chat keeps one tall height */
+  height: min(92dvh, calc(100dvh - var(--safe-top) - 8px)); /* design-ok: the chat keeps one tall height */
 }
 
-.cv-chat-sheet .cv-sheet__head {
-  padding: 10px 12px 0 16px;
+.cv-chat-sheet .cv-sheet__body { /* design-ok: the thread scrolls inside the sheet */
+  display: flex; /* design-ok: the thread scrolls inside */
+  flex: 1;
+  flex-direction: column; /* design-ok: the thread scrolls inside */
+  min-height: 0; /* design-ok: the thread scrolls inside */
+  padding-bottom: calc(var(--sp-2) + var(--safe-bottom)); /* design-ok: the composer sits at the bottom */
 }
 
-.cv-chat-sheet .cv-sheet__body {
+@media (min-width: 640px) {
+  .cv-sheet.cv-chat-sheet { /* design-ok: the chat keeps one tall height */
+    height: min(720px, calc(100dvh - 48px - 2 * var(--safe-top))); /* design-ok: the chat keeps one tall height */
+  }
+
+  .cv-chat-sheet .cv-sheet__body { /* design-ok: the thread scrolls inside the sheet */
+    padding-bottom: var(--sp-4); /* design-ok: no safe area under a centred sheet */
+  }
+}
+
+.cv-chat {
   display: flex;
   flex: 1;
   flex-direction: column;
   min-height: 0;
-  padding-top: 6px;
-  padding-bottom: calc(8px + var(--safe-bottom));
 }
 
-@media (min-width: 640px) {
-  .cv-sheet.cv-chat-sheet {
-    height: min(720px, calc(100dvh - 48px - 2 * var(--safe-top)));
-  }
-
-  .cv-chat-sheet .cv-sheet__head {
-    padding: 12px 16px 0 20px;
-  }
-
-  .cv-chat-sheet .cv-sheet__body {
-    padding: 8px 20px 16px;
-  }
+.cv-chat__viewport {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--sp-3);
+  min-height: 0;
+  overflow-y: auto;
+  padding-bottom: var(--sp-1);
 }
 
 /* Head of the thread: what Kubi is doing, on the colour of the section. */
-
 .cv-chat__head {
   display: flex;
   flex: none;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  padding: 12px 16px 12px 20px;
-  border-radius: 24px;
+  gap: var(--sp-4);
+  padding: var(--sp-3) var(--sp-4) var(--sp-3) var(--sp-5);
+  border-radius: var(--r-l);
   background: var(--kb-head);
   color: var(--kb-ink);
 }
@@ -49,9 +58,177 @@
 .cv-chat__greeting {
   margin: 0;
   font-family: var(--font-display);
-  font-size: 24px;
+  font-size: var(--fs-xl);
   font-weight: 700;
   line-height: 1.15;
+}
+
+.cv-chat__hint {
+  margin: var(--sp-6) 0;
+  color: var(--kb-muted);
+  text-align: center;
+}
+
+/* Empty thread: the hint sits in the middle of the room under the head. */
+.cv-chat__empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin: auto 0;
+}
+
+.cv-chat__empty .cv-chat__hint {
+  margin: 0;
+  font-size: var(--fs-s);
+}
+
+.cv-chat__msg {
+  max-width: 90%;
+  padding: var(--sp-2) var(--sp-3);
+  border-radius: var(--r-m);
+  background: var(--kb-fill);
+  font-size: var(--fs-m);
+}
+
+.cv-chat__msg--user {
+  align-self: flex-end;
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+
+.cv-chat__msg--assistant {
+  align-self: flex-start;
+}
+
+/* A card stands on the sheet itself, as wide as the gutters allow. */
+.cv-chat__msg--assistant:has(.cv-card) {
+  width: 100%;
+  max-width: 100%;
+  padding: 0;
+  background: none;
+}
+
+/* The thread scrolls; nothing in it may be squeezed. */
+.cv-chat__msg {
+  flex: none;
+}
+
+.cv-card + .cv-card,
+.cv-chat__msg .cv-card + .cv-chat__text,
+.cv-chat__msg .cv-chat__text + .cv-card {
+  margin-top: var(--sp-2);
+}
+
+.cv-chat__text {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.cv-chat__reasoning {
+  margin: 0 0 var(--sp-2);
+  color: var(--kb-muted);
+  font-size: var(--fs-s);
+}
+
+.cv-chat__reasoning summary {
+  width: fit-content;
+  cursor: pointer;
+}
+
+.cv-chat__reasoning p {
+  margin: var(--sp-1) 0 0;
+  white-space: pre-wrap;
+}
+
+/* A light runs over the words while Kubi thinks. */
+.cv-chat__shimmer {
+  background: linear-gradient(90deg, var(--kb-muted) 35%, var(--kb-line) 50%, var(--kb-muted) 65%) 100% 0 / 300% 100%;
+  background-clip: text;
+  -webkit-background-clip: text;
+  color: transparent;
+  animation: cv-chat-shimmer 1.8s linear infinite;
+}
+
+@keyframes cv-chat-shimmer {
+  to {
+    background-position: 0 0;
+  }
+}
+
+.cv-chat__tool {
+  padding: var(--sp-1) 0;
+  color: var(--kb-muted);
+  font-size: var(--fs-s);
+}
+
+.cv-chat__error {
+  margin: var(--sp-1) 0 0;
+  color: var(--danger);
+}
+
+/* The default generative-UI vocabulary is unstyled: give its cards the app look. */
+.cv-chat [data-aui="Card"] {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  padding: var(--sp-3);
+  border: 1px solid var(--kb-line);
+  border-radius: var(--r-m);
+  background: var(--kb-bg);
+}
+
+.cv-chat [data-aui="Button"] {
+  align-self: flex-start;
+  min-height: var(--h-control);
+  padding: 0 var(--sp-3);
+  border: 0;
+  border-radius: var(--r-m);
+  background: var(--accent);
+  color: var(--accent-text);
+  font: inherit;
+  cursor: pointer;
+}
+
+/* Composer: one rounded field; the text grows upwards, the buttons stay at the
+   bottom, a soft gradient glow while listening. */
+.cv-chat__composer {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: flex-end;
+  gap: var(--sp-1);
+  margin-top: var(--sp-2);
+  padding: var(--sp-1) var(--sp-2) var(--sp-1) var(--sp-4);
+  border: 1px solid var(--kb-field-line);
+  border-radius: var(--r-l);
+  background: var(--kb-field);
+  box-shadow: 0 2px 12px rgb(0 0 0 / 6%); /* design-ok: a shadow, not a colour of the palette */
+}
+
+.cv-chat__composer:focus-within {
+  border-color: var(--accent); /* design-ok: the focus ring of the composer */
+}
+
+.cv-chat__composer .cv-chat__input {
+  flex: 1;
+  min-width: 0;
+  min-height: var(--h-control);
+  max-height: 120px;
+  resize: none;
+  padding: var(--sp-3) 0 var(--sp-2);
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--kb-ink);
+  font: inherit;
+  font-size: var(--fs-l);
+  line-height: 24px;
+}
+
+.cv-chat__input::placeholder {
+  color: var(--kb-muted);
+  opacity: 1;
 }
 
 /* Kubi beside the input while it listens or answers. */
@@ -59,10 +236,106 @@
   display: flex;
   flex: none;
   align-items: center;
-  height: 44px;
+  height: var(--h-control);
 }
 
 .cv-chat__composer .cv-chat__send {
-  min-width: 44px;
-  height: 44px;
+  display: grid;
+  flex: none;
+  place-items: center;
+  min-width: var(--h-control);
+  height: var(--h-control);
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--accent-text);
+  font: inherit;
+  font-size: var(--fs-xl);
+  cursor: pointer;
+}
+
+.cv-chat__composer .cv-chat__mic,
+.cv-chat__composer .cv-chat__speak {
+  background: transparent;
+  color: var(--kb-muted);
+}
+
+.cv-chat__composer .cv-chat__speak[aria-pressed="true"] {
+  color: var(--accent-ink);
+}
+
+.cv-chat__composer .cv-chat__mic--on {
+  background: var(--accent);
+  color: var(--accent-text);
+}
+
+.cv-chat__composer .cv-chat__mic svg {
+  opacity: 0.85;
+}
+
+.cv-chat__composer .cv-chat__send:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.cv-chat__composer--tall {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.cv-chat__composer--tall .cv-chat__input {
+  flex-basis: 100%;
+  order: -1;
+}
+
+.cv-chat__composer--tall .cv-chat__state {
+  margin-right: auto;
+}
+
+.cv-chat__glow {
+  --level: 0;
+  --glow-violet: #b07cff;
+  --glow-blue: #5ad1ff;
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  box-shadow:
+    0 0 calc(14px + var(--level) * 22px) calc(1px + var(--level) * 4px) color-mix(in srgb, var(--accent) 55%, transparent),
+    0 -6px calc(18px + var(--level) * 26px) color-mix(in srgb, var(--glow-violet) 40%, transparent);
+  background: linear-gradient(
+    100deg,
+    color-mix(in srgb, var(--accent) 22%, transparent),
+    color-mix(in srgb, var(--glow-violet) 20%, transparent),
+    color-mix(in srgb, var(--glow-blue) 18%, transparent),
+    color-mix(in srgb, var(--accent) 22%, transparent)
+  );
+  background-size: 300% 100%;
+  animation: cv-chat-glow 2.8s linear infinite;
+  transition: box-shadow 90ms linear;
+}
+
+.cv-chat__composer > :not(.cv-chat__glow) {
+  position: relative;
+  z-index: 1;
+}
+
+@keyframes cv-chat-glow {
+  to {
+    background-position: 300% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cv-chat__shimmer {
+    background: none;
+    color: inherit;
+    animation: none;
+  }
+
+  .cv-chat__glow {
+    animation: none;
+  }
 }

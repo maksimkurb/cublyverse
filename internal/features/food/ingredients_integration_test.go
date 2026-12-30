@@ -171,9 +171,9 @@ func TestSearchIngredientsToleratesTypos(t *testing.T) {
 	}
 }
 
-// TestSearchIngredientsSuggestDefaults pins the quick-amount hints of the
-// add forms (rework item 13): a seed pin wins, otherwise the hint derives
-// from the dictionary weights, and spices get none.
+// TestSearchIngredientsSuggestDefaults pins the default unit and the quick
+// amount of the add forms: a seed pin wins, otherwise both derive from the
+// dictionary weights and the aisle; spices get a unit and no amount.
 func TestSearchIngredientsSuggestDefaults(t *testing.T) {
 	f := ingredientsFixture(t)
 	f.exec(t, `INSERT INTO food_aisles (code, name, sort) VALUES ('grocery', 'Бакалея', 4), ('bread', 'Хлеб', 5)`)
@@ -184,10 +184,12 @@ func TestSearchIngredientsSuggestDefaults(t *testing.T) {
 		('Масло', '{масло сливочное}', 'dairy', NULL, NULL, '{"box": 180}', false, NULL, NULL, 'approved'),
 		('Мука', '{мука}', 'grocery', NULL, 0.55, '{}', false, NULL, NULL, 'approved'),
 		('Сметана', '{сметана}', 'dairy', NULL, 1.02, '{}', false, NULL, NULL, 'approved'),
-		('Перец чили', '{чили}', 'grocery', NULL, NULL, '{}', true, NULL, NULL, 'approved')`)
+		('Перец чили', '{чили}', 'grocery', NULL, NULL, '{}', true, NULL, NULL, 'approved'),
+		('Шафран', '{шафран}', 'grocery', NULL, 0.4, '{}', true, NULL, 'g', 'approved'),
+		('Бурак', '{бурак}', 'produce', NULL, NULL, '{}', false, NULL, NULL, 'approved')`)
 	ctx := context.Background()
 	byName := map[string]food.IngredientRef{}
-	for _, q := range []string{"молоко", "яйцо", "картофель", "масло", "мука", "сметана", "чили"} {
+	for _, q := range []string{"молоко", "яйцо", "картофель", "масло", "мука", "сметана", "чили", "шафран", "бурак"} {
 		refs, err := f.svc.SearchIngredients(ctx, f.owner, f.space, q, 20)
 		if err != nil {
 			t.Fatalf("SearchIngredients(%q): %v", q, err)
@@ -217,7 +219,7 @@ func TestSearchIngredientsSuggestDefaults(t *testing.T) {
 		"Молоко 3,2%": {1, "l"},
 		"Яйцо":        {10, "pcs"},
 		"Картофель":   {1, "kg"},
-		"Масло":       {1, "box"},
+		"Масло":       {1, "pcs"},
 		"Мука":        {1, "kg"},
 		"Сметана":     {500, "g"},
 	} {
@@ -233,9 +235,57 @@ func TestSearchIngredientsSuggestDefaults(t *testing.T) {
 			t.Errorf("%s suggestions = %+v, want the default first", name, ref.Suggestions)
 		}
 	}
-	if ref, ok := byName["Перец чили"]; !ok {
-		t.Error("Перец чили not found")
-	} else if ref.DefaultQty != nil || ref.DefaultUnit != nil || len(ref.Suggestions) != 0 {
-		t.Errorf("Перец чили default = %+v, want no suggestion", ref)
+	for name, wantUnit := range map[string]string{"Перец чили": "g", "Шафран": "g", "Бурак": "kg"} {
+		if ref, ok := byName[name]; !ok {
+			t.Errorf("%q not found", name)
+		} else if ref.DefaultQty != nil || unit(ref) != wantUnit || len(ref.Suggestions) != 0 {
+			t.Errorf("%s default = %v %s, want only the unit %s", name, qty(ref), unit(ref), wantUnit)
+		}
+	}
+}
+
+// TestSearchIngredientsRanksByRecipeCount pins the suggestion order: an exact
+// name, then every word-prefix match by the number of recipes, then typos by
+// similarity.
+func TestSearchIngredientsRanksByRecipeCount(t *testing.T) {
+	f := ingredientsFixture(t)
+	f.exec(t, `INSERT INTO food_ingredients (name, synonyms, aisle, status, recipe_count) VALUES
+		('Салака', '{}', 'other', 'approved', 23),
+		('Листья салата', '{}', 'produce', 'approved', 3300),
+		('Романо', '{салат романо}', 'produce', 'approved', 100),
+		('Сало', '{}', 'other', 'approved', 500),
+		('Соль', '{}', 'other', 'approved', 9000),
+		('Сольва', '{}', 'other', 'approved', 9999),
+		('Помидор', '{помидоры,томат}', 'produce', 'approved', 10),
+		('Повидло', '{}', 'other', 'approved', 8000),
+		('Молочай', '{}', 'other', 'approved', 700),
+		('Черемша', '{молодая черемша}', 'produce', 'approved', 7000)`)
+	ctx := context.Background()
+	search := func(q string) []string {
+		refs, err := f.svc.SearchIngredients(ctx, f.owner, f.space, q, 20)
+		if err != nil {
+			t.Fatalf("SearchIngredients(%q): %v", q, err)
+		}
+		return names(refs)
+	}
+
+	// Any word of the name counts; a longer synonym goes after the names.
+	got := search("сала")
+	if want := []string{"Листья салата", "Салака", "Романо"}; len(got) < 3 || !slices.Equal(got[:3], want) {
+		t.Errorf("SearchIngredients(сала) = %v, want %v first", got, want)
+	}
+	if got := search("мол"); len(got) < 2 || slices.Index(got, "Черемша") < slices.Index(got, "Молочай") {
+		t.Errorf("SearchIngredients(мол) = %v, want Молочай before Черемша", got)
+	}
+	// An exact name or phrase beats a more popular prefix match.
+	if got := search("соль"); len(got) < 2 || got[0] != "Соль" || got[1] != "Сольва" {
+		t.Errorf("SearchIngredients(соль) = %v, want Соль, Сольва", got)
+	}
+	if got := search("салат романо"); len(got) == 0 || got[0] != "Романо" {
+		t.Errorf("SearchIngredients(салат романо) = %v, want Романо first", got)
+	}
+	// A popular but unrelated product never beats a close typo match.
+	if got := search("памидор"); len(got) == 0 || got[0] != "Помидор" {
+		t.Errorf("SearchIngredients(памидор) = %v, want Помидор first", got)
 	}
 }

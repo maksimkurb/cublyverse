@@ -1,12 +1,15 @@
-import { useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent } from "react";
 
 import type { TodoList } from "../../api/client";
 import { describeApiError } from "../../api/errors";
 import { useHost, useHostBackButton } from "../../host/HostContext";
-import { Button, Checkbox, Notice, Sheet, TextAreaField, TextField } from "../../ui/controls";
+import { Button, EmptyState, Notice, SearchField, Sheet, Skeleton, TextAreaField, TextField } from "../../ui/controls";
 import { pushToast } from "../../ui/toasts";
 import { personName } from "../workspaces/SpaceMembers";
+import { PersonRow } from "./PersonRow";
 import { useShareTodoList, useTodoPeople } from "./todoData";
+
+import "../../ui/rows.css";
 
 /** One text to enter: the name of a list or the text of an item. */
 export function TodoTextDialog({
@@ -33,6 +36,7 @@ export function TodoTextDialog({
 }) {
   useHostBackButton(onClose);
   const host = useHost();
+  const formId = useId();
   const [value, setValue] = useState(initial);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -59,8 +63,16 @@ export function TodoTextDialog({
 
   const Field = multiline ? TextAreaField : TextField;
   return (
-    <Sheet title={title} onClose={onClose}>
-      <form className="cv-form" onSubmit={submit} noValidate>
+    <Sheet
+      title={title}
+      onClose={onClose}
+      footer={
+        <Button type="submit" form={formId} variant="primary" big block loading={busy}>
+          {submitLabel}
+        </Button>
+      }
+    >
+      <form id={formId} className="cv-form" onSubmit={submit} noValidate>
         {error && <Notice tone="error">{error}</Notice>}
         <Field
           label={label}
@@ -69,9 +81,6 @@ export function TodoTextDialog({
           value={value}
           onChange={(event: { target: { value: string } }) => setValue(event.target.value)}
         />
-        <Button type="submit" variant="primary" block loading={busy}>
-          {submitLabel}
-        </Button>
       </form>
     </Sheet>
   );
@@ -126,54 +135,45 @@ export function TodoShareDialog({ list, currentUserId, onClose }: { list: TodoLi
   }
 
   return (
-    <Sheet title={`Кому открыть «${list.title}»`} className="todo-share" onClose={onClose}>
-      <TextField
-        label="Найти человека"
-        hint="Здесь те, кто уже входил в Cublyverse. Новым людям бот пришлёт кнопку на список."
-        placeholder="Имя или e-mail"
-        value={search}
-        onChange={(event) => setSearch(event.target.value)}
-      />
-      {query.isError && (
-        <Notice tone="error">
-          <span>Не удалось загрузить людей: {describeApiError(query.error)}</span>
-          <Button size="s" onClick={() => void query.refetch()}>
-            Повторить
-          </Button>
-        </Notice>
-      )}
-      {query.isPending && (
-        <p className="page__state" role="status">
-          Загрузка…
-        </p>
-      )}
-      {query.isSuccess && people.length === 0 && (
-        <p className="page__state">{search.trim() ? "Никого не найдено." : "Кроме вас, здесь пока никого нет."}</p>
-      )}
-      <ul className="todo-people" aria-label="Люди">
-        {people.map((person) => {
-          const name = personName(person);
-          return (
-            <li key={person.user_id}>
-              {/* The whole row is the target; the checkbox names it. */}
-              <div className="person" onClick={() => toggle(person.user_id)}>
-                <img className="avatar" src={person.avatar_url} alt="" loading="lazy" />
-                <div className="person__text">
-                  <span className="person__name">{name}</span>
-                  {person.email && person.email !== name && <span className="person__meta">{person.email}</span>}
-                </div>
-                <span onClick={(event) => event.stopPropagation()}>
-                  <Checkbox checked={chosen.has(person.user_id)} onCheckedChange={() => toggle(person.user_id)} aria-label={name} />
-                </span>
-              </div>
-            </li>
-          );
-        })}
-      </ul>
-      <div className="todo-share__foot">
-        <Button variant="primary" block loading={share.isPending} onClick={() => void save()}>
+    <Sheet
+      title={`Кому открыть «${list.title}»`}
+      onClose={onClose}
+      footer={
+        <Button variant="primary" big block loading={share.isPending} onClick={() => void save()}>
           {chosen.size > 0 ? `Открыть доступ · ${chosen.size}` : "Оставить только себе"}
         </Button>
+      }
+    >
+      <div className="cv-form">
+        <p className="cv-field__hint">Здесь те, кто уже входил в Cublyverse. Новым людям бот пришлёт кнопку на список.</p>
+        {query.isError && (
+          <Notice tone="error">
+            <span>Не удалось загрузить людей: {describeApiError(query.error)}</span>
+            <button type="button" className="kb-link" onClick={() => void query.refetch()}>
+              Повторить
+            </button>
+          </Notice>
+        )}
+        <SearchField label="Найти человека" placeholder="Имя или e-mail" value={search} onChange={setSearch} />
+        {query.isPending && <Skeleton />}
+        {query.isSuccess && people.length === 0 && (
+          <EmptyState title={search.trim() ? "Никого не найдено." : "Кроме вас, здесь пока никого нет."} />
+        )}
+        <ul className="kb-rows" aria-label="Люди">
+          {people.map((person) => {
+            const name = personName(person);
+            return (
+              <PersonRow
+                key={person.user_id}
+                name={name}
+                note={person.email && person.email !== name ? person.email : undefined}
+                avatarUrl={person.avatar_url}
+                checked={chosen.has(person.user_id)}
+                onToggle={() => toggle(person.user_id)}
+              />
+            );
+          })}
+        </ul>
       </div>
     </Sheet>
   );

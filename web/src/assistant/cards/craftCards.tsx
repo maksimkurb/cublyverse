@@ -4,7 +4,9 @@
 import { useState } from "react";
 
 import { describeApiError } from "../../api/errors";
+import { api } from "../../api/client";
 import {
+  useAdjustCraftStock,
   useCreateWish,
   useMarkWishBought,
   useShortageToWishlist,
@@ -12,9 +14,10 @@ import {
 import { formatQty, unitDisplay } from "../../features/craft/format";
 import { linkPriceLabel, priorityChip, WISH_STATUS_LABELS } from "../../features/craft/wishlist";
 import { plural } from "../../features/food/units";
+import { undoneTitle } from "../../features/food/proposalTitles";
 import { useHost } from "../../host/HostContext";
 import { Checkbox } from "../../ui/controls";
-import { IconBox, IconLayers, IconStore, IconSwap } from "../../ui/icons";
+import { IconBox, IconLayers, IconStore } from "../../ui/icons";
 import {
   AssistantCard,
   CardBar,
@@ -23,7 +26,9 @@ import {
   CardRow,
   CardThumb,
   CheckRow,
+  type CardAction,
   type CardBlock,
+  type CardState,
   type PillTone,
 } from "./AssistantCard";
 import { needList, spaceOf, UnreadableResult, useCardEnv, useCardNavigate, type ToolCardProps } from "./env";
@@ -44,6 +49,7 @@ import {
   type ProjectView,
   type WishView,
 } from "./shapes";
+import { UndoNotes, useCardUndo, useRevertWishes, useWishlistWrite, type AddedWish } from "./undo";
 
 const PURCHASES = "/craft?tab=purchases";
 const PROJECTS = "/craft?tab=projects";
@@ -63,38 +69,28 @@ function positions(count: number): string {
 }
 
 /** Adds catalogue items to the wish list through the app API; the model is not asked. */
-function useAddToWishlist(workspaceId: string) {
+function useAddItems(workspaceId: string) {
   const create = useCreateWish();
-  const host = useHost();
-  const [state, setState] = useState<"idle" | "busy" | "done">("idle");
-  const [added, setAdded] = useState(0);
-
-  async function run(itemIds: string[]) {
-    const ids = [...new Set(itemIds.filter(Boolean))];
-    setState("busy");
-    const results: Array<"ok" | Error> = [];
-    for (const id of ids) {
+  return async (items: Array<{ id: string; name: string }>): Promise<AddedWish[]> => {
+    const added: AddedWish[] = [];
+    let failure: unknown = null;
+    const unique = new Map(items.filter((i) => i.id).map((i) => [i.id, i.name]));
+    for (const [id, name] of unique) {
       try {
-        await create.mutateAsync({ params: { path: { id: workspaceId } }, body: { catalog_item_id: id, priority: 0 } });
-        results.push("ok");
+        const wish = await create.mutateAsync({
+          params: { path: { id: workspaceId } },
+          body: { catalog_item_id: id, priority: 0 },
+        });
+        added.push({ id: wish?.id, itemId: id, title: name });
       } catch (cause) {
-        results.push(cause instanceof Error ? cause : new Error(describeApiError(cause)));
+        failure = cause;
       }
     }
-    const ok = results.filter((r) => r === "ok").length;
-    if (ok === 0 && ids.length > 0) {
-      setState("idle");
-      host.haptic("error");
-      const first = results.find((r): r is Error => r instanceof Error);
-      await host.showAlert(`Не удалось добавить в закупки: ${first ? describeApiError(first) : ""}`);
-      return;
+    if (added.length === 0 && failure !== null) {
+      throw failure;
     }
-    setAdded(ok);
-    setState("done");
-    host.haptic("success");
-  }
-
-  return { state, added, run };
+    return added;
+  };
 }
 
 const BATCH_PILL: Record<string, { label: string; tone: PillTone }> = {
@@ -131,55 +127,70 @@ export function StockCheck({ args, data }: ToolCardProps) {
   const workspaceId = spaceOf(args, env);
   needList(data, "results");
   const rows = parseBatch(data);
-  const wishlist = useAddToWishlist(workspaceId);
+  const addItems = useAddItems(workspaceId);
   const missing = rows.filter((r) => r.status === "out_of_stock" && r.itemId);
+  const wishlist = useWishlistWrite(workspaceId, "Недостающие в закупки", () =>
+    addItems(missing.map((r) => ({ id: r.itemId, name: r.name || r.ref }))),
+  );
   const inStock = rows.filter((r) => r.status === "in_stock").length;
   return (
     <AssistantCard
+      state="info"
       icon={IconBox}
       title="Проверка склада"
       subtitle={`${positions(rows.length)} · ${inStock} в наличии`}
-      actions={
-        missing.length > 0
-          ? [
-              {
-                label: wishlist.state === "done" ? "Добавлено" : "Недостающие в закупки",
-                onClick: () => void wishlist.run(missing.map((r) => r.itemId)),
-                loading: wishlist.state === "busy",
-                disabled: wishlist.state === "done",
-              },
-            ]
-          : []
-      }
+      actions={missing.length > 0 ? [wishlist.action] : []}
     >
+      {wishlist.status}
       <CardBody blocks={rows.map(batchRow)} />
     </AssistantCard>
   );
 }
 
 /** `craft_wishlist_add` and `craft_wishlist_add_many`. */
-export function WishAdded({ toolName, data }: ToolCardProps) {
+export function WishAdded({ toolName, args, data }: ToolCardProps) {
   const go = useCardNavigate();
+  const env = useCardEnv();
+  const revert = useRevertWishes(spaceOf(args, env));
   let blocks: CardBlock[];
-  let count: number;
+  let added: AddedWish[];
+  let already = 0;
   if (toolName === "craft_wishlist_add") {
     const wish = toWish(data);
-    const rows = wish ? [wish] : [];
-    count = rows.length;
-    blocks = rows.map((w) => wishBlock(w, <CardPill tone="ok">добавлено</CardPill>));
+    if (!wish) {
+      throw new UnreadableResult();
+    }
+    added = [{ id: wish.id, title: wish.title }];
+    blocks = [wishBlock(wish, <CardPill tone="ok">добавлено</CardPill>)];
   } else {
     needList(data, "results");
     const rows = parseBatch(data);
-    count = rows.filter((r) => r.status === "added" || r.status === "already_wanted").length;
+    added = rows
+      .filter((r) => r.status === "added" && r.itemId)
+      .map((r) => ({ itemId: r.itemId, title: r.name || r.ref }));
+    already = rows.filter((r) => r.status === "already_wanted").length;
     blocks = rows.map(batchRow);
   }
+  const undo = useCardUndo(() => revert(added));
+  const open: CardAction = { label: "Открыть закупки", variant: "outline", onClick: () => go(PURCHASES) };
+
+  let state: CardState = { state: "done" };
+  let title = "Добавлено в закупки";
+  let subtitle = positions(added.length);
+  let actions = [undo.action, open];
+  if (undo.outcome) {
+    state = { state: "done", mark: "undone" };
+    title = undoneTitle(undo.outcome.restored, undo.outcome.skipped.length);
+    actions = [open];
+  } else if (added.length === 0) {
+    state = already > 0 ? { state: "done" } : { state: "done", mark: "cancelled" };
+    title = already > 0 ? "Уже в закупках" : "В закупки ничего не добавлено";
+    subtitle = "Ничего не изменилось";
+    actions = [open];
+  }
   return (
-    <AssistantCard
-      icon={IconStore}
-      title="Добавлено в закупки"
-      subtitle={positions(count)}
-      actions={[{ label: "Открыть закупки", onClick: () => go(PURCHASES) }]}
-    >
+    <AssistantCard {...state} title={title} subtitle={subtitle} actions={actions}>
+      <UndoNotes undo={undo} />
       <CardBody blocks={blocks} />
     </AssistantCard>
   );
@@ -285,6 +296,7 @@ export function WishList({ args, data }: ToolCardProps) {
   }
   return (
     <AssistantCard
+      state="info"
       icon={IconStore}
       title="Закупки"
       subtitle={wishes.length === 0 ? "Список пуст" : positions(wishes.length)}
@@ -315,66 +327,105 @@ export function ItemList({ toolName, args, data }: ToolCardProps) {
   const go = useCardNavigate();
   const env = useCardEnv();
   const workspaceId = spaceOf(args, env);
-  const wishlist = useAddToWishlist(workspaceId);
+  const addItems = useAddItems(workspaceId);
   const inventory = toolName === "craft_inventory_list";
   needList(data, inventory ? "stock" : "items");
   const rows = inventory
     ? parseStockList(data).map((s) => ({ item: s.item, qty: s.qty }))
     : parseItems(data).map((item) => ({ item, qty: item.stockQty }));
   const lowStock = inventory && num(args.max_qty) !== null;
+  const wishlist = useWishlistWrite(workspaceId, "Всё в закупки", () =>
+    addItems(rows.map((r) => ({ id: r.item.id, name: r.item.name }))),
+  );
   return (
     <AssistantCard
+      state="info"
       icon={IconBox}
       title={inventory ? "Склад" : "Найдено"}
       subtitle={rows.length === 0 ? "Ничего нет" : positions(rows.length)}
       actions={
-        lowStock && rows.length > 0
-          ? [
-              {
-                label: wishlist.state === "done" ? "Добавлено" : "Всё в закупки",
-                onClick: () => void wishlist.run(rows.map((r) => r.item.id)),
-                loading: wishlist.state === "busy",
-                disabled: wishlist.state === "done",
-              },
-            ]
-          : [{ label: "Открыть", onClick: () => go(STOCK) }]
+        lowStock && rows.length > 0 ? [wishlist.action] : [{ label: "Открыть", onClick: () => go(STOCK) }]
       }
     >
+      {wishlist.status}
       {rows.length > 0 && <CardBody blocks={rows.map((r, i) => itemRow(r.item, r.qty, i))} />}
     </AssistantCard>
   );
 }
 
+function round3(value: number): number {
+  return Math.round(value * 1000) / 1000;
+}
+
+/**
+ * Takes a stock change back, but only while the quantity is still the one the
+ * change left.
+ */
+function useRevertAdjust(workspaceId: string) {
+  const adjust = useAdjustCraftStock();
+  return async (item: ItemView, left: number, delta: number) => {
+    const { data, error } = await api.GET("/workspaces/{id}/inventory", {
+      params: { path: { id: workspaceId }, query: { q: item.article || item.name, limit: 200 } },
+    });
+    if (error || !data) {
+      throw error ?? new Error("Нет ответа сервера.");
+    }
+    const now = data.find((entry) => entry.item.id === item.id);
+    if (!now || round3(now.qty) !== round3(left)) {
+      throw new Error("Остаток уже меняли после этого.");
+    }
+    await adjust.mutateAsync({
+      params: { path: { id: workspaceId, item_id: item.id } },
+      body: { delta: -delta, reason: "Отмена из чата" },
+    });
+    return { restored: 1, skipped: [] };
+  };
+}
+
 /** `craft_stock_adjust`, `craft_stock_set`, `craft_stock_remove`. */
 export function StockChange({ toolName, args, data }: ToolCardProps) {
-  if (toolName === "craft_stock_remove") {
-    const name = [str(args.manufacturer), str(args.article)].filter(Boolean).join(" ") || "Позиция";
-    return (
-      <AssistantCard icon={IconSwap} title="Склад обновлён">
-        <CardRow title={name} subtitle="Убрано из запасов" pill={<CardPill tone="muted">убрано</CardPill>} />
-      </AssistantCard>
-    );
-  }
-  const stock = toStock(data);
-  if (!stock) {
+  const env = useCardEnv();
+  const revert = useRevertAdjust(spaceOf(args, env));
+  const removed = toolName === "craft_stock_remove";
+  const stock = removed ? null : toStock(data);
+  if (!removed && !stock) {
     throw new UnreadableResult();
   }
   const delta = toolName === "craft_stock_adjust" ? num(args.delta) : null;
+  const undo = useCardUndo(async () => {
+    if (!stock || delta === null) {
+      return { restored: 0, skipped: [] };
+    }
+    return revert(stock.item, stock.qty, delta);
+  });
+
+  if (!stock) {
+    const name = [str(args.manufacturer), str(args.article)].filter(Boolean).join(" ") || "Позиция";
+    return (
+      <AssistantCard state="done" title="Убрано из запасов">
+        <CardRow title={name} pill={<CardPill tone="muted">убрано</CardPill>} />
+      </AssistantCard>
+    );
+  }
   const unit = stock.item.unit;
   const after = qtyText(stock.qty, unit);
-  const before = delta !== null ? qtyText(Math.round((stock.qty - delta) * 1000) / 1000, unit) : "";
+  const before = delta !== null ? qtyText(round3(stock.qty - delta), unit) : "";
   const reason = str(args.reason);
+  const change =
+    delta !== null ? `${delta > 0 ? "+" : "−"}${qtyText(Math.abs(delta), unit)}` : `теперь ${after}`;
+  const undone = undo.outcome !== null;
   return (
     <AssistantCard
-      icon={IconSwap}
-      title="Склад обновлён"
-      subtitle={delta !== null ? `${delta > 0 ? "+" : "−"}${qtyText(Math.abs(delta), unit)}` : undefined}
+      {...(undone ? { state: "done" as const, mark: "undone" as const } : { state: "done" as const })}
+      title={undone ? "Возвращено, как было" : `Склад обновлён: ${change}`}
+      actions={delta !== null && !undone ? [undo.action] : []}
     >
+      <UndoNotes undo={undo} />
       <CardRow
         lead={<CardThumb imageUrl={stock.item.imageUrl} colorHex={stock.item.colorHex} />}
         title={stock.item.name || itemMeta(stock.item)}
         subtitle={reason || itemMeta(stock.item)}
-        qty={before ? `${before} → ${after}` : after}
+        qty={undone ? before : before ? `${before} → ${after}` : after}
       />
     </AssistantCard>
   );
@@ -401,45 +452,26 @@ function materialRow(material: MaterialView): CardBlock {
 function ProjectBody({ project, workspaceId }: { project: ProjectView; workspaceId: string }) {
   const go = useCardNavigate();
   const shortage = useShortageToWishlist();
-  const host = useHost();
-  const [state, setState] = useState<"idle" | "busy" | "done">("idle");
   const short = project.materials.filter((m) => m.shortage > 0).length;
   const count = project.materialCount || project.materials.length;
-
-  async function toWishlist() {
-    setState("busy");
-    try {
-      await shortage.mutateAsync({ params: { path: { id: workspaceId, project_id: project.id } } });
-      setState("done");
-      host.haptic("success");
-    } catch (cause) {
-      setState("idle");
-      host.haptic("error");
-      await host.showAlert(`Не удалось добавить в закупки: ${describeApiError(cause)}`);
-    }
-  }
+  const wishlist = useWishlistWrite(workspaceId, "В закупки", async () => {
+    const made = await shortage.mutateAsync({ params: { path: { id: workspaceId, project_id: project.id } } });
+    return (made ?? []).map((wish) => ({ id: wish.id, title: wish.title }));
+  });
 
   const noun = `${count} ${plural(count, ["материал", "материала", "материалов"])}`;
   return (
     <AssistantCard
+      state="info"
       icon={IconLayers}
       title={project.name}
       subtitle={short > 0 ? `${noun} · не хватает ${short}` : noun}
       actions={[
         { label: "Открыть", onClick: () => go(PROJECTS), variant: short > 0 ? "outline" : "primary" },
-        ...(short > 0
-          ? [
-              {
-                label: state === "done" ? "Добавлено" : "В закупки",
-                onClick: () => void toWishlist(),
-                loading: state === "busy",
-                disabled: state === "done",
-                variant: "primary" as const,
-              },
-            ]
-          : []),
+        ...(short > 0 ? [{ variant: "primary" as const, ...wishlist.action }] : []),
       ]}
     >
+      {wishlist.status}
       {project.materials.length > 0 && <CardBody blocks={project.materials.map(materialRow)} />}
     </AssistantCard>
   );
@@ -483,7 +515,7 @@ export function ProjectList({ toolName, data }: ToolCardProps) {
   });
   return (
     <AssistantCard
-      icon={IconLayers}
+      {...(created ? { state: "done" as const } : { state: "info" as const, icon: IconLayers })}
       title={created ? "Проект создан" : "Проекты"}
       subtitle={projects.length === 0 ? "Проектов нет" : `${projects.length} ${plural(projects.length, ["проект", "проекта", "проектов"])}`}
       actions={[{ label: "Открыть", onClick: () => go(PROJECTS) }]}

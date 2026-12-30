@@ -44,6 +44,7 @@ const (
 	codeConflict        = "conflict"
 	codeInvalidInitData = "invalid_init_data"
 	codeUnavailable     = "unavailable"
+	codeRateLimited     = "rate_limited"
 )
 
 // AuthService is the identity service the API depends on. It is an interface so
@@ -182,6 +183,7 @@ type FoodService interface {
 	CreateShoppingManualLines(ctx context.Context, userID, workspaceID string, items []food.ShoppingManualInput) ([]food.ShoppingManualLine, error)
 	DeleteShoppingManualLine(ctx context.Context, userID, workspaceID, lineID string) error
 	AdjustShoppingManualLine(ctx context.Context, userID, workspaceID, lineID, opID string, delta float64) (food.ShoppingManualLine, error)
+	RenameShoppingLine(ctx context.Context, userID, workspaceID, productKey, name string) (string, error)
 	SetShoppingOverride(ctx context.Context, userID, workspaceID, productKey, week string, qty *float64, unit *string, hidden bool) (food.ShoppingOverride, error)
 	// Bought mark of a shopping row (F6-3): stores the purchase and the
 	// "Дома" row, or takes both back.
@@ -214,6 +216,7 @@ type FoodService interface {
 	RejectProposal(ctx context.Context, userID, workspaceID, proposalID string) (food.Proposal, error)
 	ApplyPersonalProposal(ctx context.Context, userID, workspaceID, proposalID string, skipMemories []int) (food.Proposal, error)
 	DropPersonalProposal(ctx context.Context, userID, workspaceID, proposalID string) (food.Proposal, error)
+	UndoProposal(ctx context.Context, userID, workspaceID, proposalID string) (food.Proposal, error)
 	// Voice request (F9-3): audio or a corrected transcript becomes a
 	// pending proposal of the speaker (or a bare reply when the agent
 	// changes nothing). Failures that the client shows arrive as
@@ -452,7 +455,7 @@ func New(deps Deps) http.Handler {
 	// Keep the JSON error contract for API paths the specification does not
 	// describe.
 	apiMux.HandleFunc("/", notFound)
-	apiChain := http.StripPrefix(apiBaseURL, cacheRecipePhotos(h.sessionMiddleware(apiMux)))
+	apiChain := http.StripPrefix(apiBaseURL, cacheRecipePhotos(h.sessionMiddleware(limitClientErrorBody(apiMux))))
 	mux.Handle("/api/v1/", apiChain)
 	// Internal LiveKit voice worker bridge (not exported by the public API
 	// surface and authenticated with the per-dialog token in LiveKit room

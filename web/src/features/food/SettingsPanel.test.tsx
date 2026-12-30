@@ -7,6 +7,7 @@ import { makeFakeHost } from "../../test/fakeHost";
 import { renderWithHost } from "../../test/render";
 import {
   useDeleteMyFoodNote,
+  useFetchMyFoodPrefs,
   useFoodIngredients,
   useFoodPrefs,
   useMyFoodPrefs,
@@ -53,6 +54,7 @@ vi.mock("./data", async (importOriginal) => {
     useUpdateMyFoodPrefs: vi.fn(),
     useDeleteMyFoodNote: vi.fn(),
     useFoodIngredients: vi.fn(),
+    useFetchMyFoodPrefs: vi.fn(),
   };
 });
 
@@ -500,6 +502,40 @@ describe("food settings", () => {
         body: { never_ingredients: [] },
       }),
     );
+  });
+
+  it("«Вернуть» adds to the list the server holds now, not to the one the screen saw", async () => {
+    const save = vi.fn().mockResolvedValue({});
+    updateMyPrefsMock.mockReturnValue(castMutation(save));
+    // Another device added a product after the removal.
+    vi.mocked(useFetchMyFoodPrefs).mockReturnValue(vi.fn().mockResolvedValue(makeMyPrefs({ never_ingredients: ["id-new"] })));
+    myPrefsMock.mockReturnValue(
+      castQuery(
+        makeMyPrefs({
+          never_ingredients: ["id-beet"],
+          never: [{ id: "id-beet", name: "Свёкла", aisle: "produce", default_qty: null, default_unit: null, suggestions: [] }],
+        }),
+      ),
+    );
+    resetToastsForTests();
+    const view = renderWithHost(
+      <>
+        <SettingsPanel workspaceId="space-1" section="diet" />
+        <ToastHost />
+      </>,
+      makeFakeHost(),
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Убрать из «не ем»: Свёкла" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Вернуть" }));
+
+    await waitFor(() =>
+      expect(save).toHaveBeenLastCalledWith({
+        params: { path: { id: "space-1" } },
+        body: { never_ingredients: ["id-new", "id-beet"] },
+      }),
+    );
+    view.unmount();
   });
 
   it("never shows other members' lists for editing", () => {

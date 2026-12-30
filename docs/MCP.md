@@ -208,7 +208,9 @@ reverse proxy (в бэклоге — `docs/PLAN.md` §7).
 | `food_recipe_get` | Get a recipe | только чтение |
 | `food_recipe_quick` | Add a quick recipe | изменяет |
 | `food_recipe_search` | Search recipes | только чтение |
+| `food_shopping_add` | Add to the shopping list | изменяет |
 | `food_shopping_list` | Get the shopping list | только чтение |
+| `food_shopping_mark` | Mark shopping rows | изменяет |
 | `food_timer_cancel` | Stop a timer | изменяет |
 | `food_timer_list` | List timers | только чтение |
 | `food_timer_start` | Start a timer | изменяет |
@@ -5856,7 +5858,7 @@ Propose a new menu for a whole day of the plan: dishes are picked again and a pe
       "type": "integer"
     },
     "personal_status": {
-      "description": "личная часть: none, pending, applied или dropped",
+      "description": "личная часть: none, pending, applied, dropped или undone",
       "type": "string"
     },
     "status": {
@@ -6732,7 +6734,7 @@ Settings of the food space and preferences of its members: allergies, foods they
 
 Propose changes
 
-Create a proposal of operations: meal plan, shopping list, food at home, ratings and notes. Applies nothing: the proposal waits for the approval of the person in the app. An operation on a foreign space or a missing row, or an unsafe recipe, rejects the whole proposal.
+Create a proposal of operations: meal plan, shopping list, food at home, ratings and notes. Applies nothing: the proposal waits for the approval of the person in the app, so do not tell them it is done. An operation on a foreign space or a missing row, or an unsafe recipe, rejects the whole proposal.
 
 **Доступ:** изменяет. Каждый вызов создаёт новое состояние.
 
@@ -6905,7 +6907,7 @@ Create a proposal of operations: meal plan, shopping list, food at home, ratings
             ]
           },
           "unit": {
-            "description": "единица: pcs для штук, g, kg, ml, l, tbsp, tsp, glass, pinch, clove, bunch, can, pack, packet, box, head, bottle, drop, slice, sprig",
+            "description": "единица: pcs для штук, g, kg, ml, l, tbsp, tsp, glass, pinch, clove, bunch, can, pack, packet, box, head, bottle, drop, slice, sprig; без неё число берётся в единице продукта",
             "type": [
               "null",
               "string"
@@ -6965,7 +6967,7 @@ Create a proposal of operations: meal plan, shopping list, food at home, ratings
       "type": "integer"
     },
     "personal_status": {
-      "description": "личная часть: none, pending, applied или dropped",
+      "description": "личная часть: none, pending, applied, dropped или undone",
       "type": "string"
     },
     "status": {
@@ -7812,6 +7814,87 @@ Search the recipes of the user by name and ingredients to decide what to cook, w
 }
 ```
 
+### `food_shopping_add`
+
+Add to the shopping list
+
+Add groceries and household goods to the shopping list. Writes at once, without approval. Everything to buy in a shop goes here, not to a to-do list. A product already marked bought becomes not bought again.
+
+**Доступ:** изменяет. Каждый вызов создаёт новое состояние.
+
+**Входная схема**
+
+```json
+{
+  "additionalProperties": false,
+  "properties": {
+    "items": {
+      "description": "что купить, от 1 до 100",
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "description": "название без количества: «Картофель»",
+            "type": "string"
+          },
+          "qty": {
+            "description": "количество числом",
+            "type": [
+              "null",
+              "number"
+            ]
+          },
+          "unit": {
+            "description": "единица: pcs, g, kg, ml, l, pack, bunch и т. п.; без неё число берётся в единице продукта (молоко 2 — это 2 л, фарш 500 — 500 г, сметана 2 — 2 шт)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "type": [
+        "null",
+        "array"
+      ]
+    },
+    "space": {
+      "description": "id или название пространства «Покушать» (см. spaces_list); можно не указывать, если оно одно",
+      "type": "string"
+    }
+  },
+  "required": [
+    "items"
+  ],
+  "type": "object"
+}
+```
+
+**Выходная схема**
+
+```json
+{
+  "additionalProperties": false,
+  "properties": {
+    "added": {
+      "description": "добавленные названия",
+      "items": {
+        "type": "string"
+      },
+      "type": [
+        "null",
+        "array"
+      ]
+    }
+  },
+  "required": [
+    "added"
+  ],
+  "type": "object"
+}
+```
+
 ### `food_shopping_list`
 
 Get the shopping list
@@ -7873,6 +7956,16 @@ The grocery shopping list, what to buy: items with quantity, shop department, bo
           "hidden": {
             "description": "скрыто правкой",
             "type": "boolean"
+          },
+          "more": {
+            "description": "остальные количества в несводимых единицах",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
           },
           "name": {
             "description": "название строки",
@@ -7945,6 +8038,71 @@ The grocery shopping list, what to buy: items with quantity, shop department, bo
     "lines",
     "total",
     "truncated"
+  ],
+  "type": "object"
+}
+```
+
+### `food_shopping_mark`
+
+Mark shopping rows
+
+Set or clear the bought mark of shopping list rows by product_key from food_shopping_list. Writes at once, without approval.
+
+**Доступ:** изменяет. Каждый вызов создаёт новое состояние.
+
+**Входная схема**
+
+```json
+{
+  "additionalProperties": false,
+  "properties": {
+    "bought": {
+      "description": "true — куплено, false — снять отметку",
+      "type": "boolean"
+    },
+    "product_keys": {
+      "description": "product_key строк из food_shopping_list",
+      "items": {
+        "type": "string"
+      },
+      "type": [
+        "null",
+        "array"
+      ]
+    },
+    "space": {
+      "description": "id или название пространства «Покушать» (см. spaces_list); можно не указывать, если оно одно",
+      "type": "string"
+    }
+  },
+  "required": [
+    "product_keys",
+    "bought"
+  ],
+  "type": "object"
+}
+```
+
+**Выходная схема**
+
+```json
+{
+  "additionalProperties": false,
+  "properties": {
+    "changed": {
+      "description": "ключи, у которых выставлена отметка",
+      "items": {
+        "type": "string"
+      },
+      "type": [
+        "null",
+        "array"
+      ]
+    }
+  },
+  "required": [
+    "changed"
   ],
   "type": "object"
 }
@@ -10476,7 +10634,7 @@ List the spaces of the user: every mini-app (warehouse, reminders, food) keeps i
 
 Add things to a to-do list
 
-Add one or several things to a to-do list, all in one call. The list is named by id or title; with create_list an unknown title makes a new list (items may then be empty). Returns the whole list.
+Add one or several things to a to-do list, all in one call. The list is named by id or title; with create_list an unknown title makes a new list (items may then be empty). Returns the whole list. Groceries and household goods to buy go to food_shopping_add, not here.
 
 **Доступ:** изменяет. Каждый вызов создаёт новое состояние.
 

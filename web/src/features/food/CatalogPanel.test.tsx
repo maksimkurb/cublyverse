@@ -272,14 +272,14 @@ describe("catalog search", () => {
     vi.useFakeTimers();
     renderPanel();
 
-    expect(screen.getByLabelText("Поиск")).toBeInTheDocument();
+    expect(screen.getByLabelText("Поиск рецептов")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Найти" })).toBeNull();
 
-    fireEvent.change(screen.getByLabelText("Поиск"), { target: { value: "борщ" } });
+    fireEvent.change(screen.getByLabelText("Поиск рецептов"), { target: { value: "борщ" } });
     fireEvent.click(screen.getByRole("button", { name: "Очистить поиск" }));
-    expect(screen.getByLabelText("Поиск")).toHaveValue("");
+    expect(screen.getByLabelText("Поиск рецептов")).toHaveValue("");
     expect(screen.queryByRole("button", { name: "Очистить поиск" })).toBeNull();
-    fireEvent.change(screen.getByLabelText("Поиск"), { target: { value: "борщ" } });
+    fireEvent.change(screen.getByLabelText("Поиск рецептов"), { target: { value: "борщ" } });
     // The request waits for the typing to pause.
     expect(searchMock).not.toHaveBeenCalledWith("space-1", expect.objectContaining({ q: "борщ" }), true);
     act(() => {
@@ -302,7 +302,7 @@ describe("catalog search", () => {
   it("applies the time, meal and label filters", async () => {
     renderPanel();
 
-    fireEvent.click(screen.getByRole("button", { name: "Время: до 30" }));
+    fireEvent.click(screen.getByRole("button", { name: "Время: до 30 минут" }));
     await waitFor(() =>
       expect(searchMock).toHaveBeenCalledWith("space-1", expect.objectContaining({ max_min: 30 }), true),
     );
@@ -341,6 +341,17 @@ describe("catalog search", () => {
     );
   });
 
+  it("picks the cuisine in a sheet opened by its chip", async () => {
+    renderPanel();
+
+    fireEvent.click(screen.getByRole("button", { name: "Кухня" }));
+    fireEvent.click(within(await screen.findByRole("dialog", { name: "Кухня" })).getByRole("button", { name: "Грузинская" }));
+
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Кухня: Грузинская" })).toHaveAttribute("aria-pressed", "true");
+    await waitFor(() => expect(searchMock).toHaveBeenLastCalledWith("space-1", expect.objectContaining({ cuisine: "georgian" }), true));
+  });
+
   it("loads the next page with «Показать ещё»", async () => {
     searchMock.mockReturnValue(
       castQuery({ items: [makeSummary()], next_cursor: "cursor-1", hidden_by_equipment: 0 }),
@@ -363,7 +374,7 @@ describe("catalog in choose mode", () => {
     const onOpen = vi.fn();
     renderChoosePanel("lunch", onChoose, onOpen);
 
-    expect(screen.getByLabelText("Поиск")).toBe(document.activeElement);
+    expect(screen.getByLabelText("Поиск рецептов")).toBe(document.activeElement);
     expect(screen.getByRole("button", { name: "Приём пищи: Обед" })).toHaveAttribute("aria-pressed", "true");
     expect(await screen.findByText("Щи")).toBeInTheDocument();
     expect(screen.getByText(/есть капуста, срок до пт/)).toBeInTheDocument();
@@ -402,7 +413,7 @@ describe("catalog in choose mode", () => {
     renderChoosePanel("breakfast");
     expect(screen.getByText("Щи")).toBeInTheDocument();
 
-    fireEvent.change(screen.getByLabelText("Поиск"), { target: { value: "каша" } });
+    fireEvent.change(screen.getByLabelText("Поиск рецептов"), { target: { value: "каша" } });
     act(() => {
       vi.advanceTimersByTime(300);
     });
@@ -439,12 +450,13 @@ describe("recipe card from the catalog", () => {
   it("opens the card in one tap and scales portions without a new request", async () => {
     const card = makeCard();
     await openRecipeView(card);
-    expect(screen.getByText("350 г · есть")).toBeInTheDocument();
+    const ingredient = screen.getByText("350 г").closest("li") as HTMLElement;
+    expect(within(ingredient).getByRole("img", { name: "Дома: есть" })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Больше порций" }));
     fireEvent.click(screen.getByRole("button", { name: "Больше порций" }));
     // 4 → 6 portions: 350 г becomes 525 г, rounded to 530 г by the shared rules.
-    expect(await screen.findByText("530 г · есть")).toBeInTheDocument();
+    expect(await screen.findByText("530 г")).toBeInTheDocument();
     expect(screen.getByText(/Количества в шагах/)).toBeInTheDocument();
     // Portions scale locally: every card read uses the same fetch arguments.
     const fetches = recipeMock.mock.calls.map((call) => JSON.stringify(call));
@@ -507,7 +519,7 @@ describe("recipe card from the catalog", () => {
     });
     await openRecipeView(card);
     // Half of the 350 g line at the base portions: the badge sits in the step.
-    const badge = screen.getByText("180 г");
+    const badge = screen.getByText("180 г", { selector: ".food-step__qty" });
     expect(badge).toHaveClass("food-step__qty");
     // The timer phrase is highlighted only — no timer button in the card.
     expect(screen.getByText("15 минут")).toHaveClass("food-steps__time");

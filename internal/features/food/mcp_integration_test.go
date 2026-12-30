@@ -438,3 +438,26 @@ func (fakeImportFetcher) FetchPage(context.Context, string) ([]byte, error) {
 func (fakeImportFetcher) FetchImage(context.Context, string) ([]byte, error) {
 	return nil, context.DeadlineExceeded
 }
+
+// food_shopping_add takes a number in the name and a number without a unit in
+// the product's default unit.
+func TestFoodMCPShoppingAddDefaultUnit(t *testing.T) {
+	e := newMCPEnv(t)
+	e.exec(`UPDATE food_ingredients SET suggest_qty = 1, suggest_unit = 'l' WHERE name = 'молоко'`)
+	ctx := e.ctxWith(e.owner, auth.ScopeFoodPropose)
+	qty := 3.0
+	if _, _, err := e.feature.mcpShoppingAdd(ctx, nil, foodShoppingAddInput{
+		foodSpace: foodSpace{Space: e.space},
+		Items:     []foodShoppingAddItem{{Name: "Молоко 2"}, {Name: "молоко", Qty: &qty}},
+	}); err != nil {
+		t.Fatalf("shopping add: %v", err)
+	}
+	var n int
+	if err := e.st.Pool().QueryRow(context.Background(),
+		`SELECT count(*) FROM food_shopping_manual WHERE unit = 'l' AND name IN ('Молоко', 'молоко') AND qty IN (2, 3)`).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	if n != 2 {
+		t.Errorf("lines in litres = %d, want 2", n)
+	}
+}

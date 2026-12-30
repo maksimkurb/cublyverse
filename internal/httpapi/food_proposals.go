@@ -38,6 +38,8 @@ func proposalFailure(err error) (status int, code, message string, opIndex *int)
 			msg = "Блюдо небезопасно для участника пространства."
 		case food.CodePantryChanged:
 			msg = "Строка «Дома» изменилась"
+		case food.CodeUndoUnavailable:
+			msg = "Это изменение нельзя вернуть."
 		}
 		if conflict.OpIndex >= 0 {
 			v := conflict.OpIndex
@@ -163,6 +165,27 @@ func (h *handlers) RejectFoodProposal(ctx context.Context, request gen.RejectFoo
 		return nil, err
 	}
 	return gen.RejectFoodProposal200JSONResponse(proposalToAPI(p)), nil
+}
+
+// UndoFoodProposal implements POST /.../undo.
+func (h *handlers) UndoFoodProposal(ctx context.Context, request gen.UndoFoodProposalRequestObject) (gen.UndoFoodProposalResponseObject, error) {
+	principal, ok := h.principalID(ctx)
+	if !ok {
+		return gen.UndoFoodProposal401JSONResponse{UnauthorizedJSONResponse: unauthorizedFood()}, nil
+	}
+	p, err := h.deps.Food.UndoProposal(ctx, principal, request.Id, request.Pid)
+	if err != nil {
+		switch status, code, message, opIndex := proposalFailure(err); status {
+		case http.StatusBadRequest:
+			return gen.UndoFoodProposal400JSONResponse(errorPayload(code, message)), nil
+		case http.StatusNotFound:
+			return gen.UndoFoodProposal404JSONResponse{NotFoundJSONResponse: notFoundFoodCode(code, message)}, nil
+		case http.StatusConflict:
+			return gen.UndoFoodProposal409JSONResponse{ConflictJSONResponse: proposalConflict(code, message, opIndex)}, nil
+		}
+		return nil, err
+	}
+	return gen.UndoFoodProposal200JSONResponse(proposalToAPI(p)), nil
 }
 
 // ApplyFoodProposalPersonal implements POST /.../apply-personal.

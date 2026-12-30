@@ -146,7 +146,8 @@ make check        # то, что должно быть зелёным перед
 
 1. `gen-check` — перегенерирует код и падает, если файлы изменились;
 2. `check-docs` — проверяет документацию (см. ниже);
-3. `lint` — `go vet`, ESLint, `tsc --noEmit`;
+3. `lint` — `go vet`, ESLint, проверка дизайн-кода
+   (`web/scripts/check-design.mjs`, см. `docs/DESIGN_CODE.md`), `tsc --noEmit`;
 4. `test` — Go-тесты и Vitest.
 
 Отдельные цели:
@@ -293,6 +294,9 @@ make gen-check    # перегенерировать и сравнить (исп
 - **Логи.** По умолчанию `LOG_FORMAT=text`; для машинного разбора поставьте
   `LOG_FORMAT=json`. Одна строка — одно событие, у HTTP-запросов есть
   `request_id`, `method`, `path`, `status`, `duration_ms`, `remote_addr`.
+- **Ошибки WebApp.** Падения в браузере приходят в лог сервера строкой
+  `web client error` (`make dev 2>&1 | grep 'web client error'`). Поля и
+  правила — в [`API.md`](API.md) и [`WEBAPP.md`](WEBAPP.md).
 - **Пробы.** `/healthz` — liveness (процесс жив, база не проверяется);
   `/readyz` — readiness (ходит в базу, `503` при недоступности). Не путайте их.
 - **API.** `/api/docs` — Swagger UI (грузится с CDN, нужен интернет);
@@ -349,7 +353,7 @@ make gen-check    # перегенерировать и сравнить (исп
 | `lint` | `lint-go` + `lint-web` + `typecheck`. |
 | `lint-go` | синоним `vet`. |
 | `vet` | `go vet ./...`. |
-| `lint-web` | ESLint в `web/`. |
+| `lint-web` | ESLint и проверка дизайн-кода в `web/` (`pnpm lint`). |
 | `typecheck` | `tsc --noEmit` в `web/`. |
 | `check` | `gen-check`, `check-docs`, `lint`, `test` — всё, что нужно перед коммитом. |
 | `check-docs` | `scripts/check-docs.sh`. |

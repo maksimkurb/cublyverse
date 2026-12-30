@@ -1,34 +1,26 @@
-import { useContext, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { useContext, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, } from "react";
 
-import type { FoodIngredientRef, FoodShoppingLine, FoodShoppingManualCreate } from "../../api/client";
+import type { FoodShoppingLine, FoodShoppingManualCreate } from "../../api/client";
 import { describeApiError } from "../../api/errors";
 import { useHost } from "../../host/HostContext";
-import { Button, Checkbox, EmptyState, Menu, Notice, Sheet, Skeleton } from "../../ui/controls";
+import { Button, Checkbox, EmptyState, Menu, Notice, SearchField, Sheet, Skeleton, Stepper } from "../../ui/controls";
 import { HeroButton } from "../../ui/HeroHeader";
 import { Kubi } from "../../ui/kubi/Kubi";
 import { kubiReact } from "../../ui/kubi/motion";
-import { IconEye, IconPlus, IconSend, IconStore, IconTrash, IconUsers } from "../../ui/icons";
+import { IconPlus, IconSend, IconStore, IconTrash, IconUsers } from "../../ui/icons";
 import { pushToast } from "../../ui/toasts";
-import {
-  IngredientNameField,
-  parseQtyInput,
-  QtyChips,
-  QtyStepperField,
-  quickSuggestionsFor,
-  qtyStep,
-  UnitField,
-  useIngredientSuggest,
-} from "./IngredientField";
+import { parseQtyInput } from "./IngredientField";
+import { lookupUnit } from "./units";
 import {
   newOpId,
   useAddFoodShoppingManual,
   useAddFoodShoppingRecipes,
-  useAdjustFoodShoppingManual,
   useDeleteFoodShoppingManual,
   useFoodPrefs,
   useFoodShopping,
   useSetFoodShoppingBought,
   useSetFoodShoppingOverride,
+  useRenameFoodShoppingLine,
   useShareFoodShoppingLive,
   useClearFoodShopping,
   type FoodShoppingBatchBody,
@@ -36,13 +28,14 @@ import {
 } from "./data";
 import { FoodChrome, FoodFrame } from "./chrome";
 import { pickShopHero } from "./hero";
-import { groupShopping, shoppingLineQty, storeLines } from "./lists";
-import { ListSearchField } from "./ListSearchField";
+import { ProductComposer } from "./ProductComposer";
+import { groupShopping, shoppingLineQty, storeLines, unitChoices } from "./lists";
 import { SwipeToDeleteRow } from "./SwipeToDeleteRow";
 import { countQueuedOps, enqueueFoodOp, flushFoodQueue, isRowDeletedError, OFFLINE_MARKS_TEXT, OFFLINE_QUEUE_TEXT, type StoredFoodOp } from "./offline";
 import { useOnline, useStreamResync } from "./online";
 import { useFoodStream } from "./stream";
-import { addWeeksISO, browserTimeZone, currentMonday, formatNeed, weekRangeLabel, weekdayShort } from "./week";
+import { addWeeksISO, browserTimeZone, currentMonday, weekRangeLabel, weekdayShort } from "./week";
+import "../../ui/rows.css";
 
 /** How long a press on a shopping row must be held to open its editor. */
 export const SHOPPING_LONG_PRESS_MS = 500;
@@ -51,19 +44,16 @@ export const SHOPPING_LONG_PRESS_MS = 500;
 function ShoppingRow({
   line,
   storeMode,
-  workspaceId,
   onBought,
   onEdit,
   onDelete,
 }: {
   line: FoodShoppingLine;
   storeMode: boolean;
-  workspaceId: string;
   onBought: (line: FoodShoppingLine, bought: boolean) => void;
   onEdit: (line: FoodShoppingLine) => void;
   onDelete: (line: FoodShoppingLine) => void;
 }) {
-  const adjustManual = useAdjustFoodShoppingManual();
   const host = useHost();
   const pressTimer = useRef<number | null>(null);
   const pressStart = useRef<{ x: number; y: number } | null>(null);
@@ -90,7 +80,7 @@ function ShoppingRow({
       return;
     }
     const target = event.target as HTMLElement | null;
-    if (target?.closest(".cv-check, .food-shop__stepper, .food-shop__edit")) {
+    if (target?.closest(".cv-check, .food-shop__edit")) {
       return;
     }
     clearPress();
@@ -122,7 +112,7 @@ function ShoppingRow({
   /** A tap anywhere on the row (outside controls) toggles the bought mark. */
   function toggleFromRow(event: ReactMouseEvent<HTMLDivElement>) {
     const target = event.target as HTMLElement | null;
-    if (target?.closest(".cv-check, .food-shop__stepper, .food-shop__text, .food-shop__edit")) {
+    if (target?.closest(".cv-check, .food-shop__text, .food-shop__edit")) {
       return;
     }
     if (longPressed.current) {
@@ -132,74 +122,10 @@ function ShoppingRow({
     onBought(line, !line.bought);
   }
 
-  async function stepManual(mid: string, delta: number) {
-    try {
-      await adjustManual.mutateAsync({
-        params: { path: { id: workspaceId, mid } },
-        body: { op_id: newOpId(), delta },
-      });
-      host.haptic("selection");
-    } catch (cause) {
-      host.haptic("error");
-      await host.showAlert(`Не удалось изменить: ${describeApiError(cause)}`);
-    }
-  }
-
   const qty = shoppingLineQty(line);
   const haveText = line.have === "have" ? "есть дома" : line.have === "low" ? "мало дома" : null;
-  const sourceParts = line.sources
-    .map((source) => `${source.title}, ${weekdayShort(source.day)}`.trim())
-    .filter((text) => text !== "");
-  const sourcesText =
-    sourceParts.length > 2
-      ? `${sourceParts.slice(0, 2).join("; ")} и ещё ${sourceParts.length - 2}`
-      : sourceParts.join("; ");
-  const singlePart = line.manual.length === 1;
-  const singleRecipe = singlePart && line.manual[0]?.origin === "recipe";
-  const sub = [
-    !singleRecipe && sourcesText !== "" ? `нужно для: ${sourcesText}` : null,
-    line.edited ? "исправлено" : null,
-    line.hidden ? "скрыто" : null,
-  ]
-    .filter((part) => part !== null)
-    .join(" · ");
-
-  function partLabel(part: FoodShoppingLine["manual"][number]): string {
-    if (singlePart) {
-      if (part.origin === "recipe") {
-        return sourcesText !== "" ? `Для: ${sourcesText}` : "Из рецептов";
-      }
-      return part.added_by_name ? `Добавил: ${part.added_by_name}` : "Добавлено вручную";
-    }
-    return [
-      part.name,
-      part.qty !== null && part.qty !== undefined ? formatNeed(part.qty, part.unit) : null,
-      part.origin === "recipe" ? (sourcesText !== "" ? `для: ${sourcesText}` : "из рецептов") : part.added_by_name,
-    ]
-      .filter((piece) => piece !== null && piece !== "")
-      .join(" · ");
-  }
-
-  function renderStepper(part: FoodShoppingLine["manual"][number], full = false) {
-    const step = qtyStep(part.unit ?? "", part.qty ?? 0);
-    return (
-      <span
-        className={`food-shop__stepper${full ? " food-shop__stepper--full" : ""}`}
-        role="group"
-        aria-label={part.name}
-      >
-        <Button size="s" variant="ghost" aria-label={`Меньше: ${part.name}`} onClick={() => void stepManual(part.id, -step)}>
-          −
-        </Button>
-        <span className="food-shop__stepvalue">
-          {part.qty !== null && part.qty !== undefined ? formatNeed(part.qty, part.unit) : "—"}
-        </span>
-        <Button size="s" variant="ghost" aria-label={`Больше: ${part.name}`} onClick={() => void stepManual(part.id, step)}>
-          +
-        </Button>
-      </span>
-    );
-  }
+  const note = line.bought ? null : haveText;
+  const toggleLabel = line.bought ? `Снять отметку: ${line.name}` : `Куплено: ${line.name}`;
 
   return (
     <SwipeToDeleteRow
@@ -207,7 +133,7 @@ function ShoppingRow({
       onDelete={() => onDelete(line)}
     >
       <div
-        className={`card food-shop__row${singlePart ? " food-shop__row--single" : ""}${storeMode ? " food-shop__row--store" : ""}${line.bought ? " food-shop__row--bought" : ""}`}
+        className={`kb-row food-shop__row${storeMode ? " food-shop__row--store" : ""}${line.bought ? " food-shop__row--bought" : ""}`}
         onPointerDown={startPress}
         onPointerMove={movePress}
         onPointerUp={finishPress}
@@ -220,57 +146,72 @@ function ShoppingRow({
         }}
         onClick={toggleFromRow}
       >
-        <div className="food-shop__content">
-          <div className="food-shop__main">
-            <Checkbox
-              checked={line.bought}
-              onCheckedChange={(checked) => onBought(line, checked)}
-              aria-label={line.bought ? `Снять отметку: ${line.name}` : `Куплено: ${line.name}`}
-            />
-            <button
-              type="button"
-              className="food-shop__text"
-              aria-label={line.bought ? `Снять отметку: ${line.name}` : `Куплено: ${line.name}`}
-              title="Нажмите, чтобы отметить; удерживайте, чтобы изменить"
-              onClick={() => {
-                if (longPressed.current) {
-                  longPressed.current = false;
-                  return;
-                }
-                onBought(line, !line.bought);
-              }}
-            >
-              <span className="food-shop__name">
-                <b>{line.name}</b>
-                {haveText !== null && <span className="food-shop__have"> · {haveText}</span>}
-                {sub !== "" && <span className="food-shop__inline">{sub}</span>}
-              </span>
-              {line.manual.length === 0 && (
-                <span className="food-shop__qty">{qty === "" ? "по вкусу" : qty}</span>
-              )}
-            </button>
-          </div>
-          {line.manual.length > 0 && (
-            <span className="food-shop__manual">
-              {line.manual.map((part) => (
-                <span key={part.id} className="food-shop__part">
-                  <span className="food-shop__partname">{partLabel(part)}</span>
-                  {!singlePart && renderStepper(part)}
-                </span>
-              ))}
-            </span>
-          )}
-        </div>
-        {singlePart && line.manual[0] && renderStepper(line.manual[0], true)}
-        <button type="button" className="cv-iconbtn food-shop__edit" aria-label={`Изменить строку: ${line.name}`} onClick={() => onEdit(line)}>
-          <span aria-hidden="true">⋯</span>
+        <span className="kb-row__lead">
+          <Checkbox checked={line.bought} onCheckedChange={(checked) => onBought(line, checked)} aria-label={toggleLabel} />
+        </span>
+        <button
+          type="button"
+          className="kb-row__main food-shop__text"
+          aria-label={toggleLabel}
+          title="Нажмите, чтобы отметить; удерживайте, чтобы изменить"
+          onClick={() => {
+            if (longPressed.current) {
+              longPressed.current = false;
+              return;
+            }
+            onBought(line, !line.bought);
+          }}
+        >
+          <span className="kb-row__title kb-row__title--wrap food-shop__name">
+            <b>{line.name}</b>
+            {note && <span className="food-shop__have"> · {note}</span>}
+          </span>
         </button>
+        <span className="kb-row__value">
+          <span className="food-shop__qty">{qty}</span>
+          <button type="button" className="cv-iconbtn food-shop__edit" aria-label={`Изменить строку: ${line.name}`} onClick={() => onEdit(line)}>
+            <span aria-hidden="true">⋯</span>
+          </button>
+        </span>
       </div>
     </SwipeToDeleteRow>
   );
 }
 
-/** Edit sheet of a row: replacement quantity, delete, or restore a hidden row. */
+/** Who asked for the product and for which dish: text only, the sheet edits the total. */
+function ShoppingOrigin({ line }: { line: FoodShoppingLine }) {
+  const sources = line.sources
+    .map((source) => `${source.title}, ${weekdayShort(source.day)}`.trim())
+    .filter((text) => text !== "")
+    .join("; ");
+  const authors = [...new Set(line.manual.filter((part) => part.origin !== "recipe").map((part) => part.added_by_name ?? ""))]
+    .filter((name) => name !== "")
+    .join(", ");
+  if (sources === "" && authors === "") {
+    return null;
+  }
+  return (
+    <p className="food-shop__origin">
+      {sources !== "" && <span>Для: {sources}</span>}
+      {authors !== "" && <span>Добавил: {authors}</span>}
+    </p>
+  );
+}
+
+/** A row amount as the edit sheet starts with it: grams and millilitres as kg and l, like the list. */
+function sheetAmount({ qty, unit, default_unit }: FoodShoppingLine): { qty: string; unit: string } {
+  if (qty === null) {
+    return { qty: "", unit: default_unit ?? "pcs" };
+  }
+  const code = unit ? (lookupUnit(unit) ?? unit) : "pcs";
+  const scale = code === "g" || code === "ml" ? 1000 : 1;
+  return {
+    qty: String(Math.round((qty / scale) * 1000) / 1000).replace(".", ","),
+    unit: code === "g" ? "kg" : code === "ml" ? "l" : code,
+  };
+}
+
+/** Edit sheet of a row: another product, another quantity, or delete. */
 function EditShoppingSheet({
   workspaceId,
   line,
@@ -284,29 +225,40 @@ function EditShoppingSheet({
 }) {
   const host = useHost();
   const override = useSetFoodShoppingOverride();
-  const [qty, setQty] = useState(line.qty === null ? "" : String(line.qty));
-  const [unit, setUnit] = useState(line.unit ?? "");
+  const rename = useRenameFoodShoppingLine();
+  const [name, setName] = useState(line.name);
+  const [initial] = useState(() => sheetAmount(line));
+  const [amount, setAmount] = useState(initial);
+  const { qty, unit } = amount;
 
-  async function save(hidden: boolean) {
-    const trimmed = qty.trim();
-    const parsed = trimmed === "" ? null : Number(trimmed.replace(",", "."));
-    if (!hidden && trimmed !== "" && !(parsed !== null && Number.isFinite(parsed) && parsed >= 0)) {
+  async function save() {
+    const parsed = parseQtyInput(qty);
+    if (parsed !== undefined && Number.isNaN(parsed)) {
       await host.showAlert("Количество — число от 0.");
       return;
     }
-    if (!hidden && trimmed !== "" && unit.trim() === "" && line.unit) {
-      await host.showAlert("Укажите единицу.");
+    const newName = name.trim();
+    if (newName === "") {
+      await host.showAlert("Напишите, что купить.");
       return;
     }
+    // An unchanged amount writes no override, so the row keeps following its parts.
+    const amountChanged = qty !== initial.qty || (unit !== initial.unit && qty !== "");
     try {
-      await override.mutateAsync({
-        params: { path: { id: workspaceId, key: line.product_key } },
-        body: hidden
-          ? { hidden: true }
-          : {
-              ...(parsed === null ? { hidden: false } : { qty: parsed, unit: unit.trim() === "" ? line.unit ?? undefined : unit.trim(), hidden: false }),
-            },
-      });
+      let key = line.product_key;
+      if (newName !== line.name) {
+        const renamed = await rename.mutateAsync({
+          params: { path: { id: workspaceId, key } },
+          body: { name: newName },
+        });
+        key = renamed.product_key;
+      }
+      if (amountChanged) {
+        await override.mutateAsync({
+          params: { path: { id: workspaceId, key } },
+          body: parsed === undefined ? { hidden: false } : { qty: parsed, unit, hidden: false },
+        });
+      }
       host.haptic("success");
       onClose();
     } catch (cause) {
@@ -316,186 +268,44 @@ function EditShoppingSheet({
   }
 
   return (
-    <Sheet title={`Исправить: ${line.name}`} onClose={onClose}>
-      <QtyStepperField
+    <Sheet
+      title={`Исправить: ${line.name}`}
+      onClose={onClose}
+      footer={
+        <Button variant="primary" big block loading={rename.isPending || override.isPending} onClick={() => void save()}>
+          Сохранить
+        </Button>
+      }
+      deleteAction={{ label: "Убрать из списка", onClick: onDelete }}
+      heading={
+        <>
+          <input
+            className="cv-input food-shop__rename"
+            aria-label="Название"
+            value={name}
+            maxLength={200}
+            enterKeyHint="done"
+            onChange={(event) => setName(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                void save();
+              }
+            }}
+          />
+          <ShoppingOrigin line={line} />
+        </>
+      }
+    >
+      <Stepper
         label="Количество"
         value={qty}
-        unit={unit || line.unit || ""}
-        placeholder="Пусто — вернуть вычисленное"
-        onChange={setQty}
+        unit={unit}
+        units={unitChoices(line.default_unit, initial.unit)}
+        placeholder="Без количества"
+        onChange={(next) => setAmount((now) => ({ ...now, qty: next }))}
+        onUnitChange={(nextUnit, nextQty) => setAmount({ qty: nextQty, unit: nextUnit })}
       />
-      <UnitField label="Единица" value={unit} onChange={setUnit} />
-      <div className="food-dialog__actions">
-        <Button variant="primary" loading={override.isPending} onClick={() => void save(false)}>
-          {line.hidden ? "Вернуть в список" : "Сохранить"}
-        </Button>
-        {!line.hidden && (
-          <Button onClick={onDelete}>Убрать из списка</Button>
-        )}
-      </div>
     </Sheet>
-  );
-}
-
-/** Add form: a streamlined combobox with one-tap quick chips and a manual row. */
-function AddShoppingForm({
-  workspaceId,
-  online,
-  search,
-  menu,
-}: {
-  workspaceId: string;
-  online: boolean;
-  /** Search box that shares the add row (the unfocused one shrinks to an icon). */
-  search?: ReactNode;
-  /** List actions at the end of the add row. */
-  menu?: ReactNode;
-}) {
-  const host = useHost();
-  const add = useAddFoodShoppingManual();
-  const [name, setName] = useState("");
-  const [qty, setQty] = useState("");
-  const [unit, setUnit] = useState("");
-  const [ingredientId, setIngredientId] = useState<string | null>(null);
-  const [picked, setPicked] = useState<FoodIngredientRef | null>(null);
-  const { refs } = useIngredientSuggest(workspaceId, name);
-
-  function changeName(next: string) {
-    setName(next);
-    if (picked && next !== picked.name) {
-      setPicked(null);
-      setIngredientId(null);
-    }
-  }
-
-  function pick(ref: FoodIngredientRef) {
-    setPicked(ref);
-    setIngredientId(ref.id);
-    setName(ref.name);
-    if (ref.default_qty !== null && ref.default_qty !== undefined && ref.default_unit) {
-      setQty(String(ref.default_qty));
-      setUnit(ref.default_unit);
-    }
-  }
-
-  // Typing an exact product name selects it without an extra dropdown tap,
-  // so its quick quantity buttons appear right away.
-  useEffect(() => {
-    if (picked || name.trim() === "") {
-      return;
-    }
-    const wanted = name.trim().toLocaleLowerCase("ru-RU");
-    const match = refs.find((ref) => ref.name.trim().toLocaleLowerCase("ru-RU") === wanted);
-    if (match) {
-      setPicked(match);
-      setIngredientId(match.id);
-      setName(match.name);
-      if (match.default_qty !== null && match.default_qty !== undefined && match.default_unit) {
-        setQty(String(match.default_qty));
-        setUnit(match.default_unit);
-      }
-    }
-  }, [refs, name, picked]);
-
-  function reset() {
-    setName("");
-    setQty("");
-    setUnit("");
-    setIngredientId(null);
-    setPicked(null);
-  }
-
-  async function addLine(qtyValue: number | undefined, unitValue: string) {
-    const trimmed = name.trim();
-    if (trimmed === "") {
-      await host.showAlert("Название — обязательно.");
-      return;
-    }
-    if (!online) {
-      await host.showAlert("Без сети: ручную строку добавим, когда появится связь.");
-      return;
-    }
-    try {
-      await add.mutateAsync({
-        params: { path: { id: workspaceId } },
-        body: {
-          items: [
-            {
-              id: newOpId(),
-              name: trimmed,
-              ...(qtyValue === undefined ? {} : { qty: qtyValue }),
-              ...(unitValue === "" ? {} : { unit: unitValue }),
-              ...(ingredientId ? { ingredient_id: ingredientId } : {}),
-            },
-          ],
-        },
-      });
-      reset();
-      host.haptic("success");
-    } catch (cause) {
-      host.haptic("error");
-      await host.showAlert(`Не удалось добавить: ${describeApiError(cause)}`);
-    }
-  }
-
-  async function submit() {
-    const parsed = parseQtyInput(qty);
-    if (parsed !== undefined && Number.isNaN(parsed)) {
-      await host.showAlert("Количество — число от 0.");
-      return;
-    }
-    await addLine(parsed, unit.trim());
-  }
-
-  const quick = quickSuggestionsFor(picked);
-
-  return (
-    <section aria-label="Добавить в «Купить»">
-      <form
-        className="food-shop__add"
-        onSubmit={(event) => {
-          event.preventDefault();
-          void submit();
-        }}
-      >
-        <div className={`food-addrow${search ? " food-addrow--find" : ""}`}>
-          <IngredientNameField
-            workspaceId={workspaceId}
-            hideLabel
-            label="Что купить"
-            placeholder="Добавить продукт…"
-            name={name}
-            onName={changeName}
-            onPick={pick}
-          />
-          {search}
-          {menu}
-        </div>
-        {name.trim() !== "" && (
-          <>
-            <QtyChips
-              suggestions={quick}
-              immediate
-              disabled={add.isPending}
-              onPick={(chip) => void addLine(chip.qty, chip.unit)}
-            />
-            <div className="food-pantry__addrow">
-              <QtyStepperField
-                label="Количество"
-                value={qty}
-                unit={unit}
-                placeholder="Необязательно"
-                onChange={setQty}
-              />
-              <UnitField label="Единица" value={unit} onChange={setUnit} />
-            </div>
-            <Button variant="primary" type="submit" loading={add.isPending}>
-              Добавить в «Купить»
-            </Button>
-          </>
-        )}
-      </form>
-    </section>
   );
 }
 
@@ -532,7 +342,6 @@ export function ShoppingPanel({
   const shareLiveMutation = useShareFoodShoppingLive();
   const clearListMutation = useClearFoodShopping();
   const [storeMode, setStoreMode] = useState(false);
-  const [showHidden, setShowHidden] = useState(false);
   const [editing, setEditing] = useState<FoodShoppingLine | null>(null);
   const [query, setQuery] = useState("");
   const [weekPickerOpen, setWeekPickerOpen] = useState(false);
@@ -599,6 +408,32 @@ export function ShoppingPanel({
 
   useStreamResync(() => void flushNow());
 
+  /** Adds one typed or suggested product; offline it waits in the queue. */
+  async function addLine(item: Omit<FoodShoppingManualCreate, "id">): Promise<boolean> {
+    const body = { id: newOpId(), ...item };
+    if (!online) {
+      await enqueueFoodOp({
+        opId: body.id,
+        at: Date.now(),
+        kind: "shopping.manual.create",
+        label: `Добавить: ${body.name}`,
+        spaceId: workspaceId,
+        body,
+      });
+      pushToast("Без сети: добавим, когда появится связь.");
+      return true;
+    }
+    try {
+      await addManual.mutateAsync({ params: { path: { id: workspaceId } }, body: { items: [body] } });
+      host.haptic("success");
+      return true;
+    } catch (cause) {
+      host.haptic("error");
+      await host.showAlert(`Не удалось добавить: ${describeApiError(cause)}`);
+      return false;
+    }
+  }
+
   async function toggleBought(line: FoodShoppingLine, next: boolean) {
     const body = { bought: next, op_id: newOpId() };
     if (!online) {
@@ -660,20 +495,12 @@ export function ShoppingPanel({
 
   /** Removes a row from the user-managed list: deletes its explicit parts and
    * a row edit, so nothing brings it back until the person adds it again. */
-  async function deleteLine(line: FoodShoppingLine, confirm = true) {
-    if (confirm && !(await host.showConfirm(`Убрать «${line.name}» из «Купить»?`))) {
-      return;
-    }
+  async function deleteLine(line: FoodShoppingLine) {
     try {
       for (const part of line.manual) {
         await removeManual.mutateAsync({ params: { path: { id: workspaceId, mid: part.id } } });
       }
-      if (line.manual.length === 0) {
-        await override.mutateAsync({
-          params: { path: { id: workspaceId, key: line.product_key } },
-          body: { hidden: true },
-        });
-      } else if (line.edited || line.hidden) {
+      if (line.edited) {
         await override.mutateAsync({
           params: { path: { id: workspaceId, key: line.product_key } },
           body: { hidden: false },
@@ -681,9 +508,50 @@ export function ShoppingPanel({
       }
       host.haptic("success");
       setEditing(null);
+      pushToast(`Убрано из «Купить»: ${line.name}`, { action: { label: "Вернуть", onPress: () => void restoreLine(line) } });
     } catch (cause) {
       host.haptic("error");
       await host.showAlert(`Не удалось убрать: ${describeApiError(cause)}`);
+    }
+  }
+
+  /** «Вернуть»: the parts again, then the row's edit and its bought mark. */
+  async function restoreLine(line: FoodShoppingLine) {
+    try {
+      // The parts carry no product id of their own: the row's key does.
+      const ingredient = line.product_key.startsWith("ing:") ? line.product_key.slice(4) : null;
+      if (line.manual.length > 0) {
+        await addManual.mutateAsync({
+          params: { path: { id: workspaceId } },
+          body: {
+            items: line.manual.map((part) => ({
+              id: newOpId(),
+              name: part.name,
+              origin: part.origin,
+              ...(ingredient ? { ingredient_id: ingredient } : {}),
+              ...(part.qty === null ? {} : { qty: part.qty }),
+              // A bare count must not take the product's default unit.
+              ...(part.unit ? { unit: part.unit } : part.qty && ingredient ? { unit: "pcs" } : {}),
+            })),
+          } as FoodShoppingBatchBody,
+        });
+      }
+      if (line.edited && line.qty !== null) {
+        await override.mutateAsync({
+          params: { path: { id: workspaceId, key: line.product_key } },
+          body: { qty: line.qty, unit: line.unit ?? "pcs", hidden: false },
+        });
+      }
+      if (line.bought) {
+        await bought.mutateAsync({
+          params: { path: { id: workspaceId, key: line.product_key } },
+          body: { bought: true, op_id: newOpId() },
+        });
+      }
+      host.haptic("success");
+    } catch (cause) {
+      host.haptic("error");
+      await host.showAlert(`Не удалось вернуть: ${describeApiError(cause)}`);
     }
   }
 
@@ -739,112 +607,104 @@ export function ShoppingPanel({
   const linesRef = useRef(allLines);
   linesRef.current = allLines;
   const matchedLines = useMemo(() => {
-    const visible = showHidden ? allLines : allLines.filter((line) => !line.hidden);
+    const visible = allLines.filter((line) => !line.hidden);
     if (normalizedQuery === "") {
       return visible;
     }
     return visible.filter((line) => line.name.toLowerCase().replace(/ё/g, "е").includes(normalizedQuery));
-  }, [allLines, showHidden, normalizedQuery]);
+  }, [allLines, normalizedQuery]);
   const lines = useMemo(
     () => (storeMode ? storeLines(matchedLines) : matchedLines),
     [matchedLines, storeMode],
   );
 
   const groups = useMemo(() => groupShopping(lines, aisleOrder), [lines, aisleOrder]);
-  const hiddenCount = useMemo(() => allLines.filter((line) => line.hidden).length, [allLines]);
 
   const inShell = useContext(FoodChrome).tabs !== null;
 
   const body = (
-    <div className={`food-shop${storeMode ? " food-shop--store" : ""}`}>
-      <AddShoppingForm
-        workspaceId={workspaceId}
-        online={online}
-        search={
-          shopping.isSuccess && allLines.length > 0 ? (
-            <ListSearchField label="Поиск в «Купить»" placeholder="Поиск в «Купить»…" value={query} onChange={setQuery} />
-          ) : undefined
-        }
-        menu={
-          <Menu
-            label="Действия списка"
-            active={storeMode || showHidden}
-            items={[
-              {
-                label: "Добавить всё для рецептов",
-                icon: <IconPlus size={16} />,
-                onSelect: () => setWeekPickerOpen(true),
-              },
-              {
-                label: "В магазине",
-                icon: <IconStore size={16} />,
-                checked: storeMode,
-                onSelect: () => setStoreMode((value) => !value),
-              },
-              {
-                label: `Показать скрытые${hiddenCount > 0 ? ` (${hiddenCount})` : ""}`,
-                icon: <IconEye size={16} />,
-                checked: showHidden,
-                onSelect: () => setShowHidden((value) => !value),
-              },
-              {
-                label: "Отправить живой список себе",
-                icon: <IconSend size={16} />,
-                onSelect: () => void shareLive("self"),
-              },
-              {
-                label: "Отправить живой список семье",
-                icon: <IconUsers size={16} />,
-                onSelect: () => void shareLive("family"),
-              },
-              {
-                label: "Очистить список",
-                icon: <IconTrash size={16} />,
-                danger: true,
-                onSelect: () => void clearList(),
-              },
-            ]}
-          />
-        }
-      />
+    <>
+      <SearchField label="Поиск в «Купить»" value={query} onChange={setQuery}>
+        <Menu
+          label="Действия списка"
+          active={storeMode}
+          items={[
+            {
+              label: "Добавить всё для рецептов",
+              icon: <IconPlus size={16} />,
+              onSelect: () => setWeekPickerOpen(true),
+            },
+            {
+              label: "В магазине",
+              icon: <IconStore size={16} />,
+              checked: storeMode,
+              onSelect: () => setStoreMode((value) => !value),
+            },
+            {
+              label: "Отправить живой список себе",
+              icon: <IconSend size={16} />,
+              onSelect: () => void shareLive("self"),
+            },
+            {
+              label: "Отправить живой список семье",
+              icon: <IconUsers size={16} />,
+              onSelect: () => void shareLive("family"),
+            },
+            {
+              label: "Очистить список",
+              icon: <IconTrash size={16} />,
+              danger: true,
+              onSelect: () => void clearList(),
+            },
+          ]}
+        />
+      </SearchField>
+      <ProductComposer workspaceId={workspaceId} label="Что купить" placeholder="Добавить продукт…" submitLabel="Добавить в «Купить»" onAdd={addLine} />
 
-      {storeMode && <p className="page__state">В магазине: купленное скрыто, отделы в порядке вашего магазина, строки крупные.</p>}
+      {storeMode && (
+        <div className="kb-stack">
+          <p className="page__state">В магазине: купленное скрыто, отделы в порядке вашего магазина, строки крупные.</p>
+        </div>
+      )}
 
       {shopping.isPending && <Skeleton rows={4} />}
       {shopping.isError && (
-        <Notice tone="error">
-          <span>Не удалось загрузить «Купить»: {describeApiError(shopping.error)}</span>
-          <Button size="s" onClick={() => void shopping.refetch()}>
-            Повторить
-          </Button>
-        </Notice>
+        <div className="kb-stack">
+          <Notice tone="error">
+            <span>
+              Не удалось загрузить «Купить»: {describeApiError(shopping.error)}{" "}
+              <button type="button" className="kb-link" onClick={() => void shopping.refetch()}>
+                Повторить
+              </button>
+            </span>
+          </Notice>
+        </div>
       )}
       {shopping.isSuccess &&
         lines.length === 0 &&
         (normalizedQuery !== "" ? (
-          <p className="page__state">Ничего не найдено.</p>
+          <EmptyState title="Ничего не найдено." />
         ) : (
           <EmptyState title="Покупать нечего">
-            Добавьте продукты в список — или нажмите «Добавить всё для рецептов» в меню действий.
+            Впишите продукт в поле внизу — или нажмите «Добавить всё для рецептов» в меню действий.
           </EmptyState>
         ))}
       {shopping.isSuccess &&
         lines.length > 0 &&
         groups.map((group) => (
           <section key={group.aisle} aria-label={group.title}>
-            <h2 className="page__subtitle" data-count={group.lines.length}>
+            <h2 className="kb-group" data-count={group.lines.length}>
               {group.title}
             </h2>
-            <ul className="card-list" aria-label={`Купить: ${group.title}`}>
+            <ul className={storeMode ? "kb-rows food-shop--store" : "kb-rows"} aria-label={`Купить: ${group.title}`}>
               {group.lines.map((line) => (
                 <ShoppingRow
                   key={line.product_key}
                   line={line}
                   storeMode={storeMode}
-                  workspaceId={workspaceId}
                   onBought={(row, next) => void toggleBought(row, next)}
                   onEdit={setEditing}
-                  onDelete={(row) => void deleteLine(row, false)}
+                  onDelete={(row) => void deleteLine(row)}
                 />
               ))}
             </ul>
@@ -859,37 +719,30 @@ export function ShoppingPanel({
               setWeekPickerOpen(false);
             }
           }}
+          footer={
+            <>
+              <Button variant="primary" big block loading={addingWeek === "current"} disabled={addingWeek !== null} onClick={() => void addWeekRecipes("current")}>
+                Текущая неделя · {weekRangeLabel(currentWeek)}
+              </Button>
+              <Button big block loading={addingWeek === "next"} disabled={addingWeek !== null} onClick={() => void addWeekRecipes("next")}>
+                Следующая неделя · {weekRangeLabel(nextWeek)}
+              </Button>
+            </>
+          }
         >
           <p className="page__state">За какую неделю добавить продукты из плана?</p>
-          <div className="food-dialog__actions food-week-choice">
-            <Button
-              variant="primary"
-              loading={addingWeek === "current"}
-              disabled={addingWeek !== null}
-              onClick={() => void addWeekRecipes("current")}
-            >
-              Текущая неделя · {weekRangeLabel(currentWeek)}
-            </Button>
-            <Button
-              loading={addingWeek === "next"}
-              disabled={addingWeek !== null}
-              onClick={() => void addWeekRecipes("next")}
-            >
-              Следующая неделя · {weekRangeLabel(nextWeek)}
-            </Button>
-          </div>
         </Sheet>
       )}
 
       {editing && (
         <EditShoppingSheet
           workspaceId={workspaceId}
-          line={editing}
+          line={allLines.find((l) => l.product_key === editing.product_key) ?? editing}
           onClose={() => setEditing(null)}
-          onDelete={() => void deleteLine(editing)}
+          onDelete={() => void deleteLine(allLines.find((l) => l.product_key === editing.product_key) ?? editing)}
         />
       )}
-    </div>
+    </>
   );
 
   if (!inShell) {

@@ -35,7 +35,7 @@ const createFoodProposal = `-- name: CreateFoodProposal :one
 
 INSERT INTO food_proposals (workspace_id, user_id, source, screen, transcript, explanation, ops, memories, status, personal_status, apply_until, purge_at)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
-RETURNING id, workspace_id, user_id, source, screen, transcript, explanation, ops, memories, status, personal_status, error, created_at, apply_until, purge_at, updated_at
+RETURNING id, workspace_id, user_id, source, screen, transcript, explanation, ops, memories, status, personal_status, error, created_at, apply_until, purge_at, updated_at, undo, undo_result
 `
 
 type CreateFoodProposalParams struct {
@@ -88,6 +88,8 @@ func (q *Queries) CreateFoodProposal(ctx context.Context, arg CreateFoodProposal
 		&i.ApplyUntil,
 		&i.PurgeAt,
 		&i.UpdatedAt,
+		&i.Undo,
+		&i.UndoResult,
 	)
 	return i, err
 }
@@ -146,7 +148,7 @@ func (q *Queries) ExpireFoodProposals(ctx context.Context, applyUntil time.Time)
 }
 
 const getFoodProposal = `-- name: GetFoodProposal :one
-SELECT id, workspace_id, user_id, source, screen, transcript, explanation, ops, memories, status, personal_status, error, created_at, apply_until, purge_at, updated_at FROM food_proposals
+SELECT id, workspace_id, user_id, source, screen, transcript, explanation, ops, memories, status, personal_status, error, created_at, apply_until, purge_at, updated_at, undo, undo_result FROM food_proposals
 WHERE id = $1
   AND workspace_id = $2
 `
@@ -176,12 +178,14 @@ func (q *Queries) GetFoodProposal(ctx context.Context, arg GetFoodProposalParams
 		&i.ApplyUntil,
 		&i.PurgeAt,
 		&i.UpdatedAt,
+		&i.Undo,
+		&i.UndoResult,
 	)
 	return i, err
 }
 
 const getFoodProposalByID = `-- name: GetFoodProposalByID :one
-SELECT id, workspace_id, user_id, source, screen, transcript, explanation, ops, memories, status, personal_status, error, created_at, apply_until, purge_at, updated_at FROM food_proposals
+SELECT id, workspace_id, user_id, source, screen, transcript, explanation, ops, memories, status, personal_status, error, created_at, apply_until, purge_at, updated_at, undo, undo_result FROM food_proposals
 WHERE id = $1
 `
 
@@ -207,12 +211,14 @@ func (q *Queries) GetFoodProposalByID(ctx context.Context, id pgtype.UUID) (Food
 		&i.ApplyUntil,
 		&i.PurgeAt,
 		&i.UpdatedAt,
+		&i.Undo,
+		&i.UndoResult,
 	)
 	return i, err
 }
 
 const listFoodPendingProposals = `-- name: ListFoodPendingProposals :many
-SELECT id, workspace_id, user_id, source, screen, transcript, explanation, ops, memories, status, personal_status, error, created_at, apply_until, purge_at, updated_at FROM food_proposals
+SELECT id, workspace_id, user_id, source, screen, transcript, explanation, ops, memories, status, personal_status, error, created_at, apply_until, purge_at, updated_at, undo, undo_result FROM food_proposals
 WHERE workspace_id = $1
   AND status = 'pending'
 ORDER BY created_at, id
@@ -244,6 +250,8 @@ func (q *Queries) ListFoodPendingProposals(ctx context.Context, workspaceID pgty
 			&i.ApplyUntil,
 			&i.PurgeAt,
 			&i.UpdatedAt,
+			&i.Undo,
+			&i.UndoResult,
 		); err != nil {
 			return nil, err
 		}
@@ -256,7 +264,7 @@ func (q *Queries) ListFoodPendingProposals(ctx context.Context, workspaceID pgty
 }
 
 const lockFoodProposal = `-- name: LockFoodProposal :one
-SELECT id, workspace_id, user_id, source, screen, transcript, explanation, ops, memories, status, personal_status, error, created_at, apply_until, purge_at, updated_at FROM food_proposals
+SELECT id, workspace_id, user_id, source, screen, transcript, explanation, ops, memories, status, personal_status, error, created_at, apply_until, purge_at, updated_at, undo, undo_result FROM food_proposals
 WHERE id = $1
   AND workspace_id = $2
 FOR UPDATE
@@ -287,6 +295,8 @@ func (q *Queries) LockFoodProposal(ctx context.Context, arg LockFoodProposalPara
 		&i.ApplyUntil,
 		&i.PurgeAt,
 		&i.UpdatedAt,
+		&i.Undo,
+		&i.UndoResult,
 	)
 	return i, err
 }
@@ -305,6 +315,33 @@ func (q *Queries) PurgeFoodTranscripts(ctx context.Context, purgeAt time.Time) (
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const setFoodProposalContent = `-- name: SetFoodProposalContent :exec
+UPDATE food_proposals
+SET ops = $3,
+    memories = $4
+WHERE id = $1
+  AND workspace_id = $2
+`
+
+type SetFoodProposalContentParams struct {
+	ID          pgtype.UUID `json:"id"`
+	WorkspaceID pgtype.UUID `json:"workspace_id"`
+	Ops         []byte      `json:"ops"`
+	Memories    []byte      `json:"memories"`
+}
+
+// The voice card was edited before the answer: the proposal becomes what the
+// person accepted, under the same id.
+func (q *Queries) SetFoodProposalContent(ctx context.Context, arg SetFoodProposalContentParams) error {
+	_, err := q.db.Exec(ctx, setFoodProposalContent,
+		arg.ID,
+		arg.WorkspaceID,
+		arg.Ops,
+		arg.Memories,
+	)
+	return err
 }
 
 const setFoodProposalError = `-- name: SetFoodProposalError :exec
@@ -334,7 +371,7 @@ SET status = $3,
     updated_at = now()
 WHERE id = $1
   AND workspace_id = $2
-RETURNING id, workspace_id, user_id, source, screen, transcript, explanation, ops, memories, status, personal_status, error, created_at, apply_until, purge_at, updated_at
+RETURNING id, workspace_id, user_id, source, screen, transcript, explanation, ops, memories, status, personal_status, error, created_at, apply_until, purge_at, updated_at, undo, undo_result
 `
 
 type UpdateFoodProposalAfterApplyParams struct {
@@ -371,6 +408,8 @@ func (q *Queries) UpdateFoodProposalAfterApply(ctx context.Context, arg UpdateFo
 		&i.ApplyUntil,
 		&i.PurgeAt,
 		&i.UpdatedAt,
+		&i.Undo,
+		&i.UndoResult,
 	)
 	return i, err
 }

@@ -25,6 +25,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/client-errors": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Report a JavaScript crash of the WebApp
+         * @description Writes one `web client error` line at error level to the server log, so
+         *     a crash in the browser can be found and fixed later. Nothing is stored
+         *     in the database. Only a signed-in session may report (a personal access
+         *     token may not). The server cuts long values, removes control characters
+         *     and credentials, and drops reports of a user who sends too many (`429`).
+         *     The whole body is limited to 64 KiB.
+         *
+         *     The page path is sent without the query string and the hash. Form
+         *     values, request or response bodies, tokens, cookies and storage are
+         *     never part of a report.
+         *
+         *     A request authenticated with the browser cookie must send
+         *     `Content-Type: application/json`.
+         */
+        post: operations["reportClientError"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/me": {
         parameters: {
             query?: never;
@@ -2428,6 +2460,39 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{id}/food/shopping/{key}/name": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+                /** @description Product key of the computed row (URL-encoded). */
+                key: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Change the product of a shopping row
+         * @description Rewrites the name of every explicit line behind the row. The new name
+         *     is matched against the dictionary like a typed one, so the row may get
+         *     another product key, returned in the answer. The quantity edit and the
+         *     bought mark move with the row; when the new product already has a row
+         *     the two merge into one not-bought row without an edit.
+         *     Session only: a personal access token gets `403`.
+         */
+        put: operations["renameFoodShoppingLine"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspaces/{id}/food/shopping/export": {
         parameters: {
             query?: never;
@@ -3775,6 +3840,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{id}/food/proposals/{pid}/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+                /** @description Id of the proposal. */
+                pid: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Undo an applied proposal
+         * @description Puts back what applying the proposal changed, in one transaction. Any
+         *     member may revert the shared part; memories and feedback are reverted
+         *     only when their author calls. A row changed since the apply is left
+         *     alone and named in `undo_skipped`, as the undo of a pantry update
+         *     does. A second call changes nothing. `409` `undo_unavailable` means
+         *     there is nothing to put back (for one, a proposal applied before
+         *     changes were recorded). Session only: a personal access token gets
+         *     `403`.
+         */
+        post: operations["undoFoodProposal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspaces/{id}/food/proposals/{pid}/apply-personal": {
         parameters: {
             query?: never;
@@ -4204,6 +4304,34 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @description One JavaScript error of the WebApp. */
+        ClientErrorReport: {
+            /**
+             * @description Where it was caught (React rendering, the `error` event or a rejected promise).
+             * @example render
+             * @enum {string}
+             */
+            kind: "render" | "error" | "unhandledrejection";
+            /**
+             * @description Error name and message.
+             * @example TypeError: ops is not iterable
+             */
+            message: string;
+            /** @description JavaScript stack; empty when the browser gives none. */
+            stack: string;
+            /** @description React component stack of a render error. */
+            component_stack?: string;
+            /**
+             * @description Page path without the query string and the hash.
+             * @example /app/food
+             */
+            path: string;
+            /**
+             * @description Name of the loaded script bundle, which changes with every build.
+             * @example /app/assets/index-AbC123.js
+             */
+            app_version?: string;
+        };
         /**
          * @description One permission of a personal access token.
          *
@@ -4604,16 +4732,17 @@ export interface components {
             aisle: string;
             /**
              * Format: double
-             * @description Preselected quick amount for the «Дома» and «Купить» add forms,
-             *     derived server-side from the dictionary (unit weights, density,
-             *     pack sizes); `null` means no suggestion (spices and the like), so
-             *     the client leaves the amount empty.
+             * @description Preselected quick amount for the «Дома» and «Купить» add forms, in
+             *     `default_unit`; `null` means no amount (spices, or a household unit
+             *     the dictionary amount does not convert to), so the client leaves
+             *     the amount empty.
              * @example 1
              */
             default_qty: number | null;
             /**
-             * @description Unit code of `default_qty` (`null` together with it); the client
-             *     shows it in Russian like any other unit.
+             * @description Default unit of the product, one of `kg`, `g`, `l`, `ml`, `pcs`:
+             *     the one this space last chose for it, else the dictionary's. Set
+             *     even without `default_qty`; `null` only when nothing is known.
              * @example l
              */
             default_unit: string | null;
@@ -4836,6 +4965,13 @@ export interface components {
             /** @description Unit code of `qty` (`g`, `kg`, `ml`, `l`, `pcs`, ...); `null` is a bare count. */
             unit: string | null;
             /**
+             * @description Default unit of the product for this space (`kg`, `g`, `l`, `ml` or
+             *     `pcs`), to preselect when editing; `null` when the row is not
+             *     recognised.
+             * @example l
+             */
+            default_unit: string | null;
+            /**
              * @description Have, running low, or out.
              * @enum {string}
              */
@@ -4880,7 +5016,11 @@ export interface components {
              * @description Quantity, 0 or more.
              */
             qty?: number;
-            /** @description Unit code or a Russian unit word. */
+            /**
+             * @description Unit code or a Russian unit word. A positive `qty` without it is
+             *     taken in the product's default unit, as in the shopping list; free
+             *     text keeps a bare count.
+             */
             unit?: string;
             /**
              * @description Default `have`.
@@ -5041,6 +5181,16 @@ export interface components {
             /** @description Where the line came from (`manual`, `voice`, `agent` or `recipe` for the «добавить всё для рецептов» button). */
             origin: string;
         };
+        /** @description A quantity of a shopping row that does not sum with its main quantity. */
+        FoodShoppingAmount: {
+            /**
+             * Format: double
+             * @description Quantity.
+             */
+            qty: number;
+            /** @description Unit code (empty for a bare count). */
+            unit: string;
+        };
         /** @description One row of the user-managed shopping list with computed annotations. */
         FoodShoppingLine: {
             /** @description Product the row is for (`ing:<ingredient id>` or `name:<normalized name>`). */
@@ -5058,6 +5208,15 @@ export interface components {
             qty: number | null;
             /** @description Unit code of `qty` (`g` for weighed totals); `null` is a bare count. */
             unit: string | null;
+            /**
+             * @description Default unit of the product for this space (`kg`, `g`, `l`, `ml` or
+             *     `pcs`), to preselect when editing a row without a quantity; `null`
+             *     for free text.
+             * @example l
+             */
+            default_unit: string | null;
+            /** @description Amounts in units that cannot be converted to the main one. The list has one row per product. */
+            more: components["schemas"]["FoodShoppingAmount"][];
             /** @description True for rows without a number ("по вкусу"). */
             no_qty: boolean;
             /** @description Dishes of the selected plan week that need the product; an annotation, it never adds or removes rows. */
@@ -5113,7 +5272,14 @@ export interface components {
              * @description Quantity, 0 or more.
              */
             qty?: number;
-            /** @description Unit code or a Russian unit word. */
+            /**
+             * @description Unit code or a Russian unit word. A `qty` without it is taken in the
+             *     product's default unit («молоко 2» is 2 l, «фарш 500» 500 g, «сметана
+             *     2» 2 pieces: below 10 a gram or millilitre product counts packs);
+             *     free text keeps a bare count. With `origin = recipe` the amount is a
+             *     recipe's: a count of a piece that is not the one the shop sells (a
+             *     clove) is stored in grams.
+             */
             unit?: string;
             /** @description Where the line comes from; default `manual`. */
             origin?: string;
@@ -5341,6 +5507,16 @@ export interface components {
              * @description Amount to add; negative takes away.
              */
             delta: number;
+        };
+        /** @description The new name of a shopping row. */
+        FoodShoppingRename: {
+            /** @description Product name as typed. */
+            name: string;
+        };
+        /** @description The row after renaming. */
+        FoodShoppingRenamed: {
+            /** @description Product key of the row now. */
+            product_key: string;
         };
         /** @description A hand edit of a shopping row. */
         FoodShoppingOverridePut: {
@@ -6354,11 +6530,14 @@ export interface components {
              * @description Quantity of the row (`shop.add`, `shop.set_qty`, `pantry.upsert`).
              */
             qty?: number | null;
-            /** @description Unit code of `qty` (`shop.add`, `shop.set_qty`, `pantry.upsert`). */
+            /**
+             * @description Unit code of `qty` (`shop.add`, `shop.set_qty`, `pantry.upsert`). A
+             *     `qty` sent without it gets the product's default unit.
+             */
             unit?: string | null;
             /** @description Product of the computed row (`ing:<id>` or `name:<text>`) for `shop.set_qty` and `shop.hide`. */
             product_key?: string;
-            /** @description Hide the computed row (`shop.hide` is always hidden). */
+            /** @description Legacy flag, ignored; `shop.hide` takes the product off the list. */
             hidden?: boolean;
             /** @description Row of "Дома" for `pantry.level`. */
             pantry_id?: string;
@@ -6416,9 +6595,9 @@ export interface components {
             ops: components["schemas"]["FoodProposalOp"][];
             /** @description Notes to remember for the author; other members see an empty list. */
             memories: components["schemas"]["FoodProposalMemory"][];
-            /** @description Shared status (`pending`, `applied`, `rejected` or `expired`). */
+            /** @description Shared status (`pending`, `applied`, `rejected`, `expired` or `undone`). */
             status: string;
-            /** @description Personal status (`none`, `pending`, `applied` or `dropped`). */
+            /** @description Personal status (`none`, `pending`, `applied`, `dropped` or `undone`). */
             personal_status: string;
             /** @description Failure of the last apply attempt; `null` when the last attempt worked or never ran. */
             error: components["schemas"]["FoodProposalError"];
@@ -6442,6 +6621,12 @@ export interface components {
              * @description Last change of the proposal.
              */
             updated_at: string;
+            /** @description The caller's undo would put something back. */
+            can_undo: boolean;
+            /** @description How many changes were put back; 0 when never undone. */
+            undo_restored: number;
+            /** @description Names of the rows an undo left alone because they were changed after the apply. */
+            undo_skipped: string[];
         };
         /** @description Pending proposals of the space, oldest first. */
         FoodProposalList: {
@@ -8816,6 +9001,32 @@ export interface operations {
                     "application/json": components["schemas"]["Health"];
                 };
             };
+        };
+    };
+    reportClientError: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClientErrorReport"];
+            };
+        };
+        responses: {
+            /** @description The report is logged. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["Error"];
         };
     };
     getMe: {
@@ -12987,6 +13198,50 @@ export interface operations {
             404: components["responses"]["NotFound"];
         };
     };
+    renameFoodShoppingLine: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+                /** @description Product key of the computed row (URL-encoded). */
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FoodShoppingRename"];
+            };
+        };
+        responses: {
+            /** @description The product key of the row after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoodShoppingRenamed"];
+                };
+            };
+            /** @description The name is empty or the product key is bad. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
     getFoodShoppingExport: {
         parameters: {
             query?: {
@@ -14837,6 +15092,47 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    undoFoodProposal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+                /** @description Id of the proposal. */
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The proposal after the undo. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoodProposal"];
+                };
+            };
+            /** @description The proposal was never applied. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
         };
     };
     applyFoodProposalPersonal: {

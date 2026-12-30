@@ -1,0 +1,492 @@
+/* Fields, choices and short states: one look for each (docs/DESIGN_CODE.md).
+ * No component here brings a side gutter; what stands directly on the white
+ * sheet gets it at the end of the file. */
+
+/* ---------- Fields ---------- */
+
+.cv-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+
+.cv-field {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--sp-1);
+  min-width: 0;
+}
+
+.cv-field__label {
+  font-size: var(--fs-s);
+  font-weight: 600;
+}
+
+.cv-field__hint {
+  color: var(--kb-muted);
+  font-size: var(--fs-s);
+}
+
+.cv-input {
+  width: 100%;
+  min-height: var(--h-control);
+  padding: 0 var(--sp-3);
+  border: 1px solid var(--kb-field-line);
+  border-radius: var(--r-m);
+  background: var(--kb-field);
+  /* 17px: at 16px and more iOS does not zoom the page on focus. */
+  font-size: var(--fs-l);
+}
+
+.cv-input::placeholder,
+.cv-search__input::placeholder {
+  color: var(--kb-muted);
+  opacity: 1;
+}
+
+.cv-input--area {
+  padding: 10px var(--sp-3);
+  line-height: 1.4;
+  resize: vertical;
+}
+
+.cv-input--select {
+  appearance: auto;
+}
+
+.cv-input--mono {
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+}
+
+.cv-input:disabled {
+  opacity: 0.55;
+}
+
+/* ---------- Search ---------- */
+
+/* The field, and whatever the screen puts beside it (a menu, a colour). */
+.cv-search {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+  min-width: 0;
+}
+
+.cv-search__box {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--sp-2);
+  min-width: 0;
+  min-height: var(--h-control);
+  padding-left: var(--sp-3);
+  border: 1px solid var(--kb-field-line);
+  border-radius: var(--r-m);
+  background: var(--kb-field);
+  color: var(--kb-muted);
+  cursor: text;
+}
+
+.cv-search__box:focus-within {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.cv-search__box > svg {
+  flex: none;
+}
+
+.cv-search__input {
+  flex: 1;
+  min-width: 0;
+  /* Over the border of the box: the finger gets the whole 44px. */
+  height: var(--h-control);
+  margin-block: -1px;
+  padding: 0 var(--sp-3) 0 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--kb-ink);
+  font-size: var(--fs-l);
+  text-overflow: ellipsis;
+  appearance: none;
+}
+
+.cv-search__input:focus-visible {
+  outline: 0;
+}
+
+/* The component has its own clear button. */
+.cv-search__input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.cv-search__clear {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--h-control);
+  height: var(--h-control);
+  margin: -1px 0 -1px calc(-1 * var(--sp-3));
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-m);
+  background: none;
+  color: var(--kb-muted);
+}
+
+/* ---------- Switch and checkbox ---------- */
+
+/* A small cube that is awake or asleep. */
+.cv-switch {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  width: 56px;
+  height: 32px;
+  padding: 3px;
+  border: 0;
+  border-radius: calc(var(--r-s) + var(--sp-1));
+  background: var(--kb-off);
+  cursor: pointer;
+  transition: background-color 0.2s;
+}
+
+/* 44px hit area around the 32px visual. */
+.cv-switch::after {
+  content: "";
+  position: absolute;
+  inset: -6px 0;
+}
+
+.cv-switch__thumb {
+  position: relative;
+  width: 26px;
+  height: 26px;
+  border-radius: var(--r-s);
+  background: #fff;
+  transition: transform 0.2s cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+
+.cv-switch__thumb::after {
+  content: "";
+  position: absolute;
+  left: 6px;
+  top: 13px;
+  width: 5px;
+  height: 2px;
+  border-radius: var(--r-s);
+  background: #6d7085;
+  box-shadow: 9px 0 #6d7085;
+}
+
+.cv-switch[data-checked] {
+  background: var(--kb-a);
+}
+
+.cv-switch[data-checked] .cv-switch__thumb {
+  transform: translateX(24px);
+}
+
+.cv-switch[data-checked] .cv-switch__thumb::after {
+  top: 8px;
+  left: 7px;
+  width: 4px;
+  height: 7px;
+  background: #14163a;
+  box-shadow: 8px 0 #14163a;
+}
+
+.cv-switch[data-disabled] {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.cv-check {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: 1px solid var(--kb-field-line);
+  border-radius: var(--r-s);
+  background: var(--kb-bg);
+  color: var(--accent-text);
+  cursor: pointer;
+}
+
+.cv-check[data-checked] {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+.cv-check[data-disabled] {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.cv-check__mark {
+  display: flex;
+}
+
+/* ---------- Segmented: switches the view (2–4 options) ---------- */
+
+/* One pill, the active item filled with ink. */
+.cv-segmented {
+  display: flex;
+  gap: var(--sp-1);
+  padding: var(--sp-1);
+  border-radius: calc(var(--r-m) + var(--sp-1));
+  background: var(--kb-fill);
+}
+
+.cv-segmented__item {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: var(--h-control);
+  padding: 0 var(--sp-2);
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--r-m);
+  background: transparent;
+  color: var(--kb-muted);
+  font-size: var(--fs-s);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cv-segmented__item[aria-pressed="true"] {
+  background: var(--kb-ink);
+  color: var(--kb-bg);
+  font-weight: 600;
+}
+
+/* ---------- Chips: filters and quick picks ---------- */
+
+/* One row that scrolls sideways; `--wrap` breaks it, `--grid` makes equal
+ * columns (days of the week, steps of a quantity). */
+.kb-chips {
+  display: flex;
+  gap: var(--sp-2);
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.kb-chips--wrap {
+  flex-wrap: wrap;
+  overflow: visible;
+}
+
+.kb-chips--grid {
+  display: grid;
+  grid-template-columns: repeat(var(--kb-chips-columns), minmax(0, 1fr));
+  gap: var(--sp-1);
+  overflow: visible;
+}
+
+.kb-chip {
+  flex: none;
+  min-width: var(--h-control);
+  min-height: var(--h-control);
+  padding: 0 var(--sp-4);
+  border: 0;
+  border-radius: var(--r-m);
+  background: var(--kb-fill);
+  color: var(--kb-ink);
+  font-size: var(--fs-m);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.kb-chips--grid .kb-chip {
+  min-width: 0;
+  padding: 0;
+}
+
+.kb-chip[aria-pressed="true"] {
+  background: var(--kb-ink);
+  color: var(--kb-bg);
+}
+
+.kb-chip:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* ---------- Stepper: a number ± ---------- */
+
+.cv-stepper {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+
+.cv-stepper__btn {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--h-control);
+  height: var(--h-control);
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-m);
+  background: var(--kb-fill);
+  color: var(--kb-ink);
+  font-size: var(--fs-xl);
+  font-weight: 600;
+  line-height: 1;
+}
+
+.cv-stepper__btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.cv-stepper--big .cv-stepper__btn {
+  width: var(--h-main);
+  height: var(--h-main);
+}
+
+.cv-stepper__value {
+  flex: 1;
+  min-width: 0;
+  text-align: center;
+}
+
+output.cv-stepper__value {
+  min-width: 44px;
+  font-size: var(--fs-l);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* A quantity: the number and, inside the same outline, its unit. */
+.cv-stepper__field {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  min-width: 0;
+  min-height: var(--h-control);
+  padding-right: var(--sp-1);
+  border: 1px solid var(--kb-field-line);
+  border-radius: var(--r-m);
+  background: var(--kb-field);
+}
+
+.cv-stepper__field:focus-within {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.cv-stepper__field > .cv-stepper__value {
+  align-self: stretch;
+  min-height: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  text-align: left;
+}
+
+/* The press target is the whole height; the pill inside it is smaller. */
+.cv-stepper__unit {
+  display: grid;
+  flex: none;
+  place-items: center;
+  min-width: 52px;
+  height: var(--h-control);
+  margin-block: -1px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.cv-stepper__unit > span {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  min-height: 36px;
+  padding: 0 var(--sp-2);
+  border-radius: var(--r-s);
+  background: var(--kb-soft);
+  color: var(--kb-at);
+  font-size: var(--fs-m);
+  font-weight: 600;
+}
+
+button.cv-stepper__unit:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* ---------- Badge: a short state ---------- */
+
+/* `.pill` and `.scope-chip` are deprecated aliases. */
+.badge {
+  flex: none;
+  padding: 2px 6px;
+  border-radius: var(--r-s);
+  background: var(--kb-fill);
+  color: var(--kb-muted);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+
+.badge--accent,
+.badge--high {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+
+.badge--ok,
+.badge--on {
+  background: var(--ok-soft);
+  color: var(--ok);
+}
+
+.badge--warn,
+.badge--low {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+
+.badge--danger {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+/* ---------- Placement on the white sheet ---------- */
+
+.kb-sheet > .cv-search {
+  margin: var(--sp-2) var(--sheet-side);
+}
+
+.kb-sheet > .kb-chips {
+  padding: var(--sp-2) var(--sheet-side);
+  scroll-padding-inline: var(--sheet-side);
+}
+
+.kb-sheet .cv-segmented {
+  margin: 10px var(--sheet-side) 0;
+}
+
+.kb-stack .cv-segmented {
+  margin: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cv-switch,
+  .cv-switch__thumb,
+  .cv-segmented__item {
+    transition: none;
+  }
+}

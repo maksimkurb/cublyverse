@@ -3,7 +3,7 @@ import { useState } from "react";
 import type { WorkspaceCandidate } from "../../api/client";
 import { describeApiError } from "../../api/errors";
 import { useHost } from "../../host/HostContext";
-import { Button, Checkbox, Notice, Sheet, TextField } from "../../ui/controls";
+import { Button, Checkbox, Notice, SearchField, Sheet, Skeleton } from "../../ui/controls";
 import { pushToast } from "../../ui/toasts";
 import { personName } from "../workspaces/SpaceMembers";
 import { useHealthMutations, useHealthPeople } from "./data";
@@ -44,58 +44,51 @@ export function ShareDialog({ viewers, onClose }: { viewers: WorkspaceCandidate[
   }
 
   return (
-    <Sheet title="Кто видит мой дневник" onClose={onClose}>
-      <p className="health-hint">
-        Человек увидит замеры, графики, оценки и вашу цель по давлению, сможет скачать их файлом, но ничего не сможет изменить. По цели 130/80 можно понять, что стоит отметка
-        врача.
-      </p>
-      <TextField
-        label="Найти человека"
-        hint="Здесь те, кто уже входил в Cublyverse. Новым людям бот пришлёт кнопку на дневник."
-        placeholder="Имя или e-mail"
-        value={search}
-        onChange={(event) => setSearch(event.target.value)}
-      />
-      {query.isError && (
-        <Notice tone="error">
-          <span>Не удалось загрузить людей: {describeApiError(query.error)}</span>
-          <Button size="s" onClick={() => void query.refetch()}>
-            Повторить
-          </Button>
-        </Notice>
-      )}
-      {query.isPending && (
-        <p className="page__state" role="status">
-          Загрузка…
-        </p>
-      )}
-      {query.isSuccess && people.length === 0 && (
-        <p className="page__state">{search.trim() ? "Никого не найдено." : "Кроме вас, здесь пока никого нет."}</p>
-      )}
-      <ul className="health-people" aria-label="Люди">
-        {people.map((person) => {
-          const name = personName(person);
-          return (
-            <li key={person.user_id}>
-              {/* The whole row is the target; the checkbox names it. */}
-              <div className="health-person" onClick={() => toggle(person.user_id)}>
-                <img className="avatar" src={person.avatar_url} alt="" loading="lazy" />
-                <span className="health-person__text">
-                  <span>{name}</span>
-                  {person.email && person.email !== name && <small>{person.email}</small>}
-                </span>
-                <span onClick={(event) => event.stopPropagation()}>
-                  <Checkbox checked={chosen.has(person.user_id)} onCheckedChange={() => toggle(person.user_id)} aria-label={name} />
-                </span>
-              </div>
-            </li>
-          );
-        })}
-      </ul>
-      <div className="health-foot">
-        <Button variant="primary" block loading={share.isPending} onClick={() => void save()}>
+    <Sheet
+      title="Кто видит мой дневник"
+      onClose={onClose}
+      footer={
+        <Button variant="primary" big block loading={share.isPending} onClick={() => void save()}>
           {chosen.size > 0 ? `Открыть доступ · ${chosen.size}` : "Оставить только себе"}
         </Button>
+      }
+    >
+      <div className="cv-form">
+        <p className="health-hint">
+          Человек увидит замеры, графики, оценки и вашу цель по давлению, сможет скачать их файлом, но ничего не сможет изменить. По цели 130/80 можно понять, что стоит отметка
+          врача.
+        </p>
+        <SearchField label="Найти человека" placeholder="Имя или e-mail" value={search} onChange={setSearch} />
+        <p className="health-hint">Здесь те, кто уже входил в Cublyverse. Новым людям бот пришлёт кнопку на дневник.</p>
+        {query.isError && (
+          <Notice tone="error">
+            <span>Не удалось загрузить людей: {describeApiError(query.error)}</span>
+            <button type="button" className="kb-link" onClick={() => void query.refetch()}>
+              Повторить
+            </button>
+          </Notice>
+        )}
+        {query.isPending && <Skeleton rows={3} />}
+        {query.isSuccess && people.length === 0 && (
+          <p className="health-hint">{search.trim() ? "Никого не найдено." : "Кроме вас, здесь пока никого нет."}</p>
+        )}
+        <ul className="kb-rows" aria-label="Люди">
+          {people.map((person) => {
+            const name = personName(person);
+            return (
+              <li className="kb-row" key={person.user_id}>
+                <span className="kb-row__lead">
+                  <img src={person.avatar_url} alt="" loading="lazy" />
+                </span>
+                <button type="button" className="kb-row__main" onClick={() => toggle(person.user_id)}>
+                  <span className="kb-row__title">{name}</span>
+                  {person.email && person.email !== name && <span className="kb-row__sub">{person.email}</span>}
+                </button>
+                <Checkbox checked={chosen.has(person.user_id)} onCheckedChange={() => toggle(person.user_id)} aria-label={name} />
+              </li>
+            );
+          })}
+        </ul>
       </div>
     </Sheet>
   );

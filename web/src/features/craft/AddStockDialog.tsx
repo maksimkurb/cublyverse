@@ -1,16 +1,17 @@
-import { useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent } from "react";
 
 import type { CraftItem, CraftStockEntry } from "../../api/client";
 import { describeApiError } from "../../api/errors";
 import { useHost, useHostBackButton } from "../../host/HostContext";
-import { Button, Notice, Sheet, TextField } from "../../ui/controls";
+import { AddButton, Button, Notice, Sheet, Skeleton, TextField } from "../../ui/controls";
 import { CraftItemDialog } from "./CraftDialogs";
 import { ColorTag } from "./ColorTag";
 import { kubiReact } from "../../ui/kubi/motion";
 import { useAdjustCraftStock, useCraftCatalog, useUpdateCraftStockMeta } from "./data";
 import { QtyField } from "./QtyField";
+import { LoadError } from "./LoadError";
+import { ItemRow } from "./rows";
 import { SearchBar, useCraftSearch } from "./SearchBar";
-import { Swatch } from "./Swatch";
 import { formatQty, unitDisplay, itemMeta } from "./format";
 import { parsePositiveQty } from "./wishlist";
 
@@ -69,32 +70,33 @@ function PickStep({
   return (
     <Sheet title="Добавить в запасы" onClose={onClose}>
       <div className="cv-form">
+        <AddButton aria-label="Нет в каталоге — создать свою позицию" onClick={onCreate}>
+          Создать свою позицию
+        </AddButton>
         <SearchBar search={search} label="Поиск в каталоге" />
-        <Button block onClick={onCreate}>
-          Нет в каталоге — создать свою позицию
-        </Button>
-        {query.isPending && (
-          <p className="page__state" role="status">
-            Поиск…
-          </p>
-        )}
-        {query.isError && <Notice tone="error">Не удалось загрузить каталог: {describeApiError(query.error)}</Notice>}
+        {query.isPending && <Skeleton rows={3} />}
+        {query.isError && <LoadError what="каталог" error={query.error} />}
         {query.isSuccess && items.length === 0 && <p className="page__state">Ничего не найдено.</p>}
         {items.length > 0 && (
-          <ul className="card-list" aria-label="Позиции каталога">
-            {items.map((candidate) => (
-              <li className="card craft-row" key={candidate.id}>
-                <Swatch item={candidate} />
-                <div className="craft-row__text">
-                  <span className="craft-row__title">{candidate.name}</span>
-                  <span className="craft-row__meta">{[itemMeta(candidate), candidate.category_name].filter(Boolean).join(" · ")}</span>
-                  {search.color && <ColorTag item={candidate} />}
-                </div>
-                <Button size="s" aria-label={`Выбрать: ${candidate.name}`} onClick={() => onPick(candidate)}>
-                  Выбрать
-                </Button>
-              </li>
-            ))}
+          <ul className="kb-rows kb-rows--picture" aria-label="Позиции каталога">
+            {items.map((candidate) => {
+              const about = [itemMeta(candidate), candidate.category_name].filter(Boolean).join(" · ");
+              const color = search.color && candidate.color_hex;
+              return (
+                <ItemRow
+                  key={candidate.id}
+                  item={candidate}
+                  sub={
+                    <>
+                      {color && <ColorTag item={candidate} />}
+                      {color && about && " · "}
+                      {about}
+                    </>
+                  }
+                  action={{ label: `Выбрать: ${candidate.name}`, onClick: () => onPick(candidate) }}
+                />
+              );
+            })}
           </ul>
         )}
       </div>
@@ -115,6 +117,7 @@ function QuantityStep({ workspaceId, item, onClose }: { workspaceId: string; ite
   const [busy, setBusy] = useState(false);
   // The quantity must not be added twice when only saving the location failed.
   const [added, setAdded] = useState<CraftStockEntry | null>(null);
+  const formId = useId();
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -150,8 +153,16 @@ function QuantityStep({ workspaceId, item, onClose }: { workspaceId: string; ite
   }
 
   return (
-    <Sheet title="Добавить в запасы" onClose={onClose}>
-      <form className="cv-form" onSubmit={handleSubmit} noValidate>
+    <Sheet
+      title="Добавить в запасы"
+      onClose={onClose}
+      footer={
+        <Button type="submit" form={formId} variant="primary" big block loading={busy}>
+          Добавить
+        </Button>
+      }
+    >
+      <form id={formId} className="cv-form" onSubmit={handleSubmit} noValidate>
         {error && (
           <Notice tone="error" title="Не получилось">
             {error}
@@ -161,11 +172,8 @@ function QuantityStep({ workspaceId, item, onClose }: { workspaceId: string; ite
           {item.name}
           {item.in_inventory ? ` — уже есть ${formatQty(item.stock_qty)} ${unitDisplay(item.unit)}` : ""}
         </p>
-        <QtyField label={`Сколько добавить, ${unitDisplay(item.unit)}`} unit={item.unit} disabled={added !== null} value={qty} onChange={setQty} />
+        <QtyField label="Сколько добавить" unit={item.unit} disabled={added !== null} value={qty} onChange={setQty} />
         <TextField label="Где хранится" placeholder="Необязательно" value={location} onChange={(event) => setLocation(event.target.value)} />
-        <Button type="submit" variant="primary" block loading={busy}>
-          Добавить
-        </Button>
       </form>
     </Sheet>
   );

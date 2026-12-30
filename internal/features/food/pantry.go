@@ -68,8 +68,11 @@ type PantryItem struct {
 	// IngredientName is the name of the matched ingredient; nil when the row
 	// is not recognised.
 	IngredientName *string
-	ExpiringSoon   bool
-	Expired        bool
+	// DefaultUnit is the product's default unit for this space; nil when the
+	// row is not recognised.
+	DefaultUnit  *string
+	ExpiringSoon bool
+	Expired      bool
 }
 
 // PantryInput is a new row typed by a person.
@@ -84,6 +87,8 @@ type PantryInput struct {
 	Level        string
 	Location     string
 	ExpiresOn    pgtype.Date
+	// AutoUnit marks a Unit the server chose, see PantryItemInput.AutoUnit.
+	AutoUnit bool
 }
 
 // PantryUpdate changes a row; nil and invalid fields stay as they are.
@@ -100,6 +105,9 @@ type PantryUpdate struct {
 	ClearQty     bool
 	ClearUnit    bool
 	ClearExpires bool
+	// AutoUnit marks a Unit the server chose (a receipt), see
+	// PantryItemInput.AutoUnit.
+	AutoUnit bool
 }
 
 var canonicalUnits = map[string]bool{
@@ -155,6 +163,19 @@ func (s *Service) recognize(ctx context.Context, name string) (pgtype.UUID, bool
 	return id, ok, nil
 }
 
+// recognizeTyped is recognize for a name typed by a person: when nothing
+// matches, a small typo is forgiven.
+func (s *Service) recognizeTyped(ctx context.Context, name string) (pgtype.UUID, bool, error) {
+	id, ok, err := s.recognize(ctx, name)
+	if err != nil || ok {
+		return id, ok, err
+	}
+	s.names.mu.Lock()
+	defer s.names.mu.Unlock()
+	id, ok = s.names.m.RecognizeTypo(name)
+	return id, ok, nil
+}
+
 // spaceToday checks the space and returns today's date in its time zone.
 func (s *Service) spaceToday(ctx context.Context, userID, workspaceID string) (pgtype.UUID, time.Time, error) {
 	if _, err := s.Space(ctx, userID, workspaceID); err != nil {
@@ -206,12 +227,19 @@ func (s *Service) pantryItems(ctx context.Context, rows []db.FoodPantryItem, tod
 	if err != nil {
 		return nil, err
 	}
+	products := map[pgtype.UUID]productUnit{}
+	if len(info) > 0 { // every row of one call belongs to one space
+		if products, err = s.productUnits(ctx, rows[0].WorkspaceID, info); err != nil {
+			return nil, err
+		}
+	}
 	out := make([]PantryItem, len(rows))
 	for i, r := range rows {
 		it := PantryItem{FoodPantryItem: r}
 		if in, ok := info[r.IngredientID]; ok {
 			name := in.Name
 			it.IngredientName = &name
+			it.DefaultUnit = unitOrNil(products[r.IngredientID].Effective())
 		}
 		it.ExpiringSoon, it.Expired = Expiry(r.ExpiresOn, today)
 		out[i] = it
@@ -319,6 +347,16 @@ func (s *Service) AddPantryItem(ctx context.Context, userID, workspaceID string,
 			}
 		}
 	}
+	// A number typed without a unit is in the product's unit, as in «Купить».
+	if unit == nil && ing != nil && in.Qty != nil && *in.Qty > 0 && !in.AutoUnit {
+		ws, err := workspace.ParseID(workspaceID)
+		if err != nil {
+			return PantryItem{}, workspace.ErrNotFound
+		}
+		if unit, err = s.bareUnit(ctx, ws, ing.ID, in.Qty); err != nil {
+			return PantryItem{}, err
+		}
+	}
 	if in.Qty != nil && *in.Qty == 0 {
 		level = LevelOut
 	}
@@ -339,6 +377,7 @@ func (s *Service) AddPantryItem(ctx context.Context, userID, workspaceID string,
 	}
 	input := PantryItemInput{
 		ID: id, Name: name, Qty: in.Qty, Unit: unit, Level: level, Location: location, ExpiresOn: expires,
+		AutoUnit: in.AutoUnit,
 	}
 	if ing != nil {
 		input.IngredientID = ing.ID
@@ -397,7 +436,7 @@ func (s *Service) UpdatePantryItem(ctx context.Context, userID, workspaceID, ite
 		if err != nil {
 			return PantryItem{}, err
 		}
-		p.SetUnit = true
+		p.SetUnit, p.UnitTyped = true, !up.AutoUnit
 		if u != "" {
 			p.Unit = &u
 		}

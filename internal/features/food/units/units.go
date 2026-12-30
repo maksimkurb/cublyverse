@@ -282,6 +282,20 @@ func Factor(base, target float64) float64 {
 	return target / base
 }
 
+// Millilitres is qty of a volume unit, a spoon or a glass in millilitres.
+func Millilitres(qty float64, unit string) (float64, bool) {
+	d, ok := byCode[unit]
+	switch {
+	case !ok:
+		return 0, false
+	case d.dim == dimVolume:
+		return qty * d.base, true
+	case d.ml > 0:
+		return qty * d.ml, true
+	}
+	return 0, false
+}
+
 // Grams converts qty of unit to grams. pieceGrams is the weight of one piece
 // (0 = unknown), mlGrams the weight of one millilitre (0 = unknown).
 func Grams(qty float64, unit string, pieceGrams, mlGrams float64) (float64, bool) {

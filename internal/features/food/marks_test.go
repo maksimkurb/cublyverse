@@ -43,7 +43,7 @@ func weightsOf(piece, ml float64, unitGrams string) weights {
 	if ml > 0 {
 		mlPtr = &ml
 	}
-	return newWeights(piecePtr, mlPtr, []byte(unitGrams))
+	return newWeights(piecePtr, mlPtr, []byte(unitGrams), nil)
 }
 
 func TestNeedInUnit(t *testing.T) {

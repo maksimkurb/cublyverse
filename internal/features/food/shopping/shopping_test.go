@@ -120,14 +120,9 @@ func TestBuildManualGramsAndUnits(t *testing.T) {
 	if carrot := findLine(got, "ing:carrot", false); carrot == nil || carrot.Qty == nil || *carrot.Qty != 450 || carrot.Unit != "g" {
 		t.Errorf("carrot = %+v, want 450 g", carrot)
 	}
-	flour := 0
-	for _, l := range got {
-		if l.ProductKey == "ing:flour" {
-			flour++
-		}
-	}
-	if flour != 2 {
-		t.Errorf("flour lines = %d, want 2 separate units: %+v", flour, got)
+	flour := findLine(got, "ing:flour", false)
+	if len(got) != 2 || flour == nil || flour.Unit != "glass" || len(flour.More) != 1 || flour.More[0] != (Amount{Qty: 3}) {
+		t.Errorf("lines = %+v, want one flour row: 2 glass + 3", got)
 	}
 }
 
@@ -159,11 +154,8 @@ func TestBuildManualToTaste(t *testing.T) {
 		{ID: "m2", ProductKey: "ing:herbs", Name: "зелень"},
 	}
 	got := Build(nil, nil, products, manual, nil, nil, []string{"produce"})
-	if len(got) != 2 {
-		t.Fatalf("lines = %d, want 2 (numeric + to-taste): %+v", len(got), got)
-	}
-	if findLine(got, "ing:herbs", false) == nil || findLine(got, "ing:herbs", true) == nil {
-		t.Errorf("lines = %+v, want numeric and no-qty", got)
+	if len(got) != 1 || got[0].Qty == nil || *got[0].Qty != 30 || got[0].NoQty {
+		t.Fatalf("lines = %+v, want one 30 g row", got)
 	}
 }
 
@@ -199,19 +191,19 @@ func TestBuildHaveAnnotation(t *testing.T) {
 		milk   string
 		salt   string
 	}{
-		{"nothing at home", nil, HaveNone, HaveHave}, // a staple is present by default
+		{"nothing at home", nil, HaveNone, HaveNone}, // a staple too needs a row
 		{"have with qty covers", map[string][]PantryRow{
 			"ing:milk": {{ProductKey: "ing:milk", Qty: f(500), Unit: "ml", Level: LevelHave, Recognised: true}},
-		}, HaveHave, HaveHave},
+		}, HaveHave, HaveNone},
 		{"have partial is low", map[string][]PantryRow{
 			"ing:milk": {{ProductKey: "ing:milk", Qty: f(200), Unit: "ml", Level: LevelHave, Recognised: true}},
-		}, HaveLow, HaveHave},
+		}, HaveLow, HaveNone},
 		{"have without qty covers", map[string][]PantryRow{
 			"ing:milk": {{ProductKey: "ing:milk", Level: LevelHave, Recognised: true}},
-		}, HaveHave, HaveHave},
+		}, HaveHave, HaveNone},
 		{"low mark only", map[string][]PantryRow{
 			"ing:milk": {{ProductKey: "ing:milk", Level: LevelLow, Recognised: true}},
-		}, HaveLow, HaveHave},
+		}, HaveLow, HaveNone},
 		{"out only", map[string][]PantryRow{
 			"ing:milk": {{ProductKey: "ing:milk", Level: LevelOut, Recognised: true}},
 			"ing:salt": {{ProductKey: "ing:salt", Level: LevelOut, Recognised: true}},
@@ -219,6 +211,10 @@ func TestBuildHaveAnnotation(t *testing.T) {
 		{"expired and unrecognised ignored", map[string][]PantryRow{
 			"ing:milk": {{ProductKey: "ing:milk", Qty: f(500), Unit: "ml", Level: LevelHave, Recognised: true, Expired: true},
 				{ProductKey: "ing:milk", Qty: f(500), Unit: "ml", Level: LevelHave, Recognised: false}},
+		}, HaveNone, HaveNone},
+		{"staple with a row, used-up milk", map[string][]PantryRow{
+			"ing:milk": {{ProductKey: "ing:milk", Qty: f(7e-7), Unit: "g", Level: LevelHave, Recognised: true}},
+			"ing:salt": {{ProductKey: "ing:salt", Level: LevelHave, Recognised: true}},
 		}, HaveNone, HaveHave},
 	}
 	for _, tc := range tests {

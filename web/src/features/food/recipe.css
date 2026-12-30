@@ -1,0 +1,396 @@
+/* The recipe (sheet and full screen), its forms, «Настройки» and the first
+ * launch. Only layout: rows, buttons and fields are the shared ones. */
+
+/* Rows carry the gutter themselves: inside a window it is not added twice. */
+.cv-sheet__body .food-inset { /* design-ok: cancels the window gutter, the rows bring their own */
+  margin-inline: calc(-1 * var(--sheet-side));
+}
+
+/* What is not a row gets the same gutter. */
+.food-block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  min-width: 0;
+  padding: var(--sp-2) var(--sheet-side);
+}
+
+.food-block:empty {
+  display: none;
+}
+
+.food-block p {
+  margin: 0;
+}
+
+/* ---------- Recipe ---------- */
+
+.food-recipeview {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  min-width: 0;
+}
+
+.food-recipeview__sheet {
+  padding-top: var(--sp-3);
+}
+
+.food-recipeview__note {
+  display: block;
+}
+
+.food-recipeview .kb-hero--stacked .kb-hero__text {
+  text-align: center;
+}
+
+.food-plate {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--kb-bg);
+}
+
+/* The flying visual ignores the pointer; the photo stays zoomable. */
+.food-plate .cv-photo,
+.food-plate .cv-photo__open {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+  pointer-events: auto;
+}
+
+.food-plate .cv-photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.food-remark {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  margin-top: var(--sp-3);
+}
+
+.food-remark > :first-child {
+  flex: none;
+}
+
+.food-remark p {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  min-width: 0;
+  margin: 0;
+  padding: var(--sp-3) var(--sp-4);
+  border-radius: var(--r-m);
+  background: var(--kb-bg);
+  color: var(--kb-ink);
+  font-size: var(--fs-s);
+  overflow-wrap: anywhere;
+}
+
+.food-remark strong {
+  font-size: var(--fs-m);
+}
+
+.kb-strip .food-fav {
+  color: inherit;
+}
+
+.food-card__rating {
+  font-weight: 600;
+}
+
+.food-card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.food-card__meta {
+  color: var(--kb-muted);
+  font-size: var(--fs-s);
+  overflow-wrap: anywhere;
+}
+
+/* The source of a recipe opens another site. */
+.food-card__meta a {
+  display: inline-block;
+  padding-block: var(--sp-3);
+  margin-block: calc(-1 * var(--sp-3));
+  color: var(--kb-at);
+  font-weight: 600;
+}
+
+.food-card__labels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1);
+  margin: 0;
+}
+
+.food-card__warn {
+  color: var(--danger);
+  font-size: var(--fs-s);
+  font-weight: 600;
+}
+
+.food-card__desc {
+  overflow-wrap: anywhere;
+}
+
+.food-card__serv {
+  max-width: 240px;
+}
+
+.food-nut {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: var(--sp-1);
+}
+
+.food-nut__cell {
+  padding: var(--sp-1);
+  border: 1px solid var(--kb-line);
+  border-radius: var(--r-m);
+  text-align: center;
+}
+
+.food-nut__cell b {
+  display: block;
+  font-size: var(--fs-s);
+}
+
+.food-nut__cell span {
+  color: var(--kb-muted);
+  font-size: var(--fs-xs);
+}
+
+/* «Углеводы» and «Клетчатка» do not fit five in a row on a small phone. */
+@media (max-width: 374px) {
+  .food-nut {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.food-steps {
+  counter-reset: step;
+}
+
+.food-steps > li {
+  counter-increment: step;
+  overflow-wrap: anywhere;
+}
+
+.food-steps__num::before {
+  content: counter(step);
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--kb-fill);
+  font-weight: 600;
+}
+
+.food-steps__time {
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+}
+
+/* Compact zoomable photos inside a step and in «Ещё фото». */
+.food-zoomphoto__open {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: zoom-in;
+}
+
+.food-zoomphoto {
+  display: block;
+  width: 100%;
+  border-radius: var(--r-m);
+  object-fit: cover;
+  background: var(--kb-fill);
+}
+
+/* Step photos keep their own proportions: a wide or tall one gets smaller
+   instead of being cropped to a strip. */
+.food-steps__photo {
+  width: fit-content;
+  max-width: 100%;
+}
+
+.food-steps__photo .food-zoomphoto {
+  width: auto;
+  height: auto;
+  max-width: min(100%, 440px);
+  max-height: 560px;
+  margin-top: var(--sp-2);
+}
+
+.food-extra {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+
+.food-extra__item {
+  width: auto;
+  max-width: 100%;
+}
+
+.food-extra__item .food-zoomphoto {
+  width: auto;
+  max-width: 100%;
+  height: 140px;
+}
+
+/* The actions stay at the bottom: of the window, or above the tab bar. */
+.food-dock {
+  position: sticky;
+  z-index: 1;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  padding: var(--sp-3) var(--sheet-side);
+  background: var(--kb-bg);
+}
+
+.food-dock__row {
+  display: flex;
+  gap: var(--sp-2);
+}
+
+.food-dock__row > * {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.food-recipeview__sheet .food-dock {
+  bottom: calc(var(--kb-nav-h) + var(--kb-ask-h) - 1px);
+}
+
+@media (min-width: 860px) {
+  .food-recipeview__sheet .food-dock {
+    bottom: var(--kb-ask-h);
+  }
+}
+
+/* ---------- Import ---------- */
+
+.food-import__steps {
+  display: grid;
+  gap: var(--sp-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-s);
+}
+
+.food-import__steps .is-done {
+  color: var(--kb-muted);
+}
+
+.food-import__steps .is-current {
+  font-weight: 600;
+}
+
+.food-import__steps .is-failed {
+  color: var(--danger);
+  font-weight: 600;
+}
+
+/* ---------- Settings and first launch ---------- */
+
+.food-mealsdays {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+.food-mealsday {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.food-mealsday__label {
+  flex: 0 0 24px;
+  font-size: var(--fs-s);
+  font-weight: 600;
+}
+
+.food-mealsday > :last-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.food-aisle__move {
+  display: flex;
+}
+
+/* Two product fields follow each other: the suggestions take room instead of
+   covering the next field. */
+.food-diet .cv-combo__list {
+  position: relative;
+  top: auto;
+  right: auto;
+  left: auto;
+  margin-top: var(--sp-1);
+}
+
+.food-onboarding__progress {
+  display: flex;
+  gap: var(--sp-1);
+}
+
+.food-onboarding__seg {
+  flex: 1;
+  height: 6px;
+  border-radius: var(--r-s);
+  background: var(--kb-fill);
+}
+
+.food-onboarding__seg.is-done {
+  background: var(--kb-a);
+}
+
+/* ---------- Timers above the tabs, amounts in the steps ---------- */
+
+/* Outside cook mode the timers are cards on the white sheet. */
+.food-cook__active.food-timers {
+  --cook-line: var(--kb-line);
+  --cook-surface: var(--kb-fill);
+  --cook-ink: var(--kb-ink);
+  --cook-accent: var(--kb-a);
+  --cook-on-accent: #fff;
+  margin: 0;
+}
+
+.food-timers .food-cook__tbtn {
+  --cook-surface: var(--kb-bg);
+  --cook-line: var(--kb-field-line);
+}
+
+.food-timers .food-cook__fire {
+  background: var(--kb-soft);
+}
+
+/* A quantity in a marked-up step, also in the voice and chat proposals. */
+.food-step__qty {
+  display: inline-block;
+  padding-inline: var(--sp-1);
+  border-radius: var(--r-s);
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  font-weight: 600;
+  white-space: nowrap;
+}

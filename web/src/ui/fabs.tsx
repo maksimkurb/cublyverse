@@ -256,13 +256,9 @@ export function VoiceAssistantFab() {
 function AssistantSheet({ onClose }: { onClose: () => void }) {
   return (
     <Sheet title="Куби" onClose={onClose}>
-      <div className="cv-assistant">
-        <p className="cv-assistant__lead">Голосовой ассистент · общий для всех разделов</p>
-        <p className="cv-assistant__text">
-          Голосовой ассистент не подключён в этом пространстве. Попросите владельца сервера включить голос и
-          ассистента.
-        </p>
-      </div>
+      <p className="page__state">
+        Голосовой ассистент не подключён в этом пространстве. Попросите владельца сервера включить голос и ассистента.
+      </p>
     </Sheet>
   );
 }

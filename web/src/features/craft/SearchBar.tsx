@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 
-import { TextField } from "../../ui/controls";
+import { SearchField } from "../../ui/controls";
 import { IconClose, IconPipette } from "../../ui/icons";
 import { hexFromQuery } from "./color";
 import { ColorPickSheet } from "./ColorPickSheet";
@@ -29,18 +29,17 @@ export function useCraftSearch() {
 
 export type CraftSearch = ReturnType<typeof useCraftSearch>;
 
-/** The search field with the colour button and an optional main action. */
+/** The search field with the colour button; a fragment, so the sheet places it. */
 export function SearchBar({ search, label = "Поиск", children }: { search: CraftSearch; label?: string; children?: ReactNode }) {
   const [open, setOpen] = useState(false);
   return (
-    <div className="craft-search">
-      <div className="craft-toolbar">
-        <TextField label={label} hideLabel placeholder="Название, артикул, цвет" value={search.text} onChange={(event) => search.setText(event.target.value)} />
-        <button type="button" className="cv-iconbtn craft-search__color" aria-label="Поиск по цвету" title="Поиск по цвету" onClick={() => setOpen(true)}>
+    <>
+      <SearchField label={label} value={search.text} onChange={search.setText}>
+        <button type="button" className="cv-iconbtn" aria-label="Поиск по цвету" title="Поиск по цвету" onClick={() => setOpen(true)}>
           <IconPipette />
         </button>
         {children}
-      </div>
+      </SearchField>
       {search.color && (
         <div className="craft-search__active">
           <span className="craft-colordot" style={{ background: search.color }} aria-hidden="true" />
@@ -67,6 +66,6 @@ export function SearchBar({ search, label = "Поиск", children }: { search: 
           onClose={() => setOpen(false)}
         />
       )}
-    </div>
+    </>
   );
 }

@@ -4,12 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"sort"
 	"strings"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/maksimkurb/cublyverse/internal/features/food/nutrition"
+	"github.com/maksimkurb/cublyverse/internal/features/food/units"
 	"github.com/maksimkurb/cublyverse/internal/store/db"
 	"github.com/maksimkurb/cublyverse/internal/workspace"
 )
@@ -21,9 +21,10 @@ type IngredientSuggestion struct {
 	Unit string
 }
 
-// IngredientRef is one approved ingredient of the dictionary. DefaultQty and
-// DefaultUnit preselect the quick amount of the add forms (nil together means
-// no suggestion, e.g. spices); Suggestions carries the chips, default first.
+// IngredientRef is one approved ingredient of the dictionary. DefaultUnit is
+// the product's default unit (nil only when nothing is known about it) and
+// DefaultQty the quick amount in it, nil when there is none (spices);
+// Suggestions carries the chips, default first.
 type IngredientRef struct {
 	ID          string
 	Name        string
@@ -56,12 +57,25 @@ func (s *Service) SearchIngredients(ctx context.Context, userID, workspaceID, qu
 	if err != nil {
 		return nil, fmt.Errorf("search ingredients: %w", err)
 	}
+	ws, err := workspace.ParseID(workspaceID)
+	if err != nil {
+		return nil, workspace.ErrNotFound
+	}
+	ids := make([]pgtype.UUID, len(rows))
+	for i, row := range rows {
+		ids[i] = row.ID
+	}
+	household, err := s.householdUnits(ctx, ws, ids)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]IngredientRef, 0, len(rows))
 	for _, row := range rows {
 		ref := IngredientRef{
-			ID:    workspace.FormatID(row.ID),
-			Name:  row.Name,
-			Aisle: row.Aisle,
+			ID:          workspace.FormatID(row.ID),
+			Name:        row.Name,
+			Aisle:       row.Aisle,
+			Suggestions: []IngredientSuggestion{},
 		}
 		qty, unit := suggestDefault(suggestInput{
 			Aisle:       row.Aisle,
@@ -72,16 +86,39 @@ func (s *Service) SearchIngredients(ctx context.Context, userID, workspaceID, qu
 			SuggestQty:  row.SuggestQty,
 			SuggestUnit: row.SuggestUnit,
 		})
+		if own := household[row.ID]; own != "" {
+			qty, unit = inUnit(qty, unit, own), &own
+		}
+		ref.DefaultQty, ref.DefaultUnit = qty, unit
 		if qty != nil {
-			ref.DefaultQty = qty
-			ref.DefaultUnit = unit
 			ref.Suggestions = suggestVariants(*qty, *unit)
-		} else {
-			ref.Suggestions = []IngredientSuggestion{}
 		}
 		out = append(out, ref)
 	}
 	return out, nil
+}
+
+// inUnit moves the quick amount into the household's unit. Only the same
+// measure converts (kg and g, l and ml); else there is no amount, since «1 кг»
+// says nothing about how many pieces to offer.
+func inUnit(qty *float64, from *string, to string) *float64 {
+	if qty == nil || from == nil {
+		return nil
+	}
+	if *from == to {
+		return qty
+	}
+	var factor float64
+	switch {
+	case *from == "kg" && to == "g", *from == "l" && to == "ml":
+		factor = 1000
+	case *from == "g" && to == "kg", *from == "ml" && to == "l":
+		factor = 0.001
+	default:
+		return nil
+	}
+	v := *qty * factor
+	return &v
 }
 
 // suggestInput is everything the quick-amount hint derives from: the seed
@@ -96,75 +133,67 @@ type suggestInput struct {
 	SuggestUnit *string
 }
 
-// suggestDefault derives the preselected quick amount of the «Дома» and
-// «Купить» add forms from the dictionary, not from a hard-coded list: a seed
-// pin wins (milk 1 l, butter 1 pack), then one counted pack unit, then the
-// piece weight (a whole piece, a kilo of produce, a rounded count), then the
-// density (a kilo of dry goods). Spices get no suggestion; unknown products
-// get none either.
+// suggestDefault is the default unit of a product and the quick amount of the
+// add forms in it. The reviewed pin of the seed wins (milk 1 l, butter 200 g);
+// a product added later without one is derived from the dictionary weights,
+// then from the aisle, and always gets one of units.Basic where they allow it.
+// The amount is nil for spices and when only the aisle speaks.
 func suggestDefault(in suggestInput) (*float64, *string) {
+	of := func(qty float64, unit string) (*float64, *string) { return &qty, &unit }
+	only := func(unit string) (*float64, *string) { return nil, &unit }
+	if in.SuggestUnit != nil && units.IsBasic(*in.SuggestUnit) {
+		if in.SuggestQty != nil && *in.SuggestQty > 0 {
+			return in.SuggestQty, in.SuggestUnit
+		}
+		return nil, in.SuggestUnit
+	}
 	if in.Spicy {
-		return nil, nil
+		return only("g")
 	}
-	if in.SuggestQty != nil && in.SuggestUnit != nil && *in.SuggestQty > 0 && *in.SuggestUnit != "" {
-		return in.SuggestQty, in.SuggestUnit
-	}
+	// A product with its own pack weight (a can, a box) is counted.
 	if len(in.UnitGrams) > 0 {
 		var weights map[string]float64
 		if err := json.Unmarshal(in.UnitGrams, &weights); err == nil && len(weights) > 0 {
-			names := make([]string, 0, len(weights))
-			for name := range weights {
-				names = append(names, name)
-			}
-			sort.Strings(names)
-			one := 1.0
-			first := names[0]
-			return &one, &first
+			return of(1, "pcs")
 		}
 	}
 	piece := 0.0
 	if in.PieceGrams != nil {
 		piece = *in.PieceGrams
 	}
-	ml := 0.0
-	if in.MlGrams != nil {
-		ml = *in.MlGrams
-	}
 	if piece > 0 {
-		pcs := "pcs"
 		switch {
 		case in.Aisle == "bread":
-			one := 1.0
-			return &one, &pcs
+			return of(1, "pcs")
 		case in.Aisle == "produce" && piece >= 50 && piece <= 300:
-			one := 1.0
-			kg := "kg"
-			return &one, &kg
+			return of(1, "kg")
 		case in.Aisle == "produce" && piece < 50:
-			five := 500.0
-			g := "g"
-			return &five, &g
+			return of(500, "g")
 		case in.Aisle == "meat_fish" && piece >= 250:
-			one := 1.0
-			return &one, &pcs
+			return of(1, "pcs")
 		case in.Aisle == "meat_fish":
-			five := 500.0
-			g := "g"
-			return &five, &g
+			return of(500, "g")
 		default:
-			qty := niceCount(500 / piece)
-			return &qty, &pcs
+			return of(niceCount(500/piece), "pcs")
 		}
 	}
-	if ml > 0 {
-		if in.Aisle == "dairy" {
-			five := 500.0
-			g := "g"
-			return &five, &g
+	if in.MlGrams != nil && *in.MlGrams > 0 {
+		switch in.Aisle {
+		case "dairy":
+			return of(500, "g")
+		case "other":
+			return of(1, "l")
+		default:
+			return of(1, "kg")
 		}
-		one := 1.0
-		kg := "kg"
-		return &one, &kg
+	}
+	switch in.Aisle {
+	case "produce", "meat_fish":
+		return only("kg")
+	case "dairy", "grocery", "frozen":
+		return only("g")
+	case "bread":
+		return only("pcs")
 	}
 	return nil, nil
 }
@@ -209,6 +238,11 @@ func (s *Service) ingredientRefs(ctx context.Context, ids []pgtype.UUID) ([]Ingr
 			ID:    workspace.FormatID(row.ID),
 			Name:  row.Name,
 			Aisle: row.Aisle,
+			DefaultUnit: unitOrNil(catalogueUnit(suggestInput{
+				Aisle: row.Aisle, PieceGrams: row.PieceGrams, MlGrams: row.MlGrams, UnitGrams: row.UnitGrams,
+				Spicy: row.Spicy, SuggestQty: row.SuggestQty, SuggestUnit: row.SuggestUnit,
+			})),
+			Suggestions: []IngredientSuggestion{},
 		}
 	}
 	out := make([]IngredientRef, 0, len(ids))

@@ -1,11 +1,11 @@
-import { lazy, Suspense, useContext, useEffect, useState, type MutableRefObject } from "react";
+import { lazy, Suspense, useContext, useEffect, useState, type MutableRefObject, type ReactNode } from "react";
 
 import type { FoodMeal, FoodPlanAlternative, FoodRecipeSummary } from "../../api/client";
 import { describeApiError } from "../../api/errors";
-import { AddButton, Button, EmptyState, Notice, Skeleton, TextField } from "../../ui/controls";
-import { IconClose, IconDice } from "../../ui/icons";
+import { AddButton, Button, Chips, EmptyState, Notice, SearchField, Sheet, Skeleton, type ChipOption } from "../../ui/controls";
+import { IconDice } from "../../ui/icons";
 import { DishArt, dishKindOf } from "../../ui/kubi/Dish";
-import { FillPips } from "../../ui/kubi/Kubi";
+import { useMedia, WIDE_QUERY } from "../../ui/media";
 import { isPhotoPlaceholder, Photo } from "../../ui/photo";
 import { cuisineLabel, equipmentLabel, importStatusLabel, labelName, proteinLabel, ratingLine, variantsLine } from "./catalog";
 import { FoodChrome } from "./chrome";
@@ -135,7 +135,7 @@ export interface CatalogMemory {
   randomSeed: number | null;
 }
 
-/** «Выбрать» and the quick «впрок» +1/+2/+3 options, on their own row under the dish. */
+/** «Выбрать» and the quick «впрок» +1/+2/+3 options, on their own line under the dish. */
 function ChooseActions({
   title,
   busy,
@@ -148,34 +148,72 @@ function ChooseActions({
   onChooseAhead?: ((days: number) => void) | null;
 }) {
   return (
-    <span className="food-choose-actions">
-      <Button size="s" disabled={busy} aria-label={`Выбрать: ${title}`} onClick={onChoose}>
+    <div className="food-choose-actions">
+      <Button disabled={busy} aria-label={`Выбрать: ${title}`} onClick={onChoose}>
         Выбрать
       </Button>
       {onChooseAhead && (
-        <span className="food-choose-ahead" role="group" aria-label={`Впрок: ${title}`}>
+        <>
           <span className="food-choose-ahead__label" aria-hidden="true">
             Впрок
           </span>
-          {[1, 2, 3].map((days) => (
-            <Button
-              key={days}
-              size="s"
-              disabled={busy}
-              aria-label={`${leftoverLabel(days)}: ${title}`}
-              title={leftoverLabel(days)}
-              onClick={() => onChooseAhead(days)}
-            >
-              +{days} дн.
-            </Button>
-          ))}
-        </span>
+          <Chips
+            label={`Впрок: ${title}`}
+            className="food-choose-ahead"
+            columns={3}
+            disabled={busy}
+            options={[1, 2, 3].map((days) => ({ value: days, label: `+${days} дн.`, ariaLabel: `${leftoverLabel(days)}: ${title}` }))}
+            onChange={onChooseAhead}
+          />
+        </>
       )}
-    </span>
+    </div>
   );
 }
 
-/** One dish group in the search results, with a thumbnail. */
+/** A recipe as a row: round picture, one-line name, one caption; a press anywhere opens it. */
+function RecipeItem({
+  title,
+  image,
+  dishType,
+  caption,
+  wrapCaption = false,
+  onOpen,
+  actions,
+}: {
+  title: string;
+  image: string | null | undefined;
+  dishType?: string | null;
+  caption: ReactNode;
+  /** A warning or the planner's reasons must not be cut off. */
+  wrapCaption?: boolean;
+  onOpen: () => void;
+  /** Choose mode: what stands under the row. */
+  actions?: ReactNode;
+}) {
+  const row = (
+    <>
+      <span className="kb-row__lead kb-row__lead--picture food-thumb">
+        {isPhotoPlaceholder(image) ? <DishArt kind={dishKindOf(dishType)} /> : <Photo url={image} alt={title} />}
+      </span>
+      <button type="button" className="kb-row__main food-open" aria-label={`Открыть рецепт: ${title}`} onClick={onOpen}>
+        <span className="kb-row__title">{title}</span>
+        <span className={wrapCaption ? "kb-row__sub kb-row__sub--wrap" : "kb-row__sub"}>{caption}</span>
+      </button>
+    </>
+  );
+  if (!actions) {
+    return <li className="kb-row">{row}</li>;
+  }
+  return (
+    <li className="kb-item">
+      <div className="kb-row">{row}</div>
+      {actions}
+    </li>
+  );
+}
+
+/** One dish group in the search results. */
 function RecipeRow({
   item,
   onOpen,
@@ -189,38 +227,36 @@ function RecipeRow({
   onChooseAhead?: ((days: number) => void) | null;
   busy?: boolean;
 }) {
+  const importStatus = importStatusLabel(item.import_status, item.import_step);
+  const missing = item.missing_equipment.length > 0;
   const meta = [
     ratingLine(item),
     item.total_min !== null && item.total_min !== undefined ? `${formatNum(item.total_min)} мин` : null,
+    item.have_total > 0 ? `дома ${formatNum(item.have_have)} из ${formatNum(item.have_total)}` : null,
     ...item.labels.map(labelName),
     item.variants_count > 0 ? variantsLine(item.variants_count) : null,
   ]
     .filter((part) => part !== null && part !== "")
     .join(" · ");
+  // What needs attention stands first, so a long line never cuts it off.
   return (
-    <li className={onChoose ? "card food-recipe food-recipe--choose" : "card food-recipe"}>
-      <button type="button" className="food-recipe__main" aria-label={`Открыть рецепт: ${item.title}`} onClick={onOpen}>
-        <span className="food-recipe__thumb">
-          {isPhotoPlaceholder(item.image_proxy_url) ? <DishArt kind={dishKindOf(item.dish_type)} /> : <Photo url={item.image_proxy_url} alt={item.title} />}
-        </span>
-        <span className="food-recipe__body">
-          <span className="food-recipe__title">{item.title}</span>
-          <span className="food-recipe__meta">{meta}</span>
-          {importStatusLabel(item.import_status, item.import_step) !== null && (
-            <span className="food-import__label">{importStatusLabel(item.import_status, item.import_step)}</span>
-          )}
-          {item.missing_equipment.length > 0 && (
-            <span className="food-recipe__warn">
-              Нет посуды: {item.missing_equipment.map(equipmentLabel).join(", ")}
-            </span>
-          )}
-        </span>
-        {item.have_total > 0 && <FillPips have={item.have_have} total={item.have_total} label="Продуктов дома" prefix="дома" />}
-      </button>
-      {onChoose && (
-        <ChooseActions title={item.title} busy={busy} onChoose={onChoose} onChooseAhead={onChooseAhead} />
-      )}
-    </li>
+    <RecipeItem
+      title={item.title}
+      image={item.image_proxy_url}
+      dishType={item.dish_type}
+      onOpen={onOpen}
+      wrapCaption={missing}
+      caption={
+        <>
+          {importStatus !== null && <span className="food-import__label">{importStatus}</span>}
+          {importStatus !== null && (missing || meta !== "") && " · "}
+          {missing && <span className="food-recipe__warn">Нет посуды: {item.missing_equipment.map(equipmentLabel).join(", ")}</span>}
+          {missing && meta !== "" && " · "}
+          {meta}
+        </>
+      }
+      actions={onChoose ? <ChooseActions title={item.title} busy={busy} onChoose={onChoose} onChooseAhead={onChooseAhead} /> : null}
+    />
   );
 }
 
@@ -238,80 +274,30 @@ function CandidateRow({
   onChooseAhead?: ((days: number) => void) | null;
   busy?: boolean;
 }) {
-  const meta = [
+  const caption = [
     item.total_min !== null && item.total_min !== undefined ? `${item.total_min} мин` : null,
     proteinLabel(item.protein_kind),
+    ...item.reasons,
   ]
     .filter((part) => part !== null && part !== "")
     .join(" · ");
-  const reasons = item.reasons.join(" · ");
   return (
-    <li className="card food-recipe food-recipe--choose">
-      <button type="button" className="food-recipe__main" aria-label={`Открыть рецепт: ${item.title}`} onClick={onOpen}>
-        <span className="food-recipe__thumb">
-          <Photo url={item.photo} alt={item.title} />
-        </span>
-        <span className="food-recipe__body">
-          <span className="food-recipe__title">{item.title}</span>
-          <span className="food-recipe__meta">{meta}</span>
-          {reasons !== "" && <span className="food-candidate__reasons">{reasons}</span>}
-        </span>
-      </button>
-      <ChooseActions title={item.title} busy={busy} onChoose={onChoose} onChooseAhead={onChooseAhead} />
-    </li>
+    <RecipeItem
+      title={item.title}
+      image={item.photo}
+      dishType={item.dish_type}
+      onOpen={onOpen}
+      wrapCaption={item.reasons.length > 0}
+      caption={caption}
+      actions={<ChooseActions title={item.title} busy={busy} onChoose={onChoose} onChooseAhead={onChooseAhead} />}
+    />
   );
 }
 
-/** One single-select chip group of the filter row; tapping the active chip clears it. */
-function ChipGroup({
-  label,
-  options,
-  value,
-  onChange,
-}: {
-  label: string;
-  options: ReadonlyArray<{ value: string; label: string }>;
-  value: string;
-  onChange: (value: string) => void;
-}) {
-  return (
-    <span className="food-filters__group" role="group" aria-label={label}>
-      {options.map((option) => (
-        <button
-          key={option.value}
-          type="button"
-          className="cv-btn cv-btn--s"
-          aria-pressed={value === option.value}
-          aria-label={`${label}: ${option.label}`}
-          onClick={() => onChange(value === option.value ? "" : option.value)}
-        >
-          {option.label}
-        </button>
-      ))}
-    </span>
-  );
-}
-
-/** One independent toggle chip. */
-function ToggleChip({
-  label,
-  pressed,
-  onChange,
-}: {
-  label: string;
-  pressed: boolean;
-  onChange: (pressed: boolean) => void;
-}) {
-  return (
-    <button
-      type="button"
-      className="cv-btn cv-btn--s"
-      aria-pressed={pressed}
-      onClick={() => onChange(!pressed)}
-    >
-      {label}
-    </button>
-  );
+/** A filter chip of the catalogue: what it shows and what a press changes. */
+interface FilterChip extends ChipOption<string> {
+  on: boolean;
+  press: () => void;
 }
 
 /**
@@ -444,24 +430,55 @@ export function CatalogPanel({
     setRandomSeed(Math.floor(Math.random() * 2147483647));
   }
 
+  const [cuisineOpen, setCuisineOpen] = useState(false);
+  // A mouse cannot swipe the row: on a wide screen every filter is in sight.
+  const wide = useMedia(WIDE_QUERY);
+
+  function toggle(key: "mine" | "favoritesOnly" | "ratedByMe" | "fiberHigh" | "lowFat" | "haveHome" | "showAll", label: string, short = label): FilterChip {
+    return {
+      value: key,
+      label: short,
+      ariaLabel: short === label ? undefined : label,
+      on: filters[key],
+      press: () => update({ [key]: !filters[key] }),
+    };
+  }
+
+  const ownChips = [toggle("mine", "Свои рецепты", "Свои"), toggle("favoritesOnly", "Избранные"), toggle("ratedByMe", "Оценённые мной")];
+  const timeChips: FilterChip[] = TIME_OPTIONS.map((minutes) => ({
+    value: `time:${minutes}`,
+    label: `До ${minutes} минут`,
+    ariaLabel: `Время: до ${minutes} минут`,
+    on: filters.maxMin === minutes,
+    press: () => update({ maxMin: filters.maxMin === minutes ? "" : minutes }),
+  }));
+  const mealChips: FilterChip[] = MEAL_OPTIONS.map((meal) => ({
+    value: `meal:${meal}`,
+    label: mealFilterLabel(meal),
+    ariaLabel: `Приём пищи: ${mealFilterLabel(meal)}`,
+    on: filters.meal === meal,
+    press: () => update({ meal: filters.meal === meal ? "" : meal }),
+  }));
+  const cuisineChip: FilterChip = {
+    value: "cuisine",
+    label: filters.cuisine === "" ? "Кухня" : cuisineLabel(filters.cuisine),
+    ariaLabel: filters.cuisine === "" ? "Кухня" : `Кухня: ${cuisineLabel(filters.cuisine)}`,
+    on: filters.cuisine !== "",
+    press: () => setCuisineOpen(true),
+  };
+  const otherChips = [
+    toggle("fiberHigh", "Много клетчатки"),
+    toggle("lowFat", "Нежирное"),
+    toggle("haveHome", "Есть дома"),
+    toggle("showAll", "Показать все"),
+  ];
   // In choose mode the preset meal group leads the row, so the preset chip
   // is visible without scrolling the filters sideways.
-  const timeFilters = (
-    <ChipGroup
-      label="Время"
-      options={TIME_OPTIONS.map((minutes) => ({ value: minutes, label: `до ${minutes}` }))}
-      value={filters.maxMin}
-      onChange={(value) => update({ maxMin: value })}
-    />
-  );
-  const mealFilters = (
-    <ChipGroup
-      label="Приём пищи"
-      options={MEAL_OPTIONS.map((meal) => ({ value: meal, label: mealFilterLabel(meal) }))}
-      value={filters.meal}
-      onChange={(value) => update({ meal: value })}
-    />
-  );
+  const chips =
+    choose === null
+      ? [...ownChips, ...timeChips, ...mealChips, cuisineChip, ...otherChips]
+      : [...mealChips, ...timeChips, cuisineChip, ...ownChips, ...otherChips];
+  const chosen = chips.filter((chip) => chip.on).map((chip) => chip.value);
 
   // The tab (not the replace search) gets the hero and the food tabs.
   const inShell = useContext(FoodChrome).tabs !== null && choose === null;
@@ -469,102 +486,60 @@ export function CatalogPanel({
   const body = (
     <div className="food-catalog">
       {choose === null && (
-        <div className="cv-adds">
-          <AddButton onClick={() => setCreating(true)}>Новый рецепт</AddButton>
-          <AddButton onClick={() => setImporting(true)}>Из ссылки</AddButton>
+        <div className="kb-stack">
+          <div className="cv-adds">
+            <AddButton aria-label="Новый рецепт" onClick={() => setCreating(true)}>
+              Рецепт
+            </AddButton>
+            <AddButton aria-label="Рецепт из ссылки" onClick={() => setImporting(true)}>
+              Из ссылки
+            </AddButton>
+          </div>
         </div>
       )}
-      <form
-        className="food-catalog__search"
-        role="search"
-        aria-label="Поиск рецептов"
-        onSubmit={(event) => event.preventDefault()}
-      >
-        <span className="food-catalog__field">
-          <TextField
-            label="Поиск"
-            placeholder="Борщ или кабачок с курицей"
-            value={q}
-            autoFocus={choose !== null}
-            onChange={(event) => changeQuery(event.target.value)}
-          />
-        </span>
-        {q !== "" && (
-          <button type="button" className="cv-iconbtn" aria-label="Очистить поиск" onClick={() => changeQuery("")}>
-            <IconClose />
-          </button>
-        )}
-        {choose !== null && (
-          <Button
-            size="s"
-            className="food-catalog__random"
-            aria-label="Случайные рецепты"
-            title="Случайные рецепты"
-            onClick={shuffleRandom}
-          >
-            <IconDice size={18} aria-hidden="true" />
-          </Button>
-        )}
-      </form>
-
-      <div className="food-filters" role="group" aria-label="Фильтры">
-        {choose === null && (
-          <>
-            <ToggleChip label="Свои рецепты" pressed={filters.mine} onChange={(pressed) => update({ mine: pressed })} />
-            <ToggleChip label="Избранные" pressed={filters.favoritesOnly} onChange={(pressed) => update({ favoritesOnly: pressed })} />
-            <ToggleChip label="Оценённые мной" pressed={filters.ratedByMe} onChange={(pressed) => update({ ratedByMe: pressed })} />
-          </>
-        )}
-        {choose !== null && mealFilters}
-        {timeFilters}
-        {choose === null && mealFilters}
-        <select
-          className="cv-input cv-input--select food-filters__select"
-          aria-label="Кухня"
-          value={filters.cuisine}
-          onChange={(event) => update({ cuisine: event.target.value })}
-        >
-          <option value="">Кухня</option>
-          {CUISINE_OPTIONS.map((cuisine) => (
-            <option key={cuisine} value={cuisine}>
-              {cuisineLabel(cuisine)}
-            </option>
-          ))}
-        </select>
-        {choose !== null && (
-          <>
-            <ToggleChip label="Свои рецепты" pressed={filters.mine} onChange={(pressed) => update({ mine: pressed })} />
-            <ToggleChip label="Избранные" pressed={filters.favoritesOnly} onChange={(pressed) => update({ favoritesOnly: pressed })} />
-            <ToggleChip label="Оценённые мной" pressed={filters.ratedByMe} onChange={(pressed) => update({ ratedByMe: pressed })} />
-          </>
-        )}
-        <ToggleChip label="Много клетчатки" pressed={filters.fiberHigh} onChange={(pressed) => update({ fiberHigh: pressed })} />
-        <ToggleChip label="Нежирное" pressed={filters.lowFat} onChange={(pressed) => update({ lowFat: pressed })} />
-        <ToggleChip label="Есть дома" pressed={filters.haveHome} onChange={(pressed) => update({ haveHome: pressed })} />
-        <ToggleChip label="Показать все" pressed={filters.showAll} onChange={(pressed) => update({ showAll: pressed })} />
+      <div className="food-catalog__search" role="search">
+        <SearchField label="Поиск рецептов" value={q} onChange={changeQuery} autoFocus={choose !== null}>
+          {choose !== null && (
+            <button type="button" className="cv-iconbtn" aria-label="Случайные рецепты" title="Случайные рецепты" onClick={shuffleRandom}>
+              <IconDice size={20} aria-hidden="true" />
+            </button>
+          )}
+        </SearchField>
       </div>
 
+      <Chips
+        label="Фильтры"
+        className="food-filters"
+        multiple
+        wrap={wide}
+        options={chips}
+        value={chosen}
+        onChange={(next) => chips.find((chip) => next.includes(chip.value) !== chip.on)?.press()}
+      />
+
       {!filters.showAll && hiddenCount > 0 && !showCandidates && !candidatesLoading && (
-        <p className="page__state" role="status">
+        <p className="food-catalog__note page__state" role="status">
           Скрыто из-за посуды: {formatNum(hiddenCount)}. Включите «Показать все», чтобы увидеть их с пометкой.
         </p>
       )}
 
       {candidatesLoading && (
-        <p className="page__state" role="status">
+        <p className="food-catalog__note page__state" role="status">
           Подбираю замены…
         </p>
       )}
       {candidatesIdle && choose.candidatesError !== null && (
-        <Notice tone="error">
-          <span>Не удалось подобрать замены: {choose.candidatesError}</span>
-        </Notice>
+        <div className="food-catalog__note">
+          <Notice tone="error">
+            <span>Не удалось подобрать замены: {choose.candidatesError}</span>
+          </Notice>
+        </div>
       )}
       {candidatesIdle && choose.candidates !== null && choose.candidates.length === 0 && (
-        <p className="page__state">Подходящих замен нет — поиск по всем рецептам.</p>
+        <p className="food-catalog__note page__state">Подходящих замен нет — поиск по всем рецептам.</p>
       )}
       {showCandidates && choose.candidates !== null && (
-        <ul className="card-list" aria-label="Подходящие рецепты">
+        <ul className="kb-rows kb-rows--picture" aria-label="Подходящие рецепты">
           {choose.candidates.map((item) => (
             <CandidateRow
               key={item.recipe_id}
@@ -578,22 +553,32 @@ export function CatalogPanel({
         </ul>
       )}
 
-      {!showCandidates && !candidatesLoading && search.isPending && items.length === 0 && <Skeleton rows={3} card />}
+      {!showCandidates && !candidatesLoading && search.isPending && items.length === 0 && (
+        <div className="food-catalog__note">
+          <Skeleton rows={4} />
+        </div>
+      )}
       {!showCandidates && !candidatesLoading && search.isError && (
-        <Notice tone="error">
-          <span>Не удалось найти рецепты: {describeApiError(search.error)}</span>
-          <Button size="s" onClick={() => void search.refetch()}>
-            Повторить
-          </Button>
-        </Notice>
+        <div className="food-catalog__note">
+          <Notice tone="error">
+            <span>
+              Не удалось найти рецепты: {describeApiError(search.error)}{" "}
+              <button type="button" className="kb-link" onClick={() => void search.refetch()}>
+                Повторить
+              </button>
+            </span>
+          </Notice>
+        </div>
       )}
 
       {!showCandidates && !candidatesLoading && search.isSuccess && items.length === 0 && (
-        <EmptyState title="Ничего не нашлось">Попробуйте другой запрос или уберите фильтры.</EmptyState>
+        <div className="food-catalog__note">
+          <EmptyState title="Ничего не нашлось">Попробуйте другой запрос или уберите фильтры.</EmptyState>
+        </div>
       )}
 
       {!showCandidates && items.length > 0 && (
-        <ul className="card-list" aria-label="Найденные рецепты">
+        <ul className="kb-rows kb-rows--picture" aria-label="Найденные рецепты">
           {items.map((item) => (
             <RecipeRow
               key={item.id}
@@ -614,11 +599,33 @@ export function CatalogPanel({
       )}
 
       {!showCandidates && !candidatesLoading && search.data?.next_cursor != null && (
-        <Button size="s" loading={search.isFetching} onClick={() => setCursor(search.data?.next_cursor ?? undefined)}>
-          Показать ещё
-        </Button>
+        <div className="food-catalog__note">
+          <button
+            type="button"
+            className="kb-link"
+            disabled={search.isFetching}
+            aria-busy={search.isFetching || undefined}
+            onClick={() => setCursor(search.data?.next_cursor ?? undefined)}
+          >
+            Показать ещё
+          </button>
+        </div>
       )}
 
+      {cuisineOpen && (
+        <Sheet title="Кухня" onClose={() => setCuisineOpen(false)}>
+          <Chips
+            label="Кухня"
+            wrap
+            value={filters.cuisine}
+            options={[{ value: "", label: "Любая" }, ...CUISINE_OPTIONS.map((cuisine) => ({ value: cuisine as string, label: cuisineLabel(cuisine) }))]}
+            onChange={(cuisine) => {
+              update({ cuisine });
+              setCuisineOpen(false);
+            }}
+          />
+        </Sheet>
+      )}
       {creating && (
         <OwnRecipeForm
           workspaceId={workspaceId}

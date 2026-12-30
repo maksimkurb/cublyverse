@@ -1,0 +1,175 @@
+/* Sheet (dialog): slides from the bottom on a phone, stands in the centre on a
+ * wide screen. One gutter, one head, a footer that stays at the bottom. */
+
+.cv-sheet__backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-sheet-backdrop);
+  background: var(--backdrop);
+  transition: opacity 220ms ease;
+}
+
+.cv-sheet__backdrop[data-starting-style],
+.cv-sheet__backdrop[data-ending-style] {
+  opacity: 0;
+}
+
+.cv-sheet {
+  position: fixed;
+  z-index: var(--z-sheet);
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  max-height: min(92dvh, calc(100dvh - var(--safe-top) - 8px));
+  border-top: var(--border);
+  border-radius: var(--r-l) var(--r-l) 0 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-text);
+  transition:
+    transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    opacity 220ms ease;
+}
+
+/* Grab handle on phone sheets; hidden on the centred wide dialog. */
+.cv-sheet::before {
+  content: "";
+  position: absolute;
+  top: 6px;
+  left: 50%;
+  z-index: 1;
+  width: 36px;
+  height: 5px;
+  border-radius: var(--r-s);
+  background: var(--line-soft);
+  transform: translateX(-50%);
+}
+
+.cv-sheet[data-starting-style],
+.cv-sheet[data-ending-style] {
+  opacity: 0;
+  transform: translateY(28px);
+}
+
+/* Focus rests on the sheet itself so no keyboard opens; no ring around it. */
+.cv-sheet:focus,
+.cv-sheet:focus-visible {
+  outline: none;
+}
+
+.cv-sheet__head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  padding: var(--sp-3) var(--sp-2) var(--sp-1) var(--sheet-side);
+}
+
+.cv-sheet__head:has(.cv-sheet__heading) {
+  align-items: flex-start;
+}
+
+.cv-sheet__title {
+  margin: 0;
+  min-width: 0;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: var(--fs-xl);
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+
+.cv-sheet__heading {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--sp-1);
+}
+
+.cv-sheet__body {
+  padding: 6px var(--sheet-side) calc(var(--sp-4) + var(--safe-bottom));
+  overflow-y: auto;
+}
+
+/* The footer stays at the bottom while the body scrolls. */
+.cv-sheet--footer .cv-sheet__body {
+  min-height: 0;
+  padding-bottom: var(--sp-3);
+}
+
+.cv-sheet__foot {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--sp-1);
+  padding: var(--sp-3) var(--sheet-side) calc(var(--sp-4) + var(--safe-bottom));
+  border-top: 1px solid var(--kb-line);
+}
+
+/* The red delete link under the main button. */
+.cv-sheet__delete {
+  align-self: center;
+}
+
+/* A swipe that runs out of sheet content stays there: no scrolling of the page
+   behind, no pull-to-refresh that would reload a half-filled form. */
+html:has(.cv-sheet),
+html:has(.cv-sheet) body,
+.cv-sheet__body,
+.cv-sheet .cv-chat__viewport,
+.cv-sheet .food-voice__thread {
+  overscroll-behavior-y: contain;
+}
+
+/* The title row drags the phone sheet (sheetSwipe.ts), it never scrolls. */
+@media (max-width: 639px) {
+  .cv-sheet__head {
+    touch-action: none;
+  }
+}
+
+@media (min-width: 640px) {
+  .cv-sheet {
+    top: 50%;
+    right: auto;
+    bottom: auto;
+    left: 50%;
+    width: min(520px, calc(100vw - 32px));
+    max-height: calc(100dvh - 48px - 2 * var(--safe-top));
+    border: var(--border);
+    border-radius: var(--r-l);
+    box-shadow: var(--shadow-float);
+    transform: translate(-50%, -50%);
+  }
+
+  .cv-sheet::before {
+    display: none;
+  }
+
+  .cv-sheet[data-starting-style],
+  .cv-sheet[data-ending-style] {
+    transform: translate(-50%, -46%) scale(0.98);
+  }
+
+  .cv-sheet__head {
+    padding-top: var(--sp-4);
+  }
+
+  .cv-sheet__body {
+    padding-bottom: var(--sp-5);
+  }
+
+  .cv-sheet--footer .cv-sheet__body {
+    padding-bottom: var(--sp-3);
+  }
+
+  .cv-sheet__foot {
+    padding-bottom: var(--sp-5);
+  }
+}

@@ -116,7 +116,7 @@ func BuildShoppingWidgetState(list ShoppingList) string {
 		state.Rows = append(state.Rows, []any{
 			ShoppingWidgetShortID(line.ProductKey),
 			clipRunes(line.Name, shoppingWidgetNameRunes),
-			clipRunes(exportQty(line.Qty, line.Unit, line.NoQty), shoppingWidgetQtyRunes),
+			clipRunes(lineQtyText(*line), shoppingWidgetQtyRunes),
 			boolInt(line.Bought),
 		})
 		state.More--

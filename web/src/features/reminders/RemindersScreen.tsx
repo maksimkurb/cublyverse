@@ -257,7 +257,7 @@ function RemindersPanel({ tabs, space, currentUserId }: { tabs: ReactNode; space
     <>
       <HeroHeader
         above={tabs}
-        title="Напоминания"
+        title="Расписание"
         shortTitle={loaded && hero.reminderId ? hero.title : "Напоминания"}
         heroTitle={loaded ? hero.title : undefined}
         heroText={loaded ? hero.text : undefined}

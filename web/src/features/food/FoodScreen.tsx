@@ -24,7 +24,7 @@ import { useFoodPresence, useFoodStream } from "./stream";
 import type { FoodPresenceMember } from "./stream";
 import { browserTimeZone, currentMonday, dayMonthLabel, mealLabel, mondayOfISO } from "./week";
 import type { FoodVoiceScreen } from "./voice";
-import { FOOD_TABS, type FoodTab } from "./tabs";
+import { FOOD_TABS, FOOD_TITLES, type FoodTab } from "./tabs";
 import { ActiveTimers } from "./timers";
 import { WeekPanel } from "./WeekPanel";
 
@@ -193,7 +193,7 @@ export default function FoodScreen() {
   );
 
   const chrome: FoodChromeValue = {
-    title: FOOD_TABS.find((item) => item.value === tab)?.label ?? "Покушать",
+    title: FOOD_TITLES[tab],
     tabs: <SectionTabs tabs={FOOD_TABS} value={tab} onChange={changeTab} />,
     tools: (
       <>

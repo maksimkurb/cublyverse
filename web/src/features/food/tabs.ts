@@ -8,3 +8,11 @@ export const FOOD_TABS: ReadonlyArray<FeatureTab<FoodTab>> = [
   { value: "shopping", label: "Купить" },
   { value: "pantry", label: "Дома" },
 ];
+
+/** Screen titles: they say more than the tab button above them. */
+export const FOOD_TITLES: Readonly<Record<FoodTab, string>> = {
+  week: "План на неделю",
+  recipes: "Книга рецептов",
+  shopping: "Список покупок",
+  pantry: "Продукты дома",
+};

@@ -120,7 +120,9 @@ describe("Stepper with a unit", () => {
     ["kg", "g", "кг", "1.5", "1500"],
     ["ml", "l", "мл", "250", "0,25"],
     ["l", "ml", "л", "1", "1000"],
-    ["g", "pcs", "г", "200", "200"],
+    ["g", "pcs", "г", "200", "1"],
+    ["kg", "pcs", "кг", "3", "3"],
+    ["kg", "l", "кг", "1,5", "1,5"],
     ["pcs", "kg", "шт", "3", "3"],
     ["g", "ml", "г", "200", "200"],
     ["g", "kg", "г", "", ""],
@@ -129,6 +131,24 @@ describe("Stepper with a unit", () => {
     render(<Quantity start={before} first={from} units={[from, to]} />);
     switchFrom(short);
     expect(field()).toHaveValue(after);
+  });
+
+  it("comes back to the entered amount after a full round", () => {
+    render(<Quantity start="200" first="g" units={["g", "kg", "l", "pcs"]} />);
+    for (const unit of ["г", "кг", "л"]) {
+      switchFrom(unit);
+    }
+    expect(field()).toHaveValue("1");
+    switchFrom("шт");
+    expect(field()).toHaveValue("200");
+  });
+
+  it("counts from the new amount once it is changed on the way", () => {
+    render(<Quantity start="200" first="g" units={["g", "kg"]} />);
+    switchFrom("г");
+    press("Больше: Количество");
+    switchFrom("кг");
+    expect(field()).toHaveValue("300");
   });
 
   it.each([

@@ -369,13 +369,8 @@ export type StepperUnit = string | { value: string; label: string };
 
 const UNIT_SHORT: Record<string, string> = { g: "г", kg: "кг", ml: "мл", l: "л", pcs: "шт" };
 const UNIT_STEP: Record<string, number> = { g: 50, ml: 50, kg: 0.1, l: 0.1 };
-/** Units that convert into each other: their measure and size in its base. */
-const UNIT_SIZE: Record<string, readonly [measure: "mass" | "volume", size: number]> = {
-  g: ["mass", 1],
-  kg: ["mass", 1000],
-  ml: ["volume", 1],
-  l: ["volume", 1000],
-};
+/** Size of a unit in kilograms or litres: a shopping list takes a litre for a kilogram. */
+const UNIT_SIZE: Record<string, number> = { g: 0.001, kg: 1, ml: 0.001, l: 1 };
 
 const quantity = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 6, useGrouping: false });
 
@@ -385,15 +380,17 @@ function parseQuantity(text: string): number {
   return plain === "" ? NaN : Number(plain);
 }
 
-/** The number in another unit of the same measure, else the text as it was. */
+/** The number in another unit; the text as it was when it is not a number. */
 function convertQuantity(text: string, from: string, to: string): string {
   const source = UNIT_SIZE[from];
   const target = UNIT_SIZE[to];
   const number = parseQuantity(text);
-  if (!source || !target || source[0] !== target[0] || !Number.isFinite(number)) {
+  if (!Number.isFinite(number) || source === undefined || from === to) {
     return text;
   }
-  return quantity.format((number * source[1]) / target[1]);
+  // «200 г» has no piece count: at least one, never «0,2 шт».
+  const converted = target === undefined ? Math.max(number > 0 ? 1 : 0, Math.round(number * source)) : (number * source) / target;
+  return quantity.format(converted);
 }
 
 type StepperProps = {
@@ -466,6 +463,9 @@ export function Stepper({
   const labelId = `${id}-label`;
   const labelClass = hideLabel ? "cv-sr-only" : "cv-field__label";
   const [announced, setAnnounced] = useState("");
+  // The amount the person entered. Every unit is counted from it, so a full
+  // round through «шт» comes back to the same number.
+  const entered = useRef({ value: "", unit: "", shownValue: "", shownUnit: "" });
 
   const choices = (units ?? []).map((item) =>
     typeof item === "string" ? { value: item, label: UNIT_SHORT[item] ?? item } : item,
@@ -529,7 +529,12 @@ export function Stepper({
                 disabled={disabled}
                 onClick={() => {
                   setAnnounced(`Единица: ${next.label}`);
-                  onUnitChange?.(next.value, convertQuantity(String(value), unit, next.value));
+                  const last = entered.current;
+                  const kept = last.shownValue === String(value) && last.shownUnit === unit;
+                  const from = kept ? { value: last.value, unit: last.unit } : { value: String(value), unit };
+                  const converted = convertQuantity(from.value, from.unit, next.value);
+                  entered.current = { ...from, shownValue: converted, shownUnit: next.value };
+                  onUnitChange?.(next.value, converted);
                 }}
               >
                 <span>{shown}</span>

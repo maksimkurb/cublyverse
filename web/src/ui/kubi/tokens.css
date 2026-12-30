@@ -67,11 +67,11 @@ html:root {
   --kb-line: #e8e9f0;
   --kb-fill: #f1f2f7;
   --kb-off: #c7c9d6;
-  /* Outline of an empty control: 3:1 on both backgrounds. */
-  --kb-edge: #868aa3;
   /* A text field must be found at a glance, also when it is empty: its outline
    * is 3:1 to the page and in the dark theme its fill is lighter than the page. */
   --kb-field: #ffffff;
+  /* The outline of every bordered control (field, button, chip, checkbox):
+   * 3:1 to the page. --kb-line is only for dividers and card edges. */
   --kb-field-line: #868aa3;
   --kb-bg: #ffffff;
   --kb-bad: #b42318;

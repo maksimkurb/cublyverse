@@ -85,6 +85,91 @@ describe("Stepper", () => {
   });
 });
 
+describe("Stepper with a unit", () => {
+  function Quantity({ start, first, units, step }: { start: string; first: string; units: string[]; step?: number }) {
+    const [state, setState] = useState({ qty: start, unit: first });
+    return (
+      <Stepper
+        label="Количество"
+        value={state.qty}
+        unit={state.unit}
+        units={units}
+        step={step}
+        onChange={(qty) => setState((now) => ({ ...now, qty }))}
+        onUnitChange={(unit, qty) => setState({ unit, qty })}
+      />
+    );
+  }
+
+  const field = () => screen.getByRole("textbox", { name: "Количество" });
+  const press = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+  const switchFrom = (unit: string) => press(`Единица: ${unit}. Нажмите, чтобы сменить`);
+
+  it("goes through the units in the caller's order and announces each", () => {
+    render(<Quantity start="3" first="pcs" units={["pcs", "kg", "g"]} />);
+    switchFrom("шт");
+    expect(screen.getByText("Единица: кг")).toHaveAttribute("aria-live", "polite");
+    switchFrom("кг");
+    switchFrom("г");
+    expect(screen.getByRole("button", { name: "Единица: шт. Нажмите, чтобы сменить" })).toHaveTextContent("шт");
+  });
+
+  it.each([
+    ["g", "kg", "г", "200", "0,2"],
+    ["kg", "g", "кг", "0,2", "200"],
+    ["kg", "g", "кг", "1.5", "1500"],
+    ["ml", "l", "мл", "250", "0,25"],
+    ["l", "ml", "л", "1", "1000"],
+    ["g", "pcs", "г", "200", "200"],
+    ["pcs", "kg", "шт", "3", "3"],
+    ["g", "ml", "г", "200", "200"],
+    ["g", "kg", "г", "", ""],
+    ["g", "kg", "г", "щепотка", "щепотка"],
+  ])("from %s to %s turns %s «%s» into «%s»", (from, to, short, before, after) => {
+    render(<Quantity start={before} first={from} units={[from, to]} />);
+    switchFrom(short);
+    expect(field()).toHaveValue(after);
+  });
+
+  it.each([
+    ["kg", "0,2", "0,3", "0,1"],
+    ["l", "1", "1,1", "0,9"],
+    ["g", "200", "250", "150"],
+    ["ml", "30", "80", "0"],
+    ["pcs", "2", "3", "1"],
+  ])("steps %s from %s", (unit, start, more, less) => {
+    const first = render(<Quantity start={start} first={unit} units={[unit]} />);
+    press("Больше: Количество");
+    expect(field()).toHaveValue(more);
+    first.unmount();
+    render(<Quantity start={start} first={unit} units={[unit]} />);
+    press("Меньше: Количество");
+    expect(field()).toHaveValue(less);
+  });
+
+  it("takes another step, starts an empty field and does not go below zero", () => {
+    render(<Quantity start="" first="g" units={["g"]} step={5} />);
+    expect(screen.getByRole("button", { name: "Меньше: Количество" })).toBeDisabled();
+    press("Больше: Количество");
+    expect(field()).toHaveValue("5");
+  });
+
+  it("shows a single unit as text and takes a name of its own", () => {
+    render(
+      <Stepper
+        label="Банки"
+        value="2"
+        unit="can"
+        units={[{ value: "can", label: "бан." }]}
+        onChange={() => undefined}
+        onUnitChange={() => undefined}
+      />,
+    );
+    expect(screen.getByText("бан.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Единица/ })).not.toBeInTheDocument();
+  });
+});
+
 describe("Badge", () => {
   it("adds a tone only when it has one", () => {
     render(

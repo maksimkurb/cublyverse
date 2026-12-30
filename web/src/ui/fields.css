@@ -212,7 +212,7 @@
   justify-content: center;
   width: 24px;
   height: 24px;
-  border: 1.5px solid var(--kb-edge);
+  border: 1px solid var(--kb-field-line);
   border-radius: var(--r-s);
   background: var(--kb-bg);
   color: var(--accent-text);
@@ -365,6 +365,64 @@ output.cv-stepper__value {
   font-size: var(--fs-l);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
+}
+
+/* A quantity: the number and, inside the same outline, its unit. */
+.cv-stepper__field {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  min-width: 0;
+  min-height: var(--h-control);
+  padding-right: var(--sp-1);
+  border: 1px solid var(--kb-field-line);
+  border-radius: var(--r-m);
+  background: var(--kb-field);
+}
+
+.cv-stepper__field:focus-within {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.cv-stepper__field > .cv-stepper__value {
+  align-self: stretch;
+  min-height: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  text-align: left;
+}
+
+/* The press target is the whole height; the pill inside it is smaller. */
+.cv-stepper__unit {
+  display: grid;
+  flex: none;
+  place-items: center;
+  min-width: 52px;
+  height: var(--h-control);
+  margin-block: -1px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.cv-stepper__unit > span {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  min-height: 36px;
+  padding: 0 var(--sp-2);
+  border-radius: var(--r-s);
+  background: var(--kb-soft);
+  color: var(--kb-at);
+  font-size: var(--fs-m);
+  font-weight: 600;
+}
+
+button.cv-stepper__unit:disabled {
+  opacity: 0.45;
+  cursor: default;
 }
 
 /* ---------- Badge: a short state ---------- */

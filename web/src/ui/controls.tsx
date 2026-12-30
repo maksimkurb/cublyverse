@@ -364,32 +364,43 @@ export function Chips<T extends string | number>(props: ChipsProps<T>) {
   );
 }
 
-/**
- * A number with − and + beside it. The screen owns the step: `onStep` gets the
- * direction. With `onChange` the value is also typed, without it it is only
- * shown.
- */
-export function Stepper({
-  label,
-  hideLabel,
-  value,
-  onStep,
-  onChange,
-  disabled,
-  decrementDisabled,
-  incrementDisabled,
-  decrementLabel,
-  incrementLabel,
-  big,
-  inputMode = "decimal",
-  placeholder,
-}: {
+/** A unit of the field: a food unit code, or a code with its own short name. */
+export type StepperUnit = string | { value: string; label: string };
+
+const UNIT_SHORT: Record<string, string> = { g: "г", kg: "кг", ml: "мл", l: "л", pcs: "шт" };
+const UNIT_STEP: Record<string, number> = { g: 50, ml: 50, kg: 0.1, l: 0.1 };
+/** Units that convert into each other: their measure and size in its base. */
+const UNIT_SIZE: Record<string, readonly [measure: "mass" | "volume", size: number]> = {
+  g: ["mass", 1],
+  kg: ["mass", 1000],
+  ml: ["volume", 1],
+  l: ["volume", 1000],
+};
+
+const quantity = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 6, useGrouping: false });
+
+/** A typed quantity, with a comma or a dot; NaN when it is not a number. */
+function parseQuantity(text: string): number {
+  const plain = text.trim().replace(",", ".");
+  return plain === "" ? NaN : Number(plain);
+}
+
+/** The number in another unit of the same measure, else the text as it was. */
+function convertQuantity(text: string, from: string, to: string): string {
+  const source = UNIT_SIZE[from];
+  const target = UNIT_SIZE[to];
+  const number = parseQuantity(text);
+  if (!source || !target || source[0] !== target[0] || !Number.isFinite(number)) {
+    return text;
+  }
+  return quantity.format((number * source[1]) / target[1]);
+}
+
+type StepperProps = {
   label: string;
   hideLabel?: boolean;
   /** Shown as it is: «2», «3 порции». */
   value: string | number;
-  onStep: (direction: -1 | 1) => void;
-  onChange?: (value: string) => void;
   disabled?: boolean;
   decrementDisabled?: boolean;
   incrementDisabled?: boolean;
@@ -401,10 +412,91 @@ export function Stepper({
   big?: boolean;
   inputMode?: "decimal" | "numeric";
   placeholder?: string;
-}) {
+} & (
+  | {
+      /** The screen counts the step itself. */
+      onStep: (direction: -1 | 1) => void;
+      onChange?: (value: string) => void;
+      unit?: never;
+      units?: never;
+      onUnitChange?: never;
+      step?: never;
+    }
+  | {
+      unit: string;
+      /** In the order a press goes through them, the product's own first. */
+      units: ReadonlyArray<StepperUnit>;
+      /** The next unit, and the value already converted to it. */
+      onUnitChange: (unit: string, value: string) => void;
+      onChange: (value: string) => void;
+      /** Instead of 50 for g and ml, 0.1 for kg and l, 1 for the rest. */
+      step?: number;
+      onStep?: never;
+    }
+);
+
+/**
+ * A number with − and + beside it. The screen owns the step: `onStep` gets the
+ * direction. With `onChange` the value is also typed, without it it is only
+ * shown.
+ *
+ * With `unit` the field is a quantity: the unit is a button inside it, and
+ * the component steps and converts the number itself.
+ */
+export function Stepper({
+  label,
+  hideLabel,
+  value,
+  onStep,
+  onChange,
+  unit,
+  units,
+  onUnitChange,
+  step,
+  disabled,
+  decrementDisabled,
+  incrementDisabled,
+  decrementLabel,
+  incrementLabel,
+  big,
+  inputMode = "decimal",
+  placeholder,
+}: StepperProps) {
   const id = useId();
   const labelId = `${id}-label`;
   const labelClass = hideLabel ? "cv-sr-only" : "cv-field__label";
+  const [announced, setAnnounced] = useState("");
+
+  const choices = (units ?? []).map((item) =>
+    typeof item === "string" ? { value: item, label: UNIT_SHORT[item] ?? item } : item,
+  );
+  const position = choices.findIndex((item) => item.value === unit);
+  const shown = choices[position]?.label ?? UNIT_SHORT[unit ?? ""] ?? unit;
+  const next = choices.length > 0 ? choices[(position + 1) % choices.length] : undefined;
+  const number = parseQuantity(String(value));
+
+  function press(direction: -1 | 1) {
+    if (onStep) {
+      onStep(direction);
+      return;
+    }
+    const size = step ?? UNIT_STEP[unit ?? ""] ?? 1;
+    const from = Number.isFinite(number) ? number : 0;
+    onChange?.(quantity.format(Math.max(0, from + direction * size)));
+  }
+
+  const input = onChange && (
+    <input
+      id={id}
+      className="cv-input cv-input--mono cv-stepper__value"
+      inputMode={inputMode}
+      placeholder={placeholder}
+      disabled={disabled}
+      value={value}
+      onChange={(event) => onChange(event.target.value)}
+    />
+  );
+
   return (
     <div className="cv-field">
       {onChange ? (
@@ -421,36 +513,55 @@ export function Stepper({
           type="button"
           className="cv-stepper__btn"
           aria-label={decrementLabel ?? `Меньше: ${label}`}
-          disabled={disabled || decrementDisabled}
-          onClick={() => onStep(-1)}
+          disabled={disabled || decrementDisabled || (unit !== undefined && !(number > 0))}
+          onClick={() => press(-1)}
         >
           −
         </button>
-        {onChange ? (
-          <input
-            id={id}
-            className="cv-input cv-input--mono cv-stepper__value"
-            inputMode={inputMode}
-            placeholder={placeholder}
-            disabled={disabled}
-            value={value}
-            onChange={(event) => onChange(event.target.value)}
-          />
+        {unit !== undefined ? (
+          <div className="cv-stepper__field">
+            {input}
+            {next && next.value !== unit ? (
+              <button
+                type="button"
+                className="cv-stepper__unit"
+                aria-label={`Единица: ${shown}. Нажмите, чтобы сменить`}
+                disabled={disabled}
+                onClick={() => {
+                  setAnnounced(`Единица: ${next.label}`);
+                  onUnitChange?.(next.value, convertQuantity(String(value), unit, next.value));
+                }}
+              >
+                <span>{shown}</span>
+              </button>
+            ) : (
+              <span className="cv-stepper__unit">
+                <span>{shown}</span>
+              </span>
+            )}
+          </div>
         ) : (
-          <output className="cv-stepper__value" aria-labelledby={labelId}>
-            {value}
-          </output>
+          (input ?? (
+            <output className="cv-stepper__value" aria-labelledby={labelId}>
+              {value}
+            </output>
+          ))
         )}
         <button
           type="button"
           className="cv-stepper__btn"
           aria-label={incrementLabel ?? `Больше: ${label}`}
           disabled={disabled || incrementDisabled}
-          onClick={() => onStep(1)}
+          onClick={() => press(1)}
         >
           +
         </button>
       </div>
+      {unit !== undefined && (
+        <span className="cv-sr-only" aria-live="polite">
+          {announced}
+        </span>
+      )}
     </div>
   );
 }

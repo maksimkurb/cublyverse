@@ -19,6 +19,26 @@ describe("check-design: CSS rules", () => {
     expect(css(good)).toEqual([]);
   });
 
+  it("D9 wants the field colour, 1px, around anything pressed or typed into", () => {
+    for (const bad of [
+      ".x-btn { border: 1px solid var(--kb-line); }",
+      ".x button { border: var(--border); }",
+      ".x-day[aria-pressed] { border-color: var(--line-soft); }",
+      ".x-tile { cursor: pointer; border: 1px solid var(--line); }",
+      ".cv-check { border: 1.5px solid var(--kb-field-line); }",
+    ]) {
+      expect(css(bad, "styles.css"), bad).toEqual(["D9"]);
+    }
+    for (const good of [
+      ".x-btn { border: 1px solid var(--kb-field-line); border-top: 1px solid var(--kb-line); }",
+      ".x-btn[aria-pressed] { border-color: var(--line-strong); }",
+      ".x-card { border: 1px solid var(--kb-line); }",
+    ]) {
+      expect(css(good, "styles.css"), good).toEqual([]);
+    }
+    expect(css(".x-btn { border: 1.5px solid var(--cook-line); }", "features/food/cook.css")).toEqual([]);
+  });
+
   it("checks radius and font size in the UI kit but not the section rules", () => {
     expect(css(".x { margin: 8px; color: #fff; border-radius: 3px; font-size: 9px; }", "ui/x.css")).toEqual(["D2", "D3"]);
     expect(css(".cv-btn { min-width: 44px; }", "styles.css")).toEqual([]);

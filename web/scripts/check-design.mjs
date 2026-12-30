@@ -21,11 +21,18 @@ const HINTS = {
   D6: "use .kb-row instead of a new kind of row",
   D7: "use the shared component instead of an old class or variant",
   D8: "an add button says what it adds",
+  D9: "a bordered control takes 1px var(--kb-field-line)",
 };
 
 /** Classes of the shared components; a section may only place them. */
 const SHARED =
   /\.(kb-row|kb-rows|kb-group|kb-chips|kb-chip|kb-ring|kb-link|cv-btn|cv-add|cv-input|cv-segmented|cv-iconbtn|cv-sheet|cv-empty|cv-search|cv-stepper|badge)(?![A-Za-z0-9])/;
+/** Selectors of what is pressed or typed into; `cursor: pointer` tells the rest. */
+const CONTROL =
+  /(^|[\s>+~(,])(button|input|select|textarea)(?![\w-])|\.[\w-]*(btn|button|input|select|field|search|chip|check|stepper|toggle|__send|__step|__action|__close|day)[\w-]*|aria-pressed|data-aui="Button"/i;
+const BORDER = /^border(-color)?$/;
+/** Colours of dividers and card edges: too pale for the outline of a control. */
+const HAIRLINE = /var\(--(kb-line|line|line-soft|kb-off|border)(?![\w-])/;
 const PLACEMENT = new Set(["grid-area", "order", "margin-top", "flex"]);
 const ROWISH = /\.[\w-]*(row|list|item|tile|card)[\w-]*/i;
 const SPACING = /^(padding|margin|gap|row-gap|column-gap)(-\w+)*$/;
@@ -179,6 +186,9 @@ export function checkCss(text, path) {
       // @media and friends hold rules, not declarations; @font-face is free.
       continue;
     }
+    const control =
+      !ownPalette &&
+      (CONTROL.test(block.selector) || block.declarations.some((d) => d.property === "cursor" && d.value === "pointer"));
     for (const { property, value, from, to } of block.declarations) {
       const shown = `${property}: ${value}`;
       if (section && SPACING.test(property) && (value.match(/\d*\.?\d+px/g) ?? []).some((n) => ![0, 1].includes(parseFloat(n)))) {
@@ -192,6 +202,13 @@ export function checkCss(text, path) {
       }
       if (section && !ownPalette && !property.startsWith("--") && COLOR.test(value)) {
         report("D4", from, to, shown);
+      }
+      // A one-sided border is a divider, not an outline, so only these two.
+      if (control && BORDER.test(property)) {
+        const thick = value.includes("var(--kb-field-line)") && !value.startsWith("1px ") && property === "border";
+        if (HAIRLINE.test(value) || thick) {
+          report("D9", from, to, shown);
+        }
       }
     }
     if (!section) {

@@ -363,7 +363,7 @@ ul {
 .weekdays__day {
   min-height: 46px;
   padding: 0;
-  border: 1.5px solid var(--line-soft);
+  border: 1px solid var(--kb-field-line);
   border-radius: 9px;
   background: var(--surface);
   color: var(--muted);
@@ -937,7 +937,7 @@ button.craft-swatch--photo {
   max-width: 100%;
   min-height: 32px;
   padding: 3px 8px;
-  border: 1px solid var(--line-soft);
+  border: 1px solid var(--kb-field-line);
   border-radius: 6px;
   background: var(--surface);
   color: var(--text);
@@ -1396,7 +1396,7 @@ a.wish-link:focus-visible {
   width: 30px;
   height: 30px;
   padding: 0;
-  border: var(--border);
+  border: 1px solid var(--kb-field-line);
   border-radius: 50%;
   background: var(--surface);
   color: var(--text);
@@ -1427,7 +1427,7 @@ a.wish-link:focus-visible {
 /* The reject action of the editable voice card is a real button, like the
    reject of the week proposal card — not bare centred text. */
 .food-voice__card .food-dialog__actions > .cv-btn--ghost {
-  border: var(--border);
+  border: 1px solid var(--kb-field-line);
   background: var(--surface);
   color: var(--text);
 }
@@ -1460,7 +1460,7 @@ a.wish-link:focus-visible {
   width: 64px;
   height: 64px;
   padding: 0;
-  border: var(--border);
+  border: 0;
   border-radius: 50%;
   background: var(--accent);
   color: var(--accent-text);
@@ -1718,7 +1718,7 @@ a.wish-link:focus-visible {
   justify-content: center;
   width: 52px;
   height: 52px;
-  border: var(--border);
+  border: 1px solid var(--kb-field-line);
   border-radius: var(--radius-card);
   background: var(--surface);
   color: var(--text);
@@ -1900,7 +1900,7 @@ a.wish-link:focus-visible {
   place-items: center;
   width: 52px;
   height: 52px;
-  border: var(--border);
+  border: 1px solid var(--kb-field-line);
   border-radius: var(--radius-card);
   background: var(--surface);
   color: var(--text);
@@ -2901,7 +2901,7 @@ a.wish-link:focus-visible {
   flex: none;
   min-height: 44px;
   padding: 0 12px;
-  border: var(--border);
+  border: 0;
   border-radius: var(--radius);
   background: var(--accent-soft);
   color: var(--accent-ink);
@@ -2977,7 +2977,7 @@ a.wish-link:focus-visible {
   place-items: center;
   width: 44px;
   height: 44px;
-  border: var(--border);
+  border: 1px solid var(--kb-field-line);
   border-radius: var(--radius);
   background: var(--surface);
   color: var(--text);
@@ -3353,7 +3353,7 @@ button.cv-row:active {
   gap: 6px;
   min-height: 36px;
   padding: 0 6px 0 12px;
-  border: var(--border);
+  border: 1px solid var(--kb-field-line);
   border-radius: 999px;
   background: var(--surface);
   font-size: 14px;
@@ -3802,7 +3802,7 @@ body {
   gap: 1px;
   min-height: 52px;
   padding: 6px 0;
-  border: 1px solid var(--line);
+  border: 1px solid var(--kb-field-line);
   border-radius: var(--radius);
   background: var(--surface);
   color: var(--text);
@@ -4367,7 +4367,7 @@ body {
   font: inherit;
   color: var(--text);
   background: var(--surface);
-  border: var(--border);
+  border: 1px solid var(--kb-field-line);
   border-radius: var(--radius);
 }
 
@@ -4379,7 +4379,7 @@ body {
 .cv-chat__send {
   min-width: 40px;
   height: 40px;
-  border: var(--border);
+  border: 0;
   border-radius: var(--radius);
   background: var(--solid-bg);
   color: var(--solid-text);
@@ -4401,7 +4401,7 @@ body {
 .cv-chat [data-aui="Button"] {
   align-self: flex-start;
   padding: 6px 12px;
-  border: var(--border);
+  border: 0;
   border-radius: var(--radius);
   background: var(--accent);
   color: var(--accent-text);
@@ -4822,7 +4822,6 @@ body {
 
 /* The app checkbox, readable on both themes: a clear frame and a visible tick. */
 .cv-card .cv-check {
-  border: 1.5px solid var(--muted);
   background: var(--surface);
 }
 
@@ -4943,6 +4942,8 @@ body {
 
 .food-timers .food-cook__tbtn {
   --cook-surface: var(--kb-bg);
+  --cook-line: var(--kb-field-line);
+  border-width: 1px;
 }
 
 .food-timers .food-cook__fire {
@@ -5021,7 +5022,7 @@ body {
   flex: none;
   min-height: 40px;
   padding: 0 14px;
-  border: 1px solid var(--kb-line);
+  border: 1px solid var(--kb-field-line);
   border-radius: 14px;
   background: var(--kb-bg);
   color: var(--kb-ink);

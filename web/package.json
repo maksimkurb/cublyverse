@@ -9,7 +9,7 @@
     "build": "tsc --noEmit && vite build && node scripts/ensure-placeholder.mjs",
     "gen": "openapi-typescript ../api/openapi.yaml -o src/api/schema.d.ts",
     "typecheck": "tsc --noEmit",
-    "lint": "eslint .",
+    "lint": "eslint . && node scripts/check-design.mjs",
     "test": "vitest run",
     "size": "size-limit",
     "preview": "vite preview"

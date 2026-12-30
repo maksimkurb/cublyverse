@@ -1,0 +1,161 @@
+{
+  "assistant/cards/AssistantCard.tsx D7": 1,
+
+  "assistant/cards/broken.css D1": 1,
+
+  "assistant/cards/broken.css D2": 1,
+
+  "assistant/cards/broken.css D3": 1,
+
+  "assistant/chat.css D1": 5,
+
+  "assistant/chat.css D2": 1,
+
+  "assistant/chat.css D3": 1,
+
+  "assistant/chat.css D5": 6,
+
+  "features/craft/AddStockDialog.tsx D7": 3,
+
+  "features/craft/ColorPickSheet.tsx D7": 1,
+
+  "features/craft/CraftDialogs.tsx D7": 4,
+
+  "features/craft/CraftScreen.tsx D7": 7,
+
+  "features/craft/CraftScreen.tsx D8": 1,
+
+  "features/craft/ProjectDialogs.tsx D7": 4,
+
+  "features/craft/ProjectsPanel.tsx D7": 11,
+
+  "features/craft/PurchasesPanel.tsx D7": 1,
+
+  "features/craft/QtyField.tsx D7": 0,
+
+  "features/craft/WarehouseSettings.tsx D7": 5,
+
+  "features/craft/WishlistDialogs.tsx D7": 6,
+
+  "features/craft/craft.css D1": 10,
+
+  "features/craft/craft.css D2": 1,
+
+  "features/craft/craft.css D3": 3,
+
+  "features/craft/craft.css D5": 3,
+
+  "features/craft/craft.css D6": 1,
+
+  "features/food/CatalogPanel.tsx D7": 11,
+
+  "features/food/CookScreen.tsx D7": 2,
+
+  "features/food/IngredientField.tsx D7": 5,
+
+  "features/food/Onboarding.tsx D7": 2,
+
+  "features/food/PantryPanel.tsx D7": 9,
+
+  "features/food/Proposals.tsx D7": 12,
+
+  "features/food/ReceiptScanner.tsx D7": 5,
+
+  "features/food/RecipeCard.tsx D7": 21,
+
+  "features/food/SettingsPanel.tsx D7": 19,
+
+  "features/food/ShoppingPanel.tsx D7": 5,
+
+  "features/food/VoiceSheet.tsx D7": 8,
+
+  "features/food/WeekDialogs.tsx D7": 9,
+
+  "features/food/WeekPanel.tsx D7": 11,
+
+  "features/food/cook.css D1": 36,
+
+  "features/food/cook.css D2": 8,
+
+  "features/food/cook.css D3": 13,
+
+  "features/food/cook.css D5": 2,
+
+  "features/food/food.css D1": 44,
+
+  "features/food/food.css D2": 2,
+
+  "features/food/food.css D3": 23,
+
+  "features/food/food.css D5": 3,
+
+  "features/food/food.css D6": 4,
+
+  "features/food/timers.tsx D7": 1,
+
+  "features/health/AboutPanel.tsx D7": 1,
+
+  "features/health/HealthChart.tsx D7": 5,
+
+  "features/health/HealthScreen.tsx D7": 2,
+
+  "features/health/HistoryPanel.tsx D7": 2,
+
+  "features/health/ShareDialog.tsx D7": 1,
+
+  "features/health/TodayPanel.tsx D7": 1,
+
+  "features/health/health.css D1": 55,
+
+  "features/health/health.css D2": 6,
+
+  "features/health/health.css D3": 21,
+
+  "features/health/health.css D4": 1,
+
+  "features/health/health.css D5": 10,
+
+  "features/reminders/ReminderForm.tsx D7": 3,
+
+  "features/reminders/RemindersScreen.tsx D7": 1,
+
+  "features/reminders/TodoDialogs.tsx D7": 1,
+
+  "features/reminders/TodoPanel.tsx D7": 1,
+
+  "features/reminders/reminders.css D1": 23,
+
+  "features/reminders/reminders.css D2": 5,
+
+  "features/reminders/reminders.css D3": 11,
+
+  "features/reminders/reminders.css D4": 1,
+
+  "features/reminders/reminders.css D5": 9,
+
+  "features/tokens/ConnectionsSection.tsx D7": 5,
+
+  "features/tokens/TokensSection.tsx D7": 5,
+
+  "features/workspaces/SpaceBar.tsx D7": 9,
+
+  "features/workspaces/SpaceMembers.tsx D7": 10,
+
+  "profile/profile.css D1": 4,
+
+  "profile/profile.css D2": 1,
+
+  "profile/profile.css D3": 3,
+
+  "profile/profile.css D5": 1,
+
+  "styles.css D2": 73,
+
+  "styles.css D3": 143,
+
+  "ui/AppShell.css D2": 3,
+
+  "ui/AppShell.css D3": 4,
+
+  "ui/HeroHeader.css D3": 6
+}

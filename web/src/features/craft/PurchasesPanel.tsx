@@ -2,63 +2,58 @@ import { useState } from "react";
 
 import type { Wish } from "../../api/client";
 import { describeApiError } from "../../api/errors";
-import { AddButton, Button, EmptyState, Notice } from "../../ui/controls";
+import { AddButton, Button, Checkbox, EmptyState, Notice } from "../../ui/controls";
 import { useWishes } from "./data";
 import { Swatch } from "./Swatch";
 import { itemMeta } from "./format";
 import { BoughtDialog, CreateWishDialog, EditWishDialog } from "./WishlistDialogs";
 import { groupWishes, linkName, linkPriceLabel, linkStockLabel, priorityChip, wishQtyLabel, wishStockLabel } from "./wishlist";
 
-/** One wish with its links and actions. */
-function WishCard({ wish, onEdit, onBought }: { wish: Wish; onEdit: (wish: Wish) => void; onBought: (wish: Wish) => void }) {
+/** One wish: the box marks it bought, the name opens the editor. */
+function WishRow({ wish, onEdit, onBought }: { wish: Wish; onEdit: (wish: Wish) => void; onBought: (wish: Wish) => void }) {
   const chip = priorityChip(wish.priority);
   const item = wish.item;
-  const meta = [item ? itemMeta(item) : "", item?.category_name ?? "", wishStockLabel(item)].filter(Boolean).join(" · ");
+  const meta = [wishQtyLabel(wish), item ? itemMeta(item) : "", item?.category_name ?? "", wishStockLabel(item)].filter(Boolean).join(" · ");
+  const bought = wish.status === "bought";
 
   return (
-    <li className="card wish-card">
-      <div className="wish-card__head">
-        {item && <Swatch item={item} zoomable />}
-        <span className="wish-card__title">{wish.title}</span>
-        {chip && <span className={wish.priority >= 2 ? "badge wish-priority wish-priority--high" : "badge wish-priority"}>{chip}</span>}
-      </div>
-
-      <span className="wish-card__meta">{[wishQtyLabel(wish), meta].filter(Boolean).join(" · ") || "Количество не указано"}</span>
-      {wish.note && <span className="wish-card__note">{wish.note}</span>}
-
-      {wish.links.length > 0 && (
-        <div className="wish-links" aria-label={`Ссылки: ${wish.title}`}>
-          {wish.links.map((link) => (
-            <a
-              key={link.id}
-              className="wish-link"
-              href={link.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label={`${linkName(link)}: ${wish.title}`}
-            >
-              <span>{linkName(link)}</span>
-              {linkPriceLabel(link) && <span className="wish-link__price">{linkPriceLabel(link)}</span>}
-              {linkStockLabel(link) && (
-                <span className={link.in_stock === false ? "wish-link__stock wish-link__stock--off" : "wish-link__stock"}>
-                  {linkStockLabel(link)}
-                </span>
-              )}
-            </a>
-          ))}
-        </div>
-      )}
-
-      <div className="wish-actions">
-        {wish.status !== "bought" && (
-          <Button size="s" variant="solid" aria-label={`Куплено: ${wish.title}`} onClick={() => onBought(wish)}>
-            Куплено
-          </Button>
+    <li className="kb-row wish-row">
+      <span className="kb-row__lead">
+        <Checkbox checked={bought} disabled={bought} onCheckedChange={() => onBought(wish)} aria-label={`Куплено: ${wish.title}`} />
+      </span>
+      <div className="wish-row__body">
+        <button type="button" className="kb-row__main" aria-label={`Изменить: ${wish.title}`} onClick={() => onEdit(wish)}>
+          <span className="kb-row__title">
+            {wish.title}
+            {chip && <span className={wish.priority >= 2 ? "badge wish-priority wish-priority--high" : "badge wish-priority"}>{chip}</span>}
+          </span>
+          <span className="kb-row__sub">{meta || "Количество не указано"}</span>
+          {wish.note && <span className="kb-row__sub">{wish.note}</span>}
+        </button>
+        {wish.links.length > 0 && (
+          <div className="wish-links" aria-label={`Ссылки: ${wish.title}`}>
+            {wish.links.map((link) => (
+              <a
+                key={link.id}
+                className="wish-link"
+                href={link.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label={`${linkName(link)}: ${wish.title}`}
+              >
+                <span>{linkName(link)}</span>
+                {linkPriceLabel(link) && <span className="wish-link__price">{linkPriceLabel(link)}</span>}
+                {linkStockLabel(link) && (
+                  <span className={link.in_stock === false ? "wish-link__stock wish-link__stock--off" : "wish-link__stock"}>
+                    {linkStockLabel(link)}
+                  </span>
+                )}
+              </a>
+            ))}
+          </div>
         )}
-        <Button size="s" aria-label={`Изменить: ${wish.title}`} onClick={() => onEdit(wish)}>
-          Изменить
-        </Button>
       </div>
+      <span className="kb-row__value">{item && <Swatch item={item} zoomable />}</span>
     </li>
   );
 }
@@ -95,11 +90,11 @@ export default function PurchasesPanel({ workspaceId }: { workspaceId: string })
       )}
 
       {groups.map((group) => (
-        <section className="page__section" key={group.status} aria-label={group.label}>
-          <h2 className="page__subtitle">{group.label}</h2>
-          <ul className="card-list" aria-label={group.label}>
+        <section key={group.status} aria-label={group.label}>
+          <h2 className="kb-group">{group.label}</h2>
+          <ul className="kb-rows" aria-label={group.label}>
             {group.wishes.map((wish) => (
-              <WishCard key={wish.id} wish={wish} onEdit={setEditing} onBought={setBuying} />
+              <WishRow key={wish.id} wish={wish} onEdit={setEditing} onBought={setBuying} />
             ))}
           </ul>
         </section>

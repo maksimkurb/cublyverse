@@ -21,11 +21,14 @@
   padding: 4px 12px calc(4px + var(--safe-bottom));
   height: var(--kb-nav-h);
   box-sizing: border-box;
+  /* Many sections scroll sideways; the bar never scrolls up and down. */
+  overflow-y: hidden;
+  scrollbar-width: none;
 }
 
 .cv-nav__item {
   min-height: 44px;
-  height: 54px;
+  height: 53px;
   font-size: 12px;
   font-weight: 500;
   color: var(--kb-muted);

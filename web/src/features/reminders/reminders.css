@@ -1,9 +1,5 @@
 /* Reminders: the time is the object of a row. */
 
-.rem-row {
-  grid-template-columns: 48px minmax(0, 1fr) auto;
-}
-
 .rem-row__time {
   font-size: 16px;
   font-weight: 600;
@@ -284,12 +280,6 @@
 .todo-lists__shared {
   display: flex;
   color: var(--kb-muted);
-}
-
-.todo-item .cv-check {
-  position: relative;
-  width: 28px;
-  height: 28px;
 }
 
 /* 48px hit area around the box. */

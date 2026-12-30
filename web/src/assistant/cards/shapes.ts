@@ -408,6 +408,7 @@ export interface ShoppingLineView {
   name: string;
   qty: number | null;
   unit: string;
+  more: string[];
   bought: boolean;
   hidden: boolean;
 }
@@ -419,6 +420,7 @@ export function parseShopping(result: Rec): ShoppingLineView[] {
     name: str(l.name),
     qty: num(l.qty),
     unit: str(l.unit),
+    more: Array.isArray(l.more) ? l.more.map(str) : [],
     bought: l.bought === true,
     hidden: l.hidden === true,
   }));

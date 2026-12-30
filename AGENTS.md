@@ -23,6 +23,7 @@ with acceptance criteria) before changing anything.
   `%w`. Table-driven tests.
 - User-facing text (bot messages, WebApp) is in Russian. Code, comments,
   commits and logs are in English.
+- WebApp screens follow «Дизайн-код» in `docs/WEBAPP.md`: one side gutter (`--sheet-side`), lists built from the shared `kb-group` / `kb-rows` / `kb-row` classes, no per-section gutters or row layouts.
 - Never commit secrets. Configuration comes from env; document new variables
   in `.env.example`.
 - `make check` must pass before a story is considered done.

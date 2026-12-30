@@ -5,7 +5,7 @@
   min-height: 44px;
 }
 
-:root:root :is(.cv-iconbtn, .cv-menu__trigger, .food-shop__stepper .cv-btn, .food-aisle__move .cv-btn) {
+:root:root :is(.cv-iconbtn, .cv-menu__trigger, .food-aisle__move .cv-btn) {
   min-width: 44px;
 }
 

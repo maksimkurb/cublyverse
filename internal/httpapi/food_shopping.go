@@ -181,6 +181,28 @@ func (h *handlers) SetFoodShoppingOverride(ctx context.Context, request gen.SetF
 	return gen.SetFoodShoppingOverride200JSONResponse(out), nil
 }
 
+// RenameFoodShoppingLine implements PUT /api/v1/workspaces/{id}/food/shopping/{key}/name.
+func (h *handlers) RenameFoodShoppingLine(ctx context.Context, request gen.RenameFoodShoppingLineRequestObject) (gen.RenameFoodShoppingLineResponseObject, error) {
+	principal, ok := h.principalID(ctx)
+	if !ok {
+		return gen.RenameFoodShoppingLine401JSONResponse{UnauthorizedJSONResponse: unauthorizedFood()}, nil
+	}
+	if request.Body == nil {
+		return gen.RenameFoodShoppingLine400JSONResponse(errorPayload(codeBadRequest, msgBadRequest)), nil
+	}
+	key, err := h.deps.Food.RenameShoppingLine(ctx, principal, request.Id, request.Key, request.Body.Name)
+	if err != nil {
+		switch status, code, message := pantryFailure(err); status {
+		case http.StatusBadRequest:
+			return gen.RenameFoodShoppingLine400JSONResponse(errorPayload(code, message)), nil
+		case http.StatusNotFound:
+			return gen.RenameFoodShoppingLine404JSONResponse{NotFoundJSONResponse: notFoundFoodCode(code, message)}, nil
+		}
+		return nil, err
+	}
+	return gen.RenameFoodShoppingLine200JSONResponse{ProductKey: key}, nil
+}
+
 // ShareFoodShoppingLive implements POST /api/v1/workspaces/{id}/food/shopping/live.
 func (h *handlers) ShareFoodShoppingLive(ctx context.Context, request gen.ShareFoodShoppingLiveRequestObject) (gen.ShareFoodShoppingLiveResponseObject, error) {
 	principal, ok := h.principalID(ctx)

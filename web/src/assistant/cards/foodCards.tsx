@@ -276,7 +276,7 @@ function ShoppingRow({ line, workspaceId }: { line: ShoppingLineView; workspaceI
         />
       }
       title={line.name}
-      qty={line.qty !== null ? formatQtyUnit(line.qty, line.unit) : undefined}
+      qty={line.qty !== null ? [formatQtyUnit(line.qty, line.unit), ...line.more].join(" + ") : undefined}
     />
   );
 }

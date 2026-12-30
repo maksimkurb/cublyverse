@@ -147,13 +147,17 @@ func ShoppingLineToAPI(l ShoppingLine) gen.FoodShoppingLine {
 		}
 		parts = append(parts, p)
 	}
+	more := make([]gen.FoodShoppingAmount, 0, len(l.More))
+	for _, a := range l.More {
+		more = append(more, gen.FoodShoppingAmount{Qty: a.Qty, Unit: a.Unit})
+	}
 	have := gen.FoodShoppingLineHaveNone
 	if l.Have != "" {
 		have = gen.FoodShoppingLineHave(l.Have)
 	}
 	out := gen.FoodShoppingLine{
 		ProductKey: l.ProductKey, Name: l.Name, Aisle: l.Aisle, AisleName: l.AisleName,
-		Qty: l.Qty, Unit: nil, NoQty: l.NoQty, Sources: sources, Have: have, Manual: parts,
+		Qty: l.Qty, Unit: nil, More: more, NoQty: l.NoQty, Sources: sources, Have: have, Manual: parts,
 		Bought: l.Bought, BoughtQty: l.BoughtQty, Hidden: l.Hidden, Edited: l.Edited,
 	}
 	if l.Unit != "" {

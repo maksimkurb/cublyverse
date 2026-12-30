@@ -39,6 +39,9 @@ const (
 // epsilon treats tiny remainders as closed.
 const epsilon = 1e-9
 
+// usedUpQty is the quantity below which a "есть" row holds nothing.
+const usedUpQty = 0.001
+
 // Product is what a product_key stands for: a reference ingredient
 // ("ing:<id>") or a free-text name ("name:<normalized>"). Weights convert
 // quantities in different units to grams the way the importer does.
@@ -134,17 +137,23 @@ type ManualPart struct {
 	Origin      string
 }
 
-// Line is one row of the shopping list. One product_key may give several
-// lines: the grams total, one line per unit that cannot be converted, and one
-// line without a quantity for "по вкусу". All of them share the product key,
-// sources and explicit parts; an override or a purchase applies to all of
-// them.
+// Amount is one quantity of a product that does not sum with the others.
+type Amount struct {
+	Qty  float64
+	Unit string
+}
+
+// Line is one row of the shopping list: exactly one per product_key. Qty is
+// the grams total (or the first unit that cannot be converted), More holds the
+// other units («225 г + 2 пучка»). A line without a number ("по вкусу") is
+// absorbed by the numbers; NoQty is set only when there are none.
 type Line struct {
 	ProductKey string
 	Name       string
 	Aisle      string
 	Qty        *float64
 	Unit       string
+	More       []Amount
 	NoQty      bool
 	Sources    []Source
 	Have       string
@@ -418,47 +427,38 @@ func Build(entries []Entry, pantry map[string][]PantryRow, products map[string]P
 			base.BoughtQty = pur.Qty
 			base.BoughtUnit = pur.Unit
 		}
-		emit := func(l Line) {
-			l.Have = haveStatus(p, pantry[key], l.Qty, l.Unit, l.NoQty)
-			out = append(out, l)
-		}
-		emitted := false
+		var amounts []Amount
 		if hasG && gramsTotal >= epsilon {
-			q := gramsTotal
 			unit := "g"
 			if ov.Qty != nil && ov.Unit != "" {
 				unit = ov.Unit
 			}
-			l := base
-			l.Qty, l.Unit = &q, unit
-			emit(l)
-			emitted = true
+			amounts = append(amounts, Amount{Qty: gramsTotal, Unit: unit})
 		}
 		for _, u := range sortedUnitKeys(byUnit) {
 			q := byUnit[u]
 			if q < epsilon {
 				continue
 			}
-			qq, uu := q, u
-			if uu == "pcs" {
-				uu = ""
+			if u == "pcs" {
+				u = ""
 			}
-			l := base
-			l.Qty, l.Unit = &qq, uu
-			emit(l)
-			emitted = true
+			amounts = append(amounts, Amount{Qty: q, Unit: u})
 		}
-		if hasNoQty {
-			l := base
+		l := base
+		switch {
+		case len(amounts) > 0:
+			q := amounts[0].Qty
+			l.Qty, l.Unit, l.More = &q, amounts[0].Unit, amounts[1:]
+		case hasNoQty:
 			l.NoQty = true
-			emit(l)
-			emitted = true
+		case !ov.Hidden && !bought:
+			continue
 		}
-		if !emitted && (ov.Hidden || bought) {
-			// A hidden or bought product with nothing left still shows so
-			// it can be restored or unbought.
-			emit(base)
-		}
+		// A hidden or bought product with nothing left still shows so it can
+		// be restored or unbought.
+		l.Have = haveStatus(p, pantry[key], l.Qty, l.Unit, l.NoQty)
+		out = append(out, l)
 	}
 
 	sortLines(out, aisleOrder)
@@ -467,22 +467,23 @@ func Build(entries []Entry, pantry map[string][]PantryRow, products map[string]P
 
 // haveStatus tells how the products at home cover the line: «have» (covered
 // or a bare "есть" row), «low» (only part is there or a low mark) or «none».
-// Expired and unrecognised rows are ignored. It is an annotation only and
-// never changes the line.
+// Only rows of "Дома" count: a staple with no row is not claimed to be at
+// home, whatever the planner assumes. Expired, unrecognised and used-up rows
+// are ignored. It is an annotation only and never changes the line.
 func haveStatus(p Product, rows []PantryRow, qty *float64, unit string, noQty bool) string {
 	live := make([]PantryRow, 0, len(rows))
 	for _, r := range rows {
-		if r.Expired || !r.Recognised {
+		// A remainder like 0,0000008 g is nothing.
+		usedUp := r.Level == LevelHave && r.Qty != nil && *r.Qty < usedUpQty
+		if r.Expired || !r.Recognised || usedUp {
 			continue
 		}
 		live = append(live, r)
 	}
 	if p.Staple {
-		out, have, low := false, false, false
+		have, low := false, false
 		for _, r := range live {
 			switch r.Level {
-			case LevelOut:
-				out = true
 			case LevelHave:
 				have = true
 			case LevelLow:
@@ -492,12 +493,8 @@ func haveStatus(p Product, rows []PantryRow, qty *float64, unit string, noQty bo
 		switch {
 		case have:
 			return HaveHave
-		case !out:
-			if low {
-				return HaveLow
-			}
-			// A staple is present until marked out.
-			return HaveHave
+		case low:
+			return HaveLow
 		default:
 			return HaveNone
 		}

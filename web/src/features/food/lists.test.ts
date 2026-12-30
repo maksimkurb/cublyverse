@@ -14,8 +14,7 @@ import {
   isUnrecognisedPantry,
   shoppingLineQty,
   storeLines,
-  suggestLocation,
-} from "./lists";
+  suggestLocation, parseShoppingText } from "./lists";
 
 function pantry(overrides: Partial<FoodPantryItem> = {}): FoodPantryItem {
   return {
@@ -43,7 +42,7 @@ function line(overrides: Partial<FoodShoppingLine> = {}): FoodShoppingLine {
     aisle_name: "Овощи",
     qty: 450,
     unit: "г",
-    no_qty: false,
+    more: [], no_qty: false,
     sources: [],
     have: "none",
     manual: [],
@@ -132,9 +131,9 @@ describe("groupShopping", () => {
 
 describe("shoppingLineQty", () => {
   it("renders grams and bare counts, «по вкусу» as empty", () => {
-    expect(shoppingLineQty(line({ qty: 450, unit: "г", no_qty: false }))).toBe("450 г");
-    expect(shoppingLineQty(line({ qty: 1, unit: "", no_qty: false }))).toBe("1");
-    expect(shoppingLineQty(line({ qty: null, unit: null, no_qty: true }))).toBe("");
+    expect(shoppingLineQty(line({ qty: 450, unit: "г", more: [], no_qty: false }))).toBe("450 г");
+    expect(shoppingLineQty(line({ qty: 1, unit: "", more: [], no_qty: false }))).toBe("1");
+    expect(shoppingLineQty(line({ qty: null, unit: null, more: [], no_qty: true }))).toBe("");
   });
 });
 
@@ -144,12 +143,24 @@ describe("buildShoppingExport", () => {
       [
         line({ product_key: "milk", name: "молоко", aisle: "dairy", aisle_name: "Молочка", qty: 700, unit: "г" }),
         line({ product_key: "bread", name: "хлеб", aisle: "other", aisle_name: "Прочее", qty: 1, unit: "" }),
-        line({ product_key: "pepper", name: "перец", aisle: "other", aisle_name: "Прочее", qty: null, unit: null, no_qty: true }),
+        line({ product_key: "pepper", name: "перец", aisle: "other", aisle_name: "Прочее", qty: null, unit: null, more: [], no_qty: true }),
         line({ product_key: "hidden", name: "укроп", aisle: "other", aisle_name: "Прочее", hidden: true }),
         line({ product_key: "bought", name: "морковь", aisle: "produce", aisle_name: "Овощи", bought: true }),
       ],
       ["produce", "dairy", "other"],
     );
     expect(text).toBe("Купить\nМолочка\n— молоко 700 г\nПрочее\n— перец\n— хлеб 1");
+  });
+});
+
+describe("parseShoppingText", () => {
+  it.each([
+    ["молоко 2 л", { name: "молоко", qty: 2, unit: "l" }],
+    ["картошка 3", { name: "картошка", qty: 3, unit: "pcs" }],
+    ["сыр 0,5 кг", { name: "сыр", qty: 0.5, unit: "kg" }],
+    ["масло 82 процента", { name: "масло 82 процента" }],
+    [" хлеб ", { name: "хлеб" }],
+  ])("reads %s", (text, want) => {
+    expect(parseShoppingText(text)).toEqual(want);
   });
 });

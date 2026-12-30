@@ -338,6 +338,32 @@ func TestProposalShopChanged(t *testing.T) {
 	}
 }
 
+func TestProposalHideRemovesTheRow(t *testing.T) {
+	f := newProposalFixture(t)
+	ctx := context.Background()
+	if _, err := f.food.CreateShoppingManualLines(ctx, f.owner, f.space, []food.ShoppingManualInput{{Name: "зубочистки"}}); err != nil {
+		t.Fatal(err)
+	}
+	list, err := f.food.ShoppingList(ctx, f.owner, f.space, f.monday)
+	if err != nil || len(list.Lines) != 1 {
+		t.Fatalf("shopping = %+v (%v), want one line", list, err)
+	}
+	p, err := f.food.CreateProposal(ctx, f.owner, f.space, food.ProposalInput{
+		Source: "mcp",
+		Ops:    []food.ProposalOp{{Op: food.OpShopHide, Week: pStr(f.monday), ProductKey: pStr(list.Lines[0].ProductKey)}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.food.ApplyProposal(ctx, f.owner, f.space, p.ID, nil); err != nil {
+		t.Fatal(err)
+	}
+	list, err = f.food.ShoppingList(ctx, f.owner, f.space, f.monday)
+	if err != nil || len(list.Lines) != 0 {
+		t.Fatalf("shopping = %+v (%v), want the row gone, not hidden", list.Lines, err)
+	}
+}
+
 func TestProposalOpsGetDisplayNames(t *testing.T) {
 	f := newProposalFixture(t)
 	ctx := context.Background()

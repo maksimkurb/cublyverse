@@ -155,6 +155,19 @@ func (s *Service) recognize(ctx context.Context, name string) (pgtype.UUID, bool
 	return id, ok, nil
 }
 
+// recognizeTyped is recognize for a name typed by a person: when nothing
+// matches, a small typo is forgiven.
+func (s *Service) recognizeTyped(ctx context.Context, name string) (pgtype.UUID, bool, error) {
+	id, ok, err := s.recognize(ctx, name)
+	if err != nil || ok {
+		return id, ok, err
+	}
+	s.names.mu.Lock()
+	defer s.names.mu.Unlock()
+	id, ok = s.names.m.RecognizeTypo(name)
+	return id, ok, nil
+}
+
 // spaceToday checks the space and returns today's date in its time zone.
 func (s *Service) spaceToday(ctx context.Context, userID, workspaceID string) (pgtype.UUID, time.Time, error) {
 	if _, err := s.Space(ctx, userID, workspaceID); err != nil {

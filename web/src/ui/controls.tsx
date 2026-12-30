@@ -1,4 +1,4 @@
-import {
+import { useCallback,
   useEffect,
   useId,
   useRef,
@@ -527,12 +527,15 @@ export function EmptyState({ title, children }: { title: string; children?: Reac
  */
 export function Sheet({
   title,
+  heading,
   onClose,
   className,
   swipeGuard = "auto",
   children,
 }: {
   title: string;
+  /** Editable heading shown instead of the title, which stays the dialog name. */
+  heading?: ReactNode;
   onClose: () => void;
   className?: string;
   swipeGuard?: SheetSwipeGuard;
@@ -540,6 +543,11 @@ export function Sheet({
 }) {
   const [popup, setPopup] = useState<HTMLDivElement | null>(null);
   const backdrop = useRef<HTMLDivElement>(null);
+  const popupRef = useRef<HTMLDivElement | null>(null);
+  const attach = useCallback((node: HTMLDivElement | null) => {
+    popupRef.current = node;
+    setPopup(node);
+  }, []);
   useHostBackButton(onClose);
   useVerticalSwipeLock();
   useSheetSwipe(popup, backdrop, onClose, swipeGuard);
@@ -554,9 +562,10 @@ export function Sheet({
     >
       <Dialog.Portal>
         <Dialog.Backdrop ref={backdrop} className="cv-sheet__backdrop" />
-        <Dialog.Popup ref={setPopup} className={className ? `cv-sheet ${className}` : "cv-sheet"}>
+        <Dialog.Popup ref={attach} initialFocus={heading ? popupRef : undefined} className={className ? `cv-sheet ${className}` : "cv-sheet"}>
           <header className="cv-sheet__head">
-            <Dialog.Title className="cv-sheet__title">{title}</Dialog.Title>
+            <Dialog.Title className={heading ? "cv-sr-only" : "cv-sheet__title"}>{title}</Dialog.Title>
+            {heading && <div className="cv-sheet__heading">{heading}</div>}
             <Dialog.Close className="cv-iconbtn" aria-label="Закрыть">
               <IconClose />
             </Dialog.Close>

@@ -7,7 +7,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 14px 20px 2px;
+  padding: 14px var(--sheet-side, 20px) 2px;
   margin: 0;
   font-size: 15px;
   font-weight: 600;
@@ -32,28 +32,42 @@
 }
 
 .kb-row {
+  --kb-lead: 48px;
+
   position: relative;
   display: grid;
-  grid-template-columns: 48px minmax(0, 1fr) auto;
+  grid-template-columns: var(--kb-lead) minmax(0, 1fr) auto;
   gap: 0 14px;
   align-items: center;
   min-height: 62px;
-  padding: 7px 20px;
+  padding: 7px var(--sheet-side, 20px);
 }
 
-.kb-row + .kb-row::before {
+/* A box starts exactly under the group heading, not in the middle of a tile. */
+.kb-row:has(> .kb-row__lead > .cv-check) {
+  --kb-lead: 28px;
+}
+
+.kb-row__lead > .cv-check {
+  width: 28px;
+  height: 28px;
+}
+
+/* Hairlines start under the name. Swipeable rows are wrapped in their own item. */
+.kb-row + .kb-row::before,
+.cv-swipe-row + .cv-swipe-row .kb-row::before {
   content: "";
   position: absolute;
   top: 0;
-  left: 82px;
-  right: 20px;
+  left: calc(var(--sheet-side, 20px) + var(--kb-lead) + 14px);
+  right: var(--sheet-side, 20px);
   height: 1px;
   background: var(--kb-line);
 }
 
 .kb-row__lead {
   display: flex;
-  justify-content: center;
+  justify-content: flex-start;
 }
 
 .kb-row__main {
@@ -115,7 +129,7 @@ button.kb-row__main {
 /* Sheet tabs and filters: one pill, the active item filled with ink. */
 .kb-sheet .cv-segmented.cv-segmented {
   gap: 4px;
-  margin: 10px 12px 0;
+  margin: 10px var(--sheet-side, 20px) 0;
   padding: 4px;
   border: 0;
   border-radius: 18px;

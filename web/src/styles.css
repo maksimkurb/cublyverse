@@ -1484,41 +1484,6 @@ button.craft-swatch--photo {
 
 /* ---------- Purchases ---------- */
 
-.wish-card {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 14px;
-}
-
-.wish-card__head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.wish-card__title {
-  flex: 1;
-  min-width: 140px;
-  font-weight: 600;
-  font-size: 15px;
-  overflow-wrap: anywhere;
-}
-
-.wish-card__meta,
-.wish-card__note {
-  color: var(--muted);
-  font-size: 12px;
-  overflow-wrap: anywhere;
-}
-
-.wish-card__note {
-  color: var(--text);
-  font-style: italic;
-}
-
 .wish-priority {
   border-color: var(--accent-soft);
   background: var(--accent-soft);
@@ -1606,12 +1571,6 @@ a.wish-link:focus-visible {
 .wish-link__remove:focus-visible {
   background: var(--track);
   color: var(--danger);
-}
-
-.wish-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
 }
 
 .wish-add-link {
@@ -2828,16 +2787,14 @@ a.wish-link:focus-visible {
   background: linear-gradient(transparent, var(--bg) 30%);
 }
 
-.food-pantry__row,
-.food-shop__row {
+.food-pantry__row {
   display: flex;
   flex-direction: column;
   gap: 0;
   padding: 2px 10px;
 }
 
-.food-pantry__main,
-.food-shop__main {
+.food-pantry__main {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -2868,15 +2825,13 @@ a.wish-link:focus-visible {
   inset: -5px 0;
 }
 
-.food-shop__main .cv-check::after,
 .food-pantry__main .cv-check::after {
   content: "";
   position: absolute;
   inset: -10px;
 }
 
-.food-pantry__main .cv-check,
-.food-shop__main .cv-check {
+.food-pantry__main .cv-check {
   position: relative;
 }
 
@@ -2905,12 +2860,6 @@ a.wish-link:focus-visible {
 
 .food-addrow > .cv-btn {
   flex: none;
-}
-
-.food-shop__main {
-  display: flex;
-  align-items: center;
-  gap: 8px;
 }
 
 .food-pantry__name {
@@ -2983,12 +2932,6 @@ a.wish-link:focus-visible {
   white-space: nowrap;
 }
 
-.food-shop__inline {
-  color: var(--muted);
-  font-weight: 400;
-  font-size: 13px;
-}
-
 /* At-home stock note is the only row annotation shown in yellow; «нет дома»
    stays silent so available products stand out. */
 .food-shop__have {
@@ -3003,28 +2946,6 @@ a.wish-link:focus-visible {
   white-space: nowrap;
 }
 
-.food-shop__manual {
-  display: grid;
-  font-size: 13px;
-  color: var(--muted);
-}
-
-.food-shop__part {
-  display: flex;
-  align-items: center;
-  min-width: 0;
-}
-
-.food-shop__partname {
-  flex: 1;
-  min-width: 0;
-}
-
-.food-shop__stepper {
-  display: flex;
-  flex: none;
-}
-
 .food-pantry,
 .food-shop {
   display: flex;
@@ -3033,8 +2954,7 @@ a.wish-link:focus-visible {
   min-width: 0;
 }
 
-.food-pantry__add,
-.food-shop__add {
+.food-pantry__add {
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -3162,11 +3082,6 @@ a.wish-link:focus-visible {
 
 .food-pantry__expiry--expired {
   color: var(--danger);
-}
-
-.food-shop--store .food-shop__row {
-  font-size: 18px;
-  padding: 14px;
 }
 
 .food-shop--store .food-shop__name,
@@ -3931,17 +3846,13 @@ a.wish-link:focus-visible {
 }
 
 .cv-rows__group {
-  margin-bottom: 14px;
-  border: var(--border);
-  border-radius: var(--radius-card);
-  background: var(--surface);
-  overflow: hidden;
+  margin: 0 calc(-1 * var(--page-side, 0px)) 14px;
 }
 
 .cv-rows__title {
-  padding: 0 12px 4px;
-  color: var(--muted);
-  font-size: 13px;
+  padding: 0 0 4px;
+  color: var(--kb-muted);
+  font-size: 15px;
   font-weight: 600;
 }
 
@@ -3951,7 +3862,7 @@ a.wish-link:focus-visible {
   gap: 10px;
   width: 100%;
   min-height: 52px;
-  padding: 6px 6px 6px 12px;
+  padding: 6px var(--page-side, 20px);
   border: 0;
   border-bottom: 1px solid var(--line-soft);
   background: transparent;
@@ -4170,7 +4081,10 @@ body {
 }
 
 .cv-shell__main {
-  padding: calc(10px + var(--safe-top)) 12px calc(96px + var(--safe-bottom));
+  /* The same gutter as --sheet-side, for pages without a coloured header. */
+  --page-side: 20px;
+
+  padding: calc(10px + var(--safe-top)) var(--page-side) calc(96px + var(--safe-bottom));
 }
 
 .cv-nav {
@@ -4253,7 +4167,9 @@ body {
   }
 
   .cv-shell__main {
-    padding: calc(20px + var(--safe-top)) clamp(16px, 3vw, 32px) 40px;
+    --page-side: clamp(20px, 3vw, 32px);
+
+    padding: calc(20px + var(--safe-top)) var(--page-side) 40px;
   }
 }
 
@@ -4556,8 +4472,7 @@ body {
   border-radius: 8px;
 }
 
-.project-card,
-.wish-card {
+.project-card {
   border-radius: var(--radius);
 }
 
@@ -4883,26 +4798,6 @@ body {
    total on the name line); with a single manual part the − qty + control sits
    on the right and spans the full height of the card, with large grams and
    buttons. Deletion is swipe-left only. */
-.food-shop__row {
-  gap: 0;
-}
-
-.food-shop__row--single {
-  flex-direction: row;
-  align-items: stretch;
-  gap: 8px;
-}
-
-.food-shop__content {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.food-shop__main {
-  min-height: 40px;
-}
 
 .food-shop__text {
   align-items: center;
@@ -4911,47 +4806,6 @@ body {
 .food-shop__qty {
   margin-left: auto;
   font-size: 15px;
-}
-
-.food-shop__manual {
-  gap: 0;
-}
-
-.food-shop__part {
-  gap: 8px;
-  min-height: 44px;
-}
-
-.food-shop__stepper {
-  gap: 4px;
-  align-items: center;
-}
-
-.food-shop__stepper .cv-btn {
-  padding: 0;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--surface);
-  font-weight: 600;
-  line-height: 1;
-}
-
-.food-shop__stepvalue {
-  color: var(--text);
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  text-align: center;
-}
-
-.food-shop__stepper--full {
-  align-self: stretch;
-  align-items: stretch;
-}
-
-.food-shop__stepper--full .food-shop__stepvalue {
-  display: flex;
-  align-items: center;
-  justify-content: center;
 }
 
 /* Week choice sheet for «Добавить всё для рецептов». */
@@ -5039,67 +4893,6 @@ body {
 /* ---------- Compact shopping rows, add + search on one line ---------- */
 
 /* One-line name and note (ellipsis), smaller − qty + control: rows stay short. */
-.food-shop__manual {
-  grid-template-columns: minmax(0, 1fr);
-}
-
-.food-shop__partname {
-  overflow: hidden;
-  font-size: 12px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.food-shop__row {
-  padding: 4px 8px;
-}
-
-.food-shop__row--single .food-shop__main {
-  min-height: 28px;
-}
-
-.food-shop__row--single .food-shop__part {
-  min-height: 18px;
-}
-
-.food-shop__stepper .cv-btn {
-  min-width: 32px;
-  min-height: 32px;
-  font-size: 18px;
-}
-
-.food-shop__stepvalue {
-  min-width: 4ch;
-  font-size: 14px;
-}
-
-.food-shop__stepper--full .cv-btn {
-  min-height: 0;
-  font-size: 20px;
-}
-
-.food-shop__stepper--full .food-shop__stepvalue {
-  min-width: 4.5ch;
-  font-size: 14px;
-}
-
-@media (max-width: 859px) {
-  .food-shop__stepper .cv-btn {
-    min-width: 34px;
-    min-height: 34px;
-    font-size: 18px;
-  }
-
-  .food-shop__stepvalue,
-  .food-shop__stepper--full .food-shop__stepvalue {
-    min-width: 4.5ch;
-    font-size: 14px;
-  }
-}
-
-.food-shop--store .food-shop__stepvalue {
-  font-size: 16px;
-}
 
 /* Add and search share one line, 50/50. The field that is not focused shrinks
    to a square with its icon (+ / search) while the other one takes the rest. */
@@ -5878,4 +5671,116 @@ body {
   border: 0;
   margin: 0;
   padding: 0;
+}
+
+/* ---------- «Купить»: one line per product, typed into the bottom bar ---------- */
+
+.food-shop .food-shop__text {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.food-shop .food-shop__row .food-shop__name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 17px;
+}
+
+.food-shop .food-shop__qty {
+  margin-left: auto;
+}
+
+.food-shop--store .kb-row.food-shop__row {
+  min-height: 62px;
+}
+
+.food-shop__toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.food-shop__toolbar .food-find__search {
+  flex: 1;
+  min-width: 0;
+}
+
+.food-suggest {
+  display: flex;
+  gap: 8px;
+  padding: 6px var(--sheet-side, 20px);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.food-suggest__chip {
+  flex: none;
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid var(--kb-line);
+  border-radius: 14px;
+  background: var(--kb-bg);
+  color: var(--kb-ink);
+  font: inherit;
+  cursor: pointer;
+}
+
+.food-shop .food-shop__row .food-shop__have {
+  white-space: nowrap;
+}
+
+.food-shop .food-shop__row .food-shop__edit {
+  border: 0;
+  background: none;
+}
+
+/* The rows own the side space: the screen adds none on top of it. */
+.kb-sheet.food-sheet > .food-shop,
+.food-shop {
+  padding-inline: 0;
+}
+
+.food-shop > :not(section) {
+  margin-inline: var(--sheet-side, 20px);
+}
+
+/* Edit sheet of a shopping row: who and what for, one quantity, its unit. */
+.food-shop__origin {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  color: var(--text-2);
+  font-size: 14px;
+}
+
+.food-shop__unit {
+  margin-block: 10px 12px;
+}
+
+.cv-sheet__heading {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.food-shop__rename {
+  font-family: var(--font-display);
+  font-weight: 700;
+}
+
+/* Focus rests on the sheet itself so no keyboard opens; no ring around it. */
+.cv-sheet:focus,
+.cv-sheet:focus-visible {
+  outline: none;
+}
+
+.cv-sheet__head:has(.cv-sheet__heading) {
+  align-items: flex-start;
 }

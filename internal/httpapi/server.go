@@ -182,6 +182,7 @@ type FoodService interface {
 	CreateShoppingManualLines(ctx context.Context, userID, workspaceID string, items []food.ShoppingManualInput) ([]food.ShoppingManualLine, error)
 	DeleteShoppingManualLine(ctx context.Context, userID, workspaceID, lineID string) error
 	AdjustShoppingManualLine(ctx context.Context, userID, workspaceID, lineID, opID string, delta float64) (food.ShoppingManualLine, error)
+	RenameShoppingLine(ctx context.Context, userID, workspaceID, productKey, name string) (string, error)
 	SetShoppingOverride(ctx context.Context, userID, workspaceID, productKey, week string, qty *float64, unit *string, hidden bool) (food.ShoppingOverride, error)
 	// Bought mark of a shopping row (F6-3): stores the purchase and the
 	// "Дома" row, or takes both back.

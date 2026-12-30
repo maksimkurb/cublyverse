@@ -51,7 +51,7 @@ function MaterialRow({
 
       {material.shortage > 0 && <span className="material__shortage">Нужно купить: {shortageLabel(material)}</span>}
 
-      <div className="wish-actions">
+      <div className="material__actions">
         <Button size="s" variant="solid" aria-label={`Использовать: ${name}`} onClick={() => onUse(material)}>
           Использовать
         </Button>
@@ -145,7 +145,7 @@ function ProjectDetail({ workspaceId, projectId, onBack }: { workspaceId: string
                 <IconEdit />
               </button>
             </div>
-            <span className="wish-card__meta">{materialsCountLabel(project.material_count)}</span>
+            <span className="kb-row__sub">{materialsCountLabel(project.material_count)}</span>
           </header>
           {project.notes && <p className="page__state">{project.notes}</p>}
 

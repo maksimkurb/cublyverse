@@ -992,20 +992,16 @@ func (s *Service) applyOpTx(ctx context.Context, q *db.Queries, wid, authorID, a
 				unit = &u
 			}
 		}
+		lineID := newUUID()
 		if _, err := q.CreateFoodShoppingManual(ctx, db.CreateFoodShoppingManualParams{
-			ID: newUUID(), WorkspaceID: wid,
+			ID: lineID, WorkspaceID: wid,
 			IngredientID: ing, Name: name, Qty: op.Qty, Unit: unit,
 			AddedBy: applierID, Origin: manualOriginForProposal(source),
 		}); err != nil {
 			return nil, nil, fmt.Errorf("create shopping line: %w", err)
 		}
-		// Adding by an accepted proposal is explicit: clear a hidden row or
-		// replaced total of the product so the line appears.
-		if _, err := q.DeleteFoodShoppingOverride(ctx, db.DeleteFoodShoppingOverrideParams{
-			WorkspaceID: wid,
-			ProductKey:  shoppingKeyOfManual(ing, name),
-		}); err != nil {
-			return nil, nil, fmt.Errorf("clear shopping override: %w", err)
+		if err := reopenShoppingProduct(ctx, q, wid, shoppingKeyOfManual(ing, name), lineID); err != nil {
+			return nil, nil, err
 		}
 		return map[string]bool{NotifyShopping: true}, nil, nil
 	case OpShopSetQty:
@@ -1026,11 +1022,8 @@ func (s *Service) applyOpTx(ctx context.Context, q *db.Queries, wid, authorID, a
 		return map[string]bool{NotifyShopping: true}, nil, nil
 	case OpShopHide:
 		key, _ := checkProductKey(*op.ProductKey)
-		if _, err := q.UpsertFoodShoppingOverride(ctx, db.UpsertFoodShoppingOverrideParams{
-			WorkspaceID: wid,
-			ProductKey:  key, Hidden: true,
-		}); err != nil {
-			return nil, nil, fmt.Errorf("upsert override: %w", err)
+		if err := removeShoppingProduct(ctx, q, wid, key); err != nil {
+			return nil, nil, err
 		}
 		return map[string]bool{NotifyShopping: true}, nil, nil
 	case OpPantryUpsert:

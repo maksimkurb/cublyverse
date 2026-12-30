@@ -2428,6 +2428,39 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{id}/food/shopping/{key}/name": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+                /** @description Product key of the computed row (URL-encoded). */
+                key: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Change the product of a shopping row
+         * @description Rewrites the name of every explicit line behind the row. The new name
+         *     is matched against the dictionary like a typed one, so the row may get
+         *     another product key, returned in the answer. The quantity edit and the
+         *     bought mark move with the row; when the new product already has a row
+         *     the two merge into one not-bought row without an edit.
+         *     Session only: a personal access token gets `403`.
+         */
+        put: operations["renameFoodShoppingLine"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspaces/{id}/food/shopping/export": {
         parameters: {
             query?: never;
@@ -5041,6 +5074,16 @@ export interface components {
             /** @description Where the line came from (`manual`, `voice`, `agent` or `recipe` for the «добавить всё для рецептов» button). */
             origin: string;
         };
+        /** @description A quantity of a shopping row that does not sum with its main quantity. */
+        FoodShoppingAmount: {
+            /**
+             * Format: double
+             * @description Quantity.
+             */
+            qty: number;
+            /** @description Unit code (empty for a bare count). */
+            unit: string;
+        };
         /** @description One row of the user-managed shopping list with computed annotations. */
         FoodShoppingLine: {
             /** @description Product the row is for (`ing:<ingredient id>` or `name:<normalized name>`). */
@@ -5058,6 +5101,8 @@ export interface components {
             qty: number | null;
             /** @description Unit code of `qty` (`g` for weighed totals); `null` is a bare count. */
             unit: string | null;
+            /** @description Amounts in units that cannot be converted to the main one. The list has one row per product. */
+            more: components["schemas"]["FoodShoppingAmount"][];
             /** @description True for rows without a number ("по вкусу"). */
             no_qty: boolean;
             /** @description Dishes of the selected plan week that need the product; an annotation, it never adds or removes rows. */
@@ -5341,6 +5386,16 @@ export interface components {
              * @description Amount to add; negative takes away.
              */
             delta: number;
+        };
+        /** @description The new name of a shopping row. */
+        FoodShoppingRename: {
+            /** @description Product name as typed. */
+            name: string;
+        };
+        /** @description The row after renaming. */
+        FoodShoppingRenamed: {
+            /** @description Product key of the row now. */
+            product_key: string;
         };
         /** @description A hand edit of a shopping row. */
         FoodShoppingOverridePut: {
@@ -6358,7 +6413,7 @@ export interface components {
             unit?: string | null;
             /** @description Product of the computed row (`ing:<id>` or `name:<text>`) for `shop.set_qty` and `shop.hide`. */
             product_key?: string;
-            /** @description Hide the computed row (`shop.hide` is always hidden). */
+            /** @description Legacy flag, ignored; `shop.hide` takes the product off the list. */
             hidden?: boolean;
             /** @description Row of "Дома" for `pantry.level`. */
             pantry_id?: string;
@@ -12974,6 +13029,50 @@ export interface operations {
                 };
             };
             /** @description A value is invalid (bad product key, negative quantity, unit without quantity, bad legacy week). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    renameFoodShoppingLine: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+                /** @description Product key of the computed row (URL-encoded). */
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FoodShoppingRename"];
+            };
+        };
+        responses: {
+            /** @description The product key of the row after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoodShoppingRenamed"];
+                };
+            };
+            /** @description The name is empty or the product key is bad. */
             400: {
                 headers: {
                     [name: string]: unknown;

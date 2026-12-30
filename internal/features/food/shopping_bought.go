@@ -257,7 +257,7 @@ func (s *Service) ExportShoppingList(ctx context.Context, userID, workspaceID, w
 			b.WriteString("\n" + name)
 		}
 		line := "— " + l.Name
-		if q := exportQty(l.Qty, l.Unit, l.NoQty); q != "" {
+		if q := lineQtyText(*l); q != "" {
 			line += " " + q
 		}
 		b.WriteString("\n" + line)
@@ -283,6 +283,16 @@ func exportQty(qty *float64, unit string, noQty bool) string {
 		return v
 	}
 	return v + " " + unit
+}
+
+// lineQtyText renders every amount of a row: «225 г + 2 шт».
+func lineQtyText(l ShoppingLine) string {
+	text := exportQty(l.Qty, l.Unit, l.NoQty)
+	for _, a := range l.More {
+		qty := a.Qty
+		text += " + " + exportQty(&qty, a.Unit, false)
+	}
+	return text
 }
 
 // trimFloat renders a number without trailing zeros and with a decimal comma.

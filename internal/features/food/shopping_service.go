@@ -48,6 +48,7 @@ type ShoppingLine struct {
 	AisleName  string
 	Qty        *float64
 	Unit       string
+	More       []shopping.Amount
 	NoQty      bool
 	Sources    []ShoppingSource
 	Have       string
@@ -343,7 +344,7 @@ func shoppingLineFromBuild(l shopping.Line, aisleName string) ShoppingLine {
 	}
 	return ShoppingLine{
 		ProductKey: l.ProductKey, Name: l.Name, Aisle: l.Aisle, AisleName: aisleName,
-		Qty: l.Qty, Unit: l.Unit, NoQty: l.NoQty, Sources: sources, Have: l.Have, Manual: parts,
+		Qty: l.Qty, Unit: l.Unit, More: l.More, NoQty: l.NoQty, Sources: sources, Have: l.Have, Manual: parts,
 		Bought: l.Bought, BoughtQty: l.BoughtQty, BoughtUnit: l.BoughtUnit,
 		Hidden: l.Hidden, Edited: l.Edited,
 	}
@@ -536,9 +537,20 @@ func (s *Service) AddShoppingRecipes(ctx context.Context, userID, workspaceID, w
 		needed = shopping.MergeEggNeeds(needed, products, eggKey, eggProduct)
 	}
 
+	purchaseRows, err := q.ListFoodPurchases(ctx, wid)
+	if err != nil {
+		return ShoppingRecipeAddResult{}, fmt.Errorf("list purchases: %w", err)
+	}
+	bought := map[string]bool{}
+	for _, p := range purchaseRows {
+		bought[p.ProductKey] = true
+	}
+	// A bought product is not "already listed": it has to be bought again.
 	existing := map[string]bool{}
 	for _, m := range manualRows {
-		existing[shoppingKeyOfManual(m.IngredientID, m.Name)] = true
+		if key := shoppingKeyOfManual(m.IngredientID, m.Name); !bought[key] {
+			existing[key] = true
+		}
 	}
 	addedKeys := map[string]bool{}
 	skippedKeys := map[string]bool{}
@@ -551,11 +563,9 @@ func (s *Service) AddShoppingRecipes(ctx context.Context, userID, workspaceID, w
 		}
 		if !addedKeys[key] {
 			// First line of this product: the button wins over an old hidden
-			// or quantity override, exactly like adding it by hand.
-			if _, err := q.DeleteFoodShoppingOverride(ctx, db.DeleteFoodShoppingOverrideParams{
-				WorkspaceID: wid, ProductKey: key,
-			}); err != nil {
-				return ShoppingRecipeAddResult{}, fmt.Errorf("clear shopping override: %w", err)
+			// or quantity override and a bought mark, like adding it by hand.
+			if err := reopenShoppingProduct(ctx, q, wid, key, pgtype.UUID{}); err != nil {
+				return ShoppingRecipeAddResult{}, err
 			}
 			addedKeys[key] = true
 		}
@@ -663,7 +673,7 @@ func (s *Service) CreateShoppingManualLines(ctx context.Context, userID, workspa
 				name = found.Name
 			}
 		} else {
-			id, ok, err := s.recognize(ctx, name)
+			id, ok, err := s.recognizeTyped(ctx, name)
 			if err != nil {
 				return nil, err
 			}

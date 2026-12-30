@@ -692,6 +692,56 @@ func (q *Queries) RecordFoodOp(ctx context.Context, arg RecordFoodOpParams) (int
 	return result.RowsAffected(), nil
 }
 
+const renameFoodPurchase = `-- name: RenameFoodPurchase :execrows
+UPDATE food_purchases
+SET product_key = $2
+WHERE workspace_id = $1
+  AND product_key = $3
+`
+
+type RenameFoodPurchaseParams struct {
+	WorkspaceID pgtype.UUID `json:"workspace_id"`
+	NewKey      string      `json:"new_key"`
+	OldKey      string      `json:"old_key"`
+}
+
+func (q *Queries) RenameFoodPurchase(ctx context.Context, arg RenameFoodPurchaseParams) (int64, error) {
+	result, err := q.db.Exec(ctx, renameFoodPurchase, arg.WorkspaceID, arg.NewKey, arg.OldKey)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const renameFoodShoppingManual = `-- name: RenameFoodShoppingManual :execrows
+UPDATE food_shopping_manual
+SET name          = $3,
+    ingredient_id = $4,
+    updated_at    = now()
+WHERE workspace_id = $1
+  AND id = $2
+`
+
+type RenameFoodShoppingManualParams struct {
+	WorkspaceID  pgtype.UUID `json:"workspace_id"`
+	ID           pgtype.UUID `json:"id"`
+	Name         string      `json:"name"`
+	IngredientID pgtype.UUID `json:"ingredient_id"`
+}
+
+func (q *Queries) RenameFoodShoppingManual(ctx context.Context, arg RenameFoodShoppingManualParams) (int64, error) {
+	result, err := q.db.Exec(ctx, renameFoodShoppingManual,
+		arg.WorkspaceID,
+		arg.ID,
+		arg.Name,
+		arg.IngredientID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const setFoodPantryLevel = `-- name: SetFoodPantryLevel :one
 UPDATE food_pantry_items
 SET level      = $3,

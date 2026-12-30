@@ -23,6 +23,8 @@ const (
 	toolFoodPantryList   = "food_pantry_list"
 	toolFoodShoppingList = "food_shopping_list"
 	toolFoodPrefsGet     = "food_prefs_get"
+	toolFoodShoppingAdd  = "food_shopping_add"
+	toolFoodShoppingMark = "food_shopping_mark"
 	toolFoodPropose      = "food_propose"
 	toolFoodImportURL    = "food_import_url"
 	toolFoodRecipeQuick  = "food_recipe_quick"
@@ -110,6 +112,20 @@ func (f *Feature) registerMCP(server *mcpserver.Server) {
 			"of the chosen plan week they are for. Changes nothing.",
 		Annotations: foodReadAnnotations("Get the shopping list"),
 	}, f.mcpShoppingList)
+
+	mcpserver.AddTool(server, &mcp.Tool{
+		Name: toolFoodShoppingAdd, Title: "Add to the shopping list",
+		Description: "Add groceries and household goods to the shopping list. Writes at once, without approval. " +
+			"Everything to buy in a shop goes here, not to a to-do list. A product already marked bought becomes not bought again.",
+		Annotations: foodProposeAnnotations("Add to the shopping list"),
+	}, f.mcpShoppingAdd)
+
+	mcpserver.AddTool(server, &mcp.Tool{
+		Name: toolFoodShoppingMark, Title: "Mark shopping rows",
+		Description: "Set or clear the bought mark of shopping list rows by product_key from food_shopping_list. " +
+			"Writes at once, without approval.",
+		Annotations: foodProposeAnnotations("Mark shopping rows"),
+	}, f.mcpShoppingMark)
 
 	mcpserver.AddTool(server, &mcp.Tool{
 		Name: toolFoodPrefsGet, Title: "Get food preferences",
@@ -540,6 +556,7 @@ type foodShoppingLine struct {
 	AisleName  string   `json:"aisle_name" jsonschema:"название отдела"`
 	Qty        *float64 `json:"qty,omitempty" jsonschema:"количество"`
 	Unit       string   `json:"unit" jsonschema:"единица"`
+	More       []string `json:"more,omitempty" jsonschema:"остальные количества в несводимых единицах"`
 	NoQty      bool     `json:"no_qty" jsonschema:"без количества (по вкусу)"`
 	Bought     bool     `json:"bought" jsonschema:"куплено"`
 	Hidden     bool     `json:"hidden" jsonschema:"скрыто правкой"`
@@ -974,9 +991,14 @@ func (f *Feature) mcpShoppingList(ctx context.Context, _ *mcp.CallToolRequest, i
 		for _, s := range l.Sources {
 			sources = append(sources, s.Title)
 		}
+		var more []string
+		for _, a := range l.More {
+			qty := a.Qty
+			more = append(more, exportQty(&qty, a.Unit, false))
+		}
 		out.Lines = append(out.Lines, foodShoppingLine{
 			ProductKey: l.ProductKey, Name: l.Name, Aisle: l.Aisle, AisleName: l.AisleName,
-			Qty: l.Qty, Unit: l.Unit, NoQty: l.NoQty,
+			Qty: l.Qty, Unit: l.Unit, More: more, NoQty: l.NoQty,
 			Bought: l.Bought, Hidden: l.Hidden, Edited: l.Edited, Sources: sources,
 		})
 	}

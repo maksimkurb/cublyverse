@@ -527,32 +527,23 @@ html:root .food-sheet .food-day[aria-pressed="true"] {
 
 .food-sheet > .food-shop .page__subtitle,
 .food-sheet > .food-pantry .page__subtitle {
-  margin: 12px 4px 0;
+  margin: 14px 0 2px;
+  padding-inline: 0;
   font-size: 15px;
   font-weight: 600;
   color: var(--kb-muted);
 }
 
-.food-sheet .food-shop__row,
 .food-sheet .food-pantry__row {
   flex-direction: row;
   align-items: center;
   gap: 4px;
   min-height: 56px;
-  padding: 4px 16px;
+  padding: 4px var(--sheet-side);
   border: 0;
   border-radius: 0;
   background: var(--kb-bg);
   box-shadow: none;
-}
-
-.food-sheet .food-shop__content {
-  flex: 1;
-  min-width: 0;
-}
-
-.food-sheet .food-shop__main {
-  gap: 10px;
 }
 
 .food-sheet .food-shop__name,
@@ -569,9 +560,7 @@ html:root .food-sheet .food-day[aria-pressed="true"] {
   font-variant-numeric: tabular-nums;
 }
 
-.food-sheet .food-shop__partname,
 .food-sheet .food-shop__have,
-.food-sheet .food-shop__inline,
 .food-sheet .food-pantry__sub,
 .food-sheet .food-pantry__expiry {
   font-size: 14px;
@@ -598,7 +587,7 @@ html:root .food-sheet .food-day[aria-pressed="true"] {
 
 .food-sheet .food-pantry__level {
   display: grid;
-  place-items: center;
+  place-items: center start;
   flex: none;
   width: 44px;
   min-width: 44px;
@@ -623,13 +612,6 @@ html:root .food-sheet .food-day[aria-pressed="true"] {
   background: var(--kb-bg);
 }
 
-/* Name on the first line, what it is needed for under it. */
-.food-sheet .food-shop__inline {
-  display: block;
-  white-space: normal;
-  font-weight: 400;
-}
-
 .food-sheet .food-shop__name {
   display: block;
   white-space: normal;
@@ -637,48 +619,6 @@ html:root .food-sheet .food-day[aria-pressed="true"] {
 
 .food-shop__name > b {
   font-weight: inherit;
-}
-
-/* Notes start under the name, not under the checkbox. */
-.food-sheet .food-shop__manual {
-  padding-left: 34px;
-}
-
-/* On a phone the amount goes to its own line, the name keeps the width. */
-@media (max-width: 559px) {
-  .food-sheet .food-shop__row--single {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto 44px;
-    gap: 0;
-  }
-
-  .food-sheet .food-shop__row--single .food-shop__content {
-    display: contents;
-  }
-
-  .food-sheet .food-shop__row--single .food-shop__main {
-    grid-area: 1 / 1 / 2 / 3;
-    min-height: 44px;
-  }
-
-  .food-sheet .food-shop__row--single .food-shop__edit {
-    grid-area: 1 / 3;
-  }
-
-  .food-sheet .food-shop__row--single .food-shop__manual {
-    grid-area: 2 / 1;
-    align-self: center;
-  }
-
-  .food-sheet .food-shop__row--single .food-shop__stepper {
-    grid-area: 2 / 2 / 3 / 4;
-  }
-}
-
-/* The stepper keeps its button height when the row wraps to several lines. */
-.food-sheet .food-shop__stepper--full {
-  align-self: center;
-  align-items: center;
 }
 
 .food-addrow .cv-input {

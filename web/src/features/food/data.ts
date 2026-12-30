@@ -1,7 +1,7 @@
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
 
-import { markFoodMutation } from "./stream";
+import { foodQueryPredicate, markFoodMutation } from "./stream";
 
 import type {
   FoodFeedbackPut,
@@ -23,6 +23,7 @@ import type {
   FoodRecipeCard,
   FoodRecipeList,
   FoodShoppingBoughtPut,
+  FoodShoppingList,
   FoodShoppingManualAdjust,
   FoodShoppingManualBatch,
   FoodShoppingOverridePut,
@@ -354,11 +355,30 @@ export function useSetFoodShoppingOverride() {
   });
 }
 
+/** Changes the product of a shopping row. */
+export function useRenameFoodShoppingLine() {
+  const queryClient = useQueryClient();
+  return $api.useMutation("put", "/workspaces/{id}/food/shopping/{key}/name", {
+    onSuccess: () => invalidateFood(queryClient),
+  });
+}
+
 /** Marks a shopping row bought or takes the mark back. */
 export function useSetFoodShoppingBought() {
   const queryClient = useQueryClient();
   return $api.useMutation("put", "/workspaces/{id}/food/shopping/{key}/bought", {
-    onSuccess: () => invalidateFood(queryClient),
+    // The tick shows at once; the server answer only confirms it.
+    onMutate: ({ params, body }) => {
+      queryClient.setQueriesData<FoodShoppingList>(
+        { predicate: foodQueryPredicate("/workspaces/{id}/food/shopping", params.path.id, null, true) },
+        (list) =>
+          list && {
+            ...list,
+            lines: list.lines.map((line) => (line.product_key === params.path.key ? { ...line, bought: body.bought } : line)),
+          },
+      );
+    },
+    onSettled: () => invalidateFood(queryClient),
   });
 }
 

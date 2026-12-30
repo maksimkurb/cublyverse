@@ -11,4 +11,4 @@ const Instructions = `Verse (also called Cublyverse, Cubly or Kubi) is the user'
 - health_*: the user's diary of blood pressure, blood sugar and weight.
 - craft_*: stock of craft materials such as beads and threads, craft projects, and the wish list of materials to buy.
 
-"What should I buy?" means groceries: food_shopping_list. Craft materials to buy are craft_wishlist_*. Food changes go through food_propose and wait for the user's approval, except quick recipes, recipe import and timers. "insufficient scope" means that the user gave no access to that section: tell them to reconnect Verse and choose it.`
+"What should I buy?" means groceries: food_shopping_list. Add things to buy with food_shopping_add (never todo_add), tick and untick them with food_shopping_mark. Craft materials to buy are craft_wishlist_*. Food changes go through food_propose and wait for the user's approval, except adding to and ticking the shopping list, quick recipes, recipe import and timers. "insufficient scope" means that the user gave no access to that section: tell them to reconnect Verse and choose it.`

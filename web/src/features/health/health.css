@@ -64,9 +64,9 @@ html:root[data-theme="dark"] {
   display: flex;
   align-items: center;
   gap: 14px;
-  width: calc(100% - 24px);
+  width: calc(100% - 2 * var(--sheet-side));
   min-height: 64px;
-  margin: 12px 12px 4px;
+  margin: 12px var(--sheet-side) 4px;
   padding: 10px 18px;
   border: 0;
   border-radius: 18px;
@@ -299,7 +299,7 @@ html:root[data-theme="dark"] {
 }
 
 .health-chart {
-  padding: 12px 12px 4px;
+  padding: 12px var(--sheet-side) 4px;
 }
 
 .health-chart__head {

@@ -139,7 +139,7 @@ describe("PurchasesPanel", () => {
 
     renderWithHost(<PurchasesPanel workspaceId={makeWorkspace().id} />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Куплено: Жемчуг айвори 2 мм" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Куплено: Жемчуг айвори 2 мм" }));
     expect(screen.getByText(/перейдёт в статус «Куплено»/)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("checkbox"));
@@ -178,7 +178,7 @@ describe("PurchasesPanel: Kubi", () => {
     react.mockReset();
     wishesMock.mockReturnValue(queryResult({ data: [makeWish()] }));
     renderWithHost(<PurchasesPanel workspaceId={makeWorkspace().id} />);
-    fireEvent.click(screen.getByRole("button", { name: "Куплено: Жемчуг айвори 2 мм" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Куплено: Жемчуг айвори 2 мм" }));
     fireEvent.click(screen.getByRole("button", { name: "Отметить купленным" }));
   };
 

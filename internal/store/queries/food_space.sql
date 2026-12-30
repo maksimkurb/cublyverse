@@ -119,6 +119,20 @@ WHERE workspace_id = $1
   AND id = $2
 RETURNING *;
 
+-- name: RenameFoodShoppingManual :execrows
+UPDATE food_shopping_manual
+SET name          = $3,
+    ingredient_id = $4,
+    updated_at    = now()
+WHERE workspace_id = $1
+  AND id = $2;
+
+-- name: RenameFoodPurchase :execrows
+UPDATE food_purchases
+SET product_key = sqlc.arg(new_key)
+WHERE workspace_id = $1
+  AND product_key = sqlc.arg(old_key);
+
 -- name: EnsureFoodPrefs :exec
 -- Creates the settings row with the defaults of DESIGN §2 when it is missing,
 -- so that a following SELECT ... FOR UPDATE has a row to lock.

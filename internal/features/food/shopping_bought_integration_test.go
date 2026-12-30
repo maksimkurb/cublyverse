@@ -376,3 +376,24 @@ func TestShoppingExportGolden(t *testing.T) {
 		t.Fatalf("export = %q, want %q", text, want)
 	}
 }
+
+func TestShoppingAddAfterBoughtStartsOver(t *testing.T) {
+	f := newShoppingFixture(t)
+	ctx := context.Background()
+	boughtMarkedCarrot(t, f)
+	key := "ing:" + f.ids["морковь"]
+	qty := 100.0
+	if _, err := f.svc.CreateShoppingManualLines(ctx, f.user, f.space, []food.ShoppingManualInput{
+		{Name: "морковь", Qty: &qty, Unit: "g"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	list, err := f.svc.ShoppingList(ctx, f.user, f.space, "2026-12-14")
+	if err != nil {
+		t.Fatal(err)
+	}
+	l := shoppingQty(t, list.Lines, key)
+	if l == nil || l.Bought || l.Qty == nil || *l.Qty != 100 || len(l.Manual) != 1 {
+		t.Fatalf("line = %+v, want 100 g to buy", l)
+	}
+}

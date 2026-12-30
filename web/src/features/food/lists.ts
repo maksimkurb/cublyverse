@@ -208,11 +208,11 @@ export function storeLines(lines: ReadonlyArray<FoodShoppingLine>): FoodShopping
 }
 
 /** Text of one shopping line for sharing: «морковь 450 г», «перец», «хлеб 1». */
-export function shoppingLineQty(line: Pick<FoodShoppingLine, "qty" | "unit" | "no_qty">): string {
+export function shoppingLineQty(line: Pick<FoodShoppingLine, "qty" | "unit" | "no_qty" | "more">): string {
   if (line.no_qty || line.qty === null || line.qty === undefined) {
     return "";
   }
-  return formatQtyUnit(line.qty, line.unit);
+  return [formatQtyUnit(line.qty, line.unit), ...line.more.map((a) => formatQtyUnit(a.qty, a.unit))].join(" + ");
 }
 
 /** Exact quantity text of the share export (mirrors the server, no kg/l switch). */
@@ -240,9 +240,39 @@ export function buildShoppingExport(
   for (const group of groups) {
     out.push(group.title);
     for (const line of group.lines) {
-      const qty = exportQty(line);
+      const qty = [line, ...line.more.map((a) => ({ ...a, no_qty: false }))].map(exportQty).filter((text) => text !== "").join(" + ");
       out.push(qty === "" ? `— ${line.name}` : `— ${line.name} ${qty}`);
     }
   }
   return out.join("\n");
+}
+
+const TYPED_UNITS: Record<string, string> = {
+  шт: "pcs",
+  г: "g",
+  гр: "g",
+  кг: "kg",
+  мл: "ml",
+  л: "l",
+  уп: "pack",
+  пачка: "pack",
+  пачки: "pack",
+  пачек: "pack",
+  пучок: "bunch",
+  пучка: "bunch",
+};
+
+/** «молоко 2 л» is 2 l of молоко; anything else is a name as it is. */
+export function parseShoppingText(text: string): { name: string; qty?: number; unit?: string } {
+  const trimmed = text.trim();
+  const match = /^(.*\S)\s+(\d+(?:[.,]\d+)?)\s*([а-я]+)?\.?$/i.exec(trimmed);
+  if (!match) {
+    return { name: trimmed };
+  }
+  const [, name = "", amount = "", word] = match;
+  const unit = word === undefined ? "pcs" : TYPED_UNITS[word.toLowerCase()];
+  if (unit === undefined) {
+    return { name: trimmed };
+  }
+  return { name, qty: Number(amount.replace(",", ".")), unit };
 }

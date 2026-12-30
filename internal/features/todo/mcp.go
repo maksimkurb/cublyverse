@@ -48,7 +48,7 @@ func (f *Feature) RegisterMCP(server *mcpserver.Server) {
 		Title: "Add things to a to-do list",
 		Description: "Add one or several things to a to-do list, all in one call. The list is named by id or title; " +
 			"with create_list an unknown title makes a new list (items may then be empty). " +
-			"Returns the whole list.",
+			"Returns the whole list. Groceries and household goods to buy go to food_shopping_add, not here.",
 		Annotations: &mcp.ToolAnnotations{Title: "Add things to a to-do list", DestructiveHint: &no, OpenWorldHint: &no},
 	}, f.mcpAdd)
 	mcpserver.AddTool(server, &mcp.Tool{

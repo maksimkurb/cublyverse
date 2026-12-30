@@ -90,7 +90,7 @@ func ShoppingLiveMessage(list ShoppingList, link string) unibot.Message {
 			status = "✅ "
 		}
 		row := status + line.Name
-		if qty := exportQty(line.Qty, line.Unit, line.NoQty); qty != "" {
+		if qty := lineQtyText(*line); qty != "" {
 			row += " " + qty
 		}
 		plainBlock := "\n" + row

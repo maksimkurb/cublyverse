@@ -4206,6 +4206,56 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
 
+  /workspaces/{id}/food/shopping/{key}/name:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+      - name: key
+        in: path
+        required: true
+        description: Product key of the computed row (URL-encoded).
+        schema:
+          type: string
+    put:
+      operationId: renameFoodShoppingLine
+      tags:
+        - food
+      summary: Change the product of a shopping row
+      description: |
+        Rewrites the name of every explicit line behind the row. The new name
+        is matched against the dictionary like a typed one, so the row may get
+        another product key, returned in the answer. The quantity edit and the
+        bought mark move with the row; when the new product already has a row
+        the two merge into one not-bought row without an edit.
+        Session only: a personal access token gets `403`.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FoodShoppingRename"
+      responses:
+        "200":
+          description: The product key of the row after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FoodShoppingRenamed"
+        "400":
+          description: The name is empty or the product key is bad.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
   /workspaces/{id}/food/shopping/export:
     parameters:
       - $ref: "#/components/parameters/WorkspaceID"
@@ -8679,6 +8729,22 @@ components:
           type: string
           description: Where the line came from (`manual`, `voice`, `agent` or `recipe` for the «добавить всё для рецептов» button).
 
+    FoodShoppingAmount:
+      type: object
+      additionalProperties: false
+      description: A quantity of a shopping row that does not sum with its main quantity.
+      required:
+        - qty
+        - unit
+      properties:
+        qty:
+          type: number
+          format: double
+          description: Quantity.
+        unit:
+          type: string
+          description: Unit code (empty for a bare count).
+
     FoodShoppingLine:
       type: object
       additionalProperties: false
@@ -8690,6 +8756,7 @@ components:
         - aisle_name
         - qty
         - unit
+        - more
         - no_qty
         - sources
         - have
@@ -8721,6 +8788,11 @@ components:
           type: string
           nullable: true
           description: Unit code of `qty` (`g` for weighed totals); `null` is a bare count.
+        more:
+          type: array
+          items:
+            $ref: "#/components/schemas/FoodShoppingAmount"
+          description: Amounts in units that cannot be converted to the main one. The list has one row per product.
         no_qty:
           type: boolean
           description: True for rows without a number ("по вкусу").
@@ -9198,6 +9270,30 @@ components:
           type: number
           format: double
           description: Amount to add; negative takes away.
+
+    FoodShoppingRename:
+      type: object
+      additionalProperties: false
+      description: The new name of a shopping row.
+      required:
+        - name
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: Product name as typed.
+
+    FoodShoppingRenamed:
+      type: object
+      additionalProperties: false
+      description: The row after renaming.
+      required:
+        - product_key
+      properties:
+        product_key:
+          type: string
+          description: Product key of the row now.
 
     FoodShoppingOverridePut:
       type: object
@@ -11035,7 +11131,7 @@ components:
           description: Product of the computed row (`ing:<id>` or `name:<text>`) for `shop.set_qty` and `shop.hide`.
         hidden:
           type: boolean
-          description: Hide the computed row (`shop.hide` is always hidden).
+          description: Legacy flag, ignored; `shop.hide` takes the product off the list.
         pantry_id:
           type: string
           description: Row of "Дома" for `pantry.level`.

@@ -4,7 +4,7 @@
 .kb-hero-wrap {
   position: relative;
   /* Cancels the padding of .cv-shell__main; the strip adds the safe area. */
-  margin: calc(-10px - var(--safe-top)) -12px 0;
+  margin: calc(-10px - var(--safe-top)) calc(-1 * var(--page-side)) 0;
 }
 
 /* What gets the focus must not end up under the sticky row or the bars. */
@@ -386,7 +386,7 @@ html:root[data-theme="dark"] .kb-btn--white {
 
   .kb-hero-wrap {
     /* Cancels the padding of .cv-shell__main. */
-    margin: calc(-20px - var(--safe-top)) calc(-1 * clamp(16px, 3vw, 32px)) 0;
+    margin: calc(-20px - var(--safe-top)) calc(-1 * var(--page-side)) 0;
   }
 
   .kb-sheet {

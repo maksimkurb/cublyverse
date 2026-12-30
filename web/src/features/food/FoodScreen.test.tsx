@@ -452,7 +452,7 @@ describe("FoodScreen week", () => {
       params: { path: { id: "space-1", day: TODAY, slot: "dinner" } },
       body: { limit: 20 },
     });
-    expect(screen.getByLabelText("Поиск")).toBe(document.activeElement);
+    expect(screen.getByLabelText("Поиск рецептов")).toBe(document.activeElement);
     expect(screen.getByRole("button", { name: /Случайные/ })).toBeInTheDocument();
     await waitFor(() => expect(screen.getByText("Щи")).toBeInTheDocument());
     expect(screen.getByText(/есть капуста, срок до пт/)).toBeInTheDocument();
@@ -540,8 +540,8 @@ describe("FoodScreen week", () => {
     expect(screen.queryByRole("group", { name: "Раздел" })).not.toBeInTheDocument();
     expect(screen.queryByRole("group", { name: "Дни недели" })).not.toBeInTheDocument();
 
-    fireEvent.change(screen.getByLabelText("Поиск"), { target: { value: "щ" } });
-    fireEvent.change(screen.getByLabelText("Поиск"), { target: { value: "" } });
+    fireEvent.change(screen.getByLabelText("Поиск рецептов"), { target: { value: "щ" } });
+    fireEvent.change(screen.getByLabelText("Поиск рецептов"), { target: { value: "" } });
     fireEvent.click(await screen.findByRole("button", { name: "Открыть рецепт: Щи" }));
     expect(screen.queryByRole("heading", { name: "Заменить: ужин" })).not.toBeInTheDocument();
     expect(window.location.search).toBe(`?replace=${TODAY}.dinner&view=recipe-2`);
@@ -572,7 +572,7 @@ describe("FoodScreen week", () => {
     setSlotMock.mockReturnValue(castMutation(apply));
     renderScreen();
 
-    fireEvent.click(screen.getByRole("button", { name: /Перекус/ }));
+    fireEvent.click(screen.getByRole("button", { name: /перекус/i }));
     expect(await screen.findByRole("heading", { name: "Добавить: перекус" })).toBeInTheDocument();
     await waitFor(() => expect(screen.getByText("Щи")).toBeInTheDocument());
     expect(suggest).toHaveBeenCalledWith({
@@ -602,6 +602,14 @@ describe("FoodScreen week", () => {
     expect(screen.queryByRole("button", { name: /Воскресенье/ })).not.toBeInTheDocument();
   });
 
+  it("says the meal and the calories in the one caption of a dish row", () => {
+    planMock.mockReturnValue(castQuery(makePlan([makeEntry({ kcal: 519.6, protein: 24 })])));
+    renderScreen();
+
+    expect(screen.getByRole("button", { name: "Открыть рецепт: Ужин: Борщ" })).toHaveTextContent("Ужин · 520 ккал");
+    expect(screen.queryByText(/Б 24/)).not.toBeInTheDocument();
+  });
+
   it("shows the no-cooking caption on a day off with the snack button kept", async () => {
     prefsMock.mockReturnValue(
       castQuery({ ...makePrefs(), meals: { days: [[], [], [], [], [], [], []] } }),
@@ -610,7 +618,7 @@ describe("FoodScreen week", () => {
     renderScreen();
 
     expect(await screen.findByText("В этот день готовки нет")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Перекус/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /перекус/i })).toBeInTheDocument();
   });
 
   it("sends the selected write-off when cooking", async () => {
@@ -668,7 +676,7 @@ describe("FoodScreen week", () => {
     cookMock.mockReturnValue(castMutation(cooked));
     renderScreen();
 
-    expect(screen.getByText("Небезопасно для: Аня")).toBeInTheDocument();
+    expect(screen.getByText("Небезопасно для: Аня · Ужин")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Действия: Борщ" }));
     fireEvent.click(screen.getByRole("menuitem", { name: "Приготовили" }));
 

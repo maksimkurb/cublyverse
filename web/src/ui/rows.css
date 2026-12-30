@@ -101,9 +101,11 @@
   object-fit: cover;
 }
 
-/* Hairlines start under the name. Swipeable rows are wrapped in their own item. */
+/* Hairlines start under the name. A row in its own item (`.cv-swipe-row`, or
+ * `.kb-item` with a strip, comments or buttons beside the row) keeps its line. */
 .kb-row + .kb-row::before,
-.cv-swipe-row + .cv-swipe-row .kb-row::before {
+.cv-swipe-row + .cv-swipe-row .kb-row::before,
+.kb-item + .kb-item .kb-row::before {
   content: "";
   position: absolute;
   top: 0;

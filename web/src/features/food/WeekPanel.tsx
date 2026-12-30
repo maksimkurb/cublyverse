@@ -3,12 +3,12 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { FoodGenerationJob, FoodMeal, FoodPlanEntry, FoodPlanSummary } from "../../api/client";
 import { describeApiError } from "../../api/errors";
 import { useHost } from "../../host/HostContext";
-import { AddButton, Button, Menu, Notice, Segmented, Sheet, Skeleton, type MenuItem } from "../../ui/controls";
+import { AddButton, Button, Chips, EmptyState, Menu, Notice, Segmented, Sheet, Skeleton, type MenuItem } from "../../ui/controls";
 import { IconBack, IconCalendar, IconCheck, IconClose, IconDice, IconPlus, IconSwap, IconTrash, IconUtensils } from "../../ui/icons";
 import { HeroButton } from "../../ui/HeroHeader";
 import { useMedia, WIDE_QUERY } from "../../ui/media";
 import { DishArt } from "../../ui/kubi/Dish";
-import { FillPips, Kubi } from "../../ui/kubi/Kubi";
+import { FillRing, Kubi } from "../../ui/kubi/Kubi";
 import { kubiReact } from "../../ui/kubi/motion";
 import { isPhotoPlaceholder, Lightbox, Photo } from "../../ui/photo";
 import { pushToast } from "../../ui/toasts";
@@ -107,7 +107,16 @@ function RebuildSheet({
   onSubmit: () => void;
 }) {
   return (
-    <Sheet title="Пересобрать" onClose={onClose}>
+    <Sheet
+      title="Пересобрать"
+      onClose={onClose}
+      footer={
+        <Button variant="primary" big block loading={busy} onClick={onSubmit}>
+          <IconDice size={18} aria-hidden="true" />
+          {scope === "day" ? "Пересобрать день" : "Пересобрать неделю"}
+        </Button>
+      }
+    >
       <div className="food-rebuild">
         <div>
           <span className="cv-field__label">Что пересобрать</span>
@@ -123,24 +132,8 @@ function RebuildSheet({
         </div>
         <div>
           <span className="cv-field__label">С каким упором</span>
-          <div className="food-rebuild__chips" role="group" aria-label="С каким упором">
-            {REBUILD_BALANCES.map((option) => (
-              <Button
-                key={option.value}
-                size="s"
-                variant={balance === option.value ? "solid" : "outline"}
-                aria-pressed={balance === option.value}
-                onClick={() => onBalance(option.value)}
-              >
-                {option.label}
-              </Button>
-            ))}
-          </div>
+          <Chips label="С каким упором" wrap value={balance} options={REBUILD_BALANCES} onChange={onBalance} />
         </div>
-        <Button variant="primary" block loading={busy} onClick={onSubmit}>
-          <IconDice size={16} aria-hidden="true" />
-          {scope === "day" ? "Пересобрать день" : "Пересобрать неделю"}
-        </Button>
       </div>
     </Sheet>
   );
@@ -148,7 +141,7 @@ function RebuildSheet({
 
 /**
  * «Неделя»: one compact head row (week arrows with the day buttons between
- * them), dish tiles with photos, summary below the dishes and off-schedule
+ * them), dish rows with photos, summary below the dishes and off-schedule
  * entries. Away from the current week the header shows a «Сегодня» button to
  * jump back; «Пересобрать…» with the dice icon sits at
  * the bottom of the day opens the rebuild sheet. A tile tap
@@ -499,16 +492,25 @@ export function WeekPanel({
     return null;
   }
 
-  function tileSub(entry: FoodPlanEntry): string | null {
-    // A cooked dish carries a named check mark instead of a status line.
+  /** What is wrong or done with the dish, in words; null for a plain one. */
+  function tileState(entry: FoodPlanEntry): { text: string; alarm: boolean } | null {
+    // A cooked dish carries a named check mark instead of a word.
     const badge = entry.status === "cooked" ? null : statusBadge(entry);
     if (badge) {
-      return badge;
+      return { text: badge, alarm: false };
     }
     if (entry.unsafe_for.length > 0) {
-      return unsafeLabel(entry.unsafe_for.map((member) => member.display_name));
+      return { text: unsafeLabel(entry.unsafe_for.map((member) => member.display_name)), alarm: true };
     }
-    return entry.warning ?? null;
+    return entry.warning ? { text: entry.warning, alarm: true } : null;
+  }
+
+  /** The only caption of a dish row: state, meal, day and calories. */
+  function tileCaption(entry: FoodPlanEntry, showDay: boolean): string {
+    const kcal = entry.kcal === null || entry.kcal === undefined ? null : `${formatNum(Math.round(entry.kcal))} ккал`;
+    return [tileState(entry)?.text, mealLabel(entry.slot), showDay ? dayMonthLabel(entry.day) : null, kcal]
+      .filter(Boolean)
+      .join(" · ");
   }
 
   function menuItems(entry: FoodPlanEntry): MenuItem[] {
@@ -537,15 +539,6 @@ export function WeekPanel({
     return items;
   }
 
-  function nutritionLine(entry: FoodPlanEntry): string | null {
-    const parts: string[] = [];
-    if (entry.kcal !== null && entry.kcal !== undefined) parts.push(`${formatNum(Math.round(entry.kcal))} ккал`);
-    if (entry.protein !== null && entry.protein !== undefined) parts.push(`Б ${formatNum(Math.round(entry.protein))}`);
-    if (entry.fat !== null && entry.fat !== undefined) parts.push(`Ж ${formatNum(Math.round(entry.fat))}`);
-    if (entry.carbs !== null && entry.carbs !== undefined) parts.push(`У ${formatNum(Math.round(entry.carbs))}`);
-    return parts.length > 0 ? parts.join(" · ") : null;
-  }
-
   function openEntry(entry: FoodPlanEntry) {
     if (entry.recipe_id) {
       openRecipe(entry.recipe_id, entry.day, entry.slot);
@@ -558,35 +551,35 @@ export function WeekPanel({
     return entry.status === "planned" && entry.cook_mode !== "leftover" && entry.slot !== "snack" && entry.alternatives.length > 0;
   }
 
+  /** The round picture of a row; a press on a photo opens it full screen. */
+  function renderThumb(photo: string | null | undefined, title: string) {
+    const art = isPhotoPlaceholder(photo);
+    return (
+      <span className={art ? "kb-row__lead kb-row__lead--picture food-thumb food-thumb--art" : "kb-row__lead kb-row__lead--picture food-thumb"}>
+        {art ? <DishArt /> : <Photo url={photo} alt={title} onOpen={() => setZoom({ url: photo as string, title })} />}
+      </span>
+    );
+  }
+
   function renderTile(entry: FoodPlanEntry, meal: string, showDay: boolean) {
-    const sub = tileSub(entry);
-    const metaLeft = sub ?? `${mealLabel(entry.slot)}${showDay ? ` · ${dayMonthLabel(entry.day)}` : ""}`;
-    const nutrition = nutritionLine(entry);
     const title = `${meal}${showDay ? `, ${dayMonthLabel(entry.day)}` : ""}: ${entry.title}`;
     const showAlts = hasSwapCards(entry);
     const current = (next?: ReactNode) => (
-      <div className="food-tile">
-        <span className="food-tile__thumb">
-          {isPhotoPlaceholder(entry.photo) ? (
-            <DishArt />
-          ) : (
-            <Photo url={entry.photo} alt={entry.title} onOpen={() => setZoom({ url: entry.photo as string, title: entry.title })} />
-          )}
-        </span>
-        <button type="button" className="food-tile__body" aria-label={`Открыть рецепт: ${title}`} onClick={() => openEntry(entry)}>
-          <span className="food-tile__title">{entry.title}</span>
-          <span className="food-tile__sub">
-            <span className="food-tile__meta">{metaLeft}</span>
-            {nutrition !== null && <span className="food-tile__nut">{nutrition}</span>}
-          </span>
+      <div className="kb-row food-tile">
+        {renderThumb(entry.photo, entry.title)}
+        <button type="button" className="kb-row__main food-open" aria-label={`Открыть рецепт: ${title}`} onClick={() => openEntry(entry)}>
+          <span className="kb-row__title">{entry.title}</span>
+          <span className={tileState(entry)?.alarm ? "kb-row__sub kb-row__sub--wrap" : "kb-row__sub"}>{tileCaption(entry, showDay)}</span>
         </button>
-        {entry.status === "cooked" && (
-          <span className="food-tile__done" role="img" aria-label="Приготовлено">
-            <IconCheck size={20} />
-          </span>
-        )}
-        {next}
-        <Menu label={`Действия: ${entry.title}`} items={menuItems(entry)} />
+        <span className="food-tile__tail">
+          {entry.status === "cooked" && (
+            <span className="food-tile__done" role="img" aria-label="Приготовлено">
+              <IconCheck size={20} />
+            </span>
+          )}
+          {next}
+          <Menu label={`Действия: ${entry.title}`} items={menuItems(entry)} />
+        </span>
       </div>
     );
     if (!showAlts) {
@@ -602,36 +595,33 @@ export function WeekPanel({
         {(nextButton) => [
           current(nextButton(0)),
           ...entry.alternatives.map((alt, index) => (
-          <div key={alt.recipe_id} className="food-tile">
-            <span className="food-tile__thumb">
-              {isPhotoPlaceholder(alt.photo) ? (
-                <DishArt />
-              ) : (
-                <Photo url={alt.photo} alt={alt.title} onOpen={() => setZoom({ url: alt.photo as string, title: alt.title })} />
-              )}
-            </span>
-            <button
-              type="button"
-              className="food-tile__body"
-              aria-label={`Открыть вариант: ${alt.title}`}
-              onClick={() => openNested({ swap: slotParam({ day: entry.day, slot: entry.slot }), view: alt.recipe_id })}
-            >
-              <span className="food-tile__title">{alt.title}</span>
-              <span className="food-tile__sub">
-                Вариант
-                {alt.total_min !== null && alt.total_min !== undefined ? ` · ${alt.total_min} мин` : ""}
+            <div key={alt.recipe_id} className="kb-row food-tile">
+              {renderThumb(alt.photo, alt.title)}
+              <button
+                type="button"
+                className="kb-row__main food-open"
+                aria-label={`Открыть вариант: ${alt.title}`}
+                onClick={() => openNested({ swap: slotParam({ day: entry.day, slot: entry.slot }), view: alt.recipe_id })}
+              >
+                <span className="kb-row__title">{alt.title}</span>
+                <span className="kb-row__sub">
+                  Вариант
+                  {alt.total_min !== null && alt.total_min !== undefined ? ` · ${alt.total_min} мин` : ""}
+                </span>
+              </button>
+              <span className="food-tile__tail">
+                <button
+                  type="button"
+                  className="kb-link"
+                  disabled={swappingKey !== null || !online}
+                  aria-label={`Заменить на: ${alt.title}`}
+                  onClick={() => void handleSwap(entry, alt.recipe_id)}
+                >
+                  Выбрать
+                </button>
+                {nextButton(index + 1)}
               </span>
-            </button>
-            <Button
-              size="s"
-              disabled={swappingKey !== null || !online}
-              aria-label={`Заменить на: ${alt.title}`}
-              onClick={() => void handleSwap(entry, alt.recipe_id)}
-            >
-              Выбрать
-            </Button>
-            {nextButton(index + 1)}
-          </div>
+            </div>
           )),
         ]}
       </SwipeCards>
@@ -642,29 +632,29 @@ export function WeekPanel({
     const dayComments = slotComments.filter((comment) => comment.day === day && comment.slot === slot);
     if (!entry) {
       return (
-        <li key={`${day}|${slot}`} className="card food-slot food-slot--empty">
-          <div className="food-tile">
+        <li key={`${day}|${slot}`} className="kb-item">
+          <div className="kb-row food-tile">
+            <span className="kb-row__lead" />
             <button
               type="button"
-              className="food-tile__body"
+              className="kb-row__main food-open"
               aria-label={`Подобрать: ${mealLabel(slot)}${showDay ? `, ${dayMonthLabel(day)}` : ""}`}
               onClick={() => setReplacing({ day, slot })}
             >
-              <span className="food-tile__title">{mealLabel(slot)}</span>
-              <span className="food-tile__sub food-tile__pick">Выбрать блюдо</span>
+              <span className="kb-row__title">{mealLabel(slot)}</span>
+              <span className="kb-row__sub food-tile__pick">Выбрать блюдо</span>
             </button>
           </div>
         </li>
       );
     }
-    // With swap options the swiped slides are the cards, not the row.
     return (
-      <li key={`${day}|${slot}`} className={hasSwapCards(entry) ? "food-slot-swipe" : "card food-slot"}>
+      <li key={`${day}|${slot}`} className="kb-item">
         {renderTile(entry, mealLabel(slot), showDay)}
         {dayComments.length > 0 && (
           <ul className="food-slot__comments" aria-label="Комментарии к слоту">
             {dayComments.map((comment) => (
-              <li key={comment.id} className="food-comment food-comment--slot">
+              <li key={comment.id}>
                 <p className="food-comment__text">{comment.text}</p>
                 <p className="food-comment__meta">{comment.author.display_name || "Участник"}</p>
               </li>
@@ -713,10 +703,9 @@ export function WeekPanel({
   const pager = (
     <div className="food-week__top">
       {!weekIsCurrent && (
-        <Button
-          size="s"
-          variant="ghost"
-          className="food-week__today"
+        <button
+          type="button"
+          className="cv-iconbtn"
           title="Сегодня"
           onClick={() => {
             setWeek(null);
@@ -725,7 +714,7 @@ export function WeekPanel({
         >
           <IconCalendar size={20} aria-hidden="true" />
           <span className="cv-sr-only">Сегодня</span>
-        </Button>
+        </button>
       )}
       <div className="food-week__pager" role="group" aria-label={`Неделя: ${weekRangeLabel(shownWeek)}`}>
         <button
@@ -834,10 +823,17 @@ export function WeekPanel({
             {plan.isPending && <Skeleton rows={3} />}
             {plan.isError && (
               <Notice tone="error">
-                <span>Не удалось загрузить неделю: {describeApiError(plan.error)}</span>
-                <Button size="s" onClick={() => void plan.refetch()}>
-                  Повторить
-                </Button>
+                <span>
+                  Не удалось загрузить неделю: {describeApiError(plan.error)}{" "}
+                  <button type="button" className="kb-link" onClick={() => void plan.refetch()}>
+                    Повторить
+                  </button>
+                </span>
+              </Notice>
+            )}
+            {plan.isSuccess && !online && (
+              <Notice>
+                <span>Отметки слота без сети недоступны: нужна сеть.</span>
               </Notice>
             )}
             </>
@@ -846,20 +842,23 @@ export function WeekPanel({
       {plan.isSuccess && (
         <>
           <section aria-label={dayHeading(shownDay)}>
-            {!online && <p className="page__state">Отметки слота без сети недоступны: нужна сеть.</p>}
             {dayOff ? (
-              <p className="food-day__off">В этот день готовки нет</p>
+              <div className="food-week__off">
+                <EmptyState title="В этот день готовки нет">Блюдо или перекус можно добавить кнопками ниже.</EmptyState>
+              </div>
             ) : (
-              <ul className="card-list food-meals" aria-label="Приёмы пищи">
+              <ul className="kb-rows kb-rows--picture food-meals" aria-label="Приёмы пищи">
                 {meals.map((slot) => renderSlot(shownDay, slot, entryBySlot.get(`${shownDay}|${slot}`), false))}
                 {snackEntry && renderSlot(shownDay, "snack", snackEntry, false)}
               </ul>
             )}
-            <div className="cv-adds">
-              <AddButton onClick={() => setAdding(true)}>Добавить блюдо</AddButton>
+            <div className="cv-adds food-week__adds">
+              <AddButton aria-label="Добавить блюдо" onClick={() => setAdding(true)}>
+                Блюдо
+              </AddButton>
               {!snackEntry && (
                 <AddButton
-                  aria-label={`Перекус: ${dayMonthLabel(shownDay)}`}
+                  aria-label={`Добавить перекус: ${dayMonthLabel(shownDay)}`}
                   onClick={() => setReplacing({ day: shownDay, slot: "snack" })}
                 >
                   Перекус
@@ -886,17 +885,22 @@ export function WeekPanel({
           </div>
           {plan.data && entries.length > 0 && (
             <section aria-label="Баланс недели">
-              <ul className="kb-rows food-balance">
+              <ul className="kb-rows">
                 {balanceItems(plan.data.summary).map((item) => (
-                  <li key={item.label} className="food-balance__item">
-                    <span>{item.label}</span>
-                    {item.share ? (
-                      <FillPips have={item.value} total={plan.data.summary.total} label={item.label} />
-                    ) : (
-                      <b>
-                        {formatNum(item.value)} {plural(item.value, ["раз", "раза", "раз"])}
-                      </b>
-                    )}
+                  <li key={item.label} className="kb-row">
+                    <span className="kb-row__main">
+                      <span className="kb-row__title">{item.label}</span>
+                    </span>
+                    <span className="kb-row__value">
+                      {item.share ? (
+                        <>
+                          <FillRing fill={plan.data.summary.total > 0 ? item.value / plan.data.summary.total : 0} />
+                          {formatNum(item.value)} из {formatNum(plan.data.summary.total)}
+                        </>
+                      ) : (
+                        `${formatNum(item.value)} ${plural(item.value, ["раз", "раза", "раз"])}`
+                      )}
+                    </span>
                   </li>
                 ))}
               </ul>
@@ -905,8 +909,8 @@ export function WeekPanel({
 
           {offSchedule.length > 0 && (
             <section aria-label="Вне расписания">
-              <h2 className="page__subtitle">Вне расписания</h2>
-              <ul className="card-list" aria-label="Блюда вне расписания">
+              <h2 className="kb-group">Вне расписания</h2>
+              <ul className="kb-rows kb-rows--picture" aria-label="Блюда вне расписания">
                 {offSchedule.map((entry) => renderSlot(entry.day, entry.slot, entry, true))}
               </ul>
             </section>
@@ -934,21 +938,22 @@ export function WeekPanel({
             {[...new Set<FoodMeal>([...meals, "snack"])]
               .filter((slot) => (entryBySlot.get(`${shownDay}|${slot}`)?.status ?? "planned") === "planned")
               .map((slot) => (
-              <li key={slot}>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAdding(false);
-                    setReplacing({ day: shownDay, slot });
-                  }}
-                >
-                  <b>{mealLabel(slot)}</b>
-                  <span>
-                    {entryBySlot.has(`${shownDay}|${slot}`) ? `Заменит: ${entryBySlot.get(`${shownDay}|${slot}`)?.title}` : "Свободно"}
-                  </span>
-                </button>
-              </li>
-            ))}
+                <li key={slot} className="kb-row">
+                  <button
+                    type="button"
+                    className="kb-row__main"
+                    onClick={() => {
+                      setAdding(false);
+                      setReplacing({ day: shownDay, slot });
+                    }}
+                  >
+                    <span className="kb-row__title">{mealLabel(slot)}</span>
+                    <span className="kb-row__sub kb-row__sub--wrap">
+                      {entryBySlot.has(`${shownDay}|${slot}`) ? `Заменит: ${entryBySlot.get(`${shownDay}|${slot}`)?.title}` : "Свободно"}
+                    </span>
+                  </button>
+                </li>
+              ))}
           </ul>
         </Sheet>
       )}

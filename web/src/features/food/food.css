@@ -1,13 +1,6 @@
 /* Food tabs: hero header, white sheet, rows. Recipe and cook screens at the end. */
 
 /* Panels scroll with the page; the shell already leaves room for the bar. */
-.food-sheet .food-week,
-.food-sheet .food-catalog {
-  gap: 8px;
-  padding-bottom: 0;
-}
-
-.food-sheet > .food-catalog,
 .food-sheet > .food-shop,
 .food-sheet > .food-pantry {
   padding: var(--sheet-top) var(--sheet-side) 0;
@@ -20,66 +13,24 @@
 
 /* ---------- Week ---------- */
 
-.kb-strip .food-week__top {
-  gap: 2px;
+.food-week {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
 }
 
-.kb-strip .food-week__pager {
-  flex-wrap: nowrap;
-  gap: 0;
-  font-size: 24px;
+.food-week__top {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
 }
 
-.kb-strip .food-week__today.cv-btn {
-  width: 44px;
-  min-width: 44px;
-  height: 44px;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: inherit;
-  box-shadow: none;
-}
-
-.food-sheet .food-days {
-  gap: 4px;
-  margin: 0;
-}
-
-.food-sheet .food-day {
-  min-height: 52px;
-  border: 0;
-  border-radius: 14px;
-  background: var(--kb-fill);
-  color: var(--kb-ink);
-}
-
-.food-sheet .food-day__weekday,
-.food-sheet .food-day__num {
-  color: inherit;
-  font-family: var(--font-text);
-}
-
-.food-sheet .food-day__weekday {
-  font-size: 12px;
-}
-
-html:root .food-sheet .food-day .food-day__weekday {
-  color: inherit;
-}
-
-.food-sheet .food-day__dot {
-  background: currentcolor;
-}
-
-html:root .food-sheet .food-day[data-today="true"] {
-  background: var(--kb-bg);
-  box-shadow: inset 0 0 0 2px var(--kb-a);
-}
-
-html:root .food-sheet .food-day[aria-pressed="true"] {
-  background: var(--kb-ink);
-  color: var(--kb-bg);
+.food-week__pager {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  min-width: 0;
+  font-size: var(--fs-xl);
 }
 
 /* With photos the head is as tall as on the other tabs, also on a wide screen. */
@@ -102,174 +53,230 @@ html:root .food-sheet .food-day[aria-pressed="true"] {
   display: none;
 }
 
-/* Which meal is being changed: the replace screen has no tabs and no days. */
-.food-replace.kb-hero-wrap:not([hidden]) {
-  display: block;
+/* Generation progress: rendered only while generating (no idle strip);
+   the fixed height inside keeps poll updates from jittering the week. */
+.food-week__generation {
+  height: 26px;
+  overflow: hidden;
 }
 
-.food-replace__now {
+.food-genprogress {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--sp-1);
+}
+
+.food-genprogress__label {
+  overflow: hidden;
   margin: 0;
-  padding: 2px 20px 38px;
-  background: var(--kb-head);
-  color: var(--kb-ink);
-  font-size: 15px;
-  overflow-wrap: anywhere;
+  color: var(--kb-muted);
+  font-size: var(--fs-s);
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.food-replace__now span:nth-child(2) {
-  font-size: 17px;
-  font-weight: 600;
-}
-
-.food-replace .kb-sheet {
-  padding-top: 14px;
-}
-
-.food-replace .kb-sheet > .cv-notice {
-  margin: 8px 20px 0;
-}
-
-.food-addto li > button {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  width: 100%;
-  min-height: 56px;
-  padding: 8px 0;
-  border: 0;
-  background: none;
-  color: var(--kb-ink);
-  font-size: 17px;
-  text-align: left;
-}
-
-.food-addto li > button span {
-  color: var(--muted);
-  font-size: 14px;
-}
-
-.food-recipeview__note {
+.food-genprogress__track,
+.food-genprogress__fill {
   display: block;
-  margin-bottom: 4px;
-  font-weight: 700;
+  height: 6px;
+  overflow: hidden;
+  border-radius: var(--r-s);
+  background: var(--track);
 }
 
-.food-sheet .food-meals,
-.food-sheet .food-week section[aria-label="Вне расписания"] .card-list {
-  gap: 0;
+.food-genprogress__fill {
+  background: var(--accent);
+  /* Polls land every ~1.5 s: glide between stage values instead of snapping. */
+  transition: width 0.5s ease;
 }
 
-.food-sheet .food-meals > li,
-.food-sheet .food-week section[aria-label="Вне расписания"] .card-list > li {
-  border: 0;
-  border-radius: 0;
-  background: none;
-  box-shadow: none;
+.food-genprogress__fill--indeterminate {
+  width: 40%;
+  animation: food-genprogress-slide 1.2s ease-in-out infinite;
 }
 
-.food-sheet .food-meals > li + li {
-  border-top: 1px solid var(--kb-line);
+@keyframes food-genprogress-slide {
+  0% {
+    transform: translateX(-110%);
+  }
+  100% {
+    transform: translateX(280%);
+  }
 }
 
-/* The tile itself holds the padding, so the hover fills the whole row. */
-.food-sheet .food-slot {
-  gap: 0;
+@media (prefers-reduced-motion: reduce) {
+  .food-genprogress__fill--indeterminate {
+    width: 100%;
+    animation: none;
+    opacity: 0.6;
+  }
+}
+
+/* Day strip: one row of filled days; today is ringed, the chosen one dark. */
+.food-days {
+  display: flex;
+  gap: var(--sp-1);
+  width: 100%;
+  min-width: 0;
+}
+
+.food-day {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  min-width: 0;
+  min-height: var(--h-main);
   padding: 0;
+  border: 0;
+  border-radius: var(--r-m);
+  background: var(--kb-fill);
+  color: var(--kb-ink);
+  font-weight: 600;
+  cursor: pointer;
 }
 
-.food-sheet .food-tile {
-  position: relative;
-  box-sizing: border-box;
-  min-height: 72px;
-  padding: 10px 12px 10px 20px;
-  gap: 14px;
+.food-day__weekday {
+  font-size: var(--fs-xs);
 }
 
-/* A press anywhere on the row opens the dish; the controls lie above. */
-.food-sheet .food-tile__body::after {
+.food-day__num {
+  font-size: var(--fs-l);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+
+.food-day__dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentcolor;
+}
+
+.food-day[data-today="true"] {
+  background: var(--kb-bg);
+  box-shadow: inset 0 0 0 2px var(--kb-a);
+}
+
+.food-day[aria-pressed="true"] {
+  background: var(--kb-ink);
+  color: var(--kb-bg);
+}
+
+/* What is not a shared row keeps the gutter itself. */
+.food-week__off {
+  padding-inline: var(--sheet-side);
+}
+
+.food-week__adds {
+  margin: var(--sp-3) var(--sheet-side) var(--sp-1);
+}
+
+/* A press anywhere on a dish or recipe row opens it; a photo that zooms and
+   the controls at the end lie above. */
+.food-open::after {
   content: "";
   position: absolute;
   inset: 0;
 }
 
-.food-sheet .food-tile > :not(.food-tile__body, .food-tile__done) {
+.food-tile > .food-thumb:not(.food-thumb--art),
+.food-tile__tail {
   position: relative;
   z-index: 1;
 }
 
-.food-sheet .food-slot__comments {
+.food-thumb .cv-photo {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+}
+
+.food-thumb .cv-photo__open {
+  border-radius: 50%;
+}
+
+.food-tile__tail {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+}
+
+.food-tile__done {
+  display: flex;
+  color: var(--kb-at);
+}
+
+.food-tile__pick {
+  color: var(--kb-at);
+  font-weight: 600;
+}
+
+.food-slot__comments {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
   margin: 0;
-  padding: 0 20px 12px;
+  padding: 0 var(--sheet-side) var(--sp-2) calc(var(--sheet-side) + 62px); /* design-ok: under the name, past the 48px picture */
+  list-style: none;
+}
+
+.food-comment__text {
+  margin: 0;
+  font-size: var(--fs-s);
+  overflow-wrap: anywhere;
+}
+
+.food-comment__meta {
+  margin: 0;
+  color: var(--kb-muted);
+  font-size: var(--fs-xs);
+}
+
+/* A week slot and its ready-made options, swiped sideways. */
+.food-swipe {
+  min-width: 0;
+}
+
+.food-swipe__track {
+  position: relative;
+  display: flex;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+}
+
+.food-swipe__track::-webkit-scrollbar {
+  display: none;
+}
+
+/* Each slide is a whole row; its button names how many options follow. */
+.food-swipe__card {
+  flex: 0 0 100%;
+  min-width: 0;
+  scroll-snap-align: start;
 }
 
 .food-swipe__next {
   display: inline-flex;
   flex: none;
   align-items: center;
-  gap: 4px;
-  min-width: 44px;
-  min-height: 44px;
-  padding: 0 4px;
+  gap: var(--sp-1);
+  min-width: var(--h-control);
+  min-height: var(--h-control);
+  padding: 0 var(--sp-1);
   border: 0;
   background: none;
   color: var(--kb-at);
   font: inherit;
-  font-size: 14px;
+  font-size: var(--fs-s);
   font-weight: 600;
   white-space: nowrap;
   cursor: pointer;
-}
-
-.food-sheet .food-tile__thumb,
-.food-sheet .food-recipe__thumb {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 48px;
-  height: 48px;
-  align-self: center;
-  border-radius: 50%;
-}
-
-.food-sheet .food-tile__thumb .cv-photo,
-.food-sheet .food-recipe__thumb .cv-photo {
-  width: 48px;
-  height: 48px;
-  border-radius: 50%;
-}
-
-.food-tile__title {
-  font-size: 17px;
-  font-weight: 500;
-}
-
-.food-sheet .food-tile__sub {
-  flex-wrap: wrap;
-  justify-content: flex-start;
-  font-size: 14px;
-}
-
-.food-sheet .food-tile__meta {
-  overflow: visible;
-}
-
-.food-tile__done {
-  display: flex;
-  flex: none;
-  color: var(--kb-at);
-}
-
-.food-sheet .food-tile__pick {
-  color: var(--kb-at);
-  font-size: 15px;
-  font-weight: 600;
-}
-
-.food-week .cv-adds {
-  margin: 12px 20px 4px;
 }
 
 .food-balance__head button:disabled {
@@ -281,80 +288,139 @@ html:root .food-sheet .food-day[aria-pressed="true"] {
   font: inherit;
 }
 
-.food-balance__item {
+.food-rebuild {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 4px 12px;
-  min-height: 40px;
-  padding: 4px 20px;
-  font-size: 15px;
+  flex-direction: column;
+  gap: var(--sp-4);
 }
 
-.food-sheet .food-week .page__subtitle {
-  margin: 12px 20px 0;
+.food-rebuild .cv-field__label {
+  display: block;
+  margin-bottom: var(--sp-2);
+}
+
+/* Rows in a dialog: the dialog already has the gutter the rows bring. */
+.food-addto,
+.food-writeoff {
+  margin-inline: calc(-1 * var(--sheet-side));
+}
+
+.food-writeoff__controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-3);
+  padding: 0 var(--sheet-side) var(--sp-3);
+}
+
+.food-writeoff__controls > * {
+  flex: 1 1 130px;
+}
+
+/* ---------- Week: replacing a dish ---------- */
+
+/* Which meal is being changed: the replace screen has no tabs and no days. */
+.food-replace.kb-hero-wrap:not([hidden]) {
+  display: block;
+}
+
+.food-replace__now {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin: 0;
+  padding: var(--sp-1) var(--sheet-side) calc(var(--sp-6) + var(--sp-3));
+  background: var(--kb-head);
+  color: var(--kb-ink);
+  font-size: var(--fs-m);
+  overflow-wrap: anywhere;
+}
+
+.food-replace__now span:nth-child(2) {
+  font-size: var(--fs-l);
+  font-weight: 600;
+}
+
+.food-replace .kb-sheet {
+  padding-top: var(--sp-3);
+}
+
+.food-replace .kb-sheet > .cv-notice {
+  margin: var(--sp-2) var(--sheet-side) 0;
+}
+
+.food-recipeview__note {
+  display: block;
+  margin-bottom: 4px;
+  font-weight: 700;
 }
 
 /* ---------- Recipes ---------- */
 
-.food-sheet > .food-catalog .card-list {
+.food-catalog {
   display: flex;
   flex-direction: column;
-  gap: 0;
-  margin: 0 calc(-1 * var(--sheet-side));
+  min-width: 0;
 }
 
-.food-sheet > .food-catalog .card-list > li.food-recipe {
-  border: 0;
-  border-bottom: 1px solid var(--kb-line);
-  border-radius: 0;
-  background: none;
-  box-shadow: none;
+.food-catalog__search,
+.food-catalog__note {
+  margin: 0;
+  padding: var(--sp-2) var(--sheet-side) 0;
 }
 
-.food-sheet > .food-catalog .food-recipe__main {
-  flex-direction: row;
+.food-filters {
+  padding: var(--sp-2) var(--sheet-side);
+  scroll-padding-inline: var(--sheet-side);
+}
+
+/* Choose mode: «Выбрать» and «впрок» on their own line under the dish. */
+.food-choose-actions {
+  display: flex;
   align-items: center;
-  gap: 14px;
-  padding: 8px 20px;
-}
-
-.food-sheet > .food-catalog .food-recipe__title {
-  font-size: 17px;
-  font-weight: 500;
-}
-
-.food-sheet > .food-catalog .food-recipe__meta,
-.food-sheet > .food-catalog .food-recipe__rating {
-  font-family: var(--font-text);
-  font-size: 14px;
-}
-
-/* The name takes the whole width, the buttons stand under it. */
-.food-sheet > .food-catalog .food-recipe--choose {
-  flex-direction: column;
-  align-items: stretch;
-  gap: 0;
-  padding: 0 0 10px;
-}
-
-.food-sheet > .food-catalog .food-recipe--choose > .food-recipe__main {
-  flex: none;
-  width: 100%;
-}
-
-.food-recipe--choose .food-choose-actions {
-  justify-content: space-between;
-  padding: 0 20px;
+  gap: var(--sp-2);
+  padding: 0 var(--sheet-side) var(--sp-2);
 }
 
 .food-choose-ahead {
-  align-items: center;
-  gap: 8px;
+  flex: 1;
 }
 
-.food-choose-ahead .cv-btn,
+.food-choose-ahead__label {
+  color: var(--kb-muted);
+  font-size: var(--fs-s);
+}
+
+.food-import__label {
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+
+.food-recipe__warn {
+  color: var(--danger);
+}
+
+.food-import__steps {
+  display: grid;
+  gap: var(--sp-1);
+  margin: 0;
+  padding: 0;
+  font-size: var(--fs-s);
+  list-style: none;
+}
+
+.food-import__steps .is-done {
+  color: var(--kb-muted);
+}
+
+.food-import__steps .is-current {
+  font-weight: 600;
+}
+
+.food-import__steps .is-failed {
+  color: var(--danger);
+  font-weight: 600;
+}
+
 .food-recipeview .food-dock--choose > .cv-btn.food-dock__ahead {
   width: auto;
   min-width: 48px;
@@ -365,41 +431,6 @@ html:root .food-sheet .food-day[aria-pressed="true"] {
 .food-nested {
   min-width: 0;
   outline: none;
-}
-
-@media (min-width: 860px) {
-  /* A mouse cannot swipe the row: every filter is in sight. */
-  .food-filters {
-    flex-wrap: wrap;
-    -webkit-mask-image: none;
-    mask-image: none;
-  }
-}
-
-.food-choose-ahead__label {
-  margin-right: 6px;
-  color: var(--muted);
-  font-size: 13px;
-}
-
-/* The count stands on its own line under the squares in the narrow column. */
-.food-recipe__main .kb-pips {
-  flex: none;
-  flex-direction: column-reverse;
-  align-items: flex-end;
-  gap: 4px;
-  max-width: 84px;
-  font-size: 13px;
-}
-
-.food-recipe__main .kb-pips__row {
-  flex-wrap: wrap;
-  justify-content: flex-end;
-}
-
-.food-recipe__main .kb-pips__pip {
-  width: 8px;
-  height: 8px;
 }
 
 /* ---------- Recipe ---------- */

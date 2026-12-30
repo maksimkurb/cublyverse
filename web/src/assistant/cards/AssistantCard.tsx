@@ -1,7 +1,7 @@
 // The shared anatomy of every ready card of the assistant chat: a header band
 // (icon, title, subtitle), a body of rows with optional section bands, and a
 // footer bar of at most two equal buttons in one row. All styles live under
-// `.cv-card*` in styles.css and use the app tokens.
+// `.cv-card*` in cards.css and use the app tokens.
 //
 // Every card says what it is (`state`, DESIGN_CODE §6): a question waiting for
 // an answer, a done result, or read data. The title is worded to match.
@@ -11,6 +11,8 @@ import { useEffect, useRef, useState, type ComponentType, type ReactNode, type S
 import { Button } from "../../ui/controls";
 import { IconCheck, IconClose } from "../../ui/icons";
 import { IconQuestion, IconUndo } from "./stateIcons";
+
+import "./cards.css";
 
 type IconComponent = ComponentType<SVGProps<SVGSVGElement> & { size?: number }>;
 
@@ -71,16 +73,17 @@ function useTitleAnnouncement(title: string): string {
 export function AssistantCard(props: AssistantCardProps) {
   const { title, subtitle, actions = [], children, className } = props;
   const buttons = actions.slice(0, 2);
-  const Icon = props.state === "info" ? props.icon : props.state === "ask" ? IconQuestion : DONE_ICONS[props.mark ?? "check"];
+  const mark = props.state === "done" ? (props.mark ?? "check") : undefined;
+  const Icon = props.state === "info" ? props.icon : props.state === "ask" ? IconQuestion : DONE_ICONS[mark ?? "check"];
   const announcement = useTitleAnnouncement(title);
   return (
-    <section className={className ? `cv-card ${className}` : "cv-card"} aria-label={title} data-state={props.state}>
+    <section className={className ? `cv-card ${className}` : "cv-card"} aria-label={title} data-state={props.state} data-mark={mark}>
       <span className="cv-sr-only" aria-live="polite">
         {announcement}
       </span>
       <header className="cv-card__head">
         <span className="cv-card__icon" aria-hidden="true">
-          <Icon size={20} />
+          <Icon size={18} />
         </span>
         <span className="cv-card__heading">
           <span className="cv-card__title">{title}</span>
@@ -93,7 +96,6 @@ export function AssistantCard(props: AssistantCardProps) {
           {buttons.map((action, index) => (
             <Button
               key={action.label}
-              size="s"
               variant={action.variant ?? (index === 0 ? "primary" : "outline")}
               loading={action.loading}
               disabled={action.disabled}
@@ -216,7 +218,7 @@ export type PillTone = "ok" | "warn" | "danger" | "accent" | "muted";
 const PILL_CLASS: Record<PillTone, string> = {
   ok: "badge badge--ok",
   warn: "badge badge--low",
-  danger: "badge cv-card__pill--danger",
+  danger: "badge badge--danger",
   accent: "badge badge--high",
   muted: "badge",
 };
@@ -233,7 +235,7 @@ function safeImage(url: string): string {
 }
 
 /**
- * Leading visual of a row: a 44 px rounded product photo when the item has
+ * Leading visual of a row: a 48 px round product photo when the item has
  * one (and it loads), else a colour circle, else nothing.
  */
 export function CardThumb({ imageUrl, colorHex }: { imageUrl?: string; colorHex?: string }) {

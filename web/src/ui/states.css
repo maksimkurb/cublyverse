@@ -20,6 +20,11 @@
   align-items: center;
 }
 
+/* A link inside the text keeps its tap height without pushing the lines apart. */
+.cv-notice .kb-link {
+  margin-block: -12px;
+}
+
 .cv-notice--error {
   border-style: solid;
   border-color: var(--danger);

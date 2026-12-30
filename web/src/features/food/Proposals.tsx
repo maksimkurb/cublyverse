@@ -14,13 +14,13 @@
 import { useEffect, useMemo, useState } from "react";
 import { useQueries } from "@tanstack/react-query";
 
-import { AssistantCard, type CardAction, type CardState } from "../../assistant/cards/AssistantCard";
+import { AssistantCard, CardRow, type CardAction, type CardState } from "../../assistant/cards/AssistantCard";
 import { CardBoundary } from "../../assistant/cards/CardBoundary";
 import { useOptionalUser } from "../../auth/AuthProvider";
 import { api, type FoodProposal, type FoodProposalOp } from "../../api/client";
 import { describeApiError } from "../../api/errors";
 import { useHost } from "../../host/HostContext";
-import { Button, Checkbox, Notice } from "../../ui/controls";
+import { Checkbox, Notice, Skeleton } from "../../ui/controls";
 import { plural } from "../../ui/plural";
 import {
   asFoodConflict,
@@ -34,6 +34,10 @@ import {
 } from "./data";
 import { personalOps, proposalView, proposalWords, undoneTitle, type ProposalView } from "./proposalTitles";
 import { describeProposalOp, useVoiceOnline, voiceErrorText } from "./voice";
+import { formatQtyTimes } from "./week";
+
+import "../../ui/rows.css";
+import "./proposals.css";
 
 /** Recipe titles of every dish a proposal touches, for the «было → стало» lines. */
 export function useProposalRecipeTitles(spaceId: string, ops: FoodProposalOp[]): Record<string, string> {
@@ -86,41 +90,6 @@ function sourceLabel(source: string): string {
   return source === "mcp" ? "агент" : "голосом";
 }
 
-/** One op as a «было → стало» line; a failed op of the last apply is marked. */
-function OpLine({ op, titles, failed }: { op: FoodProposalOp; titles: Record<string, string>; failed: boolean }) {
-  return (
-    <li className="food-proposal__op">
-      <span>{describeProposalOp(op, titles)}</span>
-      {failed && <span className="food-proposal__opfail"> — здесь ошибка</span>}
-    </li>
-  );
-}
-
-type OpLineGroup =
-  | { kind: "single"; op: FoodProposalOp; index: number }
-  | { kind: "shop"; names: string[]; indexes: number[] };
-
-/** Groups consecutive shop.add ops into one «Купить:» line of badges; every
- * other op keeps its own line. */
-function groupProposalOps(ops: ReadonlyArray<FoodProposalOp>): OpLineGroup[] {
-  const out: OpLineGroup[] = [];
-  ops.forEach((op, index) => {
-    const last = out[out.length - 1];
-    if (op.op === "shop.add") {
-      const name = op.name ?? "позиция";
-      if (last && last.kind === "shop") {
-        last.names.push(name);
-        last.indexes.push(index);
-        return;
-      }
-      out.push({ kind: "shop", names: [name], indexes: [index] });
-      return;
-    }
-    out.push({ kind: "single", op, index });
-  });
-  return out;
-}
-
 export interface ProposalCardProps {
   spaceId: string;
   proposal: FoodProposal;
@@ -142,7 +111,7 @@ function newestProposal(first: FoodProposal, ...rest: (FoodProposal | null | und
   return rest.reduce<FoodProposal>((best, next) => (next?.id === best.id && time(next) >= time(best) ? next : best), first);
 }
 
-/** Lines of the changes, the failed step of the last apply marked. */
+/** One row per change, the failed step of the last apply marked. */
 function ProposalOps({
   ops,
   titles,
@@ -155,25 +124,27 @@ function ProposalOps({
   if (ops.length === 0) {
     return null;
   }
+  // In a list of one kind the card's title already says «в покупки».
+  const mixed = ops.some((op) => op.op !== "shop.add");
   return (
     <ul className="food-proposal__ops" aria-label="Было — стало">
-      {groupProposalOps(ops).map((line, index) =>
-        line.kind === "shop" ? (
-          <li key={index} className="food-proposal__op food-proposal__op--shop">
-            <span className="food-proposal__oplabel">Купить:</span>
-            {line.names.map((name, badge) => (
-              <span key={badge} className="food-step__qty">
-                {name}
-              </span>
-            ))}
-            {line.indexes.some((opIndex) => opIndex === failedIndex) && (
-              <span className="food-proposal__opfail"> — здесь ошибка</span>
+      {ops.map((op, index) => {
+        const extra = failedIndex === index ? <span className="food-proposal__opfail">— здесь ошибка</span> : null;
+        return (
+          <li key={index}>
+            {op.op === "shop.add" ? (
+              <CardRow
+                title={op.name ?? "позиция"}
+                subtitle={mixed ? "Купить" : undefined}
+                qty={op.qty === null || op.qty === undefined ? undefined : formatQtyTimes(op.qty, op.unit ?? null)}
+                extra={extra}
+              />
+            ) : (
+              <CardRow title={describeProposalOp(op, titles)} extra={extra} />
             )}
           </li>
-        ) : (
-          <OpLine key={index} op={line.op} titles={titles} failed={failedIndex === line.index} />
-        ),
-      )}
+        );
+      })}
     </ul>
   );
 }
@@ -313,7 +284,7 @@ function ProposalCardBody({ spaceId, proposal: given, currentUserId }: ProposalC
           // The transcript is context, not the point: collapsed by default,
           // unfolded on demand, styled like the speaker's own message.
           <details className="food-proposal__transcript">
-            <summary className="food-proposal__transcript-summary">Расшифровка</summary>
+            <summary>Расшифровка</summary>
             <div className="food-proposal__said">
               <span className="food-proposal__avatar" aria-hidden="true">
                 {(proposal.author_name || "У").trim().charAt(0).toUpperCase()}
@@ -327,31 +298,33 @@ function ProposalCardBody({ spaceId, proposal: given, currentUserId }: ProposalC
 
         {waiting && proposal.memories.length > 0 && (
           <fieldset className="food-proposal__memories">
-            <legend className="cv-field__label">Запомню</legend>
+            <legend className="cv-card__band">Запомню</legend>
             {proposal.memories.map((memory, index) => (
-              <label key={index} className="food-check">
+              <label key={index} className="cv-card__row">
                 <Checkbox
                   checked={!skipped.includes(index)}
                   onCheckedChange={(keep) => toggleMemory(index, keep)}
                   aria-label={`Запомнить: ${memory.text}`}
                 />
-                <span>{memory.text}</span>
+                <span className="cv-card__rowtitle">{memory.text}</span>
               </label>
             ))}
           </fieldset>
         )}
 
         {view === "undone" && skippedRows.length > 0 && (
-          <p className="page__state">
+          <p className="cv-card__note">
             {plural(skippedRows.length, "Эту строку уже меняли после", "Эти строки уже меняли после", "Эти строки уже меняли после")}
             : {skippedRows.join(", ")}
           </p>
         )}
-        {view === "undone" && proposal.can_undo && <p className="page__state">Заметки и оценка пока сохранены.</p>}
+        {view === "undone" && proposal.can_undo && <p className="cv-card__note">Заметки и оценка пока сохранены.</p>}
         {view === "personal" && proposal.status === "applied" && proposal.can_undo && (
-          <button type="button" className="kb-link" disabled={busy || !online} onClick={undoAction.onClick}>
-            Вернуть изменения
-          </button>
+          <div className="cv-card__note">
+            <button type="button" className="kb-link" disabled={busy || !online} onClick={undoAction.onClick}>
+              Вернуть изменения
+            </button>
+          </div>
         )}
 
         {reason && (
@@ -364,7 +337,7 @@ function ProposalCardBody({ spaceId, proposal: given, currentUserId }: ProposalC
             <span>{failed.text}</span>
           </Notice>
         )}
-        {!online && actions.length > 0 && <p className="page__state">Нужна сеть: без неё не ответить.</p>}
+        {!online && actions.length > 0 && <p className="cv-card__note">Нужна сеть: без неё не ответить.</p>}
       </div>
     </AssistantCard>
   );
@@ -402,19 +375,15 @@ export function ProposalsSection({ workspaceId }: { workspaceId: string }) {
   }, [items, workspaceId]);
 
   if (items.length === 0 && proposals.isPending) {
-    return (
-      <p className="page__state" role="status">
-        Загружаю предложения…
-      </p>
-    );
+    return <Skeleton rows={1} />;
   }
   if (items.length === 0 && proposals.isError) {
     return (
       <Notice tone="error" title="Предложения">
         <span>Не удалось загрузить предложения: {describeApiError(proposals.error)}</span>
-        <Button size="s" onClick={() => void proposals.refetch()}>
+        <button type="button" className="kb-link" onClick={() => void proposals.refetch()}>
           Повторить
-        </Button>
+        </button>
       </Notice>
     );
   }
@@ -422,9 +391,9 @@ export function ProposalsSection({ workspaceId }: { workspaceId: string }) {
     return null;
   }
   return (
-    <section aria-label="Предложения">
-      <h2 className="page__subtitle">{pending.length > 0 ? `Предложения (${pending.length})` : "Предложения"}</h2>
-      <ul className="card-list" aria-label="Список предложений">
+    <section className="food-proposals" aria-label="Предложения">
+      <h2 className="kb-group">{pending.length > 0 ? `Предложения (${pending.length})` : "Предложения"}</h2>
+      <ul className="food-proposals__list" aria-label="Список предложений">
         {items.map((proposal) => (
           <li key={proposal.id}>
             <ProposalCard spaceId={workspaceId} proposal={proposal} currentUserId={currentUserId} />

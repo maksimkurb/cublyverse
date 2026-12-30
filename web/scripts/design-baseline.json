@@ -1,19 +1,19 @@
 {
-  "assistant/cards/AssistantCard.tsx D7": 1,
+  "assistant/cards/AssistantCard.tsx D7": 0,
 
-  "assistant/cards/broken.css D1": 1,
+  "assistant/cards/broken.css D1": 0,
 
-  "assistant/cards/broken.css D2": 1,
+  "assistant/cards/broken.css D2": 0,
 
-  "assistant/cards/broken.css D3": 1,
+  "assistant/cards/broken.css D3": 0,
 
-  "assistant/chat.css D1": 5,
+  "assistant/chat.css D1": 0,
 
-  "assistant/chat.css D2": 1,
+  "assistant/chat.css D2": 0,
 
-  "assistant/chat.css D3": 1,
+  "assistant/chat.css D3": 0,
 
-  "assistant/chat.css D5": 6,
+  "assistant/chat.css D5": 0,
 
   "features/craft/AddStockDialog.tsx D7": 0,
 
@@ -57,7 +57,7 @@
 
   "features/food/PantryPanel.tsx D7": 9,
 
-  "features/food/Proposals.tsx D7": 3,
+  "features/food/Proposals.tsx D7": 0,
 
   "features/food/ReceiptScanner.tsx D7": 5,
 
@@ -67,7 +67,7 @@
 
   "features/food/ShoppingPanel.tsx D7": 5,
 
-  "features/food/VoiceSheet.tsx D7": 3,
+  "features/food/VoiceSheet.tsx D7": 0,
 
   "features/food/WeekDialogs.tsx D7": 0,
 
@@ -149,9 +149,9 @@
 
   "profile/profile.css D5": 0,
 
-  "styles.css D2": 42,
+  "styles.css D2": 22,
 
-  "styles.css D3": 75,
+  "styles.css D3": 50,
 
   "ui/AppShell.css D2": 3,
 

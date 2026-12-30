@@ -14,8 +14,8 @@ import type { Room, RemoteTrack } from "livekit-client";
 
 import { describeApiError } from "../../api/errors";
 import { useHost } from "../../host/HostContext";
-import { Button, Checkbox, Notice, Sheet } from "../../ui/controls";
-import { IconMic } from "../../ui/icons";
+import { Button, Checkbox, Notice, Sheet, Stepper } from "../../ui/controls";
+import { IconClose, IconMic } from "../../ui/icons";
 import { playVoiceTone } from "./feedback";
 import {
   liveKitErrorText,
@@ -44,6 +44,8 @@ import { formatQtyTimes } from "./week";
 import type { FoodProposal, FoodProposalOp } from "../../api/client";
 import { AssistantSheet } from "../../assistant/AssistantSheet";
 import { newThreadId } from "../../assistant/agent";
+
+import "./voice.css";
 
 /** Human label for an agent tool step; unknown tools stay unnamed jargon-free. */
 const TOOL_STEP_LABELS: Record<string, string> = {
@@ -204,7 +206,6 @@ function EditableProposalCard({
       state="ask"
       title={words.ask}
       subtitle={words.count ?? undefined}
-      className="food-voice__card"
       actions={[
         {
           label: words.verb,
@@ -221,54 +222,44 @@ function EditableProposalCard({
           <ul className="food-proposal__ops" aria-label="Изменения">
             {visibleRows.map((row) => {
               const { op, index } = row;
-              const label = op.name ?? op.product_key ?? describeProposalOp(op, titles);
-              if (EDITABLE_QTY_OPS.has(op.op)) {
-                return (
-                  <li key={index} className="food-voice__card-row">
+              const editable = EDITABLE_QTY_OPS.has(op.op);
+              const label = editable
+                ? (op.name ?? op.product_key ?? describeProposalOp(op, titles))
+                : describeProposalOp(op, titles);
+              return (
+                <li key={index}>
+                  <div className="cv-card__row">
                     <Checkbox
                       checked={row.selected}
                       onCheckedChange={(checked) => patchRow(index, { selected: checked })}
                       aria-label={`Выбрать: ${label}`}
                     />
-                    <span className="food-voice__card-name">{op.name ?? op.product_key ?? "позиция"}</span>
-                    <span className="food-voice__stepper">
-                      <button
-                        type="button"
-                        className="food-voice__step"
-                        aria-label={`Уменьшить: ${label}`}
-                        onClick={() => changeQty(index, -1)}
-                      >
-                        −
-                      </button>
-                      <span className="food-step__qty">{op.qty === null || op.qty === undefined ? "—" : formatQtyTimes(op.qty, op.unit ?? null)}</span>
-                      <button
-                        type="button"
-                        className="food-voice__step"
-                        aria-label={`Увеличить: ${label}`}
-                        onClick={() => changeQty(index, 1)}
-                      >
-                        +
-                      </button>
+                    <span className="cv-card__text">
+                      <span className="cv-card__rowtitle">{editable ? (op.name ?? op.product_key ?? "позиция") : label}</span>
                     </span>
-                    <button
-                      type="button"
-                      className="food-voice__remove"
-                      aria-label={`Убрать: ${label}`}
-                      onClick={() => patchRow(index, { removed: true })}
-                    >
-                      ×
-                    </button>
-                  </li>
-                );
-              }
-              return (
-                <li key={index} className="food-voice__card-row">
-                  <Checkbox
-                    checked={row.selected}
-                    onCheckedChange={(checked) => patchRow(index, { selected: checked })}
-                    aria-label={`Выбрать: ${describeProposalOp(op, titles)}`}
-                  />
-                  <span>{describeProposalOp(op, titles)}</span>
+                    {editable && (
+                      <button
+                        type="button"
+                        className="cv-iconbtn"
+                        aria-label={`Убрать: ${label}`}
+                        onClick={() => patchRow(index, { removed: true })}
+                      >
+                        <IconClose aria-hidden="true" />
+                      </button>
+                    )}
+                  </div>
+                  {editable && (
+                    <div className="food-voice__qty">
+                      <Stepper
+                        label={`Количество: ${label}`}
+                        hideLabel
+                        value={op.qty === null || op.qty === undefined ? "—" : formatQtyTimes(op.qty, op.unit ?? null)}
+                        onStep={(direction) => changeQty(index, direction)}
+                        decrementLabel={`Уменьшить: ${label}`}
+                        incrementLabel={`Увеличить: ${label}`}
+                      />
+                    </div>
+                  )}
                 </li>
               );
             })}
@@ -277,15 +268,15 @@ function EditableProposalCard({
 
         {proposal.memories.length > 0 && (
           <fieldset className="food-proposal__memories">
-            <legend className="cv-field__label">Запомню</legend>
+            <legend className="cv-card__band">Запомню</legend>
             {proposal.memories.map((memory, index) => (
-              <label key={index} className="food-check">
+              <label key={index} className="cv-card__row">
                 <Checkbox
                   checked={keptMemories[index] ?? true}
                   onCheckedChange={(keep) => setKeptMemories((prev) => prev.map((v, i) => (i === index ? keep : v)))}
                   aria-label={`Запомнить: ${memory.text}`}
                 />
-                <span>{memory.text}</span>
+                <span className="cv-card__rowtitle">{memory.text}</span>
               </label>
             ))}
           </fieldset>
@@ -1042,7 +1033,7 @@ export function VoiceSheet({
         {audioBlocked && phase === "connected" && (
           <Notice tone="info" title="Звук браузера">
             <span>Браузер заблокировал воспроизведение ответа. Нажмите, чтобы включить звук.</span>
-            <Button size="s" onClick={() => void unlockAudio()}>
+            <Button onClick={() => void unlockAudio()}>
               Включить звук
             </Button>
           </Notice>
@@ -1153,7 +1144,7 @@ export function VoiceSheet({
             </button>
           </div>
         )}
-        {!online && phase !== "connected" && <p className="page__state">Нужна сеть.</p>}
+        {!online && phase !== "connected" && <p className="food-voice__timer">Нужна сеть.</p>}
       </div>
     </Sheet>
   );
@@ -1220,8 +1211,6 @@ export function VoiceMic({ workspaceId, screen, week, variant = "inline", hidden
         </button>
       ) : (
         <Button
-          size="s"
-          variant="ghost"
           disabled={!online}
           title={online ? "Голосовой ввод" : "Нужна сеть"}
           aria-label={online ? "Голосовой ввод" : "Голосовой ввод (нужна сеть)"}

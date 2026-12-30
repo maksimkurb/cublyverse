@@ -154,6 +154,7 @@ func (r *Runner) RunPovarenok(ctx context.Context, cfg PovarenokConfig) (*Report
 	if err := q.FoodFinishImportRun(ctx, db.FoodFinishImportRunParams{Source: SourcePovarenok, StartedAt: startedAt, Cursor: mustJSON(rep.Cursor), Stats: mustJSON(rep.Stats)}); err != nil {
 		return nil, fmt.Errorf("finish import run: %w", err)
 	}
+	recomputeRecipeCounts(ctx, q, log)
 	rep.Elapsed = time.Since(began)
 	log.Info("food import: done", "duration", rep.Elapsed.Round(time.Millisecond), "rows", total,
 		"inserted", rep.Stats.Inserted, "updated", rep.Stats.Updated, "unchanged", rep.Stats.Unchanged,

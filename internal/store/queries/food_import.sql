@@ -260,3 +260,21 @@ WHERE r.id = u.id AND r.canonical_id IS DISTINCT FROM u.canonical;
 -- name: FoodSourceEnabled :one
 -- Whether the source takes part in the duplicate election.
 SELECT enabled FROM food_sources WHERE code = $1;
+
+-- name: FoodRecomputeIngredientRecipeCounts :execrows
+-- Restores food_ingredients.recipe_count, the number of distinct visible main
+-- catalogue recipes per ingredient; only rows whose value changed are written.
+UPDATE food_ingredients i SET recipe_count = c.n
+FROM (
+    SELECT ing.id, coalesce(used.n, 0)::integer AS n
+    FROM food_ingredients ing
+    LEFT JOIN (
+        SELECT ri.ingredient_id, count(DISTINCT ri.recipe_id) AS n
+        FROM food_recipe_ingredients ri
+        JOIN food_recipes r ON r.id = ri.recipe_id
+        WHERE r.workspace_id IS NULL AND r.canonical_id IS NULL AND r.hidden_at IS NULL
+          AND ri.ingredient_id IS NOT NULL
+        GROUP BY ri.ingredient_id
+    ) used ON used.ingredient_id = ing.id
+) c
+WHERE i.id = c.id AND i.recipe_count <> c.n;

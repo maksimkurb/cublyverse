@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -53,7 +54,11 @@ func SetSourceEnabled(ctx context.Context, st *store.Store, lockClass int32, cod
 		}
 		return electStored(ctx, q)
 	})
-	return changed, err
+	if err != nil {
+		return changed, err
+	}
+	recomputeRecipeCounts(ctx, st.Queries(), slog.Default())
+	return changed, nil
 }
 
 // electStored re-elects the main versions over the stored catalogue rows,

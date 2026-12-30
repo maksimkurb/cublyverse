@@ -265,6 +265,7 @@ type FoodIngredient struct {
 	UnitGrams        []byte      `json:"unit_grams"`
 	SuggestQty       *float64    `json:"suggest_qty"`
 	SuggestUnit      *string     `json:"suggest_unit"`
+	RecipeCount      int32       `json:"recipe_count"`
 }
 
 type FoodIngredientUnmatched struct {

@@ -239,3 +239,49 @@ func TestSearchIngredientsSuggestDefaults(t *testing.T) {
 		t.Errorf("Перец чили default = %+v, want no suggestion", ref)
 	}
 }
+
+// TestSearchIngredientsRanksByRecipeCount pins the suggestion order: an exact
+// name, then every word-prefix match by the number of recipes, then typos by
+// similarity.
+func TestSearchIngredientsRanksByRecipeCount(t *testing.T) {
+	f := ingredientsFixture(t)
+	f.exec(t, `INSERT INTO food_ingredients (name, synonyms, aisle, status, recipe_count) VALUES
+		('Салака', '{}', 'other', 'approved', 23),
+		('Листья салата', '{}', 'produce', 'approved', 3300),
+		('Романо', '{салат романо}', 'produce', 'approved', 100),
+		('Сало', '{}', 'other', 'approved', 500),
+		('Соль', '{}', 'other', 'approved', 9000),
+		('Сольва', '{}', 'other', 'approved', 9999),
+		('Помидор', '{помидоры,томат}', 'produce', 'approved', 10),
+		('Повидло', '{}', 'other', 'approved', 8000),
+		('Молочай', '{}', 'other', 'approved', 700),
+		('Черемша', '{молодая черемша}', 'produce', 'approved', 7000)`)
+	ctx := context.Background()
+	search := func(q string) []string {
+		refs, err := f.svc.SearchIngredients(ctx, f.owner, f.space, q, 20)
+		if err != nil {
+			t.Fatalf("SearchIngredients(%q): %v", q, err)
+		}
+		return names(refs)
+	}
+
+	// Any word of the name counts; a longer synonym goes after the names.
+	got := search("сала")
+	if want := []string{"Листья салата", "Салака", "Романо"}; len(got) < 3 || !slices.Equal(got[:3], want) {
+		t.Errorf("SearchIngredients(сала) = %v, want %v first", got, want)
+	}
+	if got := search("мол"); len(got) < 2 || slices.Index(got, "Черемша") < slices.Index(got, "Молочай") {
+		t.Errorf("SearchIngredients(мол) = %v, want Молочай before Черемша", got)
+	}
+	// An exact name or phrase beats a more popular prefix match.
+	if got := search("соль"); len(got) < 2 || got[0] != "Соль" || got[1] != "Сольва" {
+		t.Errorf("SearchIngredients(соль) = %v, want Соль, Сольва", got)
+	}
+	if got := search("салат романо"); len(got) == 0 || got[0] != "Романо" {
+		t.Errorf("SearchIngredients(салат романо) = %v, want Романо first", got)
+	}
+	// A popular but unrelated product never beats a close typo match.
+	if got := search("памидор"); len(got) == 0 || got[0] != "Помидор" {
+		t.Errorf("SearchIngredients(памидор) = %v, want Помидор first", got)
+	}
+}

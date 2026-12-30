@@ -10,6 +10,7 @@
 import { useMemo, useState } from "react";
 import { useQueries } from "@tanstack/react-query";
 
+import { CardBoundary } from "../../assistant/cards/CardBoundary";
 import { useOptionalUser } from "../../auth/AuthProvider";
 import { api, type FoodProposal, type FoodProposalOp } from "../../api/client";
 import { describeApiError } from "../../api/errors";
@@ -125,7 +126,15 @@ export interface ProposalCardProps {
  * стало» ops, «Запомню» memories with checkboxes and apply/reject. The
  * personal part (memories, feedback) confirms separately for the author.
  */
-export function ProposalCard({ spaceId, proposal, currentUserId, onResolved }: ProposalCardProps) {
+export function ProposalCard(props: ProposalCardProps) {
+  return (
+    <CardBoundary>
+      <ProposalCardBody {...props} />
+    </CardBoundary>
+  );
+}
+
+function ProposalCardBody({ spaceId, proposal, currentUserId, onResolved }: ProposalCardProps) {
   const host = useHost();
   const online = useVoiceOnline();
   const isAuthor = currentUserId !== null && proposal.author_id === currentUserId;

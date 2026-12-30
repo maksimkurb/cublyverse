@@ -23,6 +23,8 @@ var errNoSession = errors.New("no session")
 // feature services.
 type handlers struct {
 	deps Deps
+	// clientErrors bounds the WebApp crash reports of each user.
+	clientErrors userLimiter
 }
 
 var _ gen.StrictServerInterface = (*handlers)(nil)

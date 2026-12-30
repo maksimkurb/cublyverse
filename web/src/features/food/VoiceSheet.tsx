@@ -6,6 +6,7 @@
 // There is no voice WebSocket and no one-shot audio upload any more.
 
 import { useEffect, useReducer, useRef, useState } from "react";
+import { CardBoundary } from "../../assistant/cards/CardBoundary";
 import { setQueryParam, useQueryParam } from "../../router/router";
 import { useQueryClient } from "@tanstack/react-query";
 import type { Room, RemoteTrack } from "livekit-client";
@@ -1007,18 +1008,19 @@ export function VoiceSheet({
         {turn.proposals
           .filter((proposal) => !chat.resolvedProposalIds.includes(proposal.id))
           .map((proposal) => (
-            <EditableProposalCard
-              key={proposal.id}
-              spaceId={workspaceId}
-              proposal={proposal}
-              error={chat.proposalErrors[proposal.id] ?? null}
-              onAccept={async (ops, memories) => {
-                await resolveProposal(proposal.id, { type: "accept", ops, memories });
-              }}
-              onReject={async () => {
-                await resolveProposal(proposal.id, { type: "reject" });
-              }}
-            />
+            <CardBoundary key={proposal.id}>
+              <EditableProposalCard
+                spaceId={workspaceId}
+                proposal={proposal}
+                error={chat.proposalErrors[proposal.id] ?? null}
+                onAccept={async (ops, memories) => {
+                  await resolveProposal(proposal.id, { type: "accept", ops, memories });
+                }}
+                onReject={async () => {
+                  await resolveProposal(proposal.id, { type: "reject" });
+                }}
+              />
+            </CardBoundary>
           ))}
       </div>
     );

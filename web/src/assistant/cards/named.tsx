@@ -10,6 +10,7 @@ import type { GenerativeUILibrary } from "@assistant-ui/generative-ui/react";
 
 import { Checkbox } from "../../ui/controls";
 import { IconCheck, IconLayers } from "../../ui/icons";
+import { CardBoundary } from "./CardBoundary";
 import { AssistantCard, CardBody, CardPill, CardRow, CheckRow, type CardAction, type CardBlock } from "./AssistantCard";
 
 const row = z.object({
@@ -116,13 +117,15 @@ export const namedComponents: GenerativeUILibrary = {
       "A card with a list: title, optional subtitle, rows [{title, subtitle?, value?, status?}] and up to two buttons actions [{label, action}]. Use it for an answer that has no ready card of its own; never for data a tool result card already shows.",
     properties: infoCardProps,
     render: (props) => (
-      <InfoCard
-        title={props.title}
-        subtitle={props.subtitle}
-        rows={props.rows}
-        actions={props.actions}
-        dispatch={props.$dispatch as Dispatch}
-      />
+      <CardBoundary>
+        <InfoCard
+          title={props.title}
+          subtitle={props.subtitle}
+          rows={props.rows}
+          actions={props.actions}
+          dispatch={props.$dispatch as Dispatch}
+        />
+      </CardBoundary>
     ),
   },
   Checklist: {
@@ -130,13 +133,15 @@ export const namedComponents: GenerativeUILibrary = {
       "A card with ticks: title, optional subtitle, items [{title, subtitle?, value?, checked?}] and an optional action type fired when a tick changes.",
     properties: checklistProps,
     render: (props) => (
-      <Checklist
-        title={props.title}
-        subtitle={props.subtitle}
-        items={props.items}
-        action={props.action}
-        dispatch={props.$dispatch as Dispatch}
-      />
+      <CardBoundary>
+        <Checklist
+          title={props.title}
+          subtitle={props.subtitle}
+          items={props.items}
+          action={props.action}
+          dispatch={props.$dispatch as Dispatch}
+        />
+      </CardBoundary>
     ),
   },
 };

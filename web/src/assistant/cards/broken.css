@@ -1,0 +1,9 @@
+/* The note in place of a card that failed to draw. */
+.cv-card__broken {
+  margin: 0;
+  padding: 8px 12px;
+  border: 1px dashed currentColor;
+  border-radius: 12px;
+  opacity: 0.7;
+  font-size: 14px;
+}

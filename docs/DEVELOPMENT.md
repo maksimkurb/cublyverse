@@ -293,6 +293,9 @@ make gen-check    # перегенерировать и сравнить (исп
 - **Логи.** По умолчанию `LOG_FORMAT=text`; для машинного разбора поставьте
   `LOG_FORMAT=json`. Одна строка — одно событие, у HTTP-запросов есть
   `request_id`, `method`, `path`, `status`, `duration_ms`, `remote_addr`.
+- **Ошибки WebApp.** Падения в браузере приходят в лог сервера строкой
+  `web client error` (`make dev 2>&1 | grep 'web client error'`). Поля и
+  правила — в [`API.md`](API.md) и [`WEBAPP.md`](WEBAPP.md).
 - **Пробы.** `/healthz` — liveness (процесс жив, база не проверяется);
   `/readyz` — readiness (ходит в базу, `503` при недоступности). Не путайте их.
 - **API.** `/api/docs` — Swagger UI (грузится с CDN, нужен интернет);

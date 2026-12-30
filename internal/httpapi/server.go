@@ -44,6 +44,7 @@ const (
 	codeConflict        = "conflict"
 	codeInvalidInitData = "invalid_init_data"
 	codeUnavailable     = "unavailable"
+	codeRateLimited     = "rate_limited"
 )
 
 // AuthService is the identity service the API depends on. It is an interface so
@@ -453,7 +454,7 @@ func New(deps Deps) http.Handler {
 	// Keep the JSON error contract for API paths the specification does not
 	// describe.
 	apiMux.HandleFunc("/", notFound)
-	apiChain := http.StripPrefix(apiBaseURL, cacheRecipePhotos(h.sessionMiddleware(apiMux)))
+	apiChain := http.StripPrefix(apiBaseURL, cacheRecipePhotos(h.sessionMiddleware(limitClientErrorBody(apiMux))))
 	mux.Handle("/api/v1/", apiChain)
 	// Internal LiveKit voice worker bridge (not exported by the public API
 	// surface and authenticated with the per-dialog token in LiveKit room

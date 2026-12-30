@@ -28,6 +28,7 @@ import type {
   FoodShoppingManualBatch,
   FoodShoppingOverridePut,
 } from "../../api/client";
+import { LIVE_QUERY } from "../../api/live";
 import { $api } from "../../api/query";
 
 /** Refreshes every food query of every space; weeks and dialogs share the cache. */
@@ -541,6 +542,27 @@ export function useFoodProposals(spaceId: string) {
     { params: { path: { id: spaceId }, query: { status: "pending" } } },
     { enabled: spaceId !== "" },
   );
+}
+
+/**
+ * One proposal as it is now: its card stays on the screen after the answer and
+ * must show what happened, also when another member answered.
+ */
+export function useFoodProposal(spaceId: string, pid: string) {
+  return $api.useQuery(
+    "get",
+    "/workspaces/{id}/food/proposals/{pid}",
+    { params: { path: { id: spaceId, pid } } },
+    { enabled: spaceId !== "" && pid !== "", ...LIVE_QUERY },
+  );
+}
+
+/** Puts back what an applied proposal changed; rows changed since stay. */
+export function useUndoFoodProposal() {
+  const queryClient = useQueryClient();
+  return $api.useMutation("post", "/workspaces/{id}/food/proposals/{pid}/undo", {
+    onSuccess: () => invalidateFood(queryClient),
+  });
 }
 
 /** Applies a pending proposal; a 409 keeps it pending with the reason. */

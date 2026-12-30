@@ -3840,6 +3840,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{id}/food/proposals/{pid}/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+                /** @description Id of the proposal. */
+                pid: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Undo an applied proposal
+         * @description Puts back what applying the proposal changed, in one transaction. Any
+         *     member may revert the shared part; memories and feedback are reverted
+         *     only when their author calls. A row changed since the apply is left
+         *     alone and named in `undo_skipped`, as the undo of a pantry update
+         *     does. A second call changes nothing. `409` `undo_unavailable` means
+         *     there is nothing to put back (for one, a proposal applied before
+         *     changes were recorded). Session only: a personal access token gets
+         *     `403`.
+         */
+        post: operations["undoFoodProposal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspaces/{id}/food/proposals/{pid}/apply-personal": {
         parameters: {
             query?: never;
@@ -6531,9 +6566,9 @@ export interface components {
             ops: components["schemas"]["FoodProposalOp"][];
             /** @description Notes to remember for the author; other members see an empty list. */
             memories: components["schemas"]["FoodProposalMemory"][];
-            /** @description Shared status (`pending`, `applied`, `rejected` or `expired`). */
+            /** @description Shared status (`pending`, `applied`, `rejected`, `expired` or `undone`). */
             status: string;
-            /** @description Personal status (`none`, `pending`, `applied` or `dropped`). */
+            /** @description Personal status (`none`, `pending`, `applied`, `dropped` or `undone`). */
             personal_status: string;
             /** @description Failure of the last apply attempt; `null` when the last attempt worked or never ran. */
             error: components["schemas"]["FoodProposalError"];
@@ -6557,6 +6592,12 @@ export interface components {
              * @description Last change of the proposal.
              */
             updated_at: string;
+            /** @description The caller's undo would put something back. */
+            can_undo: boolean;
+            /** @description How many changes were put back; 0 when never undone. */
+            undo_restored: number;
+            /** @description Names of the rows an undo left alone because they were changed after the apply. */
+            undo_skipped: string[];
         };
         /** @description Pending proposals of the space, oldest first. */
         FoodProposalList: {
@@ -15022,6 +15063,47 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    undoFoodProposal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Workspace id (UUID). A malformed id is reported as `404`, exactly like a
+                 *     workspace that does not exist or that the caller does not belong to.
+                 */
+                id: components["parameters"]["WorkspaceID"];
+                /** @description Id of the proposal. */
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The proposal after the undo. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoodProposal"];
+                };
+            };
+            /** @description The proposal was never applied. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
         };
     };
     applyFoodProposalPersonal: {

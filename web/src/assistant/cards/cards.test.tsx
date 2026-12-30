@@ -4,7 +4,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   navigate: vi.fn(),
-  createWish: vi.fn(async () => ({})),
+  createWish: vi.fn(async () => ({ id: "new-wish" })),
+  deleteWish: vi.fn(async () => undefined),
+  adjustStock: vi.fn(async () => ({})),
+  deleteReminder: vi.fn(async () => undefined),
+  apiGet: vi.fn(),
   markBought: vi.fn(async () => ({})),
   shortage: vi.fn(async () => []),
   updateReminder: vi.fn(async () => ({})),
@@ -15,7 +19,13 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("../../router/router", () => ({ navigate: mocks.navigate }));
+vi.mock("../../api/client", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../api/client")>();
+  return { ...actual, api: { GET: mocks.apiGet } };
+});
 vi.mock("../../features/craft/data", () => ({
+  useDeleteWish: () => ({ mutateAsync: mocks.deleteWish }),
+  useAdjustCraftStock: () => ({ mutateAsync: mocks.adjustStock }),
   useCreateWish: () => ({ mutateAsync: mocks.createWish }),
   useMarkWishBought: () => ({ mutateAsync: mocks.markBought }),
   useShortageToWishlist: () => ({ mutateAsync: mocks.shortage }),
@@ -26,6 +36,7 @@ vi.mock("../../features/reminders/data", async () => {
     ...actual,
     useRemindersQuery: () => ({ data: mocks.remindersData }),
     useSetReminderEnabled: () => ({ mutateAsync: mocks.updateReminder }),
+    useDeleteReminder: () => ({ mutateAsync: mocks.deleteReminder }),
   };
 });
 vi.mock("../../features/food/data", () => ({
@@ -69,6 +80,7 @@ describe("AssistantCard anatomy", () => {
   it("renders header, body and a footer of at most two buttons in one row", () => {
     const { container } = render(
       <AssistantCard
+        state="info"
         icon={IconBox}
         title="Заголовок"
         subtitle="Подзаголовок"
@@ -92,10 +104,29 @@ describe("AssistantCard anatomy", () => {
   });
 
   it("has no footer without actions and a single button is the only one", () => {
-    const none = render(<AssistantCard icon={IconBox} title="Без кнопок" />);
+    const none = render(<AssistantCard state="info" icon={IconBox} title="Без кнопок" />);
     expect(footer(none.container)).toBeNull();
-    const one = render(<AssistantCard icon={IconBox} title="Одна" actions={[{ label: "Открыть", onClick: () => {} }]} />);
+    const one = render(<AssistantCard state="info" icon={IconBox} title="Одна" actions={[{ label: "Открыть", onClick: () => {} }]} />);
     expect(within(footer(one.container) as HTMLElement).getAllByRole("button")).toHaveLength(1);
+  });
+
+  it("marks its state and tells a screen reader when the title changes", () => {
+    const view = render(<AssistantCard state="ask" title="Добавить в покупки?" />);
+    const card = screen.getByRole("region", { name: "Добавить в покупки?" });
+    expect(card.getAttribute("data-state")).toBe("ask");
+    const live = card.querySelector("[aria-live]") as HTMLElement;
+    expect(live.textContent).toBe("");
+    const asked = card.querySelector(".cv-card__icon")?.innerHTML;
+    view.rerender(<AssistantCard state="done" title="Добавлено в покупки" />);
+    expect(card.getAttribute("data-state")).toBe("done");
+    expect(live.textContent).toBe("Добавлено в покупки");
+    // The state shows by the icon too, not only by words or colour.
+    const done = card.querySelector(".cv-card__icon")?.innerHTML;
+    view.rerender(<AssistantCard state="done" mark="cancelled" title="Не добавлено" />);
+    const cancelled = card.querySelector(".cv-card__icon")?.innerHTML;
+    view.rerender(<AssistantCard state="done" mark="undone" title="Возвращено, как было" />);
+    const undone = card.querySelector(".cv-card__icon")?.innerHTML;
+    expect(new Set([asked, done, cancelled, undone]).size).toBe(4);
   });
 
   it("shows the first 6 rows and expands the rest in place", () => {
@@ -156,7 +187,7 @@ describe("craft cards", () => {
       params: { path: { id: "ws-1" } },
       body: { catalog_item_id: "22222222-2222-4222-8222-222222222222", priority: 0 },
     });
-    await waitFor(() => expect(screen.getByRole("button", { name: "Добавлено" })).toBeTruthy());
+    await waitFor(() => expect(screen.getByRole("button", { name: "Вернуть" })).toBeTruthy());
   });
 
   it("StockCheck has no footer when nothing is missing", () => {
@@ -176,6 +207,62 @@ describe("craft cards", () => {
     show(<WishAdded {...props("craft_wishlist_add", fx.wishSingle)} />);
     expect(screen.getByText("Бисер 46102")).toBeTruthy();
     expect(screen.getByText("5 г")).toBeTruthy();
+  });
+
+  it("StockCheck says how many were added and takes them back", async () => {
+    show(<StockCheck {...props("craft_stock_check", fx.stockCheck)} />);
+    fireEvent.click(screen.getByRole("button", { name: "Недостающие в закупки" }));
+    await waitFor(() => expect(screen.getByRole("status").textContent).toBe("Добавлено в закупки: 1"));
+    mocks.apiGet.mockResolvedValueOnce({ data: [{ id: "new-wish", status: "wanted", catalog_item_id: "x" }] });
+    fireEvent.click(screen.getByRole("button", { name: "Вернуть" }));
+    await waitFor(() => expect(screen.getByRole("status").textContent).toBe("Возвращено, как было"));
+    expect(mocks.deleteWish).toHaveBeenCalledWith({ params: { path: { id: "ws-1", wish_id: "new-wish" } } });
+    expect(screen.getByRole("button", { name: "Недостающие в закупки" })).toBeTruthy();
+  });
+
+  it("WishAdded removes only the new wishes that are still wanted", async () => {
+    mocks.apiGet.mockResolvedValueOnce({
+      data: [{ id: "w-1", status: "wanted", catalog_item_id: "22222222-2222-4222-8222-222222222222" }],
+    });
+    const batch = show(<WishAdded {...props("craft_wishlist_add_many", fx.wishAddedMany)} />);
+    fireEvent.click(screen.getByRole("button", { name: "Вернуть" }));
+    await waitFor(() => expect(screen.getByRole("region", { name: "Возвращено, как было" })).toBeTruthy());
+    // «Уже в списке» was not created by this card and stays.
+    expect(mocks.deleteWish).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("button", { name: "Вернуть" })).toBeNull();
+    batch.unmount();
+
+    mocks.deleteWish.mockClear();
+    mocks.apiGet.mockResolvedValueOnce({ data: [{ id: fx.wishSingle.id, status: "bought", catalog_item_id: "" }] });
+    show(<WishAdded {...props("craft_wishlist_add", fx.wishSingle)} />);
+    fireEvent.click(screen.getByRole("button", { name: "Вернуть" }));
+    await waitFor(() => expect(screen.getByRole("region", { name: "Вернуть не получилось" })).toBeTruthy());
+    expect(screen.getByText(/Уже меняли после этого: Бисер 46102/)).toBeTruthy();
+    expect(mocks.deleteWish).not.toHaveBeenCalled();
+  });
+
+  it("WishAdded offers no undo when nothing was added", () => {
+    const data = { results: [fx.wishAddedMany.results[1]] };
+    show(<WishAdded {...props("craft_wishlist_add_many", data)} />);
+    expect(screen.getByRole("region", { name: "Уже в закупках" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Вернуть" })).toBeNull();
+  });
+
+  it("StockChange undoes an adjustment only while the quantity is the card's", async () => {
+    const id = fx.stockEntry.item.id;
+    mocks.apiGet.mockResolvedValueOnce({ data: [{ item: { id }, qty: 4 }] });
+    show(<StockChange {...props("craft_stock_adjust", fx.stockEntry, { delta: -3 })} />);
+    fireEvent.click(screen.getByRole("button", { name: "Вернуть" }));
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("Остаток уже меняли"));
+    expect(mocks.adjustStock).not.toHaveBeenCalled();
+
+    mocks.apiGet.mockResolvedValueOnce({ data: [{ item: { id }, qty: 9 }] });
+    fireEvent.click(screen.getByRole("button", { name: "Вернуть" }));
+    await waitFor(() => expect(screen.getByRole("region", { name: "Возвращено, как было" })).toBeTruthy());
+    expect(mocks.adjustStock).toHaveBeenCalledWith({
+      params: { path: { id: "ws-1", item_id: id } },
+      body: { delta: 3, reason: "Отмена из чата" },
+    });
   });
 
   it("opening a screen closes the chat sheet", () => {
@@ -223,17 +310,20 @@ describe("craft cards", () => {
 
   it("StockChange shows before → after for an adjustment and the reason", () => {
     show(<StockChange {...props("craft_stock_adjust", fx.stockEntry, { delta: -3, reason: "Колье" })} />);
-    expect(screen.getByText("Склад обновлён")).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Склад обновлён: −3 г" })).toBeTruthy();
     expect(screen.getByText("12 г → 9 г")).toBeTruthy();
     expect(screen.getByText("Колье")).toBeTruthy();
   });
 
   it("StockChange shows only the new quantity for a set and a removal row", () => {
     const set = show(<StockChange {...props("craft_stock_set", fx.stockEntry)} />);
-    expect(screen.getByText("9 г")).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Склад обновлён: теперь 9 г" })).toBeTruthy();
+    // The previous quantity is unknown: nothing to go back to.
+    expect(screen.queryByRole("button", { name: "Вернуть" })).toBeNull();
     set.unmount();
     show(<StockChange {...props("craft_stock_remove", { item_id: "x", removed: true }, { manufacturer: "DMC", article: "310" })} />);
     expect(screen.getByText("DMC 310")).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Убрано из запасов" })).toBeTruthy();
     expect(screen.getByText("убрано")).toBeTruthy();
   });
 
@@ -278,20 +368,33 @@ describe("reminder cards", () => {
     expect(screen.getByText("Выпить таблетку")).toBeTruthy();
     expect(screen.getByText(/каждую неделю по пн, ср, пт/)).toBeTruthy();
     expect(screen.getByText("каждые 10 мин")).toBeTruthy();
-    expect(within(footer(container) as HTMLElement).getAllByRole("button")).toHaveLength(2);
+    expect(within(footer(container) as HTMLElement).getAllByRole("button").map((b) => b.textContent)).toEqual([
+      "Вернуть",
+      "Изменить",
+    ]);
+    fireEvent.click(screen.getByRole("button", { name: "Изменить" }));
+    expect(mocks.navigate).toHaveBeenCalledWith("/reminders");
+    fireEvent.click(screen.getByRole("button", { name: "Вернуть" }));
+    await waitFor(() => expect(screen.getByRole("region", { name: "Возвращено, как было" })).toBeTruthy());
+    expect(mocks.deleteReminder).toHaveBeenCalledWith({ params: { path: { id: fx.reminder.id } } });
+    expect(footer(container)).toBeNull();
+  });
+
+  it("ReminderCard of an edit toggles and offers no undo", async () => {
+    mocks.remindersData = [{ ...fx.reminder, schedule_days: [1, 3, 5], schedule_kind: "weekly", timezone: "Europe/Moscow", time: "09:30", month_week_position: null, month_weekday: null, end_kind: "none", end_date: null, end_count: null, repeat_minutes: 10, enabled: true, next_due_at: null, start_date: "2026-12-21" }];
+    show(<ReminderCard {...props("reminders_update", fx.reminder)} />);
+    expect(screen.queryByRole("button", { name: "Вернуть" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Отключить" }));
     await waitFor(() => expect(mocks.updateReminder).toHaveBeenCalledTimes(1));
     const call = mocks.updateReminder.mock.calls[0] as unknown as [{ params: unknown; body: unknown }];
     // Only the switch travels: the rule must not be resent from an old copy.
     expect(call[0].body).toEqual({ enabled: false });
     await waitFor(() => expect(screen.getByRole("button", { name: "Включить" })).toBeTruthy());
-    fireEvent.click(screen.getByRole("button", { name: "Изменить" }));
-    expect(mocks.navigate).toHaveBeenCalledWith("/reminders");
   });
 
   it("ReminderCard titles update and get differently", () => {
     const a = show(<ReminderCard {...props("reminders_update", fx.reminder)} />);
-    expect(screen.getByText("Напоминание обновлено")).toBeTruthy();
+    expect(screen.getByText("Напоминание изменено")).toBeTruthy();
     a.unmount();
     show(<ReminderCard {...props("reminders_get", fx.reminder)} />);
     expect(screen.getByText("Напоминание")).toBeTruthy();
@@ -414,7 +517,7 @@ describe("food_pantry_update", () => {
 
   it("shows only the changes and refreshes the pantry", () => {
     show(<PantryUpdate {...props("food_pantry_update", data)} />);
-    expect(screen.getByText("Обновил продукты")).toBeTruthy();
+    expect(screen.getByRole("region", { name: "«Дома» обновлено" })).toBeTruthy();
     expect(screen.getByText("Добавлено")).toBeTruthy();
     expect(screen.getByText("Изменено")).toBeTruthy();
     expect(screen.getByText("4 → 2 шт")).toBeTruthy();
@@ -426,33 +529,33 @@ describe("food_pantry_update", () => {
 
   it("undoes the batch", async () => {
     show(<PantryUpdate {...props("food_pantry_update", data)} />);
-    fireEvent.click(screen.getByRole("button", { name: "Вернуть как было" }));
-    await waitFor(() => expect(screen.getByRole("status").textContent).toBe("Вернул как было"));
+    fireEvent.click(screen.getByRole("button", { name: "Вернуть" }));
+    await waitFor(() => expect(screen.getByRole("region", { name: "Возвращено, как было" })).toBeTruthy());
     expect(mocks.undoPantry).toHaveBeenCalledWith({ params: { path: { id: "ws-1", bid: "b-1" } } });
-    expect(screen.queryByRole("button", { name: "Вернуть как было" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Вернуть" })).toBeNull();
   });
 
   it("names the rows that could not be put back", async () => {
     mocks.undoPantry.mockResolvedValueOnce({ already_undone: false, undone: 1, skipped: ["Бананы"] });
     show(<PantryUpdate {...props("food_pantry_update", data)} />);
-    fireEvent.click(screen.getByRole("button", { name: "Вернуть как было" }));
-    await waitFor(() => expect(screen.getByRole("status").textContent).toContain("Вернул не всё"));
-    expect(screen.getByRole("status").textContent).toContain("Бананы");
+    fireEvent.click(screen.getByRole("button", { name: "Вернуть" }));
+    await waitFor(() => expect(screen.getByRole("region", { name: "Возвращено не всё" })).toBeTruthy());
+    expect(screen.getByText("Уже меняли после этого: Бананы")).toBeTruthy();
   });
 
   it("keeps the button after a failure", async () => {
     mocks.undoPantry.mockRejectedValueOnce(new Error("offline"));
     show(<PantryUpdate {...props("food_pantry_update", data)} />);
-    fireEvent.click(screen.getByRole("button", { name: "Вернуть как было" }));
+    fireEvent.click(screen.getByRole("button", { name: "Вернуть" }));
     await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("Не получилось вернуть"));
-    expect(screen.getByRole("button", { name: "Вернуть как было" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Вернуть" })).toBeTruthy();
   });
 
   it("offers no undo when nothing changed", () => {
     const { container } = show(
       <PantryUpdate {...props("food_pantry_update", { batch_id: "", unchanged: 3, added: [], changed: [], removed: [] })} />,
     );
-    expect(screen.getByText("Ничего не поменялось")).toBeTruthy();
+    expect(screen.getByRole("region", { name: "«Дома» без изменений" })).toBeTruthy();
     expect(footer(container)).toBeNull();
   });
 });

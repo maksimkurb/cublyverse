@@ -14,13 +14,23 @@ import {
   useUndoFoodPantryBatch,
 } from "../../features/food/data";
 import { locationDisplayName } from "../../features/food/lists";
+import { undoneTitle } from "../../features/food/proposalTitles";
 import { formatQtyUnit, plural } from "../../features/food/units";
 import { mealLabel } from "../../features/food/week";
 import { recipeRoute } from "../../features/food/RecipeView";
 import { useHost } from "../../host/HostContext";
 import { Checkbox } from "../../ui/controls";
 import { IconBox, IconCalendar, IconStore, IconUtensils } from "../../ui/icons";
-import { AssistantCard, CardBar, CardBody, CardPill, CardRow, CheckRow, type CardBlock } from "./AssistantCard";
+import {
+  AssistantCard,
+  CardBar,
+  CardBody,
+  CardPill,
+  CardRow,
+  CheckRow,
+  type CardBlock,
+  type CardState,
+} from "./AssistantCard";
 import { needList, UnreadableResult, useCardEnv, useCardNavigate, type ToolCardProps } from "./env";
 import {
   parsePantry,
@@ -34,6 +44,7 @@ import {
   type PantryRowView,
   type ShoppingLineView,
 } from "./shapes";
+import { UndoNotes, useCardUndo } from "./undo";
 
 const FOOD = "/food";
 
@@ -69,6 +80,7 @@ export function RecipeList({ data }: ToolCardProps) {
   }));
   return (
     <AssistantCard
+      state="info"
       icon={IconUtensils}
       title="Рецепты"
       subtitle={rows.length === 0 ? "Ничего не нашлось" : `${rows.length} ${plural(rows.length, ["рецепт", "рецепта", "рецептов"])}`}
@@ -108,6 +120,7 @@ export function RecipeCard({ data }: ToolCardProps) {
   const portions = recipe.servings > 0 ? `${recipe.servings} ${plural(recipe.servings, ["порция", "порции", "порций"])}` : "";
   return (
     <AssistantCard
+      state="info"
       icon={IconUtensils}
       title={recipe.title}
       subtitle={[minutes(recipe.totalMin), portions].filter(Boolean).join(" · ")}
@@ -232,7 +245,7 @@ export function PlanWeek({ toolName, data }: ToolCardProps) {
     });
   }
   return (
-    <AssistantCard icon={IconCalendar} title={title} subtitle={subtitle} actions={[{ label: "Открыть", onClick: () => go(FOOD) }]}>
+    <AssistantCard state="info" icon={IconCalendar} title={title} subtitle={subtitle} actions={[{ label: "Открыть", onClick: () => go(FOOD) }]}>
       {blocks.length > 0 && <CardBody blocks={blocks} />}
     </AssistantCard>
   );
@@ -306,6 +319,7 @@ export function ShoppingList({ data }: ToolCardProps) {
   add("Куплено", got);
   return (
     <AssistantCard
+      state="info"
       icon={IconStore}
       title="Список покупок"
       subtitle={lines.length === 0 ? "Список пуст" : `${lines.length} ${plural(lines.length, ["позиция", "позиции", "позиций"])} · ${got.length} куплено`}
@@ -352,6 +366,7 @@ export function PantryList({ data }: ToolCardProps) {
   }
   return (
     <AssistantCard
+      state="info"
       icon={IconBox}
       title="Дома"
       subtitle={rows.length === 0 ? "Ничего нет" : `${rows.length} ${plural(rows.length, ["продукт", "продукта", "продуктов"])}`}
@@ -393,21 +408,17 @@ function changeNotes({ before, after }: PantryChangeView): string {
   return notes.join(" · ");
 }
 
-type UndoState =
-  | { kind: "ready" }
-  | { kind: "busy" }
-  | { kind: "done"; skipped: string[] }
-  | { kind: "error"; message: string };
-
 /** `food_pantry_update`: what the assistant changed at home, with undo. */
 export function PantryUpdate({ data }: ToolCardProps) {
   needList(data, "added");
   const env = useCardEnv();
-  const host = useHost();
   const refresh = useRefreshFood();
-  const undo = useUndoFoodPantryBatch();
-  const [state, setState] = useState<UndoState>({ kind: "ready" });
+  const undoBatch = useUndoFoodPantryBatch();
   const { batchId, added, changed, removed, unchanged } = parsePantryUpdate(data);
+  const undo = useCardUndo(async () => {
+    const result = await undoBatch.mutateAsync({ params: { path: { id: env.workspaceId, bid: batchId } } });
+    return { restored: result.undone, skipped: result.skipped };
+  });
 
   // The rows were written by the chat, not by a mutation of this app.
   useEffect(() => {
@@ -415,18 +426,6 @@ export function PantryUpdate({ data }: ToolCardProps) {
       void refresh();
     }
   }, [batchId, refresh]);
-
-  async function revert() {
-    setState({ kind: "busy" });
-    try {
-      const result = await undo.mutateAsync({ params: { path: { id: env.workspaceId, bid: batchId } } });
-      setState({ kind: "done", skipped: result.skipped });
-      host.haptic("success");
-    } catch (cause) {
-      setState({ kind: "error", message: describeApiError(cause) });
-      host.haptic("error");
-    }
-  }
 
   const section = (band: string, rows: CardBlock[]) =>
     rows.length > 0 && <CardBody key={band} blocks={[{ band }, ...rows]} />;
@@ -443,12 +442,20 @@ export function PantryUpdate({ data }: ToolCardProps) {
     ),
   });
   const total = added.length + changed.length + removed.length;
-  const busy = state.kind === "busy";
+  const { outcome } = undo;
+  const card: CardState = outcome
+    ? { state: "done", mark: "undone" }
+    : { state: "done", mark: total === 0 ? "cancelled" : "check" };
+  const title = outcome
+    ? undoneTitle(outcome.restored, outcome.skipped.length)
+    : total === 0
+      ? "«Дома» без изменений"
+      : "«Дома» обновлено";
 
   return (
     <AssistantCard
-      icon={IconBox}
-      title="Обновил продукты"
+      {...card}
+      title={title}
       subtitle={
         total === 0
           ? "Ничего не поменялось"
@@ -460,12 +467,9 @@ export function PantryUpdate({ data }: ToolCardProps) {
               .filter(Boolean)
               .join(" · ")
       }
-      actions={
-        batchId && state.kind !== "done"
-          ? [{ label: "Вернуть как было", variant: "outline", loading: busy, disabled: busy, onClick: () => void revert() }]
-          : []
-      }
+      actions={batchId && total > 0 && !outcome ? [undo.action] : []}
     >
+      <UndoNotes undo={undo} />
       {section("Добавлено", added.map((r) => rowBlock(r, false)))}
       {section(
         "Изменено",
@@ -482,18 +486,6 @@ export function PantryUpdate({ data }: ToolCardProps) {
       )}
       {section("Убрано", removed.map((r) => rowBlock(r, true)))}
       {unchanged > 0 && <p className="cv-card__note">Без изменений: {unchanged}</p>}
-      {state.kind === "done" && (
-        <p className="cv-card__note" role="status">
-          {state.skipped.length === 0
-            ? "Вернул как было"
-            : `Вернул не всё. Эти продукты уже меняли после: ${state.skipped.join(", ")}`}
-        </p>
-      )}
-      {state.kind === "error" && (
-        <p className="cv-card__note" role="alert">
-          Не получилось вернуть: {state.message}
-        </p>
-      )}
     </AssistantCard>
   );
 }

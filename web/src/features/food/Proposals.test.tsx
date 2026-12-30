@@ -11,8 +11,10 @@ import {
   useApplyFoodProposal,
   useApplyFoodProposalPersonal,
   useDropFoodProposalPersonal,
+  useFoodProposal,
   useFoodProposals,
   useRejectFoodProposal,
+  useUndoFoodProposal,
 } from "./data";
 
 const hoisted = vi.hoisted(() => ({
@@ -50,6 +52,8 @@ vi.mock("./data", async (importOriginal) => {
     useRejectFoodProposal: vi.fn(mutation),
     useApplyFoodProposalPersonal: vi.fn(mutation),
     useDropFoodProposalPersonal: vi.fn(mutation),
+    useUndoFoodProposal: vi.fn(mutation),
+    useFoodProposal: vi.fn(() => query(undefined)),
   };
 });
 
@@ -58,6 +62,17 @@ const applyMock = vi.mocked(useApplyFoodProposal);
 const rejectMock = vi.mocked(useRejectFoodProposal);
 const applyPersonalMock = vi.mocked(useApplyFoodProposalPersonal);
 const dropPersonalMock = vi.mocked(useDropFoodProposalPersonal);
+const undoMock = vi.mocked(useUndoFoodProposal);
+const oneMock = vi.mocked(useFoodProposal);
+
+/** What GET of the one proposal answers. */
+function serverSays(proposal: FoodProposal | undefined) {
+  oneMock.mockReturnValue({ data: proposal, refetch: vi.fn() } as unknown as ReturnType<typeof useFoodProposal>);
+}
+
+function mutationMock<T>(mutateAsync: unknown): T {
+  return { mutateAsync, isPending: false } as unknown as T;
+}
 
 function makeProposal(partial: Partial<FoodProposal> = {}): FoodProposal {
   return {
@@ -81,9 +96,12 @@ function makeProposal(partial: Partial<FoodProposal> = {}): FoodProposal {
     personal_status: "none",
     error: { code: "", op_index: null, reason: "" },
     created_at: "2026-12-14T10:00:00Z",
-    apply_until: "2026-12-16T10:00:00Z",
+    apply_until: "2099-12-16T10:00:00Z",
     purge_at: "2027-01-13T10:00:00Z",
     updated_at: "2026-12-14T10:00:00Z",
+    can_undo: false,
+    undo_restored: 0,
+    undo_skipped: [],
     ...partial,
   };
 }
@@ -115,6 +133,7 @@ function renderWithProviders(ui: ReactElement) {
 
 beforeEach(() => {
   hoisted.currentUser = { id: "user-1" };
+  serverSays(undefined);
 });
 
 describe("ProposalCard", () => {
@@ -143,37 +162,94 @@ describe("ProposalCard", () => {
     expect(keys.some((key) => key[0] === "get")).toBe(false);
   });
 
-  it("sends unchecked memories as skip_memories on apply", async () => {
-    const apply = vi.fn().mockResolvedValue({});
-    applyMock.mockReturnValue({ mutateAsync: apply, isPending: false } as unknown as ReturnType<typeof useApplyFoodProposal>);
-    const resolved = vi.fn();
-    renderWithProviders(<ProposalCard spaceId="space-1" proposal={makeProposal()} currentUserId="user-1" onResolved={resolved} />);
+  it("asks, applies without the unchecked memories and then says what was done", async () => {
+    const done = makeProposal({ status: "applied", can_undo: true, updated_at: "2026-12-14T11:00:00Z" });
+    const apply = vi.fn().mockResolvedValue(done);
+    applyMock.mockReturnValue(mutationMock(apply));
+    renderWithProviders(<ProposalCard spaceId="space-1" proposal={makeProposal()} currentUserId="user-1" />);
+    const card = screen.getByRole("region", { name: "Применить изменения?" });
+    expect(card.getAttribute("data-state")).toBe("ask");
+    expect(screen.getByText("4 изменения · Аня · голосом")).toBeInTheDocument();
     fireEvent.click(await screen.findByRole("checkbox", { name: "Запомнить: жирное не предлагать" }));
     fireEvent.click(screen.getByRole("button", { name: "Применить" }));
     await waitFor(() => expect(apply).toHaveBeenCalledWith({
       params: { path: { id: "space-1", pid: "p-1" } },
       body: { skip_memories: [1] },
     }));
-    expect(resolved).toHaveBeenCalled();
+    // The card stays, now as a result with «Вернуть».
+    expect(await screen.findByRole("region", { name: "Изменения применены" })).toBe(card);
+    expect(card.getAttribute("data-state")).toBe("done");
+    expect(screen.getByRole("button", { name: "Вернуть" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Не надо" })).not.toBeInTheDocument();
   });
 
-  it("shows conflict codes as Russian text and keeps the proposal pending", async () => {
+  it("keeps the question after a failure and says nothing changed", async () => {
     const apply = vi.fn().mockRejectedValue({ code: "plan_changed", message: "changed" });
-    applyMock.mockReturnValue({ mutateAsync: apply, isPending: false } as unknown as ReturnType<typeof useApplyFoodProposal>);
-    const resolved = vi.fn();
-    renderWithProviders(<ProposalCard spaceId="space-1" proposal={makeProposal()} currentUserId="user-1" onResolved={resolved} />);
+    applyMock.mockReturnValue(mutationMock(apply));
+    renderWithProviders(<ProposalCard spaceId="space-1" proposal={makeProposal()} currentUserId="user-1" />);
     fireEvent.click(await screen.findByRole("button", { name: "Применить" }));
-    expect(await screen.findByText("План изменился, пока предложение ждало. Обновите неделю и попросите ещё раз.")).toBeInTheDocument();
-    expect(resolved).not.toHaveBeenCalled();
+    expect(
+      await screen.findByText(
+        "Ничего не изменилось. План изменился, пока предложение ждало. Обновите неделю и попросите ещё раз.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Применить изменения?" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Применить" })).toBeEnabled();
   });
 
-  it("rejects with a confirm and reports unsafe recipes", async () => {
-    const reject = vi.fn().mockRejectedValue({ code: "unsafe_recipe", message: "allergy" });
-    rejectMock.mockReturnValue({ mutateAsync: reject, isPending: false } as unknown as ReturnType<typeof useRejectFoodProposal>);
-    const { host } = renderWithProviders(<ProposalCard spaceId="space-1" proposal={makeProposal()} currentUserId="user-2" />);
-    fireEvent.click(await screen.findByRole("button", { name: "Отклонить" }));
-    await waitFor(() => expect(host.showConfirm).toHaveBeenCalled());
-    expect(await screen.findByText("Блюдо не подходит кому-то из участников (аллергия).")).toBeInTheDocument();
+  it("refuses without a confirm dialog and keeps the card", async () => {
+    const add = makeProposal({ ops: [{ op: "shop.add", week: "2026-12-14", name: "Молоко" }], memories: [] });
+    const reject = vi.fn().mockResolvedValue({ ...add, status: "rejected", updated_at: "2026-12-14T11:00:00Z" });
+    rejectMock.mockReturnValue(mutationMock(reject));
+    const { host } = renderWithProviders(<ProposalCard spaceId="space-1" proposal={add} currentUserId="user-1" />);
+    fireEvent.click(screen.getByRole("button", { name: "Не надо" }));
+    expect(await screen.findByRole("region", { name: "Не добавлено" })).toBeInTheDocument();
+    expect(screen.getByText("Ничего не изменилось")).toBeInTheDocument();
+    expect(host.showConfirm).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: /Добавить|Вернуть|Не надо/ })).not.toBeInTheDocument();
+  });
+
+  it("takes the state from the server after a reopen or another member's answer", async () => {
+    const stale = makeProposal({ ops: [{ op: "shop.add", week: "2026-12-14", name: "Молоко" }], memories: [] });
+    serverSays({ ...stale, status: "applied", can_undo: true, updated_at: "2026-12-14T11:00:00Z" });
+    renderWithProviders(<ProposalCard spaceId="space-1" proposal={stale} currentUserId="user-2" />);
+    expect(screen.getByRole("region", { name: "Добавлено в покупки" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Вернуть" })).toBeInTheDocument();
+  });
+
+  it("has no «Вернуть» when there is nothing to put back", () => {
+    renderWithProviders(
+      <ProposalCard spaceId="space-1" proposal={makeProposal({ status: "applied" })} currentUserId="user-1" />,
+    );
+    expect(screen.getByRole("region", { name: "Изменения применены" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Вернуть" })).not.toBeInTheDocument();
+  });
+
+  it("says an expired proposal changed nothing", () => {
+    renderWithProviders(
+      <ProposalCard spaceId="space-1" proposal={makeProposal({ status: "expired" })} currentUserId="user-1" />,
+    );
+    expect(screen.getByRole("region", { name: "Предложение устарело" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Применить|Не надо/ })).not.toBeInTheDocument();
+  });
+
+  it("undoes and names what was left alone", async () => {
+    const applied = makeProposal({ status: "applied", can_undo: true });
+    const undo = vi.fn().mockResolvedValue({
+      ...applied,
+      status: "undone",
+      can_undo: false,
+      undo_restored: 1,
+      undo_skipped: ["соль"],
+      updated_at: "2026-12-14T12:00:00Z",
+    });
+    undoMock.mockReturnValue(mutationMock(undo));
+    renderWithProviders(<ProposalCard spaceId="space-1" proposal={applied} currentUserId="user-1" />);
+    fireEvent.click(screen.getByRole("button", { name: "Вернуть" }));
+    await waitFor(() => expect(undo).toHaveBeenCalledWith({ params: { path: { id: "space-1", pid: "p-1" } } }));
+    expect(await screen.findByRole("region", { name: "Возвращено не всё" })).toBeInTheDocument();
+    expect(screen.getByText("Эту строку уже меняли после: соль")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Вернуть" })).not.toBeInTheDocument();
   });
 
   it("hides transcript and memories from other members", async () => {
@@ -184,41 +260,36 @@ describe("ProposalCard", () => {
     expect(screen.queryByText(/замени пятницу/)).not.toBeInTheDocument();
   });
 
-  it("asks the author to confirm notes separately and drops them on request", async () => {
+  it("asks the author about their notes after another member applied the rest", async () => {
     const personal = makeProposal({ status: "applied", personal_status: "pending" });
     const drop = vi.fn().mockResolvedValue({});
-    dropPersonalMock.mockReturnValue({ mutateAsync: drop, isPending: false } as unknown as ReturnType<typeof useDropFoodProposalPersonal>);
+    dropPersonalMock.mockReturnValue(mutationMock(drop));
     const applyPersonal = vi.fn().mockResolvedValue({});
-    applyPersonalMock.mockReturnValue({
-      mutateAsync: applyPersonal,
-      isPending: false,
-    } as unknown as ReturnType<typeof useApplyFoodProposalPersonal>);
-    const resolved = vi.fn();
-    renderWithProviders(<ProposalCard spaceId="space-1" proposal={personal} currentUserId="user-1" onResolved={resolved} />);
-    expect(await screen.findByText("Подтвердите заметки")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Подтвердить заметки" }));
+    applyPersonalMock.mockReturnValue(mutationMock(applyPersonal));
+    renderWithProviders(<ProposalCard spaceId="space-1" proposal={personal} currentUserId="user-1" />);
+    expect(screen.getByRole("region", { name: "Запомнить?" })).toBeInTheDocument();
+    expect(screen.getByText("Остальное уже применено")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Запомнить" }));
     await waitFor(() => expect(applyPersonal).toHaveBeenCalledWith({
       params: { path: { id: "space-1", pid: "p-1" } },
       body: { skip_memories: [] },
     }));
-    expect(resolved).toHaveBeenCalled();
-    resolved.mockClear();
-    fireEvent.click(screen.getByRole("button", { name: "Не запоминать" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Не надо" })).toBeEnabled());
+    fireEvent.click(screen.getByRole("button", { name: "Не надо" }));
     await waitFor(() => expect(drop).toHaveBeenCalled());
-    expect(resolved).toHaveBeenCalled();
   });
 
-  it("shows no personal block to other members", async () => {
+  it("asks other members nothing about the author's notes", async () => {
     const personal = makeProposal({ status: "applied", personal_status: "pending" });
     renderWithProviders(<ProposalCard spaceId="space-1" proposal={personal} currentUserId="user-2" />);
     expect(await screen.findByText("Заменю ужин пятницы на плов.")).toBeInTheDocument();
-    expect(screen.queryByText("Подтвердите заметки")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Запомнить|Применить/ })).not.toBeInTheDocument();
   });
 
   it("marks the failed op of the last apply", async () => {
     const failed = makeProposal({ error: { code: "shop_changed", op_index: 1, reason: "строка ушла" } });
     renderWithProviders(<ProposalCard spaceId="space-1" proposal={failed} currentUserId="user-1" />);
-    expect(await screen.findByText("Список «Купить» изменился. Обновите его и попросите ещё раз. строка ушла")).toBeInTheDocument();
+    expect(await screen.findByText("Ничего не изменилось. Список «Купить» изменился. Обновите его и попросите ещё раз. строка ушла")).toBeInTheDocument();
     expect(screen.getByText("— здесь ошибка")).toBeInTheDocument();
   });
 });
@@ -230,6 +301,24 @@ describe("ProposalsSection", () => {
     renderWithProviders(<ProposalsSection workspaceId="space-1" />);
     expect(await screen.findByText("Предложения (1)")).toBeInTheDocument();
     expect(await screen.findByText("Заменю ужин пятницы на плов.")).toBeInTheDocument();
+  });
+
+  it("keeps an answered card in the list", async () => {
+    proposalsMock.mockReturnValue(pendingQuery([makeProposal()]));
+    const client = new QueryClient();
+    const ui = () => (
+      <QueryClientProvider client={client}>
+        <HostContext.Provider value={makeFakeHost()}>
+          <ProposalsSection workspaceId="space-1" />
+        </HostContext.Provider>
+      </QueryClientProvider>
+    );
+    const view = render(ui());
+    serverSays(makeProposal({ status: "applied", updated_at: "2026-12-14T11:00:00Z" }));
+    proposalsMock.mockReturnValue(pendingQuery([]));
+    view.rerender(ui());
+    expect(screen.getByRole("region", { name: "Изменения применены" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Предложения" })).toBeInTheDocument();
   });
 
   it("renders nothing without proposals and retries on error", async () => {

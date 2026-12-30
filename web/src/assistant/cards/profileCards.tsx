@@ -4,7 +4,7 @@ import { useState } from "react";
 
 import { copyToken } from "../../features/tokens/tokens";
 import { useHost } from "../../host/HostContext";
-import { IconCopy, IconKey } from "../../ui/icons";
+import { IconCopy } from "../../ui/icons";
 import { AssistantCard } from "./AssistantCard";
 import { UnreadableResult, type ToolCardProps } from "./env";
 import { parseToken } from "./shapes";
@@ -30,7 +30,7 @@ export function ProfileToken({ data }: ToolCardProps) {
   }
   return (
     <AssistantCard
-      icon={IconKey}
+      state="done"
       title="Токен создан"
       subtitle={created.name}
       actions={[{ label: copied ? "Скопировано" : "Скопировать", onClick: () => void copy() }]}

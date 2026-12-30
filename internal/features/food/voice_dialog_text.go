@@ -71,12 +71,12 @@ func voiceDialogTextSystemPrompt(screen, week, speaker, snapshot string) string 
 		who = speaker
 	}
 	pantryBlock := ""
-	writes := "Ты ничего не записываешь сам: изменения человек увидит карточкой и запишет их лишь когда нажмёт «Принять». Не говори «готово», пока карточка не принята."
+	writes := "Ты ничего не записываешь сам: изменения человек увидит карточкой с вопросом и запишет их лишь когда подтвердит кнопкой. Не говори «готово» и «добавил», пока человек не ответил."
 	proposalPantryOps := "pantry.upsert {name, qty?, unit?}; pantry.level {pantry_id, level}; "
 	outRule := "«кончилось» — pantry.level out и shop.add"
 	if screenWritesPantry(screen) {
 		pantryBlock = "\n```pantry\n{\"mode\":\"merge\",\"items\":[{\"name\":\"Бананы\",\"qty\":2,\"unit\":\"pcs\"}]}\n``` — сразу записывает «Дома» (без подтверждения, отмена на карточке). Поля: mode (merge/replace), location (fridge/freezer/pantry — только если место названо), items [{name, qty, unit, change: set/add/subtract, level: have/low/out, location, expires_on}], remove [названия] (только merge). Названия сопоставит сервер, id не нужны."
-		writes = "План, «Купить» и оценки ты не записываешь сам: изменения человек увидит карточкой и запишет их лишь когда нажмёт «Принять»; не говори «готово», пока карточка не принята. Что есть дома — только блоком pantry, не через proposal.\n" + voicePantryRules
+		writes = "План, «Купить» и оценки ты не записываешь сам: изменения человек увидит карточкой с вопросом и запишет их лишь когда подтвердит кнопкой. Не говори «готово» и «добавил», пока человек не ответил. Что есть дома — только блоком pantry, не через proposal.\n" + voicePantryRules
 		proposalPantryOps = ""
 		outRule = "«кончилось» — блок pantry с level=out и shop.add"
 	}
@@ -318,7 +318,7 @@ func (s *Service) runTextDialogTurn(ctx context.Context, conv *voiceConversation
 		}
 		endText(ans)
 		conv.appendMessage(agent.Message{Role: "assistant", Content: ans.visible})
-		conv.appendMessage(agent.Message{Role: "user", Content: "[Предложение создано и показано пользователю карточкой; изменения запишутся, только когда он нажмёт «Принять».]"})
+		conv.appendMessage(agent.Message{Role: "user", Content: "[Предложение создано и показано пользователю карточкой; изменения запишутся, только когда он подтвердит их кнопкой на карточке.]"})
 		s.presentVoiceProposal(ctx, conv, proposal, emit)
 		return finish()
 	}

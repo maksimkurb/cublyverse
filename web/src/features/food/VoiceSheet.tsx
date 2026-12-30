@@ -6,6 +6,7 @@
 // There is no voice WebSocket and no one-shot audio upload any more.
 
 import { useEffect, useReducer, useRef, useState } from "react";
+import { AssistantCard } from "../../assistant/cards/AssistantCard";
 import { CardBoundary } from "../../assistant/cards/CardBoundary";
 import { setQueryParam, useQueryParam } from "../../router/router";
 import { useQueryClient } from "@tanstack/react-query";
@@ -23,7 +24,8 @@ import {
   requestLiveKitSession,
   useAnyVoiceAvailable,
 } from "./livekit";
-import { useProposalRecipeTitles } from "./Proposals";
+import { ProposalCard, useProposalRecipeTitles } from "./Proposals";
+import { proposalWords } from "./proposalTitles";
 import {
   applyVoiceQtyDelta,
   describeProposalOp,
@@ -194,118 +196,108 @@ function EditableProposalCard({
     }
   }
 
-  async function acceptAll() {
-    await run(() => onAccept(visibleRows.map((row) => row.op), keptMemoryList));
-  }
-
-  async function acceptSelected() {
-    await run(() => onAccept(selectedOps, keptMemoryList));
-  }
-
-  async function reject() {
-    if (!(await host.showConfirm("Отклонить предложение? Ничего не изменится."))) {
-      return;
-    }
-    await run(() => onReject());
-  }
-
   const shownError = localError ?? error ?? null;
+  const words = proposalWords(proposal.ops, proposal.memories);
 
   return (
-    <article className="card food-proposal food-voice__card" aria-label={`Предложение: ${proposal.explanation}`}>
-      <p className="food-proposal__reply">{proposal.explanation}</p>
-      {visibleRows.length > 0 && (
-        <ul className="food-proposal__ops" aria-label="Изменения">
-          {visibleRows.map((row) => {
-            const { op, index } = row;
-            const label = op.name ?? op.product_key ?? describeProposalOp(op, titles);
-            if (EDITABLE_QTY_OPS.has(op.op)) {
+    <AssistantCard
+      state="ask"
+      title={words.ask}
+      subtitle={words.count ?? undefined}
+      className="food-voice__card"
+      actions={[
+        {
+          label: words.verb,
+          loading: busy,
+          disabled: busy || !canAcceptSelected,
+          onClick: () => void run(() => onAccept(selectedOps, keptMemoryList)),
+        },
+        { label: "Не надо", disabled: busy, onClick: () => void run(onReject) },
+      ]}
+    >
+      <div className="food-proposal">
+        <p className="food-proposal__reply">{proposal.explanation}</p>
+        {visibleRows.length > 0 && (
+          <ul className="food-proposal__ops" aria-label="Изменения">
+            {visibleRows.map((row) => {
+              const { op, index } = row;
+              const label = op.name ?? op.product_key ?? describeProposalOp(op, titles);
+              if (EDITABLE_QTY_OPS.has(op.op)) {
+                return (
+                  <li key={index} className="food-voice__card-row">
+                    <Checkbox
+                      checked={row.selected}
+                      onCheckedChange={(checked) => patchRow(index, { selected: checked })}
+                      aria-label={`Выбрать: ${label}`}
+                    />
+                    <span className="food-voice__card-name">{op.name ?? op.product_key ?? "позиция"}</span>
+                    <span className="food-voice__stepper">
+                      <button
+                        type="button"
+                        className="food-voice__step"
+                        aria-label={`Уменьшить: ${label}`}
+                        onClick={() => changeQty(index, -1)}
+                      >
+                        −
+                      </button>
+                      <span className="food-step__qty">{op.qty === null || op.qty === undefined ? "—" : formatQtyTimes(op.qty, op.unit ?? null)}</span>
+                      <button
+                        type="button"
+                        className="food-voice__step"
+                        aria-label={`Увеличить: ${label}`}
+                        onClick={() => changeQty(index, 1)}
+                      >
+                        +
+                      </button>
+                    </span>
+                    <button
+                      type="button"
+                      className="food-voice__remove"
+                      aria-label={`Убрать: ${label}`}
+                      onClick={() => patchRow(index, { removed: true })}
+                    >
+                      ×
+                    </button>
+                  </li>
+                );
+              }
               return (
                 <li key={index} className="food-voice__card-row">
                   <Checkbox
                     checked={row.selected}
                     onCheckedChange={(checked) => patchRow(index, { selected: checked })}
-                    aria-label={`Выбрать: ${label}`}
+                    aria-label={`Выбрать: ${describeProposalOp(op, titles)}`}
                   />
-                  <span className="food-voice__card-name">{op.name ?? op.product_key ?? "позиция"}</span>
-                  <span className="food-voice__stepper">
-                    <button
-                      type="button"
-                      className="food-voice__step"
-                      aria-label={`Уменьшить: ${label}`}
-                      onClick={() => changeQty(index, -1)}
-                    >
-                      −
-                    </button>
-                    <span className="food-step__qty">{op.qty === null || op.qty === undefined ? "—" : formatQtyTimes(op.qty, op.unit ?? null)}</span>
-                    <button
-                      type="button"
-                      className="food-voice__step"
-                      aria-label={`Увеличить: ${label}`}
-                      onClick={() => changeQty(index, 1)}
-                    >
-                      +
-                    </button>
-                  </span>
-                  <button
-                    type="button"
-                    className="food-voice__remove"
-                    aria-label={`Убрать: ${label}`}
-                    onClick={() => patchRow(index, { removed: true })}
-                  >
-                    ×
-                  </button>
+                  <span>{describeProposalOp(op, titles)}</span>
                 </li>
               );
-            }
-            return (
-              <li key={index} className="food-voice__card-row">
+            })}
+          </ul>
+        )}
+
+        {proposal.memories.length > 0 && (
+          <fieldset className="food-proposal__memories">
+            <legend className="cv-field__label">Запомню</legend>
+            {proposal.memories.map((memory, index) => (
+              <label key={index} className="food-check">
                 <Checkbox
-                  checked={row.selected}
-                  onCheckedChange={(checked) => patchRow(index, { selected: checked })}
-                  aria-label={`Выбрать: ${describeProposalOp(op, titles)}`}
+                  checked={keptMemories[index] ?? true}
+                  onCheckedChange={(keep) => setKeptMemories((prev) => prev.map((v, i) => (i === index ? keep : v)))}
+                  aria-label={`Запомнить: ${memory.text}`}
                 />
-                <span>{describeProposalOp(op, titles)}</span>
-              </li>
-            );
-          })}
-        </ul>
-      )}
+                <span>{memory.text}</span>
+              </label>
+            ))}
+          </fieldset>
+        )}
 
-      {proposal.memories.length > 0 && (
-        <fieldset className="food-proposal__memories">
-          <legend className="cv-field__label">Запомню</legend>
-          {proposal.memories.map((memory, index) => (
-            <label key={index} className="food-check">
-              <Checkbox
-                checked={keptMemories[index] ?? true}
-                onCheckedChange={(keep) => setKeptMemories((prev) => prev.map((v, i) => (i === index ? keep : v)))}
-                aria-label={`Запомнить: ${memory.text}`}
-              />
-              <span>{memory.text}</span>
-            </label>
-          ))}
-        </fieldset>
-      )}
-
-      {shownError && (
-        <Notice tone="error" title="Не удалось">
-          <span>{shownError}</span>
-        </Notice>
-      )}
-
-      <div className="food-dialog__actions">
-        <Button size="s" variant="primary" loading={busy} disabled={visibleRows.length === 0 && keptMemoryList.length === 0} onClick={() => void acceptAll()}>
-          Принять всё
-        </Button>
-        <Button size="s" disabled={busy || !canAcceptSelected} onClick={() => void acceptSelected()}>
-          Принять выбранное
-        </Button>
-        <Button size="s" variant="ghost" disabled={busy} onClick={() => void reject()}>
-          Отклонить
-        </Button>
+        {shownError && (
+          <Notice tone="error" title="Не получилось">
+            <span>Ничего не изменилось. {shownError}</span>
+          </Notice>
+        )}
       </div>
-    </article>
+    </AssistantCard>
   );
 }
 
@@ -1005,9 +997,10 @@ export function VoiceSheet({
             {turn.assistantText}
           </p>
         )}
-        {turn.proposals
-          .filter((proposal) => !chat.resolvedProposalIds.includes(proposal.id))
-          .map((proposal) => (
+        {turn.proposals.map((proposal) =>
+          chat.resolvedProposalIds.includes(proposal.id) ? (
+            <ProposalCard key={proposal.id} spaceId={workspaceId} proposal={proposal} currentUserId={currentUserId} />
+          ) : (
             <CardBoundary key={proposal.id}>
               <EditableProposalCard
                 spaceId={workspaceId}
@@ -1021,7 +1014,8 @@ export function VoiceSheet({
                 }}
               />
             </CardBoundary>
-          ))}
+          ),
+        )}
       </div>
     );
   }
@@ -1160,7 +1154,6 @@ export function VoiceSheet({
           </div>
         )}
         {!online && phase !== "connected" && <p className="page__state">Нужна сеть.</p>}
-        {currentUserId === null && null}
       </div>
     </Sheet>
   );

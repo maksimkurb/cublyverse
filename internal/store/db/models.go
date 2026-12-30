@@ -396,6 +396,8 @@ type FoodProposal struct {
 	ApplyUntil     time.Time   `json:"apply_until"`
 	PurgeAt        time.Time   `json:"purge_at"`
 	UpdatedAt      time.Time   `json:"updated_at"`
+	Undo           []byte      `json:"undo"`
+	UndoResult     []byte      `json:"undo_result"`
 }
 
 type FoodPurchase struct {

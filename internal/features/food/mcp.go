@@ -184,7 +184,8 @@ func (f *Feature) registerMCP(server *mcpserver.Server) {
 	mcpserver.AddTool(server, &mcp.Tool{
 		Name: toolFoodPropose, Title: "Propose changes",
 		Description: "Create a proposal of operations: meal plan, shopping list, food at home, ratings and notes. Applies " +
-			"nothing: the proposal waits for the approval of the person in the app. An operation on a foreign space or " +
+			"nothing: the proposal waits for the approval of the person in the app, so do not tell them it is done. " +
+			"An operation on a foreign space or " +
 			"a missing row, or an unsafe recipe, rejects the whole proposal.",
 		Annotations: foodProposeAnnotations("Propose changes"),
 	}, f.mcpPropose)
@@ -683,7 +684,7 @@ type foodProposeInput struct {
 type foodProposeOutput struct {
 	ID             string `json:"id" jsonschema:"id предложения"`
 	Status         string `json:"status" jsonschema:"статус: pending"`
-	PersonalStatus string `json:"personal_status" jsonschema:"личная часть: none, pending, applied или dropped"`
+	PersonalStatus string `json:"personal_status" jsonschema:"личная часть: none, pending, applied, dropped или undone"`
 	ApplyUntil     string `json:"apply_until" jsonschema:"подтвердить до (RFC 3339)"`
 	OpsCount       int    `json:"ops_count" jsonschema:"число операций"`
 	MemoriesCount  int    `json:"memories_count" jsonschema:"число заметок"`

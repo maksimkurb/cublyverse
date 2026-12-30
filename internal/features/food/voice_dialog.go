@@ -552,9 +552,9 @@ func voiceDialogSystemPrompt(screen, week, speaker string) string {
 	if strings.TrimSpace(speaker) != "" {
 		who = speaker
 	}
-	writes := "- Ты ничего не записываешь сам: изменения — только через food_propose, и запишутся они лишь когда человек нажмёт «Принять». Не говори «готово», пока карточка не принята.\n- «кончилось» — pantry.level out и shop.add; «надо купить» — только shop.add."
+	writes := "- Ты ничего не записываешь сам: изменения — только через food_propose: это вопрос человеку на карточке, и запишутся они лишь когда он подтвердит кнопкой. Не говори «готово» и «добавил», пока человек не ответил.\n- «кончилось» — pantry.level out и shop.add; «надо купить» — только shop.add."
 	if screenWritesPantry(screen) {
-		writes = "- План, «Купить» и оценки меняются только через food_propose и запишутся лишь когда человек нажмёт «Принять»; не говори «готово», пока карточка не принята. Что есть дома — food_pantry_update: записывается сразу, на карточке есть отмена. Названия сопоставляет сервер: food_pantry_list перед записью не нужен и повторно его не вызывай.\n" + voicePantryRules + "\n- «кончилось» — food_pantry_update level=out и shop.add через food_propose; «надо купить» — только shop.add."
+		writes = "- План, «Купить» и оценки меняются только через food_propose: это вопрос человеку на карточке, и запишутся они лишь когда он подтвердит кнопкой. Не говори «готово» и «добавил», пока человек не ответил. Что есть дома — food_pantry_update: записывается сразу, на карточке есть отмена. Названия сопоставляет сервер: food_pantry_list перед записью не нужен и повторно его не вызывай.\n" + voicePantryRules + "\n- «кончилось» — food_pantry_update level=out и shop.add через food_propose; «надо купить» — только shop.add."
 	}
 	base := `Ты — помощник семьи по еде «Покушать». Отвечай по-русски, коротко, обычным текстом. Говорит: ` + who + `. Неделя на экране: ` + week + ` (понедельник).
 Правила:
@@ -924,9 +924,9 @@ func (s *Service) collectVoiceStream(ctx context.Context, conv *voiceConversatio
 // ResolveVoiceProposal applies a dialog proposal, optionally edited by the
 // user in the card (quantities changed, rows removed, ops unselected).
 // The edited list is validated again exactly like any proposal: an
-// unchanged list applies the stored proposal; an edited list creates a
-// fresh proposal with the edits, applies it, and only then rejects the
-// original — a failed apply leaves the original pending and untouched.
+// unchanged list applies the stored proposal; an edited list replaces the
+// content of the proposal in the same transaction that applies it, so the
+// card keeps its id — a failed apply leaves it pending and untouched.
 func (s *Service) ResolveVoiceProposal(ctx context.Context, userID, workspaceID, proposalID string, ops []ProposalOp, memories []ProposalMemory) (Proposal, error) {
 	stored, err := s.GetProposal(ctx, userID, workspaceID, proposalID)
 	if err != nil {
@@ -950,20 +950,7 @@ func (s *Service) ResolveVoiceProposal(ctx context.Context, userID, workspaceID,
 	if len(ops) == 0 && len(memories) == 0 {
 		return Proposal{}, invalid("Не выбрано ни одной операции.")
 	}
-	created, err := s.CreateProposal(ctx, userID, workspaceID, ProposalInput{
-		Source: "voice", Screen: stored.Screen, Transcript: stored.Transcript,
-		Explanation: stored.Explanation, Ops: ops, Memories: memories,
-	})
-	if err != nil {
-		return Proposal{}, err
-	}
-	applied, err := s.ApplyProposal(ctx, userID, workspaceID, created.ID, nil)
-	if err != nil {
-		_, _ = s.RejectProposal(ctx, userID, workspaceID, created.ID)
-		return Proposal{}, err
-	}
-	_, _ = s.RejectProposal(ctx, userID, workspaceID, proposalID)
-	return applied, nil
+	return s.applyProposal(ctx, userID, workspaceID, proposalID, nil, &proposalEdit{ops: ops, memories: memories})
 }
 
 func sameProposalOpsMemories(a []ProposalOp, am []ProposalMemory, b []ProposalOp, bm []ProposalMemory) bool {

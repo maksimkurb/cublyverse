@@ -895,13 +895,6 @@ ul {
   }
 }
 
-/* Settings root: back header over the grouped rows, one column. */
-.food-settings__root {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
 .food-dialog__actions {
   display: flex;
   flex-wrap: wrap;
@@ -1009,204 +1002,6 @@ ul {
   content: "";
   position: absolute;
   inset: -2px 0;
-}
-
-.food-card__rating {
-  font-weight: 600;
-  font-size: 15px;
-}
-
-.food-card__meta {
-  color: var(--muted);
-  font-size: 14px;
-  overflow-wrap: anywhere;
-}
-
-.food-card__labels {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-}
-
-.food-card__warn {
-  color: var(--danger, #9b1c1c);
-  font-size: 14px;
-  font-weight: 600;
-}
-
-.food-card__desc {
-  font-size: 15px;
-  overflow-wrap: anywhere;
-}
-
-.food-card__row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.food-serv {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 10px 12px;
-  border: var(--border);
-  border-radius: var(--radius-card);
-  background: var(--surface);
-}
-
-.food-serv__btn {
-  display: grid;
-  place-items: center;
-  width: 52px;
-  height: 52px;
-  border: 1px solid var(--kb-field-line);
-  border-radius: var(--radius-card);
-  background: var(--surface);
-  color: var(--text);
-  font-size: 26px;
-  line-height: 1;
-}
-
-.food-serv__value {
-  font-family: var(--font-display);
-  font-weight: 700;
-  font-size: 20px;
-  min-width: 44px;
-  text-align: center;
-}
-
-.food-nut {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 6px;
-}
-
-.food-nut__cell {
-  padding: 6px 4px;
-  border: var(--border);
-  border-radius: 10px;
-  background: var(--surface);
-  text-align: center;
-}
-
-.food-nut__cell b {
-  display: block;
-  font-size: 15px;
-}
-
-.food-nut__cell span {
-  color: var(--muted);
-  font-size: 12px;
-}
-
-.food-ing {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.food-ing__row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 9px 0;
-  border-bottom: 1px solid var(--line-soft);
-}
-
-.food-ing__name {
-  flex: 1;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.food-ing__qty {
-  font-weight: 600;
-  font-size: 14px;
-  white-space: nowrap;
-}
-
-.food-steps {
-  margin: 0;
-  padding-left: 22px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.food-steps__item {
-  font-size: 15px;
-  overflow-wrap: anywhere;
-}
-
-/* Compact quantity badge of a marked-up step in the card (like the cook
-   mode badge, smaller). */
-.food-step__qty {
-  display: inline-block;
-  padding: 0 6px;
-  border-radius: 6px;
-  background: var(--accent-soft);
-  color: var(--accent-ink);
-  font-weight: 600;
-  font-size: 13px;
-  line-height: 1.4;
-  white-space: nowrap;
-}
-
-.food-steps__time {
-  text-decoration: underline dotted;
-  text-underline-offset: 3px;
-}
-
-/* Compact zoomable photos inside a step / the extras strip. */
-.food-zoomphoto__open {
-  display: block;
-  width: 100%;
-  padding: 0;
-  border: 0;
-  background: none;
-  cursor: zoom-in;
-}
-
-.food-zoomphoto {
-  display: block;
-  width: 100%;
-  border-radius: var(--radius);
-  object-fit: cover;
-  background: var(--track);
-}
-
-/* Step photos keep their own proportions: a wide or tall one gets smaller
-   instead of being cropped to a strip. */
-.food-steps__photo {
-  width: fit-content;
-  max-width: 100%;
-}
-
-.food-steps__photo .food-zoomphoto {
-  width: auto;
-  height: auto;
-  max-width: min(100%, 440px);
-  max-height: 560px;
-  margin-top: 6px;
-}
-
-.food-extra {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.food-extra__item {
-  width: auto;
-  max-width: 100%;
-}
-
-.food-extra__item .food-zoomphoto {
-  width: auto;
-  max-width: 100%;
-  height: 140px;
 }
 
 /* Proposal confirmation card: padded block, collapsible transcript styled
@@ -1350,26 +1145,6 @@ ul {
 .food-reasons__row .cv-btn[aria-pressed="true"] {
   background: var(--text);
   color: var(--bg);
-}
-
-.food-equipment {
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-
-.food-equipment__list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 16px;
-  margin-top: 6px;
-}
-
-.food-dock {
-  position: sticky;
-  bottom: 0;
-  padding: 10px 0 4px;
-  background: linear-gradient(transparent, var(--bg) 30%);
 }
 
 .food-pantry__row {
@@ -1682,164 +1457,6 @@ ul {
   color: var(--muted);
 }
 
-.food-prefs__group {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  margin: 0 0 12px;
-  padding: 0;
-  border: 0;
-}
-
-.food-checkrow {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 48px;
-  padding: 4px 0;
-  border-bottom: 1px solid var(--line-soft);
-  cursor: pointer;
-}
-
-.food-checkrow:last-child {
-  border-bottom: 0;
-}
-
-/* Per-day meal schedule (Settings and onboarding): one compact row per
-   day, a segmented group of three toggles; ~36px high. */
-.food-mealsdays {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.food-mealsday {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 36px;
-  padding: 2px 0;
-}
-
-.food-mealsday__label {
-  flex: 0 0 30px;
-  font-size: 14px;
-  font-weight: 600;
-  text-transform: capitalize;
-}
-
-.food-mealsday__toggles {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-
-/* Equal columns: the days line up and a pressed label does not move them. */
-.food-mealsday .cv-segmented__item {
-  flex: 1 1 0;
-}
-
-.food-switchrow {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 48px;
-  padding: 4px 0;
-  border-bottom: 1px solid var(--line-soft);
-  font-size: 15px;
-  cursor: pointer;
-}
-
-.food-switchrow:last-child {
-  border-bottom: 0;
-}
-
-.food-checkrow__label {
-  font-size: 15px;
-}
-
-.food-onboarding__progress {
-  display: flex;
-  gap: 4px;
-  margin: 4px 0 2px;
-}
-
-.food-onboarding__seg {
-  flex: 1;
-  height: 6px;
-  border-radius: 999px;
-  background: var(--track);
-}
-
-.food-onboarding__seg.is-done {
-  background: var(--accent);
-}
-
-.food-prefs__actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin: 12px 0 20px;
-}
-
-.food-prefs__actions > * {
-  flex: 1 1 auto;
-}
-
-.food-aisle {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 6px 12px;
-}
-
-.food-aisle__name {
-  font-size: 15px;
-}
-
-.food-aisle__move {
-  display: flex;
-  gap: 4px;
-}
-
-.food-aisle__move .cv-btn:disabled {
-  opacity: 0.35;
-}
-
-.food-note {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 10px 12px;
-}
-
-.food-note__text {
-  font-size: 14px;
-  overflow-wrap: anywhere;
-}
-
-.food-note__meta {
-  color: var(--muted);
-  font-size: 12px;
-}
-
-.food-member {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 10px 12px;
-}
-
-.food-member__name {
-  font-size: 15px;
-  font-weight: 600;
-}
-
-.food-member__diet {
-  color: var(--muted);
-  font-size: 13px;
-}
-
 /* Live updates (F8-5): presence in the header and toasts of others' changes. */
 .food-presence {
   display: flex;
@@ -2119,92 +1736,6 @@ ul {
   color: var(--text);
 }
 
-.food-card {
-  gap: 12px;
-}
-
-/* Recipe full-screen view (a subpage, not a sheet). */
-.food-recipeview {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  min-width: 0;
-}
-
-/*
- * Settings subpages share one vertical rhythm: a fixed gap under the page
- * header and between sibling blocks (sections, the space controls). The
- * header already names the section, so the section subtitles stay hidden,
- * and .page__section drops its own top margin here — the page gap governs.
- */
-.food-settings__page {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.food-settings__page .page__subtitle {
-  display: none;
-}
-
-.food-settings__page .page__section {
-  margin-top: 0;
-}
-
-.food-recipeview__head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 40px;
-}
-
-.food-recipeview__title {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  font-size: 17px;
-  font-weight: 700;
-  line-height: 1.25;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-}
-
-.food-recipeview__hero .cv-photo {
-  max-height: 180px;
-  border-radius: var(--radius-card);
-}
-
-/* The sticky dock must not cover the last lines while scrolling. */
-.food-recipeview .food-card {
-  padding-bottom: 64px;
-}
-
-.food-recipeview .food-serv {
-  padding: 6px 8px;
-}
-
-.food-recipeview .food-serv__btn {
-  width: 44px;
-  height: 44px;
-}
-
-.food-recipeview .food-serv__value {
-  font-size: 17px;
-}
-
-.food-recipeview .food-nut__cell {
-  padding: 4px 2px;
-}
-
-.food-recipeview .food-nut__cell b {
-  font-size: 13px;
-}
-
-.food-recipeview .food-nut__cell span {
-  font-size: 12px;
-}
-
 /* Settings: grouped list of rows with chevrons, like Telegram settings. */
 .cv-rows {
   display: flex;
@@ -2374,17 +1905,6 @@ button.cv-row:active {
   background: var(--track);
 }
 
-/* In settings the suggestions take flow space instead of overlaying the
-   next field: the diet page has two comboboxes back to back, and an
-   absolutely positioned list covers the second field's label and input. */
-.food-settings__page .cv-combo__list {
-  position: relative;
-  top: auto;
-  right: auto;
-  left: auto;
-  margin-top: 4px;
-}
-
 .cv-combo__plus {
   display: grid;
   flex: none;
@@ -2409,26 +1929,6 @@ button.cv-row:active {
 .cv-combo__hint {
   color: var(--muted);
   font-size: 13px;
-}
-
-/* The recipe view dock sits above the sticky bottom bar, both buttons in one row. */
-.food-recipeview .food-dock {
-  display: flex;
-  gap: 8px;
-  /* The sticky nav box measures 63px + safe-area (6+8 padding, 48px item,
-     border); the 76px token carries the FAB gap, hence the offset. */
-  bottom: calc(var(--food-tabbar-height) - 13px + var(--safe-bottom));
-}
-
-.food-recipeview .food-dock > :not(.cv-btn--primary) {
-  flex: none;
-  width: auto;
-}
-
-@media (min-width: 860px) {
-  .food-recipeview .food-dock {
-    bottom: 0;
-  }
 }
 
 body {
@@ -2798,26 +2298,6 @@ body {
    the page (it sits below the FAB stack, menus and modals). */
 :root {
   --z-nav: 30;
-}
-
-/* Recipe view dock: full-width action buttons; the FAB stack is lifted above
-   the dock instead of squeezing the buttons sideways. */
-.food-recipeview .food-dock > .cv-btn--primary,
-.food-recipeview .food-dock > .cv-btn:not(.cv-btn--primary) {
-  flex: 1 1 0;
-  width: auto;
-  min-width: 0;
-}
-
-.food-recipeview .food-dock--choose > .cv-btn--primary {
-  flex: 1 1 auto;
-}
-
-.food-recipeview .food-dock--choose > .cv-btn:not(.cv-btn--primary) {
-  flex: 0 0 auto;
-  width: 36px;
-  min-width: 36px;
-  padding: 0;
 }
 
 /* Shopping rows: the quantity lives only in the part stepper (no duplicate
@@ -3661,29 +3141,6 @@ body {
   background: var(--kb-soft);
 }
 
-.food-timers__settings,
-.food-timers__field {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.food-timers__field select {
-  min-height: 44px;
-  font: inherit;
-  color: inherit;
-  background: var(--kb-field);
-  border: 1px solid var(--kb-field-line);
-  border-radius: 10px;
-  padding: 0 10px;
-}
-
-.food-timers__speakers {
-  border: 0;
-  margin: 0;
-  padding: 0;
-}
-
 /* ---------- «Купить»: one line per product, typed into the bottom bar ---------- */
 
 .food-shop .food-shop__text {
@@ -3776,4 +3233,15 @@ body {
 .food-shop__rename {
   font-family: var(--font-display);
   font-weight: 700;
+}
+
+/* A quantity in a marked-up step, also in the voice and chat proposals. */
+.food-step__qty {
+  display: inline-block;
+  padding-inline: var(--sp-1);
+  border-radius: var(--r-s);
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  font-weight: 600;
+  white-space: nowrap;
 }

@@ -5,7 +5,7 @@
   min-height: 44px;
 }
 
-:root:root :is(.cv-iconbtn, .cv-menu__trigger, .food-aisle__move .cv-btn) {
+:root:root :is(.cv-iconbtn, .cv-menu__trigger) {
   min-width: 44px;
 }
 
@@ -33,12 +33,6 @@
   content: "";
   position: absolute;
   inset: -7px 0;
-}
-
-/* Cook mode is used with wet hands: its buttons are bigger still. */
-:root:root .food-cook__donewrap .cv-btn {
-  min-height: var(--h-main);
-  font-size: var(--fs-l);
 }
 
 /* A placeholder that does not fit ends with an ellipsis, not mid-letter. */

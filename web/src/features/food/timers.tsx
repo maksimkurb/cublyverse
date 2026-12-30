@@ -4,9 +4,10 @@
 import { useEffect, useRef, useState } from "react";
 
 import { describeApiError } from "../../api/errors";
-import { Button, Checkbox, Notice } from "../../ui/controls";
+import { Button, Notice, SelectField } from "../../ui/controls";
 import { kubiReact } from "../../ui/kubi/motion";
 import { formatCountdown, remainingSeconds, rungLabel } from "./cook";
+import { CheckRow } from "./OptionRows";
 import {
   useCancelFoodTimer,
   useFoodTimerPhone,
@@ -15,6 +16,10 @@ import {
   useSetFoodTimerSpeakers,
   useTestFoodTimerPhone,
 } from "./data";
+
+import "../../ui/rows.css";
+import "./food.css";
+import "./recipe.css";
 
 interface ServerTimer {
   id: string;
@@ -96,16 +101,22 @@ export function TimerAlarmSettings({ workspaceId }: { workspaceId: string }) {
   const [tested, setTested] = useState(false);
   const path = { params: { path: { id: workspaceId } } };
 
-  if (settings.isPending) {
-    return <p role="status">Спрашиваем Home Assistant…</p>;
-  }
-  if (!settings.data) {
-    return <Notice tone="error">Не удалось загрузить настройки сигналов.</Notice>;
+  if (settings.isPending || !settings.data || !settings.data.available) {
+    return (
+      <div className="food-inset">
+        <div className="food-block">
+          {settings.isPending ? (
+            <p role="status">Спрашиваем Home Assistant…</p>
+          ) : !settings.data ? (
+            <Notice tone="error">Не удалось загрузить настройки сигналов.</Notice>
+          ) : (
+            <p>Home Assistant не подключён: о таймере придёт только сообщение в мессенджер.</p>
+          )}
+        </div>
+      </div>
+    );
   }
   const data = settings.data;
-  if (!data.available) {
-    return <p>Home Assistant не подключён: о таймере придёт только сообщение в мессенджер.</p>;
-  }
   const chosenPlatform = platform ?? (data.selected?.platform as "android" | "ios" | undefined) ?? guessPlatform();
 
   async function run(action: () => Promise<unknown>) {
@@ -119,10 +130,10 @@ export function TimerAlarmSettings({ workspaceId }: { workspaceId: string }) {
   }
 
   return (
-    <div className="food-timers__settings">
-      <label className="food-timers__field">
-        <span>Мой телефон</span>
-        <select
+    <div className="food-inset">
+      <div className="food-block">
+        <SelectField
+          label="Мой телефон"
           value={data.selected?.service ?? ""}
           onChange={(event) => {
             const service = event.target.value;
@@ -135,11 +146,9 @@ export function TimerAlarmSettings({ workspaceId }: { workspaceId: string }) {
               {phone.name}
             </option>
           ))}
-        </select>
-      </label>
-      <label className="food-timers__field">
-        <span>Тип телефона</span>
-        <select
+        </SelectField>
+        <SelectField
+          label="Тип телефона"
           value={chosenPlatform}
           onChange={(event) => {
             const next = event.target.value as "android" | "ios";
@@ -152,36 +161,33 @@ export function TimerAlarmSettings({ workspaceId }: { workspaceId: string }) {
         >
           <option value="android">Android</option>
           <option value="ios">iPhone</option>
-        </select>
-      </label>
+        </SelectField>
+      </div>
       {data.speakers.length > 0 && (
-        <fieldset className="food-timers__speakers">
-          <legend>Объявлять на колонках (для всей семьи)</legend>
-          {data.speakers.map((speaker) => {
-            const on = data.selected_speakers.includes(speaker.entity_id);
-            return (
-              <label key={speaker.entity_id} className="food-checkrow">
-                <Checkbox
-                  checked={on}
-                  aria-label={speaker.name}
-                  onCheckedChange={(next) => {
-                    const ids = next
-                      ? [...data.selected_speakers, speaker.entity_id]
-                      : data.selected_speakers.filter((id) => id !== speaker.entity_id);
-                    void run(() => setSpeakers.mutateAsync({ ...path, body: { entity_ids: ids } }));
-                  }}
-                />
-                <span className="food-checkrow__label">{speaker.name}</span>
-              </label>
-            );
-          })}
-        </fieldset>
+        <>
+          <h3 className="kb-group">Объявлять на колонках (для всей семьи)</h3>
+          <ul className="kb-rows" aria-label="Объявлять на колонках">
+            {data.speakers.map((speaker) => (
+              <CheckRow
+                key={speaker.entity_id}
+                label={speaker.name}
+                checked={data.selected_speakers.includes(speaker.entity_id)}
+                onChange={(next) => {
+                  const ids = next
+                    ? [...data.selected_speakers, speaker.entity_id]
+                    : data.selected_speakers.filter((id) => id !== speaker.entity_id);
+                  void run(() => setSpeakers.mutateAsync({ ...path, body: { entity_ids: ids } }));
+                }}
+              />
+            ))}
+          </ul>
+        </>
       )}
-      {error && <Notice tone="error">{error}</Notice>}
-      {tested && <p role="status">Сигнал отправлен.</p>}
-      <div className="food-prefs__actions">
+      <div className="food-block">
+        {error && <Notice tone="error">{error}</Notice>}
+        {tested && <p role="status">Сигнал отправлен.</p>}
         <Button
-          size="s"
+          block
           loading={test.isPending}
           disabled={!data.selected && data.selected_speakers.length === 0}
           onClick={() =>

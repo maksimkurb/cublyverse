@@ -4,7 +4,8 @@ import type { FoodIngredientRef, FoodMeal, FoodMemberPrefs, FoodPlannedMeal, Foo
 import { describeApiError } from "../../api/errors";
 import { useHost, useHostBackButton } from "../../host/HostContext";
 import { navigate, navigateBack } from "../../router/router";
-import { Button, Checkbox, Notice, SelectField, Skeleton, Switch, TextAreaField, TextField } from "../../ui/controls";
+import { Button, EmptyState, Notice, SelectField, Skeleton, Stepper, TextAreaField, TextField } from "../../ui/controls";
+import { HeroHeader } from "../../ui/HeroHeader";
 import { pushToast } from "../../ui/toasts";
 import {
   IconBack,
@@ -20,6 +21,7 @@ import {
 import { allergenLabel, cuisineLabel, equipmentLabel, reasonLabel } from "./catalog";
 import {
   useDeleteMyFoodNote,
+  useFetchMyFoodPrefs,
   useFoodPrefs,
   useMyFoodPrefs,
   useUpdateFoodPrefs,
@@ -31,6 +33,7 @@ import { SpaceControls } from "../workspaces/SpaceBar";
 import type { CurrentWorkspace } from "../workspaces/selection";
 import { IngredientNameField } from "./IngredientField";
 import { MealsByDayEditor } from "./MealsByDay";
+import { CheckRow, SwitchRow } from "./OptionRows";
 import {
   AISLE_OPTIONS,
   ALLERGEN_CODES,
@@ -52,15 +55,9 @@ import { plural } from "./units";
 import { TimerAlarmSettings } from "./timers";
 import { formatNum } from "./week";
 
-/** One checkbox with a text label; the box itself carries the accessible name. */
-function CheckRow({ label, checked, onChange }: { label: string; checked: boolean; onChange: (next: boolean) => void }) {
-  return (
-    <label className="food-checkrow">
-      <Checkbox checked={checked} onCheckedChange={onChange} aria-label={label} />
-      <span className="food-checkrow__label">{label}</span>
-    </label>
-  );
-}
+import "../../ui/rows.css";
+import "./food.css";
+import "./recipe.css";
 
 /** Shared wording of a failed settings save. */
 function saveFailedText(cause: unknown): string {
@@ -83,13 +80,14 @@ function Section({
   children: ReactNode;
 }) {
   return (
-    <section className="page__section" aria-label={title}>
-      <h2 className="page__subtitle">{title}</h2>
+    <section aria-label={title}>
       {children}
-      {error && <Notice tone="error">{error}</Notice>}
-      <div className="food-prefs__actions">
+      <div className="kb-stack">
+        {error && <Notice tone="error">{error}</Notice>}
         <Button
-          size="s"
+          variant="primary"
+          big
+          block
           loading={busy}
           onClick={() => {
             void Promise.resolve(onSave()).then((saved) => {
@@ -161,12 +159,21 @@ function GeneralSection({ workspaceId, prefs }: { workspaceId: string; prefs: Fo
 
   return (
     <Section title="Порции и лимиты" busy={update.isPending} error={error} onSave={() => save()}>
-      <label className="food-switchrow">
-        <Switch checked={auto} onCheckedChange={setAuto} aria-label="Порции по числу участников" />
-        <span>Порции по числу участников</span>
-      </label>
+      <ul className="kb-rows">
+        <SwitchRow label="Порции по числу участников" checked={auto} onChange={setAuto} />
+      </ul>
       {!auto && (
-        <TextField label="Порций" inputMode="numeric" value={servings} onChange={(event) => setServings(event.target.value)} />
+        <div className="food-block">
+          <Stepper
+            label="Порций"
+            inputMode="numeric"
+            value={servings}
+            onChange={setServings}
+            onStep={(direction) => setServings(String(Math.min(100, Math.max(1, (Number(servings) || 0) + direction))))}
+            decrementDisabled={Number(servings) <= 1}
+            incrementDisabled={Number(servings) >= 100}
+          />
+        </div>
       )}
     </Section>
   );
@@ -194,11 +201,11 @@ function EquipmentSection({ workspaceId, prefs }: { workspaceId: string; prefs: 
 
   return (
     <Section title="Посуда" busy={update.isPending} error={error} onSave={() => save()}>
-      <div className="food-prefs__group">
+      <ul className="kb-rows" aria-label="Посуда на кухне">
         {EQUIPMENT_OPTIONS.map((code) => (
           <CheckRow key={code} label={equipmentLabel(code)} checked={equipment.includes(code)} onChange={() => setEquipment(toggleCode(equipment, code))} />
         ))}
-      </div>
+      </ul>
     </Section>
   );
 }
@@ -262,25 +269,33 @@ function MealsSection({ workspaceId, prefs }: { workspaceId: string; prefs: Food
 
   return (
     <Section title="Приёмы пищи и время" busy={update.isPending} error={error} onSave={() => save()}>
-      <div className="food-prefs__group">
-        <p className="cv-field__label">По дням недели</p>
+      <h2 className="kb-group">По дням недели</h2>
+      <div className="food-block">
         <MealsByDayEditor value={days} onChange={setDays} />
         <p className="cv-field__hint">Перекуса в расписании нет: его можно добавить вручную в любой день на экране недели.</p>
       </div>
-      <TextField label="Времени на готовку в будни, минут" inputMode="numeric" value={weekdayMax} onChange={(event) => setWeekdayMax(event.target.value)} />
-      <TextField label="Времени на готовку в выходные, минут" inputMode="numeric" value={weekendMax} onChange={(event) => setWeekendMax(event.target.value)} />
-      <TextField label="Времени на завтрак, минут" inputMode="numeric" value={breakfastMax} onChange={(event) => setBreakfastMax(event.target.value)} />
-      <p className="cv-field__hint">Завтрак — отдельный лимит на будни и выходные: блюда с неизвестным временем приготовления на завтрак не предлагаются, кроме избранных и любимых.</p>
-      <TextField label="Клетчатки в день, г" inputMode="numeric" value={fiberGoal} onChange={(event) => setFiberGoal(event.target.value)} />
-      <p className="cv-field__hint">Пусто — без цели: подбор не учитывает клетчатку. С целью блюда с клетчаткой поднимаются в подборе, мучных на завтрак становится меньше.</p>
-      <div className="food-prefs__group">
-        <CheckRow label="Ужин доедаем на обед" checked={dinnerToLunch} onChange={() => setDinnerToLunch((value) => !value)} />
+      <h2 className="kb-group">Время и клетчатка</h2>
+      <div className="food-block">
+        <TextField label="Времени на готовку в будни, минут" inputMode="numeric" value={weekdayMax} onChange={(event) => setWeekdayMax(event.target.value)} />
+        <TextField label="Времени на готовку в выходные, минут" inputMode="numeric" value={weekendMax} onChange={(event) => setWeekendMax(event.target.value)} />
+        <TextField label="Времени на завтрак, минут" inputMode="numeric" value={breakfastMax} onChange={(event) => setBreakfastMax(event.target.value)} />
+        <p className="cv-field__hint">Завтрак — отдельный лимит на будни и выходные: блюда с неизвестным временем приготовления на завтрак не предлагаются, кроме избранных и любимых.</p>
+        <TextField label="Клетчатки в день, г" inputMode="numeric" value={fiberGoal} onChange={(event) => setFiberGoal(event.target.value)} />
+        <p className="cv-field__hint">Пусто — без цели: подбор не учитывает клетчатку. С целью блюда с клетчаткой поднимаются в подборе, мучных на завтрак становится меньше.</p>
+      </div>
+      <h2 className="kb-group">Как собирать неделю</h2>
+      <ul className="kb-rows">
+        <CheckRow label="Ужин доедаем на обед" checked={dinnerToLunch} onChange={setDinnerToLunch} />
+      </ul>
+      <div className="food-block">
         <p className="cv-field__hint">
           Приготовленный ужин оставляет порцию на обед следующего дня той же недели. Работает при сборке недели и когда ужин ставится вручную; «варим ещё на N дней» в ручной постановке имеет приоритет.
         </p>
       </div>
-      <div className="food-prefs__group">
-        <CheckRow label="ИИ-планировщик (Hermes)" checked={agentPlanner} onChange={() => setAgentPlanner((value) => !value)} />
+      <ul className="kb-rows">
+        <CheckRow label="ИИ-планировщик (Hermes)" checked={agentPlanner} onChange={setAgentPlanner} />
+      </ul>
+      <div className="food-block">
         <p className="cv-field__hint">
           ИИ распределяет блюда по неделе из предложенных кандидатов; сервер проверяет каждое назначение, а обычный подбор доводит неделю до конца.
           {agentPlanner && !prefs.agent_configured ? " На сервере не настроен, будет обычный подбор." : ""}
@@ -326,18 +341,18 @@ function CuisinesSection({ workspaceId, prefs }: { workspaceId: string; prefs: F
 
   return (
     <Section title="Кухни" busy={update.isPending} error={error} onSave={() => save()}>
-      <fieldset className="food-prefs__group">
-        <legend className="cv-field__label">Любимые — подбор их поднимает</legend>
+      <h2 className="kb-group">Любимые — подбор их поднимает</h2>
+      <ul className="kb-rows" aria-label="Любимые кухни">
         {CUISINE_OPTIONS.map((code) => (
           <CheckRow key={code} label={cuisineLabel(code)} checked={prefer.includes(code)} onChange={() => setPrefer(toggleCode(prefer, code))} />
         ))}
-      </fieldset>
-      <fieldset className="food-prefs__group">
-        <legend className="cv-field__label">Нежелательные — подбор их опускает</legend>
+      </ul>
+      <h2 className="kb-group">Нежелательные — подбор их опускает</h2>
+      <ul className="kb-rows" aria-label="Нежелательные кухни">
         {CUISINE_OPTIONS.map((code) => (
           <CheckRow key={code} label={cuisineLabel(code)} checked={avoid.includes(code)} onChange={() => setAvoid(toggleCode(avoid, code))} />
         ))}
-      </fieldset>
+      </ul>
     </Section>
   );
 }
@@ -364,25 +379,27 @@ function AislesSection({ workspaceId, prefs }: { workspaceId: string; prefs: Foo
 
   return (
     <Section title="Порядок отделов" busy={update.isPending} error={error} onSave={() => save()}>
-      <ul className="card-list" aria-label="Порядок отделов магазина">
+      <ul className="kb-rows" aria-label="Порядок отделов магазина">
         {order.map((code, position) => (
-          <li key={code} className="card food-aisle">
-            <span className="food-aisle__name">
-              {formatNum(position + 1)}. {aisleLabel(code)}
+          <li key={code} className="kb-row">
+            <span className="kb-row__main">
+              <span className="kb-row__title kb-row__title--wrap">
+                {formatNum(position + 1)}. {aisleLabel(code)}
+              </span>
             </span>
             <span className="food-aisle__move">
-              <Button size="s" variant="ghost" aria-label={`Выше: ${aisleLabel(code)}`} disabled={position === 0} onClick={() => setOrder(moveAisle(order, code, -1))}>
-                ↑
-              </Button>
-              <Button
-                size="s"
-                variant="ghost"
+              <button type="button" className="cv-iconbtn" aria-label={`Выше: ${aisleLabel(code)}`} disabled={position === 0} onClick={() => setOrder(moveAisle(order, code, -1))}>
+                <span aria-hidden="true">↑</span>
+              </button>
+              <button
+                type="button"
+                className="cv-iconbtn"
                 aria-label={`Ниже: ${aisleLabel(code)}`}
                 disabled={position === order.length - 1}
                 onClick={() => setOrder(moveAisle(order, code, 1))}
               >
-                ↓
-              </Button>
+                <span aria-hidden="true">↓</span>
+              </button>
             </span>
           </li>
         ))}
@@ -415,11 +432,14 @@ function AllergiesSection({ workspaceId, myPrefs }: { workspaceId: string; myPre
 
   return (
     <Section title="Мои аллергии" busy={update.isPending} error={error} onSave={() => save()}>
-      <div className="food-prefs__group">
+      <div className="food-block">
+        <p className="cv-field__hint">Аллергии — блюда с ними не попадут в план.</p>
+      </div>
+      <ul className="kb-rows" aria-label="Мои аллергии">
         {ALLERGEN_CODES.map((code) => (
           <CheckRow key={code} label={allergenLabel(code)} checked={allergens.includes(code)} onChange={() => setAllergens(toggleCode(allergens, code))} />
         ))}
-      </div>
+      </ul>
     </Section>
   );
 }
@@ -431,10 +451,12 @@ function dietDisplayName(id: string, refs: ReadonlyArray<FoodIngredientRef>): st
   return refs.find((ref) => ref.id === id)?.name ?? id;
 }
 
+/** «Вернуть» runs one at a time: each adds to what the one before has saved. */
+let restoring: Promise<unknown> = Promise.resolve();
+
 /**
- * One editable diet list («не ем» or «не люблю»): picked products are chips
- * with a «×», the search row is the tap target with a «+» affordance; writes
- * ids, shows names.
+ * One editable diet list («не ем» or «не люблю»): the combobox adds, picked
+ * products are rows with a «×»; writes ids, shows names.
  */
 function DietListEditor({
   workspaceId,
@@ -447,6 +469,7 @@ function DietListEditor({
 }) {
   const isNever = kind === "never_ingredients";
   const title = isNever ? "Не ем" : "Не люблю";
+  const list = isNever ? "не ем" : "не люблю";
   const addLabel = isNever ? "Добавить в «не ем»" : "Добавить в «не люблю»";
   const host = useHost();
   const update = useUpdateMyFoodPrefs();
@@ -454,12 +477,10 @@ function DietListEditor({
   const refs = isNever ? (myPrefs.never ?? []) : (myPrefs.dislike ?? []);
   const [q, setQ] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const fetchMine = useFetchMyFoodPrefs();
 
-  async function saveIds(nextIds: string[], confirmText?: string) {
+  async function saveIds(nextIds: string[]) {
     setError(null);
-    if (confirmText && !(await host.showConfirm(confirmText))) {
-      return;
-    }
     try {
       const body: FoodMyPrefsBody = { [kind]: nextIds };
       await update.mutateAsync({ params: { path: { id: workspaceId } }, body });
@@ -472,39 +493,72 @@ function DietListEditor({
     }
   }
 
-  function add(id: string) {
-    if (ids.includes(id)) {
+  /**
+   * The toast outlives the screen and a save replaces the whole list, so the
+   * product is added to what the server holds now, not to what was here.
+   */
+  async function restore(id: string, name: string) {
+    try {
+      const fresh = (await fetchMine(workspaceId))[kind];
+      if (fresh.includes(id) || (await saveIds([...fresh, id]))) {
+        return;
+      }
+    } catch {
+      // Told below: the screen may be closed by now.
+    }
+    await host.showAlert(`Не удалось вернуть в «${list}»: ${name}`);
+  }
+
+  async function remove(id: string, name: string) {
+    if (!(await saveIds(ids.filter((item) => item !== id)))) {
       return;
     }
-    void saveIds([...ids, id]);
+    pushToast(`Убрано из «${list}»: ${name}`, {
+      action: {
+        label: "Вернуть",
+        onPress: () => {
+          restoring = restoring.then(() => restore(id, name));
+        },
+      },
+    });
   }
 
-  function remove(id: string) {
-    void saveIds(ids.filter((item) => item !== id));
-  }
-
-  function clear() {
-    void saveIds([], isNever ? "Убрать всё из «не ем»?" : "Убрать всё из «не люблю»?");
+  async function clear() {
+    if (await host.showConfirm(`Убрать всё из «${list}»?`)) {
+      await saveIds([]);
+    }
   }
 
   return (
-    <div className="food-prefs__group">
-      <p className="cv-field__label">{title}</p>
-      {ids.length === 0 ? (
-        <p className="page__state">Пока пусто.</p>
-      ) : (
-        <ul className="cv-chips" aria-label={title}>
+    <>
+      <h2 className="kb-group">{title}</h2>
+      <div className="food-block food-diet">
+        <IngredientNameField
+          workspaceId={workspaceId}
+          label={addLabel}
+          placeholder="Начните вводить название продукта."
+          name={q}
+          onName={setQ}
+          onPick={(ref) => {
+            setQ("");
+            if (!ids.includes(ref.id)) {
+              void saveIds([...ids, ref.id]);
+            }
+          }}
+        />
+        {error && <Notice tone="error">{error}</Notice>}
+        {ids.length === 0 && <p className="cv-field__hint">Пока пусто.</p>}
+      </div>
+      {ids.length > 0 && (
+        <ul className="kb-rows" aria-label={title}>
           {ids.map((id) => {
             const name = dietDisplayName(id, refs);
             return (
-              <li key={id} className="cv-chip">
-                <span>{name}</span>
-                <button
-                  type="button"
-                  className="cv-chip__x"
-                  aria-label={`Убрать из «${isNever ? "не ем" : "не люблю"}»: ${name}`}
-                  onClick={() => remove(id)}
-                >
+              <li key={id} className="kb-row">
+                <span className="kb-row__main">
+                  <span className="kb-row__title kb-row__title--wrap">{name}</span>
+                </span>
+                <button type="button" className="cv-iconbtn" aria-label={`Убрать из «${list}»: ${name}`} disabled={update.isPending} onClick={() => void remove(id, name)}>
                   <span aria-hidden="true">×</span>
                 </button>
               </li>
@@ -512,32 +566,21 @@ function DietListEditor({
           })}
         </ul>
       )}
-      <IngredientNameField
-        workspaceId={workspaceId}
-        label={addLabel}
-        placeholder="Начните вводить название продукта."
-        name={q}
-        onName={setQ}
-        onPick={(ref) => {
-          setQ("");
-          add(ref.id);
-        }}
-      />
-      {error && <Notice tone="error">{error}</Notice>}
-      <div className="food-prefs__actions">
-        <Button size="s" disabled={ids.length === 0 || update.isPending} onClick={clear}>
-          Очистить «{isNever ? "не ем" : "не люблю"}»
+      <div className="food-block">
+        <Button disabled={ids.length === 0 || update.isPending} onClick={() => void clear()}>
+          Очистить «{list}»
         </Button>
       </div>
-    </div>
+    </>
   );
 }
 
 function DietListsSection({ workspaceId, myPrefs }: { workspaceId: string; myPrefs: FoodMemberPrefs }) {
   return (
-    <section className="page__section" aria-label="Не ем и не люблю">
-      <h2 className="page__subtitle">Не ем и не люблю</h2>
-      <p className="cv-field__hint">«Не ем» исключает блюда из подбора и поиска, «не люблю» — опускает их ниже.</p>
+    <section aria-label="Не ем и не люблю">
+      <div className="kb-stack">
+        <p className="cv-field__hint">«Не ем» исключает блюда из подбора и поиска, «не люблю» — опускает их ниже.</p>
+      </div>
       <DietListEditor workspaceId={workspaceId} myPrefs={myPrefs} kind="never_ingredients" />
       <DietListEditor workspaceId={workspaceId} myPrefs={myPrefs} kind="dislike_ingredients" />
     </section>
@@ -564,27 +607,42 @@ function NotesSection({ workspaceId, myPrefs }: { workspaceId: string; myPrefs: 
   }
 
   return (
-    <section className="page__section" aria-label="Запомненные заметки">
-      <h2 className="page__subtitle">Запомненные заметки</h2>
-      {myPrefs.notes.length === 0 && <p className="page__state">Пока пусто: причины из оценок и голосовые «запомню» появятся здесь.</p>}
+    <section aria-label="Запомненные заметки">
+      {error && (
+        <div className="kb-stack">
+          <Notice tone="error">{error}</Notice>
+        </div>
+      )}
+      {myPrefs.notes.length === 0 && (
+        <div className="kb-stack">
+          <EmptyState title="Заметок пока нет">Причины из оценок и голосовые «запомню» появятся здесь.</EmptyState>
+        </div>
+      )}
       {myPrefs.notes.length > 0 && (
-        <ul className="card-list" aria-label="Мои запомненные заметки">
+        <ul className="kb-rows" aria-label="Мои запомненные заметки">
           {myPrefs.notes.map((note) => (
-            <li key={note.id} className="card food-note">
-              <p className="food-note__text">{note.text}</p>
-              <p className="food-note__meta">
-                {noteSourceLabel(note.source)} ·{" "}
-                {new Intl.DateTimeFormat("ru-RU", { day: "numeric", month: "short" }).format(new Date(note.at))}
-                {note.tags.length > 0 && ` · ${note.tags.map(noteTagLabel).join(", ")}`}
-              </p>
-              <Button size="s" variant="ghost" aria-label={`Забыть заметку: ${note.text}`} loading={remove.isPending} onClick={() => void forget(note.id, note.text)}>
+            <li key={note.id} className="kb-row">
+              <span className="kb-row__main">
+                <span className="kb-row__title kb-row__title--wrap">{note.text}</span>
+                <span className="kb-row__sub kb-row__sub--wrap">
+                  {noteSourceLabel(note.source)} ·{" "}
+                  {new Intl.DateTimeFormat("ru-RU", { day: "numeric", month: "short" }).format(new Date(note.at))}
+                  {note.tags.length > 0 && ` · ${note.tags.map(noteTagLabel).join(", ")}`}
+                </span>
+              </span>
+              <button
+                type="button"
+                className="kb-link kb-link--danger"
+                aria-label={`Забыть заметку: ${note.text}`}
+                disabled={remove.isPending}
+                onClick={() => void forget(note.id, note.text)}
+              >
                 Забыть
-              </Button>
+              </button>
             </li>
           ))}
         </ul>
       )}
-      {error && <Notice tone="error">{error}</Notice>}
     </section>
   );
 }
@@ -631,12 +689,11 @@ function NotifySection({ workspaceId, myPrefs }: { workspaceId: string; myPrefs:
 
   return (
     <Section title="Уведомления" busy={update.isPending} error={error} onSave={() => save()}>
-      <label className="food-switchrow">
-        <Switch checked={weeklyOn} onCheckedChange={setWeeklyOn} aria-label="План на неделю готов" />
-        <span>План на неделю готов</span>
-      </label>
+      <ul className="kb-rows">
+        <SwitchRow label="План на неделю готов" checked={weeklyOn} onChange={setWeeklyOn} />
+      </ul>
       {weeklyOn && (
-        <>
+        <div className="food-block">
           <SelectField label="День недели" value={weeklyDay} onChange={(event) => setWeeklyDay(event.target.value)}>
             {WEEKDAY_OPTIONS.map((day) => (
               <option key={day.value} value={day.value}>
@@ -646,17 +703,20 @@ function NotifySection({ workspaceId, myPrefs }: { workspaceId: string; myPrefs:
           </SelectField>
           <TextField label="Время" type="time" value={weeklyTime} onChange={(event) => setWeeklyTime(event.target.value)} />
           <p className="cv-field__hint">Сейчас: {weekdayLabel(weeklyDay)} {weeklyTime}.</p>
-        </>
+        </div>
       )}
-      <label className="food-switchrow">
-        <Switch checked={morningOn} onCheckedChange={setMorningOn} aria-label="Что сегодня готовим" />
-        <span>Что сегодня готовим</span>
-      </label>
+      <ul className="kb-rows">
+        <SwitchRow label="Что сегодня готовим" checked={morningOn} onChange={setMorningOn} />
+      </ul>
       {morningOn && (
-        <TextField label="Время" type="time" value={morningTime} onChange={(event) => setMorningTime(event.target.value)} />
+        <div className="food-block">
+          <TextField label="Время" type="time" value={morningTime} onChange={(event) => setMorningTime(event.target.value)} />
+        </div>
       )}
-      {!weeklyOn && !morningOn && <p className="cv-field__hint">Оба напоминания выключены.</p>}
-      {weeklyOn && <p className="cv-field__hint">Недельное: {weeklyAtLabel(formatWeeklyAt(weeklyDay, weeklyTime))}.</p>}
+      <div className="food-block">
+        {!weeklyOn && !morningOn && <p className="cv-field__hint">Оба напоминания выключены.</p>}
+        {weeklyOn && <p className="cv-field__hint">Недельное: {weeklyAtLabel(formatWeeklyAt(weeklyDay, weeklyTime))}.</p>}
+      </div>
     </Section>
   );
 }
@@ -684,25 +744,31 @@ function memberDietText(
 function MembersSection({ prefs, space }: { prefs: FoodPrefs; space?: CurrentWorkspace }) {
   return (
     <>
-      {space?.current && <SpaceControls app="food" space={space} />}
+      {space?.current && (
+        <div className="kb-stack">
+          <SpaceControls app="food" space={space} />
+        </div>
+      )}
       {prefs.members.length > 0 && (
-        <section className="page__section" aria-label="Участники">
-          <h2 className="page__subtitle">Участники</h2>
-          <ul className="card-list" aria-label="Что не едят участники">
-        {prefs.members.map((member) => {
-          const diet = [
-            memberDietText(member.never_ingredients, member.never, "не ест"),
-            memberDietText(member.dislike_ingredients, member.dislike, "не любит"),
-          ].filter((part) => part !== null);
-          return (
-            <li key={member.user_id} className="card food-member">
-              <p className="food-member__name">{member.display_name || "Участник"}</p>
-              <p className="food-member__diet">
-                {member.allergens.length > 0 ? `Аллергии: ${member.allergens.map(allergenLabel).join(", ")}` : "Без аллергий"}
-                {diet.map((part) => ` · ${part}`).join("")}
-              </p>
-            </li>
-          );
+        <section aria-label="Участники">
+          <h2 className="kb-group">Кто что не ест</h2>
+          <ul className="kb-rows" aria-label="Что не едят участники">
+            {prefs.members.map((member) => {
+              const diet = [
+                memberDietText(member.never_ingredients, member.never, "не ест"),
+                memberDietText(member.dislike_ingredients, member.dislike, "не любит"),
+              ].filter((part) => part !== null);
+              return (
+                <li key={member.user_id} className="kb-row">
+                  <span className="kb-row__main">
+                    <span className="kb-row__title kb-row__title--wrap">{member.display_name || "Участник"}</span>
+                    <span className="kb-row__sub kb-row__sub--wrap">
+                      {member.allergens.length > 0 ? `Аллергии: ${member.allergens.map(allergenLabel).join(", ")}` : "Без аллергий"}
+                      {diet.map((part) => ` · ${part}`).join("")}
+                    </span>
+                  </span>
+                </li>
+              );
             })}
           </ul>
         </section>
@@ -858,22 +924,23 @@ export const SECTION_TITLES: Record<FoodSettingsSection, string> = {
   timers: "Сигналы таймера",
 };
 
-/** One subpage: a back row with the host back button and the section. */
-function SectionPage({ title, onBack, children }: { title: string; onBack: () => void; children: ReactNode }) {
-  useHostBackButton(onBack);
+/** The settings screens: the section's coloured strip with «Назад», then the sheet. */
+function SettingsScreen({ title, backLabel, onBack, children }: { title: string; backLabel: string; onBack: () => void; children: ReactNode }) {
   const host = useHost();
   return (
-    <div className="food-settings__page">
-      <header className="food-recipeview__head">
-        {!host.isTelegram && (
-          <button type="button" className="cv-iconbtn" aria-label="Назад к настройкам" onClick={onBack}>
+    <HeroHeader
+      title={title}
+      visual={null}
+      back={
+        host.isTelegram ? undefined : (
+          <button type="button" className="cv-iconbtn kb-back" aria-label={backLabel} onClick={onBack}>
             <IconBack />
           </button>
-        )}
-        <h2 className="food-recipeview__title">{title}</h2>
-      </header>
+        )
+      }
+    >
       {children}
-    </div>
+    </HeroHeader>
   );
 }
 
@@ -895,29 +962,39 @@ export function SettingsPanel({
 }) {
   const prefs = useFoodPrefs(workspaceId);
   const myPrefs = useMyFoodPrefs(workspaceId);
-  // The root goes back to the week; a subpage's SectionPage registers its own
-  // handler afterwards, so it wins while it is mounted.
-  const goHome = () => navigateBack("/food");
-  useHostBackButton(goHome);
-  const host = useHost();
+  // The root goes back to the week, a subpage to the root.
+  const goBack = () => navigateBack(section === null ? "/food" : "/food/settings");
+  useHostBackButton(goBack);
+
+  const title = section === null ? "Настройки" : SECTION_TITLES[section];
+  const screen = (children: ReactNode) => (
+    <SettingsScreen title={title} backLabel={section === null ? "Назад" : "Назад к настройкам"} onBack={goBack}>
+      {children}
+    </SettingsScreen>
+  );
 
   if (prefs.isPending || myPrefs.isPending) {
-    return <Skeleton rows={4} />;
+    return screen(<Skeleton rows={4} />);
   }
   if (prefs.isError || myPrefs.isError || !prefs.data || !myPrefs.data) {
-    return (
-      <Notice tone="error">
-        <span>Не удалось загрузить настройки.</span>
-        <Button
-          size="s"
-          onClick={() => {
-            void prefs.refetch();
-            void myPrefs.refetch();
-          }}
-        >
-          Повторить
-        </Button>
-      </Notice>
+    return screen(
+      <div className="kb-stack">
+        <Notice tone="error">
+          <span>
+            Не удалось загрузить настройки.{" "}
+            <button
+              type="button"
+              className="kb-link"
+              onClick={() => {
+                void prefs.refetch();
+                void myPrefs.refetch();
+              }}
+            >
+              Повторить
+            </button>
+          </span>
+        </Notice>
+      </div>,
     );
   }
 
@@ -925,7 +1002,6 @@ export function SettingsPanel({
   const mine = myPrefs.data;
 
   if (section !== null) {
-    const back = () => navigateBack("/food/settings");
     const body = (() => {
       switch (section) {
         case "members":
@@ -952,51 +1028,32 @@ export function SettingsPanel({
           return <TimerAlarmSettings workspaceId={workspaceId} />;
       }
     })();
-    return (
-      <SectionPage title={SECTION_TITLES[section]} onBack={back}>
-        {body}
-      </SectionPage>
-    );
+    return screen(body);
   }
 
-  return (
-    <div className="food-settings__page food-settings__root">
-      <header className="food-recipeview__head">
-        {!host.isTelegram && (
-          <button type="button" className="cv-iconbtn" aria-label="Назад" onClick={goHome}>
-            <IconBack />
-          </button>
-        )}
-        <h2 className="food-recipeview__title">Настройки</h2>
-      </header>
-      <div className="cv-rows" role="group" aria-label="Настройки">
-        {ROOT_GROUPS.map((group) => (
-        <section key={group.title} aria-label={group.title}>
-          <h2 className="cv-rows__title">{group.title}</h2>
-          <ul className="cv-rows__group">
-            {group.rows.map((row) => {
-              const Icon = row.icon;
-              return (
-                <li key={row.id}>
-                  <button type="button" className="cv-row" onClick={() => navigate(`/food/settings/${row.id}`)}>
-                    <span className="cv-row__icon" aria-hidden="true">
-                      <Icon size={16} />
-                    </span>
-                    <span className="cv-row__body">
-                      <span className="cv-row__title">{row.title}</span>
-                      <span className="cv-row__value">{sectionValue(row.id, shared, mine)}</span>
-                    </span>
-                    <span className="cv-row__chev" aria-hidden="true">
-                      ›
-                    </span>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-          </section>
-        ))}
-      </div>
-    </div>
+  return screen(
+    ROOT_GROUPS.map((group) => (
+      <section key={group.title} aria-label={group.title}>
+        <h2 className="kb-group">{group.title}</h2>
+        <ul className="kb-rows">
+          {group.rows.map((row) => {
+            const Icon = row.icon;
+            return (
+              <li key={row.id} className="kb-row">
+                <span className="kb-row__lead" aria-hidden="true">
+                  <Icon size={22} />
+                </span>
+                <button type="button" className="kb-row__main" onClick={() => navigate(`/food/settings/${row.id}`)}>
+                  <span className="kb-row__title">{row.title}</span>
+                  {/* Wraps: a cut list of allergies would read as a shorter one. */}
+                  <span className="kb-row__sub kb-row__sub--wrap">{sectionValue(row.id, shared, mine)}</span>
+                </button>
+                <span className="kb-row__chevron" aria-hidden="true" />
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+    )),
   );
 }

@@ -231,17 +231,6 @@ export function normalizeMealDays(
   });
 }
 
-/** Toggles a planned meal in one day, keeping canonical breakfast/lunch/dinner order. */
-export function toggleMealDay(
-  days: ReadonlyArray<ReadonlyArray<FoodPlannedMeal>>,
-  dayIndex: number,
-  meal: FoodPlannedMeal,
-): FoodPlannedMeal[][] {
-  return normalizeMealDays(days).map((day, index) =>
-    index === dayIndex ? PLANNED_MEALS.filter((code) => (code === meal ? !day.includes(code) : day.includes(code))) : day,
-  );
-}
-
 /** Moves an aisle one step in the order; out-of-range moves change nothing. */
 export function moveAisle(order: ReadonlyArray<string>, code: string, delta: -1 | 1): string[] {
   const index = order.indexOf(code);

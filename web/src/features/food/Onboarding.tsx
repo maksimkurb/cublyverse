@@ -3,10 +3,12 @@ import { useState } from "react";
 import type { FoodMemberPrefs, FoodPlannedMeal, FoodPrefs } from "../../api/client";
 import { describeApiError } from "../../api/errors";
 import { useHost } from "../../host/HostContext";
-import { Button, Checkbox, Notice, TextField } from "../../ui/controls";
+import { Button, EmptyState, Notice, TextField } from "../../ui/controls";
+import { HeroHeader } from "../../ui/HeroHeader";
 import { allergenLabel, cuisineLabel, equipmentLabel } from "./catalog";
 import { useUpdateFoodPrefs, useUpdateMyFoodPrefs, type FoodMyPrefsBody, type FoodPrefsBody } from "./data";
 import { MealsByDayEditor } from "./MealsByDay";
+import { CheckRow } from "./OptionRows";
 import {
   ALLERGEN_CODES,
   CUISINE_OPTIONS,
@@ -18,15 +20,11 @@ import {
 } from "./prefs";
 import { browserTimeZone } from "./week";
 
-/** One checkbox with a text label; the box itself carries the accessible name. */
-function CheckRow({ label, checked, onChange }: { label: string; checked: boolean; onChange: (next: boolean) => void }) {
-  return (
-    <label className="food-checkrow">
-      <Checkbox checked={checked} onCheckedChange={onChange} aria-label={label} />
-      <span className="food-checkrow__label">{label}</span>
-    </label>
-  );
-}
+import "../../ui/rows.css";
+import "./food.css";
+import "./recipe.css";
+
+const SCREEN_TITLE = "Настройка кухни";
 
 type StepId = "equipment" | "meals" | "cuisines" | "allergies";
 
@@ -86,12 +84,14 @@ export function Onboarding({
   if (steps.length === 0 || finished) {
     if (finished) {
       return (
-        <section aria-label="Настройка завершена">
-          <p className="page__state">Готово! Ответы сохранены, их можно изменить в настройках.</p>
-          <Button variant="primary" block onClick={onDone}>
-            Перейти к неделе
-          </Button>
-        </section>
+        <HeroHeader title={SCREEN_TITLE} visual={null}>
+          <section aria-label="Настройка завершена" className="kb-stack">
+            <EmptyState title="Готово!">Ответы сохранены, их можно изменить в настройках.</EmptyState>
+            <Button variant="primary" big block onClick={onDone}>
+              Перейти к неделе
+            </Button>
+          </section>
+        </HeroHeader>
       );
     }
     return null;
@@ -176,102 +176,117 @@ export function Onboarding({
   }
 
   return (
-    <section aria-label="Первый запуск: настройка">
-      <p className="page__state">Расскажите о своей кухне — первая неделя подойдёт сразу.</p>
-      <div
-        className="food-onboarding__progress"
-        role="progressbar"
-        aria-valuenow={index + 1}
-        aria-valuemin={1}
-        aria-valuemax={steps.length}
-        aria-label={`Шаг ${index + 1} из ${steps.length}`}
-      >
-        {steps.map((stepId, stepIndex) => (
-          <span key={stepId} className={`food-onboarding__seg${stepIndex <= index ? " is-done" : ""}`} aria-hidden="true" />
-        ))}
-      </div>
-      <h2 className="page__subtitle">{STEP_TITLES[step]}</h2>
+    <HeroHeader title={SCREEN_TITLE} visual={null}>
+      <section aria-label="Первый запуск: настройка">
+        <div className="kb-stack">
+          <p className="cv-field__hint">Расскажите о своей кухне — первая неделя подойдёт сразу.</p>
+          <div
+            className="food-onboarding__progress"
+            role="progressbar"
+            aria-valuenow={index + 1}
+            aria-valuemin={1}
+            aria-valuemax={steps.length}
+            aria-label={`Шаг ${index + 1} из ${steps.length}`}
+          >
+            {steps.map((stepId, stepIndex) => (
+              <span key={stepId} className={`food-onboarding__seg${stepIndex <= index ? " is-done" : ""}`} aria-hidden="true" />
+            ))}
+          </div>
+        </div>
+        <h2 className="kb-group">{STEP_TITLES[step]}</h2>
 
-      {step === "equipment" && (
-        <fieldset className="food-prefs__group">
-          <legend className="cv-field__label">Посуда, которая у вас есть</legend>
-          {EQUIPMENT_OPTIONS.map((code) => (
-            <CheckRow
-              key={code}
-              label={equipmentLabel(code)}
-              checked={equipment.includes(code)}
-              onChange={() => setEquipment(toggleCode(equipment, code))}
-            />
-          ))}
-        </fieldset>
-      )}
+        {step === "equipment" && (
+          <>
+            <div className="food-block">
+              <p className="cv-field__hint">Посуда, которая у вас есть</p>
+            </div>
+            <ul className="kb-rows" aria-label="Посуда, которая у вас есть">
+              {EQUIPMENT_OPTIONS.map((code) => (
+                <CheckRow
+                  key={code}
+                  label={equipmentLabel(code)}
+                  checked={equipment.includes(code)}
+                  onChange={() => setEquipment(toggleCode(equipment, code))}
+                />
+              ))}
+            </ul>
+          </>
+        )}
 
-      {step === "meals" && (
-        <>
-          <fieldset className="food-prefs__group">
-            <legend className="cv-field__label">Когда готовим по дням недели</legend>
+        {step === "meals" && (
+          <div className="food-block">
+            <p className="cv-field__hint">Когда готовим по дням недели</p>
             <MealsByDayEditor value={mealDays} onChange={setMealDays} />
             <p className="cv-field__hint">День без единого приёма — выходной: готовки в этот день подбор не планирует.</p>
-          </fieldset>
-          <TextField
-            label="Времени на готовку в будни, минут"
-            inputMode="numeric"
-            value={weekdayMax}
-            onChange={(event) => setWeekdayMax(event.target.value)}
-          />
-          <TextField
-            label="Времени на готовку в выходные, минут"
-            inputMode="numeric"
-            value={weekendMax}
-            onChange={(event) => setWeekendMax(event.target.value)}
-          />
-        </>
-      )}
-
-      {step === "cuisines" && (
-        <fieldset className="food-prefs__group">
-          <legend className="cv-field__label">Кухни, которые любите</legend>
-          {CUISINE_OPTIONS.map((code) => (
-            <CheckRow
-              key={code}
-              label={cuisineLabel(code)}
-              checked={cuisinesPrefer.includes(code)}
-              onChange={() => setCuisinesPrefer(toggleCode(cuisinesPrefer, code))}
+            <TextField
+              label="Времени на готовку в будни, минут"
+              inputMode="numeric"
+              value={weekdayMax}
+              onChange={(event) => setWeekdayMax(event.target.value)}
             />
-          ))}
-          <p className="cv-field__hint">Нежелательные кухни — в настройках.</p>
-        </fieldset>
-      )}
-
-      {step === "allergies" && (
-        <fieldset className="food-prefs__group">
-          <legend className="cv-field__label">Аллергии — блюда с ними не попадут в план</legend>
-          {ALLERGEN_CODES.map((code) => (
-            <CheckRow
-              key={code}
-              label={allergenLabel(code)}
-              checked={allergens.includes(code)}
-              onChange={() => setAllergens(toggleCode(allergens, code))}
+            <TextField
+              label="Времени на готовку в выходные, минут"
+              inputMode="numeric"
+              value={weekendMax}
+              onChange={(event) => setWeekendMax(event.target.value)}
             />
-          ))}
-        </fieldset>
-      )}
+          </div>
+        )}
 
-      {fieldError && <Notice tone="error">{fieldError}</Notice>}
-      {error && (
-        <Notice tone="error">
-          <span>{error}</span>
-        </Notice>
-      )}
+        {step === "cuisines" && (
+          <>
+            <div className="food-block">
+              <p className="cv-field__hint">Кухни, которые любите</p>
+            </div>
+            <ul className="kb-rows" aria-label="Кухни, которые любите">
+              {CUISINE_OPTIONS.map((code) => (
+                <CheckRow
+                  key={code}
+                  label={cuisineLabel(code)}
+                  checked={cuisinesPrefer.includes(code)}
+                  onChange={() => setCuisinesPrefer(toggleCode(cuisinesPrefer, code))}
+                />
+              ))}
+            </ul>
+            <div className="food-block">
+              <p className="cv-field__hint">Нежелательные кухни — в настройках.</p>
+            </div>
+          </>
+        )}
 
-      <div className="food-prefs__actions">
-        <Button variant="primary" loading={busy} onClick={() => void next(true)}>
-          {last ? "Готово" : "Продолжить"}
-        </Button>
-        <Button variant="ghost" disabled={busy} onClick={() => void next(false)}>
-          Пропустить
-        </Button>
-      </div>
-    </section>
+        {step === "allergies" && (
+          <>
+            <div className="food-block">
+              <p className="cv-field__hint">Аллергии — блюда с ними не попадут в план</p>
+            </div>
+            <ul className="kb-rows" aria-label="Аллергии">
+              {ALLERGEN_CODES.map((code) => (
+                <CheckRow
+                  key={code}
+                  label={allergenLabel(code)}
+                  checked={allergens.includes(code)}
+                  onChange={() => setAllergens(toggleCode(allergens, code))}
+                />
+              ))}
+            </ul>
+          </>
+        )}
+
+        <div className="kb-stack">
+          {fieldError && <Notice tone="error">{fieldError}</Notice>}
+          {error && (
+            <Notice tone="error">
+              <span>{error}</span>
+            </Notice>
+          )}
+          <Button variant="primary" big block loading={busy} onClick={() => void next(true)}>
+            {last ? "Готово" : "Продолжить"}
+          </Button>
+          <Button block disabled={busy} onClick={() => void next(false)}>
+            Пропустить
+          </Button>
+        </div>
+      </section>
+    </HeroHeader>
   );
 }

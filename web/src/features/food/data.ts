@@ -61,6 +61,19 @@ export function useMyFoodPrefs(spaceId: string) {
   );
 }
 
+/** Reads the caller's settings from the server, past the cache. */
+export function useFetchMyFoodPrefs() {
+  const queryClient = useQueryClient();
+  return useCallback(
+    (spaceId: string) =>
+      queryClient.fetchQuery({
+        ...$api.queryOptions("get", "/workspaces/{id}/food/prefs/me", { params: { path: { id: spaceId } } }),
+        staleTime: 0,
+      }),
+    [queryClient],
+  );
+}
+
 /** Changes shared settings; absent fields stay as they are. */
 export function useUpdateFoodPrefs() {
   const queryClient = useQueryClient();

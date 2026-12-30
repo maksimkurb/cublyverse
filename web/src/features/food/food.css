@@ -348,12 +348,6 @@
   margin: var(--sp-2) var(--sheet-side) 0;
 }
 
-.food-recipeview__note {
-  display: block;
-  margin-bottom: 4px;
-  font-weight: 700;
-}
-
 /* ---------- Recipes ---------- */
 
 .food-catalog {
@@ -431,106 +425,6 @@
 .food-nested {
   min-width: 0;
   outline: none;
-}
-
-/* ---------- Recipe ---------- */
-
-.food-plate {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--kb-bg);
-}
-
-/* The flying visual ignores the pointer; the photo stays zoomable. */
-.food-plate .cv-photo,
-.food-plate .cv-photo__open {
-  width: 100%;
-  height: 100%;
-  border-radius: 50%;
-  object-fit: cover;
-  pointer-events: auto;
-}
-
-.food-plate .cv-photo img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.food-recipeview .kb-hero--stacked .kb-hero__text {
-  text-align: center;
-}
-
-.food-remark {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-top: 14px;
-}
-
-.food-remark > :first-child {
-  flex: none;
-}
-
-.food-remark p {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  margin: 0;
-  padding: 10px 14px;
-  border-radius: 18px;
-  background: var(--kb-bg);
-  color: var(--kb-ink);
-  font-size: 14px;
-  overflow-wrap: anywhere;
-  min-width: 0;
-}
-
-.food-remark strong {
-  font-size: 16px;
-}
-
-.kb-strip .food-fav {
-  color: inherit;
-}
-
-.food-recipeview__sheet {
-  padding-top: 14px;
-}
-
-.food-recipeview__sheet .food-card {
-  padding: 0 20px 8px;
-}
-
-.food-card .food-ing__row {
-  display: grid;
-  grid-template-columns: 28px minmax(0, 1fr) auto;
-  gap: 12px;
-  align-items: center;
-  min-height: 44px;
-}
-
-.food-card .food-ing__qty {
-  font-size: 14px;
-  text-align: right;
-}
-
-.food-card .food-nut__cell span {
-  font-size: 12px;
-}
-
-.food-recipeview__sheet .food-dock {
-  bottom: calc(var(--kb-nav-h) + var(--kb-ask-h) - 1px);
-  margin-inline: -20px;
-  padding: 10px 20px;
-  background: var(--kb-bg);
-}
-
-@media (min-width: 860px) {
-  .food-recipeview__sheet .food-dock {
-    bottom: var(--kb-ask-h);
-  }
 }
 
 /* ---------- Shopping and pantry: plain rows ---------- */
@@ -654,23 +548,6 @@
 
 .food-addrow .cv-input {
   text-overflow: ellipsis;
-}
-
-/* «Углеводы» and «Клетчатка» do not fit five in a row on a small phone. */
-@media (max-width: 374px) {
-  .food-card .food-nut,
-  .food-recipeview .food-nut {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
-
-/* The source of a recipe opens another site. */
-.food-recipeview .food-card__meta a {
-  display: inline-block;
-  padding: 12px 0;
-  margin: -12px 0;
-  color: var(--kb-at);
-  font-weight: 600;
 }
 
 /* The dishes of the day in the head of «Неделя» (DayCollage.tsx). */

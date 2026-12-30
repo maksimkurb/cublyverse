@@ -144,7 +144,7 @@ function Overview({
             {lists.map((list) => (
               <li className="kb-row" key={list.id}>
                 <span className="kb-row__lead" aria-hidden="true">
-                  <FillRing fill={todoListHero(list).fill} />
+                  <FillRing fill={list.items.length > 0 ? todoListHero(list).fill : 0} />
                 </span>
                 <button type="button" className="kb-row__main kb-row__main--stretch" onClick={() => openList(list.id)}>
                   <span className="kb-row__title">{list.title}</span>

@@ -8057,17 +8057,18 @@ components:
           format: double
           nullable: true
           description: |
-            Preselected quick amount for the «Дома» and «Купить» add forms,
-            derived server-side from the dictionary (unit weights, density,
-            pack sizes); `null` means no suggestion (spices and the like), so
-            the client leaves the amount empty.
+            Preselected quick amount for the «Дома» and «Купить» add forms, in
+            `default_unit`; `null` means no amount (spices, or a household unit
+            the dictionary amount does not convert to), so the client leaves
+            the amount empty.
           example: 1
         default_unit:
           type: string
           nullable: true
           description: |
-            Unit code of `default_qty` (`null` together with it); the client
-            shows it in Russian like any other unit.
+            Default unit of the product, one of `kg`, `g`, `l`, `ml`, `pcs`:
+            the one this space last chose for it, else the dictionary's. Set
+            even without `default_qty`; `null` only when nothing is known.
           example: l
         suggestions:
           type: array
@@ -8495,6 +8496,7 @@ components:
         - name
         - qty
         - unit
+        - default_unit
         - level
         - location
         - expires_on
@@ -8526,6 +8528,14 @@ components:
           type: string
           nullable: true
           description: Unit code of `qty` (`g`, `kg`, `ml`, `l`, `pcs`, ...); `null` is a bare count.
+        default_unit:
+          type: string
+          nullable: true
+          description: |
+            Default unit of the product for this space (`kg`, `g`, `l`, `ml` or
+            `pcs`), to preselect when editing; `null` when the row is not
+            recognised.
+          example: l
         level:
           type: string
           enum: [have, low, "out"]
@@ -8589,7 +8599,10 @@ components:
           description: Quantity, 0 or more.
         unit:
           type: string
-          description: Unit code or a Russian unit word.
+          description: |
+            Unit code or a Russian unit word. A positive `qty` without it is
+            taken in the product's default unit, as in the shopping list; free
+            text keeps a bare count.
         level:
           type: string
           enum: [have, low, "out"]
@@ -8884,6 +8897,7 @@ components:
         - aisle_name
         - qty
         - unit
+        - default_unit
         - more
         - no_qty
         - sources
@@ -8916,6 +8930,14 @@ components:
           type: string
           nullable: true
           description: Unit code of `qty` (`g` for weighed totals); `null` is a bare count.
+        default_unit:
+          type: string
+          nullable: true
+          description: |
+            Default unit of the product for this space (`kg`, `g`, `l`, `ml` or
+            `pcs`), to preselect when editing a row without a quantity; `null`
+            for free text.
+          example: l
         more:
           type: array
           items:
@@ -9003,7 +9025,13 @@ components:
           description: Quantity, 0 or more.
         unit:
           type: string
-          description: Unit code or a Russian unit word.
+          description: |
+            Unit code or a Russian unit word. A `qty` without it is taken in the
+            product's default unit («молоко 2» is 2 l, «фарш 500» 500 g, «сметана
+            2» 2 pieces: below 10 a gram or millilitre product counts packs);
+            free text keeps a bare count. With `origin = recipe` the amount is a
+            recipe's: a count of a piece that is not the one the shop sells (a
+            clove) is stored in grams.
         origin:
           type: string
           description: Where the line comes from; default `manual`.
@@ -11253,7 +11281,9 @@ components:
         unit:
           type: string
           nullable: true
-          description: Unit code of `qty` (`shop.add`, `shop.set_qty`, `pantry.upsert`).
+          description: |
+            Unit code of `qty` (`shop.add`, `shop.set_qty`, `pantry.upsert`). A
+            `qty` sent without it gets the product's default unit.
         product_key:
           type: string
           description: Product of the computed row (`ing:<id>` or `name:<text>`) for `shop.set_qty` and `shop.hide`.

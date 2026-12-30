@@ -17,9 +17,9 @@ func date(y int, m time.Month, d int) pgtype.Date {
 
 func TestHaveState(t *testing.T) {
 	today := day(2026, 12, 14)
-	flour := newWeights(nil, nil, nil)
-	egg := newWeights(fp(60), nil, nil)
-	milk := newWeights(nil, fp(1.03), nil)
+	flour := newWeights(nil, nil, nil, nil)
+	egg := newWeights(fp(60), nil, nil, nil)
+	milk := newWeights(nil, fp(1.03), nil, nil)
 	need := func(qty float64, unit string, w weights) HaveNeed {
 		n := HaveNeed{Qty: fp(qty), Unit: unit, w: w}
 		if g, ok := w.grams(qty, unit); ok {

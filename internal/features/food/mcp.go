@@ -660,7 +660,7 @@ type foodProposalOp struct {
 	Name         *string  `json:"name,omitempty" jsonschema:"название продукта без количества и веса («Картофель», не «Картофель 3шт») для shop.add и pantry.upsert"`
 	IngredientID *string  `json:"ingredient_id,omitempty" jsonschema:"id продукта справочника"`
 	Qty          *float64 `json:"qty,omitempty" jsonschema:"количество числом (три → 3) отдельно от названия, 0 или больше"`
-	Unit         *string  `json:"unit,omitempty" jsonschema:"единица: pcs для штук, g, kg, ml, l, tbsp, tsp, glass, pinch, clove, bunch, can, pack, packet, box, head, bottle, drop, slice, sprig"`
+	Unit         *string  `json:"unit,omitempty" jsonschema:"единица: pcs для штук, g, kg, ml, l, tbsp, tsp, glass, pinch, clove, bunch, can, pack, packet, box, head, bottle, drop, slice, sprig; без неё число берётся в единице продукта"`
 	ProductKey   *string  `json:"product_key,omitempty" jsonschema:"ключ продукта для shop.set_qty и shop.hide"`
 	Hidden       *bool    `json:"hidden,omitempty" jsonschema:"скрыть строку (только чтение операции, всегда true)"`
 	// pantry.upsert / pantry.level

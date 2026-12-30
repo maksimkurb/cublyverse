@@ -94,18 +94,26 @@ func (q *Queries) ListFoodCuisines(ctx context.Context) ([]FoodCuisine, error) {
 }
 
 const listFoodIngredientRefs = `-- name: ListFoodIngredientRefs :many
-SELECT id, name, aisle FROM food_ingredients
+SELECT id, name, aisle, piece_grams, ml_grams, unit_grams, spicy, suggest_qty, suggest_unit
+FROM food_ingredients
 WHERE id = ANY($1::uuid[])
 `
 
 type ListFoodIngredientRefsRow struct {
-	ID    pgtype.UUID `json:"id"`
-	Name  string      `json:"name"`
-	Aisle string      `json:"aisle"`
+	ID          pgtype.UUID `json:"id"`
+	Name        string      `json:"name"`
+	Aisle       string      `json:"aisle"`
+	PieceGrams  *float64    `json:"piece_grams"`
+	MlGrams     *float64    `json:"ml_grams"`
+	UnitGrams   []byte      `json:"unit_grams"`
+	Spicy       bool        `json:"spicy"`
+	SuggestQty  *float64    `json:"suggest_qty"`
+	SuggestUnit *string     `json:"suggest_unit"`
 }
 
-// Names and aisles for a set of ingredient ids, any status: settings show the
-// name even when the reference row has since become a draft.
+// Names, aisles and what the default unit derives from, for a set of
+// ingredient ids, any status: settings show the name even when the reference
+// row has since become a draft.
 func (q *Queries) ListFoodIngredientRefs(ctx context.Context, ids []pgtype.UUID) ([]ListFoodIngredientRefsRow, error) {
 	rows, err := q.db.Query(ctx, listFoodIngredientRefs, ids)
 	if err != nil {
@@ -115,7 +123,17 @@ func (q *Queries) ListFoodIngredientRefs(ctx context.Context, ids []pgtype.UUID)
 	items := []ListFoodIngredientRefsRow{}
 	for rows.Next() {
 		var i ListFoodIngredientRefsRow
-		if err := rows.Scan(&i.ID, &i.Name, &i.Aisle); err != nil {
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Aisle,
+			&i.PieceGrams,
+			&i.MlGrams,
+			&i.UnitGrams,
+			&i.Spicy,
+			&i.SuggestQty,
+			&i.SuggestUnit,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

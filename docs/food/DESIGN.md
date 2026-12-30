@@ -161,7 +161,7 @@ MCP-инструменты с аргументом `space`, свой `Service.Re
 | `food_recipe_ingredients` | `recipe_id`, `pos`, `group_name`, `ingredient_id NULL`, `raw`, `qty NULL`, `qty_max NULL`, `unit NULL`, `grams NULL`, `optional`, `is_main` | PK `(recipe_id, pos)`. `is_main` — основной ингредиент (§3). |
 | `food_recipe_steps` | `recipe_id`, `pos`, `text`, `text_annotated NULL`, `refs jsonb`, `timers jsonb`, `image_url` | PK `(recipe_id, pos)`. |
 | `food_recipe_equipment` | `recipe_id`, `equipment_code` | PK, FK на `food_equipment`. |
-| `food_ingredients` | `id`, `name`, `synonyms[]`, `aisle`, `protein_kind`, `piece_grams NULL`, `ml_grams NULL`, `unit_grams` (jsonb, `{}` по умолчанию), `staple`, `spicy`, `kcal`, `protein`, `fat`, `carbs`, `fiber` (на 100 г), `allergens[]`, `fdc_id NULL`, `default_shelf_days NULL`, `suggest_qty NULL`, `suggest_unit NULL`, `status`, `recipe_count` | `status` ∈ `approved`, `draft`: справочник из `food seed` целиком `approved` (владелец проверил его; неуверенность насчёт `fdc_id` — заметка в `docs/food/checks/N-9-review.md`), `draft` — только предложения LLM (F2-10), пока владелец не утвердит. `piece_grams` — вес штуки (также зубчика, дольки, вилка), `ml_grams` — граммов в 1 мл (для ложек, стакана, мл и л), `unit_grams` — вес одной единицы без собственного веса (`pinch`, `bunch`, `can`, `pack`, `packet`, `box`, `bottle`, `drop`, `sprig`, `clove`, `head`, `slice`), например `{"can": 185}`; в CSV — `can:185\|pinch:0.4`. `suggest_qty`/`suggest_unit` — пин быстрой порции форм «Дома»/«Купить» (`NULL` — без пина); без пина подсказка выводится из весов, специи (`spicy`) её не получают. `allergens` ⊂ коды аллергенов (ниже). `protein_kind` ∈ `chicken`, `turkey`, `duck`, `goose`, `beef`, `pork`, `lamb`, `rabbit`, `game` (дичь), `fish`, `legume`, `dairy`, `egg`, `none`; мясо — первые девять. Индекс `pg_trgm` по `name` и `synonyms`. |
+| `food_ingredients` | `id`, `name`, `synonyms[]`, `aisle`, `protein_kind`, `piece_grams NULL`, `ml_grams NULL`, `unit_grams` (jsonb, `{}` по умолчанию), `staple`, `spicy`, `kcal`, `protein`, `fat`, `carbs`, `fiber` (на 100 г), `allergens[]`, `fdc_id NULL`, `default_shelf_days NULL`, `suggest_qty NULL`, `suggest_unit NULL`, `status`, `recipe_count` | `status` ∈ `approved`, `draft`: справочник из `food seed` целиком `approved` (владелец проверил его; неуверенность насчёт `fdc_id` — заметка в `docs/food/checks/N-9-review.md`), `draft` — только предложения LLM (F2-10), пока владелец не утвердит. `piece_grams` — вес штуки (также зубчика, дольки, вилка), `ml_grams` — граммов в 1 мл (для ложек, стакана, мл и л), `unit_grams` — вес одной единицы без собственного веса (`pinch`, `bunch`, `can`, `pack`, `packet`, `box`, `bottle`, `drop`, `sprig`, `clove`, `head`, `slice`), например `{"can": 185}`; в CSV — `can:185\|pinch:0.4`. Отдельный ключ `shop` — вес покупной «шт» (см. «Единица продукта по умолчанию»). `suggest_unit` — единица продукта по умолчанию (`kg`, `g`, `l`, `ml`, `pcs`), `suggest_qty` — быстрая порция в ней (`NULL` — порции нет, например у специй). У каждого `approved` продукта из сида единица задана и проверена по названию (см. «Единица продукта по умолчанию»). `allergens` ⊂ коды аллергенов (ниже). `protein_kind` ∈ `chicken`, `turkey`, `duck`, `goose`, `beef`, `pork`, `lamb`, `rabbit`, `game` (дичь), `fish`, `legume`, `dairy`, `egg`, `none`; мясо — первые девять. Индекс `pg_trgm` по `name` и `synonyms`. |
 | `food_ingredient_unmatched` | `raw_norm`, `example_raw`, `seen_count`, `first_seen_at`, `resolved_ingredient_id NULL` | PK `raw_norm`. |
 | `food_aisles` | `code`, `name`, `sort` | Коды: `produce`, `dairy`, `meat_fish`, `grocery`, `bread`, `frozen`, `other`. |
 | `food_equipment` | `code`, `name`, `sort` | Коды: `stove`, `oven`, `microwave`, `multicooker`, `blender`, `mixer`, `kazan`, `grill`, `airfryer`, `pressure_cooker`, `steamer` (пароварка), `deep_fryer` (фритюрница), `food_processor` (кухонный комбайн), `wok` (вок), `bread_maker` (хлебопечка) (уточняет N-3). |
@@ -192,7 +192,7 @@ MCP-инструменты с аргументом `space`, свой `Service.Re
 | `food_favorites` | `workspace_id`, `recipe_id`, `added_by`, `added_at` | PK `(workspace_id, recipe_id)`. |
 | `food_plan_entries` | `id`, `workspace_id`, `day date`, `slot`, `recipe_id NULL`, `title_snapshot`, `servings`, `cook_mode`, `leftover_of NULL`, `status`, `version`, `alternatives jsonb`, `updated_by`, `updated_at` | Уникальный `(workspace_id, day, slot)`. `cook_mode` ∈ `cook`, `leftover`. `status` ∈ `planned`, `cooked`, `skipped`. `leftover_of → food_plan_entries(id) ON DELETE SET NULL`. `alternatives` (00047) — до двух id готовых запасных рецептов слота (§4); заменённое блюдо становится первым. |
 | `food_plan_comments` | `id`, `workspace_id`, `day`, `slot NULL`, `user_id`, `text`, `created_at` | Индекс `(workspace_id, day)`. |
-| `food_pantry_items` | `id`, `workspace_id`, `ingredient_id NULL`, `name`, `qty NULL`, `unit NULL`, `level`, `location`, `expires_on NULL`, `purchase_id NULL`, `updated_by`, `updated_at` | `level` ∈ `have`, `low`, `out`. `location` ∈ `fridge`, `freezer`, `pantry`. `qty ≥ 0`. `purchase_id → food_purchases ON DELETE SET NULL`. |
+| `food_pantry_items` | `id`, `workspace_id`, `ingredient_id NULL`, `name`, `qty NULL`, `unit NULL`, `level`, `location`, `expires_on NULL`, `purchase_id NULL`, `unit_typed_at NULL`, `updated_by`, `updated_at` | `level` ∈ `have`, `low`, `out`. `location` ∈ `fridge`, `freezer`, `pantry`. `qty ≥ 0`. `unit_typed_at` (00066) — когда человек сам выбрал единицу строки; `NULL` — единицу посчитал сервер или взял из чека. `purchase_id → food_purchases ON DELETE SET NULL`. |
 | `food_shopping_manual` | `id`, `workspace_id`, `ingredient_id NULL`, `name`, `qty NULL`, `unit NULL`, `added_by`, `origin`, `created_at`, `updated_at` | `origin` ∈ `manual`, `voice`, `agent`, `recipe` (`recipe` — строки кнопки «Добавить всё для рецептов», 00048). `qty ≥ 0`. Это и есть явный список «Купить» (§5); список один на пространство, `week` удалён миграцией 00051 (строки прежних недель сохранены и суммируются по продукту). |
 | `food_shopping_overrides` | `workspace_id`, `product_key`, `qty NULL`, `unit NULL`, `hidden`, `updated_at` | PK `(workspace_id, product_key)` (00051; из прежних недель осталась последняя правка по продукту). `qty` заменяет итог строки, `hidden` скрывает её; явное добавление продукта очищает правку. |
 | `food_shopping_widgets` | `id`, `workspace_id`, `user_id`, `platform`, `conversation_id`, `remote_message_id`, `created_at`, `updated_at` | Отправленные виджеты «Купить» в Telegram (00049, §5; `week` удалён в 00051): одна строка на сообщение с виджетом, `UNIQUE (platform, conversation_id, remote_message_id)`, индекс `(workspace_id, created_at)`. По ней запрос из виджета находит пространство и получателя; HTML в Telegram неизменен, состояние (`chat_data`) не хранится и пересобирается из единого списка. Уходит с пространством или пользователем; при выходе участника его строки удаляет хук членства, синхронизация дочищает оставшиеся. |
@@ -243,6 +243,54 @@ MCP-инструменты с аргументом `space`, свой `Service.Re
 | `aisle_order` | порядок `food_aisles.sort` |
 | `cuisines_prefer` | все с `familiar = true` |
 | `notify` | всё выключено |
+
+### Единица продукта по умолчанию
+
+Единица нужна, чтобы при выборе продукта не приходилось думать: молоко — в
+литрах, масло сливочное — в граммах, яйца — штуками. Значения лежат в
+`internal/features/food/seed/data/food_ingredients.csv` (`suggest_unit`,
+`suggest_qty`) и выбраны по тому, как продукт продают и спрашивают: литры и
+миллилитры — жидкости (миллилитры — то, что берут понемногу: уксус, соевый
+соус, сливки), килограммы — весовое (овощи, фрукты, мясо, рыба, мука,
+крупы), граммы — то, что берут сотнями граммов (масло, творог, сметана, сыр,
+орехи, дрожжи, специи, зелень на развес), штуки — яйца, хлеб, лимоны,
+авокадо, пучки зелени, банки. Тест сида падает, если у `approved` продукта
+нет единицы или она не из пяти.
+
+Продукт без пина (черновик LLM или добавленный позже) получает единицу из
+весов, а если их нет — из отдела: `produce` и `meat_fish` — кг, `dairy`,
+`grocery`, `frozen` — г, `bread` — шт, прочее — без единицы.
+
+**Привычка пространства важнее.** Если пространство последним выбрало для
+продукта другую из пяти единиц, отдаётся она. Учитывается последнее из:
+ручная строка «Купить» (не `origin = recipe`: там граммы из рецепта), правка
+итога строки, строка «Дома» с `unit_typed_at`. Единицы из чеков и
+посчитанные сервером не учитываются. Отдельной таблицы нет (запрос
+`ListFoodHouseholdUnits`).
+
+**Число без единицы** («молоко 2», «яйца 10», `qty` без `unit` в
+`POST /shopping/manual`, `POST /pantry`, `food_shopping_add`, `food_propose` и
+`food_pantry_update`) берётся в единице продукта (`units.BareUnit`):
+
+- кг и л: число от 50 — это граммы или миллилитры («фарш 500» → 500 г);
+- г и мл: число меньше 10 — это упаковки («масло сливочное 1» → 1 шт,
+  «сметана 2» → 2 шт), с 10 — граммы и миллилитры;
+- привычка пространства не превращает малое число в граммы у продукта в кг, л
+  или шт, а большое — в штуки у весового или жидкого продукта.
+
+Явная единица всегда главнее; без числа нет и единицы; продукт не из
+справочника остаётся как есть. Строка «Дома», посчитанная пачками, пучками и
+т. п., свою единицу сохраняет.
+
+**Покупная «шт».** Там, где то, что покупают штукой, не та штука, что считает
+рецепт (головка чеснока, а не зубчик; пучок укропа, а не веточка; банка
+маслин), `unit_grams` несёт ключ `shop` — вес одной «шт» в «Купить» и «Дома».
+Рецепты его не читают: их «зубчик», «веточка» и голый счёт весят по-прежнему.
+Без ключа «шт» весит `piece_grams`, а у продукта в г, мл или л — упаковку из
+`unit_grams` (если её нет, вес неизвестен). Счёт из рецепта, отправленный в
+«Купить» (`origin = recipe`), у таких продуктов записывается в граммах («3
+зубчика» → 15 г → 1 шт); «есть дома» и списание сравнивают в граммах (дома 1
+головка покрывает 3 зубчика, списывается 0,3 шт).
 
 ### Формы JSONB
 
@@ -991,6 +1039,17 @@ pantry, products, manual, overrides, purchases, aisle_order) → []Line`.
    единицах, разные единицы перечисляются в той же строке (`more`). Неточные
    части («по вкусу», «пучок», без числа) не суммируются и при наличии числа
    не показываются.
+   Одна введённая единица массы или объёма остаётся как есть; разные
+   складываются в мере продукта (`default_unit` справочника):
+   - `pcs` — в штуках, пересчитанное из веса округляется вверх до целых («яйца
+     10» + 110 г → 12 шт). Если покупная «шт» отличается от рецептурной
+     (`shop`, банка), штуки из списка покрывают рецепты, а не прибавляются к
+     ним: головка чеснока и 3 зубчика — 1 шт;
+   - `l`, `ml` с известной `ml_grams` — в мл, от 1000 в л («молоко 1 л» +
+     «молоко 500» → 1,5 л);
+   - остальное (весовое, нет плотности) — в граммах или рядом в своих
+     единицах.
+   Каждая строка несёт `default_unit` продукта.
 2. Применяются `food_shopping_overrides` пространства: `qty` заменяет итог
    строки, `hidden` скрывает её. Явное добавление продукта (руками, голосом,
    предложением или кнопкой рецептов) очищает правку, так что команда
@@ -1558,6 +1617,10 @@ feedback.set    { recipe_id, stars?, never_suggest?, reason? }
 `memories` — заметки предпочтений говорящего для `food_member_prefs.notes`.
 `feedback.set` пишет оценку говорящего (автора предложения).
 
+`shop.add`, `shop.set_qty` и `pantry.upsert` с `qty` без `unit` получают
+единицу продукта при создании предложения (§2, «Единица продукта по
+умолчанию»), так что экран подтверждения показывает то, что будет записано.
+
 **Проверка** при создании и повторно при применении: каждая операция — из
 списка выше; все id существуют и принадлежат пространству (или каталогу для
 `recipe_id`); рецепт проходит проверку аллергенов (§4) без возможности
@@ -1758,7 +1821,7 @@ feedback.set    { recipe_id, stars?, never_suggest?, reason? }
 | `food_plan_suggest` | read | Кандидаты на слот или неделю с причинами; небезопасные не возвращаются (как и `food_recipe_search`). |
 | `food_pantry_list` | read | «Дома». |
 | `food_shopping_list` | read | Единый список «Купить» пространства (`week` — только неделя плана для подсказок `sources`). |
-| `food_shopping_add` | propose | Добавить продукты в «Купить» сразу, без предложения. |
+| `food_shopping_add` | propose | Добавить продукты в «Купить» сразу, без предложения. Число без единицы — в единице продукта; «молоко 2» в названии разбирается так же. |
 | `food_shopping_mark` | propose | Поставить или снять отметку «куплено» по `product_key`, сразу. |
 | `food_prefs_get` | read | Настройки пространства и предпочтения участников; чужие `notes` и `notify` не отдаются. |
 | `food_propose` | propose | Создать предложение из операций §7. Ничего не применяет. |
@@ -1814,7 +1877,7 @@ feedback.set    { recipe_id, stars?, never_suggest?, reason? }
 | `PUT /shopping/{product_key}/bought` `{bought, op_id}` | Куплено или снять (`week` устарел и игнорируется). |
 | `PUT /shopping/{product_key}/override` `{qty?, unit?, hidden?}` | Правка итога строки или скрытие в едином списке; явное добавление продукта очищает правку (`week` устарел). |
 | `GET /prefs`, `PATCH /prefs`, `GET /prefs/me`, `PATCH /prefs/me`, `DELETE /prefs/me/notes/{nid}` | Настройки и запомненное. `meals.days` — пословное расписание (7 списков пн..вс, только `breakfast`/`lunch`/`dinner`, пустой день — выходной; `snack` в расписании недопустим). `prefs/me` и `members` отдают «не ем»/«не люблю» дважды: `never_ingredients`/`dislike_ingredients` (id для записи) и `never`/`dislike` (`{id, name, aisle}` для показа). |
-| `GET /ingredients?q=&limit=` | Поиск по справочнику для выбора «не ем»/«не люблю» и форм «Дома»/«Купить»: префикс по имени и синонимам после той же нормализации (`ё` → `е`), триграммный запасной вариант с явными порогами (`similarity > 0.2`, `word_similarity > 0.35`), так что «памидор» находит помидор; только `approved`; пустой запрос — пустой список. Порядок: точное совпадение всего имени или составного синонима; затем совпадения по началу слова в имени или в синониме из одного слова по убыванию `recipe_count`; затем такие же внутри составных синонимов («молодой чеснок»); затем опечатки по похожести, где `recipe_count` решает только равенство; последним — имя. `food_ingredients.recipe_count` — число видимых главных рецептов каталога с продуктом; его пересчитывают в конце импорта и при включении или отключении источника (поиск только читает; сбой пересчёта пишется в лог и не роняет импорт). Ответ несёт и быстрые количества: `default_qty`/`default_unit` (пин `suggest_qty`/`suggest_unit` справочника или вывод из весов: одна пачка, кило produce, круглое число штук, кило сухого; `null` — без подсказки, как у специй) и `suggestions` (до трёх чипов, первый — `default`). |
+| `GET /ingredients?q=&limit=` | Поиск по справочнику для выбора «не ем»/«не люблю» и форм «Дома»/«Купить»: префикс по имени и синонимам после той же нормализации (`ё` → `е`), триграммный запасной вариант с явными порогами (`similarity > 0.2`, `word_similarity > 0.35`), так что «памидор» находит помидор; только `approved`; пустой запрос — пустой список. Порядок: точное совпадение всего имени или составного синонима; затем совпадения по началу слова в имени или в синониме из одного слова по убыванию `recipe_count`; затем такие же внутри составных синонимов («молодой чеснок»); затем опечатки по похожести, где `recipe_count` решает только равенство; последним — имя. `food_ingredients.recipe_count` — число видимых главных рецептов каталога с продуктом; его пересчитывают в конце импорта и при включении или отключении источника (поиск только читает; сбой пересчёта пишется в лог и не роняет импорт). Ответ несёт `default_unit` (§2, «Единица продукта по умолчанию»; `null` — только когда о продукте ничего не известно), быструю порцию `default_qty` (пин или вывод из весов; `null` — без порции, как у специй, или когда привычную единицу не пересчитать из пина) и `suggestions` (до трёх чипов, первый — порция; без порции пусто). |
 | `GET /stream?week=` | Поток событий (§6). |
 | `POST /voice` | Голос (§7), ответ — поток событий. |
 | `POST /voice/livekit` | LiveKit-сессия голосового листа (§7): `{screen?, week?}` → `{url, token, room, identity, expires_at}`, уникальная комната и диспатч агента; только сессия, без LiveKit настроек — `503`. |

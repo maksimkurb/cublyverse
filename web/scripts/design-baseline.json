@@ -57,7 +57,7 @@
 
   "features/food/PantryPanel.tsx D7": 9,
 
-  "features/food/Proposals.tsx D7": 12,
+  "features/food/Proposals.tsx D7": 3,
 
   "features/food/ReceiptScanner.tsx D7": 5,
 
@@ -67,7 +67,7 @@
 
   "features/food/ShoppingPanel.tsx D7": 5,
 
-  "features/food/VoiceSheet.tsx D7": 8,
+  "features/food/VoiceSheet.tsx D7": 3,
 
   "features/food/WeekDialogs.tsx D7": 9,
 
@@ -115,23 +115,23 @@
 
   "features/health/health.css D5": 10,
 
-  "features/reminders/ReminderForm.tsx D7": 3,
+  "features/reminders/ReminderForm.tsx D7": 0,
 
-  "features/reminders/RemindersScreen.tsx D7": 1,
+  "features/reminders/RemindersScreen.tsx D7": 0,
 
-  "features/reminders/TodoDialogs.tsx D7": 1,
+  "features/reminders/TodoDialogs.tsx D7": 0,
 
-  "features/reminders/TodoPanel.tsx D7": 1,
+  "features/reminders/TodoPanel.tsx D7": 0,
 
-  "features/reminders/reminders.css D1": 23,
+  "features/reminders/reminders.css D1": 0,
 
-  "features/reminders/reminders.css D2": 5,
+  "features/reminders/reminders.css D2": 0,
 
-  "features/reminders/reminders.css D3": 11,
+  "features/reminders/reminders.css D3": 0,
 
-  "features/reminders/reminders.css D4": 1,
+  "features/reminders/reminders.css D4": 0,
 
-  "features/reminders/reminders.css D5": 9,
+  "features/reminders/reminders.css D5": 0,
 
   "features/tokens/ConnectionsSection.tsx D7": 5,
 
@@ -149,9 +149,9 @@
 
   "profile/profile.css D5": 1,
 
-  "styles.css D2": 73,
+  "styles.css D2": 70,
 
-  "styles.css D3": 143,
+  "styles.css D3": 142,
 
   "ui/AppShell.css D2": 3,
 

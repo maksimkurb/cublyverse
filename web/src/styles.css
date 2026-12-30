@@ -304,80 +304,6 @@ ul {
   flex-direction: column;
 }
 
-/* ---------- Reminders ---------- */
-
-.pending {
-  display: flex;
-  flex-direction: column;
-}
-
-.reminder {
-  position: relative;
-}
-
-.reminder-form__times {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 8px;
-}
-
-.reminder-form__time-row {
-  display: flex;
-  align-items: flex-end;
-  gap: 8px;
-  width: 100%;
-}
-
-.reminder-form__custom {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  padding: 12px;
-  border: 1px solid var(--line-soft);
-  border-radius: var(--radius-card);
-}
-
-.reminder-form__interval,
-.reminder-form__nth {
-  display: flex;
-  gap: 10px;
-}
-
-.reminder-form__interval .cv-field:first-child {
-  flex: 0 0 96px;
-}
-
-.weekdays {
-  display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: 6px;
-}
-
-.month-days {
-  display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: 6px;
-}
-
-.weekdays__day {
-  min-height: 46px;
-  padding: 0;
-  border: 1px solid var(--kb-field-line);
-  border-radius: 9px;
-  background: var(--surface);
-  color: var(--muted);
-  font-size: 13px;
-  font-weight: 500;
-}
-
-.weekdays__day[aria-pressed="true"] {
-  border-color: var(--solid-bg);
-  background: var(--solid-bg);
-  color: var(--solid-text);
-  font-weight: 600;
-}
-
 .switch-row {
   display: flex;
   align-items: center;
@@ -860,14 +786,6 @@ button.craft-swatch--photo {
     padding-right: 4px;
     font-size: 14px;
   }
-}
-
-.recipients {
-  display: grid;
-  gap: 8px;
-  border: 0;
-  padding: 0;
-  margin: 0 0 16px;
 }
 
 .settings-row {
@@ -3645,29 +3563,6 @@ body {
 .cv-photo,
 .cv-photo__open {
   border-radius: 10px;
-}
-
-/* ---------- Reminders ---------- */
-
-.pending {
-  gap: 6px;
-  padding: 12px 13px;
-  border: 1px solid color-mix(in srgb, var(--accent) 24%, var(--line));
-  border-left: 3px solid var(--accent);
-  border-radius: var(--radius);
-  background: var(--accent-soft);
-  box-shadow: none;
-  color: var(--text);
-}
-
-.pending .cv-btn--solid {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: var(--accent-text);
-}
-
-.reminder {
-  overflow: hidden;
 }
 
 /* ---------- Tokens and MCP ---------- */

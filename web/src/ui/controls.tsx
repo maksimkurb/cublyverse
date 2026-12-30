@@ -28,22 +28,13 @@ function cx(...parts: Array<string | false | null | undefined>): string {
   return parts.filter(Boolean).join(" ");
 }
 
-export type ButtonVariant =
-  | "primary"
-  | "outline"
-  | "danger"
-  /** @deprecated dark fill; use `primary`, or `Chips` for a choice. */
-  | "solid"
-  /** @deprecated no border; use `outline` or `.kb-link`. */
-  | "ghost";
+export type ButtonVariant = "primary" | "outline" | "danger";
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   /** `primary` is the one filled action of a screen or a dialog. */
   variant?: ButtonVariant;
   /** 52px and 17px instead of 44px and 15px: the main action. */
   big?: boolean;
-  /** @deprecated `s` only narrows the side padding. */
-  size?: "m" | "s";
   /** Stretches to the container width. */
   block?: boolean;
   /** Disables the button and marks it busy. */
@@ -53,7 +44,6 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 export function Button({
   variant = "outline",
   big,
-  size = "m",
   block,
   loading,
   className,
@@ -65,7 +55,7 @@ export function Button({
   return (
     <button
       type={type}
-      className={cx("cv-btn", `cv-btn--${variant}`, big && "cv-btn--big", size === "s" && "cv-btn--s", block && "cv-btn--block", className)}
+      className={cx("cv-btn", `cv-btn--${variant}`, big && "cv-btn--big", block && "cv-btn--block", className)}
       disabled={disabled || loading}
       aria-busy={loading || undefined}
       {...rest}

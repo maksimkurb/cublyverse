@@ -90,7 +90,7 @@ html[data-theme="dark"] .kb-above .cv-section-tabs .cv-segmented {
 @media (max-width: 374px) {
   .kb-above .cv-section-tabs .cv-segmented__item {
     padding: 0 2px;
-    font-size: 13px;
+    font-size: var(--fs-s);
   }
 }
 
@@ -123,7 +123,7 @@ html[data-theme="dark"] .kb-above .cv-section-tabs .cv-segmented {
   flex: 1;
   min-width: 0;
   font-family: var(--font-text);
-  font-size: 16px;
+  font-size: var(--fs-l);
   font-weight: 600;
   white-space: nowrap;
   overflow: hidden;
@@ -140,7 +140,7 @@ html[data-theme="dark"] .kb-above .cv-section-tabs .cv-segmented {
   top: calc(4px + var(--safe-top));
   line-height: 52px;
   font-family: var(--font-display);
-  font-size: 19px;
+  font-size: var(--fs-xl);
   font-weight: 700;
   opacity: 0;
   pointer-events: none;
@@ -232,7 +232,7 @@ html[data-theme="dark"] .kb-above .cv-section-tabs .cv-segmented {
 
 .kb-hero__line {
   margin: 8px 0 0;
-  font-size: 16px;
+  font-size: var(--fs-l);
   line-height: 1.3;
   font-weight: 500;
   overflow-wrap: anywhere;
@@ -421,7 +421,7 @@ html:root[data-theme="dark"] .kb-btn--white {
   background: none;
   box-shadow: none;
   color: var(--kb-ink);
-  font-size: 16px;
+  font-size: var(--fs-l);
   font-weight: 500;
 }
 
@@ -553,6 +553,6 @@ html:root[data-theme="dark"] .kb-btn--white {
 
 @media (max-width: 374px) {
   .kb-hero__title {
-    font-size: 25px;
+    font-size: 25px; /* design-ok: long words in 320px */
   }
 }

@@ -108,7 +108,7 @@ export function StockEditDialog({ workspaceId, entry, onClose }: StockEditDialog
           </Notice>
         )}
         {about && <p className="cv-field__hint">{about}</p>}
-        <QtyField label={`Количество, ${unitDisplay(entry.item.unit)}`} unit={entry.item.unit} value={qty} onChange={setQtyValue} />
+        <QtyField label="Количество" unit={entry.item.unit} value={qty} onChange={setQtyValue} />
         <TextField label="Где хранится" placeholder="Например: Ящик 2" value={location} onChange={(event) => setLocation(event.target.value)} />
         <TextAreaField label="Заметки" value={notes} onChange={(event) => setNotes(event.target.value)} />
       </form>

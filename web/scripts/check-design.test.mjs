@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { checkCss, checkTsx, countByPair, formatBaseline, grown, lowered } from "./check-design.mjs";
+import { checkCss, checkTsx } from "./check-design.mjs";
 
 const codes = (violations) => violations.map((violation) => violation.code);
 const css = (text, path = "features/x/x.css") => codes(checkCss(text, path));
@@ -91,20 +91,5 @@ describe("check-design: TSX rules", () => {
     expect(tsx('<Button size="s" />', "features/x/X.test.tsx")).toEqual([]);
     expect(tsx('// <Button size="s">\n{/* <Button size="s"> */}')).toEqual([]);
     expect(tsx('<Button size="s">x</Button> {/* design-ok: a dense toolbar */}')).toEqual([]);
-  });
-});
-
-describe("check-design: baseline", () => {
-  const counts = countByPair(checkCss(".x { margin: 8px; font-size: 9px; }", "features/x/x.css"));
-
-  it("fails on a grown or new pair only", () => {
-    expect(grown(counts, { "features/x/x.css D1": 1, "features/x/x.css D3": 2 })).toEqual([]);
-    expect(grown(counts, { "features/x/x.css D1": 1 })).toEqual(["features/x/x.css D3"]);
-  });
-
-  it("only shrinks and keeps a cleared pair, so branches merge", () => {
-    const next = lowered(counts, { "features/x/x.css D1": 3, "features/y.css D2": 2 });
-    expect(next).toEqual({ "features/x/x.css D1": 1, "features/y.css D2": 0 });
-    expect(formatBaseline(next)).toBe('{\n  "features/x/x.css D1": 1,\n\n  "features/y.css D2": 0\n}\n');
   });
 });

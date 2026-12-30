@@ -73,26 +73,6 @@
 
 /* Deprecated aliases, to go with their last users (size="s", variant="solid"
  * and "ghost"). */
-.cv-btn--s {
-  padding: 0 var(--sp-2);
-}
-
-.cv-btn--ghost {
-  border-color: transparent;
-  background: transparent;
-}
-
-.cv-btn--solid,
-.cv-btn--solid:not(:disabled):hover {
-  border-color: var(--solid-bg);
-  background: var(--solid-bg);
-  color: var(--solid-text);
-}
-
-.cv-btn--solid:active:not(:disabled) {
-  background: var(--solid-bg);
-  transform: scale(0.98);
-}
 
 /* Loading keeps its label; the ring sits before it without resizing a
    block button. Reduced motion stops the spin (static ring). */

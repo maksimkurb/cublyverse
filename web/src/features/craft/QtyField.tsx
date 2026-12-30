@@ -31,8 +31,11 @@ export function QtyField({
         disabled={disabled}
         decrementLabel="Уменьшить на 1"
         incrementLabel="Увеличить на 1"
-        onStep={step}
+        unit={unit}
+        units={[{ value: unit, label: unitDisplay(unit) }]}
+        step={1}
         onChange={onChange}
+        onUnitChange={() => {}}
       />
       {unitDisplay(unit) === "г" && (
         <Chips label="Изменить на несколько граммов" columns={GRAM_OPTIONS.length} options={GRAM_OPTIONS} disabled={disabled} onChange={step} />

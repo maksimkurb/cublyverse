@@ -8,6 +8,16 @@
 
 /* ---------- Photo or colour of a material ---------- */
 
+/* Photos, colours and rings of materials are 44px and stand at the gutter. */
+.kb-rows--picture .kb-row:has(> .kb-row__lead > :is(.craft-swatch, .kb-ring)) { /* design-ok: the column is as wide as the photo */
+  --kb-lead: 44px;
+}
+
+.kb-rows--picture .kb-row__lead > .kb-ring { /* design-ok: the ring is as big as the photos beside it */
+  width: 44px; /* design-ok: as big as the photos */
+  height: 44px; /* design-ok: as big as the photos */
+}
+
 /* `:where` keeps the box weak, so a row may size it. */
 :where(.craft-swatch) {
   flex: none;

@@ -228,7 +228,8 @@ export function shoppingLineQty(line: Pick<FoodShoppingLine, "qty" | "unit" | "n
   if (line.no_qty || line.qty === null || line.qty === undefined) {
     return "";
   }
-  return [formatQtyUnit(line.qty, line.unit), ...line.more.map((a) => formatQtyUnit(a.qty, a.unit))].join(" + ");
+  // A bare number counts pieces.
+  return [line, ...line.more].map((a) => formatQtyUnit(a.qty ?? 0, a.unit || "pcs")).join(" + ");
 }
 
 /** Exact quantity text of the share export (mirrors the server, no kg/l switch). */

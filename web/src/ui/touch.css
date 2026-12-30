@@ -1,21 +1,12 @@
 /* Every control is at least 44px to the finger. The doubled :root outranks the
  * older compact sizes without listing each of them. */
 
-:root:root :is(.cv-btn, .cv-input, .wish-link):where(:not(.cv-btn--big)) {
-  min-height: 44px;
-}
-
 :root:root :is(.cv-iconbtn, .cv-menu__trigger) {
   min-width: 44px;
 }
 
 :root:root :is(.cv-iconbtn, .cv-menu__trigger) {
   min-height: 44px;
-}
-
-:root:root .wish-link {
-  display: inline-flex;
-  align-items: center;
 }
 
 /* Checkbox and switch keep their look; the tap area around them grows. */

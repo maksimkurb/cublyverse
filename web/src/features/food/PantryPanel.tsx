@@ -40,7 +40,7 @@ import {
 } from "./lists";
 import { lookupUnit } from "./units";
 import { countQueuedOps, enqueueFoodOp, flushFoodQueue, isRowDeletedError, OFFLINE_MARKS_TEXT, OFFLINE_QUEUE_TEXT, type StoredFoodOp } from "./offline";
-import { browserTimeZone, formatQtyTimes, zonedToday } from "./week";
+import { browserTimeZone, formatAmount, zonedToday } from "./week";
 import "../../ui/rows.css";
 
 type Level = "have" | "low" | "out";
@@ -54,15 +54,13 @@ interface PantryActions {
 /** One «Дома» row: the ring cycles the level, a tap on the rest opens the edit sheet. */
 function PantryRow({ item, today, actions }: { item: FoodPantryItem; today: string; actions: PantryActions }) {
   const badge = expiryBadge(item.expires_on, today);
+  const state = badge && <Badge tone={badge.kind === "expired" ? "danger" : "warn"}>{badge.text}</Badge>;
   const parts: ReactNode[] = [];
   if (item.level !== "have") {
     parts.push(<span className="food-pantry__levelname">{LEVEL_NAMES[item.level] ?? item.level}</span>);
   }
   if (isUnrecognisedPantry(item)) {
     parts.push("не распознано");
-  }
-  if (badge) {
-    parts.push(<Badge tone={badge.kind === "expired" ? "danger" : "warn"}>{badge.text}</Badge>);
   }
   if (item.expires_on) {
     parts.push(<span>{expiryLabel(item.expires_on)}</span>);
@@ -93,8 +91,10 @@ function PantryRow({ item, today, actions }: { item: FoodPantryItem; today: stri
         </span>
         <button type="button" className="kb-row__main food-pantry__text" aria-label={`Изменить: ${item.name}`} onClick={() => actions.onEdit(item)}>
           <span className="kb-row__title">{item.name}</span>
-          {parts.length > 0 && (
+          {(state || parts.length > 0) && (
             <span className="kb-row__sub">
+              {state}
+              {state && parts.length > 0 && " "}
               {parts.map((part, index) => (
                 <Fragment key={index}>
                   {index > 0 && " · "}
@@ -104,7 +104,7 @@ function PantryRow({ item, today, actions }: { item: FoodPantryItem; today: stri
             </span>
           )}
         </button>
-        {item.level !== "out" && <span className="kb-row__value">{formatQtyTimes(item.qty, item.unit)}</span>}
+        {item.level !== "out" && item.qty !== null && <span className="kb-row__value">{formatAmount(item.qty, item.unit)}</span>}
       </div>
     </SwipeToDeleteRow>
   );
@@ -611,7 +611,7 @@ export function PantryPanel({ workspaceId }: { workspaceId: string }) {
                 <span className="kb-row__title">{item.name}</span>
                 <span className="kb-row__sub">ожидает отправки</span>
               </span>
-              <span className="kb-row__value">{formatQtyTimes(item.qty, item.unit)}</span>
+              <span className="kb-row__value">{formatAmount(item.qty, item.unit)}</span>
             </li>
           ))}
         </ul>

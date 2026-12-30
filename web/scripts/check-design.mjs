@@ -1,15 +1,10 @@
 // The automatic part of docs/DESIGN_CODE.md (section 7): reads CSS and TSX and
 // rejects what bypasses the design tokens and the shared components.
 //
-//   node scripts/check-design.mjs            fail when violations grew
-//   node scripts/check-design.mjs --update   lower the baseline to what is left
-//
-// While the sections are being redone, design-baseline.json holds the number of
-// violations per "file code" pair. It may only shrink; a missing baseline is
-// created from the current state by --update.
+//   node scripts/check-design.mjs            fails on any violation
 
-import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join, relative, sep } from "node:path";
+import { readdirSync, readFileSync } from "node:fs";
+import { dirname, join, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const HINTS = {
@@ -326,38 +321,6 @@ export function checkTsx(text, path) {
   return found;
 }
 
-export function countByPair(violations) {
-  const counts = {};
-  for (const { path, code } of violations) {
-    const pair = `${path} ${code}`;
-    counts[pair] = (counts[pair] ?? 0) + 1;
-  }
-  return counts;
-}
-
-/** The pairs that have more violations than the baseline allows. */
-export function grown(counts, baseline) {
-  return Object.keys(counts)
-    .filter((pair) => counts[pair] > (baseline[pair] ?? 0))
-    .sort();
-}
-
-/** The baseline lowered to the current counts; it never rises. */
-export function lowered(counts, baseline) {
-  return Object.fromEntries(Object.keys(baseline).map((pair) => [pair, Math.min(baseline[pair], counts[pair] ?? 0)]));
-}
-
-/**
- * One line per pair with a blank line between, sorted, and a pair that reached
- * zero stays: branches that lower different pairs then merge without conflicts.
- */
-export function formatBaseline(baseline) {
-  const lines = Object.keys(baseline)
-    .sort()
-    .map((pair) => `  ${JSON.stringify(pair)}: ${baseline[pair]}`);
-  return `{\n${lines.join(",\n\n")}\n}\n`;
-}
-
 export function collect(src) {
   return readdirSync(src, { recursive: true })
     .map((name) => String(name).split(sep).join("/"))
@@ -369,44 +332,19 @@ export function collect(src) {
     });
 }
 
-function main(args) {
-  const scripts = dirname(fileURLToPath(import.meta.url));
-  const src = join(scripts, "../src");
-  const file = join(scripts, "design-baseline.json");
-  const violations = collect(src);
-  const counts = countByPair(violations);
-  const exists = existsSync(file);
-  const baseline = exists ? JSON.parse(readFileSync(file, "utf8")) : {};
-  const update = args.includes("--update");
-
-  if (update && !exists) {
-    writeFileSync(file, formatBaseline(counts));
-    console.log(`check-design: created ${relative(process.cwd(), file)} with ${violations.length} violations`);
-    return 0;
+function main() {
+  const violations = collect(join(dirname(fileURLToPath(import.meta.url)), "../src"));
+  for (const { path, line, code, text } of violations) {
+    console.error(`${path}:${line} ${code} ${text} (${HINTS[code]})`);
   }
-
-  const failed = grown(counts, baseline);
-  if (update) {
-    writeFileSync(file, formatBaseline(lowered(counts, baseline)));
-  }
-  for (const pair of failed) {
-    console.error(`\n${pair}: ${counts[pair]} violations, ${baseline[pair] ?? 0} allowed (${HINTS[pair.split(" ").pop()]})`);
-    for (const { path, line, code, text } of violations) {
-      if (`${path} ${code}` === pair) {
-        console.error(`  ${path}:${line} ${code} ${text}`);
-      }
-    }
-  }
-  if (failed.length > 0) {
+  if (violations.length > 0) {
     console.error("\ncheck-design: see docs/DESIGN_CODE.md; a justified exception is marked /* design-ok: reason */");
     return 1;
   }
-  const spare = Object.keys(baseline).reduce((sum, pair) => sum + Math.max(0, baseline[pair] - (counts[pair] ?? 0)), 0);
-  const note = spare > 0 && !update ? `; the baseline can shrink by ${spare} (--update)` : "";
-  console.log(`check-design: ok, ${violations.length} known violations left${note}`);
+  console.log("check-design: ok");
   return 0;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  process.exitCode = main(process.argv.slice(2));
+  process.exitCode = main();
 }

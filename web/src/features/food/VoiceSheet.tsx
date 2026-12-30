@@ -40,7 +40,7 @@ import {
   type FoodVoiceWsEvent,
   type VoiceChatTurn,
 } from "./voice";
-import { formatQtyTimes } from "./week";
+import { formatAmount } from "./week";
 import type { FoodProposal, FoodProposalOp } from "../../api/client";
 import { AssistantSheet } from "../../assistant/AssistantSheet";
 import { newThreadId } from "../../assistant/agent";
@@ -253,7 +253,7 @@ function EditableProposalCard({
                       <Stepper
                         label={`Количество: ${label}`}
                         hideLabel
-                        value={op.qty === null || op.qty === undefined ? "—" : formatQtyTimes(op.qty, op.unit ?? null)}
+                        value={op.qty === null || op.qty === undefined ? "—" : formatAmount(op.qty, op.unit ?? null)}
                         onStep={(direction) => changeQty(index, direction)}
                         decrementLabel={`Уменьшить: ${label}`}
                         incrementLabel={`Увеличить: ${label}`}

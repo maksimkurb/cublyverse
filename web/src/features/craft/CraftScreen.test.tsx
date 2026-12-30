@@ -159,7 +159,7 @@ describe("CraftScreen", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Изменить остаток: Жемчуг айвори 2 мм" }));
     expect(screen.getByLabelText("Заметки")).toHaveValue("Куплено на ярмарке");
-    fireEvent.change(screen.getByLabelText("Количество, шт"), { target: { value: "11" } });
+    fireEvent.change(screen.getByLabelText("Количество"), { target: { value: "11" } });
     fireEvent.click(screen.getByRole("button", { name: "Увеличить на 1" }));
     // Pieces have no gram buttons.
     expect(screen.queryByRole("button", { name: "+5" })).not.toBeInTheDocument();
@@ -198,7 +198,7 @@ describe("CraftScreen", () => {
     expect(screen.getByText("Бисер белый")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Добавить на склад: Бисер белый" }));
-    fireEvent.change(screen.getByLabelText("Сколько добавить, шт"), { target: { value: "4" } });
+    fireEvent.change(screen.getByLabelText("Сколько добавить"), { target: { value: "4" } });
     fireEvent.click(screen.getByRole("button", { name: "Добавить" }));
     await waitFor(() => expect(adjust.mutateAsync).toHaveBeenCalledTimes(1));
     expect(adjust.mutateAsync.mock.calls[0][0].body).toMatchObject({ delta: 4 });
@@ -306,7 +306,7 @@ describe("CraftScreen", () => {
     fireEvent.change(screen.getByLabelText("Название"), { target: { value: "Лента" } });
     fireEvent.click(screen.getByRole("button", { name: "Создать позицию" }));
 
-    fireEvent.change(await screen.findByLabelText("Сколько добавить, шт"), { target: { value: "2,5" } });
+    fireEvent.change(await screen.findByLabelText("Сколько добавить"), { target: { value: "2,5" } });
     fireEvent.change(screen.getByLabelText("Где хранится"), { target: { value: "Ящик 1" } });
     fireEvent.click(screen.getByRole("button", { name: "Добавить" }));
 
@@ -345,11 +345,11 @@ describe("CraftScreen", () => {
     fireEvent.click(screen.getByRole("button", { name: "Изменить остаток: Жемчуг айвори 2 мм" }));
     fireEvent.click(screen.getByRole("button", { name: "+50" }));
     fireEvent.click(screen.getByRole("button", { name: "−5" }));
-    expect(screen.getByLabelText("Количество, г")).toHaveValue("52");
+    expect(screen.getByLabelText("Количество")).toHaveValue("52");
     // The quantity never goes below zero.
     fireEvent.click(screen.getByRole("button", { name: "−50" }));
     fireEvent.click(screen.getByRole("button", { name: "−10" }));
-    expect(screen.getByLabelText("Количество, г")).toHaveValue("0");
+    expect(screen.getByLabelText("Количество")).toHaveValue("0");
   });
 
   it("shows the purchase list as a tab next to the stock", () => {

@@ -1045,8 +1045,8 @@ export function SettingsPanel({
                 </span>
                 <button type="button" className="kb-row__main" onClick={() => navigate(`/food/settings/${row.id}`)}>
                   <span className="kb-row__title">{row.title}</span>
-                  {/* Wraps: a cut list of allergies would read as a shorter one. */}
-                  <span className="kb-row__sub kb-row__sub--wrap">{sectionValue(row.id, shared, mine)}</span>
+                  {/* A cut list of allergies would read as a shorter one; the rest ends with an ellipsis. */}
+                  <span className={`kb-row__sub${row.id === "allergies" || row.id === "diet" ? " kb-row__sub--wrap" : ""}`}>{sectionValue(row.id, shared, mine)}</span>
                 </button>
                 <span className="kb-row__chevron" aria-hidden="true" />
               </li>

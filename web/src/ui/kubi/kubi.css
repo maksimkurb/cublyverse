@@ -30,6 +30,8 @@
 
 .kb-ring svg {
   display: block;
+  width: 100%;
+  height: 100%;
 }
 
 .kb-ring__track,

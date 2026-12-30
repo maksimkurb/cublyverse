@@ -8,7 +8,7 @@ import {
   dayHeading,
   formatNeed,
   formatNum,
-  formatQtyTimes,
+  formatAmount,
   isWeekendDay,
   leftoverLabel,
   mealLabel,
@@ -90,9 +90,9 @@ describe("week formatting", () => {
     expect(formatNeed(1.5, "кг")).toBe("1,5 кг");
     expect(formatNeed(2, null)).toBe("2");
     expect(formatNeed(null, "г")).toBe("без количества");
-    expect(formatQtyTimes(3, "pcs")).toBe("×3");
-    expect(formatQtyTimes(3, null)).toBe("×3");
-    expect(formatQtyTimes(450, "g")).toBe("450 г");
+    expect(formatAmount(3, "pcs")).toBe("3 шт");
+    expect(formatAmount(3, null)).toBe("3 шт");
+    expect(formatAmount(450, "g")).toBe("450 г");
   });
 
   it("labels unsafe dishes and leftover days", () => {

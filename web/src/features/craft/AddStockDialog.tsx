@@ -172,7 +172,7 @@ function QuantityStep({ workspaceId, item, onClose }: { workspaceId: string; ite
           {item.name}
           {item.in_inventory ? ` — уже есть ${formatQty(item.stock_qty)} ${unitDisplay(item.unit)}` : ""}
         </p>
-        <QtyField label={`Сколько добавить, ${unitDisplay(item.unit)}`} unit={item.unit} disabled={added !== null} value={qty} onChange={setQty} />
+        <QtyField label="Сколько добавить" unit={item.unit} disabled={added !== null} value={qty} onChange={setQty} />
         <TextField label="Где хранится" placeholder="Необязательно" value={location} onChange={(event) => setLocation(event.target.value)} />
       </form>
     </Sheet>

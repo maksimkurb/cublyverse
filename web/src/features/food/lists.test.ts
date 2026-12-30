@@ -132,7 +132,7 @@ describe("groupShopping", () => {
 describe("shoppingLineQty", () => {
   it("renders grams and bare counts, «по вкусу» as empty", () => {
     expect(shoppingLineQty(line({ qty: 450, unit: "г", more: [], no_qty: false }))).toBe("450 г");
-    expect(shoppingLineQty(line({ qty: 1, unit: "", more: [], no_qty: false }))).toBe("1");
+    expect(shoppingLineQty(line({ qty: 1, unit: "", more: [], no_qty: false }))).toBe("1 шт");
     expect(shoppingLineQty(line({ qty: null, unit: null, more: [], no_qty: true }))).toBe("");
   });
 });

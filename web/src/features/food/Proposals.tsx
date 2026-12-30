@@ -34,7 +34,7 @@ import {
 } from "./data";
 import { personalOps, proposalView, proposalWords, undoneTitle, type ProposalView } from "./proposalTitles";
 import { describeProposalOp, useVoiceOnline, voiceErrorText } from "./voice";
-import { formatQtyTimes } from "./week";
+import { formatAmount } from "./week";
 
 import "../../ui/rows.css";
 import "./proposals.css";
@@ -136,7 +136,7 @@ function ProposalOps({
               <CardRow
                 title={op.name ?? "позиция"}
                 subtitle={mixed ? "Купить" : undefined}
-                qty={op.qty === null || op.qty === undefined ? undefined : formatQtyTimes(op.qty, op.unit ?? null)}
+                qty={op.qty === null || op.qty === undefined ? undefined : formatAmount(op.qty, op.unit ?? null)}
                 extra={extra}
               />
             ) : (

@@ -634,7 +634,11 @@ export function WeekPanel({
       return (
         <li key={`${day}|${slot}`} className="kb-item">
           <div className="kb-row food-tile">
-            <span className="kb-row__lead" />
+            <span className="kb-row__lead kb-row__lead--picture" aria-hidden="true">
+              <span className="food-tile__blank">
+                <IconUtensils size={22} />
+              </span>
+            </span>
             <button
               type="button"
               className="kb-row__main food-open"

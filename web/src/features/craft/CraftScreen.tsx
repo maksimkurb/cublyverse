@@ -151,8 +151,10 @@ function StockRow({
       item={item}
       lead={<StockObject entry={entry} />}
       sub={
-        (color || about) && (
+        (level === "low" || color || about) && (
           <>
+            {level === "low" && <Badge tone="warn">мало</Badge>}
+            {level === "low" && (color || about) && " "}
             {color && <ColorTag item={item} />}
             {color && about && " · "}
             {about}
@@ -164,10 +166,7 @@ function StockRow({
         level === "none" ? (
           <span className="craft-none">нет</span>
         ) : (
-          <>
-            {level === "low" && <Badge tone="warn">мало</Badge>}
-            <span>{qtyLabel(entry)}</span>
-          </>
+          qtyLabel(entry)
         )
       }
     />

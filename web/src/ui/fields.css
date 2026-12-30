@@ -428,9 +428,7 @@ button.cv-stepper__unit:disabled {
 /* ---------- Badge: a short state ---------- */
 
 /* `.pill` and `.scope-chip` are deprecated aliases. */
-.badge,
-.pill,
-.scope-chip {
+.badge {
   flex: none;
   padding: 2px 6px;
   border-radius: var(--r-s);

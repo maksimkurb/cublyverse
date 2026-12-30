@@ -362,3 +362,35 @@
 .food-onboarding__seg.is-done {
   background: var(--kb-a);
 }
+
+/* ---------- Timers above the tabs, amounts in the steps ---------- */
+
+/* Outside cook mode the timers are cards on the white sheet. */
+.food-cook__active.food-timers {
+  --cook-line: var(--kb-line);
+  --cook-surface: var(--kb-fill);
+  --cook-ink: var(--kb-ink);
+  --cook-accent: var(--kb-a);
+  --cook-on-accent: #fff;
+  margin: 0;
+}
+
+.food-timers .food-cook__tbtn {
+  --cook-surface: var(--kb-bg);
+  --cook-line: var(--kb-field-line);
+}
+
+.food-timers .food-cook__fire {
+  background: var(--kb-soft);
+}
+
+/* A quantity in a marked-up step, also in the voice and chat proposals. */
+.food-step__qty {
+  display: inline-block;
+  padding-inline: var(--sp-1);
+  border-radius: var(--r-s);
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  font-weight: 600;
+  white-space: nowrap;
+}

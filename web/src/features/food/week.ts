@@ -199,13 +199,13 @@ export function formatNeed(qty: number | null, unit: string | null): string {
   return formatQtyUnit(qty, unit);
 }
 
-/** Countable amount shown as «×3» (a bare number or pieces); other units as usual. */
-export function formatQtyTimes(qty: number | null, unit: string | null): string {
+/** An amount with its unit; a bare number counts pieces: «3 шт». */
+export function formatAmount(qty: number | null, unit: string | null): string {
   if (qty === null || qty === undefined) {
     return "без количества";
   }
   if (unit === null || unit === "" || unit === "pcs") {
-    return `×${formatNum(qty)}`;
+    return `${formatNum(qty)} шт`;
   }
   return formatNeed(qty, unit);
 }

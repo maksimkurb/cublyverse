@@ -1,11 +1,6 @@
 /* Food tabs: hero header, white sheet, rows. Recipe and cook screens at the end. */
 
 /* Panels scroll with the page; the shell already leaves room for the bar. */
-.food-sheet > .food-shop,
-.food-sheet > .food-pantry {
-  padding: var(--sheet-top) var(--sheet-side) 0;
-}
-
 /* The block above has already kept its distance. */
 .food-sheet > .kb-stack:not(:empty) + * {
   padding-top: 4px;
@@ -427,104 +422,37 @@
   outline: none;
 }
 
-/* ---------- Shopping and pantry: plain rows ---------- */
+/* ---------- «Купить» and «Дома»: what the shared rows do not cover ---------- */
 
-.food-sheet > .food-shop,
-.food-sheet > .food-pantry {
-  gap: 4px;
+/* The whole row opens the edit sheet; the ring stays above that area. */
+.food-pantry__text::after {
+  content: "";
+  position: absolute;
+  inset: 0;
 }
 
-.food-sheet > .food-shop .card-list,
-.food-sheet > .food-pantry .card-list {
-  gap: 0;
-  margin: 0 calc(-1 * var(--sheet-side));
-}
-
-.food-sheet > .food-shop .card-list > *,
-.food-sheet > .food-pantry .card-list > * {
-  border-radius: 0;
-}
-
-.food-sheet > .food-shop .card-list > * + *,
-.food-sheet > .food-pantry .card-list > * + * {
-  border-top: 1px solid var(--kb-line);
-}
-
-.food-sheet > .food-shop .page__subtitle,
-.food-sheet > .food-pantry .page__subtitle {
-  margin: 14px 0 2px;
-  padding-inline: 0;
-  font-size: 15px;
-  font-weight: 600;
-  color: var(--kb-muted);
-}
-
-.food-sheet .food-pantry__row {
-  flex-direction: row;
-  align-items: center;
-  gap: 4px;
-  min-height: 56px;
-  padding: 4px var(--sheet-side);
-  border: 0;
-  border-radius: 0;
-  background: var(--kb-bg);
-  box-shadow: none;
-}
-
-.food-sheet .food-shop__name,
-.food-sheet .food-pantry__name {
-  font-size: 17px;
-  font-weight: 500;
-}
-
-.food-sheet .food-shop__qty,
-.food-sheet .food-pantry__qty {
-  font-family: var(--font-text);
-  font-size: 16px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-
-.food-sheet .food-shop__have,
-.food-sheet .food-pantry__sub,
-.food-sheet .food-pantry__expiry {
-  font-size: 14px;
-  font-family: var(--font-text);
-}
-
-.food-shop__edit {
-  flex: none;
-}
-
-.food-sheet .food-pantry__main {
-  display: flex;
-  flex: 1;
-  min-width: 0;
-  align-items: center;
-  gap: 10px;
-}
-
-.food-sheet .food-pantry__text {
-  flex: 1;
-  min-width: 0;
-  min-height: 48px;
-}
-
-.food-sheet .food-pantry__level {
-  display: grid;
-  place-items: center start;
-  flex: none;
-  width: 44px;
-  min-width: 44px;
-  height: 44px;
+.food-pantry__level {
+  position: relative;
+  z-index: 1;
   padding: 0;
   border: 0;
   background: none;
   cursor: pointer;
 }
 
-.food-pantry__sub:empty {
-  display: none;
+.food-pantry__level::after {
+  content: "";
+  position: absolute;
+  inset: calc(-1 * var(--sp-2));
+}
+
+.food-pantry__group {
+  gap: var(--sp-1);
+}
+
+.food-pantry__group[data-count]::after {
+  content: " · " attr(data-count);
+  margin-right: auto;
 }
 
 .food-pantry__levelname {
@@ -532,22 +460,47 @@
   font-weight: 600;
 }
 
-.food-sheet > .food-shop .page__subtitle,
-.food-sheet > .food-pantry .page__subtitle {
-  background: var(--kb-bg);
-}
-
-.food-sheet .food-shop__name {
-  display: block;
-  white-space: normal;
-}
-
 .food-shop__name > b {
   font-weight: inherit;
 }
 
-.food-addrow .cv-input {
-  text-overflow: ellipsis;
+/* The at-home note is the only yellow one; «нет дома» stays silent. */
+.food-shop__have {
+  color: var(--warn);
+  font-size: var(--fs-s);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.food-shop__row--bought .food-shop__name {
+  color: var(--kb-muted);
+}
+
+.food-shop__row--bought .food-shop__name > b {
+  text-decoration: line-through;
+}
+
+.food-shop--store .food-shop__row {
+  padding-block: var(--sp-3);
+}
+
+.food-shop--store .food-shop__name,
+.food-shop--store .food-shop__qty {
+  font-size: var(--fs-xl);
+}
+
+/* Edit sheet of a shopping row: who and what for. */
+.food-shop__origin {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  color: var(--kb-muted);
+  font-size: var(--fs-s);
+}
+
+.food-shop__rename {
+  font-family: var(--font-display);
+  font-weight: 700;
 }
 
 /* The dishes of the day in the head of «Неделя» (DayCollage.tsx). */

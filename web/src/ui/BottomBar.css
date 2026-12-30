@@ -118,6 +118,11 @@ html[data-theme="dark"] .kb-ask {
   background: var(--kb-bg);
 }
 
+/* Suggestions as chips take the bar's gutter. */
+.kb-ask__above .kb-chips {
+  padding: var(--sp-2) var(--sheet-side);
+}
+
 .kb-ask__extra {
   display: flex;
   align-items: center;

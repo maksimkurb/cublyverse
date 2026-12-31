@@ -207,6 +207,7 @@ reverse proxy (в бэклоге — `docs/PLAN.md` §7).
 | `food_propose` | Propose changes | изменяет |
 | `food_recipe_get` | Get a recipe | только чтение |
 | `food_recipe_quick` | Add a quick recipe | изменяет |
+| `food_recipe_save` | Save a whole recipe | изменяет и удаляет |
 | `food_recipe_search` | Search recipes | только чтение |
 | `food_shopping_add` | Add to the shopping list | изменяет |
 | `food_shopping_list` | Get the shopping list | только чтение |
@@ -7382,7 +7383,7 @@ A whole recipe for the given number of servings: ingredients with quantities, st
 
 Add a quick recipe
 
-Create a quick recipe of a dish the family cooks from memory: a name and ingredients, no steps. With day and slot the dish also goes into the plan. Writes at once, without approval: with a taken slot or an unsafe dish the recipe is created but not placed (place_error). Steps, photos and time can be added later in the recipe editor.
+Create a quick recipe of a dish the family cooks from memory: a name and ingredients, no steps. With day and slot the dish also goes into the plan. Writes at once, without approval: with a taken slot or an unsafe dish the recipe is created but not placed (place_error). For a recipe with steps use food_recipe_save.
 
 **Доступ:** изменяет. Каждый вызов создаёт новое состояние.
 
@@ -7468,6 +7469,134 @@ Create a quick recipe of a dish the family cooks from memory: a name and ingredi
     "recipe_id",
     "title",
     "placed"
+  ],
+  "type": "object"
+}
+```
+
+### `food_recipe_save`
+
+Save a whole recipe
+
+Create or change a whole own recipe of the space: title, description, servings, time, ingredients, steps and equipment. Without recipe_id a new recipe is created (title and ingredients are required). With recipe_id only the sent fields change, and a sent list replaces the whole list: read the recipe with food_recipe_get first. Catalogue recipes cannot be changed. Writes at once, without approval. unrecognized lists ingredient lines that were not linked to the reference.
+
+**Доступ:** изменяет и удаляет. Вызов может удалить данные; клиент должен подтверждать его у пользователя.
+
+**Входная схема**
+
+```json
+{
+  "additionalProperties": false,
+  "properties": {
+    "description": {
+      "description": "описание",
+      "type": [
+        "null",
+        "string"
+      ]
+    },
+    "equipment": {
+      "description": "коды посуды: stove, oven, microwave, multicooker, blender, mixer, kazan, grill, airfryer, pressure_cooker, steamer, deep_fryer, food_processor, wok, bread_maker; не указана — определяется по тексту у нового рецепта и сохраняется у старого",
+      "items": {
+        "type": "string"
+      },
+      "type": [
+        "null",
+        "array"
+      ]
+    },
+    "ingredients": {
+      "description": "ингредиенты, по одному в строке, с количеством: «мука 440 г»; обязательны для нового рецепта",
+      "items": {
+        "type": "string"
+      },
+      "type": [
+        "null",
+        "array"
+      ]
+    },
+    "recipe_id": {
+      "description": "id своего рецепта, который меняем; пусто — создать новый",
+      "type": "string"
+    },
+    "servings": {
+      "description": "на сколько порций даны количества (1..24); для нового по умолчанию порции пространства",
+      "type": [
+        "null",
+        "integer"
+      ]
+    },
+    "space": {
+      "description": "id или название пространства «Покушать» (см. spaces_list); можно не указывать, если оно одно",
+      "type": "string"
+    },
+    "steps": {
+      "description": "шаги приготовления по порядку, по одному действию в строке",
+      "items": {
+        "type": "string"
+      },
+      "type": [
+        "null",
+        "array"
+      ]
+    },
+    "title": {
+      "description": "название блюда; обязательно для нового рецепта",
+      "type": [
+        "null",
+        "string"
+      ]
+    },
+    "total_min": {
+      "description": "всё время приготовления в минутах (1..1440)",
+      "type": [
+        "null",
+        "integer"
+      ]
+    }
+  },
+  "type": "object"
+}
+```
+
+**Выходная схема**
+
+```json
+{
+  "additionalProperties": false,
+  "properties": {
+    "created": {
+      "description": "рецепт создан этим вызовом",
+      "type": "boolean"
+    },
+    "recipe_id": {
+      "description": "id рецепта",
+      "type": "string"
+    },
+    "steps": {
+      "description": "число шагов в сохранённом рецепте",
+      "type": "integer"
+    },
+    "title": {
+      "description": "название рецепта",
+      "type": "string"
+    },
+    "unrecognized": {
+      "description": "строки ингредиентов, не найденные в справочнике",
+      "items": {
+        "type": "string"
+      },
+      "type": [
+        "null",
+        "array"
+      ]
+    }
+  },
+  "required": [
+    "recipe_id",
+    "title",
+    "created",
+    "steps"
   ],
   "type": "object"
 }

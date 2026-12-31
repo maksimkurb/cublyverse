@@ -355,11 +355,12 @@ func OverridableUnit(unit string) bool {
 	return ok && d.dim == dimCount && d.ml == 0 && unit != "" && unit != "pcs"
 }
 
-// RoundMass rounds grams or millilitres per DESIGN §13: below 5 to a whole
-// number (at least 1), 5–50 in steps of 5, from 50 in steps of 10; half goes up.
+// RoundMass rounds grams or millilitres per DESIGN §13: below 20 to a whole
+// number (at least 1), 20–50 in steps of 5, from 50 in steps of 10; half goes
+// up. Small amounts stay exact: 7 g of gelatin is not 5 g.
 func RoundMass(v float64) float64 {
 	switch {
-	case v < 5:
+	case v < 20:
 		return math.Max(1, math.Floor(v+0.5))
 	case v < 50:
 		return math.Floor(v/5+0.5) * 5

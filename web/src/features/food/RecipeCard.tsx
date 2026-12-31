@@ -585,7 +585,13 @@ export function RecipeCardContent({
     setPortionsMsg(null);
   }, [currentId]);
 
-  const shownServings = Math.min(12, Math.max(1, servings ?? (isInitial ? planEntry?.servings : undefined) ?? prefs.data?.servings ?? data?.base_servings ?? 4));
+  // Bakes and desserts are made whole: they open with their own portions.
+  const ownServings = data && (data.dish_type === "bake" || data.dish_type === "dessert") ? data.base_servings : undefined;
+  const maxServings = Math.min(24, Math.max(12, ownServings ?? 12));
+  const shownServings = Math.min(
+    maxServings,
+    Math.max(1, servings ?? (isInitial ? planEntry?.servings : undefined) ?? ownServings ?? prefs.data?.servings ?? data?.base_servings ?? 4),
+  );
   const factor = data ? servingsFactor(data.servings, shownServings) : 1;
   const multiplier = data ? servingsMultiplier(data.servings, shownServings) : null;
 
@@ -804,7 +810,7 @@ export function RecipeCardContent({
                   decrementLabel="Меньше порций"
                   incrementLabel="Больше порций"
                   decrementDisabled={shownServings <= 1}
-                  incrementDisabled={shownServings >= 12}
+                  incrementDisabled={shownServings >= maxServings}
                   onStep={(direction) => setServings(shownServings + direction)}
                 />
               </div>

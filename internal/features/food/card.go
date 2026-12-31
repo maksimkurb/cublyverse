@@ -133,6 +133,11 @@ type RecipeCard struct {
 	ImportError  *string
 }
 
+// wholeDish reports a dish that is made whole, whatever the family size.
+func wholeDish(dishType string) bool {
+	return dishType == "bake" || dishType == "dessert"
+}
+
 // RecipeCard returns the card of a catalogue or space recipe, scaled to
 // servings (the space servings when nil). Hidden and unsafe recipes open by
 // link with a warning instead of hiding.
@@ -161,6 +166,11 @@ func (s *Service) RecipeCard(ctx context.Context, userID, workspaceID, recipeID 
 		return RecipeCard{}, err
 	}
 	want := prefs.Servings
+	// A cake is baked whole: without an explicit choice bakes and desserts
+	// keep the portions the recipe was written for.
+	if wholeDish(row.DishType) {
+		want = min(max(servingsOr(row.Servings, want), minCardServings), maxCardServings)
+	}
 	if servings != nil {
 		want = *servings
 	}

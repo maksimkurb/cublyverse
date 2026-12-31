@@ -461,3 +461,77 @@ func TestFoodMCPShoppingAddDefaultUnit(t *testing.T) {
 		t.Errorf("lines in litres = %d, want 2", n)
 	}
 }
+
+// food_recipe_save creates a whole recipe, then changes only the sent fields.
+func TestFoodMCPRecipeSave(t *testing.T) {
+	e := newMCPEnv(t)
+	ctx := e.ctxWith(e.owner, auth.ScopeFoodPropose)
+	space := foodSpace{Space: e.space}
+
+	_, created, err := e.feature.mcpRecipeSave(ctx, nil, foodRecipeSaveInput{
+		foodSpace: space, Title: strPtr("Каша бабушки"),
+		Ingredients: []string{"гречка 200 г", "неведомая приправа 1 г"},
+		Steps:       []string{"Сварить гречку.", "Подать."},
+	})
+	if err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	if !created.Created || created.Steps != 2 || len(created.Unrecognized) != 1 {
+		t.Fatalf("created = %+v", created)
+	}
+
+	_, renamed, err := e.feature.mcpRecipeSave(ctx, nil, foodRecipeSaveInput{
+		foodSpace: space, RecipeID: created.RecipeID, Title: strPtr("Каша"),
+	})
+	if err != nil {
+		t.Fatalf("rename: %v", err)
+	}
+	if renamed.Created || renamed.Title != "Каша" || renamed.Steps != 2 {
+		t.Errorf("renamed = %+v", renamed)
+	}
+
+	_, cleared, err := e.feature.mcpRecipeSave(ctx, nil, foodRecipeSaveInput{
+		foodSpace: space, RecipeID: created.RecipeID, Steps: []string{},
+	})
+	if err != nil {
+		t.Fatalf("clear steps: %v", err)
+	}
+	if cleared.Steps != 0 {
+		t.Errorf("steps = %d, want 0", cleared.Steps)
+	}
+
+	// A catalogue recipe cannot be changed, a read-only token cannot write.
+	if _, _, err := e.feature.mcpRecipeSave(ctx, nil, foodRecipeSaveInput{
+		foodSpace: space, RecipeID: e.safe, Title: strPtr("Чужой"),
+	}); err == nil {
+		t.Error("catalogue recipe changed")
+	}
+	if _, _, err := e.feature.mcpRecipeSave(e.ctxWith(e.owner, auth.ScopeFoodRead), nil, foodRecipeSaveInput{
+		foodSpace: space, RecipeID: created.RecipeID, Title: strPtr("Нет"),
+	}); err == nil {
+		t.Error("food:read token saved a recipe")
+	}
+}
+
+// A cake is filed as a dessert by its title and opens with its own portions,
+// with small amounts left exact.
+func TestFoodRecipeCardWholeDishServings(t *testing.T) {
+	e := newMCPEnv(t)
+	ctx := e.ctxWith(e.owner, auth.ScopeFoodPropose, auth.ScopeFoodRead)
+	space := foodSpace{Space: e.space}
+	servings := 4
+	_, saved, err := e.feature.mcpRecipeSave(ctx, nil, foodRecipeSaveInput{
+		foodSpace: space, Title: strPtr("Торт бабушки"), Servings: &servings,
+		Ingredients: []string{"гречка 7 г"},
+	})
+	if err != nil {
+		t.Fatalf("save: %v", err)
+	}
+	card, err := e.svc.RecipeCard(ctx, e.owner, e.space, saved.RecipeID, nil)
+	if err != nil {
+		t.Fatalf("card: %v", err)
+	}
+	if card.DishType != "dessert" || card.Servings != 4 || card.Ingredients[0].Display != "7 г" {
+		t.Errorf("card = %s, %d servings, %q", card.DishType, card.Servings, card.Ingredients[0].Display)
+	}
+}

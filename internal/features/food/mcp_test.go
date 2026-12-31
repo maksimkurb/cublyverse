@@ -24,6 +24,7 @@ func TestFoodMCPToolsRegistered(t *testing.T) {
 		toolFoodPrefsGet,
 		toolFoodImportURL,
 		toolFoodRecipeQuick,
+		toolFoodRecipeSave,
 		toolFoodPropose,
 		toolFoodRegenDay,
 		toolFoodTimerStart,
@@ -70,7 +71,7 @@ func TestFoodMCPToolsRegistered(t *testing.T) {
 		if !ok {
 			continue
 		}
-		if name == toolFoodPropose || name == toolFoodImportURL || name == toolFoodRecipeQuick || name == toolFoodRegenDay || name == toolFoodTimerStart || name == toolFoodShoppingAdd || name == toolFoodShoppingMark || name == toolFoodTimerCancel {
+		if name == toolFoodPropose || name == toolFoodImportURL || name == toolFoodRecipeQuick || name == toolFoodRecipeSave || name == toolFoodRegenDay || name == toolFoodTimerStart || name == toolFoodShoppingAdd || name == toolFoodShoppingMark || name == toolFoodTimerCancel {
 			if doc.ReadOnly {
 				t.Errorf("%s must not be read-only", name)
 			}
@@ -95,6 +96,7 @@ func TestFoodMCPToolsRegistered(t *testing.T) {
 		toolFoodPropose:      auth.ScopeFoodPropose,
 		toolFoodImportURL:    auth.ScopeFoodPropose,
 		toolFoodRecipeQuick:  auth.ScopeFoodPropose,
+		toolFoodRecipeSave:   auth.ScopeFoodPropose,
 		toolFoodRegenDay:     auth.ScopeFoodPropose,
 		toolFoodTimerStart:   auth.ScopeFoodPropose,
 		toolFoodShoppingAdd:  auth.ScopeFoodPropose,

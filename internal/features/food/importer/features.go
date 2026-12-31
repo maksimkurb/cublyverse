@@ -94,9 +94,11 @@ func (c *Classifier) Classify(title string, rubrics, steps []string) Traits {
 		t.Cuisine = cuisineOth
 	}
 	foldedTitle := searchtext.Fold(title)
-	if t.DishType == dishMain || t.Cuisine == cuisineOth {
+	// Own and imported recipes have no rubrics: the title alone gives the type.
+	unfiled := len(rubrics) == 0
+	if unfiled || t.DishType == dishMain || t.Cuisine == cuisineOth {
 		dish, cuisine := c.fromTitle(foldedTitle)
-		if t.DishType == dishMain && dish != "" {
+		if (unfiled || t.DishType == dishMain) && dish != "" {
 			t.DishType = dish
 		}
 		if t.Cuisine == cuisineOth && cuisine != "" {

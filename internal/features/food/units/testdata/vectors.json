@@ -175,7 +175,7 @@
         "unit": "tsp",
         "full": "1½ ч. л.",
         "short": "1½ ч. л.",
-        "with_grams": "1½ ч. л. (5 г)",
+        "with_grams": "1½ ч. л. (6 г)",
         "grams": 6.375,
         "grams_max": null
       }
@@ -823,7 +823,7 @@
         "unit": "tsp",
         "full": "1½ ч. л.",
         "short": "1½ ч. л.",
-        "with_grams": "1½ ч. л. (5 г)",
+        "with_grams": "1½ ч. л. (6 г)",
         "grams": 6,
         "grams_max": null
       }
@@ -1165,7 +1165,7 @@
         "unit": "bunch",
         "full": "½ пучка",
         "short": "½ пуч.",
-        "with_grams": "½ пуч. (10 г)",
+        "with_grams": "½ пуч. (9 г)",
         "grams": 9.000000000000002,
         "grams_max": null
       }
@@ -1363,7 +1363,7 @@
         "unit": "tbsp",
         "full": "1 ст. л.",
         "short": "1 ст. л.",
-        "with_grams": "1 ст. л. (15 г)",
+        "with_grams": "1 ст. л. (13 г)",
         "grams": 12.75,
         "grams_max": null
       }
@@ -1417,7 +1417,7 @@
         "unit": "tbsp",
         "full": "½–2½ ст. л.",
         "short": "½–2½ ст. л.",
-        "with_grams": "½–2½ ст. л. (5–30 г)",
+        "with_grams": "½–2½ ст. л. (6–30 г)",
         "grams": 6.375,
         "grams_max": 31.875
       }
@@ -1489,7 +1489,7 @@
         "unit": "tsp",
         "full": "2 ч. л.",
         "short": "2 ч. л.",
-        "with_grams": "2 ч. л. (10 г)",
+        "with_grams": "2 ч. л. (12 г)",
         "grams": 12,
         "grams_max": null
       }
@@ -1561,7 +1561,7 @@
         "unit": "tsp",
         "full": "2½ ч. л.",
         "short": "2½ ч. л.",
-        "with_grams": "2½ ч. л. (15 г)",
+        "with_grams": "2½ ч. л. (14 г)",
         "grams": 13.5,
         "grams_max": null
       }
@@ -1847,9 +1847,9 @@
         "qty": 5,
         "qty_max": 6,
         "unit": "ml",
-        "full": "10 мл",
-        "short": "10 мл",
-        "with_grams": "10 мл",
+        "full": "10–12 мл",
+        "short": "10–12 мл",
+        "with_grams": "10–12 мл",
         "grams": 10,
         "grams_max": 12
       }
@@ -2009,9 +2009,9 @@
         "qty": 2,
         "qty_max": 4,
         "unit": "g",
-        "full": "3–5 г",
-        "short": "3–5 г",
-        "with_grams": "3–5 г",
+        "full": "3–6 г",
+        "short": "3–6 г",
+        "with_grams": "3–6 г",
         "grams": 3,
         "grams_max": 6
       }
@@ -2587,7 +2587,7 @@
         "unit": "head",
         "full": "1–1½ вилка",
         "short": "1–1½ вилок",
-        "with_grams": "1–1½ вилок (5–10 г)",
+        "with_grams": "1–1½ вилок (5–8 г)",
         "grams": 5,
         "grams_max": 7.5
       }
@@ -2785,7 +2785,7 @@
         "unit": "tbsp",
         "full": "2–3 ст. л.",
         "short": "2–3 ст. л.",
-        "with_grams": "2–3 ст. л. (15–25 г)",
+        "with_grams": "2–3 ст. л. (17–25 г)",
         "grams": 16.5,
         "grams_max": 24.750000000000004
       }
@@ -2821,7 +2821,7 @@
         "unit": "clove",
         "full": "1½ зубчика",
         "short": "1½ зубч.",
-        "with_grams": "1½ зубч. (10 г)",
+        "with_grams": "1½ зубч. (8 г)",
         "grams": 7.5,
         "grams_max": null
       }
@@ -2929,7 +2929,7 @@
         "unit": "tsp",
         "full": "1½ ч. л.",
         "short": "1½ ч. л.",
-        "with_grams": "1½ ч. л. (10 г)",
+        "with_grams": "1½ ч. л. (9 г)",
         "grams": 9,
         "grams_max": null
       }

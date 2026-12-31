@@ -192,9 +192,9 @@ export function grams(qty: number, unit: string, pieceGrams: number, mlGrams: nu
   return pieceGrams > 0 ? qty * pieceGrams : null;
 }
 
-/** Rounds g/ml: < 5 whole (min 1), 5–50 step 5, from 50 step 10; half goes up. */
+/** Rounds g/ml: < 20 whole (min 1), 20–50 step 5, from 50 step 10; half goes up. */
 export function roundMass(v: number): number {
-  if (v < 5) return Math.max(1, Math.floor(v + 0.5));
+  if (v < 20) return Math.max(1, Math.floor(v + 0.5));
   if (v < 50) return Math.floor(v / 5 + 0.5) * 5;
   return Math.floor(v / 10 + 0.5) * 10;
 }

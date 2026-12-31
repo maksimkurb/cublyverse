@@ -28,6 +28,7 @@ const (
 	toolFoodPropose      = "food_propose"
 	toolFoodImportURL    = "food_import_url"
 	toolFoodRecipeQuick  = "food_recipe_quick"
+	toolFoodRecipeSave   = "food_recipe_save"
 	toolFoodTimerStart   = "food_timer_start"
 	toolFoodTimerList    = "food_timer_list"
 	toolFoodTimerCancel  = "food_timer_cancel"
@@ -149,10 +150,20 @@ func (f *Feature) registerMCP(server *mcpserver.Server) {
 		Name: toolFoodRecipeQuick, Title: "Add a quick recipe",
 		Description: "Create a quick recipe of a dish the family cooks from memory: a name and ingredients, no steps. With day " +
 			"and slot the dish also goes into the plan. Writes at once, without approval: with a taken slot or an " +
-			"unsafe dish the recipe is created but not placed (place_error). Steps, photos and time can be added later " +
-			"in the recipe editor.",
+			"unsafe dish the recipe is created but not placed (place_error). For a recipe with steps use " +
+			"food_recipe_save.",
 		Annotations: foodProposeAnnotations("Add a quick recipe"),
 	}, f.mcpRecipeQuick)
+
+	mcpserver.AddTool(server, &mcp.Tool{
+		Name: toolFoodRecipeSave, Title: "Save a whole recipe",
+		Description: "Create or change a whole own recipe of the space: title, description, servings, time, ingredients, steps " +
+			"and equipment. Without recipe_id a new recipe is created (title and ingredients are required). With recipe_id " +
+			"only the sent fields change, and a sent list replaces the whole list: read the recipe with food_recipe_get first. " +
+			"Catalogue recipes cannot be changed. Writes at once, without approval. unrecognized lists ingredient lines " +
+			"that were not linked to the reference.",
+		Annotations: &mcp.ToolAnnotations{Title: "Save a whole recipe", DestructiveHint: foodBoolPtr(true), OpenWorldHint: foodBoolPtr(false)},
+	}, f.mcpRecipeSave)
 
 	mcpserver.AddTool(server, &mcp.Tool{
 		Name: toolFoodTimerStart, Title: "Start a timer",
@@ -1258,6 +1269,71 @@ func (f *Feature) mcpRecipeQuick(ctx context.Context, _ *mcp.CallToolRequest, in
 		return nil, foodRecipeQuickOutput{}, foodMCPError(err)
 	}
 	return nil, foodRecipeQuickOutput{RecipeID: res.RecipeID, Title: res.Title, Placed: res.Placed, PlaceError: res.PlaceError}, nil
+}
+
+type foodRecipeSaveInput struct {
+	foodSpace
+	RecipeID    string   `json:"recipe_id,omitempty" jsonschema:"id своего рецепта, который меняем; пусто — создать новый"`
+	Title       *string  `json:"title,omitempty" jsonschema:"название блюда; обязательно для нового рецепта"`
+	Description *string  `json:"description,omitempty" jsonschema:"описание"`
+	Servings    *int     `json:"servings,omitempty" jsonschema:"на сколько порций даны количества (1..24); для нового по умолчанию порции пространства"`
+	TotalMin    *int     `json:"total_min,omitempty" jsonschema:"всё время приготовления в минутах (1..1440)"`
+	Ingredients []string `json:"ingredients,omitempty" jsonschema:"ингредиенты, по одному в строке, с количеством: «мука 440 г»; обязательны для нового рецепта"`
+	Steps       []string `json:"steps,omitempty" jsonschema:"шаги приготовления по порядку, по одному действию в строке"`
+	Equipment   []string `json:"equipment,omitempty" jsonschema:"коды посуды: stove, oven, microwave, multicooker, blender, mixer, kazan, grill, airfryer, pressure_cooker, steamer, deep_fryer, food_processor, wok, bread_maker; не указана — определяется по тексту у нового рецепта и сохраняется у старого"`
+}
+
+type foodRecipeSaveOutput struct {
+	RecipeID     string   `json:"recipe_id" jsonschema:"id рецепта"`
+	Title        string   `json:"title" jsonschema:"название рецепта"`
+	Created      bool     `json:"created" jsonschema:"рецепт создан этим вызовом"`
+	Steps        int      `json:"steps" jsonschema:"число шагов в сохранённом рецепте"`
+	Unrecognized []string `json:"unrecognized,omitempty" jsonschema:"строки ингредиентов, не найденные в справочнике"`
+}
+
+func (f *Feature) mcpRecipeSave(ctx context.Context, _ *mcp.CallToolRequest, in foodRecipeSaveInput) (*mcp.CallToolResult, foodRecipeSaveOutput, error) {
+	user, ws, err := f.foodAccess(ctx, auth.ScopeFoodPropose, in.Space)
+	if err != nil {
+		return nil, foodRecipeSaveOutput{}, err
+	}
+	var card RecipeCard
+	created := in.RecipeID == ""
+	if created {
+		create := OwnRecipeInput{
+			Servings: in.Servings, TotalMin: in.TotalMin, Ingredients: in.Ingredients, Steps: in.Steps,
+			Equipment: in.Equipment, HasEquipment: in.Equipment != nil,
+		}
+		if in.Title != nil {
+			create.Title = *in.Title
+		}
+		if in.Description != nil {
+			create.Description = *in.Description
+		}
+		card, err = f.service.CreateOwnRecipe(ctx, user, ws, create)
+	} else {
+		patch := OwnRecipePatch{Title: in.Title, Description: in.Description, Servings: in.Servings, TotalMin: in.TotalMin}
+		// An omitted list is nil and stays; an empty one clears the list.
+		if in.Ingredients != nil {
+			patch.Ingredients = &in.Ingredients
+		}
+		if in.Steps != nil {
+			patch.Steps = &in.Steps
+		}
+		if in.Equipment != nil {
+			patch.Equipment = &in.Equipment
+		}
+		card, err = f.service.UpdateOwnRecipe(ctx, user, ws, in.RecipeID, patch)
+	}
+	if err != nil {
+		return nil, foodRecipeSaveOutput{}, foodMCPError(err)
+	}
+	out := foodRecipeSaveOutput{RecipeID: card.ID, Title: card.Title, Created: created, Steps: len(card.Steps)}
+	for _, line := range card.Ingredients {
+		if line.IngredientID == nil {
+			out.Unrecognized = append(out.Unrecognized, line.Raw)
+		}
+	}
+	return nil, out, nil
 }
 
 type foodTimerStartInput struct {
